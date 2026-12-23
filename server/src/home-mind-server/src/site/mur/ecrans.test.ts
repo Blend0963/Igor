@@ -29,7 +29,9 @@ let accuseEcran: "accuse" | "sans_accuse" | "injoignable" | undefined;
 let fiches: JetonsFiche;
 let horloge: number;
 let lisibleFiche: (id: string) => boolean;
-let agendaCourant: { titre: string; debut: number; journee: boolean }[];
+let agendaCourant: { titre: string; debut: number; journee: boolean; fin?: number; couleur?: string }[];
+// `true` : l'agenda simulé ne rend que ce qui commence dans la journée demandée, comme le vrai.
+let parJour = false;
 let etatsCourants: ReturnType<typeof E>[];
 let passagesCourants: Passages;
 let passagesVus: (string | undefined)[];
@@ -56,6 +58,7 @@ beforeEach(async () => {
   accuseEcran = undefined;
   horloge = T;
   lisibleFiche = () => true;
+  parJour = false;
   agendaCourant = [{ titre: "Dentiste", debut: T + 3_600_000, journee: false }, { titre: "Passé", debut: T - 5 * 3_600_000, journee: false }];
   etatsCourants = [E("light.salon", "on"), E("light.cuisine", "off"), E("lock.entree", "locked"), E("sensor.proxmox_cpu", "12", { unit_of_measurement: "%" }), E("switch.vm_101", "on", { friendly_name: "VM 101" })];
   passagesCourants = { etat: "indisponible", departs: [] };
@@ -78,7 +81,7 @@ beforeEach(async () => {
     portee: async () => ({ lisible: (id: string) => lisibleFiche(id), droits: { peutAppeler: (s) => appelPermis(s), son: false } }),
     proprietaire: (a) => (a === "m".repeat(24) ? "alice" : undefined),
     proprietaireDIgor: () => proprioIgor,
-    agenda: () => agendaCourant,
+    agenda: (_p, de, a) => (parJour ? agendaCourant.filter((o) => o.debut >= de && o.debut < a) : agendaCourant),
     passages: { proches: async (a?: string) => { passagesVus.push(a); return passagesCourants; } } as never,
     memoire,
     transitions: new Transitions(),
@@ -144,6 +147,23 @@ describe("les écrans du mur", () => {
     expect(a.noir).toBe(false);
     expect(a.nuit).toBeUndefined();
     expect(a.envoyer).toBe(true);
+  });
+
+  it("l'accueil donne la durée, la couleur du calendrier et le premier rendez-vous du lendemain", async () => {
+    const DEMAIN = T + 24 * 3_600_000;
+    agendaCourant = [
+      { titre: "Dîner", debut: T + 3_600_000, fin: T + 9_000_000, journee: false, couleur: "#4fc8bd" },
+      { titre: "Fête", debut: T, fin: T + 86_400_000, journee: true, couleur: "rouge" },
+      { titre: "Dentiste", debut: DEMAIN, journee: false },
+    ];
+    parJour = true;
+    const a: any = await (await get("/toile/accueil")).json();
+    expect(a.agenda[0]).toEqual({ titre: "Dîner", debut: T + 3_600_000, fin: T + 9_000_000, journee: false, couleur: "#4fc8bd" });
+    // Une journée entière n'a pas de durée ; une couleur qui n'en est pas une n'est pas rendue.
+    expect(a.agenda[1]).toEqual({ titre: "Fête", debut: T, journee: true });
+    expect(a.demain).toEqual({ titre: "Dentiste", debut: DEMAIN, journee: false });
+    agendaCourant = agendaCourant.slice(0, 2);
+    expect(((await (await get("/toile/accueil")).json()) as any).demain).toBeUndefined();
   });
 
   it("garde, rouvre, épingle et oublie les Récents de ce mur", async () => {

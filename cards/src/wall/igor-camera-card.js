@@ -10,7 +10,7 @@
     }
     build() {
       this.style([
-        "ha-card { padding: 0; position: relative; background: #0a0c0e; cursor: pointer; min-height: 80px; }",
+        "ha-card { padding: 0; position: relative; background: #0c0c0c; cursor: pointer; min-height: 80px; }",
         "img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }",
         ".lbl { position: absolute; left: 8px; right: 8px; bottom: 6px; display: flex; justify-content: space-between; color: #e6ebf0; font-size: calc(11px * var(--igor-zoom, 1)); text-shadow: 0 1px 2px #000; }",
         ".off { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--dim); }"

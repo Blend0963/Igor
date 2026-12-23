@@ -88,7 +88,7 @@
       if (!this.formCss) {
         this.formCss = true;
         el("style", "", this.shadowRoot, [
-          ".fov { position: fixed; inset: 0; z-index: 2147482995; background: rgba(7,8,10,0.82); display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; }",
+          ".fov { position: fixed; inset: 0; z-index: 2147482995; background: rgba(8,8,8,0.82); display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; }",
           ".fbox { width: min(460px, 100%); background: var(--bg); border: 1px solid var(--line); border-radius: var(--igor-radius, 3px); padding: 18px; display: grid; gap: 14px; color: var(--fg); box-shadow: 0 10px 40px rgba(0,0,0,0.6); }",
           ".fbox h4 { margin: 0; font-size: calc(13px * var(--igor-zoom, 1)); font-weight: 500; letter-spacing: calc(0.14em * var(--igor-track, 1)); text-transform: var(--igor-upper, uppercase); color: var(--dim); display: flex; align-items: center; gap: 10px; --mdc-icon-size: 22px; } .fbox h4 ha-icon { color: var(--acc); }",
           ".fl { display: grid; gap: 6px; } .fl span { color: var(--dim); font-size: calc(12px * var(--igor-zoom, 1)); letter-spacing: calc(0.06em * var(--igor-track, 1)); }",

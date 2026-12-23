@@ -8,18 +8,17 @@
   // au retour du verrou, puis toutes les 3 s seulement pendant que la page est ouverte. Pendant ce temps « Maison »
   // se replie dans la barre et « Tout » reste un rond, pour faire la place. Aucun texte du serveur ne passe par innerHTML.
   var TOILE_PAGE_MS = 3000;
-  var TOILE_PAGE_TEL = "M17 1H7a2 2 0 0 0-2 2v18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2zm0 17H7V5h10zm-5 4a1 1 0 1 1 0-2 1 1 0 0 1 0 2z";
   var TOILE_PAGE_CSS = [
-    ".barre > .gauche > .page-pastille { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 88px; padding: 0 8px; border-radius: 44px; border: 2px solid rgba(79, 200, 189, 0.55); background: rgba(79, 200, 189, 0.1); }",
+    ".barre > .gauche > .page-pastille { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 88px; padding: 0 8px; border-radius: 44px; --c: var(--t-c-sarcelle); " + MATIERE.actif + " }",
     ".barre > .gauche > .page-pastille[hidden] { display: none; }",
-    ".barre > .gauche > .page-pastille button { display: inline-flex; align-items: center; justify-content: center; height: 70px; min-height: 70px; min-width: 70px; padding: 0 24px; border-radius: 35px; background: rgba(79, 200, 189, 0.18); color: var(--t-teal); font-size: 24px; line-height: 1.1; white-space: nowrap; }",
+    ".barre > .gauche > .page-pastille button { display: inline-flex; align-items: center; justify-content: center; height: 70px; min-height: 70px; min-width: 70px; padding: 0 24px; border-radius: 35px; background: rgba(var(--t-c-sarcelle), 0.18); border: 0; box-shadow: none; color: var(--t-teal); font-size: 24px; line-height: 1.1; white-space: nowrap; }",
     ".barre > .gauche > .page-pastille button.rond { width: 70px; padding: 0; }",
     ".barre > .gauche > .page-pastille button svg { width: 30px; height: 30px; fill: currentColor; }",
     ".barre > .gauche > .page-pastille button[disabled] { opacity: 0.6; }",
     // « Maison » se replie, « Tout » reste un rond (déjà le cas : les pilules de gauche sont des icônes seules).
     ".barre.avec-page > .gauche > .maison { display: none; }",
-    ".barre .page-dit { position: absolute; left: 16px; bottom: calc(100% + 14px); max-width: 70%; padding: 14px 26px; font-size: 26px; line-height: 1.25; color: var(--t-fg); background: var(--t-card); border: 2px solid var(--t-teal); border-radius: 28px; }",
-    ".barre .page-dit.err { color: var(--t-amber); border-color: var(--t-amber); }"
+    ".barre .page-dit { position: absolute; left: 16px; bottom: calc(100% + 14px); max-width: 70%; padding: 14px 26px; font-size: 26px; line-height: 1.25; border-radius: 28px; " + MATIERE.flottant + " }",
+    ".barre .page-dit.err { color: var(--t-amber); }"
   ].join("\n");
   // `toile` : la toile ; `barre` : ce que rend toileBarre (la barre, sa rangée de gauche).
   function toilePage(toile, barre) {
@@ -28,7 +27,7 @@
     cap.setAttribute("role", "group");
     var resumer = el("button", "resumer", cap, "Résumer"); resumer.type = "button";
     var tel = el("button", "rond telephone", cap); tel.type = "button";
-    tel.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='" + TOILE_PAGE_TEL + "'/></svg>";
+    tel.innerHTML = toileTraitSvg("mobile");
     tel.setAttribute("aria-label", "Envoyer la page au téléphone"); tel.title = "Au téléphone";
     var fermer = el("button", "rond fermer-page", cap, "×"); fermer.type = "button";
     fermer.setAttribute("aria-label", "Fermer la page"); fermer.title = "Fermer la page"; fermer.style.fontSize = "38px";

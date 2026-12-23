@@ -2,13 +2,26 @@
  * Le « mode mur » des pages du site (onglets de la barre « Tout », mur/onglets.ts) : chargée après les feuilles
  * de la page, seulement quand la page est servie au mur (<html class="mur" data-mur="1">). Elle ne touche
  * jamais aux pages du site hors du mur. La toile montre la page dans une fenêtre de 720 px agrandie 1,5 fois
- * (1080 px) : une seule colonne, des zones de toucher d'au moins 56 px (84 px à l'écran), et le thème du
- * croquis 134 : le fond dégradé du mur visible à travers la page, des cartes --carte et --carte2 cernées de
- * --trait, du texte --texte et --pale, du rouge et de l'ambre en accents, Barlow et Rubik.
+ * (1080 px) : une seule colonne, des zones de toucher d'au moins 56 px (84 px à l'écran), et la matière du
+ * croquis 175 (« verre et relief ») : le fond du mur visible à travers la page, des plaques en relief (--m-bosse et
+ * ses deux ombres), des creux (champs), le verre fumé dense pour ce qui flotte (menu, dialogue, message), l'ambre
+ * plein pour l'action principale, le rouge réservé au danger, une seule sarcelle, Barlow et Rubik.
+ * Les valeurs sont celles de TOILE_VARS (cards/src/wall/toile/toile-style.js) ; les ombres y sont en pixels du mur :
+ * ici elles sont divisées par 1,5, puisque la page est agrandie 1,5 fois. Les pièces (--m-*) reprennent celles de
+ * toile-matiere.js : relief, relief doux, creux, principal, danger, flottant, puce, « choisi ».
+ * Aucun trait clair en haut d'une pièce ; une pièce en relief n'est jamais au ras d'un conteneur qui découpe.
  */
 html.mur {
-  --fond: #131211; --carte: #1b1a18; --carte2: #22201e; --trait: #2c2a27; --texte: #ece7de; --pale: #9a948a; --sourd: #6b665e;
+  --fond: #202020; --carte: #292929; --carte2: #343434; --trait: rgba(255,255,255,.075); --texte: #ece7de; --pale: #a29c92; --sourd: #6f6a62;
   --rouge: #e5323b; --ambre: #e2a94a; --vert: #7fc79a; --bleu: #62b6ea; --turq: #4fc8bd;
+  --m-hi: rgba(255,255,255,.055); --m-lo: rgba(0,0,0,.52);
+  --m-bosse: linear-gradient(145deg, #343434, #292929); --m-creux: #171717;
+  --m-relief: 8px 8px 19px var(--m-lo), -7px -7px 16px var(--m-hi); --m-relief-doux: 5px 5px 12px var(--m-lo), -4px -4px 11px var(--m-hi);
+  --m-gorge: inset 5px 5px 12px var(--m-lo), inset -4px -4px 9px var(--m-hi);
+  --m-flottant: linear-gradient(160deg, rgba(255,255,255,.15), rgba(255,255,255,.04)), #202020; --m-ombre-verre: 0 11px 20px -9px rgba(0,0,0,.7);
+  --m-or: linear-gradient(145deg, #f0bd62, #c98f33); --m-or-fg: #1a1408; --m-or-lueur: 0 0 15px -3px rgba(226,169,74,.45);
+  --m-rouge-plein: linear-gradient(180deg, #ef4049, #d42630);
+  --m-voile: rgba(8,9,10,.62); --m-choisi-fg: #141516; --m-choisi-voile: rgba(255,255,255,.1);
   --bg: var(--carte); --side: transparent; --card: var(--carte); --card2: var(--carte2); --line: var(--trait);
   --fg: var(--texte); --dim: var(--pale); --mute: var(--sourd); --red: var(--rouge); --amber: var(--ambre); --green: var(--vert);
   /* sans « dark », le fond du cadre reste transparent : le dégradé du mur se voit à travers la page */
@@ -38,40 +51,49 @@ html.mur .mh .ma { flex-wrap: wrap; gap: 8px; }
 html.mur .contenu { padding: 14px 20px 40px; overflow: visible; }
 
 /* les boutons : jamais moins de 56 px, de la forme du mur */
-html.mur button, html.mur select { min-height: 56px; font-size: 18px; padding: 0 22px; border-radius: 28px; background: var(--carte2); color: var(--texte); border: 1px solid var(--trait); }
-html.mur button.ib { width: 56px; height: 56px; min-height: 56px; padding: 0; background: var(--carte2); color: var(--pale); }
-html.mur button.go, html.mur button.red { background: var(--rouge); color: #fff; border-color: var(--rouge); font-weight: 600; }
+html.mur button, html.mur select { min-height: 56px; font-size: 18px; padding: 0 22px; border-radius: 28px; background: var(--m-bosse); color: var(--texte); border: 1px solid transparent; box-shadow: var(--m-relief-doux); }
+html.mur button.ib { width: 56px; height: 56px; min-height: 56px; padding: 0; background: var(--m-bosse); color: var(--pale); }
+/* l'action principale : ambre plein ; le rouge plein est réservé au danger (supprimer, effacer) */
+html.mur button.go { background: var(--m-or); color: var(--m-or-fg); border-color: transparent; box-shadow: var(--m-relief-doux), var(--m-or-lueur); font-weight: 600; }
+html.mur button.red { background: var(--m-rouge-plein); color: #fff; border-color: transparent; box-shadow: none; font-weight: 600; }
 html.mur button.no { color: var(--rouge); }
-html.mur button.lien { background: none; border: 0; min-height: 56px; color: var(--pale); }
+html.mur button.lien { background: none; border: 0; box-shadow: none; min-height: 56px; color: var(--pale); }
 html.mur .sh .new { width: 100%; min-height: 64px; font-size: 20px; border-radius: 32px; }
 html.mur .sh .new svg { width: 22px; height: 22px; }
-html.mur input, html.mur textarea { min-height: 56px; font-size: 18px; border-radius: 16px; background: var(--carte2); color: var(--texte); border: 1px solid var(--trait); }
-html.mur input[type="checkbox"], html.mur input[type="radio"] { min-height: 0; }
+/* les champs : des creux */
+html.mur input, html.mur textarea { min-height: 56px; font-size: 18px; border-radius: 16px; background: var(--m-creux); color: var(--texte); border: 1px solid transparent; box-shadow: var(--m-gorge); }
+html.mur select { background: var(--m-creux); box-shadow: var(--m-gorge); }
+html.mur input[type="checkbox"], html.mur input[type="radio"] { min-height: 0; box-shadow: none; accent-color: var(--ambre); }
+html.mur input[type="range"], html.mur input[type="color"], html.mur input[type="file"] { box-shadow: none; background: none; }
 
-/* les pastilles et les filtres : des cartes, qui passent à la ligne ; le choisi a le style du mur (carte, bordure claire, graisse 600) */
-html.mur .filtre, html.mur .seg button, html.mur .tri .chip { width: auto; flex: 0 0 auto; min-height: 56px; padding: 0 20px; border-radius: 28px; background: var(--carte); border: 1px solid var(--trait); color: var(--texte); font-size: 18px; gap: 10px; justify-content: flex-start; }
+/* les pastilles et les filtres : des puces (un liseré, sans relief), qui passent à la ligne ; le « choisi » du croquis 175 : la puce pleine, claire */
+html.mur .filtre, html.mur .seg button, html.mur .tri .chip { width: auto; flex: 0 0 auto; min-height: 56px; padding: 0 20px; border-radius: 28px; background: transparent; border: 1px solid var(--trait); box-shadow: none; color: var(--texte); font-size: 18px; gap: 10px; justify-content: flex-start; }
 html.mur .filtre .n { margin-left: 4px; color: var(--pale); font-size: 16px; }
 html.mur .filtre svg { color: var(--pale); }
-html.mur .filtre.on, html.mur .seg button.on, html.mur .chip.on, html.mur .jours button.on { background: var(--carte2); color: var(--texte); border: 2px solid var(--texte); font-weight: 600; }
-html.mur .filtre.on svg, html.mur .filtre.on .n { color: var(--texte); }
+html.mur .filtre.on, html.mur .seg button.on, html.mur .chip.on, html.mur .jours button.on { background: var(--texte); color: var(--m-choisi-fg); border: 1px solid transparent; box-shadow: none; font-weight: 500; }
+html.mur .filtre.on svg, html.mur .filtre.on .n { color: var(--m-choisi-fg); }
 html.mur .tri, html.mur .carte .seg { overflow: visible; }
 html.mur .seg { flex-wrap: wrap; }
-html.mur .chip { font-size: 15px; padding: 5px 14px; border-radius: 16px; background: var(--carte2); border: 1px solid var(--trait); }
+html.mur .chip { font-size: 15px; padding: 5px 14px; border-radius: 16px; background: transparent; border: 1px solid var(--trait); }
 html.mur .jours { flex-wrap: wrap; }
 html.mur .jours button { width: 56px; height: 56px; min-height: 56px; padding: 0; border-radius: 50%; }
 
-/* les cartes : lignes, tuiles, graphes, tableaux, dialogues */
-html.mur .ligne, html.mur .tuile, html.mur .graphe, html.mur .tableau, html.mur .phrase, html.mur .semaine-b, html.mur .profil, html.mur .detectees, html.mur .dialogue, html.mur .menu, html.mur .cartes label { background: var(--carte); border: 1px solid var(--trait); border-radius: 22px; }
-html.mur .ligne { min-height: 72px; margin: 10px 0; padding: 14px 16px; gap: 14px; flex-wrap: wrap; }
-html.mur .ligne:hover { background: var(--carte); }
-html.mur .ligne.on { background: var(--carte2); border-left: 4px solid var(--rouge); }
+/* les cartes : lignes, tuiles, graphes, tableaux : des plaques en relief (le relief doux, qui tient dans la marge de la page) */
+html.mur .ligne, html.mur .tuile, html.mur .graphe, html.mur .tableau, html.mur .phrase, html.mur .semaine-b, html.mur .profil, html.mur .detectees, html.mur .cartes label { background: var(--m-bosse); border: 1px solid transparent; border-radius: 22px; box-shadow: var(--m-relief-doux); }
+/* ce qui flotte par-dessus la page (menu, dialogue, message) : le verre fumé dense, sur le voile du mur */
+html.mur .dialogue, html.mur .menu, html.mur #toast { background: var(--m-flottant); border: 1px solid var(--trait); border-radius: 22px; box-shadow: var(--m-ombre-verre); color: var(--texte); }
+html.mur .voile { background: var(--m-voile); }
+html.mur .cartes label:has(input:checked) { background: var(--m-choisi-voile); border-color: var(--trait); box-shadow: none; }
+html.mur .ligne { min-height: 72px; margin: 14px 0; padding: 14px 16px; gap: 14px; flex-wrap: wrap; }
+html.mur .ligne:hover { background: var(--m-bosse); }
+html.mur .ligne.on, html.mur .ligne.on:hover { background: var(--m-choisi-voile); border: 1px solid var(--trait); box-shadow: none; }
 html.mur .ligne .t { font-size: 20px; }
 html.mur .ligne .s { font-size: 16px; }
 html.mur .ligne .fx { opacity: 1; }
-html.mur .ligne .ico { width: 44px; height: 44px; background: var(--carte2); }
+html.mur .ligne .ico { width: 44px; height: 44px; background: var(--m-creux); box-shadow: var(--m-gorge); }
 html.mur .ligne .ou { flex: 0 0 100%; justify-content: flex-start; }
 html.mur .tuile, html.mur .graphe, html.mur .tableau, html.mur .phrase { padding: 16px 18px; }
-html.mur .tuiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+html.mur .tuiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 html.mur .deux, html.mur .cartes { grid-template-columns: minmax(0, 1fr); }
 html.mur .tableau { overflow-x: auto; }
 html.mur .tableau td, html.mur .tableau th { padding: 10px 6px; font-size: 16px; }
@@ -82,11 +104,11 @@ html.mur .vide h3 { font-size: 26px; }
 html.mur .note { font-size: 15px; }
 html.mur .sec { font-size: 14px; color: var(--sourd); }
 html.mur .menu { min-width: 300px; }
-html.mur .menu button { min-height: 56px; border: 0; background: none; border-radius: 14px; }
+html.mur .menu button { min-height: 56px; border: 0; background: none; box-shadow: none; border-radius: 14px; }
 html.mur .dialogue { padding: 24px; max-width: 100%; }
 html.mur .dialogue h3 { font-size: 26px; }
 html.mur .rangee > * { min-width: 220px; }
-html.mur .panneau { position: fixed; inset: 0; width: auto; z-index: 35; background: #181b1f; border: 0; padding: 20px; }
+html.mur .panneau { position: fixed; inset: 0; width: auto; z-index: 35; background: var(--fond); border: 0; padding: 20px; }
 html.mur .btns { flex-wrap: wrap; }
 html.mur #toast { font-size: 18px; border-radius: 28px; padding: 14px 24px; }
 
@@ -96,8 +118,8 @@ html.mur .semaine-b .vals { font-size: 30px; flex-wrap: wrap; gap: 8px 22px; }
 html.mur .semaine-b .vals small { font-size: 16px; }
 html.mur .semaine-b .lb { font-size: 16px; }
 html.mur .tri > .semaine-b, html.mur .tri > .seance-l, html.mur .tri > .detectees { flex: 0 0 100%; width: 100%; }
-html.mur .seance-l { min-height: 96px; padding: 12px 18px 12px 14px; gap: 14px; border-radius: 22px; background: var(--carte); border: 1px solid var(--trait); }
-html.mur .seance-l.on { background: var(--carte2); border-left: 4px solid var(--rouge); }
+html.mur .seance-l { min-height: 96px; padding: 12px 18px 12px 14px; gap: 14px; border-radius: 22px; background: var(--m-bosse); border: 1px solid transparent; box-shadow: var(--m-relief-doux); margin: 4px 0; }
+html.mur .seance-l.on { background: var(--m-choisi-voile); border: 1px solid var(--trait); box-shadow: none; }
 html.mur .seance-l .mini { width: 64px; height: 64px; }
 html.mur .seance-l .t { font-size: 22px; }
 html.mur .seance-l .s { font-size: 16px; color: var(--pale); }
@@ -110,31 +132,31 @@ html.mur.fiches:not([data-fiche]) .main { display: none; }
 html.mur .seance-g { grid-template-columns: minmax(0, 1fr); gap: 16px; }
 html.mur .carte { height: max(56vh, 520px); min-height: 520px; border-radius: 22px; border: 1px solid var(--trait); }
 html.mur .carte .rcarte { left: 10px; right: 10px; top: 10px; justify-content: flex-start; }
-html.mur .carte .rcarte .seg, html.mur .carte .rcarte .outils { background: rgba(19, 18, 17, 0.9); border: 1px solid var(--trait); border-radius: 32px; padding: 4px; }
-html.mur .carte .rcarte button { min-height: 56px; font-size: 17px; padding: 0 16px; background: none; border: 0; }
-html.mur .carte .rcarte button.on { background: var(--carte2); color: var(--texte); border: 2px solid var(--texte); font-weight: 600; }
+html.mur .carte .rcarte .seg, html.mur .carte .rcarte .outils { background: var(--m-flottant); border: 1px solid var(--trait); border-radius: 32px; padding: 4px; }
+html.mur .carte .rcarte button { min-height: 56px; font-size: 17px; padding: 0 16px; background: none; border: 0; box-shadow: none; }
+html.mur .carte .rcarte button.on { background: var(--texte); color: var(--m-choisi-fg); border: 1px solid transparent; font-weight: 500; }
 html.mur .carte .rcarte select.ex { min-height: 56px; font-size: 17px; }
 html.mur .carte .seg { left: 10px; bottom: 10px; }
 html.mur .carte .echelle { top: auto; bottom: 10px; right: 10px; font-size: 14px; }
-html.mur .chiffres { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-html.mur .chiffres > div { background: var(--carte); border: 1px solid var(--trait); border-radius: 20px; padding: 14px 16px; }
+html.mur .chiffres { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+html.mur .chiffres > div { background: var(--m-bosse); border: 1px solid transparent; box-shadow: var(--m-relief-doux); border-radius: 20px; padding: 14px 16px; }
 html.mur .chiffres .lb { font-size: 15px; color: var(--pale); }
 html.mur .chiffres .v { font-size: 34px; font-family: Rubik, Barlow, sans-serif; font-weight: 300; }
 html.mur .chiffres .v small { font-size: 16px; color: var(--pale); }
 html.mur .profil .echelle i { width: 100px; }
 html.mur .profil .seg button { min-height: 56px; font-size: 17px; }
-html.mur button.portion { min-height: 72px; border-radius: 18px; border: 1px solid var(--trait); }
+html.mur button.portion { min-height: 72px; border-radius: 18px; }
 html.mur .photos { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 html.mur .photo-pin { width: 56px; height: 56px; min-height: 56px; }
 
 /* ce que les pages règlent en dur (styles en ligne) et les listes plafonnées pour le téléphone */
 html.mur .tri { max-height: none; }
-html.mur .cal { min-height: 64px; padding: 8px 12px; font-size: 18px; gap: 12px; border-radius: 18px; background: var(--carte); border: 1px solid var(--trait); flex: 0 0 100%; }
+html.mur .cal { min-height: 64px; padding: 8px 12px; font-size: 18px; gap: 12px; border-radius: 18px; background: var(--m-bosse); border: 1px solid transparent; box-shadow: var(--m-relief-doux); flex: 0 0 100%; }
 html.mur .cal .s { font-size: 15px; }
 html.mur .cal button.ib { width: 56px !important; height: 56px !important; min-height: 56px !important; }
 html.mur .tri > button:not(.filtre) { min-height: 56px !important; margin-top: 8px; }
-html.mur .champ { min-height: 56px; border-radius: 28px; background: var(--carte2); border: 1px solid var(--trait); }
-html.mur .champ input { min-height: 56px; border: 0; background: none; }
+html.mur .champ { min-height: 56px; border-radius: 28px; background: var(--m-creux); border: 1px solid transparent; box-shadow: var(--m-gorge); }
+html.mur .champ input { min-height: 56px; border: 0; background: none; box-shadow: none; }
 html.mur #recherche { min-height: 56px; font-size: 18px; border-radius: 28px; }
 html.mur .ligne .m { order: 1; }
 html.mur .ligne .ib { order: 2; margin-left: auto; }
@@ -149,11 +171,11 @@ html.mur, html.mur * { scrollbar-width: none; }
 html.mur *::-webkit-scrollbar, html.mur::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
 /* 0.90.3 : la rangée Allure, Pouls, Altitude… flotte (plus de bande grise autour des pastilles) ; si elle dépasse, elle défile. */
-html.mur .profil .seg { background: transparent; border: 0; border-radius: 0; padding: 0; gap: 12px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+html.mur .profil .seg { background: transparent; border: 0; box-shadow: none; border-radius: 0; padding: 0; gap: 12px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 html.mur .profil .seg::-webkit-scrollbar { display: none; }
 
 /* 0.90.3 : les groupes de la carte (fonds, relief, bornes) sont des pastilles séparées, sans boîtier ni bande autour. */
 html.mur .carte .rcarte { gap: 12px; }
 html.mur .carte .rcarte .seg, html.mur .carte .rcarte .outils { background: transparent; border: 0; border-radius: 0; padding: 0; gap: 12px; }
-html.mur .carte .rcarte button { background: rgba(19, 18, 17, 0.9); border: 1px solid var(--trait); border-radius: 28px; }
-html.mur .carte .rcarte button.on { background: var(--carte2); border: 2px solid var(--texte); }
+html.mur .carte .rcarte button { background: var(--m-flottant); border: 1px solid var(--trait); border-radius: 28px; box-shadow: none; }
+html.mur .carte .rcarte button.on { background: var(--texte); color: var(--m-choisi-fg); border: 1px solid transparent; }

@@ -86,7 +86,7 @@
         ".mat th { color: var(--dim); font-weight: 400; padding: 4px 6px; white-space: nowrap; text-align: left; }",
         ".mat th.v { writing-mode: vertical-rl; transform: rotate(180deg); text-align: left; height: 90px; }",
         ".mat td { border: 1px solid var(--line); padding: 4px 6px; min-width: 64px; vertical-align: top; cursor: pointer; }",
-        ".mat td.self { background: #0e1013; cursor: default; }",
+        ".mat td.self { background: #101010; cursor: default; }",
         ".mat td.sel { outline: 2px solid var(--igor-signal, #e5323b); }",
         ".mat .ok { color: #5cc28f; display: block; } .mat .ko { color: #e5323b; display: block; } .mat .sv { color: var(--dim); display: block; font-size: calc(10px * var(--igor-zoom, 1)); max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
         ".mat .hint { color: var(--dim); margin-top: 8px; }",

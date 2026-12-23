@@ -130,14 +130,15 @@ const browser = await chromium.launch();
   await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "toile", 5000);
   await page.waitForTimeout(2500);
   await capture(page, "toile-deux-pieces.png");
-  // Toutes les cibles font au moins 64 px.
+  // Toutes les cibles font au moins 64 px (la zone touchée : une pièce dessinée plus petite l'agrandit par un ::after ou un ::before).
   const petites = await page.evaluate(() => {
     const out = [];
     (function walk(root) {
       root.querySelectorAll("*").forEach((e) => {
         if (e.shadowRoot) walk(e.shadowRoot);
         if (!(e.localName === "button" || e.getAttribute("role") === "button" || e.localName === "th")) return;
-        const b = e.getBoundingClientRect();
+        const r = e.getBoundingClientRect(), b = { width: r.width, height: r.height };
+        ["::before", "::after"].forEach((q) => { const c = getComputedStyle(e, q); if (c.content !== "none" && c.position === "absolute" && parseFloat(c.top) < 0 && parseFloat(c.bottom) < 0) { b.height = Math.max(b.height, parseFloat(c.height)); b.width = Math.max(b.width, parseFloat(c.width)); } });
         if (b.width && b.height && (b.height < 64 || b.width < 64)) out.push(e.localName + "." + e.className + " " + Math.round(b.width) + "×" + Math.round(b.height) + " « " + e.textContent.trim().slice(0, 20) + " »");
       });
     })(document.querySelector("igor-toile").shadowRoot);
@@ -256,7 +257,7 @@ const browser = await chromium.launch();
   check("son : « Accueil » et « Demander à Igor » restent visibles", await dansToile(page, (r) => !!r.querySelector(".barre .accueil").offsetParent && !!r.querySelector(".barre .demande").offsetParent));
   await toucher(page, (r) => r.querySelector(".barre .son"));
   await attendre(page, () => !document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-son").hidden);
-  check("son : le panneau montre la télé, la musique grisée tant que rien ne joue, et Igor (plus de « Maison »)", await dansToile(page, (r) => { const c = [...r.querySelectorAll(".panneau-son .col")].filter((l) => !l.hidden); const v = c.map((l) => l.querySelector(".nom").textContent + "=" + l.querySelector(".val").textContent + (l.classList.contains("eteinte") ? "/grisée" : "")); return JSON.stringify(v) === JSON.stringify(["Télé=20 %", "Musique=—/grisée", "Igor=70 %"]); }));
+  check("son : le panneau montre la télé, la musique grisée tant que rien ne joue, et Igor (plus de « Maison »)", await dansToile(page, (r) => { const c = [...r.querySelectorAll(".panneau-son .col")].filter((l) => !l.hidden); const v = c.map((l) => l.querySelector(".nom").textContent + "=" + l.querySelector(".val").textContent + (l.classList.contains("eteinte") ? "/grisée" : "")); return JSON.stringify(v) === JSON.stringify(["Télé=20", "Musique=—/grisée", "Igor=70"]); }));
   await capture(page, "toile-son.png");
   { const g = await dansToile(page, (r) => { const x = r.querySelector(".panneau-son .glisse").getBoundingClientRect(); return { x: x.left + 0.45 * x.width, y: x.top + x.height / 2 }; }); await page.mouse.move(g.x, g.y); await page.mouse.down(); await page.mouse.up(); }
   await toucher(page, (r) => r.querySelector(".panneau-son .muet"));

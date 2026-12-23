@@ -84,7 +84,7 @@ const browser = await chromium.launch();
   site.etat = { mode: "veille", version: 2 };
   await accueil(page);
   await avancer(page, 2000, 1000);
-  check("minuteur multiple : « Accueil » le laisse tourner, il s'affiche à l'accueil", (await magasin()).length === 1 && (await dansToile(page, (r) => r.querySelectorAll(".minuteurs-cours span").length)) >= 1);
+  check("minuteur multiple : « Accueil » le laisse tourner, il s'affiche à l'accueil", (await magasin()).length === 1 && (await dansToile(page, (r) => r.querySelectorAll(".minuteurs-cours .carte.minut").length)) >= 1);
   const avant = await page.evaluate(() => window.__igorSon || 0);
   await avancer(page, 300000, 5000);
   check("minuteur multiple : à la fin, un seul son, même montré à l'accueil", (await page.evaluate(() => window.__igorSon || 0)) - avant === 1);

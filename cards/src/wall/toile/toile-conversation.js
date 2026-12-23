@@ -10,16 +10,19 @@
   //         ids() (les ids des pièces des échanges d'avant), garder(plan, question), replier().
   var TOILE_CONVERSATION_MS = 120000;
   var TOILE_CONVERSATION_CSS = [
-    ".vue { z-index: 70; left: 0; right: 0; top: 0; padding: 104px 40px 16px; background: var(--t-fond); }",
+    // Sans fond propre : l'accueil est caché pendant une réponse, et la lueur de la maison (croquis 177) reste visible.
+    ".vue { z-index: 70; left: 0; right: 0; top: 0; padding: 170px 48px 16px; }",
     ".haut { z-index: 71; }",
-    ".haut .fermer-conv { flex: none; width: 72px; height: 72px; border-radius: 50%; background: var(--t-card2); color: var(--t-dim); font-size: 42px; line-height: 1; }",
+    // Pendant qu'Igor répond, sa zone (260 px) couvre le bas : la fin de la réponse se fait défiler au-dessus.
+    ":host([data-ecoute=parle]) .vue { padding-bottom: 148px; } :host([data-ecoute=parle]) .vue { -webkit-mask-image: none; mask-image: none; }",
+    ".haut .fermer-conv { flex: none; width: 72px; height: 72px; border-radius: 50%; " + MATIERE.rond + " display: grid; place-items: center; font-size: 30px; padding: 0; }",
     ".regarde { flex: none; display: flex; align-items: center; gap: 14px; color: var(--t-dim); font-size: 26px; }",
     ".regarde .oeil { width: 28px; height: 28px; border-width: 3px; } .regarde .oeil i { width: 9px; height: 9px; }",
-    ".pile .silhouette { height: 520px; flex: none; border: 0; background: var(--t-card2); opacity: 0.45; animation: brille 1.6s ease-in-out infinite; }",
+    ".pile .silhouette { height: 520px; flex: none; " + MATIERE.creux + " opacity: 0.45; animation: brille 1.6s ease-in-out infinite; }",
     "@keyframes brille { 50% { opacity: 0.9; } } @media (prefers-reduced-motion: reduce) { .pile .silhouette { animation: none; } }",
-    ".piece .p-actions { flex: none; display: flex; gap: 12px; flex-wrap: wrap; padding: 0 28px 22px; }",
-    ".piece .p-actions button { min-height: 64px; padding: 0 26px; font-size: 24px; border-radius: 32px; background: var(--t-card2); color: var(--t-fg); }",
-    ".piece .p-actions button.on { border: 2px solid var(--t-amber); color: var(--t-amber); }",
+    ".piece .p-actions { flex: none; display: flex; gap: 16px; flex-wrap: wrap; padding: 0 28px 26px; }",
+    ".piece .p-actions button { min-height: 64px; padding: 0 26px; font-size: 24px; font-weight: 500; border-radius: 32px; " + MATIERE.pilule + " }",
+    ".piece .p-actions button.on { " + MATIERE.actif + " }",
     ".piece .p-actions .p-etat { align-self: center; color: var(--t-dim); font-size: 22px; }",
     ".piece .badge.recomposee { color: var(--t-amber); }",
     "@media (prefers-reduced-motion: reduce) { .pile .silhouette { animation: none; } }"
@@ -69,11 +72,18 @@
     return ids(a) === ids(b) && toileNorm(a.phrase) === toileNorm(b.phrase);
   }
 
+  // « Ouvre-moi une carte » : la réponse entière tient en une carte sans trajet, nouvelle dans le fil. Avec un texte à
+  // côté, la carte reste dans le fil : ouvrir l'Explorer replierait la conversation et le texte avec elle.
+  function toileCarteSeule(pieces, avant) {
+    var p = pieces.length === 1 ? pieces[0] : null;
+    return !!p && p.type === "explorer" && avant.indexOf(p.id) < 0 && !/itineraire/.test(JSON.stringify(p));
+  }
+
   class ConversationMur {
     constructor(parent, ctx) {
       this.parent = parent; this.ctx = ctx || {};
       this.ouverte = false; this.tour = null; this.minuteur = null;
-      this.croix = el("button", "fermer-conv", this.ctx.tete, "×"); this.croix.type = "button";
+      this.croix = el("button", "fermer-conv", this.ctx.tete); toileTrait("croix", this.croix); this.croix.type = "button";
       this.croix.setAttribute("aria-label", "Fermer la conversation");
       this.croix.hidden = true;
       this.croix.addEventListener("click", () => this.replier());
@@ -160,21 +170,24 @@
       this.regarde.hidden = true;
       this.tour = null;
       this.ctx.garder(plan, question);
+      if (toileCarteSeule(pieces, avant)) this.ouvrirCarte();
       return true;
     }
     // Une réponse dite pendant que la conversation est ouverte : ses pièces s'ajoutent (celles dont l'id est nouveau),
     // sans la phrase (toile-dite.js). `rang` : leur rang dans le plan dit.
     ajouterDites(pieces) {
       this.dites = this.dites || new Set();
-      var avant = this.ctx.ids ? this.ctx.ids() : [];
+      var avant = this.ctx.ids ? this.ctx.ids() : [], ajoutees = 0;
       pieces.forEach((p, i) => {
         if (!p || typeof p !== "object" || typeof p.id !== "string" || this.dites.has(p.id) || (this.tour && this.tour.ids.has(p.id))) return;
-        this.dites.add(p.id);
+        this.dites.add(p.id); ajoutees++;
         this.silhouette();
         this.ctx.poser(p, i, { niveau: 1 }, { recomposee: avant.indexOf(p.id) >= 0 });
       });
       this.geste();
+      if (ajoutees && toileCarteSeule(pieces, avant)) this.ouvrirCarte();
     }
+    ouvrirCarte() { if (this.ctx.ouvrirCarte) setTimeout(() => { if (this.ouverte) this.ctx.ouvrirCarte(); }, 500); }
     // Fin d'un tour sans plan (erreur) ou plan montré tel quel par la toile : plus de « Igor regarde… ».
     fini() { this.tour = null; this.regarde.hidden = true; this.silhouette(); }
     // Sous une pièce : Épingler, Plein écran, Envoyer au téléphone. `agir` : {epingler(), plein(), envoyer(pos)}.

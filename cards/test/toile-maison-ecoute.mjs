@@ -28,8 +28,8 @@ const host = (page, k) => dansToile(page, (r, k) => r.host.dataset[k], k);
 const clic = async (page, fn) => { const b = await dansToile(page, `(r) => { const e = (${fn})(r); if (!e) return null; const x = e.getBoundingClientRect(); return { x: x.x + x.width / 2, y: x.y + x.height / 2 }; }`); if (b) await page.mouse.click(b.x, b.y); return !!b; };
 
 // ---------- la météo Doux et la baie (accueil) ----------
-const doux = await dansToile(page, (r) => ({ baie: !!r.querySelector(".accueil .ciel .baie svg"), pictos: r.querySelectorAll(".accueil svg.doux").length, mdi: r.querySelectorAll(".accueil .ciel > svg:not(.doux)").length }));
-check("accueil : la baie derrière la température et des pictogrammes Doux", doux.baie && doux.pictos >= 3 && doux.mdi === 0, JSON.stringify(doux));
+const ciel = await dansToile(page, (r) => ({ grand: !!r.querySelector(".accueil .meteo .m-haut > svg.i-t"), heures: r.querySelectorAll(".accueil .meteo .m-hs svg.i-t").length, baie: !!r.querySelector(".accueil .baie") }));
+check("accueil : le ciel au trait, sans bandeau (croquis 175)", ciel.grand && ciel.heures >= 2 && !ciel.baie, JSON.stringify(ciel));
 await capture(page, "01-accueil-mode-maison-meteo-doux.png");
 
 // ---------- la pastille « Mode maison » ----------
@@ -74,7 +74,7 @@ check("sourdine : un toucher envoie { active: true, duree: toujours }", recus.so
 site.etat = { mode: "veille", version: 1, seul: false, sourdine: { active: true, jusqu_a: null, cause: "bouton" } };
 await attendre(page, () => document.querySelector("igor-toile").dataset.sourdine === "bouton", 4000);
 const sd = await dansToile(page, (r) => ({ bouton: r.querySelector(".barre .sourdine").classList.contains("on"), pilule: r.querySelector(".barre .demande").classList.contains("sourd"), bandeau: (r.querySelector(".bandeau-sourdine") || {}).textContent || "" }));
-check("sourdine : bouton ambre, pilule « Réveiller Igor », bandeau", sd.bouton && sd.pilule && /Igor est en sourdine/.test(sd.bandeau) && /jusqu'à ce que vous le réveilliez/.test(sd.bandeau), JSON.stringify(sd));
+check("sourdine : bouton ambre, pilule « Réveiller Igor », zone « Igor n'écoute pas » et « Réactiver »", sd.bouton && sd.pilule && /Igor n'écoute pas/.test(sd.bandeau) && /jusqu'à ce que vous le réveilliez/.test(sd.bandeau) && /Réactiver/.test(sd.bandeau), JSON.stringify(sd));
 await page.waitForTimeout(600);
 await capture(page, "04-sourdine-bandeau.png");
 site.etat = { ...site.etat, version: 2, vocal: { id: 40, phase: "ecoute" } };
@@ -106,15 +106,15 @@ site.etat = { mode: "veille", version: 4, seul: false, vocal: { id: 50, phase: "
 await attendre(page, () => { const z = document.querySelector("igor-toile").shadowRoot.querySelector(".ecoute"); return z && z.dataset.etat === "ecoute"; }, 5000);
 await page.waitForTimeout(900);
 const b2 = await dansToile(page, (r) => { const q = r.querySelector(".ecoute .qui"); return q && !q.hidden ? { c: q.className, t: q.textContent } : null; });
-check("B2 : l'insigne et le prénom dans la zone", b2 && /reconnu/.test(b2.c) && b2.t === "CCAMILLE", JSON.stringify(b2));
+check("B2 : le prénom et la reconnaissance, en clair sous « Igor écoute »", b2 && /reconnu/.test(b2.c) && b2.t === "Camille · voix reconnue", JSON.stringify(b2));
 await capture(page, "06-ecoute-voix-reconnue.png");
 // Retours du 21 déc. : sans niveau du micro ni mots entendus, ni onde imitée ni « … » (une barre de points sans rien dire).
-const sobre = await dansToile(page, (r) => { const z = r.querySelector(".ecoute"); const vu = (e) => e && getComputedStyle(e).display !== "none"; return { onde: vu(z.querySelector(".onde")), mots: vu(z.querySelector(".mots")), texte: z.querySelector(".mots").textContent, h: z.getBoundingClientRect().height }; });
-check("écoute sans micro : ni onde ni « … », une zone basse", !sobre.onde && !sobre.mots && !/…/.test(sobre.texte) && sobre.h < 160, JSON.stringify(sobre));
+const sobre = await dansToile(page, (r) => { const z = r.querySelector(".ecoute"); return { onde: !!z.querySelector("canvas, .onde, .points"), h: z.getBoundingClientRect().height, oeil: Math.round(z.querySelector(".oz").offsetWidth), croix: Math.round(z.querySelector(".croix").getBoundingClientRect().width) }; });
+check("écoute (croquis 175) : une zone de 128 px, l'œil de 72, × de 84, aucune onde ni point", !sobre.onde && sobre.h === 128 && sobre.oeil === 72 && sobre.croix === 84, JSON.stringify(sobre));
 site.etat = { ...site.etat, version: 5, vocal: { id: 50, phase: "demande", demande: "allume la lumière du salon" }, locuteur: { nom: "Camille", etat: "incertain" } };
 await attendre(page, () => { const z = document.querySelector("igor-toile").shadowRoot.querySelector(".ecoute"); return z && z.dataset.etat === "reflechit"; }, 5000);
 await page.waitForTimeout(2200);
-check("B2 incertain : « CAMILLE ? » en pointillé", /CAMILLE \?/.test(await dansToile(page, (r) => r.querySelector(".ecoute .qui").textContent)));
+check("réflexion : la demande entre guillemets, le prénom incertain devant", (await dansToile(page, (r) => r.querySelector(".ecoute .qui").textContent)) === "Camille ? · « allume la lumière du salon »");
 await capture(page, "07-reflechit-voix-incertaine.png");
 site.etat = { mode: "toile", version: 6, vocal: { id: 50, phase: "fin", demande: "allume la lumière du salon" }, plan: { v: 1, phrase: "C'est allumé, la lumière du salon est à soixante pour cent, et la lampe reste éteinte comme vous l'aviez laissée.", niveau: 1, raison: "essai", suite: [], pieces: [], source: "mur" }, locuteur: null };
 await attendre(page, () => { const z = document.querySelector("igor-toile").shadowRoot.querySelector(".ecoute"); return z && z.dataset.etat === "parle"; }, 5000);
@@ -152,7 +152,7 @@ await attendre(page, () => { const z = document.querySelector("igor-toile").shad
 await page.waitForTimeout(900);
 check("discussion : zone verte « On discute », vitre légère", (await host(page, "vitre")) === "discussion");
 // Règle du 21 déc. : rien d'imité. Sans niveau du micro, pas d'onde non plus en discussion ; la traînée (le vrai compte à rebours) reste.
-const disc = await dansToile(page, (r) => { const z = r.querySelector(".ecoute"); const vu = (e) => e && getComputedStyle(e).display !== "none"; return { onde: vu(z.querySelector(".onde")), trainee: vu(z.querySelector(".trainee")), finir: vu(z.querySelector(".finir")) }; });
+const disc = await dansToile(page, (r) => { const z = r.querySelector(".ecoute"); const vu = (e) => e && getComputedStyle(e).display !== "none"; return { onde: !!z.querySelector("canvas, .onde"), trainee: vu(z.querySelector(".trainee")), finir: vu(z.querySelector(".finir")) }; });
 check("discussion sans micro : pas d'onde imitée, la traînée et « Finir » restent", !disc.onde && disc.trainee && disc.finir, JSON.stringify(disc));
 await capture(page, "10-discussion-zone-verte.png");
 site.etat = { mode: "veille", version: 8 };
@@ -180,7 +180,7 @@ check("invité : lumières et télé, ni serrure ni alarme", g2.lum >= 2 && !g2.
 check("invité : la barre réduite (Accueil, Son, Sourdine) et « Dites « Igor… » »", g2.barre.every((c) => /accueil|son|sourdine/.test(c)) && /Dites « Igor… »/.test(g2.pilule), JSON.stringify(g2));
 await capture(page, "12-mur-invite-G2a.png");
 // Retours du 21 déc. : la prévision sous la température, comme l'accueil normal, jamais à sa droite.
-const cielInv = await dansToile(page, (r) => { const c = r.querySelector(".mur-invite .ciel"); const t = c && c.querySelector(":scope > b"), h = c && c.querySelector(".hs"); if (!t || !h || !h.children.length) return null; return { tBas: t.getBoundingClientRect().bottom, hHaut: h.getBoundingClientRect().top }; });
+const cielInv = await dansToile(page, (r) => { const c = r.querySelector(".mur-invite .meteo-c"); const t = c && c.querySelector(".m-t"), h = c && c.querySelector(".m-hs"); if (!t || !h || !h.children.length) return null; return { tBas: t.getBoundingClientRect().bottom, hHaut: h.getBoundingClientRect().top }; });
 check("invité : la prévision sous la température", cielInv && cielInv.hHaut >= cielInv.tBas - 2, JSON.stringify(cielInv));
 await clic(page, "(r) => r.querySelector('.mur-invite .presence .mode')");
 await page.waitForTimeout(500);

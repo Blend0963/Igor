@@ -35,7 +35,7 @@
   // after the app starts (once per session; a touch skips it; `intro: false`
   // on the wall: never). Home Assistant's own logo comes before; this follows.
   var INTRO_CSS = [
-    ".igor-intro { position: fixed; inset: 0; z-index: 2147483000; background: #07080a; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4vh; transition: opacity .6s ease; cursor: pointer; }",
+    ".igor-intro { position: fixed; inset: 0; z-index: 2147483000; background: #080808; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4vh; transition: opacity .6s ease; cursor: pointer; }",
     ".igor-intro.out { opacity: 0; pointer-events: none; }",
     ".igor-intro svg { width: min(24vw, 34vh); height: auto; overflow: visible; }",
     ".igor-intro .pillar { transform-origin: 128px 236px; transform: scaleY(0); animation: igor-in-grow .5s cubic-bezier(.2,.8,.2,1) .2s forwards; }",

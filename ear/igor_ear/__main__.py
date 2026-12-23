@@ -503,10 +503,20 @@ def run(settings: Settings) -> None:
             listener.arreter("voix")
             abandonner_ecoute()
 
+    def ecouter_au_bouton(actif: bool) -> None:
+        """« Demander à Igor » touché sur le mur : comme son nom, sans le dire. S'il parlait, il se tait d'abord."""
+        if en_reponse[0] or not actif:
+            if en_reponse[0]:
+                couper_voix()
+            abandonner_ecoute()
+            listener.arreter("mur")
+        if actif:
+            listener.listen_now(max(settings.followup_seconds, 8.0) + 2.0)
+
     ordres = None
     if settings.act and direct is not None:
         from .ordres import Ordres
-        ordres = Ordres(arreter=arret_du_coeur, sourdine=sourdine)
+        ordres = Ordres(arreter=arret_du_coeur, sourdine=sourdine, ecouter=ecouter_au_bouton)
 
     # L'empreinte de la voix (locuteur.py) : facultative ; sans sherpa-onnx ou sans voix apprise, rien ne change.
     noteur = None

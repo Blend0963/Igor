@@ -14,6 +14,7 @@ import type { Borne } from "../../pieces/agir-valeur.js";
 import type { FabriqueJetons } from "./jetons-mur.js";
 import { saitFaire, textes } from "./capacites.js";
 import { nomPropre } from "./noms.js";
+import { couleurLampe } from "./maison.js";
 
 export interface BoutonOption {
   libelle: string;
@@ -25,7 +26,7 @@ export type GroupeOption =
   | { genre: "boutons"; libelle: string; boutons: BoutonOption[] }
   /** `diviseur` : la valeur envoyée est celle du curseur divisée par lui (le volume, 0..1, réglé de 0 à 100). */
   | { genre: "curseur"; libelle: string; min: number; max: number; pas: number; valeur: number; unite: string; diviseur?: number; jeton: string }
-  | { genre: "couleurs"; libelle: string; couleurs: [number, number, number][]; jeton: string }
+  | { genre: "couleurs"; libelle: string; couleurs: [number, number, number][]; /** La couleur de la lampe allumée (#rrggbb) : le mur entoure la pastille la plus proche. */ courante?: string; jeton: string }
   | { genre: "choix"; libelle: string; choix: { libelle: string; valeur: string; choisi: boolean }[]; jeton: string };
 
 export interface OptionsAppareil {
@@ -36,8 +37,8 @@ export interface OptionsAppareil {
   groupes: GroupeOption[];
 }
 
-/** Les dix couleurs de la feuille du site (site-more.js). */
-export const COULEURS: [number, number, number][] = [[255, 255, 255], [255, 197, 143], [255, 120, 80], [255, 60, 60], [255, 90, 200], [150, 100, 255], [70, 130, 255], [70, 220, 230], [90, 220, 120], [230, 220, 80]];
+/** Les neuf pastilles de la feuille du mur (croquis 175, planche C). */
+export const COULEURS: [number, number, number][] = [[255, 176, 92], [255, 241, 214], [229, 50, 59], [226, 169, 74], [127, 199, 154], [79, 200, 189], [98, 182, 234], [120, 108, 240], [208, 108, 240]];
 const NETTOYAGE: Record<string, string> = { sweeping: "Balayage", mopping: "Serpillère", sweeping_and_mopping: "Balayage et serpillère", mopping_after_sweeping: "Serpillère après balayage" };
 const CLIM: Record<string, string> = { off: "Arrêt", heat: "Chauffage", cool: "Climatisation", heat_cool: "Auto (chaud/froid)", auto: "Auto", dry: "Déshumidification", fan_only: "Ventilation" };
 const FAITS: [string, string, string?][] = [["battery_level", "Batterie", "%"], ["current_temperature", "Température", "°"], ["humidity", "Humidité", "%"], ["media_title", "Titre"], ["media_artist", "Artiste"], ["status", "État"]];
@@ -89,7 +90,8 @@ export function optionsAppareil(e: EtatHa, f: FabriqueJetons, autres: (id: strin
       if (s.blanc) curseur("Chaleur du blanc", "light.turn_on", "color_temp_kelvin", { genre: "entier", min: s.blanc.min, max: s.blanc.max }, nombre(a.color_temp_kelvin) ?? Math.round((s.blanc.min + s.blanc.max) / 2), "K", 50);
       if (s.couleur) {
         const jeton = f.valeur(`Couleur ${nom}`, "light.turn_on", id, "rgb_color", { genre: "rgb" });
-        if (jeton) groupes.push({ genre: "couleurs", libelle: "Couleur", couleurs: COULEURS.map((c) => [...c] as [number, number, number]), jeton });
+        const courante = couleurLampe(e);
+        if (jeton) groupes.push({ ...(courante ? { courante } : {}), genre: "couleurs", libelle: "Couleur", couleurs: COULEURS.map((c) => [...c] as [number, number, number]), jeton });
       }
       rangee("Effet", s.effets.map((x) => bouton(x, "light.turn_on", { effect: x }, a.effect === x)));
       break;

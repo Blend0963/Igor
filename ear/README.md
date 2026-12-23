@@ -306,6 +306,8 @@ cancelled? »). Le journal dit chaque coupure (« Interrupted (…) »).
 ## Arrêter Igor, sourdine, mode invité, qui parle (lot « la maison qui écoute »)
 
 - **Les ordres du cœur** arrivent par le canal de la discussion, tenu ouvert jusqu'à 25 s (`?attendre=25`) :
+  `ecouter` (« Demander à Igor » touché sur le mur : la phrase qui suit est pour Igor, sans le nom ; faux : on y
+  renonce),
   `arreter` (la voix est coupée, l'écoute abandonnée, la relance et la discussion fermées), `sourdine` (le micro
   est fermé à la source, `parec` arrêté ; rien ne part), `invite` (le nom devient obligatoire pour tout). Un cœur
   d'avant répond aussitôt : l'oreille revient au relevé toutes les 2 s.

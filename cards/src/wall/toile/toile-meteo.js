@@ -3,56 +3,38 @@
   // `GET /meteo?lieu=maison` (site/meteo/contrat.ts), lu par l'API du propriétaire du mur (/moi, clé présente).
   // En-tête, phrase, vigilance, pluie des deux heures, prochaines heures, jours, qualité de l'air, pollens, mesures,
   // sources. Rien que des nœuds et du texte (textContent) : aucune donnée du serveur ne passe par innerHTML.
-  // Les pictogrammes du ciel : la famille « Doux » d'Igor (meteo-doux.js, croquis 166) depuis le lot de décembre 2026 ;
-  // les tracés MDI ci-dessous (@mdi/js, licence Apache 2.0) ne servent plus au mur et restent pour qui les appelle encore.
-  var METEO_MUR_ICONES = {
-    soleil: "M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M3.36,17L5.12,13.23C5.26,14 5.53,14.78 5.95,15.5C6.37,16.24 6.91,16.86 7.5,17.37L3.36,17M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M20.64,17L16.5,17.36C17.09,16.85 17.62,16.22 18.04,15.5C18.46,14.77 18.73,14 18.87,13.21L20.64,17M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z",
-    lune: "M17.75,4.09L15.22,6.03L16.13,9.09L13.5,7.28L10.87,9.09L11.78,6.03L9.25,4.09L12.44,4L13.5,1L14.56,4L17.75,4.09M21.25,11L19.61,12.25L20.2,14.23L18.5,13.06L16.8,14.23L17.39,12.25L15.75,11L17.81,10.95L18.5,9L19.19,10.95L21.25,11M18.97,15.95C19.8,15.87 20.69,17.05 20.16,17.8C19.84,18.25 19.5,18.67 19.08,19.07C15.17,23 8.84,23 4.94,19.07C1.03,15.17 1.03,8.83 4.94,4.93C5.34,4.53 5.76,4.17 6.21,3.85C6.96,3.32 8.14,4.21 8.06,5.04C7.79,7.9 8.75,10.87 10.95,13.06C13.14,15.26 16.1,16.22 18.97,15.95M17.33,17.97C14.5,17.81 11.7,16.64 9.53,14.5C7.36,12.31 6.2,9.5 6.04,6.68C3.23,9.82 3.34,14.64 6.35,17.66C9.37,20.67 14.19,20.78 17.33,17.97Z",
-    peu: "M12.74,5.47C15.1,6.5 16.35,9.03 15.92,11.46C17.19,12.56 18,14.19 18,16V16.17C18.31,16.06 18.65,16 19,16A3,3 0 0,1 22,19A3,3 0 0,1 19,22H6A4,4 0 0,1 2,18A4,4 0 0,1 6,14H6.27C5,12.45 4.6,10.24 5.5,8.26C6.72,5.5 9.97,4.24 12.74,5.47M11.93,7.3C10.16,6.5 8.09,7.31 7.31,9.07C6.85,10.09 6.93,11.22 7.41,12.13C8.5,10.83 10.16,10 12,10C12.7,10 13.38,10.12 14,10.34C13.94,9.06 13.18,7.86 11.93,7.3M13.55,3.64C13,3.4 12.45,3.23 11.88,3.12L14.37,1.82L15.27,4.71C14.76,4.29 14.19,3.93 13.55,3.64M6.09,4.44C5.6,4.79 5.17,5.19 4.8,5.63L4.91,2.82L7.87,3.5C7.25,3.71 6.65,4.03 6.09,4.44M18,9.71C17.91,9.12 17.78,8.55 17.59,8L19.97,9.5L17.92,11.73C18.03,11.08 18.05,10.4 18,9.71M3.04,11.3C3.11,11.9 3.24,12.47 3.43,13L1.06,11.5L3.1,9.28C3,9.93 2.97,10.61 3.04,11.3M19,18H16V16A4,4 0 0,0 12,12A4,4 0 0,0 8,16H6A2,2 0 0,0 4,18A2,2 0 0,0 6,20H19A1,1 0 0,0 20,19A1,1 0 0,0 19,18Z",
-    nuage: "M6,19A5,5 0 0,1 1,14A5,5 0 0,1 6,9C7,6.65 9.3,5 12,5C15.43,5 18.24,7.66 18.5,11.03L19,11A4,4 0 0,1 23,15A4,4 0 0,1 19,19H6M19,13H17V12A5,5 0 0,0 12,7C9.5,7 7.45,8.82 7.06,11.19C6.73,11.07 6.37,11 6,11A3,3 0 0,0 3,14A3,3 0 0,0 6,17H19A2,2 0 0,0 21,15A2,2 0 0,0 19,13Z",
-    bruine: "M12.75,4.47C15.1,5.5 16.35,8.03 15.92,10.46C17.19,11.56 18,13.19 18,15V15.17C18.31,15.06 18.65,15 19,15A3,3 0 0,1 22,18A3,3 0 0,1 19,21H17C17,21 16,21 16,20C16,19 17,19 17,19H19A1,1 0 0,0 20,18A1,1 0 0,0 19,17H16V15A4,4 0 0,0 12,11A4,4 0 0,0 8,15H6A2,2 0 0,0 4,17A2,2 0 0,0 6,19H7C7,19 8,19 8,20C8,21 7,21 7,21H6A4,4 0 0,1 2,17A4,4 0 0,1 6,13H6.27C5,11.45 4.6,9.24 5.5,7.25C6.72,4.5 9.97,3.24 12.75,4.47M11.93,6.3C10.16,5.5 8.09,6.31 7.31,8.07C6.85,9.09 6.93,10.22 7.41,11.13C8.5,9.83 10.16,9 12,9C12.7,9 13.38,9.12 14,9.34C13.94,8.06 13.18,6.86 11.93,6.3M13.55,2.63C13,2.4 12.45,2.23 11.88,2.12L14.37,0.82L15.27,3.71C14.76,3.29 14.19,2.93 13.55,2.63M6.09,3.44C5.6,3.79 5.17,4.19 4.8,4.63L4.91,1.82L7.87,2.5C7.25,2.71 6.65,3.03 6.09,3.44M18,8.71C17.91,8.12 17.78,7.55 17.59,7L19.97,8.5L17.92,10.73C18.03,10.08 18.05,9.4 18,8.71M3.04,10.3C3.11,10.9 3.25,11.47 3.43,12L1.06,10.5L3.1,8.28C3,8.93 2.97,9.61 3.04,10.3M12,18.91C12.59,19.82 13,20.63 13,21A1,1 0 0,1 12,22A1,1 0 0,1 11,21C11,20.63 11.41,19.82 12,18.91M12,15.62C12,15.62 9,19 9,21A3,3 0 0,0 12,24A3,3 0 0,0 15,21C15,19 12,15.62 12,15.62Z",
-    pluie: "M6,14.03A1,1 0 0,1 7,15.03C7,15.58 6.55,16.03 6,16.03C3.24,16.03 1,13.79 1,11.03C1,8.27 3.24,6.03 6,6.03C7,3.68 9.3,2.03 12,2.03C15.43,2.03 18.24,4.69 18.5,8.06L19,8.03A4,4 0 0,1 23,12.03C23,14.23 21.21,16.03 19,16.03H18C17.45,16.03 17,15.58 17,15.03C17,14.47 17.45,14.03 18,14.03H19A2,2 0 0,0 21,12.03A2,2 0 0,0 19,10.03H17V9.03C17,6.27 14.76,4.03 12,4.03C9.5,4.03 7.45,5.84 7.06,8.21C6.73,8.09 6.37,8.03 6,8.03A3,3 0 0,0 3,11.03A3,3 0 0,0 6,14.03M12,14.15C12.18,14.39 12.37,14.66 12.56,14.94C13,15.56 14,17.03 14,18C14,19.11 13.1,20 12,20A2,2 0 0,1 10,18C10,17.03 11,15.56 11.44,14.94C11.63,14.66 11.82,14.4 12,14.15M12,11.03L11.5,11.59C11.5,11.59 10.65,12.55 9.79,13.81C8.93,15.06 8,16.56 8,18A4,4 0 0,0 12,22A4,4 0 0,0 16,18C16,16.56 15.07,15.06 14.21,13.81C13.35,12.55 12.5,11.59 12.5,11.59",
-    forte: "M9,12C9.53,12.14 9.85,12.69 9.71,13.22L8.41,18.05C8.27,18.59 7.72,18.9 7.19,18.76C6.65,18.62 6.34,18.07 6.5,17.54L7.78,12.71C7.92,12.17 8.47,11.86 9,12M13,12C13.53,12.14 13.85,12.69 13.71,13.22L11.64,20.95C11.5,21.5 10.95,21.8 10.41,21.66C9.88,21.5 9.56,20.97 9.7,20.43L11.78,12.71C11.92,12.17 12.47,11.86 13,12M17,12C17.53,12.14 17.85,12.69 17.71,13.22L16.41,18.05C16.27,18.59 15.72,18.9 15.19,18.76C14.65,18.62 14.34,18.07 14.5,17.54L15.78,12.71C15.92,12.17 16.47,11.86 17,12M17,10V9A5,5 0 0,0 12,4C9.5,4 7.45,5.82 7.06,8.19C6.73,8.07 6.37,8 6,8A3,3 0 0,0 3,11C3,12.11 3.6,13.08 4.5,13.6V13.59C5,13.87 5.14,14.5 4.87,14.96C4.59,15.43 4,15.6 3.5,15.32V15.33C2,14.47 1,12.85 1,11A5,5 0 0,1 6,6C7,3.65 9.3,2 12,2C15.43,2 18.24,4.66 18.5,8.03L19,8A4,4 0 0,1 23,12C23,13.5 22.2,14.77 21,15.46V15.46C20.5,15.73 19.91,15.57 19.63,15.09C19.36,14.61 19.5,14 20,13.72V13.73C20.6,13.39 21,12.74 21,12A2,2 0 0,0 19,10H17Z",
-    neige: "M6,14A1,1 0 0,1 7,15A1,1 0 0,1 6,16A5,5 0 0,1 1,11A5,5 0 0,1 6,6C7,3.65 9.3,2 12,2C15.43,2 18.24,4.66 18.5,8.03L19,8A4,4 0 0,1 23,12A4,4 0 0,1 19,16H18A1,1 0 0,1 17,15A1,1 0 0,1 18,14H19A2,2 0 0,0 21,12A2,2 0 0,0 19,10H17V9A5,5 0 0,0 12,4C9.5,4 7.45,5.82 7.06,8.19C6.73,8.07 6.37,8 6,8A3,3 0 0,0 3,11A3,3 0 0,0 6,14M7.88,18.07L10.07,17.5L8.46,15.88C8.07,15.5 8.07,14.86 8.46,14.46C8.85,14.07 9.5,14.07 9.88,14.46L11.5,16.07L12.07,13.88C12.21,13.34 12.76,13.03 13.29,13.17C13.83,13.31 14.14,13.86 14,14.4L13.41,16.59L15.6,16C16.14,15.86 16.69,16.17 16.83,16.71C16.97,17.24 16.66,17.79 16.12,17.93L13.93,18.5L15.54,20.12C15.93,20.5 15.93,21.15 15.54,21.54C15.15,21.93 14.5,21.93 14.12,21.54L12.5,19.93L11.93,22.12C11.79,22.66 11.24,22.97 10.71,22.83C10.17,22.69 9.86,22.14 10,21.6L10.59,19.41L8.4,20C7.86,20.14 7.31,19.83 7.17,19.29C7.03,18.76 7.34,18.21 7.88,18.07Z",
-    orage: "M6,16A5,5 0 0,1 1,11A5,5 0 0,1 6,6C7,3.65 9.3,2 12,2C15.43,2 18.24,4.66 18.5,8.03L19,8A4,4 0 0,1 23,12A4,4 0 0,1 19,16H18A1,1 0 0,1 17,15A1,1 0 0,1 18,14H19A2,2 0 0,0 21,12A2,2 0 0,0 19,10H17V9A5,5 0 0,0 12,4C9.5,4 7.45,5.82 7.06,8.19C6.73,8.07 6.37,8 6,8A3,3 0 0,0 3,11A3,3 0 0,0 6,14H7A1,1 0 0,1 8,15A1,1 0 0,1 7,16H6M12,11H15L13,15H15L11.25,22L12,17H9.5L12,11Z",
-    brouillard: "M3,15H13A1,1 0 0,1 14,16A1,1 0 0,1 13,17H3A1,1 0 0,1 2,16A1,1 0 0,1 3,15M16,15H21A1,1 0 0,1 22,16A1,1 0 0,1 21,17H16A1,1 0 0,1 15,16A1,1 0 0,1 16,15M1,12A5,5 0 0,1 6,7C7,4.65 9.3,3 12,3C15.43,3 18.24,5.66 18.5,9.03L19,9C21.19,9 22.97,10.76 23,13H21A2,2 0 0,0 19,11H17V10A5,5 0 0,0 12,5C9.5,5 7.45,6.82 7.06,9.19C6.73,9.07 6.37,9 6,9A3,3 0 0,0 3,12C3,12.35 3.06,12.69 3.17,13H1.1L1,12M3,19H5A1,1 0 0,1 6,20A1,1 0 0,1 5,21H3A1,1 0 0,1 2,20A1,1 0 0,1 3,19M8,19H21A1,1 0 0,1 22,20A1,1 0 0,1 21,21H8A1,1 0 0,1 7,20A1,1 0 0,1 8,19Z"
-  };
-  // Pictogrammes ajoutés (0.90.0) : grêle, vent, phénomène exceptionnel (dessins d'Igor, 24 × 24).
-  METEO_MUR_ICONES.grele = "M6,14A1,1 0 0,1 7,15A1,1 0 0,1 6,16A5,5 0 0,1 1,11A5,5 0 0,1 6,6C7,3.65 9.3,2 12,2C15.43,2 18.24,4.66 18.5,8.03L19,8A4,4 0 0,1 23,12A4,4 0 0,1 19,16H18A1,1 0 0,1 17,15A1,1 0 0,1 18,14H19A2,2 0 0,0 21,12A2,2 0 0,0 19,10H17V9A5,5 0 0,0 12,4C9.5,4 7.45,5.82 7.06,8.19C6.73,8.07 6.37,8 6,8A3,3 0 0,0 3,11A3,3 0 0,0 6,14M8 17a1.3 1.3 0 1 0 0 2.6A1.3 1.3 0 0 0 8 17zm4 2.4a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zM16 17a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z";
-  METEO_MUR_ICONES.vent = "M3 8h11.5A2.5 2.5 0 1 0 12 5.5h-2A4.5 4.5 0 1 1 14.5 10H3zm0 4h15.5a3.5 3.5 0 1 1-3.5 3.5h2a1.5 1.5 0 1 0 1.5-1.5H3zm0 4h8v2H3z";
-  METEO_MUR_ICONES.alerte = "M12 2 1 21h22zm-1 7h2v6h-2zm0 8h2v2h-2z";
+  // Les pictogrammes du ciel : la famille au trait du mur (toile-traits.js), comme la carte météo de l'accueil.
   // Les conditions de Home Assistant (weather.*) vers les mêmes pictogrammes que les codes WMO.
   var METEO_MUR_HA = { "sunny": "soleil", "clear-night": "lune", "partlycloudy": "peu", "cloudy": "nuage", "fog": "brouillard", "rainy": "pluie", "pouring": "forte",
     "lightning": "orage", "lightning-rainy": "orage", "snowy": "neige", "snowy-rainy": "neige", "hail": "grele", "windy": "vent", "windy-variant": "vent", "exceptional": "alerte" };
   var TOILE_METEO_CSS = [
-    ".meteo-mur { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 28px 40px 80px; display: flex; flex-direction: column; gap: 26px; font-size: 24px; }",
-    // 0.94.0 : le ciel dessiné derrière la température (meteo-scene.js) ; la scène remplit le cadre, le texte passe devant.
-    ".meteo-mur .m-hero { position: relative; flex: none; min-height: 400px; display: flex; align-items: flex-end; overflow: hidden; border-radius: 28px; border: 1px solid var(--t-line); background: var(--t-card); }",
-    ".meteo-mur .m-hero > .ms { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }",
-    ".meteo-mur .m-hero .m-tete { position: relative; z-index: 1; width: 100%; flex-direction: column; align-items: flex-start; gap: 4px; padding: 0 36px 30px; text-shadow: 0 1px 14px rgba(0, 0, 0, 0.45); }",
-    ".meteo-mur .m-tete { display: flex; align-items: center; gap: 28px; }",
-    ".meteo-mur .m-temp { font-family: var(--t-num); font-size: 132px; font-weight: 300; line-height: 1; }",
-    ".meteo-mur .m-ciel { display: flex; flex-direction: column; gap: 6px; } .meteo-mur .m-ciel b { font-size: 34px; font-weight: 500; } .meteo-mur .m-ciel span { color: var(--t-dim); font-size: 24px; }",
-    ".meteo-mur .m-tete svg { width: 120px; height: 120px; fill: var(--t-fg); margin-left: auto; }",
-    ".meteo-mur .m-phrase { font-size: 30px; line-height: 1.35; }",
-    ".meteo-mur .m-carte { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 22px; padding: 22px 26px; display: flex; flex-direction: column; gap: 16px; }",
-    ".meteo-mur .m-carte h3 { margin: 0; font-size: 22px; font-weight: 500; color: var(--t-dim); text-transform: uppercase; letter-spacing: 0.06em; }",
-    ".meteo-mur .m-vig.jaune { border-color: #d8b13a; } .meteo-mur .m-vig.orange { border-color: #e8833a; } .meteo-mur .m-vig.rouge { border-color: var(--t-red); }",
+    // La matière (croquis 175, déduite de la carte météo de l'accueil : non dessinée) : le ciel et chaque rubrique
+    // sont des cartes en relief, leur titre une étiquette, les mesures des tuiles, les échelles des creux fins. Une
+    // vigilance est un verre teinté de sa couleur. Les marges de 40 px laissent la place des ombres.
+    ".meteo-mur { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 20px 48px 96px; display: flex; flex-direction: column; gap: 30px; font-size: 24px; }",
+    // L'en-tête : la carte météo de l'accueil (toile-meteo-carte.js), sans dessin de ciel (retour du 23 décembre 2026).
+    ".meteo-mur .m-carte.meteo-c { flex: none; padding: 26px 36px 34px; gap: 0; } .meteo-mur .meteo-c .m-c span { display: block; }",
+    ".meteo-mur svg.i-t { color: var(--t-fg); } .meteo-mur svg.i-t.eau { color: var(--t-blue); }",
+    ".meteo-mur .m-phrase { font: 300 38px/1.32 var(--t-font); }",
+    ".meteo-mur .m-carte { padding: 26px 30px; display: flex; flex-direction: column; gap: 16px; " + MATIERE.carte + " }",
+    ".meteo-mur .m-carte h3 { margin: 0; font-size: 19px; " + MATIERE.etiquette + " }",
+    // L'orange d'une vigilance est sa couleur officielle (une donnée, pas une teinte du thème).
+    ".meteo-mur .m-vig { " + MATIERE.verre + " border-radius: var(--t-r-carte); } .meteo-mur .m-vig.jaune { --c: var(--t-c-ambre); } .meteo-mur .m-vig.orange { --c: 232,131,58; } .meteo-mur .m-vig.rouge { --c: var(--t-c-rouge); }",
     ".meteo-mur .m-vig b { font-size: 28px; } .meteo-mur .m-petit { color: var(--t-dim); font-size: 21px; }",
     ".meteo-mur .m-barres { display: flex; align-items: flex-end; gap: 8px; height: 120px; }",
-    ".meteo-mur .m-barres i { flex: 1; background: var(--t-line); border-radius: 6px 6px 2px 2px; min-height: 4px; transition: height 0.6s ease-out; } .meteo-mur .m-barres i.p { background: var(--t-blue); }",
+    ".meteo-mur .m-barres i { flex: 1; background: var(--t-line); border-radius: 6px 6px 2px 2px; min-height: 4px; } .meteo-mur .m-barres i.p { background: var(--t-blue); }",
     ".meteo-mur .m-legende { display: flex; justify-content: space-between; color: var(--t-dim); font-size: 19px; }",
     ".meteo-mur .m-heures { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px 8px; }",
-    ".meteo-mur .m-heure { display: flex; flex-direction: column; align-items: center; gap: 6px; } .meteo-mur .m-heure svg { width: 48px; height: 48px; fill: var(--t-fg); }",
-    ".meteo-mur .m-heure .h { color: var(--t-dim); font-size: 20px; } .meteo-mur .m-heure .t { font-family: var(--t-num); font-size: 28px; } .meteo-mur .m-heure .pp { color: var(--t-blue); font-size: 19px; min-height: 23px; }",
+    ".meteo-mur .m-heure { display: flex; flex-direction: column; align-items: center; gap: 6px; } .meteo-mur .m-heure svg.i-t { font-size: 42px; }",
+    ".meteo-mur .m-heure .h { color: var(--t-dim); font-size: 20px; } .meteo-mur .m-heure .t { font-size: 28px; " + MATIERE.num + " font-weight: 400; } .meteo-mur .m-heure .pp { color: var(--t-blue); font-size: 19px; min-height: 23px; }",
     ".meteo-mur .m-jour { display: grid; grid-template-columns: 110px 52px 80px 70px 1fr 70px; align-items: center; gap: 12px; min-height: 64px; }",
-    ".meteo-mur .m-jour svg { width: 46px; height: 46px; fill: var(--t-fg); } .meteo-mur .m-jour .pp { color: var(--t-blue); font-size: 20px; }",
+    ".meteo-mur .m-jour svg.i-t { font-size: 40px; } .meteo-mur .m-jour .pp { color: var(--t-blue); font-size: 20px; }",
     ".meteo-mur .m-jour .mn { color: var(--t-dim); text-align: right; font-family: var(--t-num); } .meteo-mur .m-jour .mx { font-family: var(--t-num); }",
-    ".meteo-mur .m-echelle { position: relative; height: 10px; border-radius: 5px; background: var(--t-card2); } .meteo-mur .m-echelle i { position: absolute; top: 0; bottom: 0; border-radius: 5px; background: linear-gradient(90deg, var(--t-blue), var(--t-amber)); }",
-    ".meteo-mur .m-segs { display: flex; gap: 6px; } .meteo-mur .m-segs i { flex: 1; height: 12px; border-radius: 6px; background: var(--t-card2); }",
+    ".meteo-mur .m-echelle { position: relative; height: 10px; border-radius: 5px; " + MATIERE.creuxFin + " } .meteo-mur .m-echelle i { position: absolute; top: 0; bottom: 0; border-radius: 5px; background: linear-gradient(90deg, var(--t-blue), var(--t-amber)); }",
+    ".meteo-mur .m-segs { display: flex; gap: 6px; } .meteo-mur .m-segs i { flex: 1; height: 12px; border-radius: 6px; " + MATIERE.creuxFin + " }",
     ".meteo-mur .m-pollen { display: grid; grid-template-columns: 200px 1fr 160px; align-items: center; gap: 16px; }",
-    ".meteo-mur .m-minis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }",
-    ".meteo-mur .m-mini { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 18px; padding: 16px 18px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }",
+    ".meteo-mur .m-minis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }",
+    ".meteo-mur .m-mini { padding: 18px 22px; display: flex; flex-direction: column; gap: 4px; min-width: 0; " + MATIERE.tuile + " }",
     ".meteo-mur .m-mini span { color: var(--t-dim); font-size: 19px; } .meteo-mur .m-mini b { font-size: 30px; font-weight: 500; font-family: var(--t-num); } .meteo-mur .m-mini small { color: var(--t-dim); font-size: 19px; }",
     ".meteo-mur .m-sources { color: var(--t-mute); font-size: 19px; }"
   ].join("\n");
@@ -73,10 +55,12 @@
       85: "Averses de neige", 86: "Averses de neige", 95: "Orage", 96: "Orage et grêle", 99: "Orage et grêle" };
     return t[c] || "";
   }
-  // `code` : un code WMO (contrat météo d'Igor) ou une condition de Home Assistant (« partlycloudy »…) ; `px` : la taille
-  // affichée (sous 32 px, la variante mini du croquis 166). Le pictogramme « Doux » (meteo-doux.js).
-  function meteoMurIcone(code, jour, parent, px) {
-    return meteoDouxSvg(meteoDouxCiel(code, jour), typeof px === "number" ? px : 48, parent);
+  // `code` : un code WMO (contrat météo d'Igor) ou une condition de Home Assistant (« partlycloudy »…). Le pictogramme
+  // au trait de la carte météo de l'accueil (toile-meteo-carte.js), bleu quand il tombe quelque chose.
+  function meteoMurIcone(code, jour, parent) {
+    var k = METEO_TRAITS[meteoDouxCiel(code, jour)] || "nuage", s = toileTrait(k, parent);
+    if (k === "pluie" || k === "neige" || k === "orage" || k === "grele") s.classList.add("eau");
+    return s;
   }
   function meteoMurHeure(ms) { var d = new Date(ms); return isFinite(d.getTime()) ? d.getHours() + " h" : ""; }
   function meteoMurHeureMin(v) {
@@ -130,19 +114,15 @@
     var w = el("div", "meteo-mur", corps);
     var mt = m.maintenant || {};
     var auj = Array.isArray(m.jours) && m.jours[0] ? m.jours[0] : {};
-    // En-tête : la température, le ciel, le ressenti, max et min.
-    var hero = el("div", "m-hero", w);
-    meteoBaieMonter(hero, meteoDouxCiel(mt.code != null ? mt.code : mt.condition, mt.jour));
-    var tete = el("div", "m-tete", hero);
-    var temp = el("div", "m-temp", tete, meteoMurDeg(mt.temp));
-    meteoSceneCompter(temp, meteoMurNombre(mt.temp), meteoMurDeg);
-    var ciel = el("div", "m-ciel", tete);
-    el("b", "", ciel, meteoMurCiel(mt.code, mt.jour) || "Météo");
-    var sous = [];
-    if (meteoMurNombre(mt.ressentie) != null) sous.push("Ressenti " + meteoMurDeg(mt.ressentie));
+    // En-tête : la même carte qu'à l'accueil, sans ses heures (elles sont en entier plus bas), avec le ressenti, max et min.
+    var tete = meteoMurCarte(w, "Météo à la maison", "meteo-c"), zone = el("div", "", tete);
+    tete.insertBefore(el("div", "teinte"), tete.firstChild);
+    toileMeteoCarte(tete, zone, m, 0);
+    var ciel = zone.querySelector(".m-c"), sous = [];
+    if (meteoMurNombre(mt.ressentie) != null) sous.push("ressenti " + meteoMurDeg(mt.ressentie));
     if (meteoMurNombre(auj.max) != null) sous.push("max " + meteoMurDeg(auj.max) + " · min " + meteoMurDeg(auj.min));
-    el("span", "", ciel, sous.join(" · "));
-    if (m.lieu && m.lieu.nom) el("span", "", ciel, String(m.lieu.nom).slice(0, 60));
+    if (sous.length) el("span", "", ciel, sous.join(" · "));
+    if (m.lieu && m.lieu.nom && !/^maison$/i.test(m.lieu.nom)) el("span", "", ciel, String(m.lieu.nom).slice(0, 60));
     el("p", "m-phrase", w, meteoMurPhrase(m, now));
     // Vigilance (rien si verte).
     var vig = m.vigilance;
@@ -165,7 +145,7 @@
         b.style.height = b.dataset.h + "%";
         b.title = toileNombre(Math.round(mm * 10) / 10) + " mm";
       });
-      meteoSceneRemplir(barres);
+      mouvementBarres(barres);
       var lg = el("div", "m-legende", p);
       ["maint.", "+30 min", "+1 h", "+1 h 30", "+2 h"].forEach(function (t) { el("span", "", lg, t); });
     }
@@ -176,7 +156,7 @@
       hs.forEach(function (h) {
         var x = el("div", "m-heure", grille);
         el("span", "h", x, meteoMurHeure(Number(h.t)));
-        meteoMurIcone(h.code, h.jour, x, 48);
+        meteoMurIcone(h.code, h.jour, x);
         el("span", "t", x, meteoMurDeg(h.temp));
         el("span", "pp", x, meteoMurNombre(h.pluieProba) >= 20 ? Math.round(h.pluieProba) + " %" : "");
       });
@@ -192,7 +172,7 @@
         var l = el("div", "m-jour", jc), date = String(j.date || "");
         var nom = date === cle(aujd) ? "Auj." : date === cle(demain) ? "Dem." : (function () { var d = new Date(date + "T12:00:00"); return isFinite(d.getTime()) ? METEO_MUR_JOURS[d.getDay()] : date; })();
         el("span", "", l, nom);
-        meteoMurIcone(j.code, true, l, 46);
+        meteoMurIcone(j.code, true, l);
         el("span", "pp", l, meteoMurNombre(j.pluieProba) >= 40 ? Math.round(j.pluieProba) + " %" : "");
         el("span", "mn", l, meteoMurDeg(j.min));
         var ech = el("div", "m-echelle", l), i = el("i", "", ech);

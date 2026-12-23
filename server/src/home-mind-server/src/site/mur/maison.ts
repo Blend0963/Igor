@@ -37,7 +37,7 @@ export interface AppareilVu {
   domaine: string;
   etat: string;
   onglet: Onglet;
-  /** 0..100 : la luminosité d'une lumière, la position d'un volet, le volume d'un lecteur. */
+  /** 0..100 : la luminosité d'une lumière, la position d'un volet, le volume d'un lecteur, la vitesse d'un ventilateur, la batterie d'un aspirateur. */
   niveau?: number;
   /** L'unité d'un capteur (onglet réseau). */
   unite?: string;
@@ -59,6 +59,12 @@ export interface AppareilVu {
   masque?: boolean;
   /** La couleur réelle d'une lampe allumée (#rrggbb) : rgb_color, sinon hs_color, sinon la teinte de son blanc réglable. */
   couleur?: string;
+  /** Cette couleur en un mot, pour la ligne d'état : « blanc chaud », « bleu ». */
+  teinte?: string;
+  /** La source d'un lecteur allumé (« HDMI 1 »). */
+  source?: string;
+  /** Où en est le morceau d'un lecteur qui joue, en secondes (la position au moment de la réponse). */
+  avancement?: { position: number; duree: number };
   /** Montrer la ligne d'état sous le nom (jamais pour une scène, un script ou un bouton, sauf choix contraire). */
   ligne?: boolean;
   /** Depuis quand, dit en clair (« il y a 2 h »), pour un état qui est une date. */
@@ -77,6 +83,8 @@ export interface PieceVue {
   id: string;
   nom: string;
   appareils: AppareilVu[];
+  /** La température de la pièce (°C), quand un de ses capteurs la donne. */
+  temperature?: number;
 }
 
 export interface VueMaison {
@@ -146,6 +154,33 @@ export function couleurLampe(e: EtatHa): string | undefined {
   return undefined;
 }
 
+/** La couleur d'une lampe allumée en un mot : un blanc par sa température, une couleur par sa teinte ; undefined sinon. */
+export function teinteLampe(e: EtatHa): string | undefined {
+  if (domaine(e.entity_id) !== "light" || e.state !== "on") return undefined;
+  const a = e.attributes ?? {};
+  const k = typeof a.color_temp_kelvin === "number" && Number.isFinite(a.color_temp_kelvin) ? a.color_temp_kelvin : undefined;
+  if (k !== undefined && (a.color_mode === "color_temp" || a.color_mode === undefined)) return k < 3500 ? "blanc chaud" : k < 5000 ? "blanc neutre" : "blanc froid";
+  const c = couleurLampe(e);
+  if (!c) return undefined;
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+  if (max === 0) return undefined;
+  if (d / max < 0.2) return b > r ? "blanc froid" : r > b ? "blanc chaud" : "blanc";
+  const t = (60 * (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4)) % 360;
+  return t < 15 ? "rouge" : t < 42 ? "orange" : t < 68 ? "jaune" : t < 165 ? "vert" : t < 195 ? "turquoise" : t < 255 ? "bleu" : t < 290 ? "violet" : t < 345 ? "rose" : "rouge";
+}
+
+/** Où en est le morceau qui joue : seulement quand le lecteur donne sa position ET sa durée. */
+function avancementDe(e: EtatHa, maintenant = Date.now()): { position: number; duree: number } | undefined {
+  if (domaine(e.entity_id) !== "media_player" || e.state !== "playing") return undefined;
+  const a = e.attributes ?? {}, n = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+  const duree = n(a.media_duration), depart = n(a.media_position);
+  if (!duree || duree <= 0 || depart === undefined) return undefined;
+  const maj = typeof a.media_position_updated_at === "string" ? Date.parse(a.media_position_updated_at) : NaN;
+  const position = depart + (Number.isFinite(maj) ? Math.max(0, (maintenant - maj) / 1000) : 0);
+  return { position: Math.round(Math.max(0, Math.min(duree, position))), duree: Math.round(duree) };
+}
+
 function ongletDe(e: EtatHa): Onglet {
   const d = domaine(e.entity_id);
   const classe = typeof e.attributes?.device_class === "string" ? e.attributes.device_class : "";
@@ -163,6 +198,8 @@ function niveauDe(e: EtatHa): number | undefined {
   if (d === "light" && typeof a.brightness === "number") v = Math.round((a.brightness / 255) * 100);
   else if (d === "cover") v = a.current_position;
   else if (d === "media_player" && typeof a.volume_level === "number") v = Math.round(a.volume_level * 100);
+  else if (d === "fan") v = a.percentage;
+  else if (d === "vacuum") v = a.battery_level;
   return typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : undefined;
 }
 
@@ -192,9 +229,13 @@ function vu(e: EtatHa, onglet?: Onglet, registre?: RegistreHa): AppareilVu {
   const sait = COMMANDABLES.has(d) ? saitFaire(e) : undefined;
   const options = sait ? plusQueLaRangee(d, sait) : undefined;
   const joue = d === "media_player" ? ceQuiJoue(e) : undefined;
-  const couleur = couleurLampe(e);
+  const couleur = couleurLampe(e), teinte = teinteLampe(e), avancement = avancementDe(e);
+  const src = d === "media_player" && !["off", "standby", "unavailable", "unknown"].includes(String(e.state)) && typeof e.attributes?.source === "string" ? e.attributes.source.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 40) : "";
   return {
     ...(couleur ? { couleur } : {}),
+    ...(teinte ? { teinte } : {}),
+    ...(src ? { source: src } : {}),
+    ...(avancement ? { avancement } : {}),
     entite: e.entity_id, nom: nomDe(e), domaine: domaine(e.entity_id), etat: String(e.state).slice(0, 40), onglet: onglet ?? ongletDe(e),
     ...(n !== undefined ? { niveau: n } : {}),
     ...(unite ? { unite } : {}),
@@ -291,7 +332,9 @@ export function vueMaison(etats: readonly EtatHa[], pieces: readonly PieceHa[], 
     let id = idPiece(p.nom);
     while (ids.has(id)) id += "-2";
     ids.add(id);
-    vues.push({ id, nom: p.nom.slice(0, 40), appareils });
+    // La température de la pièce : son premier capteur en °C que le rôle lit (le même choix que les chiffres de l'accueil).
+    const t = p.entites.map((i) => parId.get(i)).find((e) => e && lisible(e.entity_id) && e.attributes?.device_class === "temperature" && /°C/.test(String(e.attributes?.unit_of_measurement ?? "")) && /^-?\d+(\.\d+)?$/.test(String(e.state)));
+    vues.push({ id, nom: p.nom.slice(0, 40), appareils, ...(t ? { temperature: Math.round(Number(t.state) * 10) / 10 } : {}) });
   }
   // Ce qui n'est rangé dans aucune pièce (ou aucune pièce connue) : « Toute la maison » / « Ailleurs ».
   const reste: AppareilVu[] = [];

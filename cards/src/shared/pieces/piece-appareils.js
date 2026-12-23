@@ -14,7 +14,7 @@
     ".l .on { color: var(--p-green); }",
     ".l .ko { color: var(--p-amber); }",
     ".l button { min-width: calc(88px * var(--p-z)); }",
-    ".l button.allume { background: var(--p-green); color: #131211; }",
+    ".l button.allume { --c: var(--p-c-vert); " + PIECES_MATIERE.actif + " }",
     ".msg { color: var(--p-dim); font-size: calc(12px * var(--p-z)); min-height: 1em; }",
     ".msg.err { color: var(--p-amber); }"
   ].join("\n");

@@ -10,7 +10,8 @@ let serveur: Server | undefined;
 afterEach(() => { serveur?.close(); });
 
 const monter = async (mur = true) => {
-  const m = new MaisonEcoute({ discussion: new EtatDiscussion(), readState: () => ({ state: "on" }) });
+  const d = new EtatDiscussion(), faits: string[] = [];
+  const m = new MaisonEcoute({ discussion: d, ecoute: { redemander: () => faits.push("redemander"), annuler: () => faits.push("annuler") }, readState: () => ({ state: "on" }) });
   const app = express();
   app.use((req, res, next) => { (req as unknown as { role: unknown }).role = mur ? { name: "mur", wall: true, device: true } : { name: "verrou", device: true }; res.locals.murDevice = "a".repeat(24); next(); });
   app.use(createMaisonMurRouter({ maison: m }));
@@ -18,7 +19,7 @@ const monter = async (mur = true) => {
   await new Promise((r) => serveur!.once("listening", r));
   const base = `http://127.0.0.1:${(serveur.address() as AddressInfo).port}`;
   const post = (chemin: string, corps?: unknown) => fetch(base + chemin, { method: "POST", headers: { "content-type": "application/json" }, body: corps === undefined ? undefined : JSON.stringify(corps) });
-  return { m, post };
+  return { m, d, faits, post };
 };
 
 describe("les routes du mur : arrêter, sourdine, invité", () => {
@@ -30,6 +31,28 @@ describe("les routes du mur : arrêter, sourdine, invité", () => {
     expect(await r.json()).toEqual({ ok: true });
     expect(tour.signal.aborted).toBe(true);
     expect(m.ordres.enAttente(0).map((o) => o.type)).toEqual(["arreter"]);
+  });
+
+  it("POST /toile/ecouter {actif} : l'ordre part à l'oreille présente ; sinon 409 et la raison", async () => {
+    const { m, d, faits, post } = await monter();
+    const non = async (raison: string) => {
+      const r = await post("/toile/ecouter", { actif: true });
+      expect(r.status).toBe(409);
+      expect(await r.json()).toEqual({ erreur: raison });
+    };
+    await non("sans_oreille");
+    d.rapporter({ actif: false, resteS: 0 });
+    expect((await post("/toile/ecouter", { actif: true })).status).toBe(200);
+    expect(m.ordres.prendre(0)).toMatchObject([{ type: "ecouter", actif: true }]);
+    expect((await post("/toile/ecouter", { actif: false })).status).toBe(200);
+    expect(m.ordres.prendre(0)).toMatchObject([{ type: "ecouter", actif: false }]);
+    expect(faits).toEqual(["redemander", "annuler"]);
+    for (const faux of [{}, { actif: "oui" }, { actif: true, autre: 1 }]) expect((await post("/toile/ecouter", faux)).status).toBe(400);
+    m.reglerSourdine(true, "toujours", "bouton");
+    await non("sourdine");
+    m.reglerSourdine(false, undefined, "bouton");
+    m.reglerInvite(true, "mur");
+    await non("invite");
   });
 
   it("POST /toile/sourdine {active, duree?}", async () => {
@@ -56,6 +79,7 @@ describe("les routes du mur : arrêter, sourdine, invité", () => {
   it("un rôle qui n'est pas le mur (clé retirée) : 403 partout", async () => {
     const { post } = await monter(false);
     expect((await post("/toile/arreter")).status).toBe(403);
+    expect((await post("/toile/ecouter", { actif: true })).status).toBe(403);
     expect((await post("/toile/sourdine", { active: true })).status).toBe(403);
     expect((await post("/toile/invite", { actif: true })).status).toBe(403);
   });

@@ -74,6 +74,9 @@ export interface RendezVous {
   titre: string;
   debut: number;
   journee: boolean;
+  /** La fin et la couleur du calendrier, quand la source les connaît (la durée et le trait de couleur du mur). */
+  fin?: number;
+  couleur?: string;
 }
 
 export interface DepsEcrans {
@@ -322,13 +325,26 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     res.json({ ok: true });
   });
 
-  /** L'agenda du jour du propriétaire de ce mur (heure et titre) ; `panne` quand il est illisible. */
-  const agendaDuJour = (appareil: string, t: number): { agenda: { titre: string; debut: number; journee: boolean }[]; panne: boolean } => {
+  /**
+   * L'agenda du jour du propriétaire de ce mur (titre, heure, fin et couleur du calendrier) et le premier rendez-vous
+   * du lendemain ; `panne` quand il est illisible.
+   */
+  const agendaDuJour = (appareil: string, t: number): { agenda: RendezVous[]; demain?: RendezVous; panne: boolean } => {
     const personne = d.proprietaire(appareil);
     if (!personne || !d.agenda) return { agenda: [], panne: false };
     const j = journee(t, d.fuseau());
+    // Midi du lendemain : juste même quand la journée fait 23 ou 25 h (changement d'heure).
+    const lendemain = journee(j.a + 12 * 3_600_000, d.fuseau());
+    const vue = (o: RendezVous): RendezVous => ({
+      titre: o.titre.slice(0, 60), debut: o.debut, journee: o.journee,
+      ...(typeof o.fin === "number" && o.fin > o.debut && !o.journee ? { fin: o.fin } : {}),
+      ...(/^#[0-9a-f]{6}$/i.test(o.couleur ?? "") ? { couleur: o.couleur } : {}),
+    });
     try {
-      return { agenda: d.agenda(personne, j.de, j.a).filter((o) => o.journee || o.debut >= t - 3_600_000).slice(0, 5).map((o) => ({ titre: o.titre.slice(0, 60), debut: o.debut, journee: o.journee })), panne: false };
+      const agenda = d.agenda(personne, j.de, j.a).filter((o) => o.journee || o.debut >= t - 3_600_000).slice(0, 5).map(vue);
+      // Seulement ce qui commence demain : un rendez-vous de plusieurs jours est déjà dans la journée.
+      const suivant = d.agenda(personne, lendemain.de, lendemain.a).find((o) => o.debut >= lendemain.de && o.debut < lendemain.a);
+      return { agenda, ...(suivant ? { demain: vue(suivant) } : {}), panne: false };
     } catch {
       return { agenda: [], panne: true };
     }
@@ -389,6 +405,7 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     res.json({
       a: t,
       agenda,
+      ...(lu.demain ? { demain: lu.demain } : {}),
       allumes: { n: allumees.length, ...(toutEteindre ? { jeton: toutEteindre } : {}) },
       epingles: d.recents.epingles(g.appareil).map((r) => ({ ...r, pieces: piecesVivantes(r) })).map(({ id, question, phrase, pieces }) => ({ id, question, phrase, pieces: pieces.map((x) => ({ type: x.type, ...(x.titre ? { titre: x.titre } : {}) })) })),
       envoyer: !!(d.envoyerDestination && personne),

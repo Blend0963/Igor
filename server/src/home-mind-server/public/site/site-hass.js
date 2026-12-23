@@ -47,8 +47,8 @@
       super();
       this.attachShadow({ mode: "open" }).innerHTML =
         "<style>:host{display:block;position:relative;box-sizing:border-box;color:var(--primary-text-color);" +
-        "background:var(--ha-card-background,var(--card-background-color,#12171c));" +
-        "border:var(--ha-card-border-width,1px) solid var(--ha-card-border-color,var(--divider-color,#1f262e));" +
+        "background:var(--ha-card-background,var(--card-background-color,#161616));" +
+        "border:var(--ha-card-border-width,1px) solid var(--ha-card-border-color,var(--divider-color,#252525));" +
         "border-radius:var(--ha-card-border-radius,12px);box-shadow:var(--ha-card-box-shadow,none);transition:all .3s ease-out}" +
         ".h{font-size:var(--ha-card-header-font-size,24px);padding:12px 16px 16px;line-height:1.2}</style><div class='h' hidden></div><slot></slot>";
     }

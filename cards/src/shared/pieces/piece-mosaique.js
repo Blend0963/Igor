@@ -5,7 +5,7 @@
   var MOSAIQUE_CSS = [
     ".grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(150px * var(--p-z)), 1fr)); gap: calc(8px * var(--p-z)); width: 100%; }",
     ".tuile { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: calc(4px * var(--p-z)); min-width: 0; min-height: calc(40px * var(--p-z)); padding: calc(8px * var(--p-z)) calc(12px * var(--p-z));",
-    "  text-align: left; background: var(--p-bg2); border: 1px solid var(--p-line); border-radius: calc(12px * var(--p-z)); font: inherit; color: var(--p-fg); }",
+    "  text-align: left; " + PIECES_BOUTON + " border: 1px solid var(--p-line); border-radius: calc(12px * var(--p-z)); font: inherit; color: var(--p-fg); }",
     "div.tuile { cursor: default; }",
     ".tuile .t { display: flex; align-items: center; gap: calc(8px * var(--p-z)); min-width: 0; max-width: 100%; font-size: calc(14px * var(--p-z)); }",
     ".tuile .nom { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
@@ -15,7 +15,7 @@
     ".tuile[data-etat=muet] .pastille { background: var(--p-amber); } .tuile[data-etat=muet] { border-color: var(--p-amber); }",
     ".mesure { display: block; width: 100%; font-size: calc(11px * var(--p-z)); color: var(--p-dim); }",
     ".mesure b { display: block; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
-    ".mesure span { display: block; height: calc(4px * var(--p-z)); margin-top: calc(2px * var(--p-z)); background: var(--p-line); border-radius: 2px; overflow: hidden; }",
+    ".mesure span { display: block; height: calc(4px * var(--p-z)); margin-top: calc(2px * var(--p-z)); " + PIECES_MATIERE.creuxFin + " border-radius: 2px; overflow: hidden; }",
     ".mesure i { display: block; height: 100%; background: var(--p-fg); border-radius: 2px; }",
     ".tuile[data-etat=allume] .mesure i { background: var(--p-red); }",
     ".vide { color: var(--p-dim); }"

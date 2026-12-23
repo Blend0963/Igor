@@ -185,17 +185,21 @@
   // ni « Où allez-vous ? » en haut, ni la barre du téléphone en bas, ni la vitesse et la limitation (pas de
   // voiture), ni bulle, ni fiche, ni panneau, ni attribution ; les boutons de la carte (Nord, 2D/3D, fond, lumière, Maison)
   // à droite, sous la case des passages, en 88 px, opaques, chacun avec son pictogramme et son libellé.
+  // La matière du mur (croquis 175) : ces boutons ne vivent que sur le mur (:host(.mur)) ; ils prennent la pièce
+  // commune du mur, le bouton rond en relief (toileMatiere, wall/toile/toile-matiere.js, dont les variables `--t-*`
+  // descendent jusqu'ici). La carte du site et celle de l'autoradio n'en voient rien.
+  var GPS_MUR_ROND = toileMatiere("t").rond.replace(/;/g, " !important;");
   GPS_C59_CSS.push([
     ":host(.mur) #dbar, :host(.mur) #card.dock .btns, :host(.mur) #card .hud { display: none !important; }",
     ":host(.mur) .pvig, :host(.mur) .mappick, :host(.mur) #panel, :host(.mur) .panel, :host(.mur) .lpanel, :host(.mur) .mapboxgl-popup, :host(.mur) .maplibregl-popup { display: none !important; }",
     ":host(.mur) .mapboxgl-ctrl-attrib, :host(.mur) .mapboxgl-ctrl-logo, :host(.mur) .maplibregl-ctrl-attrib, :host(.mur) .maplibregl-ctrl-logo { display: none !important; }",
     // Le bandeau de rue (la rue de la maison, toujours la même) passait sous la poignée et la feuille : pas sur le mur.
     ":host(.mur) #card .street { display: none !important; }",
-    ":host(.mur) #card .toast { top: 240px !important; bottom: auto !important; left: 24px !important; right: 136px !important; width: auto !important; }",
+    ":host(.mur) #card .toast { top: 240px !important; bottom: auto !important; left: 24px !important; right: 136px !important; width: auto !important; background: var(--t-card2, #343434) !important; border-color: var(--t-line, rgba(255,255,255,.075)) !important; color: var(--t-fg, #ece7de) !important; }",
     ":host(.mur) #card.dock .dside { top: 136px !important; bottom: auto !important; right: 24px !important; gap: 14px !important; }",
-    ":host(.mur) #card.dock .dside button { width: 88px !important; height: 88px !important; border-radius: 22px !important; font-size: 18px; --mdc-icon-size: 36px; gap: 4px !important; background: " + GPS_DA.carte + " !important; border: 1px solid " + GPS_DA.trait + " !important; color: " + GPS_DA.texte + " !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }",
+    ":host(.mur) #card.dock .dside button { width: 88px !important; height: 88px !important; border-radius: 50% !important; font-size: 18px; --mdc-icon-size: 32px; gap: 2px !important; " + GPS_MUR_ROND + " -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }",
     ":host(.mur) #card.dock .dside button[hidden], :host(.mur) #card.dock .dside #locate, :host(.mur) #card.dock .dside #recenter, :host(.mur) #card.dock .dside #sitefull { display: none !important; }",
-    ":host(.mur) #card.dock .dside #orient::after, :host(.mur) #card.dock .dside #murmaison::after, :host(.mur) #card.dock .dside #murfond::after, :host(.mur) #card.dock .dside #murlumiere::after { content: attr(data-l); font-size: 17px !important; line-height: 1; color: " + GPS_DA.texte + " !important; }",
+    ":host(.mur) #card.dock .dside #orient::after, :host(.mur) #card.dock .dside #murmaison::after, :host(.mur) #card.dock .dside #murfond::after, :host(.mur) #card.dock .dside #murlumiere::after { content: attr(data-l); font-size: 16px !important; line-height: 1; color: var(--t-fg, " + GPS_DA.texte + ") !important; }",
     ":host(.mur) .homemk .hm-n, :host(.mur) .carmk span { font-size: 19px !important; } :host(.mur) .homemk .hm-t { font-size: 18px !important; padding: 4px 12px !important; }",
     ":host(.mur) .homemk .hm-ic, :host(.mur) .homemk.here .hm-ic { width: 64px !important; height: 64px !important; border-radius: 18px !important; --mdc-icon-size: 36px; } :host(.mur) .carmk i { width: 64px !important; height: 64px !important; }",
     ":host(.mur) #card.dock .dside #vue3d b { font-size: 30px !important; line-height: 1 !important; } :host(.mur) #card.dock .dside #vue3d small { font-size: 17px !important; line-height: 1 !important; color: " + GPS_DA.texte + " !important; }"

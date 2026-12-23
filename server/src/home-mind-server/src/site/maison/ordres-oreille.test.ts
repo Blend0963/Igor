@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EtatDiscussion } from "../mur/discussion.js";
-import { OrdresOreille, ARRET_MS } from "./ordres-oreille.js";
+import { OrdresOreille, ARRET_MS, ECOUTER_MS } from "./ordres-oreille.js";
 
 describe("les ordres du cœur à l'oreille (arrêt, sourdine, invité)", () => {
   it("un ordre posé est rendu avec un id croissant, partagé avec la discussion ; `vu` l'acquitte", () => {
@@ -29,6 +29,16 @@ describe("les ordres du cœur à l'oreille (arrêt, sourdine, invité)", () => {
     expect(l.map((x) => x.type)).toEqual(["invite", "sourdine"]);
     expect(l.find((x) => x.type === "sourdine")).toEqual({ id: s2, type: "sourdine", active: false });
     expect(s2).toBeGreaterThan(s1);
+  });
+
+  it("« écouter » : le dernier seul, et il périme en quelques secondes", () => {
+    let t = 1_000_000;
+    const o = new OrdresOreille(new EtatDiscussion(() => t), () => t);
+    o.poser({ type: "ecouter", actif: true });
+    const id = o.poser({ type: "ecouter", actif: false });
+    expect(o.enAttente(0)).toEqual([{ id, type: "ecouter", actif: false }]);
+    t += ECOUTER_MS + 1;
+    expect(o.enAttente(0)).toEqual([]);
   });
 
   it("l'attente longue rend tout de suite s'il y a un ordre, sinon au premier ordre posé, sinon au bout du délai", async () => {

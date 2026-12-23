@@ -31,22 +31,24 @@
       try { this.reglage = JSON.parse(localStorage.getItem(CLAVIER_REGLAGE) || "{}") || {}; } catch (e) { this.reglage = {}; }
       if (!CLAVIER_TAILLES[this.reglage.taille]) this.reglage.taille = "L";
       el("style", "", this.shadowRoot, TOILE_VARS + "\n" + [
-        ":host { display: block; background: #0e0d0c; border-top: 1px solid var(--t-line); padding: 10px 12px 16px; touch-action: none; box-sizing: border-box; }",
-        ":host([flottant]) { border: 1px solid var(--t-line); border-radius: 24px; box-shadow: 0 8px 24px rgba(0,0,0,0.6); }",
+        // La matière (croquis 175) : le clavier est un verre flottant dense (il passe par-dessus l'écran), ses touches
+        // des boutons en relief, la rangée des mots au liseré ; majuscule tenue : « choisi » ; « Envoyer » : le rouge d'Igor.
+        ":host { display: block; " + MATIERE.flottantDense + " border-width: 1px 0 0; box-shadow: none; padding: 10px 12px 16px; touch-action: none; box-sizing: border-box; }",
+        ":host([flottant]) { " + MATIERE.flottantDense + " border-radius: var(--t-r-bloc); }",
         ".tete { display: flex; gap: 10px; align-items: stretch; margin-bottom: 10px; }",
-        ".poignee { flex: 0 0 96px; min-height: 64px; border-radius: 12px; background: var(--t-card); display: grid; place-items: center; color: var(--t-mute); font-size: 26px; touch-action: none; }",
-        ".coin { flex: 0 0 96px; min-height: 64px; border-radius: 12px; background: var(--t-card); color: var(--t-dim); font-size: 24px; font-family: var(--t-font); }",
+        ".poignee { flex: 0 0 96px; min-height: 64px; border-radius: 12px; " + MATIERE.creux + " display: grid; place-items: center; color: var(--t-mute); font-size: 26px; touch-action: none; }",
+        ".tete .coin { flex: 0 0 96px; min-height: 64px; border-radius: 12px; " + MATIERE.puce + " font-size: 24px; font-family: var(--t-font); }",
         ".mots { flex: 1; display: flex; gap: 10px; min-width: 0; overflow: hidden; }",
-        ".mots button { flex: 1 1 0; min-width: 64px; height: 64px; font-size: 26px; background: var(--t-card); color: var(--t-fg); border-radius: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 12px; }",
+        ".mots button { flex: 1 1 0; min-width: 64px; height: 64px; font-size: 26px; " + MATIERE.puce + " color: var(--t-fg); border-radius: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 12px; }",
         ".mots button.freq { color: var(--t-amber); } .mots button.dern { color: var(--t-dim); }",
         ".r { display: flex; gap: 10px; margin-top: 10px; }",
-        "button { flex: 1 1 0; min-width: 64px; height: var(--k-h, 76px); font-size: 32px; font-family: var(--t-font); border-radius: 12px; background: var(--t-card2); color: var(--t-fg); border: 0; padding: 0; }",
+        "button { flex: 1 1 0; min-width: 64px; height: var(--k-h, 76px); font-size: 32px; font-family: var(--t-font); border-radius: 14px; " + MATIERE.bouton + " padding: 0; }",
         "button.f { flex: 1.5 1 0; font-size: 28px; color: var(--t-dim); }",
-        "button.f.on { background: var(--t-fg); color: #161513; }",
+        "button.f.on { " + MATIERE.choisi + " }",
         "button.esp { flex: 4 1 0; }",
-        "button.val { flex: 2 1 0; background: var(--t-red); color: #fff; font-size: 28px; }",
+        "button.val { flex: 2 1 0; " + MATIERE.igor + " font-size: 28px; }",
         "button.fer { flex: 2 1 0; font-size: 28px; color: var(--t-dim); }",
-        ".accents { position: absolute; z-index: 5; display: flex; gap: 8px; padding: 8px; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 16px; }",
+        ".accents { position: absolute; z-index: 5; display: flex; gap: 8px; padding: 10px; " + MATIERE.flottantDense + " border-radius: 20px; }",
         ".accents button { flex: none; width: 84px; height: 84px; }"
       ].join("\n"));
       var tete = el("div", "tete", this.shadowRoot);

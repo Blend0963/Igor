@@ -15,7 +15,7 @@
       backBtn.textContent = "‹ mur";
       backBtn.setAttribute("aria-label", "Revenir au mur");
       backBtn.style.cssText = "position:fixed;left:calc(12px + env(safe-area-inset-left, 0px));bottom:calc(12px + env(safe-area-inset-bottom, 0px));z-index:2147482980;" +
-        "font:500 14px ui-monospace,Menlo,monospace;color:#d5dbe1;background:rgba(13,16,20,0.92);border:1px solid #2b3a46;border-radius:18px;padding:8px 16px;cursor:pointer;";
+        "font:500 14px ui-monospace,Menlo,monospace;color:#d5dbe1;background:rgba(16,16,16,0.92);border:1px solid #383838;border-radius:18px;padding:8px 16px;cursor:pointer;";
       backBtn.addEventListener("click", function () {
         var h = null;
         try { h = window.localStorage.getItem("igor-wall-home"); } catch (e) { h = null; }

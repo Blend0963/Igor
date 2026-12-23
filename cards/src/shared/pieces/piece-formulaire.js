@@ -30,11 +30,11 @@
         ".champ { margin-bottom: calc(12px * var(--p-z)); }",
         ".lib { color: var(--p-dim); font-size: calc(13px * var(--p-z)); margin-bottom: calc(4px * var(--p-z)); }",
         ".opts { display: flex; flex-wrap: wrap; gap: calc(6px * var(--p-z)); }",
-        ".opts button.choisi { background: var(--p-turq); color: #131211; }",
+        ".opts button.choisi { --c: var(--p-c-sarcelle); " + PIECES_MATIERE.actif + " }",
         ".tuiles button { min-width: calc(72px * var(--p-z)); min-height: calc(56px * var(--p-z)); }",
         ".nombre { display: flex; align-items: center; gap: calc(10px * var(--p-z)); }",
         ".nombre .v { min-width: calc(64px * var(--p-z)); text-align: center; font-family: var(--p-num); font-size: calc(22px * var(--p-z)); }",
-        ".envoyer { background: var(--p-turq); color: #131211; }",
+        "button.envoyer { font-weight: 500; " + PIECES_MATIERE.principal + " }",
         ".note { color: var(--p-dim); font-size: calc(13px * var(--p-z)); margin-left: calc(8px * var(--p-z)); }"
       ].join("\n"));
       this.c = el("div", "", this.shadowRoot);

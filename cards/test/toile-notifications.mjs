@@ -1,7 +1,7 @@
 // Essai de la cloche du mur (lot L8, 13 décembre 2026) sur la vraie page (1080 × 1920) : la cloche est dans la
 // barre, à gauche de « Demander à Igor », la barre tient toujours sur la largeur (cibles ≥ 56 px) ; la pastille dit
-// les non lues ; le panneau s'ouvre au-dessus de la barre, regroupe par source (Maison, Igor, Autres), les plus
-// récentes d'abord ; un texte venu du site reste du texte (aucune balise interprétée) ; « Effacer » envoie le jeton ;
+// les non lues ; le panneau s'ouvre au-dessus de la barre, une seule liste (croquis 175), les plus récentes d'abord ;
+// une ligne touchée se déplie avec sa source et ses gestes ; un texte venu du site reste du texte (aucune balise interprétée) ; « Effacer » envoie le jeton ;
 // « Tout effacer » demande un second toucher ; une notification qui porte une note ouvre l'onglet Notes ; une
 // notification nouvelle fait osciller la cloche ; clé retirée (403), la cloche disparaît. Le site est simulé.
 //   node cards/test/toile-notifications.mjs   (captures dans cards/test/sortie/ et, si L8_CAPTURES est donné, là aussi)
@@ -62,27 +62,32 @@ const pan = await dansToile(page, (r) => {
   const q = p.getBoundingClientRect(), b = r.querySelector(".barre").getBoundingClientRect();
   return {
     bas: q.bottom, barre: b.top, droite: q.right, gauche: q.left,
-    secs: [...p.querySelectorAll(".n-sec")].map((x) => x.dataset.source),
+    secs: [...p.querySelectorAll(".n")].map((x) => x.dataset.source), dits: [...p.querySelectorAll(".n .n-dit")].map((x) => x.textContent), traits: p.querySelectorAll(".n .n-corps > svg.i-t").length,
     titres: [...p.querySelectorAll(".n .n-t")].map((x) => x.textContent),
     gras: [...p.querySelectorAll(".n .n-x strong")].map((x) => x.textContent),
     img: !!p.querySelector("img"), texteBrut: p.textContent.includes("<img src=x"),
     nouvelles: p.querySelectorAll(".n.nouvelle").length,
-    cibles: [...p.querySelectorAll("button")].filter((x) => !x.hidden).map((x) => { const z = x.getBoundingClientRect(); return [z.width, z.height]; }),
+    cibles: [...p.querySelectorAll("button")].filter((x) => !x.hidden && x.offsetParent).map((x) => { const z = x.getBoundingClientRect(); return [z.width, z.height]; }),
     pastille: r.querySelector(".barre .cloche .pastille").hidden,
     heures: [...p.querySelectorAll(".n .n-h")].map((x) => x.textContent),
   };
 });
 check("la cloche ouvre le panneau, au-dessus de la barre et dans l'écran", pan && pan.bas <= pan.barre && pan.gauche >= 0 && pan.droite <= 1080);
-check("regroupées par source : Maison, Igor, Autres", pan && pan.secs.join(",") === "maison,igor,autres");
-check("les plus récentes d'abord dans chaque groupe", pan && pan.titres.join("|") === "Nouveaux appareils détectés|Connexion refusée|Rappel|Courses|Colis");
-check("l'heure (et la date pour la veille)", pan && pan.heures[0] === new Date(T0 - 3600000).getHours().toString().padStart(2, "0") + ":30" && /^\d\d\/\d\d \d\d:\d\d$/.test(pan.heures[1]));
+check("chaque ligne garde sa source (dite une fois dépliée) et son pictogramme au trait", pan && pan.secs.join(",") === "igor,autres,igor,maison,maison" && pan.dits.join("|") === "Igor|Envoyée par l'extérieur|Igor|Home Assistant|Home Assistant" && pan.traits === 5);
+check("une seule liste, les plus récentes d'abord", pan && pan.titres.join("|") === "Rappel|Colis|Courses|Nouveaux appareils détectés|Connexion refusée");
+check("l'heure (et la date pour la veille)", pan && pan.heures[3] === new Date(T0 - 3600000).getHours().toString().padStart(2, "0") + ":30" && /^\d\d\/\d\d \d\d:\d\d$/.test(pan.heures[4]));
 check("gras et puces rendus en nœuds, une balise reste du texte", pan && pan.gras.includes("jaune") && !pan.img && pan.texteBrut);
 check("les non lues sont marquées, la pastille se cache panneau ouvert", pan && pan.nouvelles === 5 && pan.pastille);
 check("chaque bouton du panneau fait au moins 56 px", pan && pan.cibles.every(([w, h]) => w >= 56 && h >= 56));
 await page.waitForTimeout(300);
+{ const v = await dansToile(page, (r) => { const c = getComputedStyle(r.querySelector(".panneau-notifs")); return { flou: c.backdropFilter, fond: c.background, derriere: r.host.style.getPropertyValue("--vitre-flou") }; }); check("le panneau est en verre fumé, le mur flouté derrière (un seul flou)", /rgba\(2[04], 2[04], 2[04], 0\.[56]\)/.test(v.fond) && v.flou === "none" && v.derriere === "14px", JSON.stringify(v)); }
 await capture(page, "notifications-panneau.png"); copier("notifications-panneau.png");
 
-// Effacer une notification : le jeton part, elle disparaît.
+// Effacer une notification : la ligne touchée se déplie, le jeton part, elle disparaît.
+check("repliée, une ligne ne montre aucun geste (croquis 175)", await dansToile(page, (r) => ![...r.querySelectorAll(".panneau-notifs .effacer")].some((b) => b.offsetParent)));
+await toucher(page, (r) => [...r.querySelectorAll(".panneau-notifs .n")].find((n) => n.querySelector(".n-t").textContent === "Colis").querySelector(".n-corps"));
+await avancer(page, 6000);
+check("dépliée, elle le reste quand le panneau se relit", await dansToile(page, (r) => { const b = [...r.querySelectorAll(".panneau-notifs .n")].find((n) => n.querySelector(".n-t").textContent === "Colis").querySelector(".effacer"); return !!b.offsetParent && b.getBoundingClientRect().height >= 64; }));
 await toucher(page, (r) => [...r.querySelectorAll(".panneau-notifs .n")].find((n) => n.querySelector(".n-t").textContent === "Colis").querySelector(".effacer"));
 check("« Effacer » envoie le seul jeton de la notification", await attendre(page, () => true, 300) && s.effaces.length === 1 && s.effaces[0].jeton === j(4) && Object.keys(s.effaces[0]).length === 1);
 check("la notification effacée disparaît du panneau", await attendre(page, () => ![...document.querySelector("igor-toile").shadowRoot.querySelectorAll(".panneau-notifs .n-t")].some((x) => x.textContent === "Colis"), 2000));
@@ -106,8 +111,9 @@ check("une notification nouvelle fait osciller la cloche et remet la pastille", 
 await toucher(page, (r) => r.querySelector(".barre .cloche"));
 await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-notifs .n .n-va"), 2000);
 await toucher(page, (r) => r.querySelector(".panneau-notifs .n .n-corps"));
+await toucher(page, (r) => r.querySelector(".panneau-notifs .n .n-va"));
 const ouv = await attendre(page, () => { const r = document.querySelector("igor-toile").shadowRoot; return r.querySelector(".panneau-notifs").hidden && (window.__onglets.includes("notes") || (r.querySelector(".onglet-mur") && !r.querySelector(".onglet-mur").hidden)); }, 2000);
-check("toucher une notification qui porte une note ouvre l'onglet Notes et ferme le panneau", ouv);
+check("dépliée, « Ouvrir la note » ouvre l'onglet Notes et ferme le panneau", ouv);
 
 // Clé retirée : le site répond 403, la cloche disparaît.
 s.verrouille = true;

@@ -801,7 +801,10 @@ if (siteRolesFile && siteProxies.length) {
           etats: () => siteHa.states(),
           pieces: () => topology.getRooms().map((r) => ({ nom: r.name, entites: r.entities.map((e) => e.id) })),
           registre: () => registreMur.courant(),
-          agenda: (personne, de, a) => coeur.agenda.occurrences(personne, de, a),
+          agenda: (personne, de, a) => {
+            const couleurs = new Map(coeur.agenda.calendriers(personne).map((c) => [c.id, c.couleur]));
+            return coeur.agenda.occurrences(personne, de, a).map((o) => ({ titre: o.titre, debut: o.debut, fin: o.fin, journee: o.journee, couleur: couleurs.get(o.calendrier) }));
+          },
           fuseau: () => coeur.fuseau(),
           geo: geoRelay,
           phrase: (personne) => coeur.moments?.phraseMur(personne) ?? Promise.resolve(undefined),

@@ -30,7 +30,7 @@
         ".lieu { color: var(--p-dim); font-size: calc(13px * var(--p-z)); margin-bottom: calc(6px * var(--p-z)); }",
         ".details { color: var(--p-dim); font-size: calc(13px * var(--p-z)); margin-top: calc(6px * var(--p-z)); }",
         ".heures, .jours { display: flex; gap: calc(6px * var(--p-z)); margin-top: calc(12px * var(--p-z)); overflow-x: auto; }",
-        ".h, .j { flex: 1 0 auto; min-width: calc(48px * var(--p-z)); max-width: calc(110px * var(--p-z)); background: var(--p-bg2); border-radius: calc(10px * var(--p-z)); padding: calc(6px * var(--p-z)); text-align: center; font-size: calc(13px * var(--p-z)); }",
+        ".h, .j { flex: 1 0 auto; min-width: calc(48px * var(--p-z)); max-width: calc(110px * var(--p-z)); " + PIECES_MATIERE.creux + " border-radius: calc(10px * var(--p-z)); padding: calc(6px * var(--p-z)); text-align: center; font-size: calc(13px * var(--p-z)); }",
         ".h b, .j b { display: block; font-family: var(--p-num); font-weight: 400; font-size: calc(16px * var(--p-z)); }",
         ".pluie { color: var(--p-blue); }",
         ".panne { display: flex; flex-direction: column; gap: calc(10px * var(--p-z)); align-items: flex-start; }",

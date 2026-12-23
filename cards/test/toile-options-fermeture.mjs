@@ -66,7 +66,6 @@ await page.waitForTimeout(300);
 
 // Délai raccourci pour l'essai (20 s sur le mur).
 await page.evaluate(() => { document.querySelector("igor-toile").optionsInactifMs = 1500; });
-await toucher(page, (r) => r.querySelector('.app[data-entite="media_player.projecteur"] .tuile'));
 await page.waitForTimeout(200);
 await toucher(page, (r) => [...r.querySelectorAll('.app[data-entite="media_player.projecteur"] button')].find((b) => /Source/.test(b.textContent)));
 await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".opt-feuille .opt-groupe"));

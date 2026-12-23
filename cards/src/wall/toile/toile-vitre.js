@@ -54,8 +54,21 @@
     // Une fenêtre sort de son bouton en ressort (≈ 360 ms, ζ 0,78, ω 18) ; sans bouton, du centre.
     ".vitre-sort { animation: vitre-sort 360ms " + vitreRessort(360, 0.78, 18) + " both; }",
     "@keyframes vitre-sort { from { opacity: 0; transform: translateY(40px) scale(0.86); } 40% { opacity: 1; } }",
-    // Le bandeau discret : verre dépoli, le mur ne bouge pas.
-    ".bandeau-verre { background: rgba(34, 32, 30, 0.62); border: 1px solid rgba(255, 255, 255, 0.08); backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45); }",
+    // Le bandeau discret : verre fumé, le mur ne bouge pas.
+    // Matière 175 : le verre flottant commun, dense, qui se lit sans flou (plus de `backdrop-filter` ici).
+    ".bandeau-verre { " + MATIERE.flottant + " }",
+    // Le verre fumé et flouté des panneaux qui flottent (demande du 23 décembre) : le son, les notifications, le téléphone,
+    // le bandeau d'appel et les réglages d'un appareil. Derrière le son et les notifications, la vitre floute déjà le mur : leur
+    // fond est seulement translucide (jamais deux flous empilés). Les autres portent leur flou. Au dernier palier
+    // (`data-verre=plein`) ou sans flou possible, tous gardent leur fond opaque.
+    ".panneau-son, .panneau-notifs, .panneau-tel { border-color: var(--t-line); box-shadow: var(--t-ombre-verre); }",
+    ":host([data-vitre]:not([data-verre=plein])) :is(.panneau-son, .panneau-notifs) { background: var(--t-verre), rgba(24,24,24,.5); }",
+    "@supports (backdrop-filter: blur(1px)) { :host(:not([data-verre=plein])) :is(.bandeau-appel, .panneau-tel) { background: var(--t-verre), rgba(24,24,24,.6); " + MATIERE.flou + " }",
+    // La page du téléphone couvre la grande heure de l'accueil : plus fumée, pour que son titre se lise.
+    "  :host(:not([data-verre=plein])) .panneau-tel { background: var(--t-verre), rgba(24,24,24,.76); }",
+    "  :host(:not([data-verre=plein])) .opt-feuille { background: var(--t-verre), rgba(20,20,20,.5); " + MATIERE.flou + " }",
+    // Sous la feuille, un voile plus léger : le verre laisse deviner les couleurs de l'écran.
+    "  :host(:not([data-verre=plein])) .opt-fond { --t-voile: rgba(8,9,10,.42); } }",
     // La confirmation d'une action lourde (toile-ecrans.js) : la vitre la voile déjà, son propre fond s'efface.
     ":host([data-vitre]) .confirmer-voile { background: transparent; } .confirmer-voile .confirmer { animation: vitre-sort 360ms " + vitreRessort(360, 0.78, 18) + " both; }",
     "@media (prefers-reduced-motion: reduce) { .vitre-sort { animation: fondu 150ms both; } .vitre-floue { transition: none; } }"
@@ -65,6 +78,9 @@
     var voile = el("div", "vitre-voile", r); voile.hidden = true;
     var pile = [], floues = [], palier = 1, mesures = 0, tFin = null;
     try { palier = vitrePalier(Number(window.localStorage.getItem(VITRE_PALIER_CLE)) || null, null); } catch (e) { /* pas de stockage */ }
+    // Le verre de la barre et de la zone d'Igor : au dernier palier (le flou coûte trop), un fond presque opaque.
+    function verre() { if (palier >= 3) hote.dataset.verre = "plein"; else delete hote.dataset.verre; }
+    verre();
     function reduit() { try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; } }
     // Mesure les images pendant les trois premières ouvertures ; trop lentes : un palier plus bas, retenu.
     function mesurer(duree) {
@@ -77,7 +93,7 @@
         if (t.length < 6) return;
         t.sort(function (a, b) { return a - b; });
         var p = vitrePalier(palier, t[Math.floor(t.length / 2)]);
-        if (p !== palier) { palier = p; try { window.localStorage.setItem(VITRE_PALIER_CLE, String(p)); } catch (e) { /* pas de stockage */ } }
+        if (p !== palier) { palier = p; verre(); try { window.localStorage.setItem(VITRE_PALIER_CLE, String(p)); } catch (e) { /* pas de stockage */ } }
       })(avant);
     }
     function nets() {

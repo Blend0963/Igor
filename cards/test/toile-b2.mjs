@@ -171,16 +171,18 @@ const appel = (site, m, p) => site.appels.filter((a) => a[0] === m && a[1] === p
   await context.close();
 }
 
-// ---------- le mini-lecteur du panneau du son ----------
+// ---------- la musique dans le panneau du son (croquis 175) : une rangée, et le bouton « Musique » ----------
 {
   const s = nouveauSite();
   const son = { general: { volume: 40, muet: false, sortie: "enceintes" }, tele: { volume: null }, bluetooth: null };
   const { page, site, context } = await ouvrirMur(browser, { etat: { mode: "veille", version: 1 }, son, routes: routes(s) });
   await attendre(page, () => { const b = document.querySelector("igor-toile").shadowRoot.querySelector(".barre .son"); return b && !b.hidden; }, 8000);
   await toucher(page, (r) => r.querySelector(".barre .son"));
-  await attendre(page, () => { const m = document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-son .mini-b2"); return m && !m.hidden; }, 4000);
-  check("Son : le mini-lecteur montre ce qui joue", /So What/.test(await dansToile(page, (r) => r.querySelector(".panneau-son .mini-b2 igor-piece-b2").shadowRoot.textContent)));
+  const joue = await attendre(page, () => { const c = [...document.querySelector("igor-toile").shadowRoot.querySelectorAll(".panneau-son .col")].find((x) => x.querySelector(".nom").textContent === "Musique"); return c && !c.classList.contains("eteinte") && /^\d+$/.test(c.querySelector(".val").textContent); }, 4000);
+  check("Son : la rangée « Musique » porte le volume de ce qui joue", joue);
   await capture(page, "toile-b2-son.png");
+  await toucher(page, (r) => r.querySelector(".panneau-son .bas .musique"));
+  check("Son : « Musique » ouvre le lecteur, avec le titre et toutes ses commandes", await attendre(page, () => { const e = document.querySelector("igor-toile").shadowRoot.querySelector(".ecran-b2 igor-piece-b2"); return !!e && /So What/.test(e.shadowRoot.textContent) && [...e.shadowRoot.querySelectorAll("button")].some((b) => /Précédent/i.test(b.getAttribute("aria-label") || b.textContent)); }, 5000));
   check("aucune erreur de la page", !site.erreurs);
   await context.close();
 }

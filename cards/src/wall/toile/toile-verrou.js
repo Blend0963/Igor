@@ -13,7 +13,7 @@
     ".verrou .tout { display: contents; }",
     ".verrou .tout > * { transition: opacity 1.5s ease; }",
     ".verrou.noir .tout > * { opacity: 0; }",
-    ".alarme { background: #140606; display: grid; place-items: center; }",
+    ".alarme { background: linear-gradient(rgba(var(--t-c-rouge), .09), rgba(var(--t-c-rouge), .09)), #000; display: grid; place-items: center; }",
     ".alarme span { color: var(--t-red); font-family: var(--t-font); font-weight: 500; font-size: 220px; letter-spacing: 0.04em; animation: alarme 1.6s ease-in-out infinite; }",
     "@keyframes alarme { 50% { opacity: 0.45; } }",
     "@media (prefers-reduced-motion: reduce) { .alarme span { animation: none; } .verrou .tout > * { transition: none; } }"

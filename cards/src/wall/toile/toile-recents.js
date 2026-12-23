@@ -3,11 +3,18 @@
   // « Rouvrir » (le plan gardé, les données relues, sans rappeler Mistral), « Épingler » (vers l'accueil),
   // « Refaire avec Igor » (la même question, un nouveau tour), « Oublier ». Un appui long épingle aussi.
   var TOILE_RECENTS_CSS = [
-    ".tiroir .tete { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }",
-    ".tiroir .rec { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 22px; padding: 18px 22px; margin-bottom: 16px; }",
-    ".tiroir .rec .q { font-size: 30px; } .tiroir .rec .s { color: var(--t-dim); font-size: 22px; margin: 6px 0 12px; }",
+    ".tiroir .tete { display: flex; align-items: center; justify-content: space-between; min-height: 80px; margin-bottom: 26px; } .ecrans .tiroir .tete h2 { " + TOILE_TITRE_PANNEAU + " font-size: 52px; }",
+    // La matière (croquis 175) : le tiroir est la feuille du bas commune, chaque récent une carte en relief.
+    // Sa liste passe derrière la barre en s'effaçant (jamais d'arête) : une bande collante au bas du tiroir, peinte de
+    // la feuille, pleine sous la barre et fondue sur 64 px au-dessus ; elle tient lieu de marge basse.
+    ".ecrans .tiroir { display: flex; flex-direction: column; padding-bottom: 0; " + MATIERE.feuille + " } .ecrans .tiroir > * { flex: none; }",
+    ".ecrans .tiroir::after { " + TOILE_FONDU_BANDE + " height: calc(var(--barre-h) + 64px); margin: auto -40px 0; background: var(--t-feuille); background-attachment: fixed; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 64px); mask-image: linear-gradient(to bottom, transparent, #000 64px); }",
+    // « Rouvrir » est la seule action pleine d'un récent (ambre : le rouge reste à Igor) ; « Désépingler » est choisi.
+    ".tiroir button.g { border-radius: 36px; " + MATIERE.pilule + " } .tiroir button.g.rouge { " + MATIERE.principal + " } .tiroir button.g.on { " + MATIERE.choisi + " }",
+    ".tiroir .rec { padding: 22px 26px; margin-bottom: 26px; " + MATIERE.carte + " }",
+    ".tiroir .rec .q { font: 300 36px/1.25 var(--t-font); } .tiroir .rec .s { color: var(--t-dim); font-size: 22px; margin: 6px 0 12px; }",
     ".tiroir .rec .bt { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }",
-    ".tiroir .rec.epingle { border-color: var(--t-amber); }"
+    ".tiroir .rec.epingle { border-color: rgba(var(--t-c-ambre), .5); }"
   ].join("\n");
   var TOILE_TYPES_NOMS = { meteo: "météo", vignette: "carte", explorer: "carte", passages: "passages", appareils: "appareils", tableau: "tableau", minuteur: "minuteur", calculatrice: "calcul", texte: "texte", recette: "recette", "graphique-valeurs": "graphique" };
   function toileRecents(tiroir, toile, nav) {

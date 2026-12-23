@@ -27,7 +27,7 @@
     ".barre > .demande.disc .stop { display: block; width: 22px; height: 22px; border-radius: 5px; background: var(--t-fg); margin-left: 6px; flex: none; }",
     ".barre > .demande.disc .reste { display: block; position: absolute; left: 28px; right: 28px; bottom: 8px; height: 3px; border-radius: 2px; background: rgba(127, 199, 154, 0.25); overflow: hidden; }",
     ".barre > .demande.disc .reste i { display: block; height: 100%; width: 100%; background: var(--t-green); }",
-    ".toast-disc { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--barre-h) + 2px); z-index: 160; background: var(--t-card); border: 1px solid var(--t-line);",
+    ".toast-disc { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--barre-h) + 2px); z-index: 160; " + MATIERE.flottant,
     "  border-radius: 30px; padding: 12px 24px; font-size: 22px; color: var(--t-dim); display: flex; align-items: center; gap: 10px; white-space: nowrap; pointer-events: none; }",
     ".toast-disc[hidden] { display: none; }",
     ".toast-disc i { width: 12px; height: 12px; border-radius: 50%; background: var(--t-mute); flex: none; }"

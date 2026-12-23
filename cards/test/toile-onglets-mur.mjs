@@ -1,7 +1,7 @@
 // Essai du « mode mur » des onglets du propriétaire (0.90.2) sur la vraie toile, en 1080 × 1920 : chaque onglet
 // (Agenda, Notes, Rappels, Fils, Mémoire, Santé, Sport, Coûts, Réglages) s'ouvre par la toile, et l'on vérifie :
 // aucune erreur de la page, aucun débordement horizontal, le fond du cadre transparent (le dégradé du mur
-// passe derrière la page), les cases aux couleurs du mur (--carte, --carte2 cernées de --trait, plus le gris du
+// passe derrière la page), les cases à la matière 175 du mur (bosse en relief, sans cerne ; ni brun ni gris du
 // site), des zones de toucher d'au moins 56 px, et pour Sport : la liste en une colonne sans rien qui
 // recouvre autre chose, puis la fiche en plein écran (« Retour », carte au moins à mi-hauteur, la liste cachée).
 // Le site est simulé ; la réécriture des pages est celle de server/…/site/mur/onglets.ts, recopiée ici (l'essai
@@ -90,7 +90,7 @@ async function cadre(id) {
 const mesure = (f) => f.evaluate(() => {
   const de = document.documentElement, vu = (e) => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none" && !e.closest("[hidden]"); };
   const boutons = [...document.querySelectorAll("button, a.bouton, select, input:not([type=checkbox]):not([type=radio])")].filter(vu).map((e) => { const r = e.getBoundingClientRect(); return { t: (e.textContent || e.getAttribute("aria-label") || e.tagName).trim().slice(0, 24), h: r.height, w: r.width }; });
-  const fond = (sel) => { const e = [...document.querySelectorAll(sel)].find(vu); return e ? getComputedStyle(e).backgroundColor : null; };
+  const fond = (sel) => { const e = [...document.querySelectorAll(sel)].find(vu); if (!e) return null; const cs = getComputedStyle(e); return cs.backgroundImage !== "none" ? cs.backgroundImage : cs.backgroundColor; };
   return { sw: de.scrollWidth, cw: de.clientWidth, htmlBg: getComputedStyle(de).backgroundColor, bodyBg: getComputedStyle(document.body).backgroundColor, boutons,
     fonds: { seance: fond(".seance-l"), ligne: fond(".ligne"), filtre: fond(".filtre"), tuile: fond(".tuile"), carte: fond(".carte") }, bordure: (() => { const e = [...document.querySelectorAll(".seance-l, .ligne, .filtre:not(.on), .tuile")].find(vu); return e ? getComputedStyle(e).borderTopColor : null; })() };
 });
@@ -102,6 +102,7 @@ const recouvrements = (f, sel) => f.evaluate((sel) => {
   return { n: bs.length, mal };
 }, sel);
 const GRIS_SITE = ["rgb(22, 24, 25)", "rgb(19, 18, 17)"];
+const BRUNS = ["rgb(27, 26, 24)", "rgb(34, 32, 30)"];
 
 for (const id of ONGLETS) {
   courant = id;
@@ -115,8 +116,11 @@ for (const id of ONGLETS) {
   check(`${id} : aucun débordement horizontal (${m.sw} ≤ ${m.cw})`, m.sw <= m.cw + 1);
   check(`${id} : le fond de la page est transparent (le dégradé du mur passe derrière)`, m.htmlBg === "rgba(0, 0, 0, 0)" && m.bodyBg === "rgba(0, 0, 0, 0)");
   const cases = Object.values(m.fonds).filter(Boolean);
-  check(`${id} : les cases sont aux couleurs du mur (carte ou carte2), pas au gris du site`, cases.every((c) => c === "rgb(27, 26, 24)" || c === "rgb(34, 32, 30)") && !cases.some((c) => GRIS_SITE.includes(c)));
-  if (m.bordure) check(`${id} : les cases sont cernées de --trait`, m.bordure === "rgb(44, 42, 39)");
+  // Matière 175 : une case est une bosse (dégradé du relief), un filtre une puce sans fond ou le clair du « choisi » ;
+  // plus aucun brun de l'ancien mur, ni le gris du site.
+  const reliefs = [m.fonds.seance, m.fonds.ligne, m.fonds.tuile].filter(Boolean);
+  check(`${id} : les cases sont à la matière du mur (bosse en relief), ni brun ni gris du site`, reliefs.every((c) => /^linear-gradient\(145deg/.test(c)) && !cases.some((c) => GRIS_SITE.includes(c) || BRUNS.includes(c)));
+  if (m.bordure) check(`${id} : les cases n'ont plus de cerne brun (le relief les détache)`, m.bordure !== "rgb(44, 42, 39)");
   const petits = m.boutons.filter((b) => b.h < 55.5 || (b.w < 55.5 && b.t));
   check(`${id} : zones de toucher d'au moins 56 px${petits.length ? " (" + petits.map((b) => b.t + " " + Math.round(b.w) + "×" + Math.round(b.h)).join(", ") + ")" : ""}`, !petits.length);
 

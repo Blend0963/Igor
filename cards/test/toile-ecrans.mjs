@@ -20,8 +20,8 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   await page.waitForTimeout(800);
   check("veille : l'accueil des écrans du mur", (await ecran(page)) === "accueil");
   const texte = await dansToile(page, (r) => r.querySelector(".pan.accueil").textContent);
-  check("accueil : météo heure par heure", texte.includes("8°") && texte.includes("70 %"));
-  check("accueil : passages de l'arrêt le plus proche", texte.includes("Gare Centre") && texte.includes("Hôtel de ville"));
+  check("accueil : météo heure par heure", texte.includes("8°") && (await dansToile(page, (r) => [...r.querySelectorAll(".pan.accueil .m-hs i")].some((i) => i.getAttribute("aria-label") === "pluie 70 %"))));
+  check("accueil : passages de l'arrêt le plus proche", (await dansToile(page, (r) => r.querySelector(".pan.accueil .carte.passages").getAttribute("aria-label"))) === "Prochains passages · Gare Centre" && texte.includes("Hôtel de ville"));
   check("accueil : agenda du jour", texte.includes("Dentiste") && texte.includes("journée"));
   check("accueil : la pièce épinglée", texte.includes("La météo de la semaine"));
   check("accueil : en bas, Tout éteindre, Minuteur, Rappel et l'emplacement du mini-lecteur", await dansToile(page, (r) => !!r.querySelector(".pan.accueil .bas .eteindre") && !!r.querySelector(".bas .minuteur") && !!r.querySelector(".bas .rappel") && !!r.querySelector(".bas .lecteur")));
@@ -38,7 +38,7 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   await capture(page, "ecrans-minuteurs.png");
   await accueil(page);
   check("Accueil (panneau Minuteur ouvert) : fermé", await dansToile(page, (r) => r.querySelector(".panneau-min").hidden));
-  check("les minuteurs restent affichés à l'accueil", (await dansToile(page, (r) => r.querySelectorAll(".minuteurs-cours span").length)) === 2);
+  check("les minuteurs restent affichés à l'accueil", (await dansToile(page, (r) => r.querySelectorAll(".minuteurs-cours .carte.minut").length)) === 2);
   // Rappel : le champ prérempli.
   await toucher(page, (r) => r.querySelector(".bas .rappel"));
   check("« Rappel » ouvre la demande, préremplie", (await dansToile(page, (r) => r.querySelector(".demander .champ").value)) === "Rappelle-moi ");
@@ -81,8 +81,8 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   await toucher(page, (r) => r.querySelector('.pieces .piece-tuile[data-piece="salon"]'));
   await page.waitForTimeout(300);
   const m2 = await dansToile(page, (r) => r.querySelector(".pan.maison").textContent);
-  check("Maison : la pièce ouvre ses commandes en grand (onglets et gestes de groupe)", m2.includes("Lumières") && m2.includes("Volets") && m2.includes("Télé et son") && m2.includes("Tout éteindre") && m2.includes("Tout à 30 %"));
-  check("Maison : les appareils de la pièce en tuiles, avec leur état", await dansToile(page, (r) => { const t = r.querySelector('.pan.maison .app[data-entite="light.salon"] .tuile'); return !!t && /allumé · 60 %/.test(t.textContent) && t.getBoundingClientRect().height >= 56; }));
+  check("Maison : la pièce ouvre ses commandes en grand (onglets et gestes de groupe)", m2.includes("Lumières") && m2.includes("Télé et son") && m2.includes("Tout éteindre") && m2.includes("Tout à 30 %"));
+  check("Maison : les appareils de la pièce en tuiles, avec leur état", await dansToile(page, (r) => { const t = r.querySelector('.pan.maison .app[data-entite="light.salon"] .tuile'); return !!t && /60 %/.test(t.textContent) && t.getBoundingClientRect().height >= 56; }));
   await toucher(page, (r) => r.querySelector('.pieces .piece-tuile[data-piece="entree"]'));
   await page.waitForTimeout(300);
   check("Maison : l'entrée ouvre l'onglet Sécurité", (await dansToile(page, (r) => r.querySelector(".onglets button.on").textContent)) === "Sécurité");
@@ -132,7 +132,7 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
     "l'Explorer, clavier ouvert": async () => { await accueil(page); await aller(page, "explorer"); await toucher(page, (r) => r.querySelector(".cherche textarea")); },
     "les Récents": async () => { await accueil(page); await aller(page, "recents"); },
     "le panneau Minuteur": async () => { await accueil(page); await toucher(page, (r) => r.querySelector(".bas .minuteur")); },
-    "la demande, clavier ouvert": async () => { await toucher(page, (r) => r.querySelector(".barre .demande")); },
+    "la demande, clavier ouvert (sa croix d'abord)": async () => { await toucher(page, (r) => r.querySelector(".barre .demande")); },
   };
   for (const [nom, aller] of Object.entries(etats)) {
     await aller();

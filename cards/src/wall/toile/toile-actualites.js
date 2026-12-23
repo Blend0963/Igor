@@ -6,9 +6,10 @@
   // Rien à montrer, clé retirée ou route absente : la carte reste cachée ; le site en panne : le bandeau commun « Réessayer ».
   var TOILE_ACTUALITES_MS = 600000;
   var TOILE_ACTUALITES_CSS = [
-    ".accueil .actualites .onglets { display: flex; gap: 10px; margin: 0 0 8px; }",
-    ".accueil .actualites .onglets button { flex: 1 1 0; min-width: 0; min-height: 64px; padding: 0 12px; border-radius: 32px; font-size: 25px; background: var(--t-card2); color: var(--t-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
-    ".accueil .actualites .onglets button.choisi { " + TOILE_CHOISI + " }",
+    // La matière (croquis 175) : les thèmes sont un segment en creux, le thème choisi son bouton voilé de clair.
+    ".accueil .actualites .onglets { display: flex; gap: 6px; margin: 0 0 12px; padding: 6px; border-radius: 40px; " + MATIERE.segment + " }",
+    ".accueil .actualites .onglets button { flex: 1 1 0; min-width: 0; min-height: 64px; padding: 0 12px; border-radius: 32px; font-size: 25px; background: transparent; border: 0; box-shadow: none; color: var(--t-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".accueil .actualites .onglets button.choisi { font-weight: 600; " + MATIERE.segmentChoisi + " }",
     ".accueil .actualites .actu { display: flex; align-items: baseline; gap: 18px; padding: 12px 0; }",
     ".accueil .actualites .actu + .actu { border-top: 1px solid var(--t-line); }",
     ".accueil .actualites .actu .h { flex: none; min-width: 84px; font-family: var(--t-num); font-size: 24px; color: var(--t-amber); }",
@@ -20,7 +21,7 @@
     carte.hidden = true;
     el("div", "t", carte, "Actualités");
     var corps = el("div", "", carte);
-    var themes = [], choisi = 0;
+    var themes = [], choisi = 0, glisser = mouvementSelecteur();
     function relire() {
       toile.demander_(toile.api + "/toile/actualites").then(function (x) {
         // Clé retirée (403) ou cœur plus ancien sans cette route (404) : rien à montrer, pas une panne.
@@ -50,6 +51,7 @@
         b.setAttribute("aria-pressed", i === choisi ? "true" : "false");
         b.addEventListener("click", function () { choisi = i; dessiner(); });
       });
+      glisser(onglets, onglets.children[choisi], choisi);
       var t = themes[choisi] || themes[0];
       t.titres.slice(0, 6).forEach(function (a) {
         var l = el("div", "actu", corps);

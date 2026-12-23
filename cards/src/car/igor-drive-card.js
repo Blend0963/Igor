@@ -38,11 +38,11 @@
       this.style(CAR_HEAD + "\n" + [
         ".wrap { height: 100%; display: flex; flex-direction: column; gap: 10px; position: relative; }",
         // A point's vignette over the frieze: one at a time, gone after 6 s.
-        ".fpop { position: absolute; z-index: 8; width: min(380px, calc(100% - 16px)); box-sizing: border-box; background: #0d0f12; border: 1px solid var(--pc, #59d0e0); box-shadow: 0 14px 36px rgba(0,0,0,.7); padding: 11px 14px 0; font-size: 14px; color: #e9e4da; --dim: #8a9099; }",
-        ".fpop .pt { display: flex; gap: 10px; align-items: center; } .fpop .pt > i { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 700; color: #08090b; flex: none; }",
+        ".fpop { position: absolute; z-index: 8; width: min(380px, calc(100% - 16px)); box-sizing: border-box; background: #0f0f0f; border: 1px solid var(--pc, #59d0e0); box-shadow: 0 14px 36px rgba(0,0,0,.7); padding: 11px 14px 0; font-size: 14px; color: #e9e4da; --dim: #8a9099; }",
+        ".fpop .pt { display: flex; gap: 10px; align-items: center; } .fpop .pt > i { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 700; color: #090909; flex: none; }",
         ".fpop .pt > div:not(.r) { min-width: 0; flex: 1; } .fpop .pt b { display: block; font-weight: 400; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .fpop .pt small { display: block; color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .fpop .pt .r { margin-left: auto; text-align: right; white-space: nowrap; flex: none; }",
         ".fpop .kv { display: grid; grid-template-columns: minmax(22px, auto) auto minmax(0, 1fr); gap: 6px 10px; align-items: center; margin: 10px 0 9px; } .fpop .kv span { color: var(--dim); white-space: nowrap; } .fpop .kv .ki { --mdc-icon-size: 20px; color: var(--pc, #59d0e0); display: grid; place-items: center; } .fpop .kv b { font-weight: 400; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }",
-        ".fpop .kv .fico { height: 22px; width: auto; } .fpop .tm { height: 3px; margin: 0 -14px; background: #22272e; } .fpop .tm i { display: block; height: 3px; background: var(--pc, #59d0e0); }",
+        ".fpop .kv .fico { height: 22px; width: auto; } .fpop .tm { height: 3px; margin: 0 -14px; background: #272727; } .fpop .tm i { display: block; height: 3px; background: var(--pc, #59d0e0); }",
         ".pin i { cursor: pointer; } .pin.sel i { outline: 3px solid #e8e4dc; outline-offset: 2px; }",
         // Weather on the way: a band under the road where it troubles the driving.
         ".wb { position: absolute; top: calc(28% + 8px); height: 5px; border-radius: 3px; transition: left 1s linear, width 1s linear; }",
@@ -103,10 +103,10 @@
         "@keyframes igfl { from { background-position: 0 0; } to { background-position: -44px 0; } }",
         ".done { display: none; }",
         // The car: « vous êtes ici », a white dot ringed (it stands out from the cyan road).
-        ".you { position: absolute; left: 2.5%; top: 28%; width: 18px; height: 18px; transform: translate(-50%, -50%); z-index: 2; pointer-events: none; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #121418, 0 0 0 6px rgba(255,255,255,.22); }",
+        ".you { position: absolute; left: 2.5%; top: 28%; width: 18px; height: 18px; transform: translate(-50%, -50%); z-index: 2; pointer-events: none; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #141414, 0 0 0 6px rgba(255,255,255,.22); }",
         ".pin { position: absolute; top: 0; bottom: 0; width: 0; transition: left 1s linear, opacity .4s; }",
-        ".pin i { position: absolute; left: -14px; top: 28%; margin-top: -14px; width: 28px; height: 28px; border-radius: 50%; color: #08090b; display: grid; place-items: center; font-size: 13px; font-weight: 700; font-style: normal; box-shadow: 0 0 0 3px var(--card, #121418); }",
-        ".pin.near i { animation: igpu 1s ease-in-out infinite; } @keyframes igpu { 50% { box-shadow: 0 0 0 3px var(--card, #121418), 0 0 0 9px rgba(229,160,76,.4); } }",
+        ".pin i { position: absolute; left: -14px; top: 28%; margin-top: -14px; width: 28px; height: 28px; border-radius: 50%; color: #090909; display: grid; place-items: center; font-size: 13px; font-weight: 700; font-style: normal; box-shadow: 0 0 0 3px var(--card, #141414); }",
+        ".pin.near i { animation: igpu 1s ease-in-out infinite; } @keyframes igpu { 50% { box-shadow: 0 0 0 3px var(--card, #141414), 0 0 0 9px rgba(229,160,76,.4); } }",
         ".pin div { position: absolute; left: -70px; width: 140px; top: calc(28% + 17px); text-align: center; font-size: 14px; line-height: 1.1; white-space: nowrap; }",
         ".pin div small { display: block; font-size: 12px; color: var(--faint, #6b717a); } .pin.end div { left: auto; right: -14px; text-align: right; } .pin.quiet div { visibility: hidden; }",
         ".resume { position: absolute; left: 12px; right: 12px; top: 12px; z-index: 6; display: flex; align-items: center; gap: 14px; padding: 14px 18px; background: #1f6b3a; border: 1px solid #5cc28f; color: #fff; font: inherit; cursor: pointer; box-shadow: 0 10px 30px rgba(0,0,0,.5); --mdc-icon-size: 34px; text-align: left; }",
@@ -501,7 +501,7 @@
       var secs = this.sport ? Math.round((Date.now() - this.sport) / 1000) : 0;
       this.aside.textContent = secs ? "depuis " + secs + " s" : "";
       var a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, f = (x) => a0 + Math.max(0, Math.min(1, x / max)) * (a1 - a0), pk = this.peaks || {};
-      var col = rpm == null ? "#4b5159" : rpm >= bad ? "#e5323b" : rpm >= warn ? CAR_WARN : CAR_OK;
+      var col = rpm == null ? "#505050" : rpm >= bad ? "#e5323b" : rpm >= warn ? CAR_WARN : CAR_OK;
       var svg = '<svg viewBox="0 0 200 170"><path d="' + carArc(100, 100, 80, a0, a1) + '" stroke="rgba(255,255,255,.08)" stroke-width="16" fill="none"/>' +
         '<path d="' + carArc(100, 100, 80, f(warn), f(bad)) + '" stroke="' + CAR_WARN + '" stroke-opacity=".25" stroke-width="16" fill="none"/><path d="' + carArc(100, 100, 80, f(bad), a1) + '" stroke="#e5323b" stroke-opacity=".25" stroke-width="16" fill="none"/>' +
         (rpm ? '<path d="' + carArc(100, 100, 80, a0, f(rpm)) + '" stroke="' + col + '" stroke-width="16" fill="none"/>' : "") +

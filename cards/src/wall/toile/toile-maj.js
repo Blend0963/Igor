@@ -12,29 +12,32 @@
   var TOILE_MAJ_DETAIL = { ha: "Home Assistant", module: "module", igor: "son image", conteneur: "conteneur" };
   var TOILE_MAJ_ICONES = { ha: "maison", module: "memoire", igor: "maj", conteneur: "homelab" };
   var TOILE_MAJ_CSS = [
-    ".maj-mur { height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 24px 40px 96px; display: flex; flex-direction: column; gap: 20px; }",
+    // La matière (croquis 175, déduite de l'accueil : non dessinée) : chaque genre est une carte en relief, son titre
+    // une étiquette, ses lignes séparées d'un filet ; « Mettre à jour » est une pilule en relief, « Tout mettre à jour »
+    // l'action principale (ambre plein), « en cours » une pastille teintée de sarcelle.
+    ".maj-mur { height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 28px 48px 96px; display: flex; flex-direction: column; gap: 28px; }",
     ".maj-mur .m-haut { display: flex; align-items: center; gap: 20px; min-height: 80px; }",
-    ".maj-mur .m-nombre { flex: 1; min-width: 0; font-size: 34px; }",
-    ".maj-mur button.tout-maj { height: 80px; padding: 0 30px; border-radius: 40px; font-size: 26px; background: var(--t-card2); border: 2px solid var(--t-fg); color: var(--t-fg); }",
-    ".maj-mur .m-groupe { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; padding: 20px 28px 8px; }",
-    ".maj-mur .m-groupe h3 { margin: 0 0 8px; font-size: 22px; font-weight: 500; letter-spacing: 0.16em; text-transform: uppercase; color: var(--t-dim); }",
+    ".maj-mur .m-nombre { flex: 1; min-width: 0; font: 300 38px/1.2 var(--t-font); }",
+    ".maj-mur button.tout-maj { height: 80px; padding: 0 30px; border-radius: 40px; font-size: 26px; font-weight: 600; " + MATIERE.principal + " }",
+    ".maj-mur .m-groupe { padding: 26px 32px 10px; " + MATIERE.carte + " }",
+    ".maj-mur .m-groupe h3 { margin: 0 0 8px; font-size: 19px; " + MATIERE.etiquette + " }",
     ".maj-mur .m-ligne { display: flex; align-items: center; gap: 20px; min-height: 104px; padding: 10px 0; border-top: 1px solid var(--t-line); }",
     ".maj-mur .m-groupe h3 + .m-ligne { border-top: 0; }",
-    ".maj-mur .m-ligne > svg { flex: none; width: 36px; height: 36px; fill: var(--t-dim); }",
+    ".maj-mur .m-ligne > svg.i-t { font-size: 38px; color: var(--t-dim); }",
     ".maj-mur .m-nom { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }",
     ".maj-mur .m-nom b { font-size: 30px; font-weight: 500; overflow-wrap: anywhere; }",
     ".maj-mur .m-nom span { font-size: 22px; color: var(--t-dim); overflow-wrap: anywhere; } .maj-mur .m-nom span i { font-style: normal; color: var(--t-green); }",
     ".maj-mur .m-nom .m-err { color: var(--t-amber); }",
     ".maj-mur .m-ligne button, .maj-mur .m-ligne .m-etat { flex: none; height: 80px; min-width: 200px; padding: 0 26px; border-radius: 40px; font-size: 26px; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; }",
-    ".maj-mur .m-ligne button { background: var(--t-card2); color: var(--t-fg); border: 1px solid var(--t-line); }",
-    ".maj-mur .m-ligne .m-etat { color: var(--t-teal); border: 2px solid rgba(79, 200, 189, 0.5); background: rgba(79, 200, 189, 0.1); }",
+    ".maj-mur .m-ligne button { font-weight: 500; " + MATIERE.pilule + " }",
+    ".maj-mur .m-ligne .m-etat { --c: var(--t-c-sarcelle); " + MATIERE.actif + " }",
     ".maj-mur .m-ligne .m-etat.fait { color: var(--t-green); border-color: transparent; background: transparent; }",
     ".maj-mur .m-dit { color: var(--t-dim); font-size: 24px; line-height: 1.35; } .maj-mur .m-dit.err { color: var(--t-amber); }",
     ".maj-mur .m-vide, .maj-mur .m-cle { color: var(--t-dim); font-size: 30px; padding: 40px 6px; line-height: 1.35; }",
-    ".grille-tout button.ligne-maj { grid-column: 1 / -1; display: flex; align-items: center; gap: 20px; min-height: 104px; padding: 0 32px; border-radius: 30px; background: var(--t-card); border: 1px solid var(--t-line); color: var(--t-fg); font-size: 30px; text-align: left; }",
-    ".grille-tout button.ligne-maj svg { width: 40px; height: 40px; fill: var(--t-dim); flex: none; }",
+    ".grille-tout button.ligne-maj { grid-column: 1 / -1; display: flex; align-items: center; gap: 20px; min-height: 104px; padding: 0 32px; font-size: 30px; text-align: left; " + MATIERE.tuile + " color: var(--t-fg); }",
+    ".grille-tout button.ligne-maj svg.i-t { font-size: 40px; color: var(--t-dim); }",
     ".grille-tout button.ligne-maj span { flex: 1; }",
-    ".grille-tout button.ligne-maj b { flex: none; min-width: 52px; height: 52px; padding: 0 14px; border-radius: 26px; background: var(--t-red); color: #fff; font-family: var(--t-num); font-size: 26px; font-weight: 600; line-height: 52px; text-align: center; }",
+    ".grille-tout button.ligne-maj b { flex: none; min-width: 52px; height: 52px; padding: 0 14px; border-radius: 26px; font-size: 26px; line-height: 52px; --c: var(--t-c-rouge); " + MATIERE.compteur + " color: #fff; }",
     ".grille-tout button.ligne-maj b.zero { background: transparent; color: var(--t-dim); font-weight: 400; }"
   ].join("\n");
   function toileMajPourcent(l) {

@@ -84,6 +84,39 @@ describe("l'écran Maison", () => {
   });
 });
 
+describe("ce que la tuile du croquis 175 dit en plus", () => {
+  const une = (e: ReturnType<typeof E>, entites = [e.entity_id], autres: ReturnType<typeof E>[] = []) => vueMaison([e, ...autres], [{ nom: "Salon", entites }], tout).pieces[0];
+  it("la teinte d'une lampe allumée : un blanc par sa température, une couleur par sa teinte ; éteinte ou sans couleur, rien", () => {
+    const t = (a: Record<string, unknown>, etat = "on") => une(E("light.a", etat, a)).appareils[0].teinte;
+    expect(t({ color_mode: "color_temp", color_temp_kelvin: 2900 })).toBe("blanc chaud");
+    expect(t({ color_mode: "color_temp", color_temp_kelvin: 4000 })).toBe("blanc neutre");
+    expect(t({ color_mode: "color_temp", color_temp_kelvin: 6500 })).toBe("blanc froid");
+    expect(t({ rgb_color: [120, 160, 255] })).toBe("bleu"); expect(t({ rgb_color: [255, 0, 0] })).toBe("rouge"); expect(t({ rgb_color: [80, 220, 100] })).toBe("vert");
+    expect(t({ rgb_color: [255, 255, 255] })).toBe("blanc"); expect(t({})).toBeUndefined(); expect(t({ rgb_color: [255, 0, 0] }, "off")).toBeUndefined();
+  });
+  it("la vitesse du ventilateur, la batterie de l'aspirateur, la source d'un lecteur allumé", () => {
+    expect(une(E("fan.a", "on", { percentage: 50 })).appareils[0].niveau).toBe(50);
+    expect(une(E("vacuum.a", "docked", { battery_level: 100 })).appareils[0].niveau).toBe(100);
+    expect(une(E("vacuum.a", "docked")).appareils[0].niveau).toBeUndefined();
+    expect(une(E("media_player.a", "on", { source: "HDMI 1" })).appareils[0].source).toBe("HDMI 1");
+    expect(une(E("media_player.a", "off", { source: "HDMI 1" })).appareils[0].source).toBeUndefined();
+  });
+  it("l'avancement d'un morceau : seulement en lecture, avec sa position et sa durée, jamais au-delà", () => {
+    const a = (etat: string, x: Record<string, unknown>) => une(E("media_player.a", etat, x)).appareils[0].avancement;
+    expect(a("playing", { media_position: 76, media_duration: 200 })).toEqual({ position: 76, duree: 200 });
+    expect(a("playing", { media_position: 76, media_duration: 200, media_position_updated_at: "2020-01-01T00:00:00Z" })).toEqual({ position: 200, duree: 200 });
+    expect(a("paused", { media_position: 76, media_duration: 200 })).toBeUndefined();
+    expect(a("playing", { media_duration: 200 })).toBeUndefined(); expect(a("playing", { media_position: 3 })).toBeUndefined();
+  });
+  it("la température de la pièce : un capteur en °C de la pièce, que le rôle lit", () => {
+    const l = E("light.a", "on"), c = E("sensor.t", "21.44", { device_class: "temperature", unit_of_measurement: "°C" });
+    expect(une(l, ["light.a", "sensor.t"], [c]).temperature).toBe(21.4);
+    expect(une(l, ["light.a"], [c]).temperature).toBeUndefined();
+    expect(une(l, ["light.a", "sensor.t"], [{ ...c, state: "unavailable" }]).temperature).toBeUndefined();
+    expect(vueMaison([l, c], [{ nom: "Salon", entites: ["light.a", "sensor.t"] }], (i) => i !== "sensor.t").pieces[0].temperature).toBeUndefined();
+  });
+});
+
 describe("la personnalisation de la Maison (maison-perso)", () => {
   const etats = [
     E("scene.cinema", "2026-12-13T21:00:00+00:00"), E("script.tout", "off"), E("input_button.cafe", "2026-12-13T21:00:00+00:00"),

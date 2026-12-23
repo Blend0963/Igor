@@ -83,7 +83,8 @@ class Gestes:
     def ordres(self):
         return Ordres(arreter=lambda: self.faits.append("arreter"),
                       sourdine=lambda a: self.faits.append(f"sourdine:{a}"),
-                      invite=lambda a: self.faits.append(f"invite:{a}"))
+                      invite=lambda a: self.faits.append(f"invite:{a}"),
+                      ecouter=lambda a: self.faits.append(f"ecouter:{a}"))
 
 
 def test_arreter_appelle_l_arret():
@@ -109,6 +110,21 @@ def test_le_mode_invite_rend_le_nom_obligatoire():
     assert o.invite is True and g.faits == ["invite:True"]
     o.appliquer({"type": "invite", "actif": False})
     assert o.invite is False
+
+
+def test_le_bouton_du_mur_fait_ecouter_sauf_en_sourdine_ou_en_mode_invite():
+    g = Gestes()
+    o = g.ordres()
+    assert o.appliquer({"type": "ecouter", "actif": True}) is True
+    o.appliquer({"type": "ecouter", "actif": False})
+    assert g.faits == ["ecouter:True", "ecouter:False"]
+    o.appliquer({"type": "sourdine", "active": True})
+    o.appliquer({"type": "ecouter", "actif": True})
+    o.appliquer({"type": "sourdine", "active": False})
+    o.appliquer({"type": "invite", "actif": True})
+    o.appliquer({"type": "ecouter", "actif": True})
+    assert "ecouter:True" not in g.faits[2:]
+    assert o.appliquer({"type": "ecouter"}) is False
 
 
 def test_un_ordre_mal_forme_ou_inconnu_ne_fait_rien():

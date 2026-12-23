@@ -23,10 +23,10 @@
         ".q { font-size: calc(17px * var(--p-z)); margin-bottom: calc(10px * var(--p-z)); }",
         ".choix { display: flex; flex-direction: column; gap: calc(8px * var(--p-z)); }",
         ".choix button { text-align: left; min-height: calc(44px * var(--p-z)); border: 1px solid var(--p-line); padding: calc(6px * var(--p-z)) calc(14px * var(--p-z)); }",
-        ".choix button.coche { border-color: var(--p-amber); color: var(--p-amber); }",
+        ".choix button.coche { " + PIECES_MATIERE.actif + " }",
         ".choix button small { display: block; color: var(--p-dim); font-size: calc(12px * var(--p-z)); }",
         ".bas { margin-top: calc(10px * var(--p-z)); display: flex; gap: calc(10px * var(--p-z)); align-items: center; }",
-        ".repondre { background: var(--p-amber); color: #1b1a18; }",
+        ".bas .repondre { font-weight: 500; " + PIECES_MATIERE.principal + " }",
         ".note { color: var(--p-dim); font-size: calc(13px * var(--p-z)); }"
       ].join("\n"));
       this.c = el("div", "", this.shadowRoot);

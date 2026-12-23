@@ -13,59 +13,58 @@
   // au retour de veille ; le cœur la garde : aucun appel au modèle par lecture ; silencieuse si indisponible) et la
   // météo qui s'ouvre en grande fenêtre (window.igorMur.ouvrirOnglet("meteo"), onglets du mur).
   var TOILE_PHRASE_MS = 600000;
-  var TOILE_PICTOS_BAS = {
-    minuteur: "M9 1h6v2H9zm3 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm1 9.6V8h-2v6.4l4.2 2.5 1-1.7z",
-    rappel: "M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11a6 6 0 0 0-5-5.9V4a1 1 0 0 0-2 0v1.1A6 6 0 0 0 6 11v5l-2 2v1h16v-1z",
-    explorer: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.5 5.5-2.6 6.4-6.4 2.6 2.6-6.4z",
-    pages: "M3 4h18v16H3zm2 4v10h14V8z",
-    recents: "M13 3a9 9 0 0 0-9 9H1l3.9 3.9L8.8 12H6a7 7 0 1 1 2.1 5l-1.4 1.4A9 9 0 1 0 13 3zm-1 5v5l4.3 2.5.7-1.2-3.5-2.1V8z",
-    musique: "M9 3v11.3A3.5 3.5 0 1 0 11 17V8h7V3z",
-    eteindre: "M11 2h2v10h-2zM7.1 4.9l1.4 1.4A6 6 0 1 0 15.5 6.3l1.4-1.4A8 8 0 1 1 7.1 4.9z"
-  };
   var TOILE_ACCUEIL_CSS = [
-    ".accueil .phrase-igor { font-size: 36px; line-height: 1.3; margin: 0 0 20px; color: var(--t-fg); } .accueil .phrase-igor.longue { font-size: 31px; } .accueil .phrase-igor.tres-longue { font-size: 27px; line-height: 1.25; } .accueil .phrase-igor:empty { display: none; } .accueil .phrase-igor .mot { color: var(--t-amber); }",
-    ".accueil .heure.ouvrable, .accueil .date.ouvrable, .accueil .phrase-igor[role=button] { cursor: pointer; } .accueil .date.ouvrable { min-height: 56px; }",
+    // La disposition et les cotes du croquis 175, mur A : la tête, l'heure, la date, la phrase, puis les encarts à 20 px
+    // les uns des autres et les six raccourcis. La matière vient des pièces communes (toile-matiere.js).
+    ".ecrans .pan.accueil { padding: 52px 48px calc(var(--barre-h) + 40px); }",
+    // Le premier écran (tout ce que dessine le croquis) prend toute la hauteur : ce que le mur a en plus (la musique, la
+    // maison en chiffres, les actualités) vient dessous, en faisant défiler, et ne se devine pas au-dessus de la barre.
+    ".accueil .premier { min-height: calc(1920px - 52px - var(--barre-h) + 40px); } .accueil .dessous { padding-top: 24px; }",
+    ".accueil .carte { margin: 0 0 20px; padding: 29px 33px; " + MATIERE.carte + " }",
+    ".accueil .carte .t { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 19px; line-height: normal; " + MATIERE.etiquette + " } .accueil .carte .t svg.i-t { font-size: 26px; color: var(--t-mute); }",
+    ".accueil .carte .t .plus { margin-left: auto; letter-spacing: .04em; text-transform: none; font-weight: 400; font-size: 21px; }",
+    ".accueil .dessous .carte .t { margin-bottom: 16px; }",
+    ".accueil button.g { border-radius: 36px; " + MATIERE.pilule + " } .accueil button.g.rouge { " + MATIERE.danger + " } .accueil button.g.on { " + MATIERE.choisi + " }",
+    // La tête : l'œil, IGOR fin et gris, le mode de la maison.
+    ".accueil .entete { display: flex; align-items: center; justify-content: space-between; min-height: 56px; }",
+    ".accueil .entete .nom { display: flex; align-items: center; gap: 16px; font: 500 22px var(--t-font); letter-spacing: .42em; color: var(--t-dim); }",
+    ".accueil .entete .oeil { width: 38px; height: 38px; border-width: 2.5px; } .accueil .entete .oeil i { width: 13px; height: 13px; }",
+    ".accueil .entete .la { color: var(--t-dim); font-size: 22px; display: flex; align-items: center; gap: 12px; } .accueil .entete .la::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--t-green); }",
+    // L'heure (deux-points gris), la date, puis la phrase d'Igor : petite, grise, son trait rouge à gauche.
+    ".accueil .heure { font: 300 216px/0.9 var(--t-num); letter-spacing: -.045em; font-feature-settings: 'tnum'; margin: 46px 0 0 -6px; color: var(--t-fg); } .accueil .heure em { display: inline-block; font-style: normal; } .accueil .heure span { color: var(--t-mute); margin: 0 -.04em; position: relative; top: -.05em; }",
+    ".accueil .date { font-size: 34px; line-height: 40px; margin-top: 22px; color: var(--t-fg); }",
+    ".accueil .phrase-igor { font-size: 29px; line-height: 1.35; color: var(--t-dim); margin-top: 14px; padding-left: 19px; position: relative; } .accueil .phrase-igor::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: var(--t-red); }",
+    ".accueil .phrase-igor.longue { font-size: 27px; } .accueil .phrase-igor.tres-longue { font-size: 25px; line-height: 1.3; } .accueil .phrase-igor:empty { display: none; }",
+    ".accueil .heure.ouvrable, .accueil .date.ouvrable, .accueil .phrase-igor[role=button] { cursor: pointer; }",
     // L'heure et la date ne prennent que leur largeur : le vide à leur droite n'ouvre pas l'agenda.
     ".accueil .heure.ouvrable, .accueil .date.ouvrable { width: fit-content; max-width: 100%; }",
-    // 0.94.0 : le même ciel dessiné qu'à l'écran Météo, en petit, derrière la température (meteo-scene.js).
-    ".accueil .ciel.avec-scene { position: relative; overflow: hidden; border-radius: 22px; padding: 22px 28px; min-height: 120px; align-items: center; } .accueil .ciel.avec-scene > :not(.ms):not(.baie) { position: relative; z-index: 1; text-shadow: 0 1px 10px rgba(0, 0, 0, 0.45); }",
-    ".accueil .ciel .baie > svg { width: 100%; height: 100%; align-self: auto; }",
-    ".accueil .ciel .ms { position: absolute; left: 0; top: 0; right: 0; bottom: 0; } .accueil .ciel .ms > svg { position: absolute; width: 100%; height: 100%; fill: none; align-self: auto; }",
-    ".accueil .carte.meteo.ouvrable { cursor: pointer; } .accueil .carte.meteo.ouvrable:active { opacity: 0.75; }",
-    ".accueil .heure { font-family: var(--t-num); font-weight: 300; font-size: 150px; line-height: 1; color: var(--t-fg); }",
-    ".accueil .date { color: var(--t-dim); font-size: 30px; margin: 6px 0 26px; }",
-    ".accueil .ciel { display: flex; align-items: baseline; gap: 18px; } .accueil .ciel b { font-family: var(--t-num); font-weight: 300; font-size: 64px; } .accueil .ciel span { font-size: 28px; color: var(--t-dim); } .accueil .ciel svg { width: 60px; height: 60px; fill: var(--t-fg); align-self: center; } .accueil .heures svg { display: block; width: 34px; height: 34px; margin: 4px auto 0; fill: var(--t-fg); }",
-    ".accueil .heures { display: flex; gap: 10px; margin-top: 14px; overflow-x: auto; } .accueil .heures div { flex: 0 0 96px; text-align: center; background: var(--t-card2); border-radius: 14px; padding: 10px 0; font-size: 22px; color: var(--t-dim); } .accueil .heures b { display: block; font-family: var(--t-num); font-weight: 400; font-size: 30px; color: var(--t-fg); } .accueil .heures i { display: block; font-style: normal; color: var(--t-blue); font-size: 20px; }",
-    ".accueil .ligne { display: flex; align-items: center; gap: 18px; font-size: 28px; padding: 8px 0; } .accueil .ligne .h { font-family: var(--t-num); color: var(--t-amber); min-width: 120px; } .accueil .ligne .l { min-width: 90px; text-align: center; background: var(--t-card2); border-radius: 12px; padding: 4px 10px; } .accueil .ligne .r { color: var(--t-red); font-size: 22px; }",
-    ".accueil button.ligne { width: 100%; min-height: 64px; background: transparent; color: var(--t-fg); text-align: left; border-radius: 14px; }",
-    // Les passages comme au croquis 134 : la pastille carrée de la ligne, la direction, le retard en ambre, les minutes
-    // à droite en grand (l'ordre visuel seulement : le bouton et son contenu restent ceux de lignePassage).
-    ".accueil .passages .ligne .pastille { order: 0; min-width: 64px; height: 56px; padding: 0 12px; border-radius: 14px; font-size: 30px; }",
-    ".accueil .passages .ligne > span:not(.h):not(.r) { order: 1; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
-    ".accueil .passages .ligne .r { order: 2; color: var(--t-amber); font-size: 22px; flex: none; }",
-    ".accueil .passages .ligne .h { order: 3; min-width: 0; flex: none; color: var(--t-fg); font-size: 40px; text-align: right; }",
-    ".accueil .ligne .pastille { display: inline-grid; place-items: center; min-width: 64px; height: 44px; padding: 0 10px; border-radius: 22px; font-style: normal; font-weight: 600; font-size: 22px; font-family: var(--t-num); white-space: nowrap; }",
-    ".accueil .epingle { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 0; font-size: 26px; }",
-    ".accueil .bas { position: relative; display: flex; flex-wrap: wrap; gap: 12px; padding-top: 14px; background: transparent; box-shadow: none; backdrop-filter: none; align-items: stretch; }",
-    ".accueil .bas > * { flex: 1 1 150px; min-height: 120px; min-width: 0; } .accueil .bas > [hidden] { display: none; } .accueil .bas button { height: 120px; width: 100%; padding: 16px 8px; box-sizing: border-box; font-size: 24px; line-height: 1.15; border-radius: 24px; background: var(--t-card); border: 1px solid var(--t-line); color: var(--t-fg); }",
-    // Le mini-lecteur : sa propre rangée, au-dessus des raccourcis, seulement quand quelque chose joue.
-    ".accueil .bas .lecteur { flex: 0 0 100%; order: -1; min-height: 0; }",
-    ".accueil .carte.travail { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; } .accueil .carte.travail .t { margin: 0; flex: 1; }",
-    ".accueil .bas .eteindre { color: var(--t-amber); }",
-    // « Tout éteindre » est dans deux boîtes (span) : elles s'étirent pour que sa tuile ait la hauteur de ses voisines.
-    ".accueil .bas > span, .accueil .bas > span > span { display: flex; align-items: stretch; margin: 0; padding: 0; min-width: 0; } .accueil .bas > span > span { flex: 1; } .accueil .bas > span > span > button { flex: 1; height: 120px; margin: 0; } .accueil .bas > span .p-etat:empty { display: none; }",
-    // Les pictogrammes des raccourcis (croquis 134) : au-dessus du libellé.
-    ".accueil .bas button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; } .accueil .bas button svg { width: 32px; height: 32px; fill: currentColor; flex: none; opacity: .85; }",
-    // L'en-tête du croquis : l'œil et IGOR à gauche, « Vous êtes là » à droite (la page n'est ouverte que clé présente).
-    ".accueil .entete { display: flex; align-items: center; gap: 16px; min-height: 56px; margin: -8px 0 18px; }",
-    ".accueil .entete .oeil { width: 34px; height: 34px; border-color: var(--t-red); } .accueil .entete .oeil i { background: var(--t-red); }",
-    ".accueil .entete .nom { font: 500 30px var(--t-num); letter-spacing: 0.28em; flex: 1; }",
-    ".accueil .entete .la { color: var(--t-dim); font-size: 25px; display: flex; align-items: center; gap: 12px; } .accueil .entete .la::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: var(--t-green); }",
-    ".accueil .panneau-min { position: absolute; left: 40px; right: 40px; bottom: calc(var(--barre-h) + 140px); z-index: 25; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; padding: 24px; display: flex; flex-direction: column; gap: 16px; }",
-    ".accueil .panneau-min .t { font-size: 30px; } .accueil .panneau-min .durees { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; } .accueil .panneau-min button { height: 84px; font-size: 28px; border-radius: 18px; background: var(--t-card2); }",
-    ".accueil .panneau-min .m { display: flex; align-items: center; gap: 16px; font-size: 28px; } .accueil .panneau-min .m .n { flex: 1; } .accueil .panneau-min .m b { font-family: var(--t-num); font-size: 40px; font-weight: 400; } .accueil .panneau-min .m.fini b { color: var(--t-amber); } .accueil .panneau-min .m button { min-width: 160px; }",
-    ".accueil .minuteurs-cours { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; } .accueil .minuteurs-cours span { background: var(--t-card2); border-radius: 18px; padding: 8px 16px; font-size: 26px; font-family: var(--t-num); color: var(--t-amber); }"
-  ].join("\n") + "\n" + TOILE_MOMENTS_CSS;
+    ".accueil .encarts { margin-top: 36px; }",
+    ".accueil .carte.meteo.ouvrable { cursor: pointer; }",
+    // Les passages et la journée, côte à côte (seul, un encart prend toute la largeur).
+    ".accueil .duo { display: flex; gap: 20px; } .accueil .duo > .carte { flex: 1 1 0; min-width: 0; } .accueil .duo .corps { margin-top: 10px; }",
+    ".accueil .ligne { display: flex; align-items: center; gap: 18px; width: 100%; min-height: 66px; padding: 0; background: transparent; color: var(--t-fg); text-align: left; border-radius: 0; font-size: 25px; } .accueil .duo .ligne + .ligne { " + MATIERE.filet + " }",
+    ".accueil .ligne .n { flex: 1; min-width: 0; font-size: 25px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .accueil .ligne .n small { display: block; font-size: 20px; color: var(--t-dim); overflow: hidden; text-overflow: ellipsis; } .accueil .ligne .n small.r { color: var(--t-amber); }",
+    ".accueil .ligne .h { flex: none; font: 400 30px var(--t-num); font-feature-settings: 'tnum'; } .accueil .ligne .h small { font: 400 19px var(--t-font); color: var(--t-dim); } .accueil .ligne .h.proche { color: var(--t-amber); }",
+    ".accueil .ligne .pastille { flex: none; display: grid; place-items: center; min-width: 52px; height: 40px; padding: 0 10px; border-radius: 12px; font: 600 21px var(--t-num); white-space: nowrap; }",
+    ".accueil .ligne .trait { flex: none; width: 4px; height: 40px; border-radius: 2px; background: var(--t-mute); } .accueil .ligne.demain .n { color: var(--t-dim); }",
+    ".accueil .duo .vide { padding: 14px 0; }",
+    // L'épinglé, en une ligne : la punaise, l'étiquette, le nom, « Rouvrir ».
+    ".accueil .carte.epingles { padding: 19px 21px 19px 29px; } .accueil .epingle { display: flex; align-items: center; gap: 20px; } .accueil .epingle + .epingle { margin-top: 14px; padding-top: 14px; " + MATIERE.filet + " }",
+    ".accueil .epingle > svg.i-t { font-size: 34px; color: var(--t-mute); } .accueil .epingle .q { flex: 1; min-width: 0; } .accueil .epingle .q .t { font-size: 17px; line-height: 22px; } .accueil .epingle .q b { display: block; margin-top: 4px; font: 500 26px/32px var(--t-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".accueil .epingle button.g { height: 64px; padding: 0 31px; font-size: 25px; font-weight: 500; }",
+    // Les six raccourcis ; le mini-lecteur a sa rangée au-dessus, seulement quand quelque chose joue.
+    ".accueil .bas { position: relative; padding: 0; background: transparent; box-shadow: none; } .accueil .bas .lecteur { margin-bottom: 20px; }",
+    ".accueil .bas .six { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; }",
+    ".accueil .bas .six button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; width: 100%; height: auto; min-height: 140px; margin: 0; padding: 21px 9px 17px; text-align: center; color: var(--t-fg); " + MATIERE.tuile + " border-radius: 28px; }",
+    ".accueil .bas .six button b { font: 500 21px/26px var(--t-font); } .accueil .bas .six button small { font-size: 18px; line-height: 1.2; color: var(--t-dim); margin-top: -6px; } .accueil .bas .six button svg.i-t { font-size: 38px; color: var(--t-dim); }",
+    // « Tout éteindre » : des lampes sont allumées, la tuile est en verre ambre (comme une tuile allumée de la Maison).
+    ".accueil .bas .six button.eteindre.allume { " + MATIERE.verre + " border-radius: 28px; } .accueil .bas .six button.eteindre.allume svg.i-t, .accueil .bas .six button.eteindre.allume small { " + MATIERE.verreTexte + " }",
+    ".accueil .bas .case-eteindre, .accueil .bas .case-eteindre > span { display: flex; flex-direction: column; min-width: 0; } .accueil .bas .case-eteindre > span, .accueil .bas .case-eteindre button { flex: 1; } .accueil .bas .case-eteindre .p-etat:empty { display: none; } .accueil .bas .case-eteindre .p-etat { margin: 6px 0 0; font-size: 19px; text-align: center; }",
+    ".accueil .carte.travail { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; } .accueil .carte.travail .t { flex: 1; }",
+    ".accueil .panneau-min { position: absolute; left: 48px; right: 48px; bottom: calc(var(--barre-h) + 180px); z-index: 25; padding: 28px; display: flex; flex-direction: column; gap: 18px; " + MATIERE.panneau + " }",
+    ".accueil .panneau-min .t { " + TOILE_TITRE_PANNEAU + " } .accueil .panneau-min .durees { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; } .accueil .panneau-min button { height: 84px; font-size: 28px; border-radius: 42px; " + MATIERE.pilule + " }",
+    ".accueil .panneau-min .m { display: flex; align-items: center; gap: 16px; font-size: 28px; } .accueil .panneau-min .m .n { flex: 1; } .accueil .panneau-min .m b { font-size: 40px; " + MATIERE.num + " } .accueil .panneau-min .m.fini b { color: var(--t-amber); } .accueil .panneau-min .m button { min-width: 160px; }"
+  ].join("\n") + "\n" + TOILE_MOMENTS_CSS + "\n" + TOILE_METEO_CARTE_CSS + "\n" + TOILE_MINUTEUR_CARTE_CSS;
   var TOILE_JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
   var TOILE_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
   // Rouvre un Récent (accueil, Récents) : la toile le montre, sans rappeler Mistral.
@@ -88,28 +87,30 @@
     b.addEventListener("click", function () { b.disabled = true; piecesAgir(toile.contexte(), jeton, ligne, etat, false).then(function () { b.disabled = false; }); });
     return b;
   }
+  // « 45 min », « 2 h », « 1 h 30 » (en minutes).
+  function toileDureeDite(m) { var h = Math.floor(m / 60), r = m % 60; return h ? h + " h" + (r ? " " + pad(r) : "") : r + " min"; }
   function toileAccueil(pan, toile, nav) {
-    var vue = el("div", "vue-accueil", pan);
-    var entete = el("div", "entete", vue), oeil = el("span", "oeil", entete); el("i", "", oeil);
-    el("span", "nom", entete, "IGOR");
+    var vue = el("div", "vue-accueil", pan), premier = el("div", "premier", vue);
+    var entete = el("div", "entete", premier), nom = el("span", "nom", entete);
+    toileOeil(nom, false); nom.appendChild(document.createTextNode("IGOR"));
     if (toile.presence) toile.presence.puce(entete); else el("span", "la", entete, "Mode maison");
     var travailVue = null, travailEtat = false, meteoA = 0, passagesA = 0, dernier = null;
-    var phraseIgor = el("div", "phrase-igor", vue), phraseA = 0;
+    var heure = el("div", "heure", premier), date = el("div", "date", premier);
+    var phraseIgor = el("div", "phrase-igor", premier), phraseA = 0;
     phraseIgor.setAttribute("aria-live", "polite");
-    var heure = el("div", "heure", vue), date = el("div", "date", vue);
-    var cours = el("div", "minuteurs-cours", vue);
-    // L'emplacement du bandeau de panne de l'accueil (toilePanne), puis les cartes : chacune reste cachée tant
-    // qu'elle n'a rien à montrer.
-    var alerte = el("div", "alerte", vue);
-    var zoneMoments = el("div", "moments", vue); zoneMoments.hidden = true;
-    var cMeteo = el("div", "carte meteo", vue); el("div", "t", cMeteo, "Météo à la maison"); var meteo = el("div", "", cMeteo);
-    var reveil = toileReveilCarte(vue, pan, toile, function () { if (nav.relire) nav.relire(); });
-    var chiffres = toileChiffres(vue, toile), chiffresA = 0;
-    // 0.91.0 : les actualités (AFP, France Info, sport), sous la maison en chiffres, relues toutes les 10 min.
-    var actus = toileActualites(vue, toile), actusA = 0;
-    var cPass = el("div", "carte passages", vue); var tPass = el("div", "t", cPass, "Prochains passages"); var pass = el("div", "", cPass);
-    var cAg = el("div", "carte agenda", vue); el("div", "t", cAg, "Aujourd'hui"); var agenda = el("div", "", cAg);
-    var cEp = el("div", "carte epingles", vue); el("div", "t", cEp, "Épinglé"); var epingles = el("div", "", cEp);
+    // Les encarts, dans l'ordre du croquis 175. Ce que le croquis ne montre pas (une panne, le mode Travail, un minuteur
+    // qui tourne, « En ce moment ») vient en tête, seulement quand il y a quelque chose à dire.
+    var encarts = el("div", "encarts", premier);
+    var alerte = el("div", "alerte", encarts);
+    var cours = toileMinuteursCartes(el("div", "minuteurs-cours", encarts));
+    var zoneMoments = el("div", "moments", encarts); zoneMoments.hidden = true;
+    function titre(carte, trait, texte) { var t = el("div", "t", carte); toileTrait(trait, t); return el("span", "", t, texte); }
+    var cMeteo = el("div", "carte meteo meteo-c", encarts); el("div", "teinte", cMeteo); titre(cMeteo, "nuage", "Météo à la maison"); var meteo = el("div", "", cMeteo);
+    var duo = el("div", "duo", encarts);
+    var cPass = el("div", "carte passages", duo); var tPass = titre(cPass, "bus", "Prochains passages"); var pass = el("div", "corps", cPass);
+    var cAg = el("div", "carte agenda", duo); titre(cAg, "agenda", "Aujourd'hui"); var agenda = el("div", "corps", cAg);
+    var reveil = toileReveilCarte(encarts, pan, toile, function () { if (nav.relire) nav.relire(); });
+    var cEp = el("div", "carte epingles", encarts);
     [cMeteo, cPass, cAg, cEp].forEach(function (c) { c.hidden = true; });
     // La météo : un toucher ouvre sa grande fenêtre (L4). Sans l'onglet dans cette copie de la page : rien ne se passe.
     cMeteo.classList.add("ouvrable"); cMeteo.setAttribute("role", "button"); cMeteo.tabIndex = 0;
@@ -140,25 +141,30 @@
     phraseIgor.addEventListener("click", parlerDeLaPhrase);
     phraseIgor.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); parlerDeLaPhrase(); } });
     cMeteo.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ouvrirMeteo(); } });
-    var bas = el("div", "bas", pan);
+    var bas = el("div", "bas", premier);
     // Le mini-lecteur (toile-musique.js, IgorToileEcrans.enregistrer("mini-lecteur", …)) : caché quand rien ne joue.
     var lecteur = el("div", "lecteur", bas, "");
     lecteur.hidden = true;
-    var eteindre = el("span", "", bas);
-    var bMin = el("button", "minuteur", bas, "Minuteur"); bMin.type = "button";
-    var bRap = el("button", "rappel", bas, "Rappel"); bRap.type = "button";
-    // « Pages » (le navigateur du mur, toile-b2.js) et « Musique » (toile-musique.js, quand rien ne joue).
-    var bExp = el("button", "explorer", bas, "Explorer"); bExp.type = "button";
+    var six = el("div", "six", bas), eteindre = el("span", "case-eteindre", six);
+    function raccourci(cls, trait, texte) { var b = el("button", cls, six); b.type = "button"; toileTrait(trait, b); el("b", "", b, texte); return b; }
+    var bMin = raccourci("minuteur", "sablier", "Minuteur"), bRap = raccourci("rappel", "cloche", "Rappel"), bExp = raccourci("explorer", "boussole", "Explorer");
     bExp.addEventListener("click", function () { nav.aller("explorer"); });
     // 0.96.1 : « Récents » s'ouvre ici ; le glisser vers le haut l'ouvrait en voulant faire défiler l'accueil.
-    var bRec = el("button", "recents", bas, "Récents"); bRec.type = "button";
+    var bRec = raccourci("recents", "recents", "Récents");
     bRec.addEventListener("click", function () { nav.recents(); });
-    var bPages = el("button", "pages", bas, "Pages"); bPages.type = "button";
+    // « Pages » : le navigateur du mur (toile-b2.js).
+    var bPages = raccourci("pages", "pages", "Pages");
     bPages.addEventListener("click", function () { if (window.IgorToileB2) window.IgorToileB2.ouvrirPages(); });
-    var bMus = el("button", "musique", bas, "Musique"); bMus.type = "button";
-    [[bMin, TOILE_PICTOS_BAS.minuteur], [bRap, TOILE_PICTOS_BAS.rappel], [bExp, TOILE_PICTOS_BAS.explorer], [bRec, TOILE_PICTOS_BAS.recents], [bPages, TOILE_PICTOS_BAS.pages], [bMus, TOILE_PICTOS_BAS.musique]].forEach(function (x) { x[0].prepend(toilePicto(x[1])); });
-    bMus.hidden = true;
+    // La suite, sous le premier écran : « Musique » (toile-musique.js, quand rien ne joue), les chiffres, les actualités.
+    var suite = el("div", "dessous", vue);
+    var cMus = el("div", "carte epingles", suite), lMus = el("div", "epingle", cMus); toileTrait("note", lMus);
+    var qMus = el("div", "q", lMus); el("span", "t", qMus, "Musique"); el("b", "", qMus, "Rien ne joue");
+    var bMus = el("button", "g musique", lMus, "Ouvrir"); bMus.type = "button"; bMus.setAttribute("aria-label", "Musique");
+    cMus.hidden = true;
     bMus.addEventListener("click", function () { if (window.IgorToileMusique) window.IgorToileMusique.ouvrir(); });
+    var chiffres = toileChiffres(suite, toile), chiffresA = 0;
+    // 0.91.0 : les actualités (AFP, France Info, sport), sous la maison en chiffres, relues toutes les 10 min.
+    var actus = toileActualites(suite, toile), actusA = 0;
     var panneau = toileMinuteursPanneau(pan, function () { panneau.el.hidden = true; });
     bMin.addEventListener("click", function () { panneau.el.hidden = !panneau.el.hidden; panneau.dessiner(); });
     bRap.addEventListener("click", function () {
@@ -172,44 +178,27 @@
       var f = window.IgorToileEcrans.fabrique("travail");
       if (oui && f && !travailVue) {
         try { travailVue = f(toile); } catch (e) { igorFault(null, e); travailVue = null; }
-        if (travailVue) { travailVue.classList.add("travail"); vue.insertBefore(travailVue, alerte); }
+        if (travailVue) { travailVue.classList.add("travail"); encarts.insertBefore(travailVue, alerte); }
       }
       travailEtat = !!oui;
       if (travailVue) travailVue.hidden = !oui;
     }
     function horloge() {
       var d = new Date();
-      heure.textContent = hhmm(d);
+      var hm = hhmm(d).split(":");
+      if (heure.dataset.h !== hm.join(":")) { var avant = heure.dataset.h; heure.dataset.h = hm.join(":"); heure.replaceChildren(document.createTextNode(hm[0])); el("span", "", heure, ":"); var minutes = el("em", "", heure, hm[1]); if (avant) mouvementChiffre(minutes); }
       date.textContent = TOILE_JOURS[d.getDay()] + " " + d.getDate() + " " + TOILE_MOIS[d.getMonth()];
-      cours.replaceChildren();
-      var t = Date.now();
-      toileMinuteursTic().forEach(function (m) { el("span", "", cours, m.pause != null ? "⏸ " + toileReste(m.pause) : m.fin > t ? "⏱ " + toileReste(m.fin - t) : "⏱ terminé"); });
+      cours.dessiner();
       if (!panneau.el.hidden) panneau.dessiner();
     }
     function lireMeteo() {
       meteoA = Date.now();
       toile.demander_(toile.api + "/toile/meteo?lieu=maison").then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (m) {
-        meteo.replaceChildren();
         var mt = m && m.meteo;
         // La météo répond qu'elle n'a rien (indisponible) : une panne, pas une carte vide.
-        if (!mt || !mt.maintenant) { cMeteo.hidden = false; toilePanne(meteo, lireMeteo, "La météo ne répond pas"); return; }
         cMeteo.hidden = false;
-        var c = el("div", "ciel avec-scene", meteo);
-        // La baie (croquis 166, F3) : le paysage derrière la température.
-        meteoBaieMonter(c, meteoDouxCiel(mt.maintenant.code != null ? mt.maintenant.code : mt.maintenant.condition, mt.maintenant.jour));
-        // Le pictogramme du ciel (toile-meteo.js : codes WMO et conditions de Home Assistant), le soir en lune.
-        meteoMurIcone(mt.maintenant.code != null ? mt.maintenant.code : mt.maintenant.condition, mt.maintenant.jour, c, 60);
-        el("b", "", c, piecesDeg(mt.maintenant.temp));
-        el("span", "", c, piecesCiel(mt.maintenant.code));
-        var hs = el("div", "heures", meteo);
-        (Array.isArray(mt.heures) ? mt.heures : []).slice(0, 12).forEach(function (h) {
-          var d = el("div", "", hs);
-          var t = new Date(h.t);
-          d.appendChild(document.createTextNode(isFinite(t.getTime()) ? pad(t.getHours()) + " h" : ""));
-          meteoMurIcone(h.code != null ? h.code : h.condition, h.jour, d, 34);
-          el("b", "", d, piecesDeg(h.temp));
-          if (typeof h.pluieProba === "number" && h.pluieProba >= 30) el("i", "", d, Math.round(h.pluieProba) + " %");
-        });
+        if (!mt || !mt.maintenant) { meteo.replaceChildren(); toilePanne(meteo, lireMeteo, "La météo ne répond pas"); return; }
+        toileMeteoCarte(cMeteo, meteo, mt);
       }).catch(function (s) {
         if (s === 401 || s === 403) return;
         meteo.replaceChildren(); cMeteo.hidden = false; toilePanne(meteo, lireMeteo, "La météo ne répond pas");
@@ -232,7 +221,7 @@
         var mot = typeof j.mot === "string" && j.mot ? j.mot : "", i = mot ? t.indexOf(mot) : -1;
         if (i < 0) { phraseIgor.textContent = t; return; }
         phraseIgor.appendChild(document.createTextNode(t.slice(0, i)));
-        el("span", "mot", phraseIgor, mot);
+        el("span", "", phraseIgor, mot);
         phraseIgor.appendChild(document.createTextNode(t.slice(i + mot.length)));
       }).catch(function () { /* silencieux : la phrase d'avant reste */ });
     }
@@ -246,11 +235,13 @@
     function lignePassage(d, arret) {
       var mode = { metro: "Métro", rer: "RER", tram: "Tram", bus: "Bus" }[String(d.mode || "").toLowerCase()] || exTexte(String(d.mode || ""), 20);
       var l = el("button", "ligne", pass); l.type = "button";
-      el("span", "h", l, d.min <= 0 ? "à quai" : d.min + " min");
       exPastille(l, mode, exTexte(String(d.ligne || ""), 12), d.couleur, d.texte);
-      el("span", "", l, exTexte(String(d.direction || ""), 60));
-      if (d.retard) el("span", "r", l, "+" + d.retard + " min");
-      l.setAttribute("aria-label", "Ligne " + (d.ligne || d.mode || "") + " vers " + (d.direction || "") + " : ouvrir l'arrêt dans l'Explorer");
+      var n = el("span", "n", l, exTexte(String(d.direction || ""), 60));
+      if (d.retard) el("small", "r", n, "retard " + d.retard + " min");
+      // Les minutes, à droite ; en ambre quand il faut partir (2 min ou moins).
+      var h = el("span", "h" + (d.min <= 2 ? " proche" : ""), l, d.min <= 0 ? "à quai" : String(d.min));
+      if (d.min > 0) el("small", "", h, " min");
+      l.setAttribute("aria-label", (arret && arret.nom ? arret.nom + " : ligne " : "Ligne ") + (d.ligne || d.mode || "") + " vers " + (d.direction || "") + " : ouvrir l'arrêt dans l'Explorer");
       l.addEventListener("click", function () {
         nav.aller("explorer");
         if (arret) exDemanderArret({ nom: arret.nom, lat: arret.lat, lon: arret.lon, ligne: d.ligne || d.mode, direction: d.direction });
@@ -258,17 +249,19 @@
     }
     // « Aucun départ » cite la ligne réglée, quand il y en a une.
     function aucunDepart(reglage) { return reglage && reglage.ligne ? "Aucun départ de la ligne " + String(reglage.ligne).slice(0, 20) + " dans les 2 h." : "Aucun départ dans les 2 h."; }
+    // Le nom de l'arrêt : dit au lecteur d'écran et par chaque ligne ; le croquis ne l'écrit pas (la fiche, au toucher, oui).
+    function passagesDe(nom) { cPass.setAttribute("aria-label", tPass.textContent + (nom ? " · " + String(nom).slice(0, 80) : "")); }
     function passagesEnPanne() { pass.replaceChildren(); cPass.hidden = false; toilePanne(pass, chargerPassages, "Les passages ne répondent pas"); }
     // Les passages par le chemin de la fiche d'arrêt d'Explorer (l'arrêt le plus proche de la maison, par la porte
     // d'igor-geo du mur) : le repli quand le site ne les donne pas ; sinon, la panne.
     function passagesRepli() {
       exPassagesProches(exGeo(toile)).then(function (x) {
         if (!x) { passagesEnPanne(); return; }
-        tPass.textContent = "Prochains passages · " + x.arret.name;
+        passagesDe(x.arret.name);
         pass.replaceChildren(); cPass.hidden = false;
         var groupes = exGrouper(x.r.departures);
         if (!groupes.length) { el("div", "vide", pass, aucunDepart(null)); return; }
-        groupes.slice(0, 4).forEach(function (g) { lignePassage({ min: g.mins[0], ligne: g.ligne, mode: g.mode, direction: g.direction, retard: g.retard, couleur: g.couleur, texte: g.texte }, { nom: x.arret.name, lat: x.arret.lat, lon: x.arret.lon }); });
+        groupes.slice(0, 3).forEach(function (g) { lignePassage({ min: g.mins[0], ligne: g.ligne, mode: g.mode, direction: g.direction, retard: g.retard, couleur: g.couleur, texte: g.texte }, { nom: x.arret.name, lat: x.arret.lat, lon: x.arret.lon }); });
       }, passagesEnPanne);
     }
     function chargerPassages() {
@@ -276,25 +269,25 @@
       // Un arrêt épinglé depuis l'Explorer (explorer-fiches.js) : ses passages, par la porte d'igor-geo du mur.
       var epingle = exArretEpingle();
       if (epingle) {
-        tPass.textContent = "Prochains passages · " + epingle.name;
+        passagesDe(epingle.name);
         exGeo(toile).passages(epingle).then(function (r) {
           if (!r || r.enabled === false || r.ok === false) { passagesEnPanne(); return; }
           pass.replaceChildren(); cPass.hidden = false;
           var groupes = exGrouper(r.departures);
           if (!groupes.length) { el("div", "vide", pass, aucunDepart(r.reglage)); return; }
-          groupes.slice(0, 4).forEach(function (g) { lignePassage({ min: g.mins[0], ligne: g.ligne, mode: g.mode, direction: g.direction, retard: g.retard, couleur: g.couleur, texte: g.texte }, { nom: epingle.name, lat: epingle.lat, lon: epingle.lon }); });
+          groupes.slice(0, 3).forEach(function (g) { lignePassage({ min: g.mins[0], ligne: g.ligne, mode: g.mode, direction: g.direction, retard: g.retard, couleur: g.couleur, texte: g.texte }, { nom: epingle.name, lat: epingle.lat, lon: epingle.lon }); });
         }, passagesEnPanne);
         return;
       }
       toile.demander_(toile.api + "/toile/passages").then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (p) {
         // Aucun arrêt connu près de la maison : la carte ne s'affiche pas (un arrêt s'épingle dans l'Explorer).
         if (p && p.etat === "aucun") { pass.replaceChildren(); cPass.hidden = true; return; }
-        if (!p || p.etat !== "ok" || !p.arret) { tPass.textContent = "Prochains passages"; passagesRepli(); return; }
+        if (!p || p.etat !== "ok" || !p.arret) { passagesDe(""); passagesRepli(); return; }
         pass.replaceChildren(); cPass.hidden = false;
-        tPass.textContent = "Prochains passages · " + p.arret.nom;
+        passagesDe(p.arret.nom);
         if (!p.departs.length) el("div", "vide", pass, aucunDepart(p.reglage));
-        p.departs.slice(0, 4).forEach(function (d) { lignePassage(d, { nom: p.arret.nom }); });
-      }).catch(function (s) { if (s !== 401 && s !== 403) { tPass.textContent = "Prochains passages"; passagesRepli(); } });
+        p.departs.slice(0, 3).forEach(function (d) { lignePassage(d, { nom: p.arret.nom }); });
+      }).catch(function (s) { if (s !== 401 && s !== 403) { passagesDe(""); passagesRepli(); } });
     }
     // La suite d'un « Oui » : l'écran demandé, par les moyens de navigation de la toile.
     function ouvrirEcran(cible) {
@@ -315,33 +308,48 @@
       };
     }
     function dessiner(a) {
-      // Composé : « En ce moment » remplace l'agenda et l'épinglé de l'ancienne réponse.
+      // « En ce moment » s'ajoute aux encarts du croquis ; ce que l'agenda ou l'épinglé montrent déjà n'y revient pas.
       reveil.donner(a.reveil);
-      var compose = Array.isArray(a.moments);
-      if (compose) toileMoments(zoneMoments, optionsMoments(a)); else { zoneMoments.replaceChildren(); zoneMoments.hidden = true; }
+      var jour = Array.isArray(a.agenda) ? a.agenda : [], epinglees = Array.isArray(a.epingles) ? a.epingles : [];
+      var moments = (Array.isArray(a.moments) ? a.moments : []).filter(function (m) {
+        if (m && m.genre === "epingle") return !epinglees.length;
+        return !(m && m.genre === "bientot" && jour.some(function (o) { return o.titre && String(m.titre || "").indexOf(o.titre) >= 0; }));
+      });
+      if (moments.length) toileMoments(zoneMoments, optionsMoments(Object.assign({}, a, { moments: moments }))); else { zoneMoments.replaceChildren(); zoneMoments.hidden = true; }
       agenda.replaceChildren();
       var enPanne = Array.isArray(a.pannes) && a.pannes.indexOf("agenda") >= 0;
       // Rien à l'agenda : pas de carte. L'agenda illisible : la carte le dit.
-      cAg.hidden = compose || (!enPanne && !(a.agenda && a.agenda.length));
-      if (enPanne && !compose) toilePanne(agenda, nav.relire, "L'agenda ne répond pas");
-      (a.agenda || []).forEach(function (o) {
-        var l = el("div", "ligne", agenda);
-        el("span", "h", l, o.journee ? "journée" : hhmm(new Date(o.debut)));
-        el("span", "", l, String(o.titre || "").slice(0, 60));
-      });
-      epingles.replaceChildren();
-      cEp.hidden = compose || !(a.epingles && a.epingles.length);
-      (a.epingles || []).forEach(function (r) {
-        var l = el("div", "epingle", epingles);
-        el("span", "", l, r.question || r.phrase || "Composition");
-        var b = el("button", "g", l, "Rouvrir"); b.type = "button";
+      cAg.hidden = !enPanne && !jour.length && !a.demain;
+      if (enPanne) toilePanne(agenda, nav.relire, "L'agenda ne répond pas");
+      jour.slice(0, 3).forEach(function (o) { ligneAgenda(o, false); });
+      if (a.demain && jour.length < 3) ligneAgenda(a.demain, true);
+      var reste = jour.length - 3, tAg = cAg.querySelector(".t"), plus = tAg.querySelector(".plus");
+      if (plus) plus.remove();
+      if (reste > 0) el("span", "plus", tAg, "+ " + reste);
+      cEp.replaceChildren();
+      cEp.hidden = !epinglees.length;
+      epinglees.forEach(function (r) {
+        var l = el("div", "epingle", cEp); toileTrait("epingle", l);
+        var q = el("div", "q", l); el("span", "t", q, "Épinglé"); el("b", "", q, r.question || r.phrase || "Composition");
         var etat = el("span", "p-etat", l);
+        var b = el("button", "g", l, "Rouvrir"); b.type = "button";
         b.addEventListener("click", function () { toileRouvrir(toile, r.id, etat); });
       });
+      var n = a.allumes && a.allumes.n || 0, jeton = a.allumes && a.allumes.jeton;
       eteindre.replaceChildren();
-      var n = a.allumes && a.allumes.n || 0;
-      var b = toileBoutonJeton(eteindre, n ? "Tout éteindre (" + n + ")" : "Tout éteindre", a.allumes && a.allumes.jeton, toile, "eteindre");
-      b.prepend(toilePicto(TOILE_PICTOS_BAS.eteindre));
+      var b = toileBoutonJeton(eteindre, "", jeton, toile, "eteindre" + (n ? " allume" : ""));
+      toileTrait("marche", b); el("b", "", b, "Tout éteindre");
+      if (n) el("small", "", b, n + (n > 1 ? " allumées" : " allumée"));
+    }
+    // Une ligne de l'agenda : le trait de la couleur du calendrier, le titre, l'heure et la durée quand elles sont connues.
+    function ligneAgenda(o, demain) {
+      var l = el("button", "ligne" + (demain ? " demain" : ""), agenda); l.type = "button";
+      var tr = el("span", "trait", l);
+      if (!demain && /^#[0-9a-f]{6}$/i.test(o.couleur || "")) tr.style.background = o.couleur;
+      var n = el("span", "n", l, (demain ? "Demain · " : "") + String(o.titre || "").slice(0, 60));
+      var duree = !o.journee && typeof o.fin === "number" && o.fin > o.debut ? Math.round((o.fin - o.debut) / 60000) : 0;
+      el("small", "", n, o.journee ? "toute la journée" : hhmm(new Date(o.debut)) + (duree && !demain ? " · " + toileDureeDite(duree) : ""));
+      l.addEventListener("click", function () { var mur = window.igorMur; if (mur && typeof mur.ouvrirOnglet === "function") mur.ouvrirOnglet("agenda"); });
     }
     function lecteurB2() {
       var f = window.IgorToileEcrans.fabrique("mini-lecteur");
@@ -349,7 +357,7 @@
       // `montrer(joue, permise)` : la case n'existe que quand quelque chose joue ; sinon le raccourci « Musique »,
       // si la musique est réglée et permise à ce mur.
       var montrer = function (joue, permise) {
-        lecteur.hidden = !joue; bMus.hidden = !!joue || !permise;
+        lecteur.hidden = !joue; cMus.hidden = !!joue || !permise;
         // La pastille verte du croquis sur « Son » de la barre : quelque chose joue.
         var bs = (toile.r || pan.getRootNode()).querySelector(".barre .son");
         if (bs) bs.classList.toggle("joue", !!joue);
@@ -393,7 +401,7 @@
         window.IgorMotsMaison = noms;
       },
       oublier: function () {
-        dernier = null; reveil.oublier(); zoneMoments.replaceChildren(); zoneMoments.hidden = true; meteo.replaceChildren(); pass.replaceChildren(); agenda.replaceChildren(); epingles.replaceChildren(); eteindre.replaceChildren(); meteoA = passagesA = phraseA = chiffresA = actusA = 0; chiffres.oublier(); actus.oublier(); phraseIgor.replaceChildren(); window.IgorMotsMaison = [];
+        dernier = null; reveil.oublier(); zoneMoments.replaceChildren(); zoneMoments.hidden = true; meteo.replaceChildren(); pass.replaceChildren(); agenda.replaceChildren(); cEp.replaceChildren(); eteindre.replaceChildren(); meteoA = passagesA = phraseA = chiffresA = actusA = 0; chiffres.oublier(); actus.oublier(); phraseIgor.replaceChildren(); window.IgorMotsMaison = [];
         [cMeteo, cPass, cAg, cEp].forEach(function (c) { c.hidden = true; });
         toilePanneOter(alerte);
       }

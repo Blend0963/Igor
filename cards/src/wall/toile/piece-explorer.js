@@ -16,14 +16,16 @@
     connectedCallback() {
       if (this.c) return;
       el("style", "", this.shadowRoot, PIECES_VARS + "\n" + [
-        ".apercu { height: calc(150px * var(--p-z)); border-radius: calc(12px * var(--p-z)); background: linear-gradient(172deg, #2a3038, #1f242a 60%, #181b1f); display: grid; place-items: center; }",
+        ".apercu { height: calc(150px * var(--p-z)); border-radius: calc(12px * var(--p-z)); " + PIECES_MATIERE.creux + " display: grid; place-items: center; }",
         ".apercu svg { width: calc(34px * var(--p-z)); height: calc(34px * var(--p-z)); fill: var(--p-dim, #9a948a); opacity: .8; }",
         ".t { color: var(--p-dim); font-size: calc(14px * var(--p-z)); margin: calc(8px * var(--p-z)) 0; }",
-        "button { min-height: 64px; padding: 0 calc(16px * var(--p-z)); font-size: calc(16px * var(--p-z)); border-radius: calc(10px * var(--p-z)); background: var(--p-bg2); color: var(--p-fg); border: 0; }",
+        "button { min-height: 64px; padding: 0 calc(16px * var(--p-z)); font-size: calc(16px * var(--p-z)); border-radius: calc(10px * var(--p-z)); }",
         ":host { display: flex; flex-direction: column; min-height: 0; height: 100%; } .c { display: flex; flex-direction: column; min-height: 0; flex: 1; gap: calc(8px * var(--p-z)); }",
         ".entete { flex: none; font-size: calc(15px * var(--p-z)); }",
-        ".repli { flex: none; font-size: calc(14px * var(--p-z)); color: var(--p-amber, #e2a94a); background: var(--p-bg2); border-radius: calc(10px * var(--p-z)); padding: calc(6px * var(--p-z)) calc(10px * var(--p-z)); }",
+        ".repli { flex: none; font-size: calc(14px * var(--p-z)); color: var(--p-amber, #e2a94a); " + PIECES_MATIERE.creux + " border-radius: calc(10px * var(--p-z)); padding: calc(6px * var(--p-z)) calc(10px * var(--p-z)); }",
         ".carte-it { flex: none; display: block; width: 100%; height: auto; aspect-ratio: 400 / 260; max-height: 52%; }",
+        // Le fond de la carte du trajet suit la matière (les couleurs du tracé restent celles des lignes).
+        ".carte-it > rect { fill: var(--p-creux); } .carte-it > line { stroke: var(--p-line); } .carte-it > circle { stroke: var(--p-creux); }",
         ".etapes { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; }",
         ".etape { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: calc(10px * var(--p-z)); padding: calc(4px * var(--p-z)) 0; font-size: calc(14px * var(--p-z)); border-bottom: 1px solid var(--p-line, #2c2a27); }",
         ".etape .ligne { min-width: calc(54px * var(--p-z)); text-align: center; border-radius: calc(7px * var(--p-z)); padding: 0 calc(6px * var(--p-z)); background: var(--couleur, var(--p-bg2)); color: #fff; }",
@@ -114,17 +116,17 @@
       var xy = function (q) { var p = pts(q); return [Math.round((p[0] * sc + ox) * 10) / 10, Math.round((p[1] * sc + oy) * 10) / 10]; };
       var n = function (tag, attrs, parent) { var e = document.createElementNS(NS, tag); Object.keys(attrs).forEach(function (a) { e.setAttribute(a, attrs[a]); }); parent.appendChild(e); return e; };
       var svg = n("svg", { "class": "carte-it", viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Carte du trajet" }, c);
-      n("rect", { width: W, height: H, rx: 14, fill: "#1b1a18" }, svg);
-      for (var gx = 40; gx < W; gx += 40) n("line", { x1: gx, y1: 0, x2: gx, y2: H, stroke: "#26241f", "stroke-width": 1 }, svg);
-      for (var gy = 40; gy < H; gy += 40) n("line", { x1: 0, y1: gy, x2: W, y2: gy, stroke: "#26241f", "stroke-width": 1 }, svg);
+      n("rect", { width: W, height: H, rx: 14, style: "fill: var(--t-creux, #1b1a18)" }, svg);
+      for (var gx = 40; gx < W; gx += 40) n("line", { x1: gx, y1: 0, x2: gx, y2: H, style: "stroke: var(--t-line, #26241f)", "stroke-width": 1 }, svg);
+      for (var gy = 40; gy < H; gy += 40) n("line", { x1: 0, y1: gy, x2: W, y2: gy, style: "stroke: var(--t-line, #26241f)", "stroke-width": 1 }, svg);
       segs.forEach(function (g) {
         var d = g.co.map(function (q, i) { var p = xy(q); return (i ? "L" : "M") + p[0] + " " + p[1]; }).join(" ");
         if (g.pied) n("path", { "class": "trace marche", d: d, fill: "none", stroke: "#ece7de", "stroke-width": 4, "stroke-dasharray": "2 9", "stroke-linecap": "round", "stroke-linejoin": "round" }, svg);
         else n("path", { "class": "trace", d: d, fill: "none", stroke: g.couleur, "stroke-width": 7, "stroke-linecap": "round", "stroke-linejoin": "round" }, svg);
       });
       var a = xy(segs[0].co[0]), b = xy(segs[segs.length - 1].co[segs[segs.length - 1].co.length - 1]);
-      n("circle", { "class": "depart", cx: a[0], cy: a[1], r: 9, fill: "#7fc79a", stroke: "#131211", "stroke-width": 3 }, svg);
-      n("circle", { "class": "arrivee", cx: b[0], cy: b[1], r: 9, fill: "#e5534b", stroke: "#131211", "stroke-width": 3 }, svg);
+      n("circle", { "class": "depart", cx: a[0], cy: a[1], r: 9, fill: "#7fc79a", style: "stroke: var(--t-creux, #131211)", "stroke-width": 3 }, svg);
+      n("circle", { "class": "arrivee", cx: b[0], cy: b[1], r: 9, fill: "#e5534b", style: "stroke: var(--t-creux, #131211)", "stroke-width": 3 }, svg);
     }
     resume() {
       var it = this.donnees.itineraire;

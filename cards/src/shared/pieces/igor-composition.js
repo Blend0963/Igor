@@ -7,7 +7,7 @@
     ".cadre { background: var(--t-card, #1b1a18); border: 1px solid var(--t-line, #2c2a27); border-radius: calc(14px * var(--igor-zoom, 1)); padding: calc(10px * var(--igor-zoom, 1)) calc(14px * var(--igor-zoom, 1)) calc(12px * var(--igor-zoom, 1)); margin-bottom: calc(10px * var(--igor-zoom, 1)); color: var(--t-fg, #ece7de); font-family: Barlow, Rubik, system-ui, sans-serif; }",
     ".tete { display: flex; align-items: center; gap: calc(8px * var(--igor-zoom, 1)); margin-bottom: calc(8px * var(--igor-zoom, 1)); }",
     ".badge { font-size: calc(11px * var(--igor-zoom, 1)); border: 1px solid currentColor; border-radius: 20px; padding: 1px calc(8px * var(--igor-zoom, 1)); color: #7fc79a; }",
-    ".badge.composee { color: #4cc4b4; } .badge.question { color: #e2a94a; }",
+    ".badge.composee { color: #4fc8bd; } .badge.question { color: #e2a94a; }",
     ".titre { font-size: calc(14px * var(--igor-zoom, 1)); color: var(--t-dim, #9a948a); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".cadre .p-boutons { margin-top: calc(10px * var(--igor-zoom, 1)); }",
     "igor-piece-carte { display: block; }"

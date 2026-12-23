@@ -69,25 +69,27 @@ await page.waitForTimeout(300);
 const boutonsDe = (entite) => dansToile(page, (r, e) => [...r.querySelectorAll(`.app[data-entite="${e}"] .cmd button`)].map((b) => b.textContent), entite);
 const ouvrirTuile = async (entite) => { await toucher(page, (r, e) => r.querySelector(`.app[data-entite="${e}"] .tuile`), entite); await page.waitForTimeout(200); };
 check("une console sans contrôle : aucun bouton, ce qui joue est dit", (await boutonsDe("media_player.console")).length === 0 && await dansToile(page, (r) => /Un jeu de course/.test(r.querySelector('.app[data-entite="media_player.console"] .joue').textContent)));
-await ouvrirTuile("media_player.projecteur");
-check("un vidéoprojecteur : « Éteindre » et « Source › », ni Basculer, ni Lecture, ni volume", (await boutonsDe("media_player.projecteur")).join("|") === "Éteindre|Source ›");
-const projSeul = await dansToile(page, (r) => r.querySelectorAll(".pan.maison .app.ouverte").length === 1);
+check("un vidéoprojecteur : « Éteindre » et « Source › », ni Basculer, ni Lecture, ni volume, sans rien toucher (croquis 175)", (await boutonsDe("media_player.projecteur")).join("|") === "Source ›|Éteindre");
+check("sa tuile prend toute la largeur, sur une rangée", await dansToile(page, (r) => { const p = r.querySelector('.app[data-entite="media_player.projecteur"]').getBoundingClientRect(), l = r.querySelector(".pan.maison .liste").getBoundingClientRect(); return Math.abs(p.width - l.width) < 1 && p.height < 140; }));
+await toucher(page, (r) => r.querySelector('.pan.maison .onglets button[data-onglet="lumieres"]'));
+await page.waitForTimeout(200);
+await toucher(page, (r) => r.querySelector('.pan.maison .onglets button[data-onglet="tele"]'));
+await page.waitForTimeout(200);
 await ouvrirTuile("media_player.enceinte");
-check("une seule tuile ouverte à la fois", projSeul && (await boutonsDe("media_player.projecteur")).length === 0);
+check("une seule tuile ouverte à la fois", await dansToile(page, (r) => [...r.querySelectorAll(".pan.maison .app.ouverte")].map((a) => a.dataset.entite).join() === "media_player.enceinte"));
 check("une enceinte : ses vrais gestes et « Réglages › »", (await boutonsDe("media_player.enceinte")).join("|") === "Éteindre|Lecture / pause|Plus fort|Moins fort|Réglages ›");
-await ouvrirTuile("media_player.projecteur");
 check("aucun bouton d'une ligne ne sort de l'écran", await dansToile(page, (r) => [...r.querySelectorAll(".pan.maison .app button")].every((b) => { const x = b.getBoundingClientRect(); return x.right <= 1080 && x.left >= 0 && x.height >= 56; })));
 await page.screenshot({ path: path.join(DOSSIER, "L1-maison-lignes.png") });
 
 // La source d'un projecteur : le bouton « Source › » ouvre la feuille.
 await toucher(page, (r) => [...r.querySelectorAll('.app[data-entite="media_player.projecteur"] button')].find((b) => /Source/.test(b.textContent)));
 await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".opt-feuille .opt-groupe"));
-check("la feuille du projecteur : la source seulement (et allumer/éteindre)", (await dansToile(page, (r) => [...r.querySelectorAll(".opt-groupe")].map((g) => g.dataset.groupe))).join("|") === "Appareil|Source");
-check("huit sources aux noms longs : passent à la ligne, rien ne sort de la feuille, cibles ≥ 64 px", await dansToile(page, (r) => {
+check("la feuille du projecteur : la source seulement (et allumer/éteindre)", (await dansToile(page, (r) => [...r.querySelectorAll(".opt-groupe")].map((g) => g.dataset.groupe))).join("|") === "Source|Appareil");
+check("huit sources aux noms longs : passent à la ligne, rien ne sort de la feuille, cibles ≥ 64 px (la puce fait 58 px, sa zone de toucher 70)", await dansToile(page, (r) => {
   const f = r.querySelector(".opt-feuille").getBoundingClientRect();
   const bs = [...r.querySelectorAll('.opt-groupe[data-groupe="Source"] button')];
   const lignes = new Set(bs.map((b) => Math.round(b.getBoundingClientRect().top)));
-  return bs.length === 8 && lignes.size >= 2 && bs.every((b) => { const x = b.getBoundingClientRect(); return x.right <= f.right + 0.5 && x.left >= f.left - 0.5 && x.height >= 64; });
+  return bs.length === 8 && lignes.size >= 2 && bs.every((b) => { const x = b.getBoundingClientRect(); return x.right <= f.right + 0.5 && x.left >= f.left - 0.5 && x.height - parseFloat(getComputedStyle(b, "::after").top) * 2 >= 64; });
 }));
 check("la source choisie est marquée", await dansToile(page, (r) => r.querySelector('.opt-groupe[data-groupe="Source"] button.choisi').textContent === "HDMI 2 · Console"));
 await capture(page, "L1-options-source.png");
@@ -96,7 +98,7 @@ await toucher(page, (r) => [...r.querySelectorAll('.opt-groupe[data-groupe="Sour
 await page.waitForTimeout(400);
 check("toucher une source envoie son jeton, sans valeur", site.agirs.length === 1 && site.agirs[0][0].jeton === J("c") && !("valeur" in site.agirs[0][0]));
 await toucher(page, (r) => r.querySelector(".opt-tete .fermer"));
-await page.waitForTimeout(200);
+await page.waitForTimeout(700);
 check("« Fermer » ferme la feuille", await dansToile(page, (r) => !r.querySelector(".opt-fond")));
 
 // L'appui long sur la ligne d'une lumière (onglet Lumières).
@@ -108,11 +110,15 @@ await page.mouse.move(b.x, b.y); await page.mouse.down(); await page.waitForTime
 await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".opt-feuille .opt-groupe"));
 check("l'appui long (600 ms) ouvre la feuille, même posé sur un bouton", await dansToile(page, (r) => !!r.querySelector(".opt-feuille")));
 check("le lâcher de l'appui long n'a pas touché le bouton dessous", site.agirs.length === 0);
-check("la feuille de la lumière : boutons, intensité, blanc, couleurs, effets", (await dansToile(page, (r) => [...r.querySelectorAll(".opt-groupe")].map((g) => g.dataset.groupe))).join("|") === "Lumière|Intensité|Chaleur du blanc|Couleur|Effet");
+check("la feuille de la lumière : boutons, intensité, blanc, couleurs, effets", (await dansToile(page, (r) => [...r.querySelectorAll(".opt-groupe")].map((g) => g.dataset.groupe))).join("|") === "Intensité|Chaleur du blanc|Couleur|Effet|Lumière");
+check("un seul grand bouton d'allumage, en bas, qui propose l'autre état", await dansToile(page, (r) => { const b = [...r.querySelectorAll('.opt-groupe[data-groupe="Lumière"] button')]; return b.length === 1 && b[0].textContent === "Éteindre" && b[0].getBoundingClientRect().width > 900; }));
+check("la tête : le rond de l'appareil, la pièce et l'état", await dansToile(page, (r) => !!r.querySelector(".opt-tete .rond svg") && r.querySelector(".opt-tete .e").textContent === "Salon · allumé"));
 check("curseurs larges (≥ 56 px de haut, presque toute la largeur)", await dansToile(page, (r) => [...r.querySelectorAll(".opt-curseur")].every((c) => { const x = c.getBoundingClientRect(); return x.height >= 56 && x.width >= 900; })));
 check("toutes les cibles font au moins 56 px", await dansToile(page, (r) => [...r.querySelectorAll(".opt-feuille button")].every((x) => x.getBoundingClientRect().height >= 56 && x.getBoundingClientRect().width >= 56)));
 check("les effets passent à la ligne sans sortir de l'écran", await dansToile(page, (r) => [...r.querySelectorAll('.opt-groupe[data-groupe="Effet"] button')].every((x) => x.getBoundingClientRect().right <= 1080)));
-check("la feuille s'arrête au-dessus de la barre du mur, qui reste visible", await dansToile(page, (r) => { const f = r.querySelector(".opt-feuille").getBoundingClientRect(), b = r.querySelector(".barre"); return !!b && f.bottom <= b.getBoundingClientRect().top + 1; }));
+await page.waitForTimeout(700);
+check("la barre du mur reste visible sur la feuille, et rien de la feuille n'est dessous (croquis 175)", await dansToile(page, (r) => { const f = r.querySelector(".opt-feuille"), b = r.querySelector(".barre").getBoundingClientRect(); f.scrollTop = f.scrollHeight; const s = r.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); const ok = [...f.querySelectorAll("button, input")].every((x) => x.getBoundingClientRect().bottom <= b.top + 1) && !!s && !!s.closest(".barre"); f.scrollTop = 0; return ok; }));
+{ const v = await dansToile(page, (r) => { const c = getComputedStyle(r.querySelector(".opt-feuille")); return { flou: c.backdropFilter, fond: c.background, derriere: r.host.style.getPropertyValue("--vitre-flou") }; }); check("la feuille est en verre fumé et flouté", /rgba\(2[04], 2[04], 2[04], 0\.[56]\)/.test(v.fond) && /blur\(18px\)/.test(v.flou), JSON.stringify(v)); }
 await capture(page, "L1-options-lumiere.png");
 await dansToile(page, (r) => { const c = r.querySelector('.opt-groupe[data-groupe="Intensité"] input'); c.value = "35"; c.dispatchEvent(new Event("input")); c.dispatchEvent(new Event("change")); });
 await page.waitForTimeout(300);
@@ -126,14 +132,13 @@ await page.waitForTimeout(300);
 check("« Éteindre » envoie son seul jeton", JSON.stringify(site.agirs[2][0]) === JSON.stringify({ jeton: J("B") }));
 // Toucher le fond ferme la feuille.
 await page.mouse.click(540, 40);
-await page.waitForTimeout(200);
+await page.waitForTimeout(700);
 check("toucher le fond ferme la feuille", await dansToile(page, (r) => !r.querySelector(".opt-fond")));
 
 // L'enceinte : le volume (0..100 montré, 0..1 envoyé), un jeton périmé relu, un préréglage.
 await toucher(page, (r) => r.querySelector('.pan.maison .onglets button[data-onglet="tele"]'));
 await page.waitForTimeout(300);
-site.agirs.length = 0;
-await ouvrirTuile("media_player.enceinte");
+site.agirs.length = 0; // la tuile de l'enceinte est restée ouverte
 await toucher(page, (r) => [...r.querySelectorAll('.app[data-entite="media_player.enceinte"] button')].find((x) => /Réglages/.test(x.textContent)));
 await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector('.opt-groupe[data-groupe="Volume"]'));
 await dansToile(page, (r) => { const c = r.querySelector('.opt-groupe[data-groupe="Volume"] input'); c.value = "42"; c.dispatchEvent(new Event("input")); c.dispatchEvent(new Event("change")); });
@@ -160,10 +165,13 @@ await page.waitForTimeout(300);
 if (!(await dansToile(page, (r) => r.querySelector('.app[data-entite="media_player.enceinte"]').classList.contains("ouverte")))) await ouvrirTuile("media_player.enceinte");
 await toucher(page, (r) => [...r.querySelectorAll('.app[data-entite="media_player.enceinte"] button')].find((x) => /Réglages/.test(x.textContent)));
 await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".opt-feuille .opt-groupe"));
-check("depuis « Tout » : la feuille et son fond s'arrêtent au-dessus de la barre, la barre reste touchable", await dansToile(page, (r) => {
-  const b = r.querySelector(".barre").getBoundingClientRect(), f = r.querySelector(".opt-feuille").getBoundingClientRect(), fond = r.querySelector(".opt-fond").getBoundingClientRect();
-  const dessus = r.elementFromPoint(b.left + 60, b.top + b.height / 2);
-  return f.bottom <= b.top + 1 && fond.bottom <= b.top + 1 && !!dessus && !!dessus.closest(".barre");
+await page.waitForTimeout(700);
+check("depuis « Tout » : la barre reste touchable sur la feuille, aucun bouton n'est dessous", await dansToile(page, (r) => {
+  const b = r.querySelector(".barre").getBoundingClientRect(), f = r.querySelector(".opt-feuille");
+  f.scrollTop = f.scrollHeight;
+  const dessus = r.elementFromPoint(b.left + 60, b.top + b.height / 2), dernier = Math.max(...[...f.querySelectorAll("button, input")].map((x) => x.getBoundingClientRect().bottom));
+  f.scrollTop = 0;
+  return dernier <= b.top + 1 && !!dessus && !!dessus.closest(".barre");
 }));
 await toucher(page, (r) => r.querySelector(".opt-tete .fermer"));
 check("la feuille est relue de temps en temps, jamais en boucle", lectures >= 3 && lectures < 20);

@@ -11,25 +11,33 @@ await page.waitForTimeout(500);
 
 const clavierOuvert = () => dansToile(page, (r) => { const k = r.querySelector("igor-clavier"); return !!k && !k.hidden && !!k.offsetParent; });
 const champ = () => dansToile(page, (r) => r.querySelector(".demander .champ").value);
+// Le clavier s'ouvre en glissant : une place lue pendant l'ouverture n'est plus celle de la touche l'instant d'après (la
+// touche se dérobe sous le pointeur immobile, « pointerleave », et l'appui long s'annule). On attend la fin de ce glissement,
+// pas une durée ; les animations sans fin sont laissées.
+const pose = () => page.evaluate(() => Promise.all(document.querySelector("igor-toile").shadowRoot.querySelector("igor-clavier").getAnimations().filter((a) => a.effect.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))).then(() => 0));
 const touche = async (t) => {
+  await pose();
   const b = await page.evaluate((t) => { const k = document.querySelector("igor-toile").shadowRoot.querySelector("igor-clavier"); const e = [...k.shadowRoot.querySelectorAll("button")].find((x) => x.dataset.k === t); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, t);
   if (!b) throw new Error("touche absente : " + t);
   await page.mouse.click(b.x, b.y);
 };
 // L'appui long sur une lettre, puis l'accent choisi dans la bulle.
 const accent = async (lettre, a) => {
+  await pose();
   const b = await page.evaluate((t) => { const k = document.querySelector("igor-toile").shadowRoot.querySelector("igor-clavier"); const e = [...k.shadowRoot.querySelectorAll(".corps button")].find((x) => x.dataset.k === t); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, lettre);
   await page.mouse.move(b.x, b.y); await page.mouse.down(); await page.waitForTimeout(650); await page.mouse.up();
   await touche(a);
 };
 const dansClavier = (fn) => page.evaluate((f) => { const k = document.querySelector("igor-toile").shadowRoot.querySelector("igor-clavier"); return new Function("k", "return (" + f + ")(k)")(k); }, fn.toString());
 
-// « Demander à Igor » (barre du bas) ouvre le champ ; toucher le champ ouvre le clavier.
+// Sans oreille (ce banc n'en a pas), « Demander à Igor » ouvre le champ, dans la barre, et le clavier au-dessus.
+// (Avec une oreille, il la fait écouter : toile-demande.mjs.)
 await toucher(page, (r) => r.querySelector(".barre .demande"));
 check("« Demander à Igor » ouvre le champ", await dansToile(page, (r) => !!r.querySelector(".demander").offsetParent));
 check("le clavier s'ouvre avec le champ", await clavierOuvert());
 await toucher(page, (r) => r.querySelector(".demander .fermer-demande"));
 check("« Fermer » du champ referme champ et clavier", !(await clavierOuvert()) && (await dansToile(page, (r) => !r.querySelector(".demander").offsetParent)));
+await page.waitForTimeout(650); // la barre revient
 await toucher(page, (r) => r.querySelector(".barre .demande"));
 await toucher(page, (r) => r.querySelector(".demander .champ"));
 check("toucher le champ ouvre le clavier", await clavierOuvert());
@@ -50,7 +58,7 @@ await page.waitForTimeout(500); // la fin de l'animation d'ouverture (0,22 s)
 const bc = await centre(page, (r) => r.querySelector(".demander .champ"));
 const bk = await page.evaluate(() => { const k = document.querySelector("igor-toile").shadowRoot.querySelector("igor-clavier").getBoundingClientRect(); return { top: k.top, bottom: k.bottom }; });
 const bb = await page.evaluate(() => { const b = document.querySelector("igor-toile").shadowRoot.querySelector(".barre").getBoundingClientRect(); return { top: b.top, bottom: b.bottom }; });
-check("le champ est au-dessus du clavier, à l'écran", bc.y + bc.h / 2 <= bk.top + 1 && bc.y - bc.h / 2 >= 0);
+check("le champ est sous le clavier, à l'écran", bc.y - bc.h / 2 >= bk.bottom - 1 && bc.y + bc.h / 2 <= 1920);
 check("le clavier ne couvre pas la barre du bas (clavier " + Math.round(bk.top) + "–" + Math.round(bk.bottom) + ", barre " + Math.round(bb.top) + "–" + Math.round(bb.bottom) + ")", bk.bottom <= bb.top + 1 && bb.bottom <= 1920);
 check("les touches font au moins 64 px", await page.evaluate(() => [...document.querySelector("igor-toile").shadowRoot.querySelector("igor-clavier").shadowRoot.querySelectorAll("button")].every((b) => { const r = b.getBoundingClientRect(); return r.height >= 64 && r.width >= 64; })));
 await capture(page, "toile-clavier.png");
@@ -71,6 +79,8 @@ check("champ vide : des phrases fréquentes", phrases.length >= 1);
 // La taille : S, M, L, gardée sur le mur ; la poignée le fait flotter ; un double toucher le recolle.
 await page.evaluate(() => { const k = document.querySelector("igor-toile").shadowRoot.querySelector("igor-clavier"); const c = k.shadowRoot.querySelector(".coin"); c.click(); });
 check("le coin change la taille (L → S) et la garde", (await dansClavier((k) => k.shadowRoot.querySelector(".coin").textContent)) === "S" && JSON.parse(await page.evaluate(() => localStorage.getItem("igor.mur.clavier"))).taille === "S");
+// Le temps que la dernière touche se relève (l'appui l'enfonce de 3 %, croquis 176).
+await page.waitForTimeout(450);
 check("taille S : touches d'au moins 64 px", await dansClavier((k) => [...k.shadowRoot.querySelectorAll("button")].every((b) => { const r = b.getBoundingClientRect(); return r.height >= 64 && r.width >= 64; })));
 // Aucune touche ne sort du cadre du clavier : S, M et L, collé et flottant, lettres et chiffres.
 {
@@ -99,15 +109,15 @@ await page.mouse.click(pg2.x, pg2.y); await page.mouse.click(pg2.x, pg2.y);
 check("un double toucher sur la poignée le recolle en bas", await dansClavier((k) => !k.hasAttribute("flottant")));
 for (let i = 0; i < 2; i++) await page.evaluate(() => document.querySelector("igor-toile").shadowRoot.querySelector("igor-clavier").shadowRoot.querySelector(".coin").click());
 
-// Accueil, clavier ouvert : un seul toucher.
+// Accueil, clavier ouvert : la croix du champ, puis Accueil.
 await accueil(page);
 check("Accueil (clavier ouvert) : veille, clavier et champ fermés", (await mode(page)) === "veille" && !(await clavierOuvert()) && (await dansToile(page, (r) => !r.querySelector(".demander").offsetParent)));
 
 // Toucher hors du champ ferme le clavier ; Valider envoie la demande.
 await toucher(page, (r) => r.querySelector(".barre .demande"));
 await toucher(page, (r) => r.querySelector(".demander .champ"));
-// Un point vide de l'accueil (depuis la 0.90.0, la météo, l'heure, la date et la phrase d'Igor se touchent : on les évite).
-await page.mouse.click(1000, 120);
+// Un point vide de la page.
+await page.mouse.click(200, 900);
 check("toucher hors du champ ferme le clavier", !(await clavierOuvert()));
 await toucher(page, (r) => r.querySelector(".demander .champ"));
 for (const k of ["l", "a", " ", "m"]) await touche(k);
@@ -118,8 +128,7 @@ await attendre(page, () => document.querySelector("igor-toile").shadowRoot.query
 check("« Valider » envoie la demande", site.demandes.length === 1 && site.demandes[0].question === "la météo");
 check("après l'envoi, le clavier est fermé et la toile affiche la réponse", !(await clavierOuvert()) && (await mode(page)) === "toile");
 check("la demande est gardée sur le mur (30 jours)", JSON.parse(await page.evaluate(() => localStorage.getItem("igor.mur.demandes")))[0].t === "la météo");
-// La correction automatique : « commenr » + espace devient « comment » ; un retour arrière la défait ; un mot connu reste.
-await toucher(page, (r) => r.querySelector(".barre .demande"));
+// Le champ est resté pour la suite. La correction automatique : « commenr » + espace devient « comment » ; un retour arrière la défait ; un mot connu reste.
 await toucher(page, (r) => r.querySelector(".demander .champ"));
 await page.waitForTimeout(400);
 for (const k of "commenr") await touche(k);
@@ -134,6 +143,7 @@ await touche(" ");
 check("un mot connu n'est pas corrigé", (await champ()) === "maison ");
 for (let i = 0; i < 7; i++) await touche("⌫");
 await toucher(page, (r) => r.querySelector(".demander .fermer-demande"));
+await page.waitForTimeout(650);
 // Une phrase fréquente part tout de suite.
 await toucher(page, (r) => r.querySelector(".barre .demande"));
 await toucher(page, (r) => r.querySelector(".demander .champ"));

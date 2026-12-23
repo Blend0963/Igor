@@ -25,7 +25,7 @@
         ".trk { position: relative; height: 54px; margin: 0 18px; flex: none; }",
         ".ln { position: absolute; left: 0; right: 0; top: 22px; height: 10px; border-radius: 5px; background: linear-gradient(90deg, rgba(92,194,143,.35), var(--track) 35%); }",
         ".tk { position: absolute; top: 38px; font-size: 11px; color: var(--dim); transform: translateX(-50%); white-space: nowrap; } .tk.l { transform: none; } .tk.r { transform: translateX(-100%); }",
-        ".pin { position: absolute; top: 27px; width: 0; } .pin i { position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 13px; font-weight: 700; color: #0b0d10; box-shadow: 0 0 0 3px var(--card, #121418); }",
+        ".pin { position: absolute; top: 27px; width: 0; } .pin i { position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 13px; font-weight: 700; color: #0d0d0d; box-shadow: 0 0 0 3px var(--card, #141414); }",
         ".pin.lift i { top: -33px; } .pin.lift::after { content: ''; position: absolute; left: -1px; top: -8px; height: 8px; border-left: 2px solid var(--line); }",
         ".its { display: grid; grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr)); gap: 8px; flex: none; }",
         ".it { border: 1px solid var(--line); border-top-width: 3px; padding: 7px 9px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }",

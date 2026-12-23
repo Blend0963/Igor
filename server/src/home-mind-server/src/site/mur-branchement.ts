@@ -237,6 +237,7 @@ export function brancherMur(o: {
       if (p) o.messages!.notifierMaison(p, type, titre, texte, extra);
     } } : {}),
     taire: () => { if (etatCle(o.readState) === "on") vocal.taire(); },
+    ecoute: { redemander: () => vocal.redemander(), annuler: () => vocal.annuler() },
     ...(o.dataDir ? { fichier: path.join(o.dataDir, FICHIER_MAISON_ECOUTE) } : {}),
     log,
   });

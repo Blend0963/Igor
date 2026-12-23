@@ -6,7 +6,7 @@
   //   o : fenetres, conversation, parent (où poser la pastille), ouvrir(piece, rang) (sinon fenetres.ouvrir direct).
   var TOILE_DITE_MS = 8000;
   var TOILE_DITE_CSS = [
-    ".pastille-dite { position: absolute; z-index: 80; left: 50%; top: 24px; transform: translateX(-50%); max-width: 90%; display: flex; align-items: center; gap: 16px; padding: 14px 30px; background: var(--t-card2); border: 1px solid var(--t-line); border-radius: 40px; font-size: 28px; white-space: nowrap; box-shadow: 0 8px 30px rgba(0,0,0,0.5); animation: fondu 0.3s both; }",
+    ".pastille-dite { position: absolute; z-index: 80; left: 50%; top: 24px; transform: translateX(-50%); max-width: 90%; display: flex; align-items: center; gap: 16px; padding: 14px 30px; " + MATIERE.flottant + " border-radius: 40px; font-size: 28px; white-space: nowrap; animation: fondu 0.3s both; }",
     ".pastille-dite .oeil { width: 30px; height: 30px; border-width: 3px; } .pastille-dite .oeil i { width: 10px; height: 10px; }"
   ].join("\n");
   function toileDite(plan, o) {

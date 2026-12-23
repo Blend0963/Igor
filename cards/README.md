@@ -12,6 +12,12 @@ Toute l'interface d'Igor dans Home Assistant (le mur, Igor Explorer, l'autoradio
 | `src/car/` | l'autoradio : conduite, guidage, vue de carrefour, télémétrie, diagnostic, échéancier, carburant, trajets, messages, téléphone, réglages ; l'écran prêté (`maintenance-screen.js`) et l'écran verrouillé (`screen-lock.js`) |
 | `src/system/` | Docker, Proxmox, réseau, schéma réseau, Wi-Fi, DNS, « le monde », alertes |
 
+**La matière du mur** (croquis 175, « verre et relief ») : ses variables sont dans `src/wall/toile/toile-style.js` (`TOILE_VARS`), ses pièces communes (carte, tuile, verre allumé, verre flottant, boutons, creux, feuille, intertitre, fondu) dans `src/wall/toile/toile-matiere.js`, qui dit en tête comment un écran s'en sert. Aucune copie locale de ces pièces dans un écran. Essai : `node cards/test/toile-matiere.mjs`.
+
+**Le gris du mur** (croquis 182, « gris B ») est neutre : `#202020`, bosse `#343434` → `#292929`, creux `#171717`. L'essai `test/toile-matiere.mjs` refuse un gris bleuté dans ces variables, ici et dans `mur-onglets.css` (les pages du site montrées par le mur).
+
+**Les lueurs du fond du mur** (croquis 177) : `src/wall/toile/toile-lueurs.js`. La règle (les états de la maison → une lueur en haut, une en bas) est une fonction pure, `toileLueurs()` ; cinq calques fixes derrière le contenu, dont seule l'opacité change (transition CSS). Essai : `node cards/test/toile-lueurs.mjs`.
+
 Une carte s'appelle comme son élément : `custom:igor-weather-card` est dans `src/wall/igor-weather-card.js`. Pour trouver la famille : `grep -rl "igor-weather-card" cards/src`.
 
 **Ce qui reste gros** : `map/igor-gps-card.js`, `map/gps-core.js` et `map/gps-layers-igor-warnings.js` (1 800 à 2 600 lignes chacun). Ce sont chacun une seule instruction (une classe, ou un `Object.assign(IgorGpsCard.prototype, {…})`) : les couper davantage demande de modifier le code, ce qui se fera à part, avec ses tests.

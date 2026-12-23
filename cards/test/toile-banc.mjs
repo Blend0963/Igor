@@ -152,7 +152,6 @@ export async function ouvrirMur(browser, opts = {}) {
     // Écrans du mur (B1).
     if (p === "/site/app/mur/api/toile/accueil") return json(site.accueil);
     if (p === "/site/app/mur/api/toile/passages") return json(site.passages);
-    if (p === "/site/app/mur/api/toile/options") return json({ options: { entite: "scene.cinema", titre: "Maison", etat: "", faits: [], groupes: [{ genre: "boutons", libelle: "Lancer", boutons: [{ libelle: "Lancer", jeton: "L".repeat(22) }] }] } });
     // La Maison personnalisée (0.90.2) : le serveur applique les choix (site.perso) ; « masqueDefaut » / « ligneDefaut » = les défauts du serveur.
     if (p === "/site/app/mur/api/toile/maison/perso") {
       if (m === "PUT") { site.perso = JSON.parse(route.request().postData() || "{}").perso || {}; site.putsPerso++; return json({ perso: site.perso }); }
@@ -161,7 +160,7 @@ export async function ouvrirMur(browser, opts = {}) {
     const modif = new URL(route.request().url()).searchParams.get("modifier") === "1";
     const perso = (a) => { const c = site.perso[a.entite] || {}, masque = c.masque ?? a.masqueDefaut ?? false; return { ...a, nom: c.nom ?? a.nom, masque, ligne: c.ligne ?? a.ligneDefaut ?? true }; };
     const vue = (l) => l.map(perso).filter((a) => modif || !a.masque).map(({ masqueDefaut, ligneDefaut, ...a }) => a);
-    if (p === "/site/app/mur/api/toile/maison") return json({ pieces: site.maison.pieces.map(({ id, nom, appareils }) => ({ id, nom, appareils: vue(appareils).map(({ jetons, ...a }) => a) })).filter((x) => x.appareils.length), reseau: !!site.maison.reseau });
+    if (p === "/site/app/mur/api/toile/maison") return json({ pieces: site.maison.pieces.map(({ id, nom, appareils, temperature }) => ({ id, nom, ...(temperature === undefined ? {} : { temperature }), appareils: vue(appareils).map(({ jetons, ...a }) => a) })).filter((x) => x.appareils.length), reseau: !!site.maison.reseau });
     if (p.startsWith("/site/app/mur/api/toile/maison/")) {
       const id = p.slice("/site/app/mur/api/toile/maison/".length);
       const d = id === "reseau" ? site.maison.reseau : site.maison.pieces.find((x) => x.id === id);
@@ -184,7 +183,7 @@ export async function ouvrirMur(browser, opts = {}) {
       if (r) return json(r[1], r[0]);
     }
     if (p === "/site/app/mur/api/geo/places/near") return json({ ok: true, library: "ready", places: site.lieux });
-    if (p === "/site/app/mur/api/states") return json(Object.values(opts.states || ETATS_MAISON));
+    if (p === "/site/app/mur/api/states") return site.statesPanne ? json({ error: "home assistant unavailable" }, 502) : json(Object.values(site.states || opts.states || ETATS_MAISON));
     if (p === "/site/app/mur/api/me") return json({ user: "", name: "mur", role: "mur" });
     if (p === "/site/app/mur/api/dashboard/igor-mur") return json({ views: [{ path: "veille", cards: [{ type: "custom:igor-standby-card", glance: [{ entity: "weather.maison", name: "Dehors" }, { entity: "sensor.dedans", name: "Dedans" }], calm: "Tout va bien à la maison." }] }] });
     // Les prévisions de la météo (weather.get_forecasts), par la porte du mur ou l'ancienne base de site-hass.js.
@@ -230,6 +229,7 @@ export async function ouvrirMur(browser, opts = {}) {
       if (r && r[3]) await new Promise((fin) => setTimeout(fin, r[3]));
       if (r) return r[2] ? route.fulfill({ status: r[0], contentType: r[2], body: r[1] }) : json(r[1], r[0]);
     }
+    if (p === "/site/app/mur/api/toile/options") return json({ options: opts.options || { entite: "scene.cinema", titre: "Maison", etat: "", faits: [], groupes: [{ genre: "boutons", libelle: "Lancer", boutons: [{ libelle: "Lancer", jeton: "L".repeat(22) }] }] } });
     if (p.startsWith("/site/app/mur/api/")) return json({ error: "inconnu" }, 404);
     return route.fulfill({ status: 404, body: "" });
   });
@@ -269,7 +269,9 @@ export async function capture(page, nom) {
 }
 
 // Le geste « Accueil » : un seul vrai toucher sur le bouton, qui doit ramener la veille.
+// Pendant qu'on écrit à Igor, le champ occupe toute la barre (demande du 23 décembre 2026) : sa croix la rend d'abord.
 export async function accueil(page) {
+  if (await dansToile(page, "(r) => !r.querySelector('.demander').hidden")) { await toucher(page, (r) => r.querySelector(".demander .fermer-demande")); await page.waitForTimeout(650); }
   await toucher(page, (r) => r.querySelector(".barre .accueil"));
 }
 

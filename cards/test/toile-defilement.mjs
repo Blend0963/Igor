@@ -12,7 +12,7 @@ await page.waitForTimeout(600);
 await toucher(page, (r) => [...r.querySelectorAll(".barre button")].find((b) => b.textContent.trim() === "Maison"));
 await page.waitForTimeout(800);
 check("rangée des pièces : bord à bord (x = 0 à 1080), sans barre de défilement", await dansToile(page, (r) => { const p = r.querySelector(".maison .pieces"), x = p.getBoundingClientRect(); return Math.round(x.left) === 0 && Math.round(x.right) === 1080 && p.offsetHeight - p.clientHeight === 0 && p.scrollWidth > p.clientWidth; }));
-check("au repos la première pastille est sur la marge de 40 px", await dansToile(page, (r) => Math.round(r.querySelector(".maison .piece-tuile").getBoundingClientRect().left) === 40));
+check("au repos la première pastille est sur la marge de 48 px", await dansToile(page, (r) => Math.round(r.querySelector(".maison .piece-tuile").getBoundingClientRect().left) === 48));
 await dansToile(page, (r) => { r.querySelector(".maison .pieces").scrollLeft = 300; });
 await page.waitForTimeout(300);
 await capture(page, "maison-defile.png");

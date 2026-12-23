@@ -9,8 +9,9 @@
       if (this.c) mdrRendre(this.c, this.corps);
     }
     connectedCallback() {
+      toilePlatHorsMur(this);
       if (this.c) return;
-      el("style", "", this.shadowRoot, TOILE_VARS + "\n" + [
+      el("style", "", this.shadowRoot, TOILE_VARS + "\n" + TOILE_PLAT_CSS + "\n" + [
         ":host { display: flex; flex-direction: column; min-height: 0; height: 100%; }",
         ".defile { flex: 1; min-height: 0; overflow: auto; touch-action: pan-y; overscroll-behavior: contain; font-size: 30px; line-height: 1.45; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }",
         MDR_CSS(".defile")

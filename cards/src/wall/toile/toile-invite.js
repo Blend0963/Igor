@@ -28,42 +28,48 @@
     return typeof p === "string" ? p : "";
   }
   var TOILE_INVITE_CSS = [
-    // La pastille : un vrai bouton entouré.
-    ".presence { display: flex; align-items: center; gap: 12px; margin-left: auto; }",
-    ".presence .mode { display: inline-flex; align-items: center; gap: 12px; height: 64px; min-height: 64px; padding: 0 24px 0 20px; border-radius: 32px; border: 2px solid var(--t-line); background: rgba(27,26,24,0.6); color: var(--t-fg); font-size: 24px; white-space: nowrap; }",
-    ".presence .mode::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: var(--t-green); flex: none; }",
-    ".presence .mode.invite { border-color: var(--t-amber); background: rgba(226,169,74,0.16); color: var(--t-amber); font-weight: 600; }",
-    ".presence .mode.invite::before { background: var(--t-amber); }",
-    ".presence .seul { display: inline-flex; align-items: center; height: 52px; padding: 0 18px; border-radius: 26px; font: 600 19px var(--t-num); letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; border: 2px solid rgba(79,200,189,0.5); color: var(--t-teal); background: rgba(79,200,189,0.1); }",
-    ".presence .seul.pas { border-color: var(--t-line); color: var(--t-dim); background: rgba(255,255,255,0.04); }",
+    // La pastille : un vrai bouton, en relief ; en mode invité, teintée d'ambre. La puce « seul » : sarcelle.
+    // La matière (croquis 175, planche D) vient des pièces communes (toile-matiere.js).
+    ".presence { display: flex; align-items: center; gap: 14px; margin-left: auto; }",
+    ".presence .mode { display: inline-flex; align-items: center; gap: 12px; height: 56px; min-height: 56px; padding: 0 25px; border-radius: 28px; font-size: 22px; font-weight: 500; white-space: nowrap; " + MATIERE.pilule + " }",
+    // Dessinée à 56 px comme au croquis 175, elle se touche sur 72.
+    ".presence .mode { position: relative; } .presence .mode::after { content: ''; position: absolute; inset: -9px; }",
+    ".presence .mode::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--t-green); box-shadow: 0 0 0 5px rgba(var(--t-c-vert), .16); flex: none; }",
+    ".presence .mode.invite { " + MATIERE.actif + " box-shadow: var(--t-relief-doux); }",
+    ".presence .mode.invite::before { background: var(--t-amber); box-shadow: 0 0 0 5px rgba(var(--t-c-ambre), .16); }",
+    ".presence .seul { --c: var(--t-c-sarcelle); display: inline-flex; align-items: center; height: 52px; padding: 0 18px; border-radius: 26px; font: 600 19px var(--t-num); letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; " + MATIERE.actif + " }",
+    ".presence .seul.pas { " + MATIERE.puce + " }",
     ".presence .seul[hidden] { display: none; }",
     ".haut .statut[hidden] { display: none; } .haut .statut { margin-left: auto; } .haut .statut:not([hidden]) + .presence { margin-left: 0; }",
     // Les fenêtres du mode invité : la confirmation et l'explication (règle F : sortie en ressort, vitre derrière).
-    ".presence-boite { position: absolute; left: 60px; right: 60px; top: 520px; z-index: 180; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 32px; padding: 40px; display: flex; flex-direction: column; gap: 22px; box-shadow: 0 30px 80px rgba(0,0,0,.55); }",
+    // Elles flottent par-dessus l'écran : le verre flottant, dense.
+    ".presence-boite { position: absolute; left: 60px; right: 60px; top: 520px; z-index: 180; border-radius: var(--t-r-carte); padding: 40px; display: flex; flex-direction: column; gap: 22px; " + MATIERE.flottant + " }",
     ".presence-boite h3 { margin: 0; font: 600 40px var(--t-font); display: flex; align-items: center; gap: 16px; } .presence-boite h3::before { content: ''; width: 18px; height: 18px; border-radius: 50%; background: var(--t-amber); flex: none; }",
     ".presence-boite p { margin: 0; font-size: 28px; line-height: 1.4; color: var(--t-dim); } .presence-boite p b { color: var(--t-fg); font-weight: 500; }",
-    ".presence-boite .bt { display: flex; gap: 18px; justify-content: flex-end; margin-top: 8px; } .presence-boite .bt button { height: 96px; padding: 0 40px; border-radius: 48px; font-size: 30px; }",
-    ".presence-boite .bt .oui { background: var(--t-amber); color: #131211; font-weight: 600; }",
+    ".presence-boite .bt { display: flex; gap: 22px; justify-content: flex-end; margin-top: 12px; } .presence-boite .bt button { height: 96px; padding: 0 40px; border-radius: 48px; font-size: 30px; font-weight: 500; " + MATIERE.pilule + " }",
+    ".presence-boite .bt .oui { " + MATIERE.principal + " font-weight: 600; }",
     ".presence-boite .err { color: var(--t-amber); font-size: 24px; } .presence-boite .err:empty { display: none; }",
     // En mode invité : le mur restreint à la place des écrans, une barre réduite (Accueil, Son, « Dites « Igor… » »).
-    ".mur-invite { position: absolute; inset: 0; overflow-y: auto; padding: 40px 40px calc(var(--barre-h) + 24px); display: none; flex-direction: column; gap: 22px; }",
+    // La page défile sous la barre en s'effaçant (le fondu commun), sans arête.
+    // La disposition est celle du croquis 175 (planche D) : l'heure en grand, la météo de l'accueil, puis les commandes.
+    ".mur-invite { position: absolute; inset: 0; overflow-y: auto; padding: 52px 48px calc(var(--barre-h) + 24px); display: none; flex-direction: column; " + toileFondu("104px", "var(--barre-h) - 8px") + " }",
     ":host([data-invite][data-mode=veille]) .mur-invite { display: flex; }",
     ":host([data-invite]) .ecrans { display: none !important; }",
     ":host([data-invite]) .barre > .gauche > button:not(.accueil):not(.son):not(.sourdine) { display: none !important; }",
     ".barre > .demande .invite-t { display: none; } :host([data-invite]) .barre > .demande:not(.sourd):not(.disc) > .lib { display: none; } :host([data-invite]) .barre > .demande:not(.sourd):not(.disc) .invite-t { display: inline; }",
-    ".mur-invite .entete { display: flex; align-items: center; gap: 16px; min-height: 64px; }",
-    ".mur-invite .entete .oeil { width: 34px; height: 34px; } .mur-invite .entete .nom { font: 500 30px var(--t-num); letter-spacing: 0.28em; }",
-    ".mur-invite .heure { font: 300 150px var(--t-num); line-height: 1; margin-top: 10px; } .mur-invite .date { color: var(--t-dim); font-size: 30px; margin-top: -6px; }",
-    ".mur-invite .carte { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; padding: 24px 28px; }",
-    ".mur-invite .carte .t { color: var(--t-dim); font-size: 22px; letter-spacing: 0.16em; text-transform: uppercase; margin-bottom: 16px; }",
-    ".mur-invite .ciel { position: relative; overflow: hidden; min-height: 170px; display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; padding: 22px 28px; }",
-    ".mur-invite .ciel > :not(.baie) { position: relative; z-index: 1; text-shadow: 0 1px 10px rgba(0,0,0,0.5); }",
-    ".mur-invite .ciel b { font: 300 84px var(--t-num); } .mur-invite .ciel .c { font-size: 28px; flex: 1; } .mur-invite .ciel .hs { display: flex; gap: 18px; flex-basis: 100%; justify-content: space-between; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.12); } .mur-invite .ciel .hs div { text-align: center; font-size: 20px; } .mur-invite .ciel .hs svg { display: block; width: 30px; height: 30px; margin: 4px auto; } .mur-invite .ciel .hs b { font-size: 26px; display: block; }",
-    ".mur-invite .grille { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }",
-    ".mur-invite .grille button, .mur-invite .ligne button { height: 104px; border-radius: 22px; font-size: 26px; background: var(--t-card2); color: var(--t-fg); padding: 0 12px; }",
-    ".mur-invite .grille button.on { background: rgba(226,169,74,0.22); color: var(--t-amber); }",
-    ".mur-invite .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; } .mur-invite .ligne { display: flex; gap: 14px; align-items: center; } .mur-invite .ligne button { flex: 1; }",
-    ".mur-invite .temp { font: 300 64px var(--t-num); flex: 1; } .mur-invite .ligne .pm { flex: none; width: 84px; height: 84px; border-radius: 50%; font-size: 36px; }",
+    // Quand la page est plus haute que l'écran, elle défile : aucune carte ne s'écrase (la météo perdait ses heures).
+    ".mur-invite > * { flex: none; }",
+    ".mur-invite .entete { display: flex; align-items: center; gap: 16px; min-height: 56px; }",
+    ".mur-invite .entete .oeil { width: 38px; height: 38px; border-width: 2.5px; } .mur-invite .entete .oeil i { width: 13px; height: 13px; } .mur-invite .entete .nom { font: 500 22px var(--t-font); letter-spacing: .42em; color: var(--t-dim); }",
+    ".mur-invite .heure { font: 300 216px/0.9 var(--t-num); letter-spacing: -.045em; font-feature-settings: 'tnum'; margin: 46px 0 0 -6px; } .mur-invite .heure span { color: var(--t-mute); margin: 0 -.04em; position: relative; top: -.05em; }",
+    ".mur-invite .date { font-size: 34px; line-height: 40px; margin: 22px 0 36px; }",
+    ".mur-invite .carte { padding: 29px 33px; margin-bottom: 20px; " + MATIERE.carte + " }",
+    ".mur-invite .carte .t { display: flex; align-items: center; gap: 12px; font-size: 19px; line-height: normal; " + MATIERE.etiquette + " } .mur-invite .carte .t svg.i-t { font-size: 26px; color: var(--t-mute); }",
+    ".mur-invite .grille { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 16px; }",
+    ".mur-invite .grille button { min-width: 210px; max-width: 100%; min-height: 92px; padding: 0 30px; border-radius: 26px; font-size: 27px; font-weight: 500; " + MATIERE.pilule + " }",
+    ".mur-invite .grille button.on { " + MATIERE.actif + " }",
+    ".mur-invite .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; } .mur-invite .duo > .carte:only-child { grid-column: 1 / -1; } .mur-invite .duo .grille button { flex: 1; min-width: 0; padding: 0 12px; }",
+    ".mur-invite .temp { font: 300 64px var(--t-num); flex: 1; } .mur-invite .grille .pm { flex: none; min-width: 92px; width: 92px; padding: 0; border-radius: 50%; font-size: 36px; }",
     ".mur-invite .vide { color: var(--t-mute); font-size: 24px; } .mur-invite [hidden] { display: none !important; }"
   ].join("\n");
   // `t` : la toile.
@@ -122,22 +128,12 @@
       meteoA = Date.now();
       t.demander_(t.api + "/toile/meteo?lieu=maison").then(function (x) { return x.ok ? x.json() : null; }).then(function (m) {
         var mt = m && m.meteo;
-        zone.replaceChildren();
-        if (!mt || !mt.maintenant) { zone.hidden = true; return; }
-        zone.hidden = false;
-        var code = mt.maintenant.code != null ? mt.maintenant.code : mt.maintenant.condition;
-        meteoBaieMonter(zone, meteoDouxCiel(code, mt.maintenant.jour));
-        el("b", "", zone, typeof mt.maintenant.temp === "number" ? Math.round(mt.maintenant.temp) + "°" : "–");
-        el("span", "c", zone, typeof meteoMurCiel === "function" ? meteoMurCiel(mt.maintenant.code, mt.maintenant.jour) : "");
-        var hs = el("div", "hs", zone);
-        (Array.isArray(mt.heures) ? mt.heures : []).slice(0, 4).forEach(function (h) {
-          var d = el("div", "", hs), dt = new Date(h.t);
-          d.appendChild(document.createTextNode(isFinite(dt.getTime()) ? dt.getHours() + " h" : ""));
-          meteoDouxSvg(meteoDouxCiel(h.code != null ? h.code : h.condition, h.jour), 30, d);
-          el("b", "", d, typeof h.temp === "number" ? Math.round(h.temp) + "°" : "–");
-        });
+        zone.hidden = !(mt && mt.maintenant);
+        if (!zone.hidden) toileMeteoCarte(zone, zone.corps, mt, 4);
       }).catch(function () { zone.hidden = true; });
     }
+    // Le bouton d'une lampe ou d'une enceinte change de matière quand la maison confirme (toile-mouvement.js).
+    var etats = mouvementEtats();
     function agir(bouton, jeton) {
       if (!jeton) return;
       bouton.disabled = true;
@@ -161,6 +157,7 @@
           var j = a.jetons || {}, b = el("button", a.etat === "on" ? "on" : "", page.lum, String(a.nom || "").slice(0, 30)); b.type = "button";
           b.disabled = !j.basculer;
           b.addEventListener("click", function () { agir(b, j.basculer); });
+          etats.dessine(a.entite || a.nom, b, "on", a.etat === "on");
         });
         page.cLum.hidden = !par("light").length;
         page.vol.replaceChildren();
@@ -184,6 +181,7 @@
           var j = a.jetons || {}, b = el("button", a.etat === "playing" ? "on" : "", page.mus, String(a.nom || "").slice(0, 30)); b.type = "button";
           b.disabled = !(j.lecture || j.basculer);
           b.addEventListener("click", function () { agir(b, j.lecture || j.basculer); });
+          etats.dessine(a.entite || a.nom, b, "on", a.etat === "playing");
         });
         page.cMus.hidden = !par("media_player").length;
         page.amb.replaceChildren();
@@ -199,27 +197,36 @@
       }).catch(function () {});
     }
     function construirePage() {
+      etats.oublier();
       page = el("div", "mur-invite", null);
       var avant = t.barre && t.barre.el;
       t.r.insertBefore(page, avant || null);
       var ent = el("div", "entete", page); toileOeil(ent, false); el("span", "nom", ent, "IGOR");
       api.puce(ent);
       page.heure = el("div", "heure", page); page.date = el("div", "date", page);
-      page.ciel = el("div", "carte ciel", page); page.ciel.hidden = true;
-      function carte(parent, titre, cls) { var c = el("div", "carte", parent); var tt = el("div", "t", c, titre); c.t = tt; c.corps = el("div", cls, c); return c; }
-      page.cLum = carte(page, "Lumières", "grille"); page.lum = page.cLum.corps;
+      function carte(parent, titre, picto) {
+        var c = el("div", "carte", parent), tt = el("div", "t", c);
+        toileTrait(picto, tt); c.t = el("span", "", tt, titre); c.corps = el("div", "grille", c);
+        return c;
+      }
+      // La météo : la même carte que l'accueil, avec quatre heures.
+      page.ciel = el("div", "carte meteo-c", page); page.ciel.hidden = true;
+      el("span", "teinte", page.ciel);
+      var tm = el("div", "t", page.ciel); toileTrait("pluie", tm); el("span", "", tm, "Météo");
+      page.ciel.corps = el("div", "", page.ciel);
+      page.cLum = carte(page, "Lumières", "lampe"); page.lum = page.cLum.corps;
       var duo = el("div", "duo", page);
-      page.cVol = carte(duo, "Volets", "ligne"); page.vol = page.cVol.corps;
-      page.cTemp = carte(duo, "Température", "ligne"); page.temp = page.cTemp.corps; page.tTemp = page.cTemp.t;
-      page.cMus = carte(page, "Musique", "grille"); page.mus = page.cMus.corps;
-      page.cAmb = carte(page, "Ambiances", "grille"); page.amb = page.cAmb.corps;
+      page.cVol = carte(duo, "Volets", "volet"); page.vol = page.cVol.corps;
+      page.cMus = carte(duo, "Musique", "note"); page.mus = page.cMus.corps;
+      page.cAmb = carte(page, "Ambiances", "lune2"); page.amb = page.cAmb.corps;
+      page.cTemp = carte(page, "Température", "thermo"); page.temp = page.cTemp.corps; page.tTemp = page.cTemp.t;
       page.vide = el("div", "vide", page, "Les commandes de la maison arrivent…");
     }
     function heure() {
       if (!page) return;
       var d = new Date();
-      page.heure.textContent = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
-      var J = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"], M = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+      page.heure.replaceChildren(String(d.getHours()).padStart(2, "0"), el("span", "", null, ":"), String(d.getMinutes()).padStart(2, "0"));
+      var J = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"], M = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
       page.date.textContent = J[d.getDay()] + " " + d.getDate() + " " + M[d.getMonth()];
     }
     function montrerPage() {

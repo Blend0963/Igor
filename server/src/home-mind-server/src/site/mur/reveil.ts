@@ -70,6 +70,8 @@ export interface VueReveil {
   sonne: boolean;
   /** « sonne » ou « en répétition ». */
   etat?: "sonne" | "repetition";
+  /** Pendant la sonnerie : depuis quand (ISO, `last_changed` de l'état du réveil), quand Home Assistant le donne. */
+  depuis?: string;
   jours: { j: string; nom: string; on: boolean; jeton?: string }[];
   /** `pause` (pendant la sonnerie) : met en pause les lecteurs qui jouent ; le mur l'envoie juste après « Arrêter ». */
   jeton?: { actif?: string; heure?: string; repeter?: string; arreter?: string; pause?: string };
@@ -82,6 +84,8 @@ export function vueReveil(r: EntitesReveil, etats: readonly EtatHa[], f: Fabriqu
   const etat = lu(r.etat);
   const sonne = etat === "ringing" || etat === "snoozed";
   const lecteurs = sonne ? etats.filter((e) => e.entity_id.startsWith("media_player.") && String(e.state) === "playing" && lisible(e.entity_id)).map((e) => e.entity_id) : [];
+  const change = etats.find((e) => e.entity_id === r.etat)?.last_changed;
+  const depuis = change && !Number.isNaN(Date.parse(change)) ? new Date(change).toISOString() : undefined;
   const prochain = lu(r.prochain);
   const iso = prochain && !Number.isNaN(Date.parse(prochain)) ? new Date(prochain).toISOString() : undefined;
   const jours = JOURS.map(([j, nom]) => {
@@ -102,7 +106,7 @@ export function vueReveil(r: EntitesReveil, etats: readonly EtatHa[], f: Fabriqu
   return {
     nom: r.nom, actif, heure: heureDe(lu(r.heure)) ?? "07:00",
     ...(actif && iso ? { prochain: iso } : {}),
-    sonne, ...(sonne ? { etat: etat === "ringing" ? ("sonne" as const) : ("repetition" as const) } : {}),
+    sonne, ...(sonne ? { etat: etat === "ringing" ? ("sonne" as const) : ("repetition" as const) } : {}), ...(etat === "ringing" && depuis ? { depuis } : {}),
     jours, ...(sans && Object.keys(sans).length ? { jeton: sans } : {}),
   };
 }
