@@ -11,8 +11,8 @@
     // La matière (croquis 175, planche C) : le voile, la feuille du bas et sa poignée, les étiquettes, les boutons en
     // relief, les choix en puces, les curseurs en creux (remplis de la couleur de l'appareil, `--c`, posée sur la
     // feuille selon son domaine) : toutes des pièces communes (toile-matiere.js), pour tous les types d'appareils.
-    ".opt-fond { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 125; background: var(--t-voile); display: flex; align-items: flex-end; justify-content: center; }",
-    ".opt-feuille { width: 100%; max-height: calc(100% - 80px); overflow-y: auto; overscroll-behavior: contain; padding: 14px 40px calc(var(--barre-h, 0px) + 32px); " + MATIERE.feuille + " }",
+    ".opt-fond { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 125; background: var(--t-voile); display: flex; align-items: flex-end; justify-content: center; overflow: hidden; " + mouvementEntree("m-fondu") + " }",
+    ".opt-feuille { width: 100%; max-height: calc(100% - 80px); overflow-y: auto; overscroll-behavior: contain; padding: 14px 40px calc(var(--barre-h, 0px) + 32px); " + MATIERE.feuille + " " + mouvementEntree("m-monte") + " }",
     ".opt-feuille::before { content: ''; display: block; margin: 0 auto 26px; " + MATIERE.poignee + " }",
     ".opt-tete { display: flex; align-items: flex-start; gap: 20px; margin-bottom: 8px; }",
     ".opt-tete .t { flex: 1; min-width: 0; } .opt-tete h3 { margin: 0; font-size: 40px; font-weight: 600; overflow-wrap: anywhere; }",
@@ -82,9 +82,11 @@
     var fermer = el("button", "fermer", tete, "Fermer"); fermer.type = "button";
     var corps = el("div", "", feuille);
     var tient = false, relecture = null, ouverte = true, derniere = null, inactif = null;
+    // Elle monte du bas pendant que l'écran derrière recule ; fermée, elle redescend, déjà hors du doigt.
+    var descendre = mouvementFeuille(racine, fond, feuille);
     function clore() {
       if (!ouverte) return;
-      ouverte = false; clearInterval(relecture); clearTimeout(inactif); fond.remove();
+      ouverte = false; clearInterval(relecture); clearTimeout(inactif); descendre();
       if (apres) apres();
     }
     // 21 décembre : sans geste dans la feuille pendant 20 s, elle se ferme et le mur revient à ses boutons.

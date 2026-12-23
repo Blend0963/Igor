@@ -18,7 +18,7 @@
     // Le fondu (leçon 3) : l'écran défile sous la barre ; une bande du fond du mur, collée en bas, le couvre de la
     // barre jusqu'en bas et s'efface vers le haut sur 64 px. Rien ne réapparaît sous la barre ni autour d'elle, et la
     // fin du contenu s'arrête au-dessus du fondu.
-    ".ecran-b2 { position: absolute; left: 0; right: 0; top: 0; bottom: 0; padding-bottom: 0; box-sizing: border-box; z-index: 110; background: var(--t-fond); display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; animation: fondu 0.2s both; --igor-zoom: 2; }",
+    ".ecran-b2 { position: absolute; left: 0; right: 0; top: 0; bottom: 0; padding-bottom: 0; box-sizing: border-box; z-index: 110; background: var(--t-fond); display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; " + mouvementEntree("m-page") + " --igor-zoom: 2; }",
     ".ecran-b2 .entete { flex: none; display: flex; align-items: center; gap: 18px; padding: 22px 40px 12px; min-height: 104px; }",
     ".ecran-b2 .entete .nom { font-size: 40px; font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".ecran-b2 .entete .dit { color: var(--t-dim); font-size: 24px; }",

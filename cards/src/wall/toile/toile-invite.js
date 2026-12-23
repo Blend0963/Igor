@@ -143,6 +143,8 @@
         });
       }).catch(function () { zone.hidden = true; });
     }
+    // Le bouton d'une lampe ou d'une enceinte change de matière quand la maison confirme (toile-mouvement.js).
+    var etats = mouvementEtats();
     function agir(bouton, jeton) {
       if (!jeton) return;
       bouton.disabled = true;
@@ -166,6 +168,7 @@
           var j = a.jetons || {}, b = el("button", a.etat === "on" ? "on" : "", page.lum, String(a.nom || "").slice(0, 30)); b.type = "button";
           b.disabled = !j.basculer;
           b.addEventListener("click", function () { agir(b, j.basculer); });
+          etats.dessine(a.entite || a.nom, b, "on", a.etat === "on");
         });
         page.cLum.hidden = !par("light").length;
         page.vol.replaceChildren();
@@ -189,6 +192,7 @@
           var j = a.jetons || {}, b = el("button", a.etat === "playing" ? "on" : "", page.mus, String(a.nom || "").slice(0, 30)); b.type = "button";
           b.disabled = !(j.lecture || j.basculer);
           b.addEventListener("click", function () { agir(b, j.lecture || j.basculer); });
+          etats.dessine(a.entite || a.nom, b, "on", a.etat === "playing");
         });
         page.cMus.hidden = !par("media_player").length;
         page.amb.replaceChildren();
@@ -204,6 +208,7 @@
       }).catch(function () {});
     }
     function construirePage() {
+      etats.oublier();
       page = el("div", "mur-invite", null);
       var avant = t.barre && t.barre.el;
       t.r.insertBefore(page, avant || null);

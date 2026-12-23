@@ -95,6 +95,7 @@ car/igor-fuel-card.js
 map/igor-mapbox-card.js
 wall/toile/toile-style.js
 wall/toile/toile-matiere.js
+wall/toile/toile-mouvement.js
 wall/toile/clavier-mots.js
 wall/toile/clavier-correction.js
 wall/toile/clavier-flottant.js

@@ -21,7 +21,7 @@
     carte.hidden = true;
     el("div", "t", carte, "Actualités");
     var corps = el("div", "", carte);
-    var themes = [], choisi = 0;
+    var themes = [], choisi = 0, glisser = mouvementSelecteur();
     function relire() {
       toile.demander_(toile.api + "/toile/actualites").then(function (x) {
         // Clé retirée (403) ou cœur plus ancien sans cette route (404) : rien à montrer, pas une panne.
@@ -51,6 +51,7 @@
         b.setAttribute("aria-pressed", i === choisi ? "true" : "false");
         b.addEventListener("click", function () { choisi = i; dessiner(); });
       });
+      glisser(onglets, onglets.children[choisi], choisi);
       var t = themes[choisi] || themes[0];
       t.titres.slice(0, 6).forEach(function (a) {
         var l = el("div", "actu", corps);

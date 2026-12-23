@@ -29,7 +29,7 @@
     // Le bouton d'une pièce (PIECES_BOUTON) : en relief doux sur le mur, plat ailleurs. Un bouton sans fond l'annule (`box-shadow: none`).
     "button { font: inherit; color: inherit; border: 0; " + PIECES_BOUTON + " border-radius: calc(10px * var(--p-z)); min-height: calc(36px * var(--p-z)); padding: 0 calc(14px * var(--p-z)); cursor: pointer; touch-action: manipulation; }",
     "button:disabled { opacity: 0.45; cursor: default; }",
-    "button:not(:disabled):active { opacity: 0.6; }",
+    "button:not(:disabled):active { opacity: var(--t-appui-opacite, 0.6); }",
     "button:focus-visible { outline: 2px solid var(--p-dim); outline-offset: 2px; }",
     ".dim { color: var(--p-dim); }",
     ".num { font-family: var(--p-num); font-variant-numeric: tabular-nums; }"

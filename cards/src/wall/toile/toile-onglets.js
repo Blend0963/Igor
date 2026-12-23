@@ -50,7 +50,7 @@
     // des tuiles hautes avec le pictogramme dans une pastille carrée.
     // La matière (croquis 175, déduite de l'accueil : non dessinée) : chaque tuile est une plaque en relief, son
     // pictogramme dans un creux ; la croix est un rond en relief. Les marges de 40 px laissent la place des ombres.
-    ".grille-tout { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 140; background: var(--t-fond); padding: 32px 40px calc(var(--barre-h) + 24px); display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(150px, 236px); align-content: start; gap: 20px; overflow-y: auto; animation: fondu 0.2s both; }",
+    ".grille-tout { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 140; background: var(--t-fond); padding: 32px 40px calc(var(--barre-h) + 24px); display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(150px, 236px); align-content: start; gap: 20px; overflow-y: auto; " + mouvementEntree("m-panneau") + " }",
     ".grille-tout[hidden] { display: none; }",
     ".grille-tout .g-tete { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; min-height: 92px; padding: 0 0 0 4px; }",
     ".grille-tout .g-tete svg { width: 40px; height: 40px; fill: var(--t-dim); flex: none; }",
@@ -59,7 +59,7 @@
     ".grille-tout .tuile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; min-height: 150px; padding: 12px 8px; font-size: 34px; min-width: 0; " + MATIERE.tuile + " color: var(--t-fg); }",
     ".grille-tout .tuile .pic { display: grid; place-items: center; width: 104px; height: 104px; border-radius: var(--t-r-bloc); color: var(--t-dim); flex: none; " + MATIERE.creux + " }",
     ".grille-tout .tuile svg { width: 60px; height: 60px; fill: currentColor; }",
-    ".onglet-mur { position: absolute; left: 0; right: 0; top: 0; bottom: 0; padding-bottom: var(--barre-h); box-sizing: border-box; z-index: 115; background: var(--t-fond); display: flex; flex-direction: column; animation: fondu 0.2s both; }",
+    ".onglet-mur { position: absolute; left: 0; right: 0; top: 0; bottom: 0; padding-bottom: var(--barre-h); box-sizing: border-box; z-index: 115; background: var(--t-fond); display: flex; flex-direction: column; " + mouvementEntree("m-page") + " }",
     ".onglet-mur[hidden] { display: none; }",
     ".onglet-mur { overflow: hidden; } .onglet-mur .o-tete { flex: none; display: flex; align-items: center; gap: 18px; min-height: 104px; padding: 12px 32px; }",
     ".onglet-mur .o-tete svg { width: 44px; height: 44px; fill: currentColor; flex: none; }",
@@ -141,7 +141,7 @@
       corps.replaceChildren();
       ecran.hidden = true; courant = null;
     }
-    fermerB.addEventListener("click", fermerEcran);
+    fermerB.addEventListener("click", function () { fermerEcran(); mouvementRetour(r); });
     function basculerGrille() {
       if (ferme()) return;
       if (!grille.hidden) { fermerGrille(); return; }

@@ -34,6 +34,8 @@
     // Pendant un appel, l'écran d'un onglet et la grille « Tout » commencent sous le bandeau (il finit à 150 px) : leur en-tête
     // et leur croix restent atteignables. Rien d'autre ne bouge.
     ":host([data-appel]) .onglet-mur { padding-top: 162px; } :host([data-appel]) .grille-tout { padding-top: 172px; }",
+    // De même le Homelab, et les écrans Musique, Bureau et Pages (leur en-tête défile avec eux).
+    ":host([data-appel]) .homelab { padding-top: 172px; } :host([data-appel]) .ecran-b2 { padding-top: 144px; }",
     ".bandeau-appel.sonne { border-color: rgba(var(--t-c-vert), .6); }",
     ".bandeau-appel > svg { flex: none; width: 48px; height: 48px; fill: var(--t-green); }",
     ".bandeau-appel.sonne > svg { animation: tel-sonne 1s ease-in-out infinite; }",
@@ -265,9 +267,11 @@
       }).catch(function () { liste.replaceChildren(); el("div", "t-vide", liste, "Le mur ne joint plus la maison."); });
     }
 
+    var glisser = mouvementSelecteur();
     function montrer(quoi) {
       courant = quoi;
       Object.keys(onglets).forEach(function (k) { onglets[k].classList.toggle("on", k === quoi); });
+      glisser(ongl, onglets[quoi], quoi);
       corps.replaceChildren();
       dire("");
       if (quoi === "contacts") contacts(); else if (quoi === "recents") recents(); else composer();

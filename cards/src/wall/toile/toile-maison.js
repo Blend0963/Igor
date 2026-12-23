@@ -201,6 +201,9 @@
       resume.textContent = r.texte; resume.className = "resume" + (r.actif ? " actif" : "");
       if (!piece) { onglets.replaceChildren(); groupes.replaceChildren(); liste.replaceChildren(); onglets.hidden = true; astuce.textContent = ""; }
     }
+    // Le mouvement (toile-mouvement.js) : la pastille des types glisse ; une tuile devient du verre quand la maison
+    // confirme son état (il est lu ici, jamais supposé au toucher).
+    var glisser = mouvementSelecteur(), etats = mouvementEtats();
     function dessinerDetail() {
       onglets.replaceChildren(); groupes.replaceChildren(); liste.replaceChildren();
       var d = detail, reseau = piece === "reseau";
@@ -211,6 +214,8 @@
         if (!d.appareils.some(function (a) { return a.onglet === o[0]; })) return;
         puce(onglets, o[1], o[0] === onglet, function () { onglet = o[0]; dessinerDetail(); }).dataset.onglet = o[0];
       });
+      glisser(onglets, onglets.querySelector(".on"), onglet);
+      etats.page([piece, onglet, modifier].join("|"));
       Object.keys(TOILE_BOUTONS_GROUPE).forEach(function (k) {
         if (!d.groupes || !d.groupes[k]) return;
         if (reseau || (k.indexOf("lumieres") === 0 && onglet !== "lumieres") || (k.indexOf("volets") === 0 && onglet !== "volets")) return;
@@ -254,6 +259,7 @@
       l.dataset.entite = a.entite;
       if (modifier && parent === liste && a.entite) l.classList.add("modif");
       var t = el("button", "tuile", l); t.type = "button";
+      if (!parent.classList.contains("detail")) t.dataset.appui = "plaque";
       toilePicto(TOILE_PICTOS[a.domaine] || TOILE_PICTOS.capteur, t);
       // La couleur réelle d'une lampe allumée (rgb, teinte ou blanc réglable, choisie par le serveur) : elle devient
       // la couleur `--c` de la tuile (son verre, son liseré, sa lueur, sa ligne d'état) et celle de l'icône.
@@ -262,6 +268,7 @@
         l.style.setProperty("--c", cr + "," + cg + "," + cb);
         var sv = t.querySelector("svg"); if (sv) sv.style.fill = a.couleur;
       }
+      if (parent === liste) etats.dessine(a.entite, l, "on", on, l.style.getPropertyValue("--c"));
       var tx = el("span", "tx", t);
       el("span", "nom", tx, nom);
       if (a.ligne !== false) { var te = texteEtat(a); if (te) el("span", "etat", tx, te); }
@@ -351,11 +358,12 @@
       montrer: function () {
         if (visible) return;
         visible = true;
+        etats.oublier();
         lireVue();
         clearInterval(relecture);
         relecture = setInterval(lireVue, 20000);
       },
       cacher: function () { visible = false; clearInterval(relecture); if (feuille) feuille.fermer(); },
-      oublier: function () { vue = null; detail = null; piece = null; machine = null; ouvert = null; pieces.replaceChildren(); resume.textContent = ""; astuce.textContent = ""; onglets.replaceChildren(); groupes.replaceChildren(); liste.replaceChildren(); }
+      oublier: function () { etats.oublier(); vue = null; detail = null; piece = null; machine = null; ouvert = null; pieces.replaceChildren(); resume.textContent = ""; astuce.textContent = ""; onglets.replaceChildren(); groupes.replaceChildren(); liste.replaceChildren(); }
     };
   }

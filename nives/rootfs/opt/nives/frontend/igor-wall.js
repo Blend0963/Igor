@@ -22833,7 +22833,9 @@
     "* { box-sizing: border-box; }",
     "[hidden] { display: none !important; }",
     "button { font: inherit; color: inherit; border: 0; background: var(--t-card2); border-radius: 16px; min-height: 64px; min-width: 64px; cursor: pointer; touch-action: manipulation; }",
-    "button:active { opacity: 0.6; }",
+    // L'appui est dit par le mouvement commun (toile-mouvement.js : le bouton s'enfonce), pas par une transparence ;
+    // les pièces partagées, qui pâlissent sous le doigt ailleurs que sur le mur, lisent cette variable.
+    ":host { --t-appui-opacite: 1; }",
     "button:focus-visible { outline: 3px solid var(--t-dim); outline-offset: 2px; }",
     // 0.90.2 : aucune barre de défilement visible, le défilement au doigt reste.
     "*, *::before, *::after { scrollbar-width: none; } *::-webkit-scrollbar { display: none; width: 0; height: 0; }"
@@ -22942,6 +22944,9 @@
   // liseré, ombres) sur la matière. Le flou reste à la vitre (toile-vitre.js) et à ses paliers. Ne jamais animer une
   // ombre ni un fond : `transform` et `opacity` seulement (l'interrupteur glisse par `transform`).
   //
+  // LE MOUVEMENT (croquis 176) : quatre durées en ms (l'appui ; un changement d'état ; une feuille, un panneau ou une page ;
+  // la transformation d'Igor) et une seule courbe, départ vif et arrivée douce. Les effets sont dans toile-mouvement.js.
+  var MOUVEMENT = { appui: 120, etat: 220, feuille: 320, igor: 420, courbe: "cubic-bezier(.2,.8,.2,1)" };
   // `p` : le préfixe des variables (« t » pour la toile, « p » pour les pièces partagées).
   function toileMatiere(p) {
     var v = function (n) { return "var(--" + p + "-" + n + ")"; };
@@ -23079,7 +23084,7 @@
       ".m-vide { font-size: " + px(26) + "; " + m.vide + " }",
       // L'interrupteur : un creux, son bouton ; allumé, teinté par `--c` (ambre par défaut). Le bouton glisse par transform.
       ".m-inter { position: relative; flex: none; width: " + px(92) + "; height: " + px(64) + "; min-width: 0; min-height: 0; padding: 0; border-radius: " + px(32) + "; " + m.creux + " }",
-      ".m-inter::after { content: ''; position: absolute; left: " + px(5) + "; top: " + px(11) + "; width: " + px(42) + "; height: " + px(42) + "; border-radius: 50%; background: #77726a; box-shadow: 0 4px 10px rgba(0,0,0,.4); transition: transform 160ms ease; }",
+      ".m-inter::after { content: ''; position: absolute; left: " + px(5) + "; top: " + px(11) + "; width: " + px(42) + "; height: " + px(42) + "; border-radius: 50%; background: #77726a; box-shadow: 0 4px 10px rgba(0,0,0,.4); transition: transform " + MOUVEMENT.etat + "ms " + MOUVEMENT.courbe + "; }",
       ".m-inter.m-on { " + m.actif + " }",
       ".m-inter.m-on::after { background: rgb(var(--c, var(--" + (p || "t") + "-c-ambre))); transform: translateX(" + px(40) + "); }",
       "@media (prefers-reduced-motion: reduce) { .m-inter::after { transition: none; } }"
@@ -23126,6 +23131,214 @@
     ".homelab .hl-corps { padding-bottom: 48px; " + toileFondu("48px", "0px") + " }",
     ".onglet-mur .o-corps { " + toileFondu("64px", "0px") + " }"
   ].join("\n");
+  // ===== le mouvement du mur (croquis 176, « le mouvement, en verre et relief ») : une pièce commune par effet =====
+  // Ce qu'on touche s'enfonce, ce qui s'allume devient du verre, ce qui s'ouvre vient de là où l'on a touché.
+  // Quatre durées et une seule courbe : MOUVEMENT (toile-matiere.js). Aucun écran ne refait un effet chez lui :
+  //  - mouvementAppui(hote)                 posé UNE fois sur la toile : tout bouton du mur s'enfonce (120 ms), puis
+  //                                         ressort avec un léger rebond (220 ms) ; la lueur d'un bouton s'éteint avec lui ;
+  //  - mouvementDevient(noeud, classe)      une tuile qui vient de changer d'état (relief ↔ verre) : fondu de 220 ms ;
+  //  - mouvementSelecteur()                 la pastille d'un segment glisse vers le nouveau choix (220 ms) ;
+  //  - MOUVEMENT_CSS                        `m-page` (une page arrive par la droite), `m-panneau` (un panneau se lève),
+  //                                         `m-monte` (la feuille monte du bas) : 320 ms ; `m-respire` (l'œil qui écoute) ;
+  //  - mouvementFeuille(racine, fond, feuille)  l'écran derrière recule ; rend la fonction qui fait redescendre ;
+  //  - mouvementRetour(racine)              l'écran retrouvé revient par la gauche (320 ms).
+  // RÈGLES : `transform` et `opacity` SEULEMENT (l'ordinateur du mur) : une ombre ne s'anime jamais, c'est un calque posé
+  // sur la pièce, avec son ombre fixe, dont l'opacité change. Aucune animation ne retarde une action : l'ordre part au
+  // toucher, l'effet se joue à côté. Mouvement réduit : tout devient un simple fondu.
+  var MOUVEMENT_CSS = [
+    "@keyframes m-page { from { opacity: 0; transform: translateX(64px); } }",
+    "@keyframes m-panneau { from { opacity: 0; transform: translateY(48px); } }",
+    "@keyframes m-monte { from { transform: translateY(100%); } }",
+    "@keyframes m-fondu { from { opacity: 0; } }",
+    // L'œil grossit de 8 % autour de son centre (son origine est en haut à gauche, pour le trajet depuis la pilule).
+    "@keyframes m-respire { 50% { transform: translate(-4%, -4%) scale(1.08); } }",
+    "@media (prefers-reduced-motion: reduce) {",
+    "  @keyframes m-page { from { opacity: 0; } } @keyframes m-panneau { from { opacity: 0; } } @keyframes m-monte { from { opacity: 0; } } @keyframes m-respire { from { opacity: 1; } }",
+    "}"
+  ].join("\n");
+  // Une entrée : « animation: … ; » pour une règle CSS. `backwards` : à la fin, l'écran retrouve sa propre transformation
+  // (la vitre le recule quand une fenêtre passe devant).
+  function mouvementEntree(nom) { return "animation: " + nom + " " + MOUVEMENT.feuille + "ms " + MOUVEMENT.courbe + " backwards;"; }
+  function mouvementReduit() { try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; } }
+  // Joue des images sur un nœud ; `fin` est appelée une fois, même si l'animation est coupée ou impossible.
+  function mouvementJouer(n, images, duree, fin, plus) {
+    var fait = false, bout = function () { if (fait) return; fait = true; if (fin) fin(); };
+    if (!n.animate) { bout(); return null; }
+    var a = n.animate(images, Object.assign({ duration: duree, easing: MOUVEMENT.courbe }, plus || {}));
+    a.finished.then(bout, bout);
+    return a;
+  }
+  // Un calque sur une pièce : sa bordure comprise, jamais touchable, hors de la lecture d'écran. Un élément à part
+  // (`m-calque`) : aucune règle d'écran (« button > span », « i »…) ne le prend pour un des siens.
+  function mouvementCalque(n, style) {
+    var c = document.createElement("m-calque"), b = getComputedStyle(n);
+    c.setAttribute("aria-hidden", "true");
+    c.style.cssText = "position:absolute;display:block;box-sizing:border-box;pointer-events:none;border:0;margin:0;"
+      + "left:-" + b.borderLeftWidth + ";right:-" + b.borderRightWidth + ";top:-" + b.borderTopWidth + ";bottom:-" + b.borderBottomWidth + ";border-radius:" + b.borderRadius + ";" + (style || "");
+    return c;
+  }
+
+  // ----- l'appui -----
+  // Un seul écouteur pour tout le mur, pièces comprises (leurs racines d'ombre sont ouvertes). Un bouton posé à plat
+  // sur sa plaque (la tuile d'un appareil) la désigne par `data-appui="plaque"` : c'est elle qui s'enfonce.
+  function mouvementAppui(hote) {
+    var enCours = new Map();
+    function bouton(e) {
+      var chemin = e.composedPath ? e.composedPath() : [e.target];
+      for (var i = 0; i < chemin.length && chemin[i] !== hote; i++) {
+        var n = chemin[i];
+        if (n.nodeType === 1 && (n.localName === "button" || n.getAttribute("role") === "button")) return n.disabled ? null : n.dataset.appui === "plaque" && n.parentElement ? n.parentElement : n;
+      }
+      return null;
+    }
+    function descendre(n) {
+      var s = getComputedStyle(n), reduit = mouvementReduit(), relief = s.boxShadow !== "none", animations = [], calques = [];
+      var avant = { position: n.style.position, ombre: n.style.boxShadow };
+      if (s.position === "static") n.style.position = "relative";
+      var tenir = { fill: "forwards" };
+      // Au plus 12 px de retrait : une grande ligne ne se dérobe pas sous le doigt.
+      var creux = 1 - Math.min(0.03, 12 / Math.max(1, n.offsetWidth));
+      if (relief || reduit) {
+        // Son ombre (et la lueur du bouton ambre) passe sur un calque qui s'éteint ; le creux monte à la place. Une pièce
+        // qui découpe son contenu garde la sienne : le calque y serait rogné.
+        if (relief && s.overflowX === "visible") {
+          var lueur = mouvementCalque(n, "box-shadow:" + s.boxShadow + ";");
+          n.style.boxShadow = "none"; n.appendChild(lueur); calques.push(lueur);
+          animations.push(mouvementJouer(lueur, [{ opacity: 1 }, { opacity: 0 }], MOUVEMENT.appui, null, tenir));
+        }
+        var gorge = mouvementCalque(n, "background:rgba(0,0,0,.14);box-shadow:var(--t-gorge);opacity:0;");
+        n.appendChild(gorge); calques.push(gorge);
+        animations.push(mouvementJouer(gorge, [{ opacity: 0 }, { opacity: 1 }], MOUVEMENT.appui, null, tenir));
+      }
+      // `add` : un bouton déjà placé par une transformation la garde.
+      var bas = reduit ? null : mouvementJouer(n, [{ transform: "scale(1)" }, { transform: "scale(" + creux + ")" }], MOUVEMENT.appui, null, { fill: "forwards", composite: "add" });
+      if (bas) animations.push(bas);
+      var o = { leve: false, fini: false };
+      function ranger() {
+        if (o.fini) return;
+        o.fini = true; enCours.delete(n);
+        animations.forEach(function (a) { if (a) a.cancel(); });
+        calques.forEach(function (c) { c.remove(); });
+        n.style.position = avant.position; n.style.boxShadow = avant.ombre;
+      }
+      // Un appui bref va jusqu'au fond avant de ressortir : l'action, elle, est déjà partie.
+      function remonter() {
+        if (o.fini) return;
+        calques.forEach(function (c, i) {
+          var creuxLa = i === calques.length - 1;
+          animations.push(mouvementJouer(c, [{ opacity: creuxLa ? 1 : 0 }, { opacity: creuxLa ? 0 : 1 }], MOUVEMENT.etat, null, tenir));
+        });
+        if (bas) animations.push(mouvementJouer(n, [{ transform: "scale(" + creux + ")", easing: MOUVEMENT.courbe }, { transform: "scale(" + (2 - creux - (1 - creux) / 3) + ")", offset: 0.55, easing: MOUVEMENT.courbe }, { transform: "scale(1)" }], MOUVEMENT.etat, ranger, { easing: "linear", composite: "add" }), bas.cancel());
+        else setTimeout(ranger, MOUVEMENT.etat);
+      }
+      o.lever = function () {
+        if (o.leve) return;
+        o.leve = true;
+        var a = animations[0];
+        if (a) a.finished.then(remonter, ranger); else ranger();
+      };
+      o.ranger = ranger;
+      return o;
+    }
+    hote.addEventListener("pointerdown", function (e) {
+      if (e.button > 0) return;
+      var n = bouton(e);
+      if (!n) return;
+      if (enCours.has(n)) enCours.get(n).ranger();
+      enCours.set(n, descendre(n));
+    }, { capture: true, passive: true });
+    // Le lâcher (ou le défilement qui prend la main) remonte tout ce qui est enfoncé.
+    ["pointerup", "pointercancel"].forEach(function (t) {
+      window.addEventListener(t, function () { enCours.forEach(function (o) { o.lever(); }); }, { capture: true, passive: true });
+    });
+  }
+
+  // ----- la tuile qui devient du verre (ou redevient du relief) -----
+  // `n` porte déjà son nouvel état, que la maison vient de confirmer ; `classe` : celle qui fait l'état allumé. L'ancienne
+  // matière est relue (la classe basculée un instant, avant tout dessin), posée en calque sous le texte, et s'efface.
+  // `couleur` : la couleur `--c` d'avant, quand elle était posée sur la tuile elle-même.
+  function mouvementDevient(n, classe, couleur) {
+    if (!n.isConnected || !n.animate) return;
+    var c0 = n.style.getPropertyValue("--c");
+    n.classList.toggle(classe);
+    if (couleur) n.style.setProperty("--c", couleur);
+    var s = getComputedStyle(n), avant = "background:" + s.background + ";box-shadow:" + s.boxShadow + ";border:" + s.borderTopWidth + " solid " + s.borderTopColor + ";";
+    n.classList.toggle(classe);
+    if (c0) n.style.setProperty("--c", c0); else n.style.removeProperty("--c");
+    var calque = mouvementCalque(n, "z-index:-1;" + avant), position = n.style.position, isolation = n.style.isolation;
+    if (getComputedStyle(n).position === "static") n.style.position = "relative";
+    n.style.isolation = "isolate";
+    n.appendChild(calque);
+    mouvementJouer(calque, [{ opacity: 1 }, { opacity: 0 }], MOUVEMENT.etat, function () { calque.remove(); n.style.isolation = isolation; if (!n.querySelector(":scope > m-calque")) n.style.position = position; });
+  }
+  // La mémoire d'une liste d'appareils redessinée à chaque lecture : `dessine(cle, noeud, classe, allume, couleur)` joue le
+  // passage quand l'état de `cle` a changé depuis le dessin d'avant. `page` : ce que la liste montre ; en changer oublie tout
+  // (un appareil qu'on découvre dans une autre pièce ne vient pas de s'allumer).
+  function mouvementEtats() {
+    var page = null, connus = {};
+    return {
+      page: function (p) { if (p !== page) { page = p; connus = {}; } },
+      dessine: function (cle, n, classe, allume, couleur) {
+        var a = connus[cle];
+        connus[cle] = { allume: !!allume, couleur: couleur || "" };
+        if (a && a.allume !== !!allume) mouvementDevient(n, classe, a.couleur);
+      },
+      oublier: function () { page = null; connus = {}; }
+    };
+  }
+
+  // ----- le sélecteur -----
+  // `glisser(segment, choisi, cle)` à chaque dessin du segment, qu'il soit gardé ou refait : quand `cle` change, une pastille
+  // de la même matière va de l'ancienne place à la nouvelle, au fond du creux, sous les mots.
+  function mouvementSelecteur() {
+    var avant = null;
+    return function (segment, choisi, cle) {
+      // Le segment devient le repère de ses boutons (les places se lisent dans lui, même quand il défile).
+      segment.style.position = "relative"; segment.style.isolation = "isolate";
+      var p = choisi && choisi.offsetWidth ? { cle: cle, x: choisi.offsetLeft, y: choisi.offsetTop, l: choisi.offsetWidth, h: choisi.offsetHeight } : null;
+      var a = avant;
+      avant = p;
+      if (!a || !p || a.cle === cle || !segment.animate) return;
+      Array.prototype.forEach.call(segment.querySelectorAll(":scope > m-calque"), function (x) { x.remove(); });
+      var s = getComputedStyle(choisi), pastille = document.createElement("m-calque");
+      pastille.setAttribute("aria-hidden", "true");
+      pastille.style.cssText = "position:absolute;display:block;box-sizing:border-box;pointer-events:none;z-index:-1;margin:0;padding:0;min-width:0;min-height:0;transform-origin:0 0;"
+        + "left:" + p.x + "px;top:" + p.y + "px;width:" + p.l + "px;height:" + p.h + "px;border-radius:" + s.borderRadius + ";background:" + s.background + ";box-shadow:" + s.boxShadow + ";";
+      choisi.style.background = "transparent"; choisi.style.boxShadow = "none";
+      segment.appendChild(pastille);
+      var images = mouvementReduit() ? [{ opacity: 0 }, { opacity: 1 }]
+        : [{ transform: "translate(" + (a.x - p.x) + "px," + (a.y - p.y) + "px) scale(" + a.l / p.l + "," + a.h / p.h + ")" }, { transform: "none" }];
+      mouvementJouer(pastille, images, MOUVEMENT.etat, function () { pastille.remove(); choisi.style.background = ""; choisi.style.boxShadow = ""; });
+    };
+  }
+
+  // ----- la feuille et les pages -----
+  // L'écran du dessus parmi ceux de la toile (jamais la barre, une fenêtre ni un bandeau).
+  function mouvementEcran(racine) {
+    var l = [".grille-tout", ".onglet-mur", ".ecran-b2", ".homelab", ".vue", ".mur-invite", ".ecrans"];
+    for (var i = 0; i < l.length; i++) {
+      var n = racine.querySelector(l[i]);
+      if (n && !n.hidden && n.offsetWidth && getComputedStyle(n).visibility !== "hidden") return n;
+    }
+    return null;
+  }
+  // La feuille d'options : elle monte par la feuille de style (`m-monte`), l'écran derrière recule. Rend la fonction qui la
+  // fait redescendre puis l'enlève ; pendant ce temps, elle ne reçoit plus aucun toucher.
+  function mouvementFeuille(racine, fond, feuille) {
+    var derriere = mouvementReduit() ? null : mouvementEcran(racine), recul = null;
+    if (derriere) recul = mouvementJouer(derriere, [{ transform: "none" }, { transform: "scale(.97)" }], MOUVEMENT.feuille, null, { fill: "forwards" });
+    return function () {
+      fond.style.pointerEvents = "none"; fond.setAttribute("aria-hidden", "true");
+      if (recul) { mouvementJouer(derriere, [{ transform: "scale(.97)" }, { transform: "none" }], MOUVEMENT.feuille); recul.cancel(); recul = null; }
+      if (!mouvementReduit()) mouvementJouer(feuille, [{ transform: "none" }, { transform: "translateY(100%)" }], MOUVEMENT.feuille, null, { fill: "forwards" });
+      mouvementJouer(fond, [{ opacity: 1 }, { opacity: 0 }], MOUVEMENT.feuille, function () { fond.remove(); }, { fill: "forwards" });
+    };
+  }
+  // « Retour » ou « Fermer » : la page part aussitôt ; celle d'avant, déjà au doigt, revient par la gauche.
+  function mouvementRetour(racine) {
+    var n = mouvementEcran(racine);
+    if (n) mouvementJouer(n, [mouvementReduit() ? { opacity: 0 } : { opacity: 0, transform: "translateX(-64px)" }, {}], MOUVEMENT.feuille);
+  }
   // ----- les mots du clavier flottant (croquis 129) -----
   // Trois mots proposés pendant la frappe : les mots de la maison d'abord (noms des pièces et des appareils
   // que la page lit, window.IgorMotsMaison), puis une liste de mots français légère livrée avec la page.
@@ -24172,7 +24385,7 @@
     // Le bouton d'une pièce (PIECES_BOUTON) : en relief doux sur le mur, plat ailleurs. Un bouton sans fond l'annule (`box-shadow: none`).
     "button { font: inherit; color: inherit; border: 0; " + PIECES_BOUTON + " border-radius: calc(10px * var(--p-z)); min-height: calc(36px * var(--p-z)); padding: 0 calc(14px * var(--p-z)); cursor: pointer; touch-action: manipulation; }",
     "button:disabled { opacity: 0.45; cursor: default; }",
-    "button:not(:disabled):active { opacity: 0.6; }",
+    "button:not(:disabled):active { opacity: var(--t-appui-opacite, 0.6); }",
     "button:focus-visible { outline: 2px solid var(--p-dim); outline-offset: 2px; }",
     ".dim { color: var(--p-dim); }",
     ".num { font-family: var(--p-num); font-variant-numeric: tabular-nums; }"
@@ -27390,6 +27603,8 @@
     // Pendant un appel, l'écran d'un onglet et la grille « Tout » commencent sous le bandeau (il finit à 150 px) : leur en-tête
     // et leur croix restent atteignables. Rien d'autre ne bouge.
     ":host([data-appel]) .onglet-mur { padding-top: 162px; } :host([data-appel]) .grille-tout { padding-top: 172px; }",
+    // De même le Homelab, et les écrans Musique, Bureau et Pages (leur en-tête défile avec eux).
+    ":host([data-appel]) .homelab { padding-top: 172px; } :host([data-appel]) .ecran-b2 { padding-top: 144px; }",
     ".bandeau-appel.sonne { border-color: rgba(var(--t-c-vert), .6); }",
     ".bandeau-appel > svg { flex: none; width: 48px; height: 48px; fill: var(--t-green); }",
     ".bandeau-appel.sonne > svg { animation: tel-sonne 1s ease-in-out infinite; }",
@@ -27621,9 +27836,11 @@
       }).catch(function () { liste.replaceChildren(); el("div", "t-vide", liste, "Le mur ne joint plus la maison."); });
     }
 
+    var glisser = mouvementSelecteur();
     function montrer(quoi) {
       courant = quoi;
       Object.keys(onglets).forEach(function (k) { onglets[k].classList.toggle("on", k === quoi); });
+      glisser(ongl, onglets[quoi], quoi);
       corps.replaceChildren();
       dire("");
       if (quoi === "contacts") contacts(); else if (quoi === "recents") recents(); else composer();
@@ -28016,7 +28233,7 @@
     carte.hidden = true;
     el("div", "t", carte, "Actualités");
     var corps = el("div", "", carte);
-    var themes = [], choisi = 0;
+    var themes = [], choisi = 0, glisser = mouvementSelecteur();
     function relire() {
       toile.demander_(toile.api + "/toile/actualites").then(function (x) {
         // Clé retirée (403) ou cœur plus ancien sans cette route (404) : rien à montrer, pas une panne.
@@ -28046,6 +28263,7 @@
         b.setAttribute("aria-pressed", i === choisi ? "true" : "false");
         b.addEventListener("click", function () { choisi = i; dessiner(); });
       });
+      glisser(onglets, onglets.children[choisi], choisi);
       var t = themes[choisi] || themes[0];
       t.titres.slice(0, 6).forEach(function (a) {
         var l = el("div", "actu", corps);
@@ -28615,8 +28833,8 @@
     // La matière (croquis 175, planche C) : le voile, la feuille du bas et sa poignée, les étiquettes, les boutons en
     // relief, les choix en puces, les curseurs en creux (remplis de la couleur de l'appareil, `--c`, posée sur la
     // feuille selon son domaine) : toutes des pièces communes (toile-matiere.js), pour tous les types d'appareils.
-    ".opt-fond { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 125; background: var(--t-voile); display: flex; align-items: flex-end; justify-content: center; }",
-    ".opt-feuille { width: 100%; max-height: calc(100% - 80px); overflow-y: auto; overscroll-behavior: contain; padding: 14px 40px calc(var(--barre-h, 0px) + 32px); " + MATIERE.feuille + " }",
+    ".opt-fond { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 125; background: var(--t-voile); display: flex; align-items: flex-end; justify-content: center; overflow: hidden; " + mouvementEntree("m-fondu") + " }",
+    ".opt-feuille { width: 100%; max-height: calc(100% - 80px); overflow-y: auto; overscroll-behavior: contain; padding: 14px 40px calc(var(--barre-h, 0px) + 32px); " + MATIERE.feuille + " " + mouvementEntree("m-monte") + " }",
     ".opt-feuille::before { content: ''; display: block; margin: 0 auto 26px; " + MATIERE.poignee + " }",
     ".opt-tete { display: flex; align-items: flex-start; gap: 20px; margin-bottom: 8px; }",
     ".opt-tete .t { flex: 1; min-width: 0; } .opt-tete h3 { margin: 0; font-size: 40px; font-weight: 600; overflow-wrap: anywhere; }",
@@ -28686,9 +28904,11 @@
     var fermer = el("button", "fermer", tete, "Fermer"); fermer.type = "button";
     var corps = el("div", "", feuille);
     var tient = false, relecture = null, ouverte = true, derniere = null, inactif = null;
+    // Elle monte du bas pendant que l'écran derrière recule ; fermée, elle redescend, déjà hors du doigt.
+    var descendre = mouvementFeuille(racine, fond, feuille);
     function clore() {
       if (!ouverte) return;
-      ouverte = false; clearInterval(relecture); clearTimeout(inactif); fond.remove();
+      ouverte = false; clearInterval(relecture); clearTimeout(inactif); descendre();
       if (apres) apres();
     }
     // 21 décembre : sans geste dans la feuille pendant 20 s, elle se ferme et le mur revient à ses boutons.
@@ -29004,6 +29224,9 @@
       resume.textContent = r.texte; resume.className = "resume" + (r.actif ? " actif" : "");
       if (!piece) { onglets.replaceChildren(); groupes.replaceChildren(); liste.replaceChildren(); onglets.hidden = true; astuce.textContent = ""; }
     }
+    // Le mouvement (toile-mouvement.js) : la pastille des types glisse ; une tuile devient du verre quand la maison
+    // confirme son état (il est lu ici, jamais supposé au toucher).
+    var glisser = mouvementSelecteur(), etats = mouvementEtats();
     function dessinerDetail() {
       onglets.replaceChildren(); groupes.replaceChildren(); liste.replaceChildren();
       var d = detail, reseau = piece === "reseau";
@@ -29014,6 +29237,8 @@
         if (!d.appareils.some(function (a) { return a.onglet === o[0]; })) return;
         puce(onglets, o[1], o[0] === onglet, function () { onglet = o[0]; dessinerDetail(); }).dataset.onglet = o[0];
       });
+      glisser(onglets, onglets.querySelector(".on"), onglet);
+      etats.page([piece, onglet, modifier].join("|"));
       Object.keys(TOILE_BOUTONS_GROUPE).forEach(function (k) {
         if (!d.groupes || !d.groupes[k]) return;
         if (reseau || (k.indexOf("lumieres") === 0 && onglet !== "lumieres") || (k.indexOf("volets") === 0 && onglet !== "volets")) return;
@@ -29057,6 +29282,7 @@
       l.dataset.entite = a.entite;
       if (modifier && parent === liste && a.entite) l.classList.add("modif");
       var t = el("button", "tuile", l); t.type = "button";
+      if (!parent.classList.contains("detail")) t.dataset.appui = "plaque";
       toilePicto(TOILE_PICTOS[a.domaine] || TOILE_PICTOS.capteur, t);
       // La couleur réelle d'une lampe allumée (rgb, teinte ou blanc réglable, choisie par le serveur) : elle devient
       // la couleur `--c` de la tuile (son verre, son liseré, sa lueur, sa ligne d'état) et celle de l'icône.
@@ -29065,6 +29291,7 @@
         l.style.setProperty("--c", cr + "," + cg + "," + cb);
         var sv = t.querySelector("svg"); if (sv) sv.style.fill = a.couleur;
       }
+      if (parent === liste) etats.dessine(a.entite, l, "on", on, l.style.getPropertyValue("--c"));
       var tx = el("span", "tx", t);
       el("span", "nom", tx, nom);
       if (a.ligne !== false) { var te = texteEtat(a); if (te) el("span", "etat", tx, te); }
@@ -29154,12 +29381,13 @@
       montrer: function () {
         if (visible) return;
         visible = true;
+        etats.oublier();
         lireVue();
         clearInterval(relecture);
         relecture = setInterval(lireVue, 20000);
       },
       cacher: function () { visible = false; clearInterval(relecture); if (feuille) feuille.fermer(); },
-      oublier: function () { vue = null; detail = null; piece = null; machine = null; ouvert = null; pieces.replaceChildren(); resume.textContent = ""; astuce.textContent = ""; onglets.replaceChildren(); groupes.replaceChildren(); liste.replaceChildren(); }
+      oublier: function () { etats.oublier(); vue = null; detail = null; piece = null; machine = null; ouvert = null; pieces.replaceChildren(); resume.textContent = ""; astuce.textContent = ""; onglets.replaceChildren(); groupes.replaceChildren(); liste.replaceChildren(); }
     };
   }
   // ===== l'écran Homelab du mur (lot L2 du mur complet) =====
@@ -29183,7 +29411,7 @@
     // sous-onglets un segment en creux (celui qui est choisi voilé de clair), chaque carte du site une plaque en
     // relief. Les terres de « Monde » prennent la teinte de la matière (plus de brun). Le corps garde la place des
     // ombres et s'efface en haut et en bas.
-    ".homelab { --land: #48505d; --land-line: #8d96a3; --land-w: 1.2; position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 90; background: var(--t-fond); display: flex; flex-direction: column; padding: 32px 40px calc(var(--barre-h) + 16px); box-sizing: border-box; }",
+    ".homelab { --land: #48505d; --land-line: #8d96a3; --land-w: 1.2; position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 90; background: var(--t-fond); display: flex; flex-direction: column; padding: 32px 40px calc(var(--barre-h) + 16px); box-sizing: border-box; " + mouvementEntree("m-page") + " }",
     ".homelab .hl-haut { flex: none; display: flex; align-items: center; gap: 18px; margin-bottom: 14px; }",
     ".homelab .hl-haut h2 { margin: 0; font-family: var(--t-font); font-weight: 500; font-size: 34px; color: var(--t-fg); flex: 1; }",
     ".homelab .hl-retour { height: 72px; padding: 0 28px; font-size: 26px; font-weight: 500; border-radius: 36px; " + MATIERE.pilule + " }",
@@ -29214,6 +29442,7 @@
       return base && base.states ? Object.assign(site, { states: base.states }) : site;
     }
     function vider() { cartes.forEach(function (c) { c.remove(); }); cartes = []; corps.replaceChildren(); }
+    var glisser = mouvementSelecteur();
     function dessinerOnglets() {
       onglets.replaceChildren();
       TOILE_HOMELAB_ONGLETS.forEach(function (o) {
@@ -29221,6 +29450,7 @@
         b.dataset.onglet = o[0];
         b.addEventListener("click", function () { choisir(o[0]); });
       });
+      glisser(onglets, onglets.querySelector(".on"), sous);
     }
     function choisir(nom) {
       if (!TOILE_HOMELAB_CARTES[nom]) nom = "machines";
@@ -29241,7 +29471,7 @@
       // Les registres (Proxmox, Docker) arrivent un instant après : les cartes reçoivent alors le « hass » à jour.
       if (window.IgorSite && window.IgorSite.registers) window.IgorSite.registers().then(function () { api.hass(hassFrais()); });
     }
-    retour.addEventListener("click", function () { api.fermer(); });
+    retour.addEventListener("click", function () { api.fermer(); mouvementRetour(toile.r); });
     var api = {
       ouvrir: function (nom) {
         // Au-dessus de tout le reste des écrans : on ferme ce qui est ouvert au-dessus (menu, champ, son).
@@ -31208,7 +31438,7 @@
     // Le fondu (leçon 3) : l'écran défile sous la barre ; une bande du fond du mur, collée en bas, le couvre de la
     // barre jusqu'en bas et s'efface vers le haut sur 64 px. Rien ne réapparaît sous la barre ni autour d'elle, et la
     // fin du contenu s'arrête au-dessus du fondu.
-    ".ecran-b2 { position: absolute; left: 0; right: 0; top: 0; bottom: 0; padding-bottom: 0; box-sizing: border-box; z-index: 110; background: var(--t-fond); display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; animation: fondu 0.2s both; --igor-zoom: 2; }",
+    ".ecran-b2 { position: absolute; left: 0; right: 0; top: 0; bottom: 0; padding-bottom: 0; box-sizing: border-box; z-index: 110; background: var(--t-fond); display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; " + mouvementEntree("m-page") + " --igor-zoom: 2; }",
     ".ecran-b2 .entete { flex: none; display: flex; align-items: center; gap: 18px; padding: 22px 40px 12px; min-height: 104px; }",
     ".ecran-b2 .entete .nom { font-size: 40px; font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".ecran-b2 .entete .dit { color: var(--t-dim); font-size: 24px; }",
@@ -32658,6 +32888,9 @@
     ".ecoute[data-etat=reflechit] .oz { color: var(--t-amber); } .ecoute[data-etat=arrete] .oz { color: var(--t-dim); }",
     ".ecoute[data-etat=discussion] .oz { color: var(--t-green); }",
     ".ecoute .oz::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 3px solid currentColor; opacity: 0; animation: ecoute-anneau 1.2s ease-out infinite; }",
+    // Croquis 176 : l'œil respire tant qu'Igor écoute (l'état vient de l'oreille), une fois la zone étirée. Autour de lui,
+    // l'anneau et la pupille qui suit la voix restent comme avant.
+    ".ecoute.ouverte[data-etat=ecoute] .oz { animation: m-respire 3.6s ease-in-out " + ECOUTE_MORPH_MS + "ms infinite; }",
     ".ecoute[data-etat=reflechit] .oz::after, .ecoute[data-etat=arrete] .oz::after { animation: none; }",
     "@keyframes ecoute-anneau { from { opacity: 0.6; transform: scale(1); } to { opacity: 0; transform: scale(1.9); } }",
     ".ecoute .tete { position: absolute; left: 112px; right: 130px; top: 24px; height: 80px; display: flex; align-items: center; gap: 18px; }",
@@ -33233,6 +33466,8 @@
         });
       }).catch(function () { zone.hidden = true; });
     }
+    // Le bouton d'une lampe ou d'une enceinte change de matière quand la maison confirme (toile-mouvement.js).
+    var etats = mouvementEtats();
     function agir(bouton, jeton) {
       if (!jeton) return;
       bouton.disabled = true;
@@ -33256,6 +33491,7 @@
           var j = a.jetons || {}, b = el("button", a.etat === "on" ? "on" : "", page.lum, String(a.nom || "").slice(0, 30)); b.type = "button";
           b.disabled = !j.basculer;
           b.addEventListener("click", function () { agir(b, j.basculer); });
+          etats.dessine(a.entite || a.nom, b, "on", a.etat === "on");
         });
         page.cLum.hidden = !par("light").length;
         page.vol.replaceChildren();
@@ -33279,6 +33515,7 @@
           var j = a.jetons || {}, b = el("button", a.etat === "playing" ? "on" : "", page.mus, String(a.nom || "").slice(0, 30)); b.type = "button";
           b.disabled = !(j.lecture || j.basculer);
           b.addEventListener("click", function () { agir(b, j.lecture || j.basculer); });
+          etats.dessine(a.entite || a.nom, b, "on", a.etat === "playing");
         });
         page.cMus.hidden = !par("media_player").length;
         page.amb.replaceChildren();
@@ -33294,6 +33531,7 @@
       }).catch(function () {});
     }
     function construirePage() {
+      etats.oublier();
       page = el("div", "mur-invite", null);
       var avant = t.barre && t.barre.el;
       t.r.insertBefore(page, avant || null);
@@ -34234,7 +34472,7 @@
     // des tuiles hautes avec le pictogramme dans une pastille carrée.
     // La matière (croquis 175, déduite de l'accueil : non dessinée) : chaque tuile est une plaque en relief, son
     // pictogramme dans un creux ; la croix est un rond en relief. Les marges de 40 px laissent la place des ombres.
-    ".grille-tout { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 140; background: var(--t-fond); padding: 32px 40px calc(var(--barre-h) + 24px); display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(150px, 236px); align-content: start; gap: 20px; overflow-y: auto; animation: fondu 0.2s both; }",
+    ".grille-tout { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 140; background: var(--t-fond); padding: 32px 40px calc(var(--barre-h) + 24px); display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(150px, 236px); align-content: start; gap: 20px; overflow-y: auto; " + mouvementEntree("m-panneau") + " }",
     ".grille-tout[hidden] { display: none; }",
     ".grille-tout .g-tete { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; min-height: 92px; padding: 0 0 0 4px; }",
     ".grille-tout .g-tete svg { width: 40px; height: 40px; fill: var(--t-dim); flex: none; }",
@@ -34243,7 +34481,7 @@
     ".grille-tout .tuile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; min-height: 150px; padding: 12px 8px; font-size: 34px; min-width: 0; " + MATIERE.tuile + " color: var(--t-fg); }",
     ".grille-tout .tuile .pic { display: grid; place-items: center; width: 104px; height: 104px; border-radius: var(--t-r-bloc); color: var(--t-dim); flex: none; " + MATIERE.creux + " }",
     ".grille-tout .tuile svg { width: 60px; height: 60px; fill: currentColor; }",
-    ".onglet-mur { position: absolute; left: 0; right: 0; top: 0; bottom: 0; padding-bottom: var(--barre-h); box-sizing: border-box; z-index: 115; background: var(--t-fond); display: flex; flex-direction: column; animation: fondu 0.2s both; }",
+    ".onglet-mur { position: absolute; left: 0; right: 0; top: 0; bottom: 0; padding-bottom: var(--barre-h); box-sizing: border-box; z-index: 115; background: var(--t-fond); display: flex; flex-direction: column; " + mouvementEntree("m-page") + " }",
     ".onglet-mur[hidden] { display: none; }",
     ".onglet-mur { overflow: hidden; } .onglet-mur .o-tete { flex: none; display: flex; align-items: center; gap: 18px; min-height: 104px; padding: 12px 32px; }",
     ".onglet-mur .o-tete svg { width: 44px; height: 44px; fill: currentColor; flex: none; }",
@@ -34325,7 +34563,7 @@
       corps.replaceChildren();
       ecran.hidden = true; courant = null;
     }
-    fermerB.addEventListener("click", fermerEcran);
+    fermerB.addEventListener("click", function () { fermerEcran(); mouvementRetour(r); });
     function basculerGrille() {
       if (ferme()) return;
       if (!grille.hidden) { fermerGrille(); return; }
@@ -34575,7 +34813,7 @@
     construire() {
       var r = this.shadowRoot;
       this.r = r;
-      el("style", "", r, [TOILE_VARS, MATIERE_CSS, TOILE_LUEURS_CSS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_DISCUSSION_CSS, TOILE_PAGE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
+      el("style", "", r, [TOILE_VARS, MATIERE_CSS, MOUVEMENT_CSS, TOILE_LUEURS_CSS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_DISCUSSION_CSS, TOILE_PAGE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
         // Écrans du mur (B1).
         TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_ACTUALITES_CSS, TOILE_REVEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS, TOILE_VITRE_CSS, TOILE_ECOUTE_CSS, TOILE_SOURDINE_CSS, TOILE_INVITE_CSS,
         // « Tout » : les onglets du mur et la météo détaillée (L4).
@@ -34584,6 +34822,8 @@
         TOILE_NOTIFS_CSS,
         // Le téléphone du propriétaire : sa page et le bandeau d'appel (0.90.6).
         TOILE_TEL_CSS].join("\n"));
+      // Tout bouton du mur s'enfonce sous le doigt (toile-mouvement.js, croquis 176).
+      mouvementAppui(this);
       // Les lueurs du fond (toile-lueurs.js) : derrière tout, elles disent la maison (lampes, musique, alerte).
       this.lueurs = toileLueursPoser(r, this);
       // Le haut : l'œil, IGOR, et ce que fait l'IA.

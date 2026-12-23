@@ -50,7 +50,9 @@
     "* { box-sizing: border-box; }",
     "[hidden] { display: none !important; }",
     "button { font: inherit; color: inherit; border: 0; background: var(--t-card2); border-radius: 16px; min-height: 64px; min-width: 64px; cursor: pointer; touch-action: manipulation; }",
-    "button:active { opacity: 0.6; }",
+    // L'appui est dit par le mouvement commun (toile-mouvement.js : le bouton s'enfonce), pas par une transparence ;
+    // les pièces partagées, qui pâlissent sous le doigt ailleurs que sur le mur, lisent cette variable.
+    ":host { --t-appui-opacite: 1; }",
     "button:focus-visible { outline: 3px solid var(--t-dim); outline-offset: 2px; }",
     // 0.90.2 : aucune barre de défilement visible, le défilement au doigt reste.
     "*, *::before, *::after { scrollbar-width: none; } *::-webkit-scrollbar { display: none; width: 0; height: 0; }"

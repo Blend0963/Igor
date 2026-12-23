@@ -40,6 +40,9 @@
   // liseré, ombres) sur la matière. Le flou reste à la vitre (toile-vitre.js) et à ses paliers. Ne jamais animer une
   // ombre ni un fond : `transform` et `opacity` seulement (l'interrupteur glisse par `transform`).
   //
+  // LE MOUVEMENT (croquis 176) : quatre durées en ms (l'appui ; un changement d'état ; une feuille, un panneau ou une page ;
+  // la transformation d'Igor) et une seule courbe, départ vif et arrivée douce. Les effets sont dans toile-mouvement.js.
+  var MOUVEMENT = { appui: 120, etat: 220, feuille: 320, igor: 420, courbe: "cubic-bezier(.2,.8,.2,1)" };
   // `p` : le préfixe des variables (« t » pour la toile, « p » pour les pièces partagées).
   function toileMatiere(p) {
     var v = function (n) { return "var(--" + p + "-" + n + ")"; };
@@ -177,7 +180,7 @@
       ".m-vide { font-size: " + px(26) + "; " + m.vide + " }",
       // L'interrupteur : un creux, son bouton ; allumé, teinté par `--c` (ambre par défaut). Le bouton glisse par transform.
       ".m-inter { position: relative; flex: none; width: " + px(92) + "; height: " + px(64) + "; min-width: 0; min-height: 0; padding: 0; border-radius: " + px(32) + "; " + m.creux + " }",
-      ".m-inter::after { content: ''; position: absolute; left: " + px(5) + "; top: " + px(11) + "; width: " + px(42) + "; height: " + px(42) + "; border-radius: 50%; background: #77726a; box-shadow: 0 4px 10px rgba(0,0,0,.4); transition: transform 160ms ease; }",
+      ".m-inter::after { content: ''; position: absolute; left: " + px(5) + "; top: " + px(11) + "; width: " + px(42) + "; height: " + px(42) + "; border-radius: 50%; background: #77726a; box-shadow: 0 4px 10px rgba(0,0,0,.4); transition: transform " + MOUVEMENT.etat + "ms " + MOUVEMENT.courbe + "; }",
       ".m-inter.m-on { " + m.actif + " }",
       ".m-inter.m-on::after { background: rgb(var(--c, var(--" + (p || "t") + "-c-ambre))); transform: translateX(" + px(40) + "); }",
       "@media (prefers-reduced-motion: reduce) { .m-inter::after { transition: none; } }"
