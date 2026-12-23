@@ -155,6 +155,14 @@ wall/toile/explorer-carte.js
 wall/toile/explorer-fiches.js
 wall/toile/explorer-vignette.js
 wall/toile/explorer-point.js
+wall/toile/toile-explorer-bloc-decoupe.js
+wall/toile/toile-explorer-bloc-atelier.js
+wall/toile/toile-explorer-bloc-images.js
+wall/toile/toile-explorer-bloc-style.js
+wall/toile/toile-explorer-bloc-moteur.js
+wall/toile/toile-explorer-bloc-camera.js
+wall/toile/toile-explorer-bloc-lieux.js
+wall/toile/toile-explorer-bloc-carte.js
 wall/toile/toile-explorer.js
 wall/toile/toile-ecrans.js
 wall/toile/toile-b2.js
