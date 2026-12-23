@@ -87,7 +87,7 @@ const planTexte = (phrase, corps) => ({ v: 1, phrase, niveau: 2, raison: "essai"
     await toucher(page, (r, q) => r.querySelector(".accueil " + q), quoi);
     await page.waitForTimeout(300);
     const oa = await ongletOuvert();
-    check("toucher " + (quoi === ".heure" ? "l'heure" : "la date") + " ouvre l'onglet Agenda (page du propriétaire au mur)", !!oa && oa.titre === "Agenda" && /\/onglets\/agenda$/.test(oa.src));
+    check("toucher " + (quoi === ".heure" ? "l'heure" : "la date") + " ouvre l'onglet Agenda (page du propriétaire au mur)", !!oa && await dansToile(page, (r) => !!r.querySelector(".onglet-mur .lecture-agenda")) && !oa.src);
     await dansToile(page, (r) => r.querySelector(".barre .accueil").click());
     await page.waitForTimeout(200);
   }

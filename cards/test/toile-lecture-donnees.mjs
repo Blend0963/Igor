@@ -82,7 +82,6 @@ export function routes(ecrits = [], pannes = {}) {
     if (/^\/moi\/fils\/[0-9a-f-]{36}$/.test(q)) return [200, { id: q.slice(10), titre: "Mes abonnements", messages: [{ id: 1, role: "user", texte: "Compare mes abonnements", a: T0 }, { id: 2, role: "assistant", texte: "Internet, musique et nom de domaine : **56 € par mois**. Le nom de domaine n'a pas servi depuis un an. Je peux vous rappeler de l'arrêter avant le 3 janvier.", a: T0 }] }];
     if (q === "/moi/memoire") return [200, { faits: FAITS, oublies: [], apprentissage: "auto", filsSeuls: 0 }];
     if (q === "/moi/montre/resume") return [200, RESUME];
-    if (q === "/moi/montre/etat") return [200, { etat: { batterie: 80, derniereSynchro: H(0, 19, 20) }, bruts: 0 }];
     if (q === "/moi/couts") return [200, COUTS];
     if (q === "/moi/reglages/cles") return [200, { ok: true, keys: Array.from({ length: 14 }, (_, i) => ({ name: "CLE_" + i, label: "Clé", group: "Carte", set: i < 11 })) }];
     if (q === "/moi/modeles-ia") return [200, { mode: "auto", roles: {}, effectifs: { voix: "local", fils: "en_ligne" }, briques: [], pilote: true }];

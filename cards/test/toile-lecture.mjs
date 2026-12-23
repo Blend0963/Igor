@@ -42,6 +42,8 @@ const allerRetour = async (id, t, attendu) => {
 };
 // Rien ne sort du cadre, tout se touche du doigt (56 px au moins), la page a son titre et sa barre, rien ne bouge au repos.
 async function tenue(id) {
+  // L'arrivée de la page (un glissement) est finie quand plus rien ne court ; une animation sans fin échoue plus bas.
+  await attendre(page, () => { const r = document.querySelector("igor-toile").shadowRoot, o = r.querySelector(".onglet-mur"); return !r.getAnimations({ subtree: true }).some((a) => a.playState === "running" && a.effect.target && o.contains(a.effect.target)); }, 5000);
   const m = await dansToile(page, (r) => {
     const o = r.querySelector(".onglet-mur"), c = o.querySelector(".o-corps"), vu = (e) => e.getClientRects().length;
     return { deborde: c.scrollWidth > c.clientWidth + 1, petits: [...o.querySelectorAll("button, [role=button]")].filter(vu).filter((e) => e.offsetHeight < 56).map((e) => e.className + " " + e.offsetHeight), sort: [...o.querySelectorAll(".lecture *")].filter(vu).filter((e) => { const b = e.getBoundingClientRect(); return b.width && (b.left < -1 || b.right > 1081); }).map((e) => e.className.baseVal ?? e.className).slice(0, 3),
@@ -109,7 +111,7 @@ const nb = ecrits.length; await bouton("C'est vrai"); await page.waitForTimeout(
 check("mémoire : « C'est vrai » le garde et ne le propose plus", ecrits.length === nb && !(await texte()).includes("Vous préférez une lumière"));
 
 await ouvrir("sante");
-const ts = await contient("santé : la nuit, ses phases, le jour, la semaine", "Santé", "Montre à jour · 19:20", "Cette nuit", "7 h 24", "Bonne nuit", "23:41 → 07:05", "58", "au repos", "6 240", "pas", "72 %", "énergie", "Sept jours");
+const ts = await contient("santé : la nuit, ses phases, le jour, la semaine", "Santé", "Cette nuit", "7 h 24", "Bonne nuit", "23:41 → 07:05", "58", "au repos", "6 240", "pas", "72 %", "énergie", "Sept jours");
 check("santé : 18 phases dessinées, 7 nuits, aucun « mot d'Igor » inventé", await dansToile(page, (r) => r.querySelectorAll(".sa-nuit rect").length === 18 && r.querySelectorAll(".sa-jours i").length === 7) && !/mot d'igor/i.test(ts));
 await tenue("sante"); await allerRetour("sante", "Toute la santé", "sante");
 

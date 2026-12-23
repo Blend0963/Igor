@@ -119,9 +119,13 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   await accueil(page);
   await aller(page, "recents");
   await page.waitForTimeout(500);
+  await toucher(page, (r) => r.querySelectorAll(".tiroir .rec")[1]);
+  await page.waitForTimeout(200);
   await toucher(page, (r) => [...r.querySelectorAll(".tiroir .rec button")].find((b) => b.textContent === "Épingler"));
   await page.waitForTimeout(300);
   check("Épingler : vers l'accueil", site.gestesRecents.some(([q, b]) => q === "epingle" && b.oui === true));
+  await toucher(page, (r) => [...r.querySelectorAll(".tiroir .li.rec")].find((l) => l.textContent.includes("La météo de la semaine")));
+  await page.waitForTimeout(200);
   await toucher(page, (r) => [...r.querySelectorAll(".tiroir .rec button")].find((b) => b.textContent === "Refaire"));
   await page.waitForTimeout(300);
   check("Refaire avec Igor : la même question, un nouveau tour", site.demandes.length === 1 && site.demandes[0].question === "La météo de la semaine");

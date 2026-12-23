@@ -106,7 +106,7 @@ const BRUNS = ["rgb(27, 26, 24)", "rgb(34, 32, 30)"];
 
 for (const id of ONGLETS) {
   courant = id;
-  await page.evaluate((i) => window.igorMur.ouvrirOnglet(i, i === "sport" ? { complet: true } : undefined), id); // Sport : la page du site, derrière « Tout voir » (toile-sport.mjs)
+  await page.evaluate((i) => window.igorMur.ouvrirOnglet(i, { complet: true }), id); // La page du site : le mur a d'abord la sienne (toile-sport.mjs, toile-lecture.mjs)
   const f = await cadre(id);
   check(`${id} : la page se charge`, !!f);
   if (!f) continue;

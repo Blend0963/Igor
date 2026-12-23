@@ -78,9 +78,8 @@
     titre: "Santé", lueur: "150,58,84",
     lire: function (page) {
       var iso = function (n) { var d = new Date(); d.setHours(12); d.setDate(d.getDate() - n); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
-      page.demander(["/montre/resume?de=" + iso(6) + "&a=" + iso(0), "?/montre/etat"], function (r, m) {
-        var nuit = lectureListe(r && r.nuits).slice(-1)[0], j = lectureListe(r && r.jours).slice(-1)[0], syn = m && m.etat && m.etat.derniereSynchro, haut = el("div", "sa-haut", page.haut);
-        page.etat.textContent = syn ? (Date.now() - syn < 3 * 3600000 ? "Montre à jour · " : "Montre lue · ") + (lectureEcart(syn) === 0 ? "" : lectureQuand(syn) + " ") + hhmm(new Date(syn)) : "";
+      page.demander(["/montre/resume?de=" + iso(6) + "&a=" + iso(0)], function (r) {
+        var nuit = lectureListe(r && r.nuits).slice(-1)[0], j = lectureListe(r && r.jours).slice(-1)[0], haut = el("div", "sa-haut", page.haut);
         if (nuit) {
           var t = el("div", "sa-tete", haut), a = el("div", "", t), b = el("div", "", t);
           el("div", "le-sur", a, lectureEcart(nuit.fin) === 0 ? "Cette nuit" : "La nuit de " + lectureQuand(nuit.fin)); el("div", "num", a, lectureDuree(nuit.dureeMin));
