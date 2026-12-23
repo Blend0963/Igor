@@ -425,7 +425,7 @@ else {
   await page.waitForTimeout(600);
   // Feuille haute ouverte, la capture de la page entière rend la carte vide sur ce banc (moteur logiciel) alors que
   // le moteur l'a bien dessinée : la bande de carte est donc aussi capturée seule, où elle paraît telle quelle.
-  await page.screenshot({ path: "cards/test/sortie/explorer-carte-itineraire-bande.png", clip: { x: 0, y: 0, width: 1080, height: 700 } });
+  await page.screenshot({ path: new URL("./sortie/explorer-carte-itineraire-bande.png", import.meta.url).pathname, clip: { x: 0, y: 0, width: 1080, height: 700 } });
   await capture(page, "explorer-carte-itineraire.png");
   await toucher(page, (r) => r.querySelector(".poignee .plier"));
   await page.waitForTimeout(900);
