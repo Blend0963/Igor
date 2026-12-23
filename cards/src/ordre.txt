@@ -149,6 +149,9 @@ wall/toile/toile-homelab.js
 wall/toile/toile-recents.js
 wall/toile/toile-noir.js
 wall/toile/toile-lueurs.js
+wall/toile/toile-maquette.js
+wall/toile/toile-plan.js
+wall/toile/toile-placer.js
 wall/toile/explorer-geo.js
 wall/toile/explorer-plus.js
 wall/toile/explorer-carte.js
@@ -161,6 +164,7 @@ wall/toile/toile-b2.js
 wall/toile/toile-musique.js
 wall/toile/toile-fenetres.js
 wall/toile/toile-conversation.js
+wall/toile/toile-reponse-plan.js
 wall/toile/toile-dite.js
 wall/toile/toile-vitre.js
 wall/toile/toile-ecoute.js

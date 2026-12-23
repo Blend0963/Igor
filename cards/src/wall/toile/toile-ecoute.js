@@ -43,7 +43,7 @@
     return Math.max(2000, Math.min(20000, n * 60));
   }
   var TOILE_ECOUTE_CSS = [
-    ".ecoute { position: absolute; left: 24px; right: 24px; bottom: 24px; z-index: 160; color: var(--t-fg); touch-action: manipulation; }",
+    ".ecoute { position: absolute; left: 24px; right: 24px; bottom: 22px; z-index: 160; color: var(--t-fg); touch-action: manipulation; }",
     ".ecoute .fond { position: absolute; inset: 0; border-radius: var(--t-r-feuille); border: 1px solid rgba(var(--t-c-rouge), .55); background: linear-gradient(180deg, #3a1418, #24090c); box-shadow: 0 30px 60px -20px #000; will-change: clip-path;",
     "  transition: clip-path " + ECOUTE_MORPH_MS + "ms " + (typeof vitreRessort === "function" ? vitreRessort(ECOUTE_MORPH_MS, 0.72, 16) : "ease-out") + "; }",
     ".ecoute.rentre .fond { transition: clip-path " + ECOUTE_RETOUR_MS + "ms " + (typeof vitreRessort === "function" ? vitreRessort(ECOUTE_RETOUR_MS, 0.72, 16) : "ease-out") + "; }",
@@ -93,7 +93,7 @@
     ".ecoute[data-etat=arrete] .arret { display: flex; } .ecoute[data-etat=arrete] .contenu { opacity: 0; }",
     // La barre se dissout pendant que la zone est là.
     ".barre { transition: opacity 260ms cubic-bezier(.2,.8,.2,1), transform 260ms cubic-bezier(.2,.8,.2,1), filter 260ms; }",
-    ".barre.ecoute-partie { opacity: 0; transform: translateY(24px); filter: blur(8px); pointer-events: none; }",
+    ".barre.ecoute-partie { opacity: 0; transform: translateY(22px); filter: blur(8px); pointer-events: none; }",
     ".barre.ecoute-revient { transition-duration: 350ms; transition-delay: 200ms; }",
     "@media (prefers-reduced-motion: reduce) { .ecoute .fond, .ecoute.rentre .fond { transition: opacity 150ms; } .ecoute .oz, .ecoute .oz i, .ecoute.entend .oz i { transition: none; } .ecoute .oz, .ecoute .oz i, .ecoute.ouverte[data-etat] .oz, .ecoute.ouverte[data-etat] .oz i { animation: none; }",
     "  .ecoute .contenu { transition: opacity 150ms; } .barre { transition: opacity 150ms; } .barre.ecoute-partie { transform: none; filter: none; } }"

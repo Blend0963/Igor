@@ -81,7 +81,7 @@
     ".menu button:last-child { border-bottom: 0; color: var(--t-dim); }",
     // Le champ « Demander à Igor », posé au-dessus du clavier (ou de la barre).
     // Le champ « Demander à Igor » : posé sur la zone d'Igor étirée (toile-ecoute.js, état « ecrit »), qui porte le verre et l'œil.
-    ".demander { position: absolute; left: 24px; right: 24px; bottom: 24px; z-index: 161; box-sizing: border-box; padding: 14px 21px 14px 125px; display: flex; align-items: flex-end; gap: 14px; color: var(--t-fg); animation: m-fondu 220ms ease 220ms backwards; }",
+    ".demander { position: absolute; left: 24px; right: 24px; bottom: 22px; z-index: 161; box-sizing: border-box; padding: 14px 21px 14px 125px; display: flex; align-items: flex-end; gap: 14px; color: var(--t-fg); animation: m-fondu 220ms ease 220ms backwards; }",
     ".demander .saisie { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 6px; }",
     ".demander .sur { padding-left: 24px; opacity: .8; font-size: 22px; line-height: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".demander .sur.err { color: var(--t-amber); opacity: 1; }",
@@ -137,7 +137,7 @@
       this.r = r;
       el("style", "", r, [TOILE_VARS, MATIERE_CSS, MOUVEMENT_CSS, TOILE_LUEURS_CSS, TOILE_OEIL_CSS, TOILE_TRAITS_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_DISCUSSION_CSS, TOILE_PAGE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
         // Écrans du mur (B1).
-        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_ACTUALITES_CSS, TOILE_REVEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS, TOILE_VITRE_CSS, TOILE_ECOUTE_CSS, TOILE_SOURDINE_CSS, TOILE_INVITE_CSS,
+        TOILE_ECRANS_CSS, TOILE_PLAN_CSS, TOILE_PLACER_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_ACTUALITES_CSS, TOILE_REVEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_REPONSE_PLAN_CSS, TOILE_DITE_CSS, TOILE_VITRE_CSS, TOILE_ECOUTE_CSS, TOILE_SOURDINE_CSS, TOILE_INVITE_CSS,
         // « Tout » : les onglets du mur et la météo détaillée (L4).
         TOILE_ONGLETS_CSS, TOILE_METEO_CSS, TOILE_MAJ_CSS, TOILE_BOURSE_CSS, METEO_SCENE_CSS, METEO_DOUX_CSS, TOILE_FONDU_CSS,
         // Les notifications : la cloche de la barre et son panneau (L8).
@@ -186,13 +186,15 @@
       this.homelab = toileHomelab(r, this);
       // Écrans du mur (B1, toile-ecrans.js) : accueil, Maison, Explorer, Récents, Nuit, à la place de la veille.
       this.veille = toileEcrans(r, this);
+      // La réponse d'Igor autour de la maquette (toile-reponse-plan.js, croquis 193).
+      this.reponsePlan = toileReponsePlan(this);
+      this.veille.plan.quand(() => this.reponsePlan.lignes());
       this.barre = toileBarre(r, { accueil: () => this.accueil(), maison: () => { this.accueil(); this.veille.aller("maison"); }, demander: () => this.parlerAIgor(), tout: () => { if (this.onglets) this.onglets.basculerGrille(); } });
       // Le mode discussion (toile-discussion.js, croquis 160) : l'appui long sur « Demander à Igor ».
       this.discussion = toileDiscussion(this, this.barre.demande, this.barre.el);
       el("span", "invite-t", this.barre.demande);
       // La vitre (toile-vitre.js, croquis 168) et la zone d'écoute A2 (toile-ecoute.js) qui remplace le voile d'avant.
       this.vitre = toileVitre(r, this, this.barre.el);
-      toileBarreGlisse(this, this.barre.gauche);
       this.ecouteZone = toileZoneEcoute(this);
       // La page ouverte sur l'ordinateur du mur : sa pastille dans la barre (toile-page.js).
       this.page = toilePage(this, this.barre);
@@ -459,7 +461,7 @@
         if (this.presence) this.presence.oublier();
         if (this.vitre) this.vitre.oublier();
       }
-      if (m !== "toile") this.conversation.remettre();
+      if (m !== "toile") { this.conversation.remettre(); this.reponsePlan.quitter(); }
       // Une réponse d'Igor passe devant la page d'un onglet (une pièce `onglet` la rouvre ensuite).
       else if (this.onglets) this.onglets.fermer();
       this.verrou.montrer(m);
@@ -496,8 +498,11 @@
       (Array.isArray(plan.pieces) ? plan.pieces : []).slice(0, 3).forEach((p, i) => this.poser(p, i, plan));
       // Écrans du mur (B1) : la suite au-dessus de la barre, 2 min (toile-reponses.js).
       toileReponses(this.suite, plan.suite, this.contexte());
+      this.enVue(() => this.reponsePlan.montrer(plan));
       this.conversation.ouvrir();
     }
+    // Une réponse peut être préparée avant que son écran soit montré (la sonde, un Récent rouvert) : la maquette n'y vient qu'après.
+    enVue(f) { if (this.mode === "toile") f(); else setTimeout(() => { if (this.mode === "toile") f(); }, 0); }
     // GET /toile/fiche?ref= puis une fenêtre portant la pièce `fiche` (dessinée par shared/pieces/piece-fiche.js). Rend la fenêtre, ou null.
     ouvrirFiche(ref) {
       if (!ref || typeof ref !== "string") return Promise.resolve(null);
@@ -868,6 +873,7 @@
       this.ecarter();
       this.vider(true);
       this.cle = null; this.plan = null; this.question = q; this.ici = true;
+      this.reponsePlan.demande();
       this.garde = Infinity;
       this.montrerMode("toile");
       this.dem.hidden = false;
@@ -913,6 +919,7 @@
     }
     // Une demande sans réponse : la cause, « Réessayer » (la même question), « Fermer ». Reste jusqu'au toucher.
     montrerErreur(message, q) {
+      this.reponsePlan.quitter();
       this.pile.replaceChildren();
       var e = el("div", "erreur", this.pile);
       e.setAttribute("role", "alert");

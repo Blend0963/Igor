@@ -70,7 +70,7 @@ check("un appui bref va au fond (120 ms) avant de ressortir (220 ms)", JSON.stri
 await page.waitForTimeout(500);
 const anims = await page.evaluate(() => window.__anim);
 check("rien d'autre que transform et opacity n'est animé", anims.length > 8 && anims.every((a) => a.p.every((p) => p === "transform" || p === "opacity")));
-check("aucune durée hors des quatre", anims.every((a) => [120, 220, 320, 420].includes(a.d)));
+check("aucune durée hors des quatre, et des 450 ms d'une page qui entre (croquis 193)", anims.every((a) => [120, 220, 320, 420, 450].includes(a.d)));
 await page.context().close();
 
 // ----- mouvement réduit -----

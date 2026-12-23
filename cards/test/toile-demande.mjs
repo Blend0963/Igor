@@ -67,12 +67,12 @@ await auClavier();
 check("le bouton clavier : l'oreille renonce", JSON.stringify(ordres) === '[{"actif":true},{"actif":false}]');
 check("la page de conversation s'ouvre, le champ dans la barre, le clavier au-dessus", (await mode()) === "toile" && (await visible(".page-vide")) && (await visible(".demander .champ")) && (await page.waitForFunction(() => { const r = document.querySelector("igor-toile").shadowRoot, k = r.querySelector("igor-clavier"), e = r.querySelector(".ecoute"); return !k.hidden && k.getBoundingClientRect().bottom <= e.getBoundingClientRect().top; }, null, { timeout: 3000 }).then(() => true, () => false)));
 const z = await zone();
-check("le champ prend la place de la barre", z && z.g === 24 && z.d === 1056 && z.b === 1896);
+check("le champ prend la place de la barre", z && z.g === 24 && z.d === 1056 && z.b === 1898);
 await capture(page, "demande-3-clavier.png");
 await ecrire("Rappelle-moi demain matin à huit heures de sortir les poubelles jaunes, puis de téléphoner au garage pour la révision, et de prendre du pain en rentrant le soir");
 await page.waitForTimeout(150);
 const l = await zone();
-check("un texte long : la zone grandit et le clavier monte", l.h > 200 && l.b === 1896 && (await dansToile(page, (r) => r.querySelector("igor-clavier").getBoundingClientRect().bottom <= r.querySelector(".ecoute").getBoundingClientRect().top)));
+check("un texte long : la zone grandit et le clavier monte", l.h > 200 && l.b === 1898 && (await dansToile(page, (r) => r.querySelector("igor-clavier").getBoundingClientRect().bottom <= r.querySelector(".ecoute").getBoundingClientRect().top)));
 site.etat = veille({ vocal: { id: 5, phase: "ecoute" } });
 await page.waitForTimeout(2600);
 check("« Igor » entendu pendant qu'on écrit : le texte n'est pas effacé", (await zone()).etat === "ecrit" && (await visible(".demander")));
@@ -118,17 +118,12 @@ site.etat = veille();
 await toucher(page, (r) => r.querySelector(".ecoute .croix"));
 await quand(null); await page.waitForTimeout(600);
 
-// ---------- le rond qui glisse ----------
-const suivre = () => dansToile(page, (r) => { window.__r = []; const t = performance.now(), g = r.querySelector(".barre > .gauche"); (function i() { const m = g.querySelector(":scope > m-calque[aria-hidden]"); if (m) window.__r.push(Math.round(m.getBoundingClientRect().left - g.getBoundingClientRect().left)); if (performance.now() - t < 700) requestAnimationFrame(i); })(); });
-const place = (s) => dansToile(page, (r, s) => Math.round(r.querySelector(".barre > .gauche > " + s).getBoundingClientRect().left - r.querySelector(".barre > .gauche").getBoundingClientRect().left), s);
-for (const [nom, de, vers] of [["Accueil → Maison", ".accueil", ".maison"], ["Maison → Tout", ".maison", ".tout"], ["Tout → Accueil", ".tout", ".accueil"]]) {
-  const a = await place(de), b = await place(vers);
-  await suivre();
-  await toucher(page, (r, s) => r.querySelector(".barre > .gauche > " + s), vers);
+// ---------- la barre du croquis 193 : l'écran où l'on est s'éclaire, sans rond ; l'accueil ne se signale pas ----------
+for (const [vers, clair] of [["maison", true], ["tout", true], ["accueil", false]]) {
+  await toucher(page, (r, s) => r.querySelector(".barre > .gauche > ." + s), vers);
   await page.waitForTimeout(900);
-  const x = await page.evaluate(() => window.__r);
-  check(nom + " : le rond glisse (" + a + " → " + b + " px, vu à " + [x[0], x[x.length >> 1], x[x.length - 1]].join(", ") + ")", x.length > 2 && x.some((v) => Math.abs(v - b) > 6) && Math.abs(x[x.length - 1] - b) < 12);
-  check(nom + " : puis c'est le bouton qui le porte, et lui seul", await dansToile(page, (r, s) => { const g = r.querySelector(".barre > .gauche"); const l = [...g.querySelectorAll(":scope > button")].filter((b) => !b.hidden && !b.classList.contains("veille") && getComputedStyle(b).backgroundImage !== "none"); return !g.querySelector(":scope > m-calque") && l.length === 1 && l[0].matches(s) && getComputedStyle(l[0]).boxShadow !== "none"; }, vers));
+  const l = await dansToile(page, (r) => [...r.querySelectorAll(".barre > .gauche > button")].filter((b) => b.offsetParent && getComputedStyle(b).color === "rgb(236, 231, 222)").map((b) => b.className.split(" ")[0]).join());
+  check(vers + " : " + (clair ? "son pictogramme s'éclaire, et lui seul" : "aucun pictogramme éclairé"), l === (clair ? vers : ""), l);
 }
 check("aucune erreur de la page", !site.erreurs, JSON.stringify(site.erreurs || ""));
 await context.close();

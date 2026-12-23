@@ -15,6 +15,8 @@
     // sarcelle pour un ventilateur, violet pour ce qui joue, vert pour une alarme armée, rouge pour une alerte, ou
     // la couleur vraie d'une lampe). Les pièces sont des puces, les types un segment en creux.
     ".ecrans .pan.maison { padding: 60px 48px calc(var(--barre-h) + 16px); }",
+    // Le premier écran (croquis 193) : la maquette et une tuile par appareil posé ; la Maison pièce par pièce vient dessous.
+    ".maison .premier { box-sizing: border-box; min-height: calc(1920px - var(--barre-h) + 12px); margin: -60px 0 0; padding: 52px 0 48px; } .maison .premier[hidden] { display: none; } .maison .premier .trou { height: 930px; margin: 48px -48px 20px; }",
     ".maison .m-tete { display: flex; align-items: center; gap: 18px; margin: 0 0 34px; }",
     ".maison .m-tete h2 { flex: 1; margin: 0; font: 300 68px/72px var(--t-font); letter-spacing: -.015em; }",
     ".maison .m-modif { flex: none; height: 72px; padding: 0 31px; font-size: 25px; font-weight: 500; border-radius: 36px; " + MATIERE.pilule + " } .maison .m-modif.on { " + MATIERE.choisi + " }",
@@ -73,10 +75,16 @@
   var TOILE_BOUTON_OPTIONS = { source: "Source", reglages: "Réglages" };
   var TOILE_BOUTONS_GROUPE = { lumieresEteindre: "Tout éteindre", lumieresTrente: "Tout à 30 %", lumieresAllumer: "Tout allumer", voletsOuvrir: "Ouvrir les volets", voletsFermer: "Fermer les volets" };
   var TOILE_ETATS = { docked: "à la base", cleaning: "nettoie", returning: "rentre", error: "en erreur", on: "allumé", off: "éteint", open: "ouvert", closed: "fermé", opening: "s'ouvre", closing: "se ferme", locked: "verrouillé", unlocked: "déverrouillé", playing: "en lecture", paused: "en pause", idle: "inactif", standby: "en veille", unavailable: "indisponible", unknown: "inconnu", disarmed: "désarmée", armed_away: "armée", armed_home: "armée (présence)", armed_night: "armée (nuit)", triggered: "déclenchée" };
-  function toileMaison(pan, toile) {
+  function toileMaison(pan, toile, plan, placer) {
     pan.classList.add("maison");
+    var premier = el("div", "premier", pan), tp = el("div", "tete-page", premier); premier.hidden = true;
+    el("h2", "", tp, "Maison");
+    var bPlacer = el("button", "pil placer-b", el("span", "etat", tp)); bPlacer.type = "button"; toileTrait("reglages", bPlacer); bPlacer.appendChild(document.createTextNode("Placer"));
+    bPlacer.addEventListener("click", function () { placer(); });
+    var trou = el("div", "trou", premier), g3 = el("div", "g3", premier);
     var tete = el("div", "m-tete", pan);
-    el("h2", "", tete, "Maison");
+    var titreM = el("h2", "", tete, "Maison");
+    plan.quand(function () { premier.hidden = !plan.a(); titreM.textContent = plan.a() ? "Par pièce" : "Maison"; bPlacer.hidden = !plan.modifiable(); plan.tuiles(g3); });
     var bModif = el("button", "m-modif", tete, "Modifier"); bModif.type = "button";
     var pieces = el("div", "pieces", pan), resume = el("div", "resume", pan), onglets = el("div", "onglets", pan);
     var liste = el("div", "liste", pan), astuce = el("div", "astuce", pan), groupes = el("div", "groupes", pan);
@@ -324,6 +332,7 @@
       });
     }
     return {
+      trou: trou,
       montrer: function () {
         if (visible) return;
         visible = true;

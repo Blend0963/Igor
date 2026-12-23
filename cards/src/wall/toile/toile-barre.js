@@ -7,61 +7,42 @@
   // (1080 px), « Son » et « Éteindre » compris. Les sélecteurs « .barre > .gauche > … » l'emportent sur ceux de
   // toile-son.js et toile-veille.js.
   var TOILE_BARRE_CSS = [
-    ".barre { position: absolute; left: 24px; right: 24px; bottom: 24px; height: calc(var(--barre-h) - 48px); z-index: 150; display: flex; align-items: center; gap: 12px;",
-    "  padding: 0 14px; border-radius: 58px; box-sizing: border-box; " + MATIERE.flottant + " }",
+    ".barre { position: absolute; left: 24px; right: 24px; bottom: 22px; height: calc(var(--barre-h) - 44px); z-index: 150; display: flex; align-items: center; gap: 12px;",
+    "  padding: 0 16px 0 19px; border-radius: 60px; box-sizing: border-box; " + MATIERE.flottant + " }",
     // En verre (croquis 175) : ce qui passe dessous se devine, flouté.
     "@supports (backdrop-filter: blur(1px)) { :host(:not([data-verre=plein])) .barre { background: var(--t-verre), rgba(32,32,32,.55); " + MATIERE.flou + " } }",
-    ".barre > .gauche { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; }",
-    ".barre > .gauche > button { display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 10px; height: 80px; min-width: 80px; padding: 0; font-size: 24px; line-height: 1.1; background: transparent; border: 1px solid transparent; box-shadow: none; border-radius: 44px; color: var(--t-dim); white-space: nowrap; }",
+    ".barre > .gauche { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 0; }",
+    ".barre > .gauche > button { display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 10px; height: 80px; min-width: 80px; padding: 0; font-size: 24px; line-height: 1.1; background: transparent; border: 1px solid transparent; box-shadow: none; border-radius: 44px; color: #a29c92; transition: color .3s; white-space: nowrap; }",
     ".barre > .gauche > button[hidden] { display: none; }",
     ".barre > .gauche > button svg { width: 38px; height: 38px; fill: currentColor; flex: none; }",
     // 0.90.5, croquis 135 : toutes les pilules de gauche en icônes seules (le libellé reste dans le DOM, pour aria-label et les bancs).
-    ".barre > .gauche > button { width: 80px; flex: none; padding: 0; border-radius: 50%; }",
+    ".barre > .gauche > button { width: 82px; flex: none; padding: 0; border-radius: 50%; }",
     ".barre > .gauche > button > span { display: none; }",
     ".barre > .gauche > .son { position: relative; } .barre > .gauche > .son.joue::after { content: ''; position: absolute; top: 12px; right: 12px; width: 16px; height: 16px; border-radius: 50%; background: var(--t-green); border: 3px solid var(--t-creux); }",
     // La matière (croquis 175, mur A) : la barre est un verre flottant ; ses pictogrammes sont posés à plat, et celui
-    // qui est ouvert (« Tout », la cloche, le téléphone) devient un rond en relief. « Éteindre » garde son contour rouge.
+    // qui est ouvert (« Tout », la cloche, le téléphone) s'éclaire (croquis 193). « Éteindre » garde son contour rouge.
     ".barre > .gauche > button.veille { " + MATIERE.contourRouge + " } .barre > .gauche > button.veille svg { width: 34px; height: 34px; }",
-    // L'écran où l'on est : l'Accueil ou la Maison, quand rien n'est ouvert par-dessus (`data-ecran`, toile-ecrans.js).
-    ":host([data-mode=veille][data-ecran=accueil]) .barre > .gauche:not(:has(> .tout.on, > .ouverte)) > button.accueil, :host([data-mode=veille][data-ecran=maison]) .barre > .gauche:not(:has(> .tout.on, > .ouverte)) > button.maison { " + MATIERE.rond + " }",
+    // L'écran où l'on est : la Maison s'éclaire (croquis 193, l'accueil ne se signale pas), quand rien n'est ouvert par-dessus (`data-ecran`, toile-ecrans.js).
+    ":host([data-mode=veille][data-ecran=maison]) .barre > .gauche:not(:has(> .tout.on, > .ouverte)) > button.maison { color: #ece7de; }",
     // L'ordre du croquis, quel que soit celui où les boutons arrivent ; le téléphone, en plus, vient après le micro.
     ".barre > .gauche > .son { order: 1; } .barre > .gauche > .cloche { order: 2; } .barre > .gauche > .sourdine { order: 3; } .barre > .gauche > .telephone { order: 4; } .barre > .gauche > .page-pastille { order: 5; }",
-    ".barre > .gauche > button.tout.on, .barre > .gauche > button.cloche.ouverte, .barre > .gauche > button.telephone.ouverte { " + MATIERE.rond + " }",
+    ".barre > .gauche > button.tout.on, .barre > .gauche > button.cloche.ouverte, .barre > .gauche > button.telephone.ouverte { color: #ece7de; }",
     // Le micro en sourdine : teinté d'ambre (la pièce « actif »), sans halo.
     ".barre > .gauche > button.sourdine.on { " + MATIERE.actif + " }",
     // 0.93.2 : « Éteindre » passe tout à droite des pilules, juste à gauche de « Demander à Igor » (les autres modules
     // ajoutent leurs boutons après lui : `order` le garde en dernier, la marge automatique le pousse contre « Demander »).
     ".barre > .gauche { flex: 1 1 auto; }",
     ".barre > .gauche > .veille { order: 99; margin-left: auto; }",
-    ".barre > .demande { flex: none; margin-left: auto; display: inline-flex; align-items: center; justify-content: center; gap: 16px; height: 88px; padding: 0 29px 0 19px; border-radius: 44px; font-size: 27px; font-weight: 500; line-height: 1.15; text-align: left; white-space: nowrap; " + MATIERE.igor + " }",
+    ".barre > .demande { flex: none; margin-left: auto; display: inline-flex; align-items: center; justify-content: center; gap: 18px; height: 88px; padding: 0 34px 0 20px; border-radius: 44px; font-size: 29px; font-weight: 500; line-height: 1.15; text-align: left; white-space: nowrap; " + MATIERE.igor + " }",
     // « On discute » et « En sourdine » (toile-discussion.js, toile-sourdine.js) changent le fond de la pilule : la
     // lueur rouge du bouton d'Igor ne les suit pas.
     ".barre > .demande.disc, .barre > .demande.sourd { box-shadow: none; }",
     ".barre > .demande .insec { white-space: nowrap; }",
-    ".barre > .demande .oeil { width: 44px; height: 44px; border-width: 2.5px; border-color: #fff; flex: none; } .barre > .demande .oeil i { width: 15px; height: 15px; background: #fff; }"
+    ".barre > .demande .oeil { width: 44px; height: 44px; border-width: 3.5px; border-color: #fff; flex: none; } .barre > .demande .oeil i { width: 16px; height: 16px; background: #fff; }",
+    // Croquis 193 : quatre pictogrammes. La cloche, le micro et le téléphone n'y viennent que lorsqu'ils ont quelque chose
+    // à dire (une notification non lue, la sourdine, un appel) ; sinon, ils sont au bas de l'accueil avec « Éteindre l'écran ».
+    ".barre > .gauche > .veille, .barre > .gauche > .cloche:not(.ouverte):not(:has(.pastille:not([hidden]))), .barre > .gauche > .sourdine:not(.on), .barre > .gauche > .telephone:not(.ouverte):not(.sonne) { display: none; }"
   ].join("\n");
-  // Le rond de l'écran où l'on est glisse d'un pictogramme à l'autre (croquis 176, comme la pastille d'un segment). Il suit
-  // ce que la barre montre déjà (`data-ecran`, « Tout », la cloche, le téléphone) : rien de plus à dire à la barre.
-  function toileBarreGlisse(hote, gauche) {
-    var glisser = mouvementSelecteur();
-    function choisi() {
-      var b = gauche.querySelector(":scope > button.telephone.ouverte, :scope > button.cloche.ouverte, :scope > button.tout.on");
-      if (b) return b;
-      return hote.dataset.mode === "veille" && /^(accueil|maison)$/.test(hote.dataset.ecran || "") ? gauche.querySelector(":scope > button." + hote.dataset.ecran) : null;
-    }
-    var avant = null;
-    function voir() {
-      var b = choisi();
-      if (b === avant) return;
-      avant = b;
-      // L'appui (toile-mouvement.js) retire l'ombre du bouton le temps qu'il s'enfonce : le rond, lui, garde la sienne.
-      if (b) b.style.boxShadow = "";
-      glisser(gauche, b, b ? b.className.split(" ")[0] : "");
-    }
-    new MutationObserver(voir).observe(hote, { attributes: true, attributeFilter: ["data-ecran", "data-mode"] });
-    new MutationObserver(voir).observe(gauche, { attributes: true, attributeFilter: ["class"], subtree: true });
-    voir();
-  }
   function toileBarre(parent, actions) {
     var b = el("div", "barre", parent);
     // À gauche : « Accueil », puis le bouton du son (toile-son.js) quand le site le propose.
@@ -97,6 +78,8 @@
     dem.addEventListener("click", function () { actions.demander(); });
     return {
       el: b,
+      // Les boutons rangés au bas de l'accueil : touchés là-bas, ce sont ceux d'ici qui agissent.
+      ranges: function () { return [["cloche", "Notifications", "cloche"], ["sourdine", "Micro", "micro"], ["telephone", "Téléphone", "telephone"], ["veille", "Éteindre l'écran", "marche"]].map(function (x) { return { cls: x[0], texte: x[1], trait: x[2], bouton: gauche.querySelector(":scope > button." + x[0]) }; }).filter(function (x) { return x.bouton && !x.bouton.hidden; }); },
       gauche: gauche,
       tout: tout,
       demande: dem,

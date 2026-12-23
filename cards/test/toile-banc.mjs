@@ -53,6 +53,18 @@ export const ETATS_MAISON = {
   "zone.home": { ...st("0", { latitude: 45.76, longitude: 4.84, friendly_name: "Maison" }), entity_id: "zone.home" },
 };
 
+// Un logement inventé pour la maquette (croquis 193) : deux pièces, une cloison, une fenêtre en haut. Jamais un vrai plan ici.
+export const PLAN_ESSAI = {
+  v: 1, cadre: [100, 100, 900, 1300], hauteur: 118,
+  murs: [[100, 100, 146, 1300], [854, 100, 900, 1300], [146, 100, 300, 146], [700, 100, 854, 146], [146, 1254, 854, 1300], [146, 700, 500, 740], [640, 700, 854, 740]],
+  fenetre: [300, 100, 700, 146], plante: [780, 220],
+  meubles: [{ nom: "Canapé", boites: [[330, 330, 390, 610, 0, 74, 1], [390, 340, 490, 600, 0, 42, 1.12]] }, { nom: "Table", boites: [[560, 900, 740, 1060, 62, 72, 1.3], [570, 910, 580, 920, 0, 62, 0.9]] }, { nom: "Évier", fixe: true, boites: [[150, 744, 300, 830, 0, 78, 0.8]] }],
+  pieces: [{ nom: "chambre", boite: [146, 740, 854, 1254] }, { nom: "séjour", boite: [146, 146, 854, 740] }],
+  emplacements: {},
+};
+// Ce que rend le site (site/mur/plan.ts) : `planMaison` (rien : pas de plan), `appareilsPlan` (sinon, ceux de la Maison).
+const PLACABLES = /^(light|switch|fan|cover|media_player|climate|humidifier|vacuum)$/;
+
 // Ouvre la page du mur. `site` : l'état simulé du site, modifiable ensuite (site.etat = …).
 export async function ouvrirMur(browser, opts = {}) {
   const site = {
@@ -72,6 +84,7 @@ export async function ouvrirMur(browser, opts = {}) {
     accueil: opts.accueil || ACCUEIL, maison: opts.maison || MAISON, recents: opts.recents || [], passages: opts.passages || PASSAGES,
     lieux: opts.lieux || LIEUX, envois: [], rouverts: [], gestesRecents: [], services: [],
     geo: opts.geo || null, geoAppels: [],
+    planMaison: opts.planMaison ? JSON.parse(JSON.stringify(opts.planMaison)) : null, planRev: "rev1", planModifiable: opts.planModifiable !== false, planEcrits: [], planStatut: 200, appareilsPlan: opts.appareilsPlan || null,
     // Ce que le Nginx du mur aurait refusé (chemin ou paramètres), les pictogrammes demandés, les fenêtres ouvertes.
     refusNginx: [], icones: [], fenetres: 0, dehors: [],
   };
@@ -166,6 +179,19 @@ export async function ouvrirMur(browser, opts = {}) {
       const d = id === "reseau" ? site.maison.reseau : site.maison.pieces.find((x) => x.id === id);
       return d ? json({ groupes: {}, ...d, ...(id === "reseau" ? {} : { appareils: vue(d.appareils) }) }) : json({ error: "pièce inconnue" }, 404);
     }
+    if (p === "/site/app/mur/api/toile/plan") {
+      if (m !== "PUT") return json(site.planMaison ? { plan: site.planMaison, rev: site.planRev, modifiable: site.planModifiable } : { plan: null, modifiable: false });
+      const b = JSON.parse(route.request().postData() || "{}");
+      site.planEcrits.push([b, route.request().headers()["x-igor-site"] || ""]);
+      if (site.planStatut !== 200) return json({ error: "non" }, site.planStatut);
+      site.planMaison.emplacements = b.emplacements; site.planRev += "x";
+      site.planMaison.meubles.forEach((x, i) => x.boites.forEach((c, k) => b.meubles[i][k].forEach((n, j) => { c[j] = n; })));
+      return json({ ok: true, rev: site.planRev });
+    }
+    if (p === "/site/app/mur/api/toile/plan/appareils") {
+      const vus = new Set();
+      return json({ appareils: (site.appareilsPlan || site.maison.pieces.flatMap((x) => vue(x.appareils))).filter((a) => PLACABLES.test(a.domaine) && !vus.has(a.entite) && vus.add(a.entite)) });
+    }
     if (p === "/site/app/mur/api/toile/recents") return json({ recents: site.recents });
     if (p.startsWith("/site/app/mur/api/toile/recents/") && m === "POST") {
       const b = JSON.parse(route.request().postData() || "{}"), quoi = p.slice("/site/app/mur/api/toile/recents/".length);
@@ -248,6 +274,10 @@ export async function centre(page, fn, arg) {
   return b;
 }
 export async function toucher(page, fn, arg) {
+  // Croquis 193 : la cloche, le micro, le téléphone et « Éteindre l'écran » sont au bas de l'accueil quand la barre ne les
+  // montre pas ; l'essai les touche là, comme on le ferait.
+  const range = await dansToile(page, `(r, a) => { const e = (${fn.toString()})(r, a); const b = e && e.closest(".barre > .gauche > button"); if (!b || b.getBoundingClientRect().width) return null; const c = ["cloche", "sourdine", "telephone", "veille"].find((x) => b.classList.contains(x)); return c && r.querySelector('.du-mur [data-pour=' + c + ']') ? c : null; }`, arg);
+  if (range) return toucher(page, (r, c) => r.querySelector(".du-mur [data-pour=" + c + "]"), range);
   // Les écrans défilent d'un bloc (0.90.2) : un bouton sous la barre du bas est d'abord amené à l'écran, comme au doigt.
   await dansToile(page, `(r, a) => { const e = (${fn.toString()})(r, a); if (!e) return; const x = e.getBoundingClientRect(); if (x.bottom > window.innerHeight - 170) { e.scrollIntoView({ block: "center" }); const c = r.querySelector(".ecrans"); if (c) c.scrollTop = 0; } }`, arg);
   await page.waitForTimeout(60);

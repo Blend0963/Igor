@@ -27,6 +27,7 @@
     t.ecarter();
     t.vider(true);
     t.cle = null; t.plan = null; t.question = q; t.ici = true;
+    t.reponsePlan.demande();
     t.garde = Infinity;
     t.montrerMode("toile");
     t.dem.hidden = false;

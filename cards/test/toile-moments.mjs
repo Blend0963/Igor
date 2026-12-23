@@ -51,7 +51,7 @@ const nouveau = (extra = {}) => ({ reponses: [], fiches: 0, repondre: () => [200
   // Le rendez-vous proche est déjà dans la carte « Aujourd'hui » : il ne revient pas dans les moments.
   check("« et 1 autre »", (await textes(page, ".moments .autres")).join() === "et 1 autre");
   check("chaque bouton de carte a un texte et fait 56 px au moins", await dansToile(page, (r) => [...r.querySelectorAll(".moments .moment button")].every((b) => b.textContent.trim() && b.getBoundingClientRect().height >= 56)));
-  check("« Aujourd'hui » et « Épinglé » restent sous les moments (croquis 175)", await dansToile(page, (r) => !r.querySelector(".carte.agenda").hidden && !r.querySelector(".pan.accueil .encarts .carte.epingles").hidden));
+  check("« Aujourd'hui » et « Épinglé » restent sous les moments (croquis 175)", await dansToile(page, (r) => !r.querySelector(".carte.agenda").hidden && !r.querySelector(".pan.accueil .carte.epingles").hidden));
   check("les boutons sont exactement ceux du cœur : sonnette [Ignorer], alerte [Voir, Plus tard], fin [OK]", JSON.stringify(await dansToile(page, (r) => [...r.querySelectorAll(".pan.accueil .moments .moment")].map((c) => [...c.querySelectorAll("button")].map((b) => b.textContent.trim())))) === JSON.stringify([["Ignorer"], ["Voir", "Plus tard"], ["OK"]]));
   await capture(page, "accueil-compose.png");
   await toucher(page, (r) => [...r.querySelectorAll(".moments .moment")][1].querySelector("button"));
@@ -99,8 +99,8 @@ const nouveau = (extra = {}) => ({ reponses: [], fiches: 0, repondre: () => [200
   const bts = await dansToile(page, (r) => [...r.querySelectorAll(".barre button")].filter((b) => b.offsetParent).map((b) => ({ t: b.textContent.trim(), a: b.getAttribute("aria-label") || "", h: b.getBoundingClientRect().height, w: b.getBoundingClientRect().width, bas: b.getBoundingClientRect().bottom, droite: b.getBoundingClientRect().right })));
   const textesBarre = bts.filter((b) => b.t).map((b) => b.t);
   check("la barre : Accueil, Maison, Tout, Demander à Igor, Volume", ["Accueil", "Maison", "Tout", "Demander à Igor", "Volume"].every((t) => textesBarre.some((x) => x.startsWith(t))));
-  check("la barre : sept boutons exactement (les cinq, la sourdine et la veille)", bts.length === 7);
-  check("la barre : chaque bouton a un texte, ou un aria-label pour la veille", bts.every((b) => b.t || b.a) && bts.filter((b) => !b.t).length === 1 && bts.find((b) => !b.t).a === "Éteindre l'écran");
+  check("la barre : cinq boutons exactement ; la sourdine et la veille sont au bas de l'accueil (croquis 193)", bts.length === 5 && await dansToile(page, (r) => ["sourdine", "veille"].every((c) => !!r.querySelector(".du-mur [data-pour=" + c + "]"))));
+  check("la barre : chaque bouton a un texte", bts.every((b) => b.t));
   check("la barre : chaque bouton fait 56 px au moins et reste dans l'écran", bts.every((b) => b.h >= 56 && b.w >= 56 && b.droite <= 1080 && b.bas <= 1920));
   check("plus de rangée « ‹ Maison · Récents · Explorer › » ni de bascule Maison / Travail", await dansToile(page, (r) => !r.querySelector(".rangee") && !r.querySelector(".bascule")));
   await capture(page, "barre-quatre-boutons.png");

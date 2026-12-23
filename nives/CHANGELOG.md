@@ -1,3 +1,11 @@
+## 0.107.0 — Le mur autour de la maquette de la maison
+
+- **Votre maison au milieu du mur** : une maquette en relief, avec vos vraies lampes, à leur vraie couleur. Le doigt la fait tourner ; toucher une pastille allume ou éteint, la garder appuyée règle l'intensité et la couleur.
+- **La même maquette partout** : sur l'accueil, dans la Maison (avec une tuile par appareil dessous), la nuit quand la maison est éteinte, et dans la réponse d'Igor, qui montre alors ce qui a vraiment changé.
+- **« Placer »** (Maison, en haut à droite) : faites glisser une lampe, un appareil ou un meuble là où il est vraiment, puis « Terminé ». Réservé au propriétaire, jamais en mode invité.
+- **Rien n'est perdu** : la phrase d'Igor, la météo heure par heure, l'épinglé, la musique, les nouvelles et la Maison pièce par pièce sont dessous, en faisant défiler. La cloche, le micro et le téléphone ne viennent dans la barre que lorsqu'ils ont quelque chose à dire ; sinon ils sont tout en bas de l'accueil, avec « Éteindre l'écran ».
+- **À savoir** : le plan de la maison est un fichier privé, à déposer une fois sur la machine d'Igor. Sans lui, le mur le dit et tout le reste marche.
+
 ## 0.106.0 — Une voix qui finit ses phrases, et un mur qui répond à ce qu'on touche
 
 - **La voix ne s'arrête plus entre deux phrases** : quand la télé ou la musique jouait, Igor attendait le silence avant chaque phrase, parfois une minute. Il enchaîne maintenant dès que la phrase suivante est prête.
