@@ -1,3 +1,9 @@
+## 0.105.0 — Igor Sport connaît le balisage de chaque parcours et les stations de ski
+
+- **Chaque parcours dit son type** : GR, GR de Pays, PR ou la couleur de son balisage pour une randonnée ; ski de fond (avec la couleur de la piste) ou ski de rando ; VTT ou véloroute. L'application s'en sert pour dessiner le tracé à la bonne couleur et montrer la marque du balisage dans la fiche. Quand OpenStreetMap ne le dit pas, rien n'est inventé : le tracé garde la couleur du sport.
+- **Les stations de ski** : igor-geo dresse la liste des stations (une par domaine nommé dans OpenStreetMap), avec leur nombre de pistes, et donne le domaine d'une seule : ses pistes, leurs couleurs et ses remontées. L'application n'affiche plus que la station que vous avez choisie. La liste se prépare au premier affichage (quelques minutes), puis elle est gardée soixante jours. OpenStreetMap ne sait pas si une piste est ouverte : ce n'est pas affiché. Une station que personne n'a dessinée dans OpenStreetMap n'apparaît pas.
+- **À savoir** : la fiche d'un parcours le dit dès la mise à jour d'igor-geo ; la carte, après la reconstruction de la nuit suivante.
+
 ## 0.104.0 — Le mur en verre et relief, et des lueurs qui disent la maison
 
 - **Tout le mur change de matière** : l'accueil, la barre, la Maison, « Tout », le Homelab, la Musique, la Météo, la Bourse, le Téléphone, l'Explorer, la conversation avec Igor, le clavier, les fenêtres et les onglets passent au « verre et relief ». Ce qui est éteint est une plaque en relief ; ce qui est allumé devient un verre teinté de sa couleur (ambre pour une lampe, sarcelle pour un ventilateur, violet pour ce qui joue) ; les champs et les jauges sont en creux ; ce qui flotte par-dessus un écran est un verre dense, toujours lisible. Aucune fonction ne disparaît.

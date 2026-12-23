@@ -96,3 +96,9 @@ def test_commandes_tippecanoe(tmp_path):
     assert "-Z11" in c[1] and "-z14" in c[1]
     assert c[2][0] == "tile-join" and c[2][-1].endswith("traces.mbtiles")
     assert str(tmp_path / "sport.mbtiles.neuf") in c[2]
+
+
+def test_la_balise_est_dans_les_departs_seulement_si_connue():
+    el = relation(12, "hiking", [way([(45.0, 6.0), (45.01, 6.0)])], ref="GR 5")
+    assert T.depart(S.analyser(el), el["tags"])["properties"]["bal"] == "gr"
+    assert "bal" not in T.depart(S.analyser(TRAIL), TRAIL["tags"])["properties"]

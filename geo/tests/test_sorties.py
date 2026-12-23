@@ -319,3 +319,34 @@ def test_overpass_local_lu_dans_geo_env(data_dir, monkeypatch):
     g = Geo(data_dir)
     g.reload_env()
     assert relais.overpass_local() == "http://10.0.0.8/api/interpreter"
+
+
+def test_balise_dit_le_type_du_parcours():
+    b = S.balise
+    r = {"route": "hiking"}
+    assert b({**r, "ref": "GR 20"}) == "gr" and b({**r, "network": "nwn"}) == "gr"
+    assert b({**r, "osmc:symbol": "red:white:red_lower"}) == "gr"
+    assert b({**r, "ref": "GRP Tour du Queyras"}) == "grp" and b({**r, "name": "GR de Pays des Bauges"}) == "grp"
+    assert b({**r, "osmc:symbol": "red:yellow:red_lower"}) == "grp" and b({**r, "osmc:symbol": "yellow:red:yellow_lower"}) == "grp"
+    assert b({**r, "ref": "PR 12", "network": "lwn"}) == "pr" and b({**r, "osmc:symbol": "yellow:white:yellow_bar"}) == "pr"
+    # Un autre balisage : la couleur que dit OpenStreetMap, prise dans une liste fermée.
+    assert b({**r, "osmc:symbol": "blue:white:blue_bar"}) == "bleu"
+    assert b({**r, "osmc:symbol": "<script>:white"}) == "" and b({**r, "osmc:symbol": 3}) == "" and b(r) == "" and b(None) == ""
+    # « GROS BOIS » n'est pas un GR, un réseau régional seul ne dit rien.
+    assert b({**r, "ref": "GROS BOIS", "network": "rwn"}) == ""
+
+
+def test_balise_du_ski_et_du_velo():
+    b = S.balise
+    assert b({"route": "piste", "piste:type": "nordic", "piste:difficulty": "easy"}) == "fond-bleu"
+    assert b({"route": "ski", "piste:type": "nordic"}) == "fond"
+    assert b({"route": "piste", "piste:type": "skitour", "piste:difficulty": "advanced"}) == "rando"
+    assert b({"route": "ski"}) == ""
+    assert b({"route": "mtb"}) == "vtt" and b({"route": "bicycle"}) == "route"
+    assert b({"route": "running"}) == "" and b({"route": "canoe"}) == ""
+
+
+def test_analyser_porte_la_balise():
+    el = {"type": "relation", "id": 5, "tags": {"route": "hiking", "ref": "GR 5"},
+          "members": [{"type": "way", "geometry": [{"lat": 45.0, "lon": 6.0}, {"lat": 45.01, "lon": 6.0}]}]}
+    assert S.analyser(el)["balise"] == "gr"

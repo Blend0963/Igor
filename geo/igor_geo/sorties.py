@@ -115,6 +115,56 @@ def _reduire(pts: list[list[float]], n: int = POINTS_MAX) -> list[list[float]]:
     return [pts[round(i * pas)] for i in range(n)]
 
 
+# Le balisage d'une randonnée d'après `osmc:symbol` (« couleur du chemin:fond:dessin… ») : une liste fermée de couleurs.
+COULEURS_BALISE = {"red": "rouge", "blue": "bleu", "green": "vert", "orange": "orange", "purple": "violet", "white": "blanc",
+                   "black": "noir", "brown": "marron"}
+NIVEAUX_PISTE = {"novice": "vert", "easy": "bleu", "intermediate": "rouge", "advanced": "noir", "expert": "noir",
+                 "freeride": "noir", "extreme": "noir"}
+_GRP = re.compile(r"\bGRP\b|\bGR\s?de\s?pays\b", re.I)
+_GR = re.compile(r"\bGR\s?\d")
+_PR = re.compile(r"\bPR\b")
+
+
+def balise(tags: Any) -> str:
+    """Le type d'un parcours, qui donne sa couleur sur la carte (croquis 178, planche C) ; "" quand OpenStreetMap ne le dit
+    pas. Randonnée : gr, grp, pr, ou la couleur de son balisage ; ski : fond, fond-<couleur de piste>, rando ; vélo : vtt, route."""
+    if not isinstance(tags, dict):
+        return ""
+    route = tags.get("route")
+    if route in ("piste", "ski"):
+        sorte = tags.get("piste:type")
+        if sorte == "skitour":
+            return "rando"
+        if sorte != "nordic":
+            return ""
+        niveau = NIVEAUX_PISTE.get(str(tags.get("piste:difficulty") or "").strip().lower(), "")
+        return f"fond-{niveau}" if niveau else "fond"
+    if route == "mtb":
+        return "vtt"
+    if route == "bicycle":
+        return "route"
+    if route not in ("hiking", "foot"):
+        return ""
+    noms = f"{texte(tags.get('ref'))} {texte(tags.get('name'))}"
+    if _GRP.search(noms):
+        return "grp"
+    if _GR.search(noms):
+        return "gr"
+    symbole = tags.get("osmc:symbol")
+    parts = [x.strip().lower() for x in symbole.split(":")] if isinstance(symbole, str) else []
+    chemin, fond = (parts + ["", ""])[:2]
+    dessin = parts[2].split("_")[0] if len(parts) > 2 else ""
+    if {fond, dessin} == {"white", "red"}:
+        return "gr"
+    if {fond, dessin} == {"yellow", "red"}:
+        return "grp"
+    if _PR.search(noms) or chemin == "yellow":
+        return "pr"
+    if chemin in COULEURS_BALISE:
+        return COULEURS_BALISE[chemin]
+    return "gr" if tags.get("network") in ("nwn", "iwn") else ""
+
+
 def analyser(element: Any) -> dict | None:
     """Une relation d'Overpass → une sortie ; None si ce n'en est pas une lisible."""
     if not isinstance(element, dict) or element.get("type") != "relation" or not isinstance(element.get("id"), int):
@@ -134,6 +184,7 @@ def analyser(element: Any) -> dict | None:
         "nom": texte(tags.get("name")) or texte(tags.get("ref")) or "Sans nom",
         "reseau": texte(tags.get("network"), 10),
         "route": texte(tags.get("route"), 20),
+        "balise": balise(tags),
         "distance_km": round(distance, 2),
         "boucle": boucle,
         "complet": complet,
