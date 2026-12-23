@@ -28204,6 +28204,7 @@
       bandeau: bandeau,
       panneau: p,
       lire: function (force) { lire(!!force); },
+      ouvrir: ouvrir,
       fermer: fermerPanneau,
       // Verrou ou alarme : rien du téléphone ne reste à l'écran.
       oublier: oublier,
@@ -31245,14 +31246,14 @@
   // Le fond du mur est la matière unie. Deux lueurs le teintent, seulement quand elles disent quelque chose :
   //   en haut, les lampes allumées : leur couleur RÉELLE (une seule, ou un mélange de deux ou trois ; l'ambre pour une
   //   lampe qui ne dit pas la sienne), à la force du croquis 193 (1 lampe, 2, 3 et plus) ; la réponse d'Igor y met son
-  //   rouge, la page Réveil son ambre (`page`) ;
+  //   rouge, la page Réveil son ambre, l'Explorer son bleu (`page`) ;
   //   en bas, ce qui tourne : violet si un média est en lecture, sinon sarcelle si un ventilateur tourne ;
   //   rouge en haut et en bas tant qu'une alerte dure (alarme déclenchée, fumée, fuite d'eau) : elle passe devant tout.
   // Rien d'autre : ni l'activité d'Igor, ni un décor. Tout éteint, hors connexion, état inconnu, verrou : le fond est nu.
   // La source : les états que la toile reçoit déjà pour ses tuiles (GET /states, toutes les 5 s, bornés par le serveur
   // à ce que le mur a le droit de lire). Rien n'est demandé en plus à la maison.
   //
-  // PERFORMANCE (l'ordinateur du mur) : huit calques fixes, derrière tout le contenu ; le haut des lampes en a deux, pour
+  // PERFORMANCE (l'ordinateur du mur) : neuf calques fixes, derrière tout le contenu ; le haut des lampes en a deux, pour
   // passer d'une couleur à l'autre en fondu : on ne repeint que celui qui est éteint. Seule l'opacité change, par une transition CSS (1,6 s ; 0,6 s pour l'arrivée
   // d'une alerte). Aucune transition sur un fond, aucune repeinte par image, aucun flou, aucune animation permanente.
   // Un changement qui arrive pendant un fondu repart de la valeur en cours : jamais de saut.
@@ -31300,12 +31301,12 @@
   //   e.mode : le mode de la toile (« veille » : l'accueil et ses écrans ; « toile » : une réponse ; le verrou et
   //   l'écran d'alarme n'ont pas de lueur) ; e.reco : la session est perdue (« Reconnexion… »).
   //   e.ecran : l'écran de l'accueil où l'on est.
-  // Rend { page: "" | "reponse" | "reveil" (la couleur de la page, devant celle des lampes), haut: "" | "ambre" (les lampes) | "rouge", force: 0 à 3 (les paliers des lampes), bas: "" | "violet" |
+  // Rend { page: "" | "reponse" | "reveil" | "explorer" (la couleur de la page, devant celle des lampes), haut: "" | "ambre" (les lampes) | "rouge", force: 0 à 3 (les paliers des lampes), bas: "" | "violet" |
   // "sarcelle" | "rouge", couleurs: celles des lampes, de gauche à droite }.
   function toileLueurs(e) {
     var rien = { page: "", haut: "", force: 0, bas: "", couleurs: [] };
     if (!e || e.reco || (e.mode !== "veille" && e.mode !== "toile")) return rien;
-    var page = e.mode === "toile" ? "reponse" : e.ecran === "reveil" ? "reveil" : "";
+    var page = e.mode === "toile" ? "reponse" : e.ecran === "reveil" || e.ecran === "explorer" ? e.ecran : "";
     rien.page = page;
     if (!Array.isArray(e.etats) || !(e.age <= TOILE_LUEURS_PERIME_MS)) return rien;
     var lampes = [], media = false, ventilateur = false, alerte = false;
@@ -31352,8 +31353,8 @@
     ":host([data-lueur-haut=ambre][data-lueur-force='3']) .lueurs .haut.ambre.montre { opacity: 1; }",
     ":host([data-lueur-bas=violet]) .lueurs .bas.violet, :host([data-lueur-bas=sarcelle]) .lueurs .bas.sarcelle { opacity: 1; }",
     // La couleur de la page passe devant celle des lampes (la même ellipse) ; l'alerte passe devant tout.
-    ".lueurs .haut.reponse { background: " + toileLueursFond(["150,40,46"]) + "; } .lueurs .haut.reveil { background: " + toileLueursFond(["185,110,60"]) + "; }",
-    ":host([data-lueur-page][data-lueur-page]) .lueurs .haut.ambre.montre { opacity: 0; } :host([data-lueur-page=reponse]) .lueurs .haut.reponse, :host([data-lueur-page=reveil]) .lueurs .haut.reveil { opacity: .75; }",
+    ".lueurs .haut.reponse { background: " + toileLueursFond(["150,40,46"]) + "; } .lueurs .haut.reveil { background: " + toileLueursFond(["185,110,60"]) + "; } .lueurs .haut.explorer { background: " + toileLueursFond(["60,84,120"]) + "; }",
+    ":host([data-lueur-page][data-lueur-page]) .lueurs .haut.ambre.montre { opacity: 0; } :host([data-lueur-page=reponse]) .lueurs .haut.reponse, :host([data-lueur-page=reveil]) .lueurs .haut.reveil, :host([data-lueur-page=explorer]) .lueurs .haut.explorer { opacity: .75; }",
     // L'alerte arrive vite (0,6 s) et repart comme le reste (1,6 s, la règle du dessus).
     ":host([data-lueur-haut=rouge]) .lueurs .haut.rouge, :host([data-lueur-bas=rouge]) .lueurs .bas.rouge { opacity: 1; transition: opacity .6s ease-out; }",
     "@media (prefers-reduced-motion: reduce) { .lueurs i, :host([data-lueur-haut=rouge]) .lueurs .haut.rouge, :host([data-lueur-bas=rouge]) .lueurs .bas.rouge { transition: none; } }"
@@ -31363,7 +31364,7 @@
   function toileLueursPoser(racine, hote) {
     var boite = el("div", "lueurs", racine);
     boite.setAttribute("aria-hidden", "true");
-    ["haut ambre", "haut ambre", "haut reponse", "haut reveil", "haut rouge", "bas violet", "bas sarcelle", "bas rouge"].forEach(function (c) { el("i", c, boite); });
+    ["haut ambre", "haut ambre", "haut reponse", "haut reveil", "haut explorer", "haut rouge", "bas violet", "bas sarcelle", "bas rouge"].forEach(function (c) { el("i", c, boite); });
     var etats = null, lusA = 0, lampes = boite.querySelectorAll(".ambre"), montre = 0, peintes = "", libreA = 0, attente = 0;
     lampes[0].style.background = toileLueursFond([]); lampes[0].classList.add("montre");
     // Une autre couleur : elle est peinte sur le calque éteint, puis les deux se croisent. Un changement pendant ce
@@ -31384,6 +31385,9 @@
     function revoir() {
       var l = toileLueurs({ etats: etats, age: lusA ? Date.now() - lusA : Infinity, mode: hote.mode, reco: !!hote.reco, ecran: hote.dataset.ecran });
       if (l.couleurs.length) peindre(l.couleurs);
+      // Pour les écrans qui couvrent le fond (« Tout », les pages) : la même lueur, à la même force.
+      if (l.haut) hote.style.setProperty("--lueur-lampes", l.haut === "rouge" ? toileLueursFond(["229,50,59"]) : toileLueursFond(l.couleurs));
+      hote.style.setProperty("--lueur-lampes-o", l.haut === "rouge" ? "1" : l.haut ? ["0", ".65", ".95", "1"][l.force] : "0");
       var d = hote.dataset;
       if (l.page) d.lueurPage = l.page; else delete d.lueurPage;
       if (l.haut) d.lueurHaut = l.haut; else delete d.lueurHaut;
@@ -37039,6 +37043,8 @@
         dessinerPuce(x);
         return c;
       },
+      // « Mode invité » des Réglages : la même question que la pastille.
+      inviter: function (ancre) { if (presencePuce(etat).invite) expliquer(ancre); else confirmer(ancre); },
       appliquer: function (e) {
         etat = e && typeof e === "object" ? e : {};
         var invite = presencePuce(etat).invite;
@@ -38242,6 +38248,480 @@
     lire();
     return function () { fini = true; if (scene) scene.detruire(); scene = null; };
   }
+  // ===== les pages à lire du mur (croquis 193) : la chose du moment en grand, puis la liste =====
+  // Agenda, Notes, Rappels (ici), Conversations, Mémoire, Santé, Coûts et Réglages (toile-lecture-soi.js). Chaque page lit
+  // l'API du propriétaire (clé présente : /moi/…, les routes des pages du site) et ne montre que ce qu'elle répond. Elle fait
+  // les gestes du croquis ; tout le reste (écrire, modifier, chercher…) est dans la page complète du site, ouverte à la bonne
+  // place par `page.ouvrir` ; « Fermer » en revient (toile-onglets.js). Au repos, rien ne bouge.
+  // Une page : LECTURE_PAGES[id] = { titre, lueur (« r,v,b », sinon celle des lampes), lire: function (page) { page.demander(…) } }.
+  var LECTURE_SARC = "79,200,189", LECTURE_ROSE = "214,110,170", LECTURE_JOUR = 86400000;
+  var LECTURE_PAGES = {};
+  var TOILE_LECTURE_CSS = [
+    ".le-gros { box-sizing: border-box; min-height: 790px; padding: 160px 48px 30px; display: flex; flex-direction: column; justify-content: center; } .le-gros:empty { min-height: 200px; }",
+    ".le-sur { font-size: 28px; color: #a29c92; } .le-titre { font: 300 64px/1.15 var(--t-font); margin: 14px 0 18px; color: #ece7de; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; } .le-sous { font-size: 27px; line-height: 1.45; color: #c9c3b8; } .le-sous:empty { display: none; }",
+    ".le-pils { display: flex; gap: 16px; margin-top: 34px; flex-wrap: wrap; } .le-dit { margin-top: 18px; font-size: 24px; line-height: 1.4; color: var(--t-amber); } .le-dit:empty { display: none; }",
+    ".le-rang { display: flex; align-items: center; gap: 60px; } .le-rang > .le-mots { flex: 1; min-width: 0; } .le-anneau { flex: none; width: 400px; height: 400px; } .le-anneau text { font: 400 25px var(--t-font); fill: #a29c92; text-anchor: middle; } .le-anneau .g { font: 300 70px var(--t-num); fill: #ece7de; }",
+    ".lecture .ca.feuille { padding: 44px 48px; border-radius: 44px; } .lecture .li.touche { cursor: pointer; border-radius: 18px; } .lecture .va svg.i-t { width: 30px; height: 30px; display: block; color: #a29c92; } .lecture .le-tout { align-self: flex-start; margin-top: 6px; }",
+    // L'agenda : le grand jour, la semaine, la journée de 60 px par heure.
+    ".ag-haut { position: relative; height: 1000px; } .ag-jour { position: absolute; left: 48px; top: 170px; } .ag-jour .num { font-size: 180px; line-height: 1; letter-spacing: -.04em; } .ag-jour div + div { font-size: 31px; margin-top: 10px; }",
+    ".ag-sem { position: absolute; right: 48px; top: 232px; display: flex; gap: 14px; } .ag-sem .jo { width: 84px; min-width: 0; height: 128px; padding: 0; border-radius: 30px; display: grid; place-items: center; align-content: center; gap: 8px; font: 400 21px var(--t-font); color: #a29c92; background: transparent; border: 1px solid transparent; box-shadow: none; } .ag-sem .jo b { font-size: 33px; color: #c9c3b8; " + MATIERE.num + " } .ag-sem .jo.on { " + MATIERE.tuile + " color: #a29c92; } .ag-sem .jo.on b { color: #ece7de; }",
+    ".ag-fil { position: absolute; left: 0; right: 0; top: 470px; height: 480px; overflow: hidden; } .ag-fil > .h { position: absolute; top: 0; bottom: 0; border-left: 2px solid rgba(255,255,255,.05); padding-left: 10px; font-size: 20px; color: #6b665e; }",
+    ".ag-ev { position: absolute; white-space: nowrap; font-size: 25px; } .ag-ev b { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; } .ag-ev i { display: block; height: 46px; border-radius: 16px; margin-top: 10px; background: linear-gradient(145deg,rgba(var(--c),.95),rgba(var(--c),.6)); box-shadow: 0 10px 22px rgba(0,0,0,.35); } .ag-la { position: absolute; top: 30px; bottom: 0; width: 4px; border-radius: 2px; background: #e5323b; } .ag-rien { position: absolute; left: 48px; right: 48px; top: 190px; text-align: center; font-size: 28px; color: #a29c92; }",
+    // Une note : ses cases en deux colonnes.
+    ".no-titre { font: 300 58px/1.2 var(--t-font); margin: 8px 0 20px; overflow-wrap: anywhere; } .no-corps { font-size: 29px; line-height: 1.45; color: #d8d2c8; max-height: 380px; overflow: hidden; } .co2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 40px; }",
+    ".co { display: flex; align-items: center; gap: 20px; height: 72px; min-width: 0; padding: 0; font: 400 31px var(--t-font); text-align: left; color: #ece7de; background: transparent; border: 0; box-shadow: none; border-radius: 18px; } .co b { min-width: 0; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .co span { flex: none; width: 50px; height: 50px; border-radius: 17px; display: grid; place-items: center; background: #1a1a1a; box-shadow: inset 0 3px 7px rgba(0,0,0,.6); color: transparent; font-size: 32px; } .co.fait { color: #8d877d; } .co.fait b { text-decoration: line-through; } .co.fait span { background: rgb(127,199,154); color: #10231a; box-shadow: none; }"
+  ].join("\n");
+
+  // ----- la logique, sans écran (essayée par cards/test/toile-lecture.mjs) -----
+  function lectureEcart(t, n) { return Math.round((new Date(t).setHours(0, 0, 0, 0) - new Date(n == null ? Date.now() : n).setHours(0, 0, 0, 0)) / LECTURE_JOUR); }
+  function lectureMaj(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  function lectureDate(t, n, long) {
+    var d = new Date(t), o = { day: "numeric", month: long ? "long" : "short" };
+    if (d.getFullYear() !== new Date(n == null ? Date.now() : n).getFullYear() && Math.abs(lectureEcart(t, n)) > 180) o.year = "numeric";
+    return d.toLocaleDateString("fr-FR", o);
+  }
+  // Court, au bout d'une ligne : 09:20, hier, demain, lundi, 12 déc.
+  function lectureQuand(t, n) {
+    var e = lectureEcart(t, n);
+    return e === 0 ? hhmm(new Date(t)) : e === -1 ? "hier" : e === 1 ? "demain" : Math.abs(e) < 7 ? new Date(t).toLocaleDateString("fr-FR", { weekday: "long" }) : lectureDate(t, n);
+  }
+  // En toutes lettres : « Ce soir à 21 h », « Samedi à 9 h », « Le 14 janvier à 9 h ».
+  function lectureMoment(t, n, sansHeure) {
+    var d = new Date(t), h = d.getHours(), e = lectureEcart(t, n);
+    var j = e === 0 ? (h < 12 ? "Ce matin" : h < 18 ? "Cet après-midi" : "Ce soir") : e === 1 ? "Demain" : e > 0 && e < 7 ? lectureMaj(d.toLocaleDateString("fr-FR", { weekday: "long" })) : "Le " + lectureDate(t, n, true);
+    return sansHeure ? j : j + " à " + h + " h" + (d.getMinutes() ? " " + (d.getMinutes() < 10 ? "0" : "") + d.getMinutes() : "");
+  }
+  function lectureDuree(min) { var h = Math.floor(min / 60), m = Math.round(min % 60); return h ? h + " h" + (m ? " " + (m < 10 ? "0" : "") + m : "") : m + " min"; }
+  // Ce que dit l'anneau d'un rappel : [1:28, avant l'heure].
+  function lectureAttente(ms) {
+    if (ms <= 0) return ["0:00", "c'est l'heure"];
+    var m = Math.ceil(ms / 60000);
+    return [m >= 2 * 1440 ? Math.floor(m / 1440) + " j" : Math.floor(m / 60) + ":" + (m % 60 < 10 ? "0" : "") + m % 60, "avant l'heure"];
+  }
+  var LECTURE_CASE = /^(\s*[-*+] \[)( |x|X)(\] )(.*)$/;
+  function lectureCases(corps) {
+    var l = [];
+    String(corps || "").split("\n").forEach(function (t, i) { var m = LECTURE_CASE.exec(t); if (m) l.push({ ligne: i, fait: m[2] !== " ", texte: m[4].trim() }); });
+    return l;
+  }
+  function lectureCocher(corps, ligne) {
+    return String(corps).split("\n").map(function (t, i) { return i === ligne ? t.replace(LECTURE_CASE, function (_, a, x, b, c) { return a + (x === " " ? "x" : " ") + b + c; }) : t; }).join("\n");
+  }
+  // La rangée de chaque bloc [début, fin] d'une journée : celle qui suit le précédent si elle est libre (l'escalier du
+  // croquis), sinon la première libre. Jamais deux blocs l'un sur l'autre.
+  function lectureRangs(l) {
+    var fins = [], n = -1;
+    return l.map(function (b) {
+      var r = (n + 1) % 3;
+      if (fins[r] != null && fins[r] > b[0]) for (r = 0; fins[r] != null && fins[r] > b[0];) r++;
+      fins[r] = b[1];
+      return n = r;
+    });
+  }
+  function lectureRvb(c) { var m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(String(c || "")); return m ? [1, 2, 3].map(function (i) { return parseInt(m[i], 16); }).join(",") : null; }
+  // La fin de l'adresse d'une page du site : une conversation, une note, « nouveau ». Tout ce qui n'a pas la bonne forme est ignoré.
+  function lectureLien(id, choix) {
+    var c = choix || {};
+    if (id === "fils" && /^[0-9a-f-]{36}$/.test(c.fil || "")) return "?fil=" + c.fil;
+    if (id === "notes" && /^[0-9a-f-]{36}$/.test(c.note || "")) return "#" + c.note;
+    if (id === "rappels" && typeof c.nouveau === "string" && c.nouveau) return "#nouveau=" + encodeURIComponent(c.nouveau.slice(0, 200));
+    return c.nouveau && (id === "agenda" || id === "notes" || id === "rappels") ? "#nouveau" : "";
+  }
+
+  // ----- la charpente -----
+  function toileLecture(corps, toile, id) {
+    var def = LECTURE_PAGES[id], page = toileObjet(corps, def.titre, 0, def.lueur), fini = false, tour = 0, horloge = null, tic = null;
+    page.el.classList.add("lecture", "lecture-" + id);
+    page.haut.style.height = "";
+    page.toile = toile;
+    function echec(x) { var e = new Error("lecture"); e.code = x.status; e.dit = x.status === 403 ? "Cette page s'ouvre clé présente seulement" : ""; return e; }
+    // Plusieurs lectures d'un coup ; un chemin qui commence par « ? » peut manquer (null).
+    page.demander = function (chemins, dessiner) {
+      var t = ++tour;
+      Promise.all(chemins.map(function (c) {
+        var libre = c.charAt(0) === "?";
+        return toile.demander_(toile.api + "/moi" + (libre ? c.slice(1) : c), null, 15000).then(function (x) { if (x.ok) return x.json(); throw echec(x); }).catch(function (e) { if (libre) return null; throw e; });
+      })).then(function (l) {
+        if (fini || t !== tour) return;
+        toilePanneOter(page.bas);
+        page.haut.replaceChildren(); page.bas.replaceChildren(); page.suite.replaceChildren(); tic = null;
+        dessiner.apply(null, l);
+      }).catch(function (e) { if (!fini && t === tour) toilePanne(page.bas, page.lire, e && e.dit || "La page ne répond pas"); });
+    };
+    page.lire = function () { def.lire(page); };
+    // Un geste : il part, puis `apres(réponse)` ; refusé, le bouton revient et la page le dit.
+    page.geste = function (b, methode, chemin, envoi, apres) {
+      if (b) b.disabled = true;
+      page.dire("");
+      return toile.demander_(toile.api + "/moi" + chemin, { method: methode, headers: { "Content-Type": "application/json", "X-Igor-Site": "1" }, body: envoi ? JSON.stringify(envoi) : undefined }, 15000).then(function (x) {
+        if (!x.ok) throw echec(x);
+        return x.status === 204 ? null : x.json().catch(function () { return null; });
+      }).then(function (j) { if (!fini) apres(j); }).catch(function (e) {
+        if (fini) return;
+        if (b) b.disabled = false;
+        page.dire(e.code === 403 ? "Clé retirée : rien n'a changé." : "Cela n'a pas pu se faire. Réessayez.");
+        if (apres.rate) apres.rate(e);
+      });
+    };
+    page.dire = function (t) { if (page.dit) page.dit.textContent = t; };
+    page.ouvrir = function (choix, ailleurs) { window.igorMur.ouvrirOnglet(ailleurs || id, Object.assign({ complet: true }, choix || {})); };
+    page.confirmer = function (q, f) { window.IgorConfirmer(q).then(function (oui) { if (oui && !fini) f(); }); };
+    // L'heure qui passe : une fois toutes les 20 s, un texte ou une largeur, jamais une animation.
+    page.chaque = function (f) { tic = f; f(); };
+    horloge = setInterval(function () { if (tic) tic(); }, 20000);
+    page.lire();
+    return function () { fini = true; clearInterval(horloge); };
+  }
+  function lecturePil(parent, texte, f, cls, icone) {
+    var b = el("button", "pil" + (cls ? " " + cls : ""), parent); b.type = "button";
+    if (icone) toileTrait(icone, b);
+    el("span", "", b, texte);
+    b.addEventListener("click", function () { f(b); });
+    return b;
+  }
+  function lectureGros(page) { var g = el("div", "le-gros", page.haut); return g; }
+  // « Ce soir à 21 h » / « Sortir les poubelles » / une phrase ; puis les boutons [texte, geste] (le premier est l'action), et la ligne qui dit un refus.
+  function lectureMots(page, parent, sur, titre, sous, boutons) {
+    el("div", "le-sur", parent, sur); el("div", "le-titre", parent, titre); el("div", "le-sous", parent, sous || "");
+    lectureBoutons(page, parent, boutons);
+  }
+  function lectureBoutons(page, parent, boutons) {
+    var l = (boutons || []).filter(Boolean);
+    if (l.length) { var p = el("div", "le-pils", parent); l.forEach(function (b, i) { lecturePil(p, b[0], b[1], i ? "" : "fort"); }); }
+    page.dit = el("div", "le-dit", parent, ""); page.dit.setAttribute("role", "status");
+  }
+  function lectureLigne(parent, d, f) {
+    var l = toileObjetLigne(parent, d);
+    if (d.fleche) toileTrait("chevron", el("span", "va", l.el));
+    if (f) {
+      l.el.classList.add("touche"); l.el.setAttribute("role", "button"); l.el.tabIndex = 0;
+      l.el.addEventListener("click", function () { f(l.el); });
+      l.el.addEventListener("keydown", function (e) { if (e.key === "Enter") f(l.el); });
+    }
+    return l;
+  }
+  function lectureRien(page, texte) { el("div", "le-sur", lectureGros(page), texte).style.textAlign = "center"; }
+  function lectureTout(page, texte) { lecturePil(page.bas, texte, function () { page.ouvrir(); }, "le-tout"); }
+  function lectureEnTete(page, texte) { if (!page.etat.firstChild) lecturePil(page.etat, texte, function () { page.ouvrir({ nouveau: true }); }, "", "plus"); }
+  function lectureListe(x) { return Array.isArray(x) ? x : []; }
+  // Un anneau de 0 à 1, un texte au milieu ; rend de quoi le tenir à jour.
+  function lectureAnneau(parent, c) {
+    var s = toileObjetSvg(parent, "le-anneau", "-200 -200 400 400", '<circle r="168" fill="none" stroke="#171717" stroke-width="30"/><circle class="p" r="168" fill="none" stroke="rgb(' + c + ')" stroke-width="18" stroke-linecap="round" transform="rotate(-90)"/><circle r="132" fill="#2f2f2f"/><text class="g" y="18"></text><text class="m" y="60"></text>');
+    return function (v, grand, petit) {
+      s.querySelector(".p").setAttribute("stroke-dasharray", Math.max(0, Math.min(1, v)) * 1055.6 + " 1056");
+      s.querySelector(".g").textContent = grand; s.querySelector(".m").textContent = petit;
+    };
+  }
+
+  // ----- l'agenda -----
+  LECTURE_PAGES.agenda = {
+    titre: "Agenda", lueur: "66,96,130",
+    lire: function (page) {
+      var lundi = new Date(); lundi.setHours(12, 0, 0, 0); lundi.setDate(lundi.getDate() - (lundi.getDay() + 6) % 7);
+      var iso = function (n) { var d = new Date(lundi); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
+      lectureEnTete(page, "Ajouter");
+      page.demander(["/agenda/calendriers", "/agenda/evenements?de=" + iso(0) + "&a=" + iso(7), "?/rappels"], function (k, j, r) {
+        var cal = {}, choisi = new Date().setHours(0, 0, 0, 0);
+        lectureListe(k && k.calendriers).forEach(function (c) { cal[c.id] = c; });
+        var occ = lectureListe(j && j.occurrences).filter(function (o) { return o && typeof o.debut === "number" && typeof o.fin === "number" && !(cal[o.calendrier] && cal[o.calendrier].montre === false); }).sort(function (a, b) { return a.debut - b.debut; });
+        var teinte = function (o) { return lectureRvb(cal[o.calendrier] && cal[o.calendrier].couleur) || OBJET_BLEU; };
+        var haut = el("div", "ag-haut", page.haut), cartes = el("div", "ob-bas", page.bas);
+        function duJour(t) { var fin = new Date(t); fin.setDate(fin.getDate() + 1); return occ.filter(function (o) { return o.debut < +fin && o.fin > t; }); }
+        function ligne(c, o) {
+          lectureLigne(c, { icone: "agenda", c: teinte(o), titre: o.titre || "Sans titre", sous: [o.journee ? "toute la journée" : "", o.lieu || ""].filter(Boolean).join(" · ") || (cal[o.calendrier] || {}).nom || "", valeur: o.journee ? null : hhmm(new Date(o.debut)) }, function () { page.ouvrir(); });
+        }
+        function carte(titre, l) { if (!l.length) return; var c = toileObjetCarte(cartes, titre); l.forEach(function (o) { ligne(c, o); }); }
+        function dessiner() {
+          var d = new Date(choisi), auj = lectureEcart(choisi) === 0, l = duJour(choisi), heures = l.filter(function (o) { return !o.journee; });
+          haut.replaceChildren(); cartes.replaceChildren();
+          var g = el("div", "ag-jour", haut); el("div", "num", g, String(d.getDate()));
+          el("div", "", g, d.toLocaleDateString("fr-FR", { weekday: "long" }) + " · " + d.toLocaleDateString("fr-FR", { month: "long" }));
+          var s = el("div", "ag-sem", haut);
+          [0, 1, 2, 3, 4, 5, 6].forEach(function (i) {
+            var x = new Date(lundi); x.setDate(x.getDate() + i); x.setHours(0, 0, 0, 0);
+            var b = el("button", "jo" + (+x === choisi ? " on" : ""), s, "LMMJVSD".charAt(i)); b.type = "button"; el("b", "", b, String(x.getDate()));
+            b.setAttribute("aria-label", x.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }));
+            if (+x === choisi) b.setAttribute("aria-current", "date");
+            b.addEventListener("click", function () { choisi = +x; dessiner(); });
+          });
+          // La journée, de 8 h à 23 h ; plus large seulement si un rendez-vous en sort.
+          var fil = el("div", "ag-fil", haut), h0 = 8, h1 = 23, borne = function (t) { return Math.max(0, Math.min(24, (t - choisi) / 3600000)); };
+          heures.forEach(function (o) { h0 = Math.min(h0, Math.floor(borne(o.debut))); h1 = Math.max(h1, Math.ceil(borne(o.fin))); });
+          var px = 900 / (h1 - h0), X = function (t) { return 110 + (borne(t) - h0) * px; };
+          for (var h = h0 + h0 % 2; h < h1; h += 2) el("span", "h", fil, h + " h").style.left = 110 + (h - h0) * px + "px";
+          var blocs = heures.map(function (o) { var n = el("div", "ag-ev", fil); el("b", "", n, o.titre || "Sans titre"); var i = el("i", "", n); n.style.left = X(o.debut) + "px"; n.style.maxWidth = 1062 - X(o.debut) + "px"; n.style.setProperty("--c", teinte(o)); i.style.width = Math.max(14, X(o.fin) - X(o.debut) - 6) + "px"; return n; });
+          var rangs = lectureRangs(blocs.map(function (n) { return [n.offsetLeft, n.offsetLeft + n.offsetWidth + 12]; })), pasR = Math.min(124, 428 / Math.max(3, Math.max.apply(null, rangs.concat(0)) + 1));
+          blocs.forEach(function (n, i) { n.style.top = 52 + rangs[i] * pasR + "px"; });
+          if (!heures.length) el("div", "ag-rien", fil, auj ? "Rien de prévu aujourd'hui." : "Rien de prévu ce jour-là.");
+          if (auj) { var la = el("span", "ag-la", fil); page.chaque(function () { la.style.left = X(Date.now()) + "px"; }); }
+          // Les cartes : ce qui dure toute la journée, le lendemain, et ce qui reste à faire (les rappels de la semaine).
+          carte("Toute la journée", l.filter(function (o) { return o.journee; }));
+          var dem = new Date(choisi); dem.setDate(dem.getDate() + 1);
+          carte(auj ? "Demain" : lectureMaj(dem.toLocaleDateString("fr-FR", { weekday: "long" })), duJour(+dem).slice(0, 5));
+          var faire = lectureListe(r && r.rappels).filter(function (x) { return x && x.etat === "actif" && !x.condition && !x.resume && x.quand > Date.now() && lectureEcart(x.quand) < 7; }).sort(function (a, b) { return a.quand - b.quand; }).slice(0, 3);
+          if (faire.length) { var c = toileObjetCarte(cartes, "À faire"); faire.forEach(function (x) { lectureLigne(c, { icone: "coche", titre: x.texte, sous: lectureMoment(x.quand, null, true).toLowerCase() }, function () { window.igorMur.ouvrirOnglet("rappels"); }); }); }
+        }
+        dessiner();
+        lectureTout(page, "Tout l'agenda");
+      });
+    }
+  };
+
+  // ----- les notes -----
+  LECTURE_PAGES.notes = {
+    titre: "Notes",
+    lire: function (page) {
+      lectureEnTete(page, "Écrire");
+      page.demander(["/notes"], function (j) {
+        var notes = lectureListe(j && j.notes).filter(function (n) { return n && typeof n.id === "string" && !n.supprimee; }).sort(function (a, b) { return b.modifiee - a.modifiee; });
+        var une = notes.filter(function (n) { return n.epinglee; })[0] || notes[0];
+        if (!une) { lectureRien(page, "Aucune note pour l'instant."); return; }
+        // Le titre est souvent la première ligne du texte : il n'est pas dit deux fois.
+        var sansTitre = function (n) { return String(n.corps || "").split("\n").filter(function (t, i) { return !(i === 0 && /^#+ /.test(t)); }); };
+        var nom = function (n) { return n.titre || (n.sorte === "liste" ? "Liste sans titre" : "Note sans titre"); };
+        var f = el("div", "ca feuille", lectureGros(page)), e = lectureEcart(une.modifiee), h = new Date(une.modifiee).getHours();
+        el("div", "le-sur", f, (une.epinglee ? "Épinglée · modifiée " : "Modifiée ") + (e === 0 ? (h < 12 ? "ce matin" : h < 18 ? "cet après-midi" : "ce soir") : e === -1 ? "hier" : e > -7 ? lectureQuand(une.modifiee) : "le " + lectureDate(une.modifiee, null, true))).style.fontSize = "25px";
+        el("div", "no-titre", f, nom(une));
+        var zone = el("div", "", f); page.dit = el("div", "le-dit", f, ""); page.dit.setAttribute("role", "status");
+        var occupe = false;
+        function dessiner() {
+          var cases = lectureCases(une.corps); zone.replaceChildren();
+          if (!cases.length) { zone.className = "no-corps mdr"; mdrRendre(zone, sansTitre(une).join("\n"), { liens: false, max: 700 }); return; }
+          zone.className = "co2";
+          cases.slice(0, 10).forEach(function (c) {
+            var b = el("button", "co" + (c.fait ? " fait" : ""), zone); b.type = "button"; b.setAttribute("role", "checkbox"); b.setAttribute("aria-checked", c.fait ? "true" : "false");
+            toileTrait("coche", el("span", "", b)); el("b", "", b, c.texte);
+            b.addEventListener("click", function () {
+              if (occupe) return;
+              occupe = true; b.classList.toggle("fait");
+              var fait = function (r) { occupe = false; if (r && r.note && typeof r.note.corps === "string") une = r.note; dessiner(); };
+              // Refusée (la note a changé ailleurs, le site ne répond pas) : la case revient comme elle était.
+              fait.rate = function (x) { occupe = false; dessiner(); if (x.code === 409) page.lire(); };
+              page.geste(null, "PUT", "/notes/" + encodeURIComponent(une.id), { corps: lectureCocher(une.corps, c.ligne), base: une.version }, fait);
+            });
+          });
+        }
+        dessiner();
+        var reste = lectureCases(une.corps).length - 10;
+        if (reste > 0) lecturePil(el("div", "le-pils", f), "Voir les " + reste + " autres", function () { page.ouvrir({ note: une.id }); });
+        var l = notes.filter(function (n) { return n !== une; }).slice(0, 8);
+        if (l.length) {
+          var c = toileObjetCarte(page.bas, "Récentes");
+          l.forEach(function (n) {
+            var k = lectureCases(n.corps), faits = k.filter(function (x) { return x.fait; }).length, t = sansTitre(n).filter(function (x) { return x.trim() && x.trim() !== nom(n); })[0] || "";
+            lectureLigne(c, { icone: k.length ? "coche" : "notes", c: k.length ? OBJET_VERT : null, titre: nom(n), sous: k.length ? faits + (faits > 1 ? " choses" : " chose") + " sur " + k.length : t.replace(/^[#>*\-+\s]+/, "").slice(0, 120), valeur: k.length ? faits + "/" + k.length : lectureQuand(n.modifiee) }, function () { page.ouvrir({ note: n.id }); });
+          });
+        }
+        lectureTout(page, "Toutes les notes");
+      });
+    }
+  };
+
+  // ----- les rappels -----
+  function lectureRepete(r) {
+    var p = r.repete; if (!p) return "";
+    if (p.tous === "jour") return "tous les jours";
+    if (p.tous === "mois") return "tous les mois";
+    var noms = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"], l = lectureListe(p.jours);
+    return l.length === 7 ? "tous les jours" : l.length ? "tous les " + l.map(function (j) { return (noms[j - 1] || "") + "s"; }).join(", ") : "toutes les semaines";
+  }
+  LECTURE_PAGES.rappels = {
+    titre: "Rappels",
+    lire: function (page) {
+      lectureEnTete(page, "Ajouter");
+      page.demander(["/rappels"], function (j) {
+        var tous = lectureListe(j && j.rappels).filter(function (r) { return r && typeof r.id === "string" && r.etat !== "passe"; });
+        var heure = tous.filter(function (r) { return !r.condition && r.etat === "actif" && r.quand; }).sort(function (a, b) { return a.quand - b.quand; }), un = heure[0];
+        if (un) {
+          var g = el("div", "le-rang", lectureGros(page)), anneau = lectureAnneau(g, OBJET_AMBRE), m = el("div", "le-mots", g), ou = lectureListe(un.ou);
+          var voix = ou.indexOf("maison") >= 0, ailleurs = [ou.indexOf("telephone") >= 0 ? "le téléphone" : "", ou.indexOf("autoradio") >= 0 ? "l'autoradio" : ""].filter(Boolean).join(" et ");
+          // Un rappel qui revient ne se retire pas d'un toucher : « Modifier » l'ouvre. Celui d'une autre personne ne se change pas.
+          var gestes = un.aMoi === false ? [] : un.repete || un.resume ? [["Modifier", function () { page.ouvrir(); }]] : [
+            ["C'est fait", function (b) { page.geste(b, "DELETE", "/rappels/" + encodeURIComponent(un.id), null, page.lire); }],
+            ["Plus tard", function (b) { page.geste(b, "PATCH", "/rappels/" + encodeURIComponent(un.id), { quand: Math.max(Date.now(), un.quand) + 3600000 }, page.lire); }]
+          ];
+          lectureMots(page, m, lectureMoment(un.quand), un.texte, voix ? "Igor le dira à voix haute dans la maison" + (ailleurs ? ", et sur " + ailleurs : "") + "." : ailleurs ? "Il sonnera sur " + ailleurs + "." : "", gestes);
+          // L'anneau se remplit sur les six dernières heures.
+          page.chaque(function () { var r = un.quand - Date.now(), a = lectureAttente(r); anneau(1 - r / 21600000, a[0], a[1]); });
+        } else lectureRien(page, "Aucun rappel à venir.");
+        function carte(titre, l, icone, c, f) { if (l.length) { var k = toileObjetCarte(page.bas, titre); l.forEach(function (r) { var d = f(r); d.icone = icone; d.c = c; d.titre = r.texte; lectureLigne(k, d, function () { page.ouvrir(); }); }); } }
+        carte("Ensuite", heure.slice(1, 9), "cloche", OBJET_AMBRE, function (r) {
+          var e = lectureEcart(r.quand), s = lectureRepete(r) || (e < 7 ? lectureMoment(r.quand, null, true).toLowerCase() : e < 14 ? "dans " + e + " jours" : e < 60 ? "dans " + Math.round(e / 7) + " semaines" : "dans " + Math.round(e / 30.4) + " mois");
+          return { sous: s, valeur: e < 7 ? hhmm(new Date(r.quand)) : lectureDate(r.quand) };
+        });
+        carte("Quand cela arrive", tous.filter(function (r) { return r.condition && r.etat === "actif"; }), "maison", null, function (r) { return { sous: String(r.condition.entite || "") + (r.condition.valeur ? " : " + r.condition.valeur : "") + (r.condition.pendantMin ? " depuis " + r.condition.pendantMin + " min" : "") }; });
+        carte("En pause", tous.filter(function (r) { return r.etat === "suspendu"; }), "pause", null, function (r) { return { sous: r.suspenduJusqua ? "jusqu'au " + lectureDate(r.suspenduJusqua, null, true) : "jusqu'à ce que vous le repreniez" }; });
+        lectureTout(page, "Tous les rappels");
+      });
+    }
+  };
+  // ===== les pages à lire du mur, suite (toile-lecture.js) : Conversations, Mémoire, Santé, Coûts, Réglages =====
+  var TOILE_LECTURE_SOI_CSS = [
+    ".bul { display: flex; gap: 18px; align-items: flex-start; max-width: 860px; font-size: 31px; line-height: 1.42; color: #d8d2c8; } .bul .oeil { transform: scale(.7); } .bul.moi { align-self: flex-end; padding: 24px 36px; border-radius: 40px 40px 12px 40px; margin-bottom: 34px; background: linear-gradient(145deg,#3a3a3a,#2d2d2d); box-shadow: 0 12px 26px rgba(0,0,0,.4); }",
+    ".bul .t { min-width: 0; overflow: hidden; overflow-wrap: anywhere; } .bul.moi .t { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; } .bul:not(.moi) .t { max-height: 352px; } .bul .t strong { font-weight: 600; color: #ece7de; }",
+    MDR_CSS(".lecture .mdr"),
+    ".sa-haut { position: relative; height: 960px; } .sa-tete { position: absolute; left: 48px; right: 48px; top: 170px; display: flex; align-items: flex-end; gap: 70px; } .sa-tete .num { font-size: 150px; line-height: 1.1; letter-spacing: -.04em; white-space: nowrap; } .sa-tete div + div { font-size: 28px; line-height: 1.5; } .sa-tete > div + div { padding-bottom: 26px; }",
+    ".sa-nuit { position: absolute; left: 48px; top: 440px; width: 984px; height: 480px; } .sa-nuit text { font: 400 25px var(--t-font); fill: #a29c92; } .sa-vide { position: absolute; left: 48px; right: 48px; top: 600px; text-align: center; font-size: 28px; color: #a29c92; }",
+    ".sa-jours { display: flex; align-items: flex-end; gap: 26px; height: 190px; } .sa-jours div { flex: 1; text-align: center; font-size: 21px; color: #a29c92; } .sa-jours i { display: block; border-radius: 14px; margin-bottom: 10px; background: rgba(" + LECTURE_ROSE + ",.35); } .sa-jours .on i { background: rgba(" + LECTURE_ROSE + ",.95); }",
+    ".co-total { font-size: 150px; line-height: 1.15; letter-spacing: -.04em; } .co-jours { display: flex; align-items: flex-end; gap: 9px; height: 210px; margin-top: 16px; } .co-jours i { flex: 1; min-height: 8px; border-radius: 9px; background: rgba(226,169,74,.4); } .co-jours i.on { background: rgb(226,169,74); } .co-jours i.vide { height: 8px; border-radius: 4px; background: #171717; }",
+    ".re-oeil { flex: none; width: 250px; height: 250px; display: grid; place-items: center; } .re-oeil .oeil { transform: scale(5.65); } .lecture-reglages .le-rang { gap: 64px; }"
+  ].join("\n");
+
+  // ----- les conversations (les fils d'Igor) -----
+  LECTURE_PAGES.fils = {
+    titre: "Conversations",
+    lire: function (page) {
+      page.demander(["/fils?n=60"], function (j) {
+        var fils = lectureListe(j && j.fils).filter(function (f) { return f && typeof f.id === "string"; }).sort(function (a, b) { return b.maj - a.maj; }), un = fils[0];
+        if (!un) { lectureRien(page, "Aucune conversation pour l'instant."); return; }
+        var nom = String(un.titre || "Sans titre"), g = lectureGros(page), moi = el("div", "bul moi", g), igor = el("div", "bul", g);
+        var q = el("span", "t", moi, nom); toileOeil(igor, false); var r = el("div", "t mdr", igor, un.extrait || "");
+        lectureBoutons(page, g, [
+          ["Reprendre", function () { page.ouvrir({ fil: un.id }); }],
+          // La page des rappels s'ouvre sur un rappel déjà écrit : il reste à choisir l'heure.
+          ["Me le rappeler", function () { page.ouvrir({ nouveau: "Reprendre « " + nom.slice(0, 120) + " » avec Igor" }, "rappels"); }],
+          ["Oublier", function (b) { page.confirmer("Effacer la conversation « " + nom.slice(0, 80) + " » ?", function () { page.geste(b, "DELETE", "/fils/" + encodeURIComponent(un.id), null, page.lire); }); }]
+        ]);
+        // La dernière question et sa réponse, dès qu'elles arrivent.
+        page.toile.demander_(page.toile.api + "/moi/fils/" + encodeURIComponent(un.id)).then(function (x) { return x.ok ? x.json() : null; }).then(function (f) {
+          var m = lectureListe(f && f.messages), dernier = function (role) { return m.filter(function (x) { return x && x.role === role && x.texte; }).pop(); }, a = dernier("user"), b = dernier("assistant");
+          if (!g.isConnected) return;
+          if (a) q.textContent = String(a.texte).slice(0, 400);
+          if (b) mdrRendre(r, b.texte, { liens: false, max: 900 });
+        }).catch(function () { /* le titre et l'extrait restent */ });
+        [["Aujourd'hui", function (f) { return lectureEcart(f.maj) >= 0; }], ["Avant", function (f) { return lectureEcart(f.maj) < 0; }]].forEach(function (x) {
+          var l = fils.slice(1).filter(x[1]).slice(0, 6); if (!l.length) return;
+          var c = toileObjetCarte(page.bas, x[0]);
+          l.forEach(function (f) { lectureLigne(c, { icone: "bulle", titre: f.titre || "Sans titre", sous: f.enCours ? "Igor répond…" : String(f.extrait || "").slice(0, 140), valeur: lectureQuand(f.maj) }, function () { page.ouvrir({ fil: f.id }); }); });
+        });
+        lectureTout(page, "Toutes les conversations");
+      });
+    }
+  };
+
+  // ----- la mémoire -----
+  // « C'est vrai » : le fait est déjà gardé ; le mur retient seulement (dans son navigateur) qu'il n'a plus à le proposer.
+  var LECTURE_VUS = "igor-mur-memoire-vus";
+  function lectureVus() { try { return lectureListe(JSON.parse(window.localStorage.getItem(LECTURE_VUS))); } catch (e) { return []; } }
+  LECTURE_PAGES.memoire = {
+    titre: "Mémoire",
+    lire: function (page) {
+      page.demander(["/memoire"], function (j) {
+        var faits = lectureListe(j && j.faits).filter(function (f) { return f && typeof f.id === "string"; }), vus = lectureVus();
+        // Ce qu'Igor a retenu de lui-même, pas ce que l'on a écrit ou corrigé à la main.
+        var un = faits.filter(function (f) { var o = f.origine || {}; return !o.main && !o.corrige && vus.indexOf(f.id) < 0 && f.cree && lectureEcart(f.cree) > -7; }).sort(function (a, b) { return b.cree - a.cree; })[0];
+        if (un) {
+          var o = un.origine || {}, porte = { voix: "à la voix", telephone: "depuis le téléphone", site: "dans une conversation", autoradio: "en voiture" }[o.porte], quand = lectureEcart(un.cree);
+          var c = el("div", "ca feuille", lectureGros(page)); c.style.borderRadius = "60px";
+          lectureMots(page, c, "Appris cette semaine", "« " + un.texte + " »", o.phrase ? "Vous avez dit : « " + String(o.phrase).slice(0, 160) + " »" : lectureMaj(quand === 0 ? "aujourd'hui" : lectureQuand(un.cree)) + (porte ? ", " + porte : "") + ".", [
+            ["C'est vrai", function () { try { window.localStorage.setItem(LECTURE_VUS, JSON.stringify(vus.concat(un.id).slice(-200))); } catch (e) { /* pas de stockage */ } page.lire(); }],
+            ["Corriger", function () { page.ouvrir(); }],
+            ["Oublier", function (b) { page.confirmer("Oublier « " + String(un.texte).slice(0, 100) + " » ?", function () { page.geste(b, "DELETE", "/memoire/" + encodeURIComponent(un.id), null, page.lire); }); }]
+          ]);
+        } else lectureRien(page, faits.length ? "Rien de nouveau cette semaine." : "Igor n'a encore rien retenu.");
+        var c2 = toileObjetCarte(page.bas, "Ce qu'Igor sait de vous");
+        [["preference", "coeur", "Préférences", "goûts, réglages", LECTURE_ROSE], ["pattern", "repetition", "Habitudes", "horaires, trajets", OBJET_BLEU], ["device", "maison", "Appareils", "la maison et la voiture", LECTURE_SARC], ["identity", "invite", "Vous et vos proches", "ce que vous lui avez dit", OBJET_VIOLET], ["baseline", "mesure", "Repères", "ce qui est normal chez vous", OBJET_VERT], ["correction", "etincelle", "Corrections", "ce que vous avez repris", OBJET_AMBRE]].forEach(function (k, i) {
+          var n = faits.filter(function (f) { return f.categorie === k[0]; }).length;
+          if (n || i < 4) lectureLigne(c2, { icone: k[1], titre: k[2], sous: k[3], c: k[4], valeur: String(n) }, function () { page.ouvrir(); });
+        });
+        lectureTout(page, "Toute la mémoire");
+      });
+    }
+  };
+
+  // ----- la santé -----
+  LECTURE_PAGES.sante = {
+    titre: "Santé", lueur: "150,58,84",
+    lire: function (page) {
+      var iso = function (n) { var d = new Date(); d.setHours(12); d.setDate(d.getDate() - n); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
+      page.demander(["/montre/resume?de=" + iso(6) + "&a=" + iso(0), "?/montre/etat"], function (r, m) {
+        var nuit = lectureListe(r && r.nuits).slice(-1)[0], j = lectureListe(r && r.jours).slice(-1)[0], syn = m && m.etat && m.etat.derniereSynchro, haut = el("div", "sa-haut", page.haut);
+        page.etat.textContent = syn ? (Date.now() - syn < 3 * 3600000 ? "Montre à jour · " : "Montre lue · ") + (lectureEcart(syn) === 0 ? "" : lectureQuand(syn) + " ") + hhmm(new Date(syn)) : "";
+        if (nuit) {
+          var t = el("div", "sa-tete", haut), a = el("div", "", t), b = el("div", "", t);
+          el("div", "le-sur", a, lectureEcart(nuit.fin) === 0 ? "Cette nuit" : "La nuit de " + lectureQuand(nuit.fin)); el("div", "num", a, lectureDuree(nuit.dureeMin));
+          // Le mot vient du score de la montre ; sans score, aucun mot.
+          if (typeof nuit.score === "number") el("div", "", b, nuit.score >= 80 ? "Bonne nuit" : nuit.score >= 60 ? "Nuit moyenne" : "Mauvaise nuit").style.color = "rgb(" + (nuit.score >= 80 ? OBJET_VERT : nuit.score >= 60 ? OBJET_AMBRE : OBJET_BAISSE) + ")";
+          el("div", "dim", b, hhmm(new Date(nuit.debut)) + " → " + hhmm(new Date(nuit.fin)));
+          var rangs = { Eveil: [0, LECTURE_ROSE], Paradoxal: [1, "160,196,244"], Leger: [2, "120,140,235"], Profond: [3, "112,98,214"] }, traits = "", blocs = "", av = null, T = Math.max(1, nuit.fin - nuit.debut);
+          lectureListe(nuit.phases).forEach(function (p) {
+            var k = rangs[p.type], x = 130 + (p.debut - nuit.debut) / T * 854, w = (p.fin - p.debut) / T * 854; if (!k || !(w > 0)) return;
+            var y = 25 + k[0] * 110;
+            if (av != null && av !== y) traits += '<path d="M' + x.toFixed(1) + " " + (av + 30) + "V" + (y + 30) + '" stroke="rgba(236,231,222,.22)" stroke-width="3"/>';
+            blocs += '<rect x="' + x.toFixed(1) + '" y="' + y + '" width="' + w.toFixed(1) + '" height="60" rx="' + Math.min(16, w / 2).toFixed(1) + '" fill="rgb(' + k[1] + ')"/>'; av = y;
+          });
+          if (blocs) toileObjetSvg(haut, "sa-nuit", "0 0 984 480", ["Éveil", "Rêve", "Léger", "Profond"].map(function (n, i) { return '<text x="0" y="' + (64 + i * 110) + '">' + n + "</text>"; }).join("") + traits + blocs);
+          else el("div", "sa-vide", haut, "La montre n'a pas donné les phases de cette nuit.");
+        } else el("div", "sa-vide", haut, "Aucune nuit cette semaine : elles arrivent de la montre, par le téléphone.");
+        var g3 = el("div", "g3", page.bas);
+        [["coeur", j && j.repos, "", "au repos", LECTURE_ROSE], ["chrono", j && j.pas, "", "pas", OBJET_VERT], ["bouclier", j && j.energieFin, " %", "énergie", LECTURE_SARC]].forEach(function (t) {
+          if (typeof t[1] === "number") toileObjetTuile(g3, t[0], toileNombre(Math.round(t[1])) + t[2], t[3], t[4], "on", function () { page.ouvrir(); });
+        });
+        g3.hidden = !g3.children.length;
+        var sem = lectureListe(r && r.semaine), max = Math.max.apply(null, sem.map(function (s) { return s.sommeilMin || 0; }).concat(1));
+        if (max > 1) {
+          var l = el("div", "sa-jours", toileObjetCarte(page.bas, "Sept jours de sommeil"));
+          sem.forEach(function (s, i) {
+            var d = el("div", i === sem.length - 1 ? "on" : "", l), dt = new Date(s.date + "T12:00:00"); d.setAttribute("role", "img");
+            d.setAttribute("aria-label", dt.toLocaleDateString("fr-FR", { weekday: "long" }) + " : " + (s.sommeilMin ? lectureDuree(s.sommeilMin) : "pas de mesure"));
+            el("i", "", d).style.height = (s.sommeilMin || 0) / max * 144 + "px"; d.appendChild(document.createTextNode("DLMMJVS".charAt(dt.getDay())));
+          });
+        }
+        lectureTout(page, "Toute la santé");
+      });
+    }
+  };
+
+  // ----- ce qu'Igor coûte -----
+  function lectureEuros(n) { return (n || 0).toLocaleString("fr-FR", { minimumFractionDigits: n ? 2 : 0, maximumFractionDigits: n && n < 0.01 ? 3 : 2 }) + " €"; }
+  function lectureMois(m) { return lectureMaj(new Date(+m.slice(0, 4), +m.slice(5, 7) - 1, 15).toLocaleDateString("fr-FR", { month: "long" })); }
+  LECTURE_PAGES.couts = {
+    titre: "Coûts d'Igor",
+    lire: function (page) {
+      page.demander(["/couts"], function (d) {
+        var mois = String(d && d.mois || ""), g = lectureGros(page), jours = lectureListe(d.parJour), max = Math.max.apply(null, jours.map(function (j) { return j.eur || 0; }).concat(0.0001));
+        el("div", "le-sur", g, lectureMois(mois) + (d.enCours === false ? "" : ", jusqu'ici")); el("div", "co-total num", g, lectureEuros(d.total));
+        var b = el("div", "co-jours", g), n = new Date(+mois.slice(0, 4), +mois.slice(5, 7), 0).getDate();
+        for (var i = 0; i < n; i++) { var j = jours[i], x = el("i", !j ? "vide" : i === jours.length - 1 ? "on" : "", b); if (j) { x.style.height = (j.eur || 0) / max * 192 + "px"; x.title = i + 1 + " : " + lectureEuros(j.eur); } }
+        b.setAttribute("role", "img"); b.setAttribute("aria-label", "Le coût de chaque jour du mois");
+        var P = { site: ["bulle", "Conversations"], voix: ["micro", "Voix de la maison"], telephone: ["mobile", "Téléphone"], autoradio: ["fleche", "Autoradio"], taches: ["cloche", "Tâches programmées"], assist: ["maison", "Home Assistant"] };
+        var portes = lectureListe(d.parPorte).filter(function (p) { return p.eur > 0; }), local = lectureListe(d.parModele).filter(function (m) { return m.local; }).reduce(function (a, m) { return a + (m.appels || 0); }, 0);
+        if (portes.length || local) {
+          var c = toileObjetCarte(page.bas, "Par usage");
+          portes.sort(function (a, b) { return b.eur - a.eur; }).forEach(function (p) { var k = P[p.porte] || ["depenses", p.porte]; lectureLigne(c, { icone: k[0], titre: k[1], sous: d.total > 0 ? Math.round(p.eur / d.total * 100) + " % du mois" : "", valeur: lectureEuros(p.eur) }); });
+          if (local) lectureLigne(c, { icone: "serveur", c: OBJET_VERT, titre: "Modèle de la maison", sous: toileNombre(local) + (local > 1 ? " demandes" : " demande"), valeur: "0 €" });
+        }
+        var avant = lectureListe(d.douzeMois).filter(function (m) { return m.mois < mois && m.eur > 0; }).slice(-3).reverse();
+        if (avant.length) { var c2 = toileObjetCarte(page.bas, "Mois passés"); avant.forEach(function (m) { lectureLigne(c2, { icone: "depenses", titre: lectureMois(m.mois), valeur: lectureEuros(m.eur) }); }); }
+        lectureTout(page, "Tous les coûts");
+      });
+    }
+  };
+
+  // ----- les réglages -----
+  LECTURE_PAGES.reglages = {
+    titre: "Réglages",
+    lire: function (page) {
+      var t = page.toile;
+      page.demander(["?/modeles-ia", "?/reglages/cles"], function (ia, cles) {
+        var g = el("div", "le-rang", lectureGros(page)); toileOeil(el("span", "re-oeil", g), false);
+        var qui = ia && ia.effectifs && ia.effectifs.voix, sourd = !!(t.sourdine && t.sourdine.active());
+        lectureMots(page, el("div", "le-mots", g), "Igor", ia ? "Tout va bien" : "Réglages injoignables", (sourd ? "Son micro est coupé. " : "Il vous écoute quand vous l'appelez. ") + (qui === "local" ? "Le modèle de la maison répond." : qui === "en_ligne" ? "Le modèle en ligne répond." : ""));
+        var aller = function (ecran, f) { return function () { t.accueil(); t.veille.aller(ecran); if (f) f(); }; }, plan = t.veille && t.veille.plan, mur = toileObjetCarte(page.bas, "Le mur");
+        if (plan && plan.modifiable()) {
+          lectureLigne(mur, { icone: "maison", titre: "La maquette", sous: "les meubles, au doigt", fleche: 1 }, aller("placer", function () { var b = t.r.querySelector(".placer [data-o=meubles]"); if (b) b.click(); }));
+          lectureLigne(mur, { icone: "lampe", c: OBJET_AMBRE, titre: "Placer lampes et appareils", sous: "sur le plan, au doigt", fleche: 1 }, aller("placer"));
+        }
+        lectureLigne(mur, { icone: "lune", titre: "La nuit", sous: "l'écran s'éteint avec la maison ; ou tout de suite, ici", fleche: 1 }, function () { t.accueil(); t.veille.noir(); });
+        var igor = toileObjetCarte(page.bas, "Igor");
+        if (t.son && t.son.permis()) lectureLigne(igor, { icone: "micro", titre: "Sa voix et son écoute", fleche: 1 }, aller("son"));
+        var n = lectureListe(cles && cles.keys).filter(function (k) { return k && k.set; }).length;
+        lectureLigne(igor, { icone: "cadenas", titre: "Clés des services", sous: cles ? n + (n > 1 ? " réglées, jamais affichées" : " réglée, jamais affichée") : "", fleche: 1 }, function () { page.ouvrir(); });
+        if (t.presence && t.presence.inviter) lectureLigne(igor, { icone: "invite", titre: "Mode invité", fleche: 1 }, function (l) { t.presence.inviter(l); });
+        lectureTout(page, "Tous les réglages");
+      });
+    }
+  };
   // ----- « Tout » : les onglets du mur (conception « le mur complet », lot L4) -----
   // Un bouton « Tout » de la barre ouvre la grille des onglets (contrat-onglets : maison, homelab, explorer,
   // musique, meteo, agenda, notes, rappels, fils, memoire, sante, sport, couts, reglages, pages, bourse, son, reveil, minuteur). Chaque onglet
@@ -38249,41 +38729,41 @@
   // la porte du mur (/site/app/mur/onglets/<page>, clé présente seulement : le serveur refuse sinon) dans un
   // cadre de 720 px agrandi (mise en page du téléphone, cibles plus grandes) ; Maison, Explorer, Musique, Pages
   // et Homelab ouvrent l'écran du mur ; Météo, sa météo détaillée (toile-meteo.js) ; Sport, sa page (toile-sport.js),
-  // d'où « Tout voir » mène à celle du site (choix.complet), et « Fermer » en revient.
+  // et les pages à lire (toile-lecture.js) : Agenda, Notes, Rappels, Conversations, Mémoire, Santé, Coûts, Réglages. Elles ont
+  // leur page au mur (croquis 193), d'où l'on ouvre celle du site (choix.complet), et « Fermer » en revient.
   // API : window.igorMur.ouvrirOnglet(id), window.igorMur.enregistrerOnglet(id, fn) (Homelab, fourni par L2),
   // l'événement « igor-mur-onglet » (detail.id), la pièce `onglet` (donnees.onglet). Un id inconnu : rien ;
   // verrou ou alarme : rien.
   // Les pictogrammes des onglets : ceux de la famille au trait (toile-traits.js).
   var ONGLETS_ICONES = { maison: "maison", homelab: "serveur", explorer: "boussole", musique: "note", meteo: "nuage", agenda: "agenda", notes: "notes", rappels: "cloche",
-    fils: "bulle", memoire: "couches", sante: "coeur", sport: "chrono", journaux: "journal", couts: "depenses", reglages: "reglages", pages: "pages", tout: "grille", maj: "arrivee", bourse: "courbe", son: "son", reveil: "reveil", minuteur: "sablier" };
+    fils: "bulle", memoire: "couches", sante: "coeur", sport: "chrono", journaux: "journal", telephone: "telephone", couts: "depenses", reglages: "reglages", pages: "pages", tout: "grille", maj: "arrivee", bourse: "courbe", son: "son", reveil: "reveil", minuteur: "sablier" };
   // 0.94.0 : l'écran « Mises à jour » (toile-maj.js) n'est pas une tuile de la grille : sa ligne vient en bas de « Tout ».
   var ONGLET_MAJ = ["maj", "Mises à jour", null];
-  // [id, libellé, page du site ou null (écran du mur)], dans l'ordre de la grille.
+  // [id, libellé, page du site ou null (écran du mur)], dans l'ordre de la grille du croquis 193.
   var ONGLETS_MUR = [
-    ["maison", "Maison", null], ["homelab", "Homelab", null], ["explorer", "Explorer", null],
-    ["musique", "Musique", null], ["meteo", "Météo", null], ["agenda", "Agenda", "agenda"],
-    ["notes", "Notes", "notes"], ["rappels", "Rappels", "rappels"], ["fils", "Fils", "fils"],
-    ["memoire", "Mémoire", "memoire"], ["sante", "Santé", "sante"], ["sport", "Sport", "sport"],
-    ["couts", "Coûts", "couts"], ["journaux", "Journaux", "journaux"], ["reglages", "Réglages", "reglages"], ["pages", "Pages", null],
-    ["bourse", "Bourse", null], ["son", "Son", null], ["reveil", "Réveil", null], ["minuteur", "Minuteur", null]
+    ["maison", "Maison", null], ["son", "Son", null], ["musique", "Musique", null],
+    ["meteo", "Météo", null], ["explorer", "Explorer", null], ["bourse", "Bourse", null],
+    ["agenda", "Agenda", "agenda"], ["reveil", "Réveil", null], ["minuteur", "Minuteur", null],
+    ["sport", "Sport", "sport"], ["sante", "Santé", "sante"], ["homelab", "Machines", null],
+    ["notes", "Notes", "notes"], ["rappels", "Rappels", "rappels"], ["fils", "Conversations", "fils"],
+    ["memoire", "Mémoire", "memoire"], ["telephone", "Téléphone", null], ["couts", "Coûts", "couts"],
+    ["journaux", "Journaux", "journaux"], ["pages", "Pages", null], ["reglages", "Réglages", "reglages"]
   ];
   // Les pages « autour d'un objet » (croquis 193, toile-objet.js) : elles ont leur propre titre et leur lueur.
   var ONGLETS_OBJET = { meteo: 1, bourse: 1, minuteur: 1, sport: 1 };
+  function ongletNatif(id) { return !!(ONGLETS_OBJET[id] || LECTURE_PAGES[id]); }
   var ONGLETS_ZOOM = 1.5;
   var TOILE_ONGLETS_CSS = [
     // 0.94.1 : la grille et les onglets descendent jusqu'en bas, sous la barre qui flotte : le fondu de l'écran de
     // dessous ne se voit plus autour de la barre.
-    // La grille « Tout » du croquis 134 : un écran au-dessus des autres (jusqu'à la barre), son titre et sa croix,
-    // des tuiles hautes avec le pictogramme dans une pastille carrée.
-    // La langue du croquis 175 (non dessinée) : le titre fin de la Maison, des tuiles comme les raccourcis de l'accueil
-    // (un pictogramme au trait au-dessus du mot), la croix dans un rond en relief, les marges de 48 px.
-    ".grille-tout { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 140; background: var(--t-fond); padding: 40px 48px calc(var(--barre-h) + 24px); display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: auto; grid-auto-rows: 178px; align-content: start; gap: 20px; overflow-y: auto; " + mouvementEntree("m-panneau") + " }",
+    // La grille « Tout » du croquis 193 : le titre des pages, des tuiles de 178 px, le pictogramme au-dessus du mot.
+    ".grille-tout { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 140; background: var(--t-fond); padding: 52px 48px calc(var(--barre-h) + 24px); display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: auto; grid-auto-rows: 178px; align-content: start; gap: 20px; overflow-y: auto; " + mouvementEntree("m-panneau") + " }",
     ".grille-tout[hidden], .grille-tout .tuile[hidden] { display: none; }",
-    ".grille-tout .g-tete { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; min-height: 92px; padding: 0; }",
-    ".grille-tout .g-tete h2 { flex: 1; " + TOILE_TITRE + " }",
-    ".grille-tout .g-tete button { width: 80px; height: 80px; border-radius: 50%; display: grid; place-items: center; font-size: 34px; padding: 0; " + MATIERE.rond + " color: var(--t-dim); }",
-    ".grille-tout .tuile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; min-height: 150px; padding: 12px 8px; font: 500 29px/36px var(--t-font); min-width: 0; " + MATIERE.tuile + " color: var(--t-fg); }",
-    ".grille-tout .tuile .pic { display: grid; place-items: center; color: var(--t-dim); font-size: 62px; flex: none; }",
+    ".grille-tout .g-tete { grid-column: 1 / -1; height: 108px; display: flex; align-items: flex-start; } .grille-tout .g-tete h2 { margin: 0; font: 300 58px/80px var(--t-font); color: var(--t-fg); }",
+    ".grille-tout .tuile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 0; font: 400 26px/32px var(--t-font); min-width: 0; " + MATIERE.tuile + " color: #d8d2c8; }",
+    ".grille-tout .tuile .pic { display: grid; place-items: center; color: #b8b2a7; font-size: 46px; flex: none; }",
+    // La lueur des lampes (toile-lueurs.js) derrière la grille et les pages qui n'ont pas la leur : ces écrans couvrent celle du fond.
+    ".grille-tout::before, .onglet-mur::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 640px; z-index: -1; pointer-events: none; background: var(--lueur-lampes, none); opacity: var(--lueur-lampes-o, 0); } .onglet-mur:has(.lueur-page)::before { display: none; }",
     ".onglet-mur { position: absolute; left: 0; right: 0; top: 0; bottom: 0; padding-bottom: var(--barre-h); box-sizing: border-box; z-index: 115; background: var(--t-fond); display: flex; flex-direction: column; " + mouvementEntree("m-page") + " }",
     ".onglet-mur[hidden] { display: none; }",
     ".onglet-mur { overflow: hidden; } .onglet-mur .o-tete { flex: none; display: flex; align-items: center; gap: 18px; min-height: 128px; padding: 28px 48px 20px; }",
@@ -38325,9 +38805,6 @@
     function partir() { var f = quitter; quitter = retour = null; if (f) f(); }
     var gTete = el("div", "g-tete", grille);
     el("h2", "", gTete, "Tout");
-    var gFermer = el("button", "g-fermer", gTete); gFermer.type = "button"; toileTrait("croix", gFermer);
-    gFermer.setAttribute("aria-label", "Fermer");
-    gFermer.addEventListener("click", function () { fermerGrille(); });
     ONGLETS_MUR.forEach(function (o) {
       var b = el("button", "tuile", grille); b.type = "button";
       b.setAttribute("data-onglet", o[0]);
@@ -38366,6 +38843,7 @@
       toile.fermerTout();
       // Le son ne se propose que si ce mur y a droit.
       grille.querySelector("[data-onglet=son]").hidden = !(toile.son && toile.son.permis());
+      grille.querySelector("[data-onglet=telephone]").hidden = !(toile.telephone && !toile.telephone.bouton.hidden);
       grille.hidden = false; bouton(true);
       lireNombreMaj();
     }
@@ -38406,7 +38884,7 @@
       toile.fermerTout();
       fermerGrille(); partir();
       corps.replaceChildren(); corps.scrollTop = 0;
-      ecran.classList.toggle("objet", !duSite && !!ONGLETS_OBJET[o[0]]);
+      ecran.classList.toggle("objet", !duSite && ongletNatif(o[0]));
       titre.textContent = o[1];
       courant = o[0];
       ecran.hidden = false;
@@ -38417,6 +38895,7 @@
       // Un autre onglet passe devant l'écran Homelab (L2) : on le ferme plutôt que de le laisser dessous.
       if (o[0] !== "homelab" && window.IgorToileHomelab && window.IgorToileHomelab.fermer) window.IgorToileHomelab.fermer();
       if (o[0] === "sport" && !(choix && choix.complet)) { montrerEcran(o); quitter = toileSportPage(corps, toile, choix); return true; }
+      if (LECTURE_PAGES[o[0]] && !(choix && choix.complet)) { montrerEcran(o); quitter = toileLecture(corps, toile, o[0]); return true; }
       if (o[2]) {
         montrerEcran(o, true);
         var cadre = el("iframe", "", corps);
@@ -38426,8 +38905,8 @@
         cadre.addEventListener("load", function () { brancherClavier(cadre); suivreDefilement(cadre); });
         // La page Sport du site s'ouvre sur la séance que l'on regardait ; « Fermer » y ramène.
         var seance = o[0] === "sport" && typeof choix.seance === "string" && /^[a-z0-9_-]{1,80}$/.test(choix.seance) ? choix.seance : null;
-        if (o[0] === "sport") retour = ["sport", { seance: seance }];
-        cadre.src = toile.base + "/onglets/" + o[2] + (seance ? "#seance=" + seance : "");
+        if (ongletNatif(o[0])) retour = [o[0], seance ? { seance: seance } : null];
+        cadre.src = toile.base + "/onglets/" + o[2] + (seance ? "#seance=" + seance : lectureLien(o[0], choix));
         return true;
       }
       if (o[0] === "meteo") { montrerEcran(o); toileMeteoDetail(corps, toile); return true; }
@@ -38435,6 +38914,7 @@
       if (o[0] === "minuteur") { montrerEcran(o); toileMinuteurPage(corps); return true; }
       if (o[0] === "bourse") { montrerEcran(o); toileBourseDessiner(corps, toile, choix); return true; }
       fermerEcran(); fermerGrille();
+      if (o[0] === "telephone") { if (!toile.telephone || toile.telephone.bouton.hidden) return false; toile.telephone.ouvrir(); return true; }
       if (o[0] === "son" && !(toile.son && toile.son.permis())) { toile.accueil(); return false; }
       if (o[0] === "maison" || o[0] === "explorer" || o[0] === "son" || o[0] === "reveil") { toile.accueil(); toile.veille.aller(o[0]); return true; }
       if (o[0] === "musique" && window.IgorToileMusique && window.IgorToileMusique.ouvrir) { toile.fermerTout(); window.IgorToileMusique.ouvrir(); return true; }
@@ -38625,7 +39105,7 @@
         // Écrans du mur (B1).
         TOILE_ECRANS_CSS, TOILE_OBJET_CSS, TOILE_PLAN_CSS, TOILE_PLACER_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_ACTUALITES_CSS, TOILE_REVEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_MACHINES_CSS, TOILE_MACHINES_FICHE_CSS, TOILE_MACHINES_RESEAU_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_REPONSE_PLAN_CSS, TOILE_DITE_CSS, TOILE_VITRE_CSS, TOILE_ECOUTE_CSS, TOILE_SOURDINE_CSS, TOILE_INVITE_CSS,
         // « Tout » : les onglets du mur et la météo détaillée (L4).
-        TOILE_ONGLETS_CSS, TOILE_METEO_CSS, TOILE_MAJ_CSS, TOILE_BOURSE_CSS, TOILE_MINUTEUR_PAGE_CSS, TOILE_SPORT_SCENE_CSS, TOILE_SPORT_CSS, METEO_SCENE_CSS, METEO_DOUX_CSS, TOILE_FONDU_CSS,
+        TOILE_ONGLETS_CSS, TOILE_METEO_CSS, TOILE_MAJ_CSS, TOILE_BOURSE_CSS, TOILE_MINUTEUR_PAGE_CSS, TOILE_SPORT_SCENE_CSS, TOILE_SPORT_CSS, TOILE_LECTURE_CSS, TOILE_LECTURE_SOI_CSS, METEO_SCENE_CSS, METEO_DOUX_CSS, TOILE_FONDU_CSS,
         // Les notifications : la cloche de la barre et son panneau (L8).
         TOILE_NOTIFS_CSS,
         // Le téléphone du propriétaire : sa page et le bandeau d'appel (0.90.6).

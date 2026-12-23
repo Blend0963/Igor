@@ -425,5 +425,7 @@
   }).then(function () {
     var id = decodeURIComponent((location.hash || "").slice(1));
     if (id && trouver(id)) { etat.ouverte = trouver(id); dessiner(); }
+    // « #nouveau » ouvre une nouvelle note (« Écrire » du mur).
+    else if (id === "nouveau") { history.replaceState(null, "", location.pathname); nouvelle("note"); }
   });
 })();

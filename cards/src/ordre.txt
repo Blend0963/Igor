@@ -190,6 +190,8 @@ wall/toile/toile-maj.js
 wall/toile/toile-bourse.js
 wall/toile/toile-sport-scene.js
 wall/toile/toile-sport.js
+wall/toile/toile-lecture.js
+wall/toile/toile-lecture-soi.js
 wall/toile/toile-onglets.js
 wall/toile/igor-toile.js
 shared/register.js

@@ -355,6 +355,7 @@
       bandeau: bandeau,
       panneau: p,
       lire: function (force) { lire(!!force); },
+      ouvrir: ouvrir,
       fermer: fermerPanneau,
       // Verrou ou alarme : rien du téléphone ne reste à l'écran.
       oublier: oublier,

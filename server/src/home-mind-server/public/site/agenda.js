@@ -504,5 +504,6 @@
   }
 
   fmt = fmtDe("UTC");
-  charger();
+  // « /site/agenda#nouveau » ouvre l'ajout (« Ajouter » du mur).
+  charger().then(function () { if (location.hash === "#nouveau") { history.replaceState(null, "", location.pathname); editer(null); } });
 })();
