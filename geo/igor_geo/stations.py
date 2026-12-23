@@ -10,7 +10,7 @@ OpenStreetMap ne dit pas si une piste est ouverte : rien ici ne le prétend.
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Iterable
 
 from .sorties import texte
 from .sport import niveau
@@ -19,13 +19,23 @@ IDENT = re.compile(r"^[wr][0-9]{1,12}$")
 MARGE = 0.004  # degrés (environ 400 m) : le bas d'une remontée ou d'une piste dépasse souvent du contour
 BOITE_MAX = 0.8  # degrés : au-delà, ce n'est pas une station (un massif entier)
 ANNEAU_MAX = 300
+_VAGUES = {"villages", "village", "ski", "montagne", "station"}
 _DOMAINE = re.compile(r"^(?:domaine|espace|station)\s+(?:skiable|nordique|de ski)\s+(?:de\s+|d['’]\s*)(?=\S)", re.I)
 
 
 def nom_station(tags: dict) -> str:
     n = texte(tags.get("piste:name") or tags.get("name"), 60)
     court = _DOMAINE.sub("", n)
-    return court[:1].upper() + court[1:] if len(court) >= 3 else n
+    # (« Domaine skiable de Villages » : « Villages » seul ne dirait rien.)
+    return court[:1].upper() + court[1:] if len(court) >= 3 and court.lower() not in _VAGUES else n
+
+
+def compte(cles: Iterable[str]) -> int:
+    """Combien de pistes : les noms différents. Les morceaux sans nom (liaisons, variantes) n'en sont pas, sauf si presque
+    rien ne porte de nom ici (moins d'un quart) : alors tout compte. La même règle que l'application (StationsSki.kt)."""
+    c = set(cles)
+    nommees = sum(not k.startswith("#") for k in c)
+    return nommees if 4 * nommees >= len(c) else len(c)
 
 
 def requete_stations(boite: tuple[float, float, float, float]) -> str:
@@ -124,6 +134,7 @@ def parse_stations(elements: list) -> list[dict]:
                           "membres": [m["ref"] for m in el.get("members") or [] if isinstance(m, dict) and m.get("type") == "way" and isinstance(m.get("ref"), int)]})
     out: list[dict] = []
     prises: set[int] = set()
+    a_elle: dict[str, set[int]] = {}
 
     def pose(s: dict, siennes: list[int]) -> None:
         pts = [p for a in s.get("contour") or [] for p in a] or [pistes[i][:2] for i in siennes]
@@ -134,8 +145,9 @@ def parse_stations(elements: list) -> list[dict]:
         lon = sum(pistes[i][0] for i in siennes) / len(siennes)
         lat = sum(pistes[i][1] for i in siennes) / len(siennes)
         out.append({**s, "lat": round(lat, 5), "lon": round(lon, 5), "boite": b,
-                    "alpin": len({pistes[i][3] for i in siennes if pistes[i][2] == "downhill"}),
-                    "fond": len({pistes[i][3] for i in siennes if pistes[i][2] == "nordic"})})
+                    "alpin": compte(pistes[i][3] for i in siennes if pistes[i][2] == "downhill"),
+                    "fond": compte(pistes[i][3] for i in siennes if pistes[i][2] == "nordic")})
+        a_elle[s["id"]] = set(siennes)
         prises.update(siennes)
     for s in contours:
         w, sud, e, n = _boite([p for a in s["contour"] for p in a])
@@ -144,7 +156,27 @@ def parse_stations(elements: list) -> list[dict]:
         siennes = [i for i in s["membres"] if i in pistes]
         if siennes and 2 * sum(i in prises for i in siennes) < len(siennes):
             pose(s, siennes)
-    return sorted(out, key=lambda s: (s["nom"].lower(), s["id"]))
+    return sorted(_sans_doublon(out, a_elle), key=lambda s: (s["nom"].lower(), s["id"]))
+
+
+def _sans_doublon(l: list[dict], a_elle: dict[str, set[int]]) -> list[dict]:
+    """La même station dessinée deux fois : presque les mêmes pistes (le nom le plus court reste), ou le même nom et
+    la moitié des pistes de l'une dans l'autre (la plus grande reste)."""
+    garde: list[dict] = []
+    for s in sorted(l, key=lambda s: (-len(a_elle[s["id"]]), len(s["nom"]), s["id"])):
+        mien = a_elle[s["id"]]
+        for i, g in enumerate(garde):
+            autre = a_elle[g["id"]]
+            commun = len(mien & autre)
+            if 10 * commun >= 9 * len(mien | autre):
+                if len(s["nom"]) < len(g["nom"]):
+                    garde[i] = s
+                break
+            if s["nom"].lower().replace("-", " ") == g["nom"].lower().replace("-", " ") and 2 * commun >= len(mien):
+                break
+        else:
+            garde.append(s)
+    return garde
 
 
 def publique(s: dict) -> dict:

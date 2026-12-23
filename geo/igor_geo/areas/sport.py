@@ -168,10 +168,14 @@ async def pistes(geo, request):
     return _ok({"ok": vieux is not None, "pending": True, "geojson": vieux})
 
 
+# (Changée quand la façon de compter ou de réunir change : la liste gardée 60 jours est alors refaite.)
+LISTE = "france-2"
+
+
 async def _les_stations(geo) -> tuple[list[dict], bool]:
     """(les stations gardées, avec leur contour ; True s'il faut attendre) ; une liste périmée sert en attendant."""
     db = await asyncio.to_thread(_db, geo)
-    got = await asyncio.to_thread(db.lire, "stations", "france", P.now())
+    got = await asyncio.to_thread(db.lire, "stations", LISTE, P.now())
     if got is not None:
         return got, False
 
@@ -181,9 +185,10 @@ async def _les_stations(geo) -> tuple[list[dict], bool]:
             l = await asyncio.to_thread(SK.parse_stations, data.get("elements") or [])
             # (Une réponse vide n'est pas « la France n'a pas de station » : elle n'est pas gardée.)
             if l:
-                await asyncio.to_thread(db.garder, "stations", "france", len(l), l, P.now())
+                await asyncio.to_thread(db.garder, "stations", LISTE, len(l), l, P.now())
     _lancer(geo, "stations", remplir)
-    return await asyncio.to_thread(db.lire, "stations", "france", P.now(), True) or [], True
+    vieille = await asyncio.to_thread(db.lire, "stations", LISTE, P.now(), True) or await asyncio.to_thread(db.lire, "stations", "france", P.now(), True)
+    return vieille or [], True
 
 
 @REGISTRY.route("GET", "/geo/stations", level="carte")

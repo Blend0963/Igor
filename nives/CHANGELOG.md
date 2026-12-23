@@ -1,3 +1,9 @@
+## 0.105.1 — Le bon nombre de pistes dans chaque station
+
+- **Les nombres de pistes sont justes** : les petits morceaux sans nom (liaisons, variantes) comptaient chacun pour une piste, si bien que les grands domaines en affichaient trois ou quatre fois trop. Seules les pistes qui ont un nom sont comptées, sauf dans les stations où presque aucune n'en a.
+- **Plus de station en double** : quand la même station est dessinée deux fois dans OpenStreetMap, une seule épingle reste.
+- **À savoir** : igor-geo refait la liste des stations au premier affichage du ski ; l'ancienne sert en attendant.
+
 ## 0.105.0 — Igor Sport connaît le balisage de chaque parcours et les stations de ski
 
 - **Chaque parcours dit son type** : GR, GR de Pays, PR ou la couleur de son balisage pour une randonnée ; ski de fond (avec la couleur de la piste) ou ski de rando ; VTT ou véloroute. L'application s'en sert pour dessiner le tracé à la bonne couleur et montrer la marque du balisage dans la fiche. Quand OpenStreetMap ne le dit pas, rien n'est inventé : le tracé garde la couleur du sport.
