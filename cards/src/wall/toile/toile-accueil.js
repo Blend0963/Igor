@@ -63,9 +63,8 @@
     ".accueil .carte.travail { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; } .accueil .carte.travail .t { flex: 1; }",
     ".accueil .panneau-min { position: absolute; left: 40px; right: 40px; bottom: calc(var(--barre-h) + 180px); z-index: 25; padding: 28px; display: flex; flex-direction: column; gap: 18px; " + MATIERE.panneau + " }",
     ".accueil .panneau-min .t { font-size: 30px; } .accueil .panneau-min .durees { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; } .accueil .panneau-min button { height: 84px; font-size: 28px; border-radius: 42px; " + MATIERE.pilule + " }",
-    ".accueil .panneau-min .m { display: flex; align-items: center; gap: 16px; font-size: 28px; } .accueil .panneau-min .m .n { flex: 1; } .accueil .panneau-min .m b { font-size: 40px; " + MATIERE.num + " } .accueil .panneau-min .m.fini b { color: var(--t-amber); } .accueil .panneau-min .m button { min-width: 160px; }",
-    ".accueil .minuteurs-cours { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; } .accueil .minuteurs-cours:empty { display: none; } .accueil .minuteurs-cours span { --c: var(--t-c-sarcelle); border-radius: 24px; padding: 8px 18px; font-size: 26px; font-family: var(--t-num); font-variant-numeric: tabular-nums; " + MATIERE.actif + " }"
-  ].join("\n") + "\n" + TOILE_MOMENTS_CSS + "\n" + TOILE_METEO_CARTE_CSS;
+    ".accueil .panneau-min .m { display: flex; align-items: center; gap: 16px; font-size: 28px; } .accueil .panneau-min .m .n { flex: 1; } .accueil .panneau-min .m b { font-size: 40px; " + MATIERE.num + " } .accueil .panneau-min .m.fini b { color: var(--t-amber); } .accueil .panneau-min .m button { min-width: 160px; }"
+  ].join("\n") + "\n" + TOILE_MOMENTS_CSS + "\n" + TOILE_METEO_CARTE_CSS + "\n" + TOILE_MINUTEUR_CARTE_CSS;
   var TOILE_JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
   var TOILE_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
   // Rouvre un Récent (accueil, Récents) : la toile le montre, sans rappeler Mistral.
@@ -103,7 +102,7 @@
     // qui tourne, « En ce moment ») vient en tête, seulement quand il y a quelque chose à dire.
     var encarts = el("div", "encarts", premier);
     var alerte = el("div", "alerte", encarts);
-    var cours = el("div", "minuteurs-cours", encarts);
+    var cours = toileMinuteursCartes(el("div", "minuteurs-cours", encarts));
     var zoneMoments = el("div", "moments", encarts); zoneMoments.hidden = true;
     function titre(carte, trait, texte) { var t = el("div", "t", carte); toileTrait(trait, t); return el("span", "", t, texte); }
     var cMeteo = el("div", "carte meteo meteo-c", encarts); el("div", "teinte", cMeteo); titre(cMeteo, "nuage", "Météo à la maison"); var meteo = el("div", "", cMeteo);
@@ -189,9 +188,7 @@
       var hm = hhmm(d).split(":");
       if (heure.dataset.h !== hm.join(":")) { heure.dataset.h = hm.join(":"); heure.replaceChildren(document.createTextNode(hm[0])); el("span", "", heure, ":"); heure.appendChild(document.createTextNode(hm[1])); }
       date.textContent = TOILE_JOURS[d.getDay()] + " " + d.getDate() + " " + TOILE_MOIS[d.getMonth()];
-      cours.replaceChildren();
-      var t = Date.now();
-      toileMinuteursTic().forEach(function (m) { el("span", "", cours, m.pause != null ? "⏸ " + toileReste(m.pause) : m.fin > t ? "⏱ " + toileReste(m.fin - t) : "⏱ terminé"); });
+      cours.dessiner();
       if (!panneau.el.hidden) panneau.dessiner();
     }
     function lireMeteo() {

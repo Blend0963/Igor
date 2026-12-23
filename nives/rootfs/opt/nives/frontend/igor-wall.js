@@ -24295,6 +24295,61 @@
     }
     return { el: p, dessiner: dessiner };
   }
+  // ----- les minuteurs en cours, sur l'Accueil (croquis 175, planche B) -----
+  // Le même objet que le réveil (toile-reveil.js) : un anneau sarcelle qui se vide, le temps qui reste, le nom et la
+  // durée, « + 1 min » et la croix. Une carte par minuteur du magasin (toile-minuteurs.js) ; elle ne se reconstruit pas
+  // à chaque seconde (un doigt posé garde son bouton).
+  var TOILE_MINUTEUR_CARTE_CSS = [
+    ".accueil .minuteurs-cours { display: flex; flex-direction: column; gap: 20px; } .accueil .minuteurs-cours:empty { display: none; }",
+    ".accueil .carte.minut { --c: var(--t-c-sarcelle); } .accueil .carte.minut .h { font-size: 96px; font-feature-settings: normal; min-width: 236px; }",
+    ".accueil .carte.minut.fini { --c: var(--t-c-ambre); } .accueil .carte.minut.fini .d b { color: var(--t-amber); } .accueil .carte.minut.pause .h, .accueil .carte.minut.pause .anneau svg.i-t { color: var(--t-dim); }"
+  ].join("\n");
+  // « 04:12 », « 1:04:12 » au-delà d'une heure.
+  function toileMinuteurDit(ms) {
+    var s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600);
+    return (h ? h + ":" : "") + pad(Math.floor(s / 60) % 60) + ":" + pad(s % 60);
+  }
+  function toileMinuteurSur(ms) { var s = Math.round(ms / 1000); return s < 60 ? s + " s" : s % 60 ? Math.floor(s / 60) + " min " + pad(s % 60) : toileDureeDite(s / 60); }
+  function toileMinuteursCartes(zone) {
+    var cartes = {};
+    function creer(id) {
+      var c = el("div", "carte objet minut", null), t = el("div", "tete", c), a = el("div", "anneau", t), x = { el: c, arc: toileAnneau(a) };
+      toileTrait("sablier", a);
+      x.h = el("div", "h", t); x.d = el("div", "d", t); x.nom = el("b", "", x.d); x.sur = el("span", "", x.d);
+      var plus = el("button", "bt", t, "+ 1 min"), croix = el("button", "cercle", t); plus.type = croix.type = "button";
+      toileTrait("croix", croix);
+      x.croix = croix; x.plus = plus;
+      plus.addEventListener("click", function () {
+        toileMinuteurChanger(id, function (m) {
+          var t = Date.now();
+          // Terminé : une minute de plus à partir de maintenant.
+          if (m.pause == null && m.fin <= t) { m.fin = t + 60000; m.duree = 60000; m.sonne = false; return; }
+          m.duree += 60000;
+          if (m.pause != null) m.pause += 60000; else m.fin += 60000;
+        });
+        dessiner();
+      });
+      croix.addEventListener("click", function () { toileMinuteursRetirer(id); dessiner(); });
+      return x;
+    }
+    function dessiner() {
+      var t = Date.now(), vus = {};
+      toileMinuteursTic().forEach(function (m) {
+        var x = cartes[m.id] || (cartes[m.id] = creer(m.id)), fini = m.pause == null && m.fin <= t, reste = toileMinuteurReste(m);
+        // Un minuteur lancé sans nom porte sa durée : la carte la dit déjà.
+        var nom = /^\d+ (min|h)$|^[\d:]+$/.test(m.nom) ? "Minuteur" : m.nom;
+        vus[m.id] = true;
+        x.el.classList.toggle("fini", fini); x.el.classList.toggle("pause", m.pause != null);
+        x.h.textContent = toileMinuteurDit(reste);
+        x.nom.textContent = nom; x.sur.textContent = fini ? "terminé" : (m.pause != null ? "en pause · " : "") + "sur " + toileMinuteurSur(m.duree);
+        x.arc(fini ? 1 : Math.min(1, reste / (m.duree || 1)));
+        x.croix.setAttribute("aria-label", (fini ? "Fermer le minuteur " : "Arrêter le minuteur ") + m.nom); x.plus.setAttribute("aria-label", "Une minute de plus : " + m.nom);
+        if (x.el.parentNode !== zone) zone.appendChild(x.el);
+      });
+      Object.keys(cartes).forEach(function (id) { if (!vus[id]) { cartes[id].el.remove(); delete cartes[id]; } });
+    }
+    return { dessiner: dessiner };
+  }
   // ----- la pièce « tableau » de la toile -----
   // Un tableau composé par Igor : au plus 8 colonnes et 50 lignes, chaque cellule
   // écrite en textContent. Toucher un en-tête trie (croissant, puis décroissant) ;
@@ -27073,32 +27128,33 @@
   // relu au plus toutes les minutes, et toutes les 5 s quand le panneau est ouvert). Le panneau :
   // le volume général (−, +, la glissière), Muet, et la télé quand sa boucle est là.
   // 0.90.1 : « Volume » ouvre une petite fenêtre, une barre verticale à tirer par source (Maison, Télé, et le lecteur qui joue) ;
-  // le volume part à la fin du geste. Plus de − / +.
+  // le volume part à la fin du geste. Plus de − / +. 23 déc. 2026 : redessiné comme la planche B du croquis 175.
   var TOILE_SON_CSS = [
     // La barre garde « Demander à Igor » au milieu, avec « Accueil » et « Son » à gauche.
     ".barre { grid-template-columns: auto 1fr auto; } .barre .demande { justify-self: center; }",
     ".barre .gauche { justify-self: start; display: flex; align-items: center; gap: 6px; }",
     ".barre .son { display: inline-flex; align-items: center; gap: 10px; height: 80px; padding: 0 24px 0 18px; font-size: 27px; border-radius: 40px; }",
     ".barre .son.muet { color: var(--t-amber); }",
-    ".panneau-son { position: absolute; left: 24px; right: 24px; bottom: calc(var(--barre-h) + 12px); z-index: 140; padding: 28px 32px; display: flex; flex-direction: column; gap: 22px; animation: fondu 0.2s both; " + MATIERE.panneau + " }",
-    ".panneau-son .t { display: flex; align-items: baseline; justify-content: space-between; font-size: 30px; }",
-    ".panneau-son .t .etat { color: var(--t-dim); font-size: 24px; }",
-    ".panneau-son .cols { display: flex; flex-direction: column; gap: 6px; }",
-    ".panneau-son .col { min-height: 72px; display: flex; flex-direction: row; align-items: center; gap: 20px; }",
+    ".panneau-son { position: absolute; left: 24px; right: 24px; bottom: calc(var(--barre-h) + 12px); z-index: 140; padding: 28px 32px; display: flex; flex-direction: column; animation: fondu 0.2s both; " + MATIERE.panneau + " }",
+    // Le croquis 175 (planche B) : l'étiquette, une rangée par source (nom, curseur, valeur), puis Muet, Musique, Fermer.
+    ".panneau-son .t { display: flex; align-items: center; gap: 12px; font-size: 19px; line-height: 23px; min-height: 26px; margin-bottom: 14px; " + MATIERE.etiquette + " } .panneau-son .t svg { font-size: 26px; color: var(--t-mute); }",
+    ".panneau-son .t .etat { margin-left: auto; font-size: 21px; font-weight: 400; letter-spacing: .04em; text-transform: none; }",
+    ".panneau-son .cols { display: flex; flex-direction: column; }",
+    ".panneau-son .col { min-height: 84px; display: flex; flex-direction: row; align-items: center; gap: 22px; }",
     // 0.94.1 : une source sans son reste visible, grisée (on sait toujours où elle est).
     ".panneau-son .col.eteinte { opacity: .4; pointer-events: none; }",
     ".panneau-son .col[hidden] { display: none; }",
-    ".panneau-son .nom { font-size: 26px; color: var(--t-fg); flex: 0 0 190px; order: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
-    ".panneau-son .val { order: 2; flex: 0 0 96px; text-align: right; font-size: 32px; color: var(--t-fg); " + MATIERE.num + " }",
-    // Le curseur commun (croquis 175, mur B) : une piste en creux, remplie d'une lumière douce.
+    ".panneau-son .nom { font-size: 25px; color: var(--t-dim); flex: 0 0 120px; order: 0; text-align: left; line-height: 1.1; max-height: 2.2em; overflow: hidden; overflow-wrap: anywhere; }",
+    ".panneau-son .val { order: 2; flex: 0 0 70px; text-align: right; font: 400 28px var(--t-num); color: var(--t-fg); }",
+    // Le curseur commun : une piste en creux, remplie d'une lumière douce, un repère clair au bout.
     ".panneau-son .glisse { position: relative; order: 1; flex: 1; height: 64px; border-radius: 32px; overflow: hidden; touch-action: none; " + MATIERE.piste + " }",
-    ".panneau-son .glisse .rempli { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 32px; " + MATIERE.plein + " }",
-    ".panneau-son .bas { display: flex; gap: 16px; justify-content: space-between; }",
-    ".panneau-son .bas button { font-size: 28px; padding: 0 34px; height: 80px; border-radius: 40px; " + MATIERE.pilule + " }",
+    ".panneau-son .glisse .rempli { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 32px; " + MATIERE.plein + " } .panneau-son .glisse .rempli::after { content: ''; position: absolute; right: 9px; top: 14px; bottom: 14px; width: 5px; border-radius: 3px; background: var(--t-fg); }",
+    ".panneau-son .bas { display: flex; gap: 14px; margin-top: 20px; }",
+    ".panneau-son .bas button { font: 500 25px var(--t-font); padding: 0 31px; height: 72px; border-radius: 36px; " + MATIERE.pilule + " } .panneau-son .bas .muet { margin-right: auto; }",
     ".panneau-son .bas .muet.on { " + MATIERE.actif + " }",
     ".panneau-son .ligne.off { opacity: 0.4; }",
     // Le casque (17 déc. 2026) : les casques appairés, « Connecter », puis Casque / Enceintes et Déconnecter.
-    ".panneau-son .casques { display: flex; flex-direction: column; gap: 12px; }",
+    ".panneau-son .casques { margin-top: 14px; padding-top: 14px; " + MATIERE.filet + " display: flex; flex-direction: column; gap: 12px; }",
     ".panneau-son .casques[hidden] { display: none; }",
     ".panneau-son .casques .ligne-c { display: flex; align-items: center; gap: 14px; min-height: 72px; }",
     ".panneau-son .casques .nom-c { flex: 1; font-size: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
@@ -27125,11 +27181,8 @@
     bouton.hidden = true;
     var p = el("div", "panneau-son", parent);
     p.hidden = true;
-    // Écrans du mur (B1) : l'emplacement du mini-lecteur, que l'équipe B2 remplit (vide et caché d'ici là).
-    var miniLecteur = el("div", "mini-lecteur", p);
-    miniLecteur.hidden = true;
     var t = el("div", "t", p);
-    el("span", "", t, "Son de la maison");
+    toileTrait("son", t); el("span", "", t, "Son de la maison");
     var etatTx = el("span", "etat", t, "");
     var cols = el("div", "cols", p);
     // Une colonne : une barre à tirer (0–100). L'envoi se fait à la fin du geste ; `envoi(n)` pose le volume.
@@ -27140,7 +27193,7 @@
       var nomEl = el("span", "nom", c, nom);
       g.setAttribute("role", "slider"); g.setAttribute("aria-valuemin", "0"); g.setAttribute("aria-valuemax", "100"); g.setAttribute("aria-label", "Volume " + nom);
       var x = { l: c, v: v, g: g, nom: nomEl, bouge: false, valeur: null };
-      function montrer(n) { plein.style.width = n + "%"; v.textContent = n + " %"; g.setAttribute("aria-valuenow", String(n)); }
+      function montrer(n) { plein.style.width = n + "%"; v.textContent = String(n); g.setAttribute("aria-valuetext", n + " %"); g.setAttribute("aria-valuenow", String(n)); }
       x.poser = function (n) { x.valeur = n; montrer(n); };
       function depuis(e) { var r = g.getBoundingClientRect(); return Math.max(0, Math.min(100, Math.round(100 * (e.clientX - r.left) / (r.width || 1)))); }
       var en = 0;
@@ -27167,10 +27220,10 @@
       if (!ouvert) return;
       o.demander(o.api() + "/toile/musique").then(function (x) { return x.ok ? x.json() : null; }).then(function (j) {
         var e = j && j.etat;
-        if (!e || e.etat !== "lecture") { joue = null; colJoue.nom.textContent = "Musique"; eteindre(colJoue); return; }
+        if (!e || e.etat !== "lecture") { joue = null; colJoue.g.setAttribute("aria-label", "Volume Musique"); eteindre(colJoue); return; }
         joue = { lecteur: j.lecteur || e.lecteur };
         colJoue.l.classList.remove("eteinte");
-        colJoue.nom.textContent = piecesNomLecteur(e.nom || "Musique");
+        colJoue.g.setAttribute("aria-label", "Volume Musique" + (e.nom ? " : " + piecesNomLecteur(e.nom) : ""));
         if (!colJoue.bouge && typeof e.volume === "number") colJoue.poser(Math.round(e.volume));
       }).catch(function () {});
     }
@@ -27297,7 +27350,7 @@
     return {
       lire: function () { lire(false); },
       fermer: fermerPanneau,
-      // B2 : le panneau, où toile-b2.js pose le mini-lecteur de musique.
+      // Le panneau : toile-musique.js y pose son bouton « Musique » (ce qui joue, avec toutes ses commandes).
       panneau: p,
       // Verrou ou alarme : rien du son ne reste, le bouton se remontre à la prochaine lecture permise.
       oublier: function () { fermerPanneau(); bouton.hidden = true; etat = null; vuA = 0; }
@@ -27335,14 +27388,22 @@
   // /notifications à ce mur (clé dans son réceptacle : clé retirée, le site répond 403 et la cloche disparaît).
   // Sa pastille dit le nombre de non lues (plus récentes que la dernière ouverture du panneau, gardée par le
   // navigateur du mur). Une notification nouvelle fait osciller la cloche, sans son. Le panneau, au-dessus de la
-  // barre : les notifications regroupées par source (Maison = Home Assistant, Igor, Autres), les plus récentes
-  // d'abord, l'heure, le titre et le texte (gras, listes et lignes ; tout en nœuds texte, jamais d'innerHTML) ;
-  // toucher une notification qui porte une note ou un rendez-vous ouvre l'onglet Notes ou Agenda, sinon la déplie ;
-  // « Effacer » sur chacune, « Tout effacer » avec un second toucher. Le site ne donne que des jetons opaques.
+  // barre, est celui du croquis 175 (planche B) : une seule liste, les plus récentes d'abord ; un pictogramme au trait,
+  // le titre, le texte (gras, listes et lignes ; tout en nœuds texte, jamais d'innerHTML), l'heure à droite. Toucher une
+  // ligne la déplie : sa source, « Ouvrir la note » (l'agenda, les mises à jour), « Répondre », « Effacer ». « Tout
+  // effacer » demande un second toucher. Le site ne donne que des jetons opaques.
   // Relu toutes les 30 s (par la boucle de lecture de la toile), toutes les 5 s quand le panneau est ouvert.
   var NOTIFS_RELIRE_MS = 30000;
   var NOTIFS_VU = "igor-mur-notifications-vu";
-  var NOTIFS_SOURCES = [["maison", "Maison", "Home Assistant"], ["igor", "Igor", ""], ["autres", "Autres", "envoyées par l'extérieur"]];
+  var NOTIFS_SOURCES = { maison: "Home Assistant", igor: "Igor", autres: "Envoyée par l'extérieur", telephone: "Téléphone" };
+  var NOTIFS_OUVRE = { notes: "Ouvrir la note", agenda: "Ouvrir l'agenda", maj: "Ouvrir les mises à jour" };
+  // Le pictogramme dit ce que c'est : un rendez-vous, une note, une chose finie, une mise à jour ; sinon, d'où ça vient.
+  function notifsTrait(n) {
+    var va = notifsOuvre(n);
+    if (va) return { agenda: "agenda", notes: "pages", maj: "recents" }[va];
+    if (/termin|fini/i.test(n.titre || "")) return "coche";
+    return { maison: "maison", igor: "etincelle", telephone: "mobile" }[n.source] || "cloche";
+  }
   var TOILE_NOTIFS_CSS = [
     MDR_CSS(".panneau-notifs .n-x"),
     ".barre > .gauche > button.cloche { position: relative; }",
@@ -27357,40 +27418,31 @@
     ".panneau-notifs { position: absolute; left: 24px; right: 24px; bottom: calc(var(--barre-h) + 12px); max-height: calc(100% - var(--barre-h) - 140px); z-index: 140; display: flex; flex-direction: column;",
     // La matière (croquis 175, mur B) : le panneau est une plaque en relief ; les notifications y sont des lignes à plat,
     // séparées par un filet (rien en relief dans la liste qui défile : aucune ombre rognée).
-    "  overflow: hidden; animation: fondu 0.2s both; " + MATIERE.panneau + " }",
-    ".panneau-notifs .n-tete { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 20px 20px 16px 30px; border-bottom: 1px solid var(--t-line); }",
-    ".panneau-notifs .n-titre { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 14px; font-size: 34px; font-weight: 500; }",
-    ".panneau-notifs .n-titre svg { width: 40px; height: 40px; fill: currentColor; flex: none; }",
-    ".panneau-notifs .n-tete button { flex: none; height: 72px; min-height: 72px; display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1.1; padding: 0 28px; border-radius: 36px; font-size: 25px; " + MATIERE.pilule + " }",
-    ".panneau-notifs .n-tete .tout-effacer.confirmer { font-weight: 600; font-size: 22px; padding: 0 20px; " + MATIERE.principal + " }",
-    ".panneau-notifs .n-liste { flex: 1 1 auto; min-height: 0; overflow-y: auto; touch-action: pan-y; padding: 8px 20px 20px; }",
-    ".panneau-notifs .n-sec { display: flex; align-items: baseline; gap: 12px; padding: 26px 10px 10px; font-size: 19px; " + MATIERE.etiquette + " }",
-    ".panneau-notifs .n-sec i { font-style: normal; letter-spacing: 0; text-transform: none; color: var(--t-mute); }",
-    ".panneau-notifs .n-sec b { margin-left: auto; font-family: var(--t-num); font-weight: 500; color: var(--t-mute); letter-spacing: 0; }",
-    ".panneau-notifs .n { display: flex; align-items: flex-start; gap: 16px; margin: 0; padding: 18px 12px 18px 20px; background: transparent; border-left: 5px solid transparent; }",
-    ".panneau-notifs .n + .n { " + MATIERE.filet + " }",
-    ".panneau-notifs .n.nouvelle { border-left-color: var(--t-red); }",
-    ".panneau-notifs .n .n-corps { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; text-align: left; background: transparent; padding: 0; min-height: 64px; border-radius: 0; }",
-    ".panneau-notifs .n .n-haut { display: flex; align-items: baseline; gap: 14px; }",
-    ".panneau-notifs .n .n-h { flex: none; font-family: var(--t-num); font-size: 22px; color: var(--t-mute); }",
-    ".panneau-notifs .n .n-t { flex: 1; min-width: 0; font-size: 27px; font-weight: 500; overflow-wrap: anywhere; }",
-    ".panneau-notifs .n .n-va { flex: none; font-size: 21px; color: var(--t-blue); }",
-    ".panneau-notifs .n .n-x { font-size: 24px; line-height: 1.35; color: var(--t-dim); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }",
+    "  overflow: hidden; animation: fondu 0.2s both; " + MATIERE.panneau + " padding: 28px 0 10px; }",
+    ".panneau-notifs .n-tete { flex: none; display: flex; align-items: center; gap: 12px; min-height: 26px; padding: 0 32px; }",
+    ".panneau-notifs .n-titre { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; font-size: 19px; line-height: 23px; " + MATIERE.etiquette + " } .panneau-notifs .n-titre svg { font-size: 26px; color: var(--t-mute); }",
+    // « Tout effacer » et la croix : discrets comme au croquis, touchés sur 64 px.
+    ".panneau-notifs .n-tete button { flex: none; height: 64px; margin: -19px 0; padding: 0 12px; background: transparent; border: 0; box-shadow: none; border-radius: 32px; font: 400 21px var(--t-font); letter-spacing: .04em; color: var(--t-dim); } .panneau-notifs .n-tete .fermer { width: 64px; padding: 0; margin-right: -20px; display: grid; place-items: center; font-size: 26px; } .panneau-notifs .n-tete .tout-effacer.confirmer { color: var(--t-amber); font-weight: 500; }",
+    ".panneau-notifs .n-liste { flex: 1 1 auto; min-height: 0; overflow-y: auto; touch-action: pan-y; padding: 0 32px; }",
+    ".panneau-notifs .n { padding: 18px 0; } .panneau-notifs .n + .n { " + MATIERE.filet + " }",
+    ".panneau-notifs .n .n-corps { width: 100%; height: auto; min-height: 64px; display: flex; gap: 18px; align-items: flex-start; text-align: left; background: transparent; border: 0; box-shadow: none; padding: 0; border-radius: 0; }",
+    ".panneau-notifs .n .n-corps > svg { flex: none; font-size: 30px; margin-top: 4px; color: var(--t-dim); } .panneau-notifs .n.nouvelle .n-corps > svg { color: var(--t-fg); }",
+    ".panneau-notifs .n .n-q { flex: 1; min-width: 0; display: block; }",
+    ".panneau-notifs .n .n-t { display: block; font: 500 25px/30px var(--t-font); color: var(--t-fg); overflow-wrap: anywhere; }",
+    ".panneau-notifs .n .n-h { flex: none; font: 400 20px/24px var(--t-num); color: var(--t-mute); }",
+    ".panneau-notifs .n .n-x { font-size: 22px; line-height: 32px; color: var(--t-dim); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }",
     ".panneau-notifs .n.ouverte .n-x { display: block; -webkit-line-clamp: none; }",
-    ".panneau-notifs .n .n-img { display: block; max-width: 100%; max-height: 420px; margin-top: 10px; border-radius: 18px; object-fit: contain; align-self: flex-start; background: var(--t-creux); }",
+    ".panneau-notifs .n .n-img { display: block; max-width: 100%; max-height: 420px; margin-top: 10px; border-radius: 18px; object-fit: contain; background: var(--t-creux); }",
     ".panneau-notifs .n .n-x strong { color: var(--t-fg); font-weight: 600; }",
-    ".panneau-notifs .n .effacer { flex: none; align-self: center; min-height: 64px; min-width: 64px; padding: 0 22px; border-radius: 32px; font-size: 22px; " + MATIERE.puce + " }",
-    ".panneau-notifs .n .effacer.rate { " + MATIERE.actif + " }",
-    ".panneau-notifs .n.n-tel .n-bloc { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }",
-    ".panneau-notifs .n.n-tel.lu { opacity: 0.6; }",
-    ".panneau-notifs .n-gestes { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }",
-    ".panneau-notifs .n-gestes button, .panneau-notifs .n-rep button { min-height: 64px; min-width: 64px; padding: 0 24px; border-radius: 32px; font-size: 22px; " + MATIERE.puce + " color: var(--t-fg); }",
-    ".panneau-notifs .n-dit { flex: 1; font-size: 21px; color: var(--t-dim); } .panneau-notifs .n-dit.rate { color: var(--t-amber); }",
-    ".panneau-notifs .n-rep { display: flex; gap: 10px; align-items: stretch; }",
+    ".panneau-notifs .n.n-tel.lu > .n-corps { opacity: 0.6; }",
+    ".panneau-notifs .n-gestes { display: none; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px; padding: 14px 0 4px 48px; } .panneau-notifs .n.ouverte .n-gestes { display: flex; }",
+    ".panneau-notifs .n-gestes button, .panneau-notifs .n-rep button { min-height: 64px; min-width: 64px; padding: 0 24px; border-radius: 32px; font: 500 22px var(--t-font); " + MATIERE.puce + " color: var(--t-fg); } .panneau-notifs .n-gestes .effacer.rate { " + MATIERE.actif + " }",
+    ".panneau-notifs .n-dit { flex: 1; font-size: 21px; color: var(--t-mute); } .panneau-notifs .n-dit.rate { color: var(--t-amber); }",
+    ".panneau-notifs .n-rep { display: flex; gap: 10px; margin-top: 14px; align-items: stretch; }",
     ".panneau-notifs .n-rep textarea { flex: 1; min-height: 72px; resize: none; font: inherit; font-size: 24px; padding: 14px 20px; border-radius: var(--t-r-bloc); outline: 0; box-sizing: border-box; " + MATIERE.champ + " }",
     ".panneau-notifs .n-rep .envoyer { " + MATIERE.principal + " }",
     ".panneau-notifs .n-vide { padding: 40px 10px; text-align: center; color: var(--t-mute); font-size: 28px; }",
-    ".panneau-notifs .n-panne { margin: 10px 0 0; padding: 14px 20px; border-radius: 18px; border: 1px solid var(--t-line); color: var(--t-dim); font-size: 22px; }",
+    ".panneau-notifs .n-panne { margin: 10px 0 14px; padding: 14px 20px; border-radius: 18px; border: 1px solid var(--t-line); color: var(--t-dim); font-size: 22px; }",
     "@media (prefers-reduced-motion: reduce) { .barre > .gauche > button.cloche.sonne svg, .panneau-notifs { animation: none; } }"
   ].join("\n");
 
@@ -27441,9 +27493,9 @@
     titre.innerHTML = toileTraitSvg("cloche");
     el("span", "", titre, "Notifications");
     var toutEff = el("button", "tout-effacer", tete, "Tout effacer"); toutEff.type = "button";
-    var fermer = el("button", "fermer", tete, "Fermer"); fermer.type = "button";
+    var fermer = el("button", "fermer", tete); fermer.type = "button"; fermer.setAttribute("aria-label", "Fermer"); toileTrait("croix", fermer);
     var liste = el("div", "n-liste", p);
-    var etat = null, vuA = 0, ouvert = false, plusRecente = 0, confirmer = null, enCours = false, vuOuverture = 0, redaction = false, repondus = {};
+    var etat = null, vuA = 0, ouvert = false, plusRecente = 0, confirmer = null, enCours = false, vuOuverture = 0, redaction = false, repondus = {}, dessine = "", depliees = {};
 
     function nonLues() {
       var vu = notifsVu();
@@ -27467,74 +27519,58 @@
       toutEff.classList.remove("confirmer");
       toutEff.textContent = "Tout effacer";
     }
-    function dessinerPanneau() {
-      liste.replaceChildren();
-      var ns = etat ? etat.notifications : [];
-      toutEff.hidden = !ns.length;
-      var vu = vuOuverture;
-      NOTIFS_SOURCES.forEach(function (s) {
-        var siennes = ns.filter(function (n) { return n.source === s[0]; });
-        if (!siennes.length) return;
-        var sec = el("div", "n-sec", liste, s[1]);
-        sec.dataset.source = s[0];
-        if (s[2]) el("i", "", sec, s[2]);
-        el("b", "", sec, String(siennes.length));
-        siennes.forEach(function (n) {
-          var l = el("div", "n" + (n.a > vu ? " nouvelle" : ""), liste);
-          l.dataset.source = s[0];
-          var corps = el("button", "n-corps", l); corps.type = "button";
-          var haut = el("div", "n-haut", corps);
-          el("span", "n-h", haut, notifsHeure(n.a));
-          el("span", "n-t", haut, n.titre || "");
-          var va = notifsOuvre(n);
-          if (va) el("span", "n-va", haut, va === "notes" ? "Ouvrir la note ›" : va === "agenda" ? "Ouvrir l'agenda ›" : "Ouvrir les mises à jour ›");
-          if (n.texte) notifsTexte(el("div", "n-x", corps), n.texte);
-          notifsImages(corps, n, o.api());
-          corps.addEventListener("click", function () {
-            if (va) { fermerPanneau(); o.ouvrirOnglet(va); return; }
-            l.classList.toggle("ouverte");
-          });
-          var x = el("button", "effacer", l, "Effacer"); x.type = "button";
-          x.setAttribute("aria-label", "Effacer « " + String(n.titre || "").slice(0, 60) + " »");
-          x.addEventListener("click", function () { effacer(n, x, l); });
-        });
+    function geste(parent, cls, texte, f) { var b = el("button", cls, parent, texte); b.type = "button"; b.addEventListener("click", function () { f(b); }); return b; }
+    /** Une ligne du croquis ; `n` : { source, a, titre, texte, nouvelle, images }. Rend la ligne et sa rangée de gestes (dépliée). */
+    function ligne(n, cle, cls) {
+      var l = el("div", "n" + (n.nouvelle ? " nouvelle" : "") + cls + (depliees[cle] ? " ouverte" : ""), liste);
+      l.dataset.source = n.source;
+      var corps = el("button", "n-corps", l); corps.type = "button";
+      toileTrait(notifsTrait(n), corps);
+      var q = el("span", "n-q", corps);
+      el("b", "n-t", q, n.titre || "");
+      if (n.texte) notifsTexte(el("div", "n-x", q), n.texte);
+      notifsImages(q, n, o.api());
+      el("time", "n-h", corps, notifsHeure(n.a));
+      corps.setAttribute("aria-expanded", depliees[cle] ? "true" : "false");
+      corps.addEventListener("click", function () {
+        depliees[cle] = l.classList.toggle("ouverte");
+        corps.setAttribute("aria-expanded", depliees[cle] ? "true" : "false");
       });
+      var gestes = el("div", "n-gestes", l);
+      return { el: l, gestes: gestes, dit: el("span", "n-dit", gestes, NOTIFS_SOURCES[n.source] || NOTIFS_SOURCES.autres) };
+    }
+    function dessinerPanneau() {
+      var ns = etat ? etat.notifications : [], tel = etat && etat.telephone;
+      // Rien de neuf depuis le dernier dessin : la liste reste (un doigt posé garde son bouton, le défilement sa place).
+      var vu = vuOuverture, cle = JSON.stringify([ns, tel, etat && etat.maison, vu, repondus]);
+      if (cle === dessine && liste.firstChild) return;
+      dessine = cle;
+      liste.replaceChildren();
+      toutEff.hidden = !ns.length;
+      var toutes = ns.map(function (n) { return { a: n.a, n: n }; });
       // Les notifications du téléphone du propriétaire (clé posée) : « Répondre » (quand l'application le permet) et
       // « Marquer lu », par le téléphone (mur/telephone-routes.ts) ; jamais effacées d'ici.
-      var tel = etat && etat.telephone;
-      if (tel && tel.liste.length) {
-        var st = el("div", "n-sec", liste, "Téléphone");
-        st.dataset.source = "telephone";
-        el("i", "", st, tel.nonLus ? tel.nonLus + " non lu" + (tel.nonLus > 1 ? "s" : "") : "");
-        el("b", "", st, String(tel.liste.length));
-        tel.liste.forEach(function (m) {
-          var lt = el("div", "n n-tel" + (m.lu ? " lu" : ""), liste);
-          lt.dataset.source = "telephone";
-          var bloc = el("div", "n-bloc", lt);
-          var ct = el("button", "n-corps", bloc); ct.type = "button";
-          var ht = el("div", "n-haut", ct);
-          el("span", "n-h", ht, notifsHeure(m.a));
-          el("span", "n-t", ht, String(m.app || "") + (m.de ? " · " + m.de : ""));
-          if (m.texte) el("div", "n-x", ct, String(m.texte));
-          ct.addEventListener("click", function () { lt.classList.toggle("ouverte"); });
-          if (typeof m.id !== "string") return;
-          var gestes = el("div", "n-gestes", bloc);
-          var dit = el("span", "n-dit", gestes, repondus[m.id] ? "Réponse envoyée" : "");
-          if (m.repondre === true) {
-            var rep = el("button", "repondre", gestes, "Répondre"); rep.type = "button";
-            rep.addEventListener("click", function () { ouvrirReponse(m, bloc, dit); });
-          }
-          if (!m.lu) {
-            var lu = el("button", "marquer-lu", gestes, "Marquer lu"); lu.type = "button";
-            lu.addEventListener("click", function () {
-              lu.disabled = true;
-              gesteTel("/telephone/message/lu", { id: m.id }, dit, function () { m.lu = true; lt.classList.add("lu"); lu.remove(); dit.textContent = "Lu"; }, function () { lu.disabled = false; });
-            });
-          }
-        });
-      }
-      if (!ns.length && !(tel && tel.liste.length)) el("div", "n-vide", liste, "Aucune notification.");
+      if (tel) tel.liste.forEach(function (m) { toutes.push({ a: m.a, m: m }); });
+      toutes.sort(function (x, y) { return y.a - x.a; });
+      toutes.forEach(function (x) {
+        if (x.m) { ligneTel(x.m); return; }
+        var n = x.n, va = notifsOuvre(n);
+        var l = ligne({ source: NOTIFS_SOURCES[n.source] ? n.source : "autres", a: n.a, titre: n.titre, texte: n.texte, images: n.images, ouvre: va, nouvelle: n.a > vu }, n.a + "|" + n.titre, "");
+        if (va) geste(l.gestes, "n-va", NOTIFS_OUVRE[va], function () { fermerPanneau(); o.ouvrirOnglet(va); });
+        geste(l.gestes, "effacer", "Effacer", function (b) { effacer(n, b, l.el); }).setAttribute("aria-label", "Effacer « " + String(n.titre || "").slice(0, 60) + " »");
+      });
+      if (!toutes.length) el("div", "n-vide", liste, "Aucune notification.");
       if (etat && etat.maison === "injoignable") el("div", "n-panne", liste, "Home Assistant ne répond pas : ses notifications manquent ici.");
+    }
+    function ligneTel(m) {
+      var l = ligne({ source: "telephone", a: m.a, titre: String(m.app || "") + (m.de ? " · " + m.de : ""), texte: m.texte ? String(m.texte) : "" }, "t" + m.a + "|" + m.id, " n-tel" + (m.lu ? " lu" : ""));
+      if (typeof m.id !== "string") return;
+      if (repondus[m.id]) l.dit.textContent = "Réponse envoyée";
+      if (m.repondre === true) geste(l.gestes, "repondre", "Répondre", function () { ouvrirReponse(m, l.el, l.dit); });
+      if (!m.lu) geste(l.gestes, "marquer-lu", "Marquer lu", function (lu) {
+        lu.disabled = true;
+        gesteTel("/telephone/message/lu", { id: m.id }, l.dit, function () { m.lu = true; l.el.classList.add("lu"); lu.remove(); l.dit.textContent = "Lu"; }, function () { lu.disabled = false; });
+      });
     }
     /** Un geste vers le téléphone du propriétaire ; `dit` reçoit le message d'échec. */
     function gesteTel(chemin, corps, dit, fait, rate) {
@@ -27635,7 +27671,7 @@
     function ouvrir() {
       o.avantOuvrir();
       ouvert = true; p.hidden = false;
-      vuOuverture = notifsVu();
+      vuOuverture = notifsVu(); depliees = {}; dessine = "";
       if (etat) notifsMarquerVu(plusRecente);
       dessinerPanneau(); dessinerBouton();
       lire(true);
@@ -28381,36 +28417,37 @@
   // GET /toile/accueil donne `reveil` (rien : aucune carte) : { nom, actif, heure, prochain?, sonne, etat?, jours[],
   // jeton: { actif, heure, repeter, arreter } }. Aucune commande dans la page : des jetons ⚡ (POST /pieces/agir), dont
   // celui de l'heure reçoit « HH:MM » en valeur. Tout texte passe par el() (textContent).
-  //   - la carte de l'Accueil : la prochaine sonnerie (ou « Éteint »), un toucher ouvre la fenêtre de réglage ;
-  //   - la fenêtre : l'heure (heures ±1, minutes ±5), les jours, l'activation ;
+  //   - la carte de l'Accueil : la prochaine sonnerie (ou « Éteint »), l'interrupteur, un toucher déplie le réglage ;
+  //   - le réglage : l'heure (heures ±1, minutes ±5, enregistrée seule après un court repos), les jours ;
   //   - la sonnerie (16 déc. 2026) : jamais d'écran en grand ; la carte de l'Accueil dit « Réveil en cours » et porte
 //     « Répéter » et « Arrêter », sans confirmation ; « Arrêter » met aussi en pause les lecteurs qui jouent (jeton `pause`).
+  // L'objet du croquis 175 (planche B) : l'anneau de 104 px, le grand chiffre, deux lignes. Le réveil, les minuteurs
+  // (toile-minuteur-carte.js) et la musique en lecture le partagent.
   var TOILE_REVEIL_CSS = [
-    // 15 déc. 2026 : la carte est un encart comme les autres de l'Accueil ; le réglage se déplie DANS la carte (plus de
-    // panneau flottant géant), reste affiché tant qu'on veut et se replie d'un toucher sur l'en-tête.
-    ".accueil .carte.reveil { display: block; } .accueil .carte.reveil[hidden] { display: none; }",
-    // La tête du croquis 175 : l'anneau qui se remplit jusqu'à la sonnerie (sur 24 h), l'heure, « Réveil · demain », le
-    // temps qui reste, les jours en pastilles, l'interrupteur. Un toucher ailleurs que sur l'interrupteur déplie le réglage.
-    ".accueil .carte.reveil .tete { display: flex; align-items: center; gap: 26px; cursor: pointer; min-height: 104px; }",
-    ".accueil .carte.reveil .anneau { width: 104px; height: 104px; flex: none; position: relative; display: grid; place-items: center; } .accueil .carte.reveil .anneau svg.a { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); fill: none; stroke-width: 5; stroke-linecap: round; }",
-    ".accueil .carte.reveil .anneau .fond { stroke: rgba(255,255,255,.08); } .accueil .carte.reveil .anneau .arc { stroke: var(--t-amber); stroke-dasharray: 295.3; stroke-dashoffset: 295.3; } .accueil .carte.reveil .anneau svg.i-t { font-size: 40px; color: var(--t-amber); }",
-    ".accueil .carte.reveil .h { font-size: 76px; line-height: 1; color: var(--t-fg); " + MATIERE.num + " letter-spacing: -.03em; font-feature-settings: normal; font-variant-numeric: normal; }",
-    ".accueil .carte.reveil .d { flex: 1; min-width: 0; font-size: 26px; line-height: 32px; color: var(--t-dim); } .accueil .carte.reveil .d > span { font-size: 22px; } .accueil .carte.reveil .d b { display: block; color: var(--t-fg); font-weight: 500; font-size: 26px; }",
+    ".accueil .objet .tete { display: flex; align-items: center; gap: 26px; min-height: 104px; }",
+    ".accueil .objet .anneau { width: 104px; height: 104px; flex: none; position: relative; display: grid; place-items: center; } .accueil .objet .anneau svg.a { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); fill: none; stroke-width: 5; stroke-linecap: round; }",
+    ".accueil .objet .anneau .fond { stroke: rgba(255,255,255,.08); } .accueil .objet .anneau .arc { stroke: rgb(var(--c, var(--t-c-ambre))); stroke-dasharray: 295.3; stroke-dashoffset: 295.3; } .accueil .objet .anneau svg.i-t { font-size: 40px; color: rgb(var(--c, var(--t-c-ambre))); }",
+    ".accueil .objet .h { font-size: 76px; line-height: 1; color: var(--t-fg); " + MATIERE.num + " letter-spacing: -.03em; font-feature-settings: normal; font-variant-numeric: normal; }",
+    ".accueil .objet .d { flex: 1; min-width: 0; font-size: 26px; line-height: 32px; color: var(--t-dim); } .accueil .objet .d > span { font-size: 22px; } .accueil .objet .d b { display: block; color: var(--t-fg); font-weight: 500; font-size: 26px; }",
+    // Les deux formes de boutons du croquis : le rond (un geste) et la pilule (une action nommée).
+    ".accueil .objet .cercle { flex: none; width: 72px; height: 72px; padding: 0; border-radius: 50%; display: grid; place-items: center; font-size: 30px; " + MATIERE.rond + " } .accueil .objet .cercle svg { width: 1em; height: 1em; }",
+    ".accueil .objet .bt { flex: none; min-height: 72px; padding: 0 31px; border-radius: 36px; font: 500 25px var(--t-font); " + MATIERE.pilule + " } .accueil .objet .bt.p { " + MATIERE.principal + " }",
+    // 15 déc. 2026 : la carte est un encart comme les autres de l'Accueil ; le réglage se déplie DANS la carte et se
+    // replie d'un toucher sur l'en-tête.
+    ".accueil .carte.reveil { display: block; } .accueil .carte.reveil[hidden] { display: none; } .accueil .carte.reveil .tete { cursor: pointer; } .accueil .carte.reveil.ouvert .h { display: none; }",
     ".accueil .carte.reveil .jrs { display: flex; gap: 8px; margin-top: 9px; } .accueil .carte.reveil .jrs i { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; font: 500 17px var(--t-font); color: var(--t-mute); border: 1px solid var(--t-line); } .accueil .carte.reveil .jrs i.on { " + MATIERE.principal + " }",
-    ".accueil .carte.reveil.eteint .h, .accueil .carte.reveil.eteint .anneau svg.i-t { color: var(--t-mute); } .accueil .carte.reveil.eteint .d b { color: var(--t-dim); }",
-    ".accueil .panneau-reveil { margin-top: 18px; padding-top: 18px; " + MATIERE.filet + " display: flex; flex-direction: column; gap: 18px; } .accueil .panneau-reveil[hidden] { display: none; }",
-    // La matière (croquis 175, mur B) : + et − sont des ronds en relief, les jours des pastilles (ambre plein quand le
-    // jour sonne), « Allumé » une pilule teintée d'ambre ; le réveil qui sonne est en verre ambre, « Arrêter » sa seule
-    // action pleine.
-    ".accueil .panneau-reveil button { min-height: 64px; font-size: 24px; border-radius: 32px; " + MATIERE.pilule + " }",
-    ".accueil .panneau-reveil .reglage { display: flex; align-items: center; justify-content: center; gap: 18px; } .accueil .panneau-reveil .reglage button { width: 64px; padding: 0; border-radius: 50%; } .accueil .panneau-reveil .reglage b { font-size: 52px; min-width: 90px; text-align: center; " + MATIERE.num + " } .accueil .panneau-reveil .reglage i { font-size: 48px; font-style: normal; color: var(--t-dim); " + MATIERE.num + " }",
+    ".accueil .carte.reveil.eteint .h, .accueil .carte.reveil.eteint .anneau svg.i-t { color: var(--t-mute); } .accueil .carte.reveil.eteint .d b { color: var(--t-dim); } .accueil .carte.reveil .d .rate { color: var(--t-amber); }",
+    // Le réglage : de grands chiffres entre deux ronds + et −, puis les sept jours.
+    ".accueil .panneau-reveil .reglage { display: flex; align-items: center; justify-content: center; gap: 18px; margin-top: 26px; padding-top: 27px; " + MATIERE.filet + " } .accueil .panneau-reveil[hidden] { display: none; }",
     ".accueil .panneau-reveil .colonne { display: flex; flex-direction: column; align-items: center; gap: 10px; }",
-    ".accueil .panneau-reveil .jours { display: flex; gap: 12px; } .accueil .panneau-reveil .jours button { flex: 1; min-width: 0; padding: 0; border-radius: 20px; " + MATIERE.puce + " } .accueil .panneau-reveil .jours button.on { " + MATIERE.principal + " }",
-    ".accueil .panneau-reveil .bas-r { display: flex; gap: 18px; } .accueil .panneau-reveil .bas-r button { flex: 1; } .accueil .panneau-reveil button.actif.on { " + MATIERE.actif + " }",
-    ".accueil .carte.reveil.sonne { " + MATIERE.verre + " border-radius: var(--t-r-carte); } .accueil .carte.reveil.sonne .d b { color: var(--t-amber); }",
-    ".accueil .carte.reveil .sonne-r { display: flex; gap: 18px; margin-top: 18px; } .accueil .carte.reveil .sonne-r[hidden] { display: none; }",
-    ".accueil .carte.reveil .sonne-r button { flex: 1; min-height: 64px; font-size: 24px; border-radius: 32px; " + MATIERE.pilule + " } .accueil .carte.reveil .sonne-r button.arret { " + MATIERE.principal + " } .accueil .carte.reveil .sonne-r button:disabled { opacity: 0.5; }"
+    ".accueil .panneau-reveil .reglage b { font: 300 104px/1 var(--t-num); letter-spacing: -.03em; min-width: 150px; text-align: center; } .accueil .panneau-reveil .reglage i { font: 300 90px/1 var(--t-num); color: var(--t-mute); padding-bottom: 6px; }",
+    ".accueil .panneau-reveil .jours { display: flex; gap: 12px; margin-top: 26px; } .accueil .panneau-reveil .jours button { flex: 1; min-width: 0; height: 68px; padding: 0; border-radius: 22px; font: 500 23px var(--t-font); color: var(--t-mute); background: transparent; border: 1px solid var(--t-line); box-shadow: none; } .accueil .panneau-reveil .jours button.on { " + MATIERE.principal + " }",
+    // Il sonne : la carte est en verre ambre, « Arrêter » est sa seule action pleine.
+    ".accueil .carte.reveil.sonne { background: radial-gradient(120% 140% at 0% 0%, rgba(var(--t-c-ambre), .26), rgba(var(--t-c-ambre), .03) 60%), #1a1b1c; border-color: rgba(var(--t-c-ambre), .6); } .accueil .carte.reveil.sonne .d b { color: var(--t-amber); }",
+    ".accueil .carte.reveil .sonne-r { display: flex; gap: 14px; margin-top: 20px; } .accueil .carte.reveil .sonne-r[hidden] { display: none; } .accueil .carte.reveil .sonne-r button { flex: 1; } .accueil .carte.reveil .sonne-r button:disabled { opacity: 0.5; }"
   ].join("\n");
+  // Le réglage s'enregistre seul, un court repos après le dernier toucher (croquis 175 : pas de bouton « Enregistrer »).
+  var TOILE_REVEIL_REPOS_MS = 1200;
   var TOILE_REVEIL_JOURS = { 0: "dimanche", 1: "lundi", 2: "mardi", 3: "mercredi", 4: "jeudi", 5: "vendredi", 6: "samedi" };
   // La prochaine sonnerie dite simplement : { jour: « demain », dans: « 11 h 28 », ms }.
   function toileReveilQuand(iso, maintenant) {
@@ -28442,7 +28479,7 @@
   }
   // La carte et la fenêtre de réglage (dans l'Accueil).
   function toileReveilCarte(vue, pan, toile, relire) {
-    var carte = el("div", "carte reveil", vue); carte.hidden = true;
+    var carte = el("div", "carte objet reveil", vue); carte.hidden = true;
     var tete = el("div", "tete", carte);
     tete.setAttribute("role", "button"); tete.tabIndex = 0; tete.setAttribute("aria-label", "Régler le réveil");
     var anneau = el("div", "anneau", tete), arc = toileAnneau(anneau); toileTrait("reveil", anneau);
@@ -28457,17 +28494,44 @@
       toileReveilAgir(toile, j, relire).then(function (ok) {
         inter.disabled = false;
         if (ok) return;
-        // Un échec se dit dans la carte, 5 s.
-        rate = "Le réveil n'a pas répondu"; clearTimeout(rateMin); rateMin = setTimeout(function () { rate = ""; dessiner(); }, 5000);
-        dessiner();
+        echec("Le réveil n'a pas répondu");
       });
     });
+    // Un échec se dit dans la carte, assez longtemps pour être lu.
+    function echec(texte) { rate = texte; clearTimeout(rateMin); rateMin = setTimeout(function () { rate = ""; dessiner(); }, 6000); dessiner(); }
     var sr = el("div", "sonne-r", carte); sr.hidden = true;
     var fen = el("div", "panneau-reveil", carte); fen.hidden = true;
-    var courant = null, edition = null, ouvert = false, tu = false;
+    var courant = null, edition = null, ouvert = false, tu = false, aEnvoyer = false, repos = null, envoi = 0, enVol = 0;
+    function deux(n) { return ("0" + n).slice(-2); }
+    function regler(i, pas, mod) {
+      edition[i] = (edition[i] + pas + mod) % mod;
+      aEnvoyer = true; rate = ""; clearTimeout(repos); repos = setTimeout(enregistrer, TOILE_REVEIL_REPOS_MS);
+      dessiner();
+    }
+    function enregistrer() {
+      clearTimeout(repos);
+      if (!aEnvoyer || !courant || !edition) return;
+      var heure = deux(edition[0]) + ":" + deux(edition[1]), j = courant.jeton && courant.jeton.heure, n = ++envoi;
+      aEnvoyer = false;
+      if (heure === courant.heure) { dessiner(); return; }
+      function rater(pourquoi) {
+        if (n !== envoi || !courant) return;
+        // L'heure affichée redevient celle du réveil : le mur ne montre jamais une heure qui n'est pas réglée.
+        if (!aEnvoyer) edition = courant.heure.split(":").map(Number);
+        echec("Heure non enregistrée, le réveil reste à " + courant.heure + (pourquoi ? " · " + pourquoi : ""));
+      }
+      if (!j) { rater(""); return; }
+      enVol++;
+      piecesDemander(toile.contexte().agir, { jeton: j, valeur: heure }).then(function (res) {
+        enVol--;
+        if (!(res.status === 200 && res.corps && res.corps.ok)) { rater(piecesErreur(res)); return; }
+        if (courant && n === envoi) { courant = Object.assign({}, courant, { heure: heure }); dessiner(); }
+        if (relire) relire();
+      }).catch(function () { enVol = 0; rater(""); });
+    }
     function ouvrir() { if (!courant) return; edition = courant.heure.split(":").map(Number); ouvert = true; fen.hidden = false; carte.classList.add("ouvert"); dessiner(); }
-    function fermer() { ouvert = false; fen.hidden = true; carte.classList.remove("ouvert"); }
-    function basculer() { if (ouvert) fermer(); else ouvrir(); }
+    function fermer() { if (aEnvoyer) enregistrer(); ouvert = false; fen.hidden = true; carte.classList.remove("ouvert"); }
+    function basculer() { if (ouvert) { fermer(); dessiner(); } else ouvrir(); }
     tete.addEventListener("click", basculer);
     tete.addEventListener("keydown", function (ev) { if (ev.target === inter) return; if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); basculer(); } });
     function bouton(parent, cls, texte, f, label) {
@@ -28484,6 +28548,26 @@
       var pause = cle === "arreter" && jt.pause ? jt.pause : null;
       toileReveilAgir(toile, j, pause ? null : relire).then(function () { if (pause) toileReveilAgir(toile, pause, relire); });
     }
+    // « depuis 40 s », quand la maison dit depuis quand il sonne.
+    var tic = null;
+    function depuis(r) {
+      var t = r.depuis ? Date.parse(r.depuis) : NaN; if (isNaN(t)) return "";
+      var x = Math.max(0, Math.round((Date.now() - t) / 1000));
+      return "depuis " + (x < 60 ? x + " s" : toileDureeDite(Math.floor(x / 60)));
+    }
+    var reg = null, chiffres = [], js = null, clesJours = "";
+    // Le réglage se construit une fois et se met à jour : un doigt posé sur + ne perd pas son bouton.
+    function construire() {
+      reg = el("div", "reglage", fen);
+      [["Heures", 1, 24], ["Minutes", 5, 60]].forEach(function (x, i) {
+        if (i) el("i", "", reg, ":");
+        var c = el("div", "colonne", reg);
+        toileTrait("plus", bouton(c, "cercle", "", function () { regler(i, x[1], x[2]); }, x[0] + " en plus"));
+        chiffres[i] = el("b", "", c);
+        toileTrait("moins", bouton(c, "cercle", "", function () { regler(i, -x[1], x[2]); }, x[0] + " en moins"));
+      });
+      js = el("div", "jours", fen);
+    }
     function dessiner() {
       var r = courant;
       if (!r) { carte.hidden = true; sr.hidden = true; fermer(); return; }
@@ -28495,9 +28579,13 @@
       h.textContent = r.heure;
       d.replaceChildren();
       var nom = r.nom || "Réveil", quand = r.actif && r.prochain ? toileReveilQuand(r.prochain) : null;
-      el("b", "", d, sonne ? "Réveil en cours" : !r.actif ? nom + " éteint" : r.etat === "repetition" ? nom + " · en répétition" : quand ? nom + " · " + quand.jour : nom);
-      el("span", "", d, (rate || (sonne ? nom : !r.actif ? "toucher pour régler" : quand ? "dans " + quand.dans : "Allumé")));
-      if (r.actif && !sonne && r.jours && r.jours.length) {
+      if (sonne) fermer();
+      el("b", "", d, ouvert ? nom : sonne ? "Réveil en cours" : !r.actif ? nom + " éteint" : r.etat === "repetition" ? nom + " · en répétition" : quand ? nom + " · " + quand.jour : nom);
+      if (ouvert) carte.classList.add("ouvert");
+      var ligne2 = el("span", rate ? "rate" : "", d, rate || (sonne ? depuis(r) || nom : !r.actif ? (ouvert ? "éteint" : "toucher pour régler") : ouvert && aEnvoyer ? "s'enregistre…" : quand ? (ouvert ? "sonnera " + quand.jour + ", dans " : "dans ") + quand.dans : "allumé"));
+      clearInterval(tic); tic = null;
+      if (sonne && r.depuis && !rate) tic = setInterval(function () { ligne2.textContent = depuis(r); }, 1000);
+      if (r.actif && !sonne && !ouvert && r.jours && r.jours.length) {
         var js0 = el("div", "jrs", d);
         r.jours.forEach(function (j) { el("i", j.on ? "on" : "", js0, String(j.nom || "").charAt(0).toUpperCase()); });
         js0.setAttribute("role", "img"); js0.setAttribute("aria-label", r.jours.filter(function (j) { return j.on; }).map(function (j) { return j.nom; }).join(", "));
@@ -28509,40 +28597,26 @@
       if (sonne) {
         sr.replaceChildren();
         var jt0 = r.jeton || {};
-        var rep = bouton(sr, "", "Répéter", function () { sonnerie("repeter"); });
-        var arr = bouton(sr, "arret", "Arrêter", function () { sonnerie("arreter"); });
+        var rep = bouton(sr, "bt", "Répéter", function () { sonnerie("repeter"); });
+        var arr = bouton(sr, "bt p arret", "Arrêter", function () { sonnerie("arreter"); });
         rep.disabled = tu || !jt0.repeter; arr.disabled = tu || !jt0.arreter;
       }
       if (!ouvert || !edition) return;
-      fen.replaceChildren();
-      el("div", "t", fen, (r.nom || "Réveil") + " : régler");
-      var reg = el("div", "reglage", fen);
-      function pad(n) { return ("0" + n).slice(-2); }
-      function col(libelle, pas, i, mod) {
-        var c = el("div", "colonne", reg);
-        bouton(c, "", "+", function () { edition[i] = (edition[i] + pas + mod) % mod; dessiner(); }, libelle + " en plus");
-        el("b", "", c, pad(edition[i]));
-        bouton(c, "", "−", function () { edition[i] = (edition[i] - pas + mod) % mod; dessiner(); }, libelle + " en moins");
-      }
-      col("Heures", 1, 0, 24); el("i", "", reg, ":"); col("Minutes", 5, 1, 60);
-      if (r.jours && r.jours.length) {
-        var js = el("div", "jours", fen);
-        r.jours.forEach(function (j) {
-          var b = bouton(js, j.on ? "on" : "", j.nom, function () { if (j.jeton) toileReveilAgir(toile, j.jeton, relire); });
-          b.disabled = !j.jeton; b.setAttribute("aria-pressed", j.on ? "true" : "false");
+      if (!reg) construire();
+      if (!aEnvoyer && !enVol) edition = r.heure.split(":").map(Number);
+      chiffres.forEach(function (c, i) { c.textContent = deux(edition[i]); });
+      var jours = r.jours || [], cles = jours.map(function (j) { return j.nom; }).join();
+      js.hidden = !jours.length;
+      if (cles !== clesJours) {
+        clesJours = cles; js.replaceChildren();
+        jours.forEach(function (x, i) {
+          bouton(js, "", String(x.nom || "").charAt(0).toUpperCase(), function () {
+            var j = courant && courant.jours && courant.jours[i] && courant.jours[i].jeton;
+            if (j) toileReveilAgir(toile, j, relire).then(function (ok) { if (!ok) echec("Le réveil n'a pas répondu"); });
+          }, x.nom);
         });
       }
-      var bas = el("div", "bas-r", fen), jt = r.jeton || {};
-      var a = bouton(bas, "actif" + (r.actif ? " on" : ""), r.actif ? "Allumé" : "Éteint", function () { if (jt.actif) toileReveilAgir(toile, jt.actif, relire); });
-      a.disabled = !jt.actif;
-      var ok = bouton(bas, "", "Enregistrer l'heure", function () {
-        if (!jt.heure) return;
-        var etat = el("span", "p-etat", null);
-        ok.disabled = true;
-        piecesDemander(toile.contexte().agir, { jeton: jt.heure, valeur: pad(edition[0]) + ":" + pad(edition[1]) }).then(function (res) { ok.disabled = false; if (res.status === 200 && res.corps && res.corps.ok) { if (relire) relire(); } else { etat.textContent = piecesErreur(res); ok.textContent = etat.textContent; } });
-      });
-      ok.disabled = !jt.heure;
-      bouton(bas, "", "Fermer", fermer);
+      jours.forEach(function (j, i) { var b = js.children[i]; b.className = j.on ? "on" : ""; b.disabled = !j.jeton; b.setAttribute("aria-pressed", j.on ? "true" : "false"); });
     }
     return { donner: function (r) { courant = r || null; dessiner(); }, oublier: function () { courant = null; dessiner(); } };
   }
@@ -28611,9 +28685,8 @@
     ".accueil .carte.travail { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; } .accueil .carte.travail .t { flex: 1; }",
     ".accueil .panneau-min { position: absolute; left: 40px; right: 40px; bottom: calc(var(--barre-h) + 180px); z-index: 25; padding: 28px; display: flex; flex-direction: column; gap: 18px; " + MATIERE.panneau + " }",
     ".accueil .panneau-min .t { font-size: 30px; } .accueil .panneau-min .durees { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; } .accueil .panneau-min button { height: 84px; font-size: 28px; border-radius: 42px; " + MATIERE.pilule + " }",
-    ".accueil .panneau-min .m { display: flex; align-items: center; gap: 16px; font-size: 28px; } .accueil .panneau-min .m .n { flex: 1; } .accueil .panneau-min .m b { font-size: 40px; " + MATIERE.num + " } .accueil .panneau-min .m.fini b { color: var(--t-amber); } .accueil .panneau-min .m button { min-width: 160px; }",
-    ".accueil .minuteurs-cours { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; } .accueil .minuteurs-cours:empty { display: none; } .accueil .minuteurs-cours span { --c: var(--t-c-sarcelle); border-radius: 24px; padding: 8px 18px; font-size: 26px; font-family: var(--t-num); font-variant-numeric: tabular-nums; " + MATIERE.actif + " }"
-  ].join("\n") + "\n" + TOILE_MOMENTS_CSS + "\n" + TOILE_METEO_CARTE_CSS;
+    ".accueil .panneau-min .m { display: flex; align-items: center; gap: 16px; font-size: 28px; } .accueil .panneau-min .m .n { flex: 1; } .accueil .panneau-min .m b { font-size: 40px; " + MATIERE.num + " } .accueil .panneau-min .m.fini b { color: var(--t-amber); } .accueil .panneau-min .m button { min-width: 160px; }"
+  ].join("\n") + "\n" + TOILE_MOMENTS_CSS + "\n" + TOILE_METEO_CARTE_CSS + "\n" + TOILE_MINUTEUR_CARTE_CSS;
   var TOILE_JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
   var TOILE_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
   // Rouvre un Récent (accueil, Récents) : la toile le montre, sans rappeler Mistral.
@@ -28651,7 +28724,7 @@
     // qui tourne, « En ce moment ») vient en tête, seulement quand il y a quelque chose à dire.
     var encarts = el("div", "encarts", premier);
     var alerte = el("div", "alerte", encarts);
-    var cours = el("div", "minuteurs-cours", encarts);
+    var cours = toileMinuteursCartes(el("div", "minuteurs-cours", encarts));
     var zoneMoments = el("div", "moments", encarts); zoneMoments.hidden = true;
     function titre(carte, trait, texte) { var t = el("div", "t", carte); toileTrait(trait, t); return el("span", "", t, texte); }
     var cMeteo = el("div", "carte meteo meteo-c", encarts); el("div", "teinte", cMeteo); titre(cMeteo, "nuage", "Météo à la maison"); var meteo = el("div", "", cMeteo);
@@ -28737,9 +28810,7 @@
       var hm = hhmm(d).split(":");
       if (heure.dataset.h !== hm.join(":")) { heure.dataset.h = hm.join(":"); heure.replaceChildren(document.createTextNode(hm[0])); el("span", "", heure, ":"); heure.appendChild(document.createTextNode(hm[1])); }
       date.textContent = TOILE_JOURS[d.getDay()] + " " + d.getDate() + " " + TOILE_MOIS[d.getMonth()];
-      cours.replaceChildren();
-      var t = Date.now();
-      toileMinuteursTic().forEach(function (m) { el("span", "", cours, m.pause != null ? "⏸ " + toileReste(m.pause) : m.fin > t ? "⏱ " + toileReste(m.fin - t) : "⏱ terminé"); });
+      cours.dessiner();
       if (!panneau.el.hidden) panneau.dessiner();
     }
     function lireMeteo() {
@@ -31556,7 +31627,7 @@
     window.IgorToileEcrans.courant = api;
     return api;
   }
-  // ----- B2 sur la toile du mur : Bureau, Pages, mini-lecteur de musique -----
+  // ----- B2 sur la toile du mur : Bureau et Pages -----
   // Conception du 12 décembre 2026 (croquis 130, 131, 132). Trois écrans posés par-dessus la vue (jamais
   // sur la barre du bas, qui garde « Accueil ») :
   //  - Bureau (variante A, « colonne du jour ») : prochain rendez-vous et « Ouvrir le lien sur l'ordinateur »,
@@ -31605,10 +31676,7 @@
     ".ecran-b2 .etat-b2.err { color: var(--t-amber); }",
     ".ecran-b2 .note-r { font-size: 26px; } .ecran-b2 .note-r b { color: var(--t-amber); font-weight: 600; }",
     // La musique seule sur la toile prend toute la hauteur (croquis 132, A : la grande pochette).
-    ".pile .piece[data-type=musique]:only-child { flex: 1 1 auto; }",
-    // Le mini-lecteur, en tête du panneau du son.
-    ".mini-b2 { min-height: 0; --igor-zoom: 2; }",
-    ".mini-b2[hidden] { display: none; }"
+    ".pile .piece[data-type=musique]:only-child { flex: 1 1 auto; }"
   ].join("\n");
 
   var B2_PAS_HTTPS = "Seules les adresses en https s'ouvrent ici (https://…).";
@@ -31975,34 +32043,6 @@
       });
     }
 
-    // ===== le mini-lecteur, en tête du panneau du son =====
-    var mini = null;
-    if (toile.son && toile.son.panneau) {
-      mini = el("div", "mini-b2", null);
-      mini.hidden = true;
-      toile.son.panneau.insertBefore(mini, toile.son.panneau.firstChild);
-      var vuMini = 0;
-      var lireMini = function () {
-        if (toile.son.panneau.hidden || Date.now() - vuMini < 4000) return;
-        vuMini = Date.now();
-        demander("/toile/musique").then(function (j) {
-          toilePanneOter(mini);
-          if (!j || !j.etat) { mini.hidden = true; return; }
-          if (!mini.firstChild) {
-            var p = fabriquerPiece({ type: "musique", sorte: "native", donnees: { lecteur: j.lecteur, etat: j.etat.etat, detail: j.etat, suivants: [] } }, null, toile.contexte());
-            mini.appendChild(p);
-          }
-          mini.hidden = false;
-        }, function (s) {
-          // Pas réglée ou pas permise : rien. En panne : le dire dans le panneau.
-          if (s === 403 || s === 404 || s === 503) { mini.hidden = true; return; }
-          mini.replaceChildren(); mini.hidden = false;
-          toilePanne(mini, function () { vuMini = 0; lireMini(); }, "La musique ne répond pas");
-        });
-      };
-      setInterval(lireMini, 1000);
-    }
-
     var b2 = {
       ouvrirBureau: function () { ouvrirBureau(true); },
       ouvrirPages: function () { ouvrirPages(); },
@@ -32053,19 +32093,18 @@
   // Les images sont des identifiants du relais du site ; tout texte passe par el() (textContent).
   // NON ESSAYÉ contre un vrai Music Assistant : le site est simulé dans les essais.
   var TOILE_MUSIQUE_CSS = [
-    ".accueil .bas .mini-acc { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 104px; padding: 10px 14px; " + MATIERE.tuile + " }",
-    ".accueil .bas .mini-acc .ouvrir { flex: 1; min-width: 0; height: auto; min-height: 84px; display: flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: 18px; padding: 0; background: transparent; border: 0; box-shadow: none; text-align: left; border-radius: 16px; }",
-    ".accueil .bas .mini-acc .poch { flex: none; width: 84px; height: 84px; border-radius: 18px; display: grid; place-items: center; overflow: hidden; " + MATIERE.creux + " }",
-    ".accueil .bas .mini-acc .poch img { width: 100%; height: 100%; object-fit: cover; display: block; }",
-    ".accueil .bas .mini-acc .poch .note, .musique-b2 .tuile-m .poch .note { display: grid; place-items: center; color: var(--t-red); } .accueil .bas .mini-acc .poch .note { color: var(--t-violet); } .accueil .bas .mini-acc .poch .note svg { width: 44px; height: 44px; fill: currentColor; } .musique-b2 .tuile-m .poch .note svg { width: 40%; height: 40%; fill: currentColor; }",
-    ".accueil .bas .mini-acc .prog { display: block; height: 6px; margin-top: 8px; border-radius: 3px; overflow: hidden; " + MATIERE.creuxFin + " } .accueil .bas .mini-acc .prog b { --c: var(--t-c-media); display: block; height: 100%; border-radius: 3px; " + MATIERE.pleinCouleur + " }",
-    ".accueil .bas .mini-acc .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }",
-    ".accueil .bas .mini-acc .ti { font-size: 28px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
-    ".accueil .bas .mini-acc .ar { font-size: 23px; color: var(--t-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
-    ".accueil .bas .mini-acc .pp { flex: none; width: 96px; height: 84px; padding: 0; border-radius: 42px; display: grid; place-items: center; " + MATIERE.rond + " }",
-    ".accueil .bas .mini-acc .pp svg { width: 38px; height: 38px; fill: currentColor; display: block; }",
-    // L'écran Musique (croquis 175, déduit de la Maison : non dessiné) : les enceintes sont des puces (celle qui est
-    // visée pleine et claire), les résultats des tuiles dont la pochette est un creux, « + File » une puce.
+    // La musique en lecture (croquis 175, planche B) : une carte, la pochette (ou la note) dans un cercle violet, le
+    // titre, l'artiste et l'enceinte, la barre qui avance pour de vrai, pause et suivant.
+    ".accueil .bas .mini-acc { display: flex; align-items: center; gap: 26px; width: 100%; padding: 28px 32px; " + MATIERE.carte + " }",
+    ".accueil .bas .mini-acc .ouvrir { flex: 1; min-width: 0; height: auto; min-height: 96px; display: flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: 26px; padding: 0; background: transparent; border: 0; box-shadow: none; text-align: left; border-radius: 48px; }",
+    ".accueil .bas .mini-acc .poch { flex: none; width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; background: rgba(var(--t-c-media), .12); border: 1px solid rgba(var(--t-c-media), .35); color: var(--t-violet); font-size: 40px; }",
+    ".accueil .bas .mini-acc .poch img { width: 100%; height: 100%; object-fit: cover; display: block; } .accueil .bas .mini-acc .poch .note { display: grid; place-items: center; }",
+    ".accueil .bas .mini-acc .prog { display: block; height: 5px; margin-top: 12px; border-radius: 3px; overflow: hidden; background: rgba(255,255,255,.1); } .accueil .bas .mini-acc .prog[hidden] { display: none; } .accueil .bas .mini-acc .prog b { display: block; width: 100%; height: 100%; border-radius: 3px; background: rgb(var(--t-c-media)); transform-origin: 0 50%; }",
+    ".accueil .bas .mini-acc .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }",
+    ".accueil .bas .mini-acc .ti { font: 500 26px/32px var(--t-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".accueil .bas .mini-acc .ar { font-size: 22px; line-height: 32px; color: var(--t-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".accueil .bas .mini-acc .cercle { flex: none; width: 72px; height: 72px; padding: 0; border-radius: 50%; display: grid; place-items: center; font-size: 30px; " + MATIERE.rond + " }",
+    ".musique-b2 .tuile-m .poch .note { display: grid; place-items: center; color: var(--t-red); } .musique-b2 .tuile-m .poch .note svg { width: 40%; height: 40%; fill: currentColor; }",
     ".musique-b2 .puces-b2 { display: flex; gap: 12px; flex-wrap: wrap; }",
     ".musique-b2 .puces-b2 button { min-height: 64px; padding: 0 26px; font-size: 24px; font-weight: 500; border-radius: 32px; " + MATIERE.puce + " }",
     ".musique-b2 .puces-b2 button.on { " + MATIERE.choisi + " }",
@@ -32097,12 +32136,13 @@
     var cible = null; // l'enceinte choisie sur l'écran (sinon celle du site)
     // Sans pochette : une note de musique, dans la palette d'Igor.
     function note(p) { var s = el("span", "note", p); s.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M9 3v11.3A3.5 3.5 0 1 0 11 17V8h7V3z'/></svg>"; return s; }
-    function pochette(parent, url) {
+    function pochette(parent, url, trait) {
+      var vide = trait ? function (p) { toileTrait(trait, el("span", "note", p)); } : note;
       var p = el("span", "poch", parent);
       if (url) {
         var i = el("img", "", p); i.alt = ""; i.src = url;
-        i.addEventListener("error", function () { i.remove(); note(p); });
-      } else note(p);
+        i.addEventListener("error", function () { i.remove(); vide(p); });
+      } else vide(p);
       return p;
     }
     function pourquoi(err, defaut) {
@@ -32230,25 +32270,27 @@
         var tx = el("span", "tx", ouvre), ti = el("span", "ti", tx), ar = el("span", "ar", tx);
         var barre = el("span", "prog", tx), rempli = el("b", "", barre);
         barre.hidden = true;
-        var pp = el("button", "pp", n); pp.type = "button";
+        var pp = el("button", "pp cercle", n), sv = el("button", "sv cercle", n); pp.type = sv.type = "button";
+        toileTrait("suivant", sv); sv.setAttribute("aria-label", "Morceau suivant");
         var etat = null, vuPoch = null, tic = null;
         ouvre.addEventListener("click", ouvrir);
         function avance() {
           if (!etat || typeof etat.duree !== "number" || etat.duree <= 0 || typeof etat.position !== "number") { barre.hidden = true; return; }
           var pos = etat.position + (etat.etat === "lecture" ? (Date.now() - etat.vuA) / 1000 : 0);
-          barre.hidden = false; rempli.style.width = Math.max(0, Math.min(100, (100 * pos) / etat.duree)) + "%";
+          barre.hidden = false; rempli.style.transform = "scaleX(" + Math.max(0, Math.min(1, pos / etat.duree)).toFixed(4) + ")";
         }
         function dessiner(e) {
           etat = Object.assign({}, e, { vuA: Date.now() });
           ti.textContent = piecesTexte(e.titre || "Sans titre", 120);
-          ar.textContent = piecesTexte(e.artiste || "", 80);
+          // « Un groupe · Enceinte du salon », avec ce que le lecteur donne.
+          ar.textContent = [piecesTexte(e.artiste || "", 80), typeof e.nom === "string" && e.nom ? piecesNomLecteur(e.nom) : ""].filter(Boolean).join(" · ");
           var url = e.pochette ? base() + "/pochette?lecteur=" + encodeURIComponent(e.lecteur || "") + "&v=" + encodeURIComponent(e.pochette) : "";
           if (url !== vuPoch) {
             vuPoch = url;
-            var neuf = pochette(null, url);
+            var neuf = pochette(null, url, "note");
             ouvre.replaceChild(neuf, poch); poch = neuf;
           }
-          pp.innerHTML = B2_ICONES[e.etat === "lecture" ? "pause" : "lecture"];
+          pp.innerHTML = toileTraitSvg(e.etat === "lecture" ? "pause" : "lecture");
           pp.dataset.icone = e.etat === "lecture" ? "pause" : "lecture";
           pp.setAttribute("aria-label", e.etat === "lecture" ? "Pause" : "Lecture");
           avance(); clearInterval(tic); tic = setInterval(avance, 1000);
@@ -32265,11 +32307,13 @@
             if (typeof montrer === "function") montrer(false, !(s === 403 || s === 404 || s === 503));
           });
         }
-        pp.addEventListener("click", function () {
-          var corps = { commande: "basculer" };
+        function commander(c) {
+          var corps = { commande: c };
           if (etat && etat.lecteur) corps.lecteur = etat.lecteur;
           o.poster("/toile/musique/commande", corps).then(function (r) { if (r && r.etat) recu(r.etat); else lire(); }, function (err) { ar.textContent = pourquoi(err); });
-        });
+        }
+        pp.addEventListener("click", function () { commander("basculer"); });
+        sv.addEventListener("click", function () { commander("suivant"); });
         setInterval(lire, 5000);
         lire();
         return n;

@@ -66,6 +66,15 @@ describe("vueReveil", () => {
     sonnerie = "ringing"; expect(vueReveil(r, etats(), f)).toMatchObject({ sonne: true, etat: "sonne" });
     sonnerie = "snoozed"; expect(vueReveil(r, etats(), f)).toMatchObject({ sonne: true, etat: "repetition" });
   });
+  it("pendant la sonnerie : depuis quand elle dure, si Home Assistant le dit ; jamais en répétition ni sans date", () => {
+    const f = fabriqueJetons(acteur, tout, new JetonsAction());
+    const r = trouverReveil(registre(), () => true)!;
+    const avec = (quand?: string) => etats().map((e) => (e.entity_id === "sensor.matin_state" ? { ...e, last_changed: quand } : e));
+    sonnerie = "ringing"; expect(vueReveil(r, avec("2027-01-04T06:30:00+00:00"), f).depuis).toBe("2027-01-04T06:30:00.000Z");
+    expect(vueReveil(r, avec(), f).depuis).toBeUndefined(); expect(vueReveil(r, avec("hier"), f).depuis).toBeUndefined();
+    sonnerie = "snoozed"; expect(vueReveil(r, avec("2027-01-04T06:30:00+00:00"), f).depuis).toBeUndefined();
+    sonnerie = "idle";
+  });
   it("pendant la sonnerie, « pause » met en pause les lecteurs qui jouent et que le mur lit (aucun sinon)", () => {
     const jetons = new JetonsAction();
     const f = fabriqueJetons(acteur, tout, jetons);

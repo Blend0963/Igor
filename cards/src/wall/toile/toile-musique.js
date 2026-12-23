@@ -9,19 +9,18 @@
   // Les images sont des identifiants du relais du site ; tout texte passe par el() (textContent).
   // NON ESSAYÉ contre un vrai Music Assistant : le site est simulé dans les essais.
   var TOILE_MUSIQUE_CSS = [
-    ".accueil .bas .mini-acc { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 104px; padding: 10px 14px; " + MATIERE.tuile + " }",
-    ".accueil .bas .mini-acc .ouvrir { flex: 1; min-width: 0; height: auto; min-height: 84px; display: flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: 18px; padding: 0; background: transparent; border: 0; box-shadow: none; text-align: left; border-radius: 16px; }",
-    ".accueil .bas .mini-acc .poch { flex: none; width: 84px; height: 84px; border-radius: 18px; display: grid; place-items: center; overflow: hidden; " + MATIERE.creux + " }",
-    ".accueil .bas .mini-acc .poch img { width: 100%; height: 100%; object-fit: cover; display: block; }",
-    ".accueil .bas .mini-acc .poch .note, .musique-b2 .tuile-m .poch .note { display: grid; place-items: center; color: var(--t-red); } .accueil .bas .mini-acc .poch .note { color: var(--t-violet); } .accueil .bas .mini-acc .poch .note svg { width: 44px; height: 44px; fill: currentColor; } .musique-b2 .tuile-m .poch .note svg { width: 40%; height: 40%; fill: currentColor; }",
-    ".accueil .bas .mini-acc .prog { display: block; height: 6px; margin-top: 8px; border-radius: 3px; overflow: hidden; " + MATIERE.creuxFin + " } .accueil .bas .mini-acc .prog b { --c: var(--t-c-media); display: block; height: 100%; border-radius: 3px; " + MATIERE.pleinCouleur + " }",
-    ".accueil .bas .mini-acc .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }",
-    ".accueil .bas .mini-acc .ti { font-size: 28px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
-    ".accueil .bas .mini-acc .ar { font-size: 23px; color: var(--t-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
-    ".accueil .bas .mini-acc .pp { flex: none; width: 96px; height: 84px; padding: 0; border-radius: 42px; display: grid; place-items: center; " + MATIERE.rond + " }",
-    ".accueil .bas .mini-acc .pp svg { width: 38px; height: 38px; fill: currentColor; display: block; }",
-    // L'écran Musique (croquis 175, déduit de la Maison : non dessiné) : les enceintes sont des puces (celle qui est
-    // visée pleine et claire), les résultats des tuiles dont la pochette est un creux, « + File » une puce.
+    // La musique en lecture (croquis 175, planche B) : une carte, la pochette (ou la note) dans un cercle violet, le
+    // titre, l'artiste et l'enceinte, la barre qui avance pour de vrai, pause et suivant.
+    ".accueil .bas .mini-acc { display: flex; align-items: center; gap: 26px; width: 100%; padding: 28px 32px; " + MATIERE.carte + " }",
+    ".accueil .bas .mini-acc .ouvrir { flex: 1; min-width: 0; height: auto; min-height: 96px; display: flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: 26px; padding: 0; background: transparent; border: 0; box-shadow: none; text-align: left; border-radius: 48px; }",
+    ".accueil .bas .mini-acc .poch { flex: none; width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; background: rgba(var(--t-c-media), .12); border: 1px solid rgba(var(--t-c-media), .35); color: var(--t-violet); font-size: 40px; }",
+    ".accueil .bas .mini-acc .poch img { width: 100%; height: 100%; object-fit: cover; display: block; } .accueil .bas .mini-acc .poch .note { display: grid; place-items: center; }",
+    ".accueil .bas .mini-acc .prog { display: block; height: 5px; margin-top: 12px; border-radius: 3px; overflow: hidden; background: rgba(255,255,255,.1); } .accueil .bas .mini-acc .prog[hidden] { display: none; } .accueil .bas .mini-acc .prog b { display: block; width: 100%; height: 100%; border-radius: 3px; background: rgb(var(--t-c-media)); transform-origin: 0 50%; }",
+    ".accueil .bas .mini-acc .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }",
+    ".accueil .bas .mini-acc .ti { font: 500 26px/32px var(--t-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".accueil .bas .mini-acc .ar { font-size: 22px; line-height: 32px; color: var(--t-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".accueil .bas .mini-acc .cercle { flex: none; width: 72px; height: 72px; padding: 0; border-radius: 50%; display: grid; place-items: center; font-size: 30px; " + MATIERE.rond + " }",
+    ".musique-b2 .tuile-m .poch .note { display: grid; place-items: center; color: var(--t-red); } .musique-b2 .tuile-m .poch .note svg { width: 40%; height: 40%; fill: currentColor; }",
     ".musique-b2 .puces-b2 { display: flex; gap: 12px; flex-wrap: wrap; }",
     ".musique-b2 .puces-b2 button { min-height: 64px; padding: 0 26px; font-size: 24px; font-weight: 500; border-radius: 32px; " + MATIERE.puce + " }",
     ".musique-b2 .puces-b2 button.on { " + MATIERE.choisi + " }",
@@ -53,12 +52,13 @@
     var cible = null; // l'enceinte choisie sur l'écran (sinon celle du site)
     // Sans pochette : une note de musique, dans la palette d'Igor.
     function note(p) { var s = el("span", "note", p); s.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M9 3v11.3A3.5 3.5 0 1 0 11 17V8h7V3z'/></svg>"; return s; }
-    function pochette(parent, url) {
+    function pochette(parent, url, trait) {
+      var vide = trait ? function (p) { toileTrait(trait, el("span", "note", p)); } : note;
       var p = el("span", "poch", parent);
       if (url) {
         var i = el("img", "", p); i.alt = ""; i.src = url;
-        i.addEventListener("error", function () { i.remove(); note(p); });
-      } else note(p);
+        i.addEventListener("error", function () { i.remove(); vide(p); });
+      } else vide(p);
       return p;
     }
     function pourquoi(err, defaut) {
@@ -186,25 +186,27 @@
         var tx = el("span", "tx", ouvre), ti = el("span", "ti", tx), ar = el("span", "ar", tx);
         var barre = el("span", "prog", tx), rempli = el("b", "", barre);
         barre.hidden = true;
-        var pp = el("button", "pp", n); pp.type = "button";
+        var pp = el("button", "pp cercle", n), sv = el("button", "sv cercle", n); pp.type = sv.type = "button";
+        toileTrait("suivant", sv); sv.setAttribute("aria-label", "Morceau suivant");
         var etat = null, vuPoch = null, tic = null;
         ouvre.addEventListener("click", ouvrir);
         function avance() {
           if (!etat || typeof etat.duree !== "number" || etat.duree <= 0 || typeof etat.position !== "number") { barre.hidden = true; return; }
           var pos = etat.position + (etat.etat === "lecture" ? (Date.now() - etat.vuA) / 1000 : 0);
-          barre.hidden = false; rempli.style.width = Math.max(0, Math.min(100, (100 * pos) / etat.duree)) + "%";
+          barre.hidden = false; rempli.style.transform = "scaleX(" + Math.max(0, Math.min(1, pos / etat.duree)).toFixed(4) + ")";
         }
         function dessiner(e) {
           etat = Object.assign({}, e, { vuA: Date.now() });
           ti.textContent = piecesTexte(e.titre || "Sans titre", 120);
-          ar.textContent = piecesTexte(e.artiste || "", 80);
+          // « Un groupe · Enceinte du salon », avec ce que le lecteur donne.
+          ar.textContent = [piecesTexte(e.artiste || "", 80), typeof e.nom === "string" && e.nom ? piecesNomLecteur(e.nom) : ""].filter(Boolean).join(" · ");
           var url = e.pochette ? base() + "/pochette?lecteur=" + encodeURIComponent(e.lecteur || "") + "&v=" + encodeURIComponent(e.pochette) : "";
           if (url !== vuPoch) {
             vuPoch = url;
-            var neuf = pochette(null, url);
+            var neuf = pochette(null, url, "note");
             ouvre.replaceChild(neuf, poch); poch = neuf;
           }
-          pp.innerHTML = B2_ICONES[e.etat === "lecture" ? "pause" : "lecture"];
+          pp.innerHTML = toileTraitSvg(e.etat === "lecture" ? "pause" : "lecture");
           pp.dataset.icone = e.etat === "lecture" ? "pause" : "lecture";
           pp.setAttribute("aria-label", e.etat === "lecture" ? "Pause" : "Lecture");
           avance(); clearInterval(tic); tic = setInterval(avance, 1000);
@@ -221,11 +223,13 @@
             if (typeof montrer === "function") montrer(false, !(s === 403 || s === 404 || s === 503));
           });
         }
-        pp.addEventListener("click", function () {
-          var corps = { commande: "basculer" };
+        function commander(c) {
+          var corps = { commande: c };
           if (etat && etat.lecteur) corps.lecteur = etat.lecteur;
           o.poster("/toile/musique/commande", corps).then(function (r) { if (r && r.etat) recu(r.etat); else lire(); }, function (err) { ar.textContent = pourquoi(err); });
-        });
+        }
+        pp.addEventListener("click", function () { commander("basculer"); });
+        sv.addEventListener("click", function () { commander("suivant"); });
         setInterval(lire, 5000);
         lire();
         return n;

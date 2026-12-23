@@ -3,14 +3,22 @@
   // /notifications à ce mur (clé dans son réceptacle : clé retirée, le site répond 403 et la cloche disparaît).
   // Sa pastille dit le nombre de non lues (plus récentes que la dernière ouverture du panneau, gardée par le
   // navigateur du mur). Une notification nouvelle fait osciller la cloche, sans son. Le panneau, au-dessus de la
-  // barre : les notifications regroupées par source (Maison = Home Assistant, Igor, Autres), les plus récentes
-  // d'abord, l'heure, le titre et le texte (gras, listes et lignes ; tout en nœuds texte, jamais d'innerHTML) ;
-  // toucher une notification qui porte une note ou un rendez-vous ouvre l'onglet Notes ou Agenda, sinon la déplie ;
-  // « Effacer » sur chacune, « Tout effacer » avec un second toucher. Le site ne donne que des jetons opaques.
+  // barre, est celui du croquis 175 (planche B) : une seule liste, les plus récentes d'abord ; un pictogramme au trait,
+  // le titre, le texte (gras, listes et lignes ; tout en nœuds texte, jamais d'innerHTML), l'heure à droite. Toucher une
+  // ligne la déplie : sa source, « Ouvrir la note » (l'agenda, les mises à jour), « Répondre », « Effacer ». « Tout
+  // effacer » demande un second toucher. Le site ne donne que des jetons opaques.
   // Relu toutes les 30 s (par la boucle de lecture de la toile), toutes les 5 s quand le panneau est ouvert.
   var NOTIFS_RELIRE_MS = 30000;
   var NOTIFS_VU = "igor-mur-notifications-vu";
-  var NOTIFS_SOURCES = [["maison", "Maison", "Home Assistant"], ["igor", "Igor", ""], ["autres", "Autres", "envoyées par l'extérieur"]];
+  var NOTIFS_SOURCES = { maison: "Home Assistant", igor: "Igor", autres: "Envoyée par l'extérieur", telephone: "Téléphone" };
+  var NOTIFS_OUVRE = { notes: "Ouvrir la note", agenda: "Ouvrir l'agenda", maj: "Ouvrir les mises à jour" };
+  // Le pictogramme dit ce que c'est : un rendez-vous, une note, une chose finie, une mise à jour ; sinon, d'où ça vient.
+  function notifsTrait(n) {
+    var va = notifsOuvre(n);
+    if (va) return { agenda: "agenda", notes: "pages", maj: "recents" }[va];
+    if (/termin|fini/i.test(n.titre || "")) return "coche";
+    return { maison: "maison", igor: "etincelle", telephone: "mobile" }[n.source] || "cloche";
+  }
   var TOILE_NOTIFS_CSS = [
     MDR_CSS(".panneau-notifs .n-x"),
     ".barre > .gauche > button.cloche { position: relative; }",
@@ -25,40 +33,31 @@
     ".panneau-notifs { position: absolute; left: 24px; right: 24px; bottom: calc(var(--barre-h) + 12px); max-height: calc(100% - var(--barre-h) - 140px); z-index: 140; display: flex; flex-direction: column;",
     // La matière (croquis 175, mur B) : le panneau est une plaque en relief ; les notifications y sont des lignes à plat,
     // séparées par un filet (rien en relief dans la liste qui défile : aucune ombre rognée).
-    "  overflow: hidden; animation: fondu 0.2s both; " + MATIERE.panneau + " }",
-    ".panneau-notifs .n-tete { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 20px 20px 16px 30px; border-bottom: 1px solid var(--t-line); }",
-    ".panneau-notifs .n-titre { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 14px; font-size: 34px; font-weight: 500; }",
-    ".panneau-notifs .n-titre svg { width: 40px; height: 40px; fill: currentColor; flex: none; }",
-    ".panneau-notifs .n-tete button { flex: none; height: 72px; min-height: 72px; display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1.1; padding: 0 28px; border-radius: 36px; font-size: 25px; " + MATIERE.pilule + " }",
-    ".panneau-notifs .n-tete .tout-effacer.confirmer { font-weight: 600; font-size: 22px; padding: 0 20px; " + MATIERE.principal + " }",
-    ".panneau-notifs .n-liste { flex: 1 1 auto; min-height: 0; overflow-y: auto; touch-action: pan-y; padding: 8px 20px 20px; }",
-    ".panneau-notifs .n-sec { display: flex; align-items: baseline; gap: 12px; padding: 26px 10px 10px; font-size: 19px; " + MATIERE.etiquette + " }",
-    ".panneau-notifs .n-sec i { font-style: normal; letter-spacing: 0; text-transform: none; color: var(--t-mute); }",
-    ".panneau-notifs .n-sec b { margin-left: auto; font-family: var(--t-num); font-weight: 500; color: var(--t-mute); letter-spacing: 0; }",
-    ".panneau-notifs .n { display: flex; align-items: flex-start; gap: 16px; margin: 0; padding: 18px 12px 18px 20px; background: transparent; border-left: 5px solid transparent; }",
-    ".panneau-notifs .n + .n { " + MATIERE.filet + " }",
-    ".panneau-notifs .n.nouvelle { border-left-color: var(--t-red); }",
-    ".panneau-notifs .n .n-corps { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; text-align: left; background: transparent; padding: 0; min-height: 64px; border-radius: 0; }",
-    ".panneau-notifs .n .n-haut { display: flex; align-items: baseline; gap: 14px; }",
-    ".panneau-notifs .n .n-h { flex: none; font-family: var(--t-num); font-size: 22px; color: var(--t-mute); }",
-    ".panneau-notifs .n .n-t { flex: 1; min-width: 0; font-size: 27px; font-weight: 500; overflow-wrap: anywhere; }",
-    ".panneau-notifs .n .n-va { flex: none; font-size: 21px; color: var(--t-blue); }",
-    ".panneau-notifs .n .n-x { font-size: 24px; line-height: 1.35; color: var(--t-dim); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }",
+    "  overflow: hidden; animation: fondu 0.2s both; " + MATIERE.panneau + " padding: 28px 0 10px; }",
+    ".panneau-notifs .n-tete { flex: none; display: flex; align-items: center; gap: 12px; min-height: 26px; padding: 0 32px; }",
+    ".panneau-notifs .n-titre { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; font-size: 19px; line-height: 23px; " + MATIERE.etiquette + " } .panneau-notifs .n-titre svg { font-size: 26px; color: var(--t-mute); }",
+    // « Tout effacer » et la croix : discrets comme au croquis, touchés sur 64 px.
+    ".panneau-notifs .n-tete button { flex: none; height: 64px; margin: -19px 0; padding: 0 12px; background: transparent; border: 0; box-shadow: none; border-radius: 32px; font: 400 21px var(--t-font); letter-spacing: .04em; color: var(--t-dim); } .panneau-notifs .n-tete .fermer { width: 64px; padding: 0; margin-right: -20px; display: grid; place-items: center; font-size: 26px; } .panneau-notifs .n-tete .tout-effacer.confirmer { color: var(--t-amber); font-weight: 500; }",
+    ".panneau-notifs .n-liste { flex: 1 1 auto; min-height: 0; overflow-y: auto; touch-action: pan-y; padding: 0 32px; }",
+    ".panneau-notifs .n { padding: 18px 0; } .panneau-notifs .n + .n { " + MATIERE.filet + " }",
+    ".panneau-notifs .n .n-corps { width: 100%; height: auto; min-height: 64px; display: flex; gap: 18px; align-items: flex-start; text-align: left; background: transparent; border: 0; box-shadow: none; padding: 0; border-radius: 0; }",
+    ".panneau-notifs .n .n-corps > svg { flex: none; font-size: 30px; margin-top: 4px; color: var(--t-dim); } .panneau-notifs .n.nouvelle .n-corps > svg { color: var(--t-fg); }",
+    ".panneau-notifs .n .n-q { flex: 1; min-width: 0; display: block; }",
+    ".panneau-notifs .n .n-t { display: block; font: 500 25px/30px var(--t-font); color: var(--t-fg); overflow-wrap: anywhere; }",
+    ".panneau-notifs .n .n-h { flex: none; font: 400 20px/24px var(--t-num); color: var(--t-mute); }",
+    ".panneau-notifs .n .n-x { font-size: 22px; line-height: 32px; color: var(--t-dim); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }",
     ".panneau-notifs .n.ouverte .n-x { display: block; -webkit-line-clamp: none; }",
-    ".panneau-notifs .n .n-img { display: block; max-width: 100%; max-height: 420px; margin-top: 10px; border-radius: 18px; object-fit: contain; align-self: flex-start; background: var(--t-creux); }",
+    ".panneau-notifs .n .n-img { display: block; max-width: 100%; max-height: 420px; margin-top: 10px; border-radius: 18px; object-fit: contain; background: var(--t-creux); }",
     ".panneau-notifs .n .n-x strong { color: var(--t-fg); font-weight: 600; }",
-    ".panneau-notifs .n .effacer { flex: none; align-self: center; min-height: 64px; min-width: 64px; padding: 0 22px; border-radius: 32px; font-size: 22px; " + MATIERE.puce + " }",
-    ".panneau-notifs .n .effacer.rate { " + MATIERE.actif + " }",
-    ".panneau-notifs .n.n-tel .n-bloc { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }",
-    ".panneau-notifs .n.n-tel.lu { opacity: 0.6; }",
-    ".panneau-notifs .n-gestes { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }",
-    ".panneau-notifs .n-gestes button, .panneau-notifs .n-rep button { min-height: 64px; min-width: 64px; padding: 0 24px; border-radius: 32px; font-size: 22px; " + MATIERE.puce + " color: var(--t-fg); }",
-    ".panneau-notifs .n-dit { flex: 1; font-size: 21px; color: var(--t-dim); } .panneau-notifs .n-dit.rate { color: var(--t-amber); }",
-    ".panneau-notifs .n-rep { display: flex; gap: 10px; align-items: stretch; }",
+    ".panneau-notifs .n.n-tel.lu > .n-corps { opacity: 0.6; }",
+    ".panneau-notifs .n-gestes { display: none; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px; padding: 14px 0 4px 48px; } .panneau-notifs .n.ouverte .n-gestes { display: flex; }",
+    ".panneau-notifs .n-gestes button, .panneau-notifs .n-rep button { min-height: 64px; min-width: 64px; padding: 0 24px; border-radius: 32px; font: 500 22px var(--t-font); " + MATIERE.puce + " color: var(--t-fg); } .panneau-notifs .n-gestes .effacer.rate { " + MATIERE.actif + " }",
+    ".panneau-notifs .n-dit { flex: 1; font-size: 21px; color: var(--t-mute); } .panneau-notifs .n-dit.rate { color: var(--t-amber); }",
+    ".panneau-notifs .n-rep { display: flex; gap: 10px; margin-top: 14px; align-items: stretch; }",
     ".panneau-notifs .n-rep textarea { flex: 1; min-height: 72px; resize: none; font: inherit; font-size: 24px; padding: 14px 20px; border-radius: var(--t-r-bloc); outline: 0; box-sizing: border-box; " + MATIERE.champ + " }",
     ".panneau-notifs .n-rep .envoyer { " + MATIERE.principal + " }",
     ".panneau-notifs .n-vide { padding: 40px 10px; text-align: center; color: var(--t-mute); font-size: 28px; }",
-    ".panneau-notifs .n-panne { margin: 10px 0 0; padding: 14px 20px; border-radius: 18px; border: 1px solid var(--t-line); color: var(--t-dim); font-size: 22px; }",
+    ".panneau-notifs .n-panne { margin: 10px 0 14px; padding: 14px 20px; border-radius: 18px; border: 1px solid var(--t-line); color: var(--t-dim); font-size: 22px; }",
     "@media (prefers-reduced-motion: reduce) { .barre > .gauche > button.cloche.sonne svg, .panneau-notifs { animation: none; } }"
   ].join("\n");
 
@@ -109,9 +108,9 @@
     titre.innerHTML = toileTraitSvg("cloche");
     el("span", "", titre, "Notifications");
     var toutEff = el("button", "tout-effacer", tete, "Tout effacer"); toutEff.type = "button";
-    var fermer = el("button", "fermer", tete, "Fermer"); fermer.type = "button";
+    var fermer = el("button", "fermer", tete); fermer.type = "button"; fermer.setAttribute("aria-label", "Fermer"); toileTrait("croix", fermer);
     var liste = el("div", "n-liste", p);
-    var etat = null, vuA = 0, ouvert = false, plusRecente = 0, confirmer = null, enCours = false, vuOuverture = 0, redaction = false, repondus = {};
+    var etat = null, vuA = 0, ouvert = false, plusRecente = 0, confirmer = null, enCours = false, vuOuverture = 0, redaction = false, repondus = {}, dessine = "", depliees = {};
 
     function nonLues() {
       var vu = notifsVu();
@@ -135,74 +134,58 @@
       toutEff.classList.remove("confirmer");
       toutEff.textContent = "Tout effacer";
     }
-    function dessinerPanneau() {
-      liste.replaceChildren();
-      var ns = etat ? etat.notifications : [];
-      toutEff.hidden = !ns.length;
-      var vu = vuOuverture;
-      NOTIFS_SOURCES.forEach(function (s) {
-        var siennes = ns.filter(function (n) { return n.source === s[0]; });
-        if (!siennes.length) return;
-        var sec = el("div", "n-sec", liste, s[1]);
-        sec.dataset.source = s[0];
-        if (s[2]) el("i", "", sec, s[2]);
-        el("b", "", sec, String(siennes.length));
-        siennes.forEach(function (n) {
-          var l = el("div", "n" + (n.a > vu ? " nouvelle" : ""), liste);
-          l.dataset.source = s[0];
-          var corps = el("button", "n-corps", l); corps.type = "button";
-          var haut = el("div", "n-haut", corps);
-          el("span", "n-h", haut, notifsHeure(n.a));
-          el("span", "n-t", haut, n.titre || "");
-          var va = notifsOuvre(n);
-          if (va) el("span", "n-va", haut, va === "notes" ? "Ouvrir la note ›" : va === "agenda" ? "Ouvrir l'agenda ›" : "Ouvrir les mises à jour ›");
-          if (n.texte) notifsTexte(el("div", "n-x", corps), n.texte);
-          notifsImages(corps, n, o.api());
-          corps.addEventListener("click", function () {
-            if (va) { fermerPanneau(); o.ouvrirOnglet(va); return; }
-            l.classList.toggle("ouverte");
-          });
-          var x = el("button", "effacer", l, "Effacer"); x.type = "button";
-          x.setAttribute("aria-label", "Effacer « " + String(n.titre || "").slice(0, 60) + " »");
-          x.addEventListener("click", function () { effacer(n, x, l); });
-        });
+    function geste(parent, cls, texte, f) { var b = el("button", cls, parent, texte); b.type = "button"; b.addEventListener("click", function () { f(b); }); return b; }
+    /** Une ligne du croquis ; `n` : { source, a, titre, texte, nouvelle, images }. Rend la ligne et sa rangée de gestes (dépliée). */
+    function ligne(n, cle, cls) {
+      var l = el("div", "n" + (n.nouvelle ? " nouvelle" : "") + cls + (depliees[cle] ? " ouverte" : ""), liste);
+      l.dataset.source = n.source;
+      var corps = el("button", "n-corps", l); corps.type = "button";
+      toileTrait(notifsTrait(n), corps);
+      var q = el("span", "n-q", corps);
+      el("b", "n-t", q, n.titre || "");
+      if (n.texte) notifsTexte(el("div", "n-x", q), n.texte);
+      notifsImages(q, n, o.api());
+      el("time", "n-h", corps, notifsHeure(n.a));
+      corps.setAttribute("aria-expanded", depliees[cle] ? "true" : "false");
+      corps.addEventListener("click", function () {
+        depliees[cle] = l.classList.toggle("ouverte");
+        corps.setAttribute("aria-expanded", depliees[cle] ? "true" : "false");
       });
+      var gestes = el("div", "n-gestes", l);
+      return { el: l, gestes: gestes, dit: el("span", "n-dit", gestes, NOTIFS_SOURCES[n.source] || NOTIFS_SOURCES.autres) };
+    }
+    function dessinerPanneau() {
+      var ns = etat ? etat.notifications : [], tel = etat && etat.telephone;
+      // Rien de neuf depuis le dernier dessin : la liste reste (un doigt posé garde son bouton, le défilement sa place).
+      var vu = vuOuverture, cle = JSON.stringify([ns, tel, etat && etat.maison, vu, repondus]);
+      if (cle === dessine && liste.firstChild) return;
+      dessine = cle;
+      liste.replaceChildren();
+      toutEff.hidden = !ns.length;
+      var toutes = ns.map(function (n) { return { a: n.a, n: n }; });
       // Les notifications du téléphone du propriétaire (clé posée) : « Répondre » (quand l'application le permet) et
       // « Marquer lu », par le téléphone (mur/telephone-routes.ts) ; jamais effacées d'ici.
-      var tel = etat && etat.telephone;
-      if (tel && tel.liste.length) {
-        var st = el("div", "n-sec", liste, "Téléphone");
-        st.dataset.source = "telephone";
-        el("i", "", st, tel.nonLus ? tel.nonLus + " non lu" + (tel.nonLus > 1 ? "s" : "") : "");
-        el("b", "", st, String(tel.liste.length));
-        tel.liste.forEach(function (m) {
-          var lt = el("div", "n n-tel" + (m.lu ? " lu" : ""), liste);
-          lt.dataset.source = "telephone";
-          var bloc = el("div", "n-bloc", lt);
-          var ct = el("button", "n-corps", bloc); ct.type = "button";
-          var ht = el("div", "n-haut", ct);
-          el("span", "n-h", ht, notifsHeure(m.a));
-          el("span", "n-t", ht, String(m.app || "") + (m.de ? " · " + m.de : ""));
-          if (m.texte) el("div", "n-x", ct, String(m.texte));
-          ct.addEventListener("click", function () { lt.classList.toggle("ouverte"); });
-          if (typeof m.id !== "string") return;
-          var gestes = el("div", "n-gestes", bloc);
-          var dit = el("span", "n-dit", gestes, repondus[m.id] ? "Réponse envoyée" : "");
-          if (m.repondre === true) {
-            var rep = el("button", "repondre", gestes, "Répondre"); rep.type = "button";
-            rep.addEventListener("click", function () { ouvrirReponse(m, bloc, dit); });
-          }
-          if (!m.lu) {
-            var lu = el("button", "marquer-lu", gestes, "Marquer lu"); lu.type = "button";
-            lu.addEventListener("click", function () {
-              lu.disabled = true;
-              gesteTel("/telephone/message/lu", { id: m.id }, dit, function () { m.lu = true; lt.classList.add("lu"); lu.remove(); dit.textContent = "Lu"; }, function () { lu.disabled = false; });
-            });
-          }
-        });
-      }
-      if (!ns.length && !(tel && tel.liste.length)) el("div", "n-vide", liste, "Aucune notification.");
+      if (tel) tel.liste.forEach(function (m) { toutes.push({ a: m.a, m: m }); });
+      toutes.sort(function (x, y) { return y.a - x.a; });
+      toutes.forEach(function (x) {
+        if (x.m) { ligneTel(x.m); return; }
+        var n = x.n, va = notifsOuvre(n);
+        var l = ligne({ source: NOTIFS_SOURCES[n.source] ? n.source : "autres", a: n.a, titre: n.titre, texte: n.texte, images: n.images, ouvre: va, nouvelle: n.a > vu }, n.a + "|" + n.titre, "");
+        if (va) geste(l.gestes, "n-va", NOTIFS_OUVRE[va], function () { fermerPanneau(); o.ouvrirOnglet(va); });
+        geste(l.gestes, "effacer", "Effacer", function (b) { effacer(n, b, l.el); }).setAttribute("aria-label", "Effacer « " + String(n.titre || "").slice(0, 60) + " »");
+      });
+      if (!toutes.length) el("div", "n-vide", liste, "Aucune notification.");
       if (etat && etat.maison === "injoignable") el("div", "n-panne", liste, "Home Assistant ne répond pas : ses notifications manquent ici.");
+    }
+    function ligneTel(m) {
+      var l = ligne({ source: "telephone", a: m.a, titre: String(m.app || "") + (m.de ? " · " + m.de : ""), texte: m.texte ? String(m.texte) : "" }, "t" + m.a + "|" + m.id, " n-tel" + (m.lu ? " lu" : ""));
+      if (typeof m.id !== "string") return;
+      if (repondus[m.id]) l.dit.textContent = "Réponse envoyée";
+      if (m.repondre === true) geste(l.gestes, "repondre", "Répondre", function () { ouvrirReponse(m, l.el, l.dit); });
+      if (!m.lu) geste(l.gestes, "marquer-lu", "Marquer lu", function (lu) {
+        lu.disabled = true;
+        gesteTel("/telephone/message/lu", { id: m.id }, l.dit, function () { m.lu = true; l.el.classList.add("lu"); lu.remove(); l.dit.textContent = "Lu"; }, function () { lu.disabled = false; });
+      });
     }
     /** Un geste vers le téléphone du propriétaire ; `dit` reçoit le message d'échec. */
     function gesteTel(chemin, corps, dit, fait, rate) {
@@ -303,7 +286,7 @@
     function ouvrir() {
       o.avantOuvrir();
       ouvert = true; p.hidden = false;
-      vuOuverture = notifsVu();
+      vuOuverture = notifsVu(); depliees = {}; dessine = "";
       if (etat) notifsMarquerVu(plusRecente);
       dessinerPanneau(); dessinerBouton();
       lire(true);

@@ -1,4 +1,4 @@
-  // ----- B2 sur la toile du mur : Bureau, Pages, mini-lecteur de musique -----
+  // ----- B2 sur la toile du mur : Bureau et Pages -----
   // Conception du 12 décembre 2026 (croquis 130, 131, 132). Trois écrans posés par-dessus la vue (jamais
   // sur la barre du bas, qui garde « Accueil ») :
   //  - Bureau (variante A, « colonne du jour ») : prochain rendez-vous et « Ouvrir le lien sur l'ordinateur »,
@@ -47,10 +47,7 @@
     ".ecran-b2 .etat-b2.err { color: var(--t-amber); }",
     ".ecran-b2 .note-r { font-size: 26px; } .ecran-b2 .note-r b { color: var(--t-amber); font-weight: 600; }",
     // La musique seule sur la toile prend toute la hauteur (croquis 132, A : la grande pochette).
-    ".pile .piece[data-type=musique]:only-child { flex: 1 1 auto; }",
-    // Le mini-lecteur, en tête du panneau du son.
-    ".mini-b2 { min-height: 0; --igor-zoom: 2; }",
-    ".mini-b2[hidden] { display: none; }"
+    ".pile .piece[data-type=musique]:only-child { flex: 1 1 auto; }"
   ].join("\n");
 
   var B2_PAS_HTTPS = "Seules les adresses en https s'ouvrent ici (https://…).";
@@ -415,34 +412,6 @@
         if (dire) dire("");
         if (quoi === "pages") fermer();
       });
-    }
-
-    // ===== le mini-lecteur, en tête du panneau du son =====
-    var mini = null;
-    if (toile.son && toile.son.panneau) {
-      mini = el("div", "mini-b2", null);
-      mini.hidden = true;
-      toile.son.panneau.insertBefore(mini, toile.son.panneau.firstChild);
-      var vuMini = 0;
-      var lireMini = function () {
-        if (toile.son.panneau.hidden || Date.now() - vuMini < 4000) return;
-        vuMini = Date.now();
-        demander("/toile/musique").then(function (j) {
-          toilePanneOter(mini);
-          if (!j || !j.etat) { mini.hidden = true; return; }
-          if (!mini.firstChild) {
-            var p = fabriquerPiece({ type: "musique", sorte: "native", donnees: { lecteur: j.lecteur, etat: j.etat.etat, detail: j.etat, suivants: [] } }, null, toile.contexte());
-            mini.appendChild(p);
-          }
-          mini.hidden = false;
-        }, function (s) {
-          // Pas réglée ou pas permise : rien. En panne : le dire dans le panneau.
-          if (s === 403 || s === 404 || s === 503) { mini.hidden = true; return; }
-          mini.replaceChildren(); mini.hidden = false;
-          toilePanne(mini, function () { vuMini = 0; lireMini(); }, "La musique ne répond pas");
-        });
-      };
-      setInterval(lireMini, 1000);
     }
 
     var b2 = {

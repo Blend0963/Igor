@@ -38,7 +38,7 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   await capture(page, "ecrans-minuteurs.png");
   await accueil(page);
   check("Accueil (panneau Minuteur ouvert) : fermé", await dansToile(page, (r) => r.querySelector(".panneau-min").hidden));
-  check("les minuteurs restent affichés à l'accueil", (await dansToile(page, (r) => r.querySelectorAll(".minuteurs-cours span").length)) === 2);
+  check("les minuteurs restent affichés à l'accueil", (await dansToile(page, (r) => r.querySelectorAll(".minuteurs-cours .carte.minut").length)) === 2);
   // Rappel : le champ prérempli.
   await toucher(page, (r) => r.querySelector(".bas .rappel"));
   check("« Rappel » ouvre la demande, préremplie", (await dansToile(page, (r) => r.querySelector(".demander .champ").value)) === "Rappelle-moi ");

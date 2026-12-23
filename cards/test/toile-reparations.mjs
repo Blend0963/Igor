@@ -460,7 +460,7 @@ const choisi175 = (c) => !!c && c.fond === "rgb(236, 231, 222)" && c.texte === "
   check("« Fermer » : l'écran Musique se ferme", !(await dansToile(page, (r) => !!r.querySelector(".ecran-b2"))));
   // Entrée 2 : le panneau du son.
   await toucher(page, (r) => r.querySelector(".barre .son"));
-  await attendre(page, () => { const p = document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-son"); return p && !p.hidden; });
+  await attendre(page, () => { const p = document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-son"); return p && !p.hidden; }); await page.waitForTimeout(500);
   check("le panneau du son a un bouton « Musique » (64 px au moins)", await dansToile(page, (r) => { const b = r.querySelector(".panneau-son .bas .musique"); return !!b && b.getBoundingClientRect().height >= 64; }));
   await toucher(page, (r) => r.querySelector(".panneau-son .bas .musique"));
   await attendre(page, () => window.IgorToileB2.ouvert() === "musique");
