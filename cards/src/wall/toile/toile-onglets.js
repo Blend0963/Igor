@@ -4,7 +4,8 @@
   // s'ouvre en grande fenêtre au-dessus de la barre : les pages du propriétaire sont celles du site, servies par
   // la porte du mur (/site/app/mur/onglets/<page>, clé présente seulement : le serveur refuse sinon) dans un
   // cadre de 720 px agrandi (mise en page du téléphone, cibles plus grandes) ; Maison, Explorer, Musique, Pages
-  // et Homelab ouvrent l'écran du mur ; Météo, sa météo détaillée (toile-meteo.js).
+  // et Homelab ouvrent l'écran du mur ; Météo, sa météo détaillée (toile-meteo.js) ; Sport, sa page (toile-sport.js),
+  // d'où « Tout voir » mène à celle du site (choix.complet), et « Fermer » en revient.
   // API : window.igorMur.ouvrirOnglet(id), window.igorMur.enregistrerOnglet(id, fn) (Homelab, fourni par L2),
   // l'événement « igor-mur-onglet » (detail.id), la pièce `onglet` (donnees.onglet). Un id inconnu : rien ;
   // verrou ou alarme : rien.
@@ -23,7 +24,7 @@
     ["bourse", "Bourse", null], ["son", "Son", null], ["reveil", "Réveil", null], ["minuteur", "Minuteur", null]
   ];
   // Les pages « autour d'un objet » (croquis 193, toile-objet.js) : elles ont leur propre titre et leur lueur.
-  var ONGLETS_OBJET = { meteo: 1, bourse: 1, minuteur: 1 };
+  var ONGLETS_OBJET = { meteo: 1, bourse: 1, minuteur: 1, sport: 1 };
   var ONGLETS_ZOOM = 1.5;
   var TOILE_ONGLETS_CSS = [
     // 0.94.1 : la grille et les onglets descendent jusqu'en bas, sous la barre qui flotte : le fondu de l'écran de
@@ -75,6 +76,9 @@
     var fermerB = el("button", "o-fermer", tete, "Fermer"); fermerB.type = "button";
     var corps = el("div", "o-corps", ecran);
     var courant = null;
+    // Ce qui referme la page ouverte (un dessin 3D rend sa mémoire), et où mène « Fermer » quand ce n'est pas l'accueil.
+    var quitter = null, retour = null;
+    function partir() { var f = quitter; quitter = retour = null; if (f) f(); }
     var gTete = el("div", "g-tete", grille);
     el("h2", "", gTete, "Tout");
     var gFermer = el("button", "g-fermer", gTete); gFermer.type = "button"; toileTrait("croix", gFermer);
@@ -107,10 +111,11 @@
     function fermerGrille() { grille.hidden = true; bouton(false); }
     function fermerEcran() {
       if (toile.clavier && !toile.clavier.hidden && toile.clavier.champ && !toile.r.contains(toile.clavier.champ)) toile.clavier.fermer();
+      partir();
       corps.replaceChildren();
       ecran.hidden = true; courant = null;
     }
-    fermerB.addEventListener("click", function () { fermerEcran(); mouvementRetour(r); });
+    fermerB.addEventListener("click", function () { var o = retour; if (o) { ouvrir(o[0], o[1]); return; } fermerEcran(); mouvementRetour(r); });
     function basculerGrille() {
       if (ferme()) return;
       if (!grille.hidden) { fermerGrille(); return; }
@@ -152,12 +157,12 @@
         tete.style.marginTop = -Math.min(Math.max(0, st) * ONGLETS_ZOOM, h) + "px";
       }, { capture: true, passive: true });
     }
-    function montrerEcran(o) {
+    function montrerEcran(o, duSite) {
       tete.style.marginTop = "";
       toile.fermerTout();
-      fermerGrille();
+      fermerGrille(); partir();
       corps.replaceChildren(); corps.scrollTop = 0;
-      ecran.classList.toggle("objet", !!ONGLETS_OBJET[o[0]]);
+      ecran.classList.toggle("objet", !duSite && !!ONGLETS_OBJET[o[0]]);
       titre.textContent = o[1];
       courant = o[0];
       ecran.hidden = false;
@@ -167,14 +172,18 @@
       if (!o || ferme()) return false;
       // Un autre onglet passe devant l'écran Homelab (L2) : on le ferme plutôt que de le laisser dessous.
       if (o[0] !== "homelab" && window.IgorToileHomelab && window.IgorToileHomelab.fermer) window.IgorToileHomelab.fermer();
+      if (o[0] === "sport" && !(choix && choix.complet)) { montrerEcran(o); quitter = toileSportPage(corps, toile, choix); return true; }
       if (o[2]) {
-        montrerEcran(o);
+        montrerEcran(o, true);
         var cadre = el("iframe", "", corps);
         cadre.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-modals allow-downloads");
         cadre.setAttribute("title", o[1]);
         cadre.setAttribute("referrerpolicy", "no-referrer");
         cadre.addEventListener("load", function () { brancherClavier(cadre); suivreDefilement(cadre); });
-        cadre.src = toile.base + "/onglets/" + o[2];
+        // La page Sport du site s'ouvre sur la séance que l'on regardait ; « Fermer » y ramène.
+        var seance = o[0] === "sport" && typeof choix.seance === "string" && /^[a-z0-9_-]{1,80}$/.test(choix.seance) ? choix.seance : null;
+        if (o[0] === "sport") retour = ["sport", { seance: seance }];
+        cadre.src = toile.base + "/onglets/" + o[2] + (seance ? "#seance=" + seance : "");
         return true;
       }
       if (o[0] === "meteo") { montrerEcran(o); toileMeteoDetail(corps, toile); return true; }

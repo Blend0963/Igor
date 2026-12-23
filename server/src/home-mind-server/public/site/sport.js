@@ -57,6 +57,9 @@
       // Au mur, on part de la liste des séances (la fiche s'ouvre au toucher, en plein écran) ; ailleurs, la plus récente.
       if (!etat.choisie && etat.seances.length && !MUR) return ouvrir(etat.seances[0].id);
       dessiner();
+      // Le mur ouvre la fiche de la séance qu'il montrait (« Tout voir » de sa page Sport : #seance=<id>).
+      var m = MUR && !plus && /^#seance=([a-z0-9_-]{1,80})$/.exec(window.location.hash);
+      if (m) return ouvrir(m[1]);
     }, function (e) { C.echec(c, e); });
   }
   /** Au mur (page servie sous les onglets du mur) : la liste, ou la fiche en plein écran avec « Retour ». */

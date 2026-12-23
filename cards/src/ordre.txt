@@ -176,6 +176,8 @@ wall/toile/toile-vocal.js
 wall/toile/toile-meteo.js
 wall/toile/toile-maj.js
 wall/toile/toile-bourse.js
+wall/toile/toile-sport-scene.js
+wall/toile/toile-sport.js
 wall/toile/toile-onglets.js
 wall/toile/igor-toile.js
 shared/register.js
