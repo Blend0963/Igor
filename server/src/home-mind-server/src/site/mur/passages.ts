@@ -5,11 +5,14 @@
  * par `GET /geo/places/near` (la bibliothèque locale) ou, quand elle est vide ou n'a rien, par
  * `GET /geo/places/box` (Overpass, à la demande), puis ses départs par `GET /geo/transit`. La position de la maison part à igor-geo
  * (qui la connaît déjà), jamais au mur ni au journal : le mur ne reçoit que le nom de l'arrêt et les départs.
+ * Les favoris du téléphone (favoris-transports.ts) viennent à part, `favoris` : le mur les montre au-dessus, l'arrêt
+ * favori le plus proche de la maison d'abord ; chacun porte son arrêt (public), que l'Explorer ouvre au toucher.
  * Gardé 30 s (l'arrêt trouvé, 6 h) ; une panne rend `indisponible`, jamais une exception.
  */
 import type { GeoRelay } from "../geo-relay.js";
 import type { EtatHa } from "../../pieces/resolveurs.js";
 import { enregistrerResolveur } from "../../pieces/resolveurs.js";
+import { memeSens, type FavoriTransport } from "./favoris-transports.js";
 import { ARRET_MAX, LIGNE_MAX, SENS_MAX, type MemoireMur, type ReglagePassages } from "./memoire-mur.js";
 
 export const ARRETS = ["station", "halt", "subway_entrance", "tram_stop", "bus_stop", "platform", "ferry_terminal"];
@@ -45,7 +48,14 @@ export interface Passages {
   /** Ce mur a un réglage (ligne, sens) ; `annulable` : « Annuler » remet celui d'avant. */
   reglage?: { ligne?: string; sens?: string; annulable: boolean };
   departs: Depart[];
+  /** Les favoris du téléphone qui ont un départ dans les 2 h, l'arrêt le plus proche de la maison d'abord. */
+  favoris?: DepartFavori[];
 }
+export interface DepartFavori extends Depart {
+  arret: { nom: string; lat: number; lon: number };
+}
+/** Au plus tant d'arrêts favoris interrogés (chacun coûte une demande à igor-geo toutes les 30 s). */
+export const FAVORIS_ARRETS = 4;
 
 type Geo = Pick<GeoRelay, "internal" | "enabled">;
 const objet = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
@@ -159,7 +169,7 @@ export class SourcePassages {
     if (frais && this.now - frais.a < FRAIS_MS) return frais.p;
     let vol = this.enVol.get(cle);
     if (!vol) {
-      vol = this.lire(reg, annulable).catch((e: unknown): Passages => { this.panne("lecture", e instanceof Error ? e.message : "erreur"); return { etat: "indisponible", departs: [] }; }).finally(() => { this.enVol.delete(cle); });
+      vol = this.lireTout(reg, annulable).catch((e: unknown): Passages => { this.panne("lecture", e instanceof Error ? e.message : "erreur"); return { etat: "indisponible", departs: [] }; }).finally(() => { this.enVol.delete(cle); });
       this.enVol.set(cle, vol);
     }
     const p = await vol;
@@ -225,25 +235,64 @@ export class SourcePassages {
    * Les départs d'un arrêt dans les 2 h (40 lus au plus, les plus proches d'abord) et toutes les lignes que le service
    * a citées (même sans départ dans les 2 h), gardés 30 s ; undefined en cas de panne.
    */
-  private async departs(a: ArretProche): Promise<{ d: Depart[]; lignes: string[] } | undefined> {
-    const vu = this.departsPar.get(a.nom);
+  private async departs(a: ArretProche, mode?: string): Promise<{ d: Depart[]; lignes: string[] } | undefined> {
+    const cle = [a.nom, a.lat.toFixed(4), a.lon.toFixed(4), mode ?? ""].join("|");
+    const vu = this.departsPar.get(cle);
     if (vu && this.now - vu.a < FRAIS_MS) return vu;
     // Le même chemin que la fiche d'arrêt d'Explorer (lat/lon à 5 décimales, nom de 80 caractères au plus).
-    const r = await this.appeler(`/geo/transit?lat=${a.lat.toFixed(5)}&lon=${a.lon.toFixed(5)}&name=${encodeURIComponent(a.nom.slice(0, 80))}`);
+    const r = await this.appeler(`/geo/transit?lat=${a.lat.toFixed(5)}&lon=${a.lon.toFixed(5)}&name=${encodeURIComponent(a.nom.slice(0, 80))}${mode ? `&mode=${mode}` : ""}`);
     if (r.status !== 200 || !objet(r.body) || r.body.ok !== true) {
       this.panne("transit", r.cause ?? (r.status !== 200 ? `HTTP ${r.status}` : objet(r.body) && typeof r.body.error === "string" ? r.body.error : objet(r.body) && r.body.enabled === false ? "pas de clé PRIM ni SNCF" : "réponse illisible"));
       return undefined;
     }
     const d = lireTousDeparts(r.body.departures);
     const lignes = lireLignes(r.body.departures);
-    this.departsPar.delete(a.nom);
-    this.departsPar.set(a.nom, { d, lignes, a: this.now });
+    this.departsPar.delete(cle);
+    this.departsPar.set(cle, { d, lignes, a: this.now });
     while (this.departsPar.size > ARRETS_GARDES * 2) {
       const premier = this.departsPar.keys().next().value;
       if (premier === undefined) break;
       this.departsPar.delete(premier);
     }
     return { d, lignes };
+  }
+
+  /** L'arrêt du mur et les favoris, lus ensemble ; les favoris restent montrés quand l'arrêt proche ne répond pas. */
+  private async lireTout(reg: ReglagePassages | undefined, annulable: boolean): Promise<Passages> {
+    const [p, favoris] = await Promise.all([
+      this.lire(reg, annulable).catch((e: unknown): Passages => { this.panne("lecture", e instanceof Error ? e.message : "erreur"); return { etat: "indisponible", departs: [] }; }),
+      this.lireFavoris().catch((): DepartFavori[] => []),
+    ]);
+    return favoris.length ? { ...p, favoris } : p;
+  }
+
+  private async lireFavoris(): Promise<DepartFavori[]> {
+    const l = this.o.memoire?.favoris ?? [];
+    if (!l.length || !this.o.geo?.enabled) return [];
+    const m = maison(await this.o.etats());
+    if (!m) return [];
+    const parArret = new Map<string, FavoriTransport[]>();
+    for (const f of l) {
+      const cle = `${f.lat.toFixed(4)},${f.lon.toFixed(4)}`;
+      parArret.set(cle, [...(parArret.get(cle) ?? []), f]);
+    }
+    const loin = (f: FavoriTransport): number => Math.hypot(f.lat - m.lat, (f.lon - m.lon) * Math.cos((m.lat * Math.PI) / 180));
+    const arrets = [...parArret.values()].sort((a, b) => loin(a[0]) - loin(b[0])).slice(0, FAVORIS_ARRETS);
+    const lus = await Promise.all(arrets.map(async (g): Promise<DepartFavori[]> => {
+      const a = g[0], demande = g.every((f) => f.demande === a.demande) ? a.demande : undefined;
+      const r = await this.departs({ nom: a.arret, sorte: "", lat: a.lat, lon: a.lon }, demande);
+      if (!r) return [];
+      return g.flatMap((f) => {
+        const d = r.d.find((x) => normaliserLigne(x.ligne) === normaliserLigne(f.ligne) && memeSens(x.direction, f.direction));
+        return d ? [{ ...d, ...(!d.couleur && f.couleur ? { couleur: f.couleur, ...(f.texte ? { texte: f.texte } : {}) } : {}), arret: { nom: a.arret, lat: a.lat, lon: a.lon } }] : [];
+      }).sort((x, y) => x.min - y.min);
+    }));
+    return lus.flat();
+  }
+
+  /** Les favoris viennent de changer : la prochaine lecture les prend. */
+  oublier(): void {
+    this.dernier.clear();
   }
 
   private async lire(reg: ReglagePassages | undefined, annulable: boolean): Promise<Passages> {

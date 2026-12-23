@@ -19,7 +19,7 @@
     ".accueil .objet .bt { flex: none; min-height: 72px; padding: 0 31px; border-radius: 36px; font: 500 25px var(--t-font); " + MATIERE.pilule + " } .accueil .objet .bt.p { " + MATIERE.principal + " }",
     // 15 déc. 2026 : la carte est un encart comme les autres de l'Accueil ; le réglage se déplie DANS la carte et se
     // replie d'un toucher sur l'en-tête.
-    ".accueil .carte.reveil { display: block; } .accueil .carte.reveil[hidden] { display: none; } .accueil .carte.reveil .tete { cursor: pointer; } .accueil .carte.reveil.ouvert .h { display: none; }",
+    ".accueil .carte.reveil { display: block; } .accueil .carte.reveil[hidden] { display: none; } .accueil .carte.reveil .tete { cursor: pointer; } .accueil .carte.reveil:not(.ouvert) .tete { margin: -29px -33px; padding: 29px 33px; } .accueil .carte.reveil.sonne:not(.ouvert) .tete { margin-bottom: 0; padding-bottom: 0; } .accueil .carte.reveil.ouvert .h { display: none; }",
     ".accueil .carte.reveil .jrs { display: flex; gap: 8px; margin-top: 9px; } .accueil .carte.reveil .jrs i { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; font: 500 17px var(--t-font); color: var(--t-mute); border: 1px solid var(--t-line); } .accueil .carte.reveil .jrs i.on { " + MATIERE.principal + " }",
     ".accueil .carte.reveil.eteint .h, .accueil .carte.reveil.eteint .anneau svg.i-t { color: var(--t-mute); } .accueil .carte.reveil.eteint .d b { color: var(--t-dim); } .accueil .carte.reveil .d .rate { color: var(--t-amber); }",
     // Le réglage : de grands chiffres entre deux ronds + et −, puis les sept jours.
@@ -66,6 +66,8 @@
   function toileReveilCarte(vue, pan, toile, relire) {
     var carte = el("div", "carte objet reveil", vue); carte.hidden = true;
     var tete = el("div", "tete", carte);
+    // Repliée, la carte entière est le bouton : l'en-tête en couvre toute la surface et c'est elle qui s'enfonce.
+    tete.dataset.appui = "plaque";
     tete.setAttribute("role", "button"); tete.tabIndex = 0; tete.setAttribute("aria-label", "Régler le réveil");
     var anneau = el("div", "anneau", tete), arc = toileAnneau(anneau); toileTrait("reveil", anneau);
     var h = el("span", "h", tete), d = el("span", "d", tete);
@@ -114,8 +116,8 @@
         if (relire) relire();
       }).catch(function () { enVol = 0; rater(""); });
     }
-    function ouvrir() { if (!courant) return; edition = courant.heure.split(":").map(Number); ouvert = true; fen.hidden = false; carte.classList.add("ouvert"); dessiner(); }
-    function fermer() { if (aEnvoyer) enregistrer(); ouvert = false; fen.hidden = true; carte.classList.remove("ouvert"); }
+    function ouvrir() { if (!courant) return; edition = courant.heure.split(":").map(Number); ouvert = true; fen.hidden = false; carte.classList.add("ouvert"); delete tete.dataset.appui; dessiner(); }
+    function fermer() { if (aEnvoyer) enregistrer(); ouvert = false; fen.hidden = true; carte.classList.remove("ouvert"); tete.dataset.appui = "plaque"; }
     function basculer() { if (ouvert) { fermer(); dessiner(); } else ouvrir(); }
     tete.addEventListener("click", basculer);
     tete.addEventListener("keydown", function (ev) { if (ev.target === inter) return; if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); basculer(); } });

@@ -311,3 +311,31 @@ def test_le_site_recoit_les_signaux_de_la_voix_en_booleens_seulement():
     chemin, corps, _ = faux.demandes[-1]
     assert chemin == "/site/app/igor/voix"
     assert json.loads(corps) == {"entend": True}
+
+
+def test_la_voix_d_une_phrase_ratee_est_redemandee_une_fois():
+    class S:
+        n = 0
+
+        def voix(self, texte):
+            S.n += 1
+            if S.n == 1:
+                raise d.SiteErreur(502, None, "igor unavailable")
+            return b"son"
+    joue = []
+    direct = d.Direct(S(), play=joue.append)
+    direct.prepare("La deuxième phrase.")
+    direct.say("La deuxième phrase.")
+    assert joue == [b"son"] and S.n == 2
+
+
+def test_la_voix_en_panne_se_dit_apres_deux_essais():
+    class S:
+        n = 0
+
+        def voix(self, texte):
+            S.n += 1
+            raise d.SiteErreur(502, None, "igor unavailable")
+    with pytest.raises(d.DirectError):
+        d.Direct(S(), play=lambda a: None).say("Bonjour.")
+    assert S.n == 2

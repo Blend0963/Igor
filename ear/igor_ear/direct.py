@@ -25,7 +25,8 @@ from igor_mur.signature import Cle
 log = logging.getLogger("igor-ear")
 
 # Lit un MP3 sur l'entrée standard (ffmpeg) vers la sortie par défaut de la machine du son.
-DEFAULT_PLAYER = ["ffplay", "-nodisp", "-autoexit", "-loglevel", "error", "-i", "-"]
+# Un court silence est ajouté à la fin : le lecteur qui se ferme ne mange jamais le dernier mot.
+DEFAULT_PLAYER = ["ffplay", "-nodisp", "-autoexit", "-loglevel", "error", "-af", "apad=pad_dur=0.2", "-i", "-"]
 
 
 class DirectError(Exception):
@@ -119,10 +120,20 @@ class Direct:
             pret = self._prets.pop(text, None)
             if self._coupe:
                 return
+        debut = time.monotonic()
         try:
             audio = pret.result() if pret is not None else self.site.voix(text)
-        except SiteErreur as err:
-            raise DirectError(f"voix : {err} (statut {err.statut})") from err
+        except Exception as premier:  # noqa: BLE001 - une synthèse ratée est redemandée une fois : sa phrase ne se perd pas
+            if self._coupe:
+                return
+            log.info("La voix d'une phrase a manqué (%s) : redemandée", premier)
+            try:
+                audio = self.site.voix(text)
+            except SiteErreur as err:
+                raise DirectError(f"voix : {err} (statut {err.statut})") from err
+        attente = time.monotonic() - debut
+        if attente >= 1.0:  # la synthèse est plus lente que la parole : un trou s'entend entre deux phrases
+            log.info("Voix attendue %.1f s avant une phrase", attente)
         # En pause (quelqu'un parle) : la phrase attend la décision (30 s au plus, puis elle est dite).
         self._lecture.wait(30)
         if self._coupe:

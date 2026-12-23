@@ -6,6 +6,7 @@
  * erreur. Les clés qu'il ne connaît pas sont gardées à la réécriture. Il garde aussi le réglage des passages de chaque
  * mur (`passages: {appareil → {arret, ligne?, sens?, avant?}}`), avec le réglage d'avant pour « Annuler » ; un fichier
  * sans ce champ veut dire aucun réglage.
+ * Il garde enfin les transports favoris du téléphone (`favoris`, favoris-transports.ts) : des arrêts publics.
  * Le journal ne dit rien de ce qui est gardé.
  *
  * Un seul mur, une seule instance : la mémoire est commune à tous les murs (un « Plus tard » ou un « Non » vaut
@@ -14,6 +15,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { lireFavoris, type FavoriTransport } from "./favoris-transports.js";
 
 export const FICHIER_PROPOSITIONS = "mur-propositions.json";
 export const SILENCE_MS = 7 * 86_400_000;
@@ -61,6 +63,7 @@ export class MemoireMur {
   private coupes = new Set<string>();
   private compteur = true;
   private reglesPassages = new Map<string, PassagesGardes>();
+  private favorisTransports: FavoriTransport[] = [];
   /** Le reste du fichier (clés d'autres tâches), gardé tel quel. */
   private autres: Record<string, unknown> = {};
 
@@ -77,8 +80,9 @@ export class MemoireMur {
       return; // absent ou cassé : mémoire vide
     }
     if (!objet(brut)) return;
-    const { plusTard, non, coupesJusqua, coupes, compteurVisible, passages, ...reste } = brut;
+    const { plusTard, non, coupesJusqua, coupes, compteurVisible, passages, favoris, ...reste } = brut;
     this.autres = reste;
+    this.favorisTransports = lireFavoris(favoris) ?? [];
     if (objet(plusTard)) for (const [id, t] of Object.entries(plusTard)) if (nombre(t) && id.length <= 100) this.plusTardJusqua.set(id, t);
     if (objet(non)) for (const [s, l] of Object.entries(non)) if (SUJETS.has(s) && Array.isArray(l)) this.nons.set(s, l.filter(nombre).slice(-NON_MAX));
     if (objet(coupesJusqua)) for (const [s, t] of Object.entries(coupesJusqua)) if (SUJETS.has(s) && !SUJETS_JAMAIS_TUS.has(s) && nombre(t)) this.coupesJusqua.set(s, t);
@@ -108,6 +112,7 @@ export class MemoireMur {
         coupes: [...this.coupes],
         compteurVisible: this.compteur,
         passages: Object.fromEntries(this.reglesPassages),
+        favoris: this.favorisTransports,
       };
       fs.writeFileSync(tmp, JSON.stringify(contenu), { mode: 0o600 });
       fs.renameSync(tmp, this.fichier);
@@ -197,6 +202,18 @@ export class MemoireMur {
 
   set compteurVisible(oui: boolean) {
     this.compteur = oui;
+    this.ecrire();
+  }
+
+  /** Les transports favoris du téléphone, dans l'ordre où il les a envoyés. */
+  get favoris(): readonly FavoriTransport[] {
+    return this.favorisTransports;
+  }
+
+  /** La liste entière du téléphone remplace la précédente ; la même ne réécrit rien. */
+  reglerFavoris(l: FavoriTransport[]): void {
+    if (JSON.stringify(l) === JSON.stringify(this.favorisTransports)) return;
+    this.favorisTransports = l;
     this.ecrire();
   }
 
