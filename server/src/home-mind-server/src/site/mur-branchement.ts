@@ -27,7 +27,7 @@ import type { LireEtat } from "./mur-types.js";
 import { etatCle } from "./mur-types.js";
 import { SessionsMur } from "./mur-session.js";
 import { createMurRouter } from "./mur-router.js";
-import { Admission, AvantModele, TOURS_PAR_JOUR, createToileRouter, composerEtPublier, publierPassagesDits, noterPlan, type ToileDeps } from "./toile-routes.js";
+import { Admission, AvantModele, TOURS_PAR_JOUR, createToileRouter, composerEtPublier, publierPassagesDits, noterPlan, alarmeActive, type ToileDeps } from "./toile-routes.js";
 import { CENTIMES_PAR_COMPOSITION, PlafondToile } from "./toile.js";
 import { TableauToile } from "./regisseur.js";
 import { randomUUID } from "node:crypto";
@@ -48,6 +48,7 @@ import type { EtatHa } from "../pieces/resolveurs.js";
 import { depuisComposition, pourLeRole } from "./toile-pieces.js";
 import type { GeoRelay } from "./geo-relay.js";
 import { memoirePerso } from "./mur/maison-perso.js";
+import { memoirePlan } from "./mur/plan.js";
 import { createEcransMurRouter, type RendezVous } from "./mur/ecrans.js";
 import { RecentsMur, fichierRecents } from "./mur/recents.js";
 import { Transitions } from "./mur/transitions.js";
@@ -337,6 +338,9 @@ export function brancherMur(o: {
         memoire,
         reglagesMoments: lecteurReglagesMoments(o.dataDir),
         perso: memoirePerso(o.dataDir),
+        plan: memoirePlan(o.dataDir),
+        invite: () => maisonEcoute.invite.actif(),
+        alarme: () => alarmeActive(deps),
         ...(ecrans.ecrireFavoris ? { ecrireFavoris: ecrans.ecrireFavoris } : {}),
         proprietaireDIgor: (appareil) => estProprietaireDIgor(o.devices.list().find((x) => x.id === appareil && x.state === "active")?.owner, o.proprietaire?.()),
         ...(ecrans.phrase ? { phraseMoment: ecrans.phrase } : {}),

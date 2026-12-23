@@ -6,6 +6,7 @@
  *   GET  /toile/accueil            agenda du jour, « En ce moment » (moments, autres), lumières allumées, épingles, nuit
  *   GET  /toile/maison             les pièces et leurs appareils (états, sans jeton)
  *   GET  /toile/maison/:piece      une pièce (ou « reseau ») avec ses jetons ⚡
+ *   GET, PUT /toile/plan           le plan de la maison et la place des appareils, pour la maquette (plan.ts)
  *   GET  /toile/passages           les passages réglés pour ce mur, sinon ceux de l'arrêt le plus proche de la maison
  *   POST /toile/passages/annuler   remet le réglage d'avant (404 s'il n'y en a pas)
  *   GET  /toile/mots               la liste de mots français du clavier (texte brut, un mot par ligne, mise en cache)
@@ -44,6 +45,7 @@ import type { ResultatActualites } from "../../sources/actualites.js";
 import { nouvelIdPiece, DUREE_BOUTONS_MS } from "../../pieces/compositeur.js";
 import { JETON, pieceIgorSchema } from "../../pieces/schema.js";
 import { memoirePerso, validerPerso, type MemoirePerso } from "./maison-perso.js";
+import { memoirePlan, monterPlan, type MemoirePlan } from "./plan.js";
 import { trouverReveil, vueReveil } from "./reveil.js";
 import { detailPiece, lumieresAllumees, pourLeMur, vueMaison, type PieceHa, type RegistreHa } from "./maison.js";
 import { readFileSync } from "node:fs";
@@ -96,6 +98,11 @@ export interface DepsEcrans {
   portee: (role: Role) => Promise<PorteeMur>;
   /** Les choix de la Maison (mur_maison_perso) ; sans lui, en mémoire. */
   perso?: MemoirePerso;
+  /** Le plan de la maison (mur_plan.json) ; sans lui, pas de maquette. */
+  plan?: MemoirePlan;
+  /** Le mode invité et l'alarme : le plan ne s'enregistre pas alors. */
+  invite?: () => boolean;
+  alarme?: () => boolean;
   /** Le propriétaire de CET appareil est celui d'Igor (même condition que les pages du propriétaire, onglets.ts). */
   proprietaireDIgor?: (appareil: string) => boolean;
   /** Écrit les favoris de la bourse (réglage `bourse_valeurs`). */
@@ -202,6 +209,12 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
   monterBourse(router, {
     garde, now, ...(d.serieBourse ? { serie: d.serieBourse } : {}),
     ...(d.ecrireFavoris ? { ecrireFavoris: d.ecrireFavoris } : {}), ...(d.proprietaireDIgor ? { proprietaireDIgor: d.proprietaireDIgor } : {}),
+  });
+
+  // Le plan de la maison et la place des appareils (plan.ts), pour la maquette.
+  monterPlan(router, {
+    garde, lisible: async (role) => (await d.portee(role)).lisible, memoire: d.plan ?? memoirePlan(undefined), now, log,
+    ...(d.proprietaireDIgor ? { proprietaireDIgor: d.proprietaireDIgor } : {}), ...(d.invite ? { invite: d.invite } : {}), ...(d.alarme ? { alarme: d.alarme } : {}),
   });
 
   const perso = d.perso ?? memoirePerso(undefined);
