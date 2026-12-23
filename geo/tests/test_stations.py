@@ -36,13 +36,33 @@ def test_une_station_par_contour_nomme_avec_ses_comptes():
 def test_une_piste_coupee_en_morceaux_ne_compte_qu_une_fois():
     m = lambda i, nom, diff: {**piste(i, 6.02, 45.02), "tags": {"piste:type": "downhill", "name": nom, "piste:difficulty": diff}}
     s = ST.parse_stations([BASE[0], m(1, "Le Lac", "easy"), m(2, "le lac", "easy"), m(3, "Le Lac", "advanced"), piste(4, 6.02, 45.02), piste(5, 6.02, 45.02)])
-    assert s[0]["alpin"] == 4
+    assert s[0]["alpin"] == 2  # les deux morceaux sans nom sont des liaisons
+
+
+def test_les_morceaux_sans_nom_ne_gonflent_pas_le_compte():
+    assert ST.compte(["le lac|bleu", "le lac|bleu", "aigle|noir"] + [f"#{i}" for i in range(5)]) == 2
+    assert ST.compte([f"#{i}" for i in range(9)]) == 9 and ST.compte(["a|"] + [f"#{i}" for i in range(9)]) == 10
+    assert ST.compte([]) == 0
+
+
+def test_la_meme_station_dessinee_deux_fois_ne_fait_qu_une_epingle():
+    deux = [carre(1, 6.0, 45.0, 0.1, name="Essai"), carre(2, 5.99, 44.99, 0.12, name="Domaine Skiable Essai"), piste(11, 6.02, 45.02), piste(12, 6.04, 45.04)]
+    assert [s["nom"] for s in ST.parse_stations(deux)] == ["Essai"]
+    # Le même nom, l'une dans l'autre : la plus grande ; le même nom ailleurs, ou ses pistes à elle : les deux restent.
+    dans = [carre(1, 6.0, 45.0, 0.1, name="Mont Essai"), carre(2, 6.0, 45.0, 0.03, name="Mont-Essai"), piste(11, 6.02, 45.02), piste(12, 6.04, 45.04), piste(13, 6.05, 45.06)]
+    assert [(s["id"], s["alpin"]) for s in ST.parse_stations(dans)] == [("w1", 3)]
+    loin = [carre(1, 6.0, 45.0, 0.1, name="Essai"), carre(2, 6.5, 45.0, 0.1, name="Essai"), piste(11, 6.02, 45.02), piste(12, 6.52, 45.02, "nordic")]
+    assert len(ST.parse_stations(loin)) == 2
+    # Un grand domaine relié garde ses stations à part.
+    relie = [carre(1, 6.0, 45.0, 0.2, name="Les Grands"), carre(2, 6.0, 45.0, 0.1, name="Val Petit"), piste(11, 6.02, 45.02), piste(12, 6.04, 45.04), piste(13, 6.15, 45.15)]
+    assert len(ST.parse_stations(relie)) == 2
 
 
 def test_le_nom_perd_son_prefixe_seulement_quand_il_reste_un_nom_juste():
     n = lambda x: ST.nom_station({"name": x})
     assert n("Domaine skiable de La Combe") == "La Combe" and n("Domaine nordique d'Essai") == "Essai"
     assert n("Domaine skiable du Grand Essai") == "Domaine skiable du Grand Essai"
+    assert n("Domaine skiable de Villages") == "Domaine skiable de Villages"
     assert n("Les Trois Combes") == "Les Trois Combes" and n("Domaine skiable") == "Domaine skiable"
     assert n("Val\u202e des Crêtes") == "Val des Crêtes"
 
