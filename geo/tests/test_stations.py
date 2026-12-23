@@ -33,6 +33,12 @@ def test_une_station_par_contour_nomme_avec_ses_comptes():
     assert set(ST.publique(val)) == {"id", "nom", "lat", "lon", "alpin", "fond", "boite"}
 
 
+def test_une_piste_coupee_en_morceaux_ne_compte_qu_une_fois():
+    m = lambda i, nom, diff: {**piste(i, 6.02, 45.02), "tags": {"piste:type": "downhill", "name": nom, "piste:difficulty": diff}}
+    s = ST.parse_stations([BASE[0], m(1, "Le Lac", "easy"), m(2, "le lac", "easy"), m(3, "Le Lac", "advanced"), piste(4, 6.02, 45.02), piste(5, 6.02, 45.02)])
+    assert s[0]["alpin"] == 4
+
+
 def test_le_nom_perd_son_prefixe_seulement_quand_il_reste_un_nom_juste():
     n = lambda x: ST.nom_station({"name": x})
     assert n("Domaine skiable de La Combe") == "La Combe" and n("Domaine nordique d'Essai") == "Essai"

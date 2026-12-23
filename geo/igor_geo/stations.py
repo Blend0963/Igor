@@ -13,6 +13,7 @@ import re
 from typing import Any
 
 from .sorties import texte
+from .sport import niveau
 
 IDENT = re.compile(r"^[wr][0-9]{1,12}$")
 MARGE = 0.004  # degrés (environ 400 m) : le bas d'une remontée ou d'une piste dépasse souvent du contour
@@ -93,7 +94,8 @@ def _boite(pts: list) -> list[float]:
 
 def parse_stations(elements: list) -> list[dict]:
     """Overpass → [{id, nom, lat, lon, alpin, fond, boite, contour | membres}], par nom."""
-    pistes: dict[int, tuple[float, float, str]] = {}
+    # Une piste est souvent coupée en plusieurs chemins : le même nom, la même sorte et la même couleur n'en font qu'une.
+    pistes: dict[int, tuple[float, float, str, str]] = {}
     contours: list[dict] = []
     sites: list[dict] = []
     for el in elements or []:
@@ -103,7 +105,9 @@ def parse_stations(elements: list) -> list[dict]:
         c = el.get("center")
         if el.get("type") == "way" and t.get("piste:type") in ("downhill", "nordic") and isinstance(c, dict) and t.get("landuse") != "winter_sports":
             if isinstance(c.get("lon"), (int, float)) and isinstance(c.get("lat"), (int, float)):
-                pistes[el["id"]] = (float(c["lon"]), float(c["lat"]), t["piste:type"])
+                n = texte(t.get("piste:name") or t.get("name") or t.get("ref"), 60).lower()
+                cle = f"{n}|{niveau(t.get('piste:difficulty'))}" if n else f"#{el['id']}"
+                pistes[el["id"]] = (float(c["lon"]), float(c["lat"]), t["piste:type"], cle)
             continue
         nom = nom_station(t)
         if not nom:
@@ -130,11 +134,12 @@ def parse_stations(elements: list) -> list[dict]:
         lon = sum(pistes[i][0] for i in siennes) / len(siennes)
         lat = sum(pistes[i][1] for i in siennes) / len(siennes)
         out.append({**s, "lat": round(lat, 5), "lon": round(lon, 5), "boite": b,
-                    "alpin": sum(pistes[i][2] == "downhill" for i in siennes), "fond": sum(pistes[i][2] == "nordic" for i in siennes)})
+                    "alpin": len({pistes[i][3] for i in siennes if pistes[i][2] == "downhill"}),
+                    "fond": len({pistes[i][3] for i in siennes if pistes[i][2] == "nordic"})})
         prises.update(siennes)
     for s in contours:
         w, sud, e, n = _boite([p for a in s["contour"] for p in a])
-        pose(s, [i for i, (x, y, _t) in pistes.items() if w <= x <= e and sud <= y <= n and dans(s["contour"], x, y)])
+        pose(s, [i for i, (x, y, _t, _c) in pistes.items() if w <= x <= e and sud <= y <= n and dans(s["contour"], x, y)])
     for s in sites:
         siennes = [i for i in s["membres"] if i in pistes]
         if siennes and 2 * sum(i in prises for i in siennes) < len(siennes):
