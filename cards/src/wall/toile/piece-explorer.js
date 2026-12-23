@@ -116,17 +116,17 @@
       var xy = function (q) { var p = pts(q); return [Math.round((p[0] * sc + ox) * 10) / 10, Math.round((p[1] * sc + oy) * 10) / 10]; };
       var n = function (tag, attrs, parent) { var e = document.createElementNS(NS, tag); Object.keys(attrs).forEach(function (a) { e.setAttribute(a, attrs[a]); }); parent.appendChild(e); return e; };
       var svg = n("svg", { "class": "carte-it", viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Carte du trajet" }, c);
-      n("rect", { width: W, height: H, rx: 14, fill: "#1b1a18" }, svg);
-      for (var gx = 40; gx < W; gx += 40) n("line", { x1: gx, y1: 0, x2: gx, y2: H, stroke: "#26241f", "stroke-width": 1 }, svg);
-      for (var gy = 40; gy < H; gy += 40) n("line", { x1: 0, y1: gy, x2: W, y2: gy, stroke: "#26241f", "stroke-width": 1 }, svg);
+      n("rect", { width: W, height: H, rx: 14, style: "fill: var(--t-creux, #1b1a18)" }, svg);
+      for (var gx = 40; gx < W; gx += 40) n("line", { x1: gx, y1: 0, x2: gx, y2: H, style: "stroke: var(--t-line, #26241f)", "stroke-width": 1 }, svg);
+      for (var gy = 40; gy < H; gy += 40) n("line", { x1: 0, y1: gy, x2: W, y2: gy, style: "stroke: var(--t-line, #26241f)", "stroke-width": 1 }, svg);
       segs.forEach(function (g) {
         var d = g.co.map(function (q, i) { var p = xy(q); return (i ? "L" : "M") + p[0] + " " + p[1]; }).join(" ");
         if (g.pied) n("path", { "class": "trace marche", d: d, fill: "none", stroke: "#ece7de", "stroke-width": 4, "stroke-dasharray": "2 9", "stroke-linecap": "round", "stroke-linejoin": "round" }, svg);
         else n("path", { "class": "trace", d: d, fill: "none", stroke: g.couleur, "stroke-width": 7, "stroke-linecap": "round", "stroke-linejoin": "round" }, svg);
       });
       var a = xy(segs[0].co[0]), b = xy(segs[segs.length - 1].co[segs[segs.length - 1].co.length - 1]);
-      n("circle", { "class": "depart", cx: a[0], cy: a[1], r: 9, fill: "#7fc79a", stroke: "#131211", "stroke-width": 3 }, svg);
-      n("circle", { "class": "arrivee", cx: b[0], cy: b[1], r: 9, fill: "#e5534b", stroke: "#131211", "stroke-width": 3 }, svg);
+      n("circle", { "class": "depart", cx: a[0], cy: a[1], r: 9, fill: "#7fc79a", style: "stroke: var(--t-creux, #131211)", "stroke-width": 3 }, svg);
+      n("circle", { "class": "arrivee", cx: b[0], cy: b[1], r: 9, fill: "#e5534b", style: "stroke: var(--t-creux, #131211)", "stroke-width": 3 }, svg);
     }
     resume() {
       var it = this.donnees.itineraire;
