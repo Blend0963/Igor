@@ -32,7 +32,7 @@
     // des tuiles hautes avec le pictogramme dans une pastille carrée.
     // La langue du croquis 175 (non dessinée) : le titre fin de la Maison, des tuiles comme les raccourcis de l'accueil
     // (un pictogramme au trait au-dessus du mot), la croix dans un rond en relief, les marges de 48 px.
-    ".grille-tout { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 140; background: var(--t-fond); padding: 40px 48px calc(var(--barre-h) + 24px); display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: auto; grid-auto-rows: minmax(150px, 236px); align-content: start; gap: 20px; overflow-y: auto; " + mouvementEntree("m-panneau") + " }",
+    ".grille-tout { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 140; background: var(--t-fond); padding: 40px 48px calc(var(--barre-h) + 24px); display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: auto; grid-auto-rows: 178px; align-content: start; gap: 20px; overflow-y: auto; " + mouvementEntree("m-panneau") + " }",
     ".grille-tout[hidden], .grille-tout .tuile[hidden] { display: none; }",
     ".grille-tout .g-tete { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; min-height: 92px; padding: 0; }",
     ".grille-tout .g-tete h2 { flex: 1; " + TOILE_TITRE + " }",

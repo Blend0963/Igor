@@ -32,12 +32,11 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   check("« Tout éteindre » passe par un jeton ⚡", site.agirs.length === 1 && site.agirs[0][0].jeton === ACCUEIL.allumes.jeton);
   // Minuteurs multiples.
   await toucher(page, (r) => r.querySelector(".bas .minuteur"));
-  await toucher(page, (r) => [...r.querySelectorAll(".panneau-min .durees button")][1]);
-  await toucher(page, (r) => [...r.querySelectorAll(".panneau-min .durees button")][2]);
-  check("deux minuteurs tournent", (await dansToile(page, (r) => r.querySelectorAll(".panneau-min .m").length)) === 2);
+  for (const k of [0, 1]) { await toucher(page, (r, n) => r.querySelectorAll(".onglet-mur .prets .pil")[n], k); await toucher(page, (r) => r.querySelector(".onglet-mur .go")); }
+  check("deux minuteurs tournent", (await dansToile(page, (r) => r.querySelectorAll(".onglet-mur .en-cours .li").length)) === 2);
   await capture(page, "ecrans-minuteurs.png");
   await accueil(page);
-  check("Accueil (panneau Minuteur ouvert) : fermé", await dansToile(page, (r) => r.querySelector(".panneau-min").hidden));
+  check("Accueil (page Minuteur ouverte) : fermée", await dansToile(page, (r) => r.querySelector(".onglet-mur").hidden));
   check("les minuteurs restent affichés à l'accueil", (await dansToile(page, (r) => r.querySelectorAll(".minuteurs-cours .carte.minut").length)) === 2);
   // Rappel : le champ prérempli.
   await toucher(page, (r) => r.querySelector(".bas .rappel"));
@@ -131,7 +130,7 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
     "la Maison": async () => { await accueil(page); await toucher(page, (r) => [...r.querySelectorAll(".barre button")].find((b) => b.textContent.trim() === "Maison")); },
     "l'Explorer, clavier ouvert": async () => { await accueil(page); await aller(page, "explorer"); await toucher(page, (r) => r.querySelector(".cherche textarea")); },
     "les Récents": async () => { await accueil(page); await aller(page, "recents"); },
-    "le panneau Minuteur": async () => { await accueil(page); await toucher(page, (r) => r.querySelector(".bas .minuteur")); },
+    "la page Minuteur": async () => { await accueil(page); await toucher(page, (r) => r.querySelector(".bas .minuteur")); },
     "la demande, clavier ouvert (sa croix d'abord)": async () => { await toucher(page, (r) => r.querySelector(".barre .demande")); },
   };
   for (const [nom, aller] of Object.entries(etats)) {
@@ -139,7 +138,7 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
     await page.waitForTimeout(200);
     await accueil(page);
     await page.waitForTimeout(350);
-    const ok = (await mode(page)) === "veille" && (await ecran(page)) === "accueil" && (await dansToile(page, (r) => r.querySelector("igor-clavier").hidden && !r.querySelector(".demander").offsetParent && r.querySelector(".panneau-min").hidden && !r.querySelector(".tiroir").classList.contains("ouvert")));
+    const ok = (await mode(page)) === "veille" && (await ecran(page)) === "accueil" && (await dansToile(page, (r) => r.querySelector("igor-clavier").hidden && !r.querySelector(".demander").offsetParent && r.querySelector(".onglet-mur").hidden && !r.querySelector(".tiroir").classList.contains("ouvert")));
     check("Accueil depuis " + nom + " : l'accueil, d'un seul toucher", ok);
   }
   check("aucune erreur dans la page", !site.erreurs);

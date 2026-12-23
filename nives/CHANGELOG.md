@@ -4,6 +4,13 @@
 - **La même maquette partout** : sur l'accueil, dans la Maison (avec une tuile par appareil dessous), la nuit quand la maison est éteinte, et dans la réponse d'Igor, qui montre alors ce qui a vraiment changé.
 - **« Placer »** (Maison, en haut à droite) : faites glisser une lampe, un appareil ou un meuble là où il est vraiment, puis « Terminé ». Réservé au propriétaire, jamais en mode invité.
 - **Rien n'est perdu** : la phrase d'Igor, la météo heure par heure, l'épinglé, la musique, les nouvelles et la Maison pièce par pièce sont dessous, en faisant défiler. La cloche, le micro et le téléphone ne viennent dans la barre que lorsqu'ils ont quelque chose à dire ; sinon ils sont tout en bas de l'accueil, avec « Éteindre l'écran ».
+- **Six pages autour d'un objet** : Son et Réveil gardent la maquette au centre, le Minuteur a son cadran, la Musique sa pochette, la Météo la course du soleil, la Bourse la courbe. Le doigt agit sur l'objet ; tout ce que ces écrans savaient faire est dessous, en défilant.
+- **Le son** : une glissière pour la musique, la télé et la voix d'Igor, le casque, « Tout couper ». Un volume ne change qu'au moment où vous lâchez la glissière, jamais en ouvrant la page.
+- **Le réveil** : glissez l'heure, le jour monte dans la pièce. Vos autres réveils sont là aussi, et ce que le réveil fait autour de l'heure quand Home Assistant le dit.
+- **La musique** : glissez l'avancement pour vous placer dans le morceau.
+- **La météo** : glissez le soleil pour lire une heure, aujourd'hui puis demain matin.
+- **La bourse** : votre portefeuille en grand, avec les parts, le prix de revient et la plus-value de chaque ligne, et l'heure du dernier cours. Le mur le lit seulement ; il se modifie sur le téléphone ou le site.
+- **« Tout »** : Son, Réveil et Minuteur y sont aussi.
 - **À savoir** : le plan de la maison est un fichier privé, à déposer une fois sur la machine d'Igor. Sans lui, le mur le dit et tout le reste marche.
 
 ## 0.106.0 — Une voix qui finit ses phrases, et un mur qui répond à ce qu'on touche

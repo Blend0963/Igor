@@ -47,15 +47,14 @@ site.etat = { mode: "veille", version: 1, seul: false };
 await page.waitForTimeout(2500);
 check("pas seul : « Pas seul · dites « Igor » »", /Pas seul/.test(await dansToile(page, (r) => r.querySelector(".accueil .presence .seul").textContent)));
 
-// ---------- la vitre (règle F) : le son ----------
+// ---------- le son : une page du mur (croquis 193), plus une fenêtre sur la vitre ----------
 await clic(page, "(r) => r.querySelector('.barre .gauche .son')");
 await page.waitForTimeout(600);
-const vs = await dansToile(page, (r) => ({ vitre: r.host.dataset.vitre || "", floue: !!r.querySelector(".ecrans.vitre-floue"), voile: !!r.querySelector(".vitre-voile"), panneauNet: !r.querySelector(".panneau-son").classList.contains("vitre-floue") }));
-check("le son ouvert : le mur flou derrière, le panneau net", vs.vitre === "fenetre" && vs.floue && vs.voile && vs.panneauNet, JSON.stringify(vs));
-await capture(page, "03-vitre-son.png");
-await page.mouse.click(540, 400);
+check("le son : sa page, sans vitre", !(await host(page, "vitre")) && await dansToile(page, (r) => !r.querySelector(".panneau-son").hidden && r.querySelector(".ecrans").dataset.ecran === "son"));
+await capture(page, "03-son.png");
+await clic(page, "(r) => r.querySelector('.barre .gauche .son')");
 await page.waitForTimeout(500);
-check("… un toucher dehors le ferme et la vitre se lève", !(await host(page, "vitre")) && (await dansToile(page, (r) => r.querySelector(".panneau-son").hidden)));
+check("… un second toucher sur « Son » ramène l'accueil", await dansToile(page, (r) => r.querySelector(".panneau-son").hidden && r.querySelector(".ecrans").dataset.ecran === "accueil"));
 
 // ---------- la vitre : les notifications ----------
 if (await clic(page, "(r) => r.querySelector('.barre .gauche .cloche')")) {

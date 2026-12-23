@@ -142,7 +142,7 @@ const METEO = { lieu: { nom: "Maison" }, t: T0.getTime() - 240000, maintenant: {
   air: { indice: 3, dominant: "pm10" }, pollens: [{ nom: "bouleau", niveau: 1 }], vigilance: { couleur: "jaune", risques: [{ nom: "vent violent", couleur: "jaune" }], source: "meteofrance" }, sources: ["Open-Meteo"] };
 if (faire("meteo")) {
   const m = await ouvrir({ routes: (p) => (p === "/moi/meteo" ? [200, METEO] : undefined) }), { page } = m;
-  await onglet(page, "meteo"); await vrai(page, (r) => !!r.querySelector(".meteo-mur .course"));
+  await onglet(page, "meteo"); await vrai(page, (r) => !!r.querySelector(".meteo-mur .course")); await page.waitForTimeout(1200); // l'entrée de la fenêtre
   check("météo : la température de maintenant et l'heure", (await texte(page, ".meteo-mur .ob-deg")) === "7°" && /19 h/.test(await texte(page, ".meteo-mur .ob-dit")));
   const x = (h) => h / 23;
   await glisser(page, ".meteo-mur .course", x(19), x(21), async () => check("météo : l'heure suit le doigt, avec ses vraies valeurs", /21 h/.test(await texte(page, ".meteo-mur .ob-dit")) && /60 %/.test(await texte(page, ".meteo-mur .ob-dit"))));
@@ -171,15 +171,17 @@ if (faire("bourse")) {
   };
   const m = await ouvrir({ routes }), { page } = m;
   await onglet(page, "bourse"); await vrai(page, (r) => /2\s390/.test((r.querySelector(".bourse-mur .ob-val") || {}).textContent || ""));
-  check("bourse : mon portefeuille, sa valeur et sa variation du jour", /Mon portefeuille/.test(await texte(page, ".bourse-mur")) && /2\s390 €/.test(await texte(page, ".bourse-mur .ob-val")) && /0,32 %/.test(await texte(page, ".bourse-mur .ob-var")));
+  check("bourse : mon portefeuille et sa valeur", /Mon portefeuille/.test(await texte(page, ".bourse-mur")) && /2\s390 €/.test(await texte(page, ".bourse-mur .ob-val")));
   check("bourse : marché fermé, avec l'heure du dernier cours", /Marché fermé · 17:35/.test(await texte(page, ".bourse-mur .tete-page")));
   check("bourse : les parts et le prix de revient de chaque ligne", /8 parts · revient à 160,00 €/.test(await texte(page, ".bourse-mur .b-liste")) && /10 parts/.test(await texte(page, ".bourse-mur .b-liste")));
   check("bourse : l'investi et la plus-value de l'ensemble", /investi 2\s280 €/.test(await texte(page, ".bourse-mur .b-carte")) && /\+\s?110/.test(await texte(page, ".bourse-mur .b-carte")));
   check("bourse : une valeur seulement suivie n'a pas de parts", await dansToile(page, (r) => { const l = [...r.querySelectorAll(".bourse-mur .b-ligne")].find((x) => /Indice C/.test(x.textContent)); return !!l && !/part/.test(l.textContent); }));
   await vrai(page, (r) => !!r.querySelector(".bourse-mur .courbe path"));
+  await toucher(page, (r) => [...r.querySelectorAll(".bourse-mur .seg button")].find((b) => b.textContent === "Jour")); await page.waitForTimeout(600);
+  check("bourse : la variation du jour est celle du site", /0,3 % aujourd'hui/.test(await texte(page, ".bourse-mur .ob-var")));
   await toucher(page, (r) => [...r.querySelectorAll(".bourse-mur .seg button")].find((b) => b.textContent === "Mois")); await page.waitForTimeout(600);
   check("bourse : sept périodes ; le mois lit la série de chaque ligne", await dansToile(page, (r) => r.querySelectorAll(".bourse-mur .seg button").length === 7) && series.includes("Société A:mois") && series.includes("Fonds B:mois"));
-  check("bourse : la variation du mois, calculée sur la courbe", /11,11 % sur un mois/.test(await texte(page, ".bourse-mur .ob-var")));
+  check("bourse : la variation du mois, calculée sur la courbe", /11,1 % sur un mois/.test(await texte(page, ".bourse-mur .ob-var")));
   await glisser(page, ".bourse-mur .courbe", .9, .5, async () => check("bourse : le doigt lit le passé", /il y a 15 jours/.test(await texte(page, ".bourse-mur .ob-var")) && !/2\s390/.test(await texte(page, ".bourse-mur .ob-val"))));
   check("bourse : au lâcher, retour à aujourd'hui", /2\s390/.test(await texte(page, ".bourse-mur .ob-val")));
   await capture(page, "objet-bourse-page.png");

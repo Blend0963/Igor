@@ -1,4 +1,4 @@
-// Le réveil sur le mur (0.90.3) : la prochaine sonnerie sur l'Accueil, la fenêtre de réglage (heure, jours,
+// Le réveil sur le mur (0.90.3) : la prochaine sonnerie sur l'Accueil, la page Réveil (heure, jours,
 // activation), la sonnerie DANS la carte (« Réveil en cours », Répéter / Arrêter sans confirmation, jamais d'écran
 // en grand ; « Arrêter » met aussi la musique en pause), et rien sans réveil.
 //   node cards/test/toile-reveil.mjs     (captures reveil-*.png dans cards/test/sortie/)
@@ -33,28 +33,27 @@ await attendre(page, () => !!document.querySelector("igor-toile"));
 check("Accueil : la carte du réveil est là, avec l'heure et « Réveil · demain »", await attendre(page, () => { const c = document.querySelector("igor-toile").shadowRoot.querySelector(".accueil .carte.reveil"); return !!c && !c.hidden && /06:30/.test(c.textContent) && /· demain/.test(c.textContent); }, 6000));
 await capture(page, "reveil-accueil.png");
 
-// 2. La fenêtre de réglage : l'heure (+1 h, +5 min), un jour, l'activation.
+// 2. La page Réveil : l'heure à la minute (+1 h, +5 min), un jour, l'activation.
 await toucher(page, (r) => r.querySelector(".accueil .carte.reveil .tete"));
-check("Fenêtre : ouverte, l'heure réglée y est", await attendre(page, () => { const f = document.querySelector("igor-toile").shadowRoot.querySelector(".accueil .panneau-reveil"); return !!f && !f.hidden && /06/.test(f.textContent) && /30/.test(f.textContent); }));
-await toucher(page, (r) => r.querySelector(".panneau-reveil [aria-label='Heures en plus']"));
-await toucher(page, (r) => r.querySelector(".panneau-reveil [aria-label='Minutes en plus']"));
-check("Fenêtre : 07 h 35 après +1 h et +5 min", await dansToile(page, (r) => /07\s*:\s*35|07.*35/.test(r.querySelector(".panneau-reveil .reglage").textContent.replace(/[+−]/g, ""))));
+check("Page : ouverte, l'heure réglée y est", await attendre(page, () => { const r = document.querySelector("igor-toile").shadowRoot; return r.querySelector(".ecrans").dataset.ecran === "reveil" && r.querySelector(".pan.reveil .ob-heure").textContent === "06:30"; }));
+await toucher(page, (r) => r.querySelector(".pan.reveil [aria-label='Heures en plus']"));
+await toucher(page, (r) => r.querySelector(".pan.reveil [aria-label='Minutes en plus']"));
+check("Page : 07:35 après +1 h et +5 min", await dansToile(page, (r) => r.querySelector(".pan.reveil .ob-heure").textContent === "07:35" && [...r.querySelectorAll(".pan.reveil .exact b")].map((b) => b.textContent).join() === "07,35"));
 await capture(page, "reveil-reglage.png");
 check("Heure : rien ne part pendant que l'on règle", !site.agirs.some(([b]) => b.jeton === "H".repeat(22)));
 await page.waitForTimeout(1700);
 check("Heure : enregistrée seule après un court repos, une seule fois, « 07:35 »", site.agirs.filter(([b]) => b.jeton === "H".repeat(22)).length === 1 && site.agirs.some(([b]) => b.jeton === "H".repeat(22) && b.valeur === "07:35"));
-await toucher(page, (r) => [...r.querySelectorAll(".panneau-reveil .jours button")].find((b) => b.getAttribute("aria-label") === "sam"));
-check("Jour : « sam » allumé par son jeton", await attendre(page, () => [...document.querySelector("igor-toile").shadowRoot.querySelectorAll(".panneau-reveil .jours button")].some((b) => b.getAttribute("aria-label") === "sam" && b.classList.contains("on")), 8000) && R.jours[2].on);
-await toucher(page, (r) => r.querySelector(".accueil .carte.reveil .m-inter"));
-check("Activation : éteint par le jeton de l'activation, la carte dit « éteint »", await attendre(page, () => /éteint/.test(document.querySelector("igor-toile").shadowRoot.querySelector(".accueil .carte.reveil").textContent), 8000) && R.actif === false);
+await toucher(page, (r) => [...r.querySelectorAll(".pan.reveil .jours button")].find((b) => b.getAttribute("aria-label") === "sam"));
+check("Jour : « sam » allumé par son jeton", await attendre(page, () => [...document.querySelector("igor-toile").shadowRoot.querySelectorAll(".pan.reveil .jours button")].some((b) => b.getAttribute("aria-label") === "sam" && b.classList.contains("on")), 8000) && R.jours[2].on);
+await dansToile(page, (r) => { r.querySelector(".pan.reveil").scrollTop = 0; });
+await toucher(page, (r) => r.querySelector(".pan.reveil .m-inter"));
+check("Activation : éteint par le jeton de l'activation, la page dit « Éteint »", await attendre(page, () => /Éteint/.test(document.querySelector("igor-toile").shadowRoot.querySelector(".pan.reveil .tete-page").textContent), 8000) && R.actif === false);
 check("Aucune confirmation posée pour ces réglages", await dansToile(page, (r) => !r.querySelector(".p-confirmer")));
-check("Encart : le réglage est dans la carte, pas en panneau flottant", await dansToile(page, (r) => { const f = r.querySelector(".accueil .carte.reveil .panneau-reveil"); return !!f && getComputedStyle(f).position !== "absolute" && f.getBoundingClientRect().height < 600; }));
-// Refermé avant la fin du repos : l'heure part tout de suite, rien ne se perd.
-await toucher(page, (r) => r.querySelector(".panneau-reveil [aria-label='Heures en plus']"));
-await toucher(page, (r) => r.querySelector(".accueil .carte.reveil .tete .anneau"));
-await page.waitForTimeout(300);
-check("Refermé aussitôt : l'heure réglée est enregistrée (08:35)", site.agirs.filter(([b]) => b.jeton === "H".repeat(22)).at(-1)[0].valeur === "08:35");
-check("L'en-tête referme : le réglage se replie, la carte reste", await dansToile(page, (r) => r.querySelector(".accueil .carte.reveil .panneau-reveil").hidden && !r.querySelector(".accueil .carte.reveil").hidden));
+// Quittée avant la fin du repos : l'heure part tout de suite, rien ne se perd.
+await toucher(page, (r) => r.querySelector(".pan.reveil [aria-label='Heures en plus']"));
+await toucher(page, (r) => r.querySelector(".barre .accueil"));
+await page.waitForTimeout(600);
+check("Quittée aussitôt : l'heure réglée est enregistrée (08:35)", site.agirs.filter(([b]) => b.jeton === "H".repeat(22)).at(-1)[0].valeur === "08:35");
 
 // 2 bis. Un échec d'enregistrement se dit, et l'heure affichée redevient celle du réveil.
 {
@@ -62,8 +61,9 @@ check("L'en-tête referme : le réglage se replie, la carte reste", await dansTo
   R = neuf();
   await attendre(x.page, () => { const c = document.querySelector("igor-toile").shadowRoot.querySelector(".accueil .carte.reveil"); return !!c && !c.hidden; }, 8000);
   await toucher(x.page, (r) => r.querySelector(".accueil .carte.reveil .tete .anneau"));
-  await toucher(x.page, (r) => r.querySelector(".panneau-reveil [aria-label='Heures en plus']"));
-  check("Échec : « Heure non enregistrée, le réveil reste à 06:30 », et 06 est affiché", await attendre(x.page, () => { const c = document.querySelector("igor-toile").shadowRoot.querySelector(".accueil .carte.reveil"); return /Heure non enregistrée, le réveil reste à 06:30/.test(c.querySelector(".d").textContent) && c.querySelector(".reglage b").textContent === "06"; }, 6000));
+  await attendre(x.page, () => document.querySelector("igor-toile").shadowRoot.querySelector(".pan.reveil .ob-heure").textContent === "06:30", 12000);
+  await toucher(x.page, (r) => r.querySelector(".pan.reveil [aria-label='Heures en plus']"));
+  check("Échec : « Heure non enregistrée, le réveil reste à 06:30 », et 06:30 est affiché", await attendre(x.page, () => { const c = document.querySelector("igor-toile").shadowRoot.querySelector(".pan.reveil"); return /Heure non enregistrée, le réveil reste à 06:30/.test(c.querySelector(".tete-page").textContent) && c.querySelector(".ob-heure").textContent === "06:30"; }, 6000));
   await x.page.close();
 }
 

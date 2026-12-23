@@ -6,7 +6,7 @@
   var TOILE_OBJET_CSS = [
     ".ob { position: relative; } .ob .dim { color: #a29c92; } .ob .num { " + MATIERE.num + " font-variant-numeric: tabular-nums; }",
     ".ob-premier { position: relative; box-sizing: border-box; min-height: calc(1920px - var(--barre-h) + 12px); padding: 0 48px 40px; }",
-    ".ob .tete-page { position: absolute; left: 48px; right: 48px; top: 52px; z-index: 2; } .ob .tete-page .etat { font-size: 25px; color: #a29c92; } .ob .tete-page .etat button { min-height: 80px; }",
+    ".ob .tete-page { position: absolute; left: 48px; right: 48px; top: 52px; z-index: 2; } .ob .tete-page .etat { font-size: 25px; color: #a29c92; }",
     ".ob-haut { position: relative; margin: 0 -48px; } .ob-haut > .trou { position: absolute; left: 0; right: 0; }",
     ".ob-bas, .ob-suite { position: relative; display: flex; flex-direction: column; gap: 20px; } .ob-suite { padding: 0 48px calc(var(--barre-h) + 60px); } .ob-suite:empty { padding-bottom: 0; }",
     // La lueur de la page (celle de la maison est derrière la fenêtre).
@@ -21,7 +21,7 @@
     ".cur { height: 30px; border-radius: 15px; position: relative; cursor: pointer; touch-action: pan-y; " + MATIERE.piste + " } .cur::before { content: ''; position: absolute; inset: -20px 0; }",
     ".cur i { position: absolute; left: 0; top: 0; bottom: 0; min-width: 30px; border-radius: 15px; background: linear-gradient(90deg, rgba(var(--c),.35), rgb(var(--c))); box-shadow: 0 0 22px rgba(var(--c),.35); pointer-events: none; } .cur i::after { content: ''; position: absolute; right: -6px; top: -8px; width: 46px; height: 46px; border-radius: 50%; background: linear-gradient(145deg,#f4efe6,#c9c3b8); box-shadow: 0 6px 16px rgba(0,0,0,.55); }",
     // Les tuiles du bas de page : celles de la Maison.
-    ".ob .g3 .tuile i { color: #a29c92; } .ob .g3 .tuile.on i { color: inherit; } .ob .g3 .tuile[hidden] { display: none; }",
+    ".ob .g3 .tuile[hidden] { display: none; }",
     // Le segment des périodes, le grand bouton.
     ".ob .seg { display: flex; padding: 7px; border-radius: 40px; " + MATIERE.segment + " } .ob .seg button { flex: 1; min-width: 0; min-height: 0; height: 62px; padding: 0; font: 400 25px var(--t-font); border-radius: 33px; color: #a29c92; background: transparent; border: 0; box-shadow: none; position: relative; } .ob .seg button::after { content: ''; position: absolute; inset: -9px 0; } .ob .seg button.choisi { " + MATIERE.segmentChoisi + " color: #ece7de; }",
     ".ob .go { width: 100%; height: 104px; border: 0; border-radius: 52px; font: 500 34px var(--t-font); color: #1a1408; background: linear-gradient(180deg,#f0bd63,#cf9434); box-shadow: 0 14px 30px rgba(0,0,0,.4); }",

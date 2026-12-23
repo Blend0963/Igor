@@ -52,17 +52,17 @@
     if (parent) parent.appendChild(n);
     return n;
   }
-  function toileBourseNombre(v, devise) {
+  function toileBourseNombre(v, devise, rond) {
     var n = Number(v);
     if (!isFinite(n)) return "—";
-    var d = Math.abs(n) >= 1000 ? 0 : Math.abs(n) >= 10 ? 2 : 4;
+    var d = rond || Math.abs(n) >= 1000 ? 0 : Math.abs(n) >= 10 ? 2 : 4;
     var s = n.toLocaleString("fr-FR", { minimumFractionDigits: Math.min(d, 2), maximumFractionDigits: d });
     return devise && devise !== "?" ? s + " " + (devise === "EUR" ? "€" : devise === "USD" ? "$" : devise) : s;
   }
   function toileBourseVariation(v) {
     var n = Number(v);
     if (v === null || v === undefined || !isFinite(n)) return { texte: "", classe: "neutre" };
-    return { texte: (n > 0 ? "+ " : n < 0 ? "− " : "") + Math.abs(n).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " %", classe: n > 0 ? "hausse" : n < 0 ? "baisse" : "neutre" };
+    return { texte: (n > 0 ? "+ " : n < 0 ? "− " : "") + Math.abs(n).toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " %", classe: n > 0 ? "hausse" : n < 0 ? "baisse" : "neutre" };
   }
   // Les points d'une courbe dans un cadre l × h (marge m), ou "" s'il y en a moins de deux.
   function toileBourseTrace(valeurs, l, h, m) {
@@ -130,8 +130,8 @@
     if (j < 730) return "il y a " + Math.round(j / 30.4) + " mois";
     return "il y a " + Math.round(j / 365) + " ans";
   }
-  // Une somme d'argent : sans centimes au-delà de mille ; une différence, avec son signe ; des parts, telles quelles.
-  function toileBourseSomme2(v, devise) { return toileBourseNombre(Math.abs(v) >= 1000 ? Math.round(v) : v, devise); }
+  // Une somme d'argent : sans centimes au-delà de cent ; une différence, avec son signe ; des parts, telles quelles.
+  function toileBourseSomme2(v, devise) { return toileBourseNombre(v, devise, Math.abs(v) >= 100); }
   function toileBourseSigne(v, devise) { return (v > 0 ? "+ " : v < 0 ? "− " : "") + toileBourseSomme2(Math.abs(v), devise); }
   function toileBourseParts(n) { return Number(n).toLocaleString("fr-FR", { maximumFractionDigits: 6 }); }
   // Dessine l'onglet dans `corps`. `choix` : { valeur?, periode?, graphique? } (la voix).
@@ -140,13 +140,13 @@
     var page = toileObjet(corps, "Bourse", 1040, "58,116,84"), racine = page.el, etatTx = page.etat;
     racine.classList.add("bourse-mur");
     // `choisie` : une valeur ; null : le portefeuille, quand il y en a un.
-    var etat = { valeurs: [], note: "", periode: "jour", graphique: "courbe", choisie: null, series: {}, erreur: false, lue: 0, portefeuille: null,
+    var etat = { valeurs: [], note: "", periode: "mois", graphique: "courbe", choisie: null, series: {}, erreur: false, lue: 0, portefeuille: null,
       periodes: TOILE_BOURSE_PERIODES, favoris: [], plusSuivis: [], edition: false, resultats: [], recherche: "", msg: "" };
     if (TOILE_BOURSE_PERIODES.some(function (x) { return x[0] === choix.periode; })) etat.periode = choix.periode;
     var minuterieRecherche = null, champ = null, zoneRes = null;
     var graphiqueVoulu = TOILE_BOURSE_GRAPHIQUES.some(function (x) { return x[0] === choix.graphique; }) ? choix.graphique : null;
     var valeurVoulue = typeof choix.valeur === "string" && choix.valeur ? choix.valeur : null;
-    var minuterie = null, grand = null, points = [], doigt = null, tour = 0;
+    var minuterie = null, grand = null, points = [], doigt = null, tour = 0, garde = {};
     var tete = el("div", "ob-tete", page.haut), tNom = el("div", "ob-nom", tete), tVal = el("div", "ob-val num", tete), tVar = el("div", "ob-var", tete);
     var zone = el("div", "", page.haut), seg = el("div", "seg", page.haut), detail = toileObjetCarte(page.bas, "Ma ligne", "b-detail"), carte = toileObjetCarte(page.bas, "", "b-carte");
     var tuiles = el("div", "g3", page.bas), zoneMes = el("div", "", page.bas), note = el("div", "b-note", page.bas);
@@ -162,7 +162,10 @@
       etat.erreur = false;
       if (!noms.length) return;
       Promise.all(noms.map(function (nom) {
-        return toile.demander_(toile.api + "/toile/bourse/serie?nom=" + encodeURIComponent(nom) + "&periode=" + periode).then(function (x) { return x.ok ? x.json() : null; }).catch(function () { return null; }).then(function (j) { return [nom, j]; });
+        // Une série lue depuis moins d'une minute sert encore : changer de période et revenir ne relit rien.
+        var g = garde[nom + "|" + periode];
+        if (g && Date.now() - g.t < TOILE_BOURSE_MS - 5000) return [nom, g.j];
+        return toile.demander_(toile.api + "/toile/bourse/serie?nom=" + encodeURIComponent(nom) + "&periode=" + periode).then(function (x) { return x.ok ? x.json() : null; }).catch(function () { return null; }).then(function (j) { if (j) garde[nom + "|" + periode] = { t: Date.now(), j: j }; return [nom, j]; });
       })).then(function (r) {
         if (!racine.isConnected || n !== tour) return;
         etat.series = {};

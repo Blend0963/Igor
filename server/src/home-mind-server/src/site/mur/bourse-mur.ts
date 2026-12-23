@@ -20,7 +20,8 @@ import { chercherValeurs, favorisValides, PLUS_SUIVIS, type ResultatValeur } fro
 
 export const VALEURS_MAX = 8;
 export const MINI_MAX = 48;
-export const LECTURES_PAR_MINUTE = 30;
+// La courbe du portefeuille lit une série par ligne (huit au plus) à chaque période ; les séries sont gardées par le cœur.
+export const LECTURES_PAR_MINUTE = 90;
 export const NOTE_BOURSE = "Cours indicatifs de Yahoo Finance, parfois différés. Pas un conseil.";
 const PAR_DEFAUT = ["CAC 40", "S&P 500", "bitcoin"];
 

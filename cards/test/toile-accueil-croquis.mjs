@@ -54,23 +54,20 @@ const ouvrir = async (opts = {}) => { const m = await ouvrirMur(browser, { accue
   await context.close();
 }
 
-// ----- le réveil : replié il tient en une ligne ; déplié, son interrupteur envoie son jeton ; un échec se dit -----
+// ----- le réveil : une ligne sur l'accueil ; un toucher ouvre sa page, dont l'interrupteur envoie son jeton ; un échec se dit -----
 {
   let ok = true;
   const { page, site, context } = await ouvrir({ agir: () => (ok ? [200, { ok: true }] : [502, { error: "non" }]) });
-  check("replié : une ligne, sans interrupteur", (await boite(page, ".reveil .m-inter")) === null);
-  await toucher(page, (r) => r.querySelector(".reveil .tete")); await page.waitForTimeout(400);
-  await toucher(page, (r) => r.querySelector(".reveil .m-inter")); await page.waitForTimeout(300);
+  check("l'accueil : une ligne, sans interrupteur", (await boite(page, ".reveil .m-inter")) === null);
+  await toucher(page, (r) => r.querySelector(".accueil .reveil .tete")); await page.clock.runFor(1500); await page.waitForTimeout(500);
+  await toucher(page, (r) => r.querySelector(".pan.reveil .m-inter")); await page.waitForTimeout(300);
   check("l'interrupteur envoie le jeton « actif » du réveil", site.agirs.length === 1 && site.agirs[0][0].jeton === J("a"));
-  check("l'interrupteur ne replie pas le réglage", await dansToile(page, (r) => !r.querySelector(".panneau-reveil").hidden));
-  check("il ne bascule qu'à la confirmation de la maison", await dansToile(page, (r) => r.querySelector(".reveil .m-inter").classList.contains("m-on")));
-  await toucher(page, (r) => r.querySelector(".reveil .tete")); await page.waitForTimeout(300);
+  check("il ne bascule qu'à la confirmation de la maison", await dansToile(page, (r) => r.querySelector(".pan.reveil .m-inter").classList.contains("m-on")));
   site.accueil = { ...CROQUIS, reveil: { ...REVEIL, actif: false } }; await page.clock.runFor(11000); await page.waitForTimeout(300);
   check("éteint : « Réveil éteint », « toucher pour régler »", (await texte(page, ".reveil .d")).join() === "Réveil éteinttoucher pour régler");
   ok = false;
-  await toucher(page, (r) => r.querySelector(".reveil .tete")); await page.waitForTimeout(400);
-  await toucher(page, (r) => r.querySelector(".reveil .m-inter")); await page.waitForTimeout(400);
-  check("un échec se dit dans la carte", (await texte(page, ".reveil .d")).join().includes("n'a pas répondu"));
+  await toucher(page, (r) => r.querySelector(".pan.reveil .m-inter")); await page.waitForTimeout(400);
+  check("un échec se dit en tête de la page", await dansToile(page, (r) => r.querySelector(".pan.reveil .tete-page").textContent.includes("n'a pas répondu")));
   await context.close();
 }
 

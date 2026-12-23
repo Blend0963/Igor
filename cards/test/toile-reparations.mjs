@@ -68,7 +68,7 @@ const aLAccueil = async (page) => (await mode(page)) === "veille" && (await ecra
   const cache = (s) => { const e = r.querySelector(s); return !e || e.hidden || !e.offsetParent; };
   const milieu = r.elementFromPoint(540, 300);
   return !r.querySelector(".ecran-b2") && !r.querySelector(".confirmer-voile") && !r.querySelector(".p-confirmer") && r.querySelector("igor-clavier").hidden && cache(".demander") && cache(".panneau-son")
-    && r.querySelector(".panneau-min").hidden && !r.querySelector(".tiroir").classList.contains("ouvert") && !!milieu && !!milieu.closest(".pan.accueil");
+ && r.querySelector(".onglet-mur").hidden && !r.querySelector(".tiroir").classList.contains("ouvert") && !!milieu && !!milieu.closest(".pan.accueil");
 }));
 const style = (page, sel) => dansToile(page, (r, s) => { const e = r.querySelector(s); if (!e) return null; const c = getComputedStyle(e); return { fond: c.backgroundColor, bord: c.borderTopWidth, couleurBord: c.borderTopColor, texte: c.color, graisse: c.fontWeight }; }, sel);
 const BLANC = /^rgba?\((2[3-5]\d), (2[3-5]\d), (2[3-5]\d)/;
@@ -239,7 +239,7 @@ const choisi175 = (c) => !!c && c.fond === "rgb(236, 231, 222)" && c.texte === "
     },
     "une réponse affichée": async () => { await demander(page, "Une question"); await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "toile" && !!document.querySelector("igor-toile").shadowRoot.querySelector(".pile .piece")); },
     "le panneau du son": async () => { await toucher(page, (r) => r.querySelector(".barre .son")); await attendre(page, () => { const p = document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-son"); return p && !p.hidden; }); },
-    "le panneau Minuteur": async () => { await toucher(page, (r) => r.querySelector(".bas .minuteur")); },
+    "la page Minuteur": async () => { await toucher(page, (r) => r.querySelector(".bas .minuteur")); },
   };
   for (const [nom, aller] of Object.entries(etats)) {
     let pret = true;
@@ -275,10 +275,6 @@ const choisi175 = (c) => !!c && c.fond === "rgb(236, 231, 222)" && c.texte === "
   await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".musique-b2 igor-piece-b2"));
   await page.waitForTimeout(800);
   const dansPiece = (sel) => dansToile(page, (r, s) => { for (const p of r.querySelectorAll(".musique-b2 igor-piece-b2")) { const e = p.shadowRoot.querySelector(s); if (e) { const c = getComputedStyle(e); return { fond: c.backgroundColor, bord: c.borderTopWidth, couleurBord: c.borderTopColor, texte: c.color, graisse: c.fontWeight }; } } return null; }, sel);
-  // Matière 175 (lot 3, les pièces) : « lecture » est le bouton principal (ambre plein, écriture sombre) ; l'onglet
-  // choisi de la bibliothèque, la puce pleine et claire du croquis.
-  const lecture = await dansPiece(".cmd .lecture");
-  check("style : le bouton lecture/pause de la pièce musique (principal, ambre plein)", !!lecture && lecture.texte === "rgb(26, 20, 8)" && lecture.graisse === "600");
   check("style : l'onglet choisi de la bibliothèque (choisi de la matière 175)", choisi175(await dansPiece(".onglets button.on")));
   check("style : l'enceinte choisie de l'écran Musique", choisi175(await style(page, ".musique-b2 .puces-b2 button.on")));
   await accueil(page); await page.waitForTimeout(450);
@@ -407,7 +403,7 @@ const choisi175 = (c) => !!c && c.fond === "rgb(236, 231, 222)" && c.texte === "
   check("le mini-lecteur de l'accueil ouvre l'écran Musique", (await page.evaluate(() => window.IgorToileB2.ouvert())) === "musique");
   const tout = () => dansToile(page, (r) => r.querySelector(".musique-b2").textContent + [...r.querySelectorAll(".musique-b2 igor-piece-b2")].map((p) => p.shadowRoot.textContent).join(" "));
   check("Musique : ce qui joue (titre, artiste), l'enceinte", /So What/.test(await tout()) && /Miles Davis/.test(await tout()) && (await dansToile(page, (r) => [...r.querySelectorAll(".musique-b2 .puces-b2 button")].map((b) => b.textContent + (b.classList.contains("on") ? "*" : "")).join("|"))) === "Salon*|Cuisine");
-  check("Musique : pochette, commandes dessinées (plus de glyphes ⏮ ⏸ ⏭), « Volume » à la place de − / +", await dansToile(page, (r) => { const o = r.querySelector(".musique-b2 igor-piece-b2").shadowRoot; const cmd = [...o.querySelectorAll(".cmd button")], ic = cmd.filter((b) => b.dataset.icone); return !!o.querySelector("img") && ic.map((b) => b.dataset.icone).join() === "precedent,pause,suivant,aleatoire,repetition" && ic.every((b) => !!b.querySelector("svg")) && cmd.every((b) => !/[⏮⏸⏭▶]/.test(b.textContent) && b.getBoundingClientRect().height >= 64) && cmd.some((b) => b.getAttribute("aria-label") === "Volume" && !cmd.some((c) => c.getAttribute("aria-label") === "Plus fort")); }));
+  check("Musique : pochette, cinq commandes dessinées (plus de glyphes ⏮ ⏸ ⏭), 64 px au moins, le volume plus bas", await dansToile(page, (r) => { const o = r.querySelector(".musique-b2"), cmd = [...o.querySelectorAll(".cmd-m button")]; return !!o.querySelector(".pd img") && cmd.length === 5 && cmd.every((b) => !!b.querySelector("svg") && !!b.getAttribute("aria-label") && b.getBoundingClientRect().height >= 64) && !!o.querySelector(".volume-m .cur"); }));
   check("Musique : la bibliothèque charge seule son premier onglet", /Ma liste du matin/.test(await tout()) && appel(s, "GET", "/toile/musique/bibliotheque").length >= 1);
   check("Musique : le champ « Chercher un titre, un artiste, une radio »", (await dansToile(page, (r) => r.querySelector(".musique-b2 .saisie textarea").placeholder)) === "Chercher un titre, un artiste, une radio");
   await toucher(page, (r) => r.querySelector(".musique-b2 .saisie textarea"));
@@ -456,15 +452,15 @@ const choisi175 = (c) => !!c && c.fond === "rgb(236, 231, 222)" && c.texte === "
   await page.evaluate(() => { document.querySelector("igor-toile").shadowRoot.querySelector(".musique-b2 .corps, .musique-b2").scrollTop = 0; const c = document.querySelector("igor-toile").shadowRoot.querySelector(".ecran-b2"); [...c.querySelectorAll("*")].forEach((e) => { if (e.scrollTop) e.scrollTop = 0; }); });
   await page.waitForTimeout(500);
   await capture(page, "rep-musique.png");
-  await toucher(page, (r) => [...r.querySelectorAll(".ecran-b2 .bas button")].find((b) => b.textContent === "Fermer"));
-  check("« Fermer » : l'écran Musique se ferme", !(await dansToile(page, (r) => !!r.querySelector(".ecran-b2"))));
+  await accueil(page); await page.waitForTimeout(450);
+  check("« Accueil » : l'écran Musique se ferme", !(await dansToile(page, (r) => !!r.querySelector(".ecran-b2"))));
   // Entrée 2 : le panneau du son.
   await toucher(page, (r) => r.querySelector(".barre .son"));
   await attendre(page, () => { const p = document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-son"); return p && !p.hidden; }); await page.waitForTimeout(500);
-  check("le panneau du son a un bouton « Musique » (64 px au moins)", await dansToile(page, (r) => { const b = r.querySelector(".panneau-son .bas .musique"); return !!b && b.getBoundingClientRect().height >= 64; }));
-  await toucher(page, (r) => r.querySelector(".panneau-son .bas .musique"));
+  check("la page Son a un bouton « Musique » (64 px au moins)", await dansToile(page, (r) => { const b = r.querySelector(".panneau-son .g3 .musique"); return !!b && b.getBoundingClientRect().height >= 64; }));
+  await toucher(page, (r) => r.querySelector(".panneau-son .g3 .musique"));
   await attendre(page, () => window.IgorToileB2.ouvert() === "musique");
-  check("le panneau du son ouvre l'écran Musique", (await page.evaluate(() => window.IgorToileB2.ouvert())) === "musique");
+  check("la page Son ouvre l'écran Musique", (await page.evaluate(() => window.IgorToileB2.ouvert())) === "musique");
   await accueil(page); await page.waitForTimeout(450);
   // Entrée 3 : la pièce musique d'une réponse.
   await demander(page, "Qu'est-ce qui joue ?");
@@ -475,7 +471,7 @@ const choisi175 = (c) => !!c && c.fond === "rgb(236, 231, 222)" && c.texte === "
   if (c) await page.mouse.click(c.x, c.y);
   await attendre(page, () => window.IgorToileB2.ouvert() === "musique");
   check("la pièce musique ouvre l'écran Musique", (await page.evaluate(() => window.IgorToileB2.ouvert())) === "musique");
-  check("dans l'écran Musique, la pièce ne propose pas de s'ouvrir elle-même", !(await dansToile(page, (r) => [...r.querySelector(".musique-b2 igor-piece-b2").shadowRoot.querySelectorAll("button")].some((x) => x.textContent === "Ouvrir la musique"))));
+  check("dans l'écran Musique, la pièce ne propose pas de s'ouvrir elle-même", !(await dansToile(page, (r) => [...r.querySelectorAll(".musique-b2 button")].some((x) => x.textContent === "Ouvrir la musique"))));
   // La musique en panne : dit dans l'écran.
   s.musiqueStatut = 502;
   await toucher(page, (r) => [...r.querySelectorAll(".musique-b2 .puces-b2 button")].find((b) => b.textContent === "Salon"));

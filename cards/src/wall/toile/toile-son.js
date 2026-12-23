@@ -214,7 +214,7 @@
       // La page s'ouvre (toile-ecrans.js) : le son et ce qui joue sont lus, puis relus toutes les 5 s (le son, par la toile).
       montrer: function () {
         if (ouvert) return;
-        ouvert = true; p.hidden = suite.hidden = false; dit = 0;
+        ouvert = true; pan.scrollTop = 0; p.hidden = suite.hidden = false; dit = 0;
         etatDire("Toute la maison");
         if (etat) dessiner(etat);
         lire(true); lireJoue();

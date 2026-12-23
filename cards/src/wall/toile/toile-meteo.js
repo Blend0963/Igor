@@ -145,7 +145,9 @@
       var jour = typeof x.h.jour === "boolean" ? x.h.jour : connu && k >= lever && k <= coucher, pluie = meteoMurNombre(x.h.pluieProba), mots = meteoMurCiel(x.h.code, jour);
       deg.textContent = meteoMurDeg(x.h.temp);
       dit.textContent = (x.demain ? "demain " : "") + k + " h" + (mots ? " · " + mots.charAt(0).toLowerCase() + mots.slice(1) : "") + (pluie >= 20 ? ", pluie " + Math.round(pluie) + " %" : "");
-      if (icone) icone.remove(); icone = meteoMurIcone(x.h.code, jour, c);
+      if (icone) icone.remove();
+      // Croquis : dès 20 % de risque, un ciel couvert ou nuageux prend le nuage de pluie.
+      icone = meteoMurIcone(pluie >= 20 && x.h.code <= 48 ? 61 : x.h.code, jour, c);
       s.querySelectorAll("circle").forEach(function (n) { n.setAttribute("cx", X(k).toFixed(1)); n.setAttribute("cy", Y(k).toFixed(1)); });
       s.querySelector(".astre").setAttribute("fill", jour ? "#ffe2a8" : "#b9c8e8");
       page.teinter(jour ? "185,130,60" : icone.classList.contains("eau") || pluie >= 20 ? "58,96,132" : "50,60,110");
@@ -203,7 +205,7 @@
         var nom = date === cle(aujd) ? "Aujourd'hui" : date === cle(demain) ? "Demain" : (function () { var d = new Date(date + "T12:00:00"); return isFinite(d.getTime()) ? METEO_MUR_JOURS[d.getDay()] : date; })();
         el("span", "j", l, nom);
         meteoMurIcone(j.code, true, l);
-        el("span", "pp", l, meteoMurNombre(j.pluieProba) >= 40 ? Math.round(j.pluieProba) + " %" : "");
+        if (js.some(function (x) { return meteoMurNombre(x.pluieProba) >= 40; })) el("span", "pp", l, meteoMurNombre(j.pluieProba) >= 40 ? Math.round(j.pluieProba) + " %" : "");
         el("span", "mn", l, meteoMurDeg(j.min));
         var ech = el("div", "m-echelle", l), i = el("i", "", ech);
         i.style.left = Math.round((j.min - bas) / e * 100) + "%";
