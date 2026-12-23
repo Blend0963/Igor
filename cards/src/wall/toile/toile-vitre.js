@@ -66,6 +66,9 @@
     var voile = el("div", "vitre-voile", r); voile.hidden = true;
     var pile = [], floues = [], palier = 1, mesures = 0, tFin = null;
     try { palier = vitrePalier(Number(window.localStorage.getItem(VITRE_PALIER_CLE)) || null, null); } catch (e) { /* pas de stockage */ }
+    // Le verre de la barre et de la zone d'Igor : au dernier palier (le flou coûte trop), un fond presque opaque.
+    function verre() { if (palier >= 3) hote.dataset.verre = "plein"; else delete hote.dataset.verre; }
+    verre();
     function reduit() { try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; } }
     // Mesure les images pendant les trois premières ouvertures ; trop lentes : un palier plus bas, retenu.
     function mesurer(duree) {
@@ -78,7 +81,7 @@
         if (t.length < 6) return;
         t.sort(function (a, b) { return a - b; });
         var p = vitrePalier(palier, t[Math.floor(t.length / 2)]);
-        if (p !== palier) { palier = p; try { window.localStorage.setItem(VITRE_PALIER_CLE, String(p)); } catch (e) { /* pas de stockage */ } }
+        if (p !== palier) { palier = p; verre(); try { window.localStorage.setItem(VITRE_PALIER_CLE, String(p)); } catch (e) { /* pas de stockage */ } }
       })(avant);
     }
     function nets() {

@@ -36,7 +36,7 @@
   // PAS DE TRAIT CLAIR EN HAUT (retours du 22 décembre) : aucune pièce en relief n'a de reflet ni de liseré clair
   // sur son bord du haut ; son relief vient de ses deux ombres, qui doivent avoir la place de se dessiner.
   //
-  // PERFORMANCE (l'ordinateur du mur) : aucune pièce n'a de `backdrop-filter` ; le verre est dessiné (dégradés,
+  // PERFORMANCE (l'ordinateur du mur) : seules la barre du bas et la zone d'Igor ont un `backdrop-filter` (`flou`) ; le verre est dessiné (dégradés,
   // liseré, ombres) sur la matière. Le flou reste à la vitre (toile-vitre.js) et à ses paliers. Ne jamais animer une
   // ombre ni un fond : `transform` et `opacity` seulement (l'interrupteur glisse par `transform`).
   //
@@ -82,6 +82,10 @@
     // Le verre flottant : tout ce qui passe par-dessus un contenu (la barre, un bandeau, une question, une fenêtre).
     // Dense, presque opaque : ce qui est derrière ne gêne jamais la lecture, sans flou.
     m.flottant = "background: " + v("flottant") + "; border: 1px solid " + v("line") + "; box-shadow: " + v("ombre-verre") + "; color: " + v("fg") + ";";
+    // Le vrai verre (croquis 175, mur) : flou derrière, teinte légère. Deux pièces seulement, jamais ensemble : la barre du
+    // bas et la zone d'Igor qui la remplace. Sans flou possible (ou mur trop lent : `data-verre=plein`, toile-vitre.js),
+    // la pièce garde son fond presque opaque : jamais de translucide sans flou.
+    m.flou = "backdrop-filter: blur(18px) saturate(1.4);";
     // L'intertitre : l'étiquette et son espacement (la seule pièce qui pose ses marges : c'est sa raison d'être).
     m.intertitre = "margin: " + v("inter-haut") + " 0 " + v("inter-bas") + "; font-family: " + v("font") + "; font-weight: 500; letter-spacing: .18em; text-transform: uppercase; color: " + v("dim") + ";";
     // Un conteneur qui défile ou qui découpe (overflow) et porte des pièces en relief : il garde la place des ombres

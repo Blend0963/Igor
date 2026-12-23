@@ -172,6 +172,7 @@
         oter: (entree) => this.oterPiece(entree),
         ids: () => this.idsDuFil(),
         garder: (plan, q) => this.garderPlan(plan, q),
+        ouvrirCarte: () => this.contexte().ouvrir({ ecran: "explorer" }),
         occupe: () => this.minuteurEnCours(),
         replier: () => this.replierConversation(),
       });
@@ -588,8 +589,6 @@
       this.conversation.actions(cadre, piece, this.actionsDe(piece, i));
       var entree = { piece: piece, cadre: cadre, contenu: node, rang: i };
       this.pieces.push(entree);
-      // « Ouvre-moi une carte » (réponse vivante, pas un Récent rouvert) : l'Explorer s'ouvre vraiment, centré sur la maison.
-      if (piece && piece.type === "explorer" && !/itineraire/.test(JSON.stringify(piece)) && opts && opts.recomposee === false) setTimeout(() => this.contexte().ouvrir({ ecran: "explorer" }), 500);
       croix.addEventListener("click", () => this.retirer(entree));
       this.glisser(entree);
       return entree;

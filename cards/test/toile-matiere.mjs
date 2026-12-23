@@ -1,6 +1,6 @@
 // Essai de la matière du mur (croquis 175, « verre et relief ») : les variables de la toile, les pièces communes
 // (`.m-*`, MATIERE), leur injection dans une racine d'ombre, et les règles de performance du kiosque (aucun
-// `backdrop-filter` dans les pièces, pas d'ombre animée). Le site est simulé.
+// `backdrop-filter` dans les pièces communes, pas d'ombre animée). Le site est simulé.
 //   node cards/test/toile-matiere.mjs     (capture matiere-pieces.png dans cards/test/sortie/, ou dans $CAPTURES)
 import path from "node:path";
 import { readFileSync } from "node:fs";
@@ -17,7 +17,7 @@ const lire = (f) => readFileSync(path.join(SRC, f), "utf8");
 const matiere = lire("wall/toile/toile-matiere.js"), style = lire("wall/toile/toile-style.js"), pieces = lire("shared/pieces/pieces-style.js");
 // Les commentaires parlent du flou : on ne lit que le code.
 const code = (s) => s.split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
-check("les pièces communes n'ont aucun backdrop-filter", !/backdrop-filter/.test(code(matiere)) && !/backdrop-filter/.test(code(style)) && !/backdrop-filter/.test(code(pieces)));
+check("un seul flou derrière, `MATIERE.flou` : pour la barre et la zone d'Igor (toile-verre.mjs), aucune autre pièce", (code(matiere).match(/backdrop-filter/g) || []).length === 1 && /m\.flou = "backdrop-filter/.test(code(matiere)) && !/backdrop-filter/.test(code(style)) && !/backdrop-filter/.test(code(pieces)));
 check("les pièces communes n'animent que transform", (code(matiere).match(/transition: [a-z-]+/g) || []).every((t) => t === "transition: transform" || t === "transition: none") && !/@keyframes/.test(code(matiere)));
 const toutes = ["wall/toile", "shared/pieces"].flatMap((d) => ["toile-style.js", "igor-toile.js", "pieces-style.js", "igor-composition.js", "piece-graphique-valeurs.js", "pieces-b2.js", "piece-formulaire.js", "piece-recette.js"].map((f) => { try { return lire(d + "/" + f); } catch (e) { return ""; } })).join("\n");
 check("aucun trait clair en haut : pas d'ombre « inset 0 1px » (reflet) dans la matière", !/inset 0 1px/.test(code(matiere)) && !/inset 0 1px/.test(code(style)) && !/reflet/.test(code(style)));

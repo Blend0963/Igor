@@ -12,9 +12,8 @@ const browser = await chromium.launch();
 
 const texte = (id, titre, corps) => ({ id, type: "texte", sorte: "native", titre, ref: { corps }, donnees: {}, boutons: [] });
 const A = texte("pAAAAAAAAAA", "Les abonnements", "Internet, musique, nom de domaine : 56 € par mois.");
-// Une carte sans trajet ouvre l'Explorer pour de vrai et replie la conversation (« Ouvre-moi une carte ») : ici, la clé
-// `itineraire` (vide) garde la carte dans le fil, pour essayer ses gestes.
-const B = { id: "pBBBBBBBBBB", type: "explorer", sorte: "native", titre: "Autour de la maison", ref: {}, donnees: { itineraire: null, centre: { lat: 45.76, lon: 4.84 }, zoom: 14, maison: true }, boutons: [] };
+// Une carte simple, avec un texte à côté : elle reste dans le fil (l'Explorer ne s'ouvre que si la carte est seule).
+const B = { id: "pBBBBBBBBBB", type: "explorer", sorte: "native", titre: "Autour de la maison", ref: {}, donnees: { centre: { lat: 45.76, lon: 4.84 }, zoom: 14, maison: true }, boutons: [] };
 const plan = (pieces, phrase) => ({ v: 1, phrase, niveau: 2, raison: "essai", suite: [], pieces });
 
 const nb = (page, sel) => dansToile(page, `(r, s) => r.querySelectorAll(s).length`, sel);
@@ -72,6 +71,22 @@ const questionner = async (page, q) => {
   await toucher(page, (r) => r.querySelector(".barre .accueil"));
   await page.waitForTimeout(400);
   check("Accueil ferme la conversation et les fenêtres", (await mode(page)) === "veille" && (await nb(page, ".fenetre")) === 0);
+}
+
+// ---------- la carte seule ouvre l'Explorer ; à côté d'un texte, elle reste dans le fil ----------
+for (const [nom, pieces, attendu] of [["une carte seule", [B], true], ["la carte arrive avant le texte", [B, A], false], ["un texte puis la carte", [A, B], false]]) {
+  const { page, site } = await ouvrirMur(browser, { etat: { mode: "veille", version: 1 } });
+  await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "veille");
+  site.repondre = async () => [200, { plan: plan(pieces, "Voici la carte."), recent_id: "rec-1" }, 4000];
+  site.etat = { mode: "veille", version: 1, en_cours: { demande: "d1", pieces: [pieces[0]] } };
+  await questionner(page, "Ouvre-moi une carte");
+  check(`${nom} : la première pièce arrive dans le fil`, await attendre(page, () => document.querySelector("igor-toile").shadowRoot.querySelectorAll(".pile .piece").length === 1, 3000));
+  await page.waitForTimeout(1000);
+  check(`${nom} : rien ne se décide avant la fin de la réponse`, (await mode(page)) === "toile" && (await nb(page, ".pile .piece")) === 1);
+  await page.waitForTimeout(4500);
+  if (attendu) check(`${nom} : l'Explorer s'ouvre à la fin de la réponse`, (await mode(page)) === "veille" && (await nb(page, ".pile .piece")) === 0);
+  else check(`${nom} : la conversation reste, avec ses deux pièces`, (await mode(page)) === "toile" && (await nb(page, ".pile .piece")) === 2);
+  await page.close();
 }
 
 // ---------- affiner : la pièce recomposée ----------

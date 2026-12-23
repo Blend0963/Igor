@@ -44,6 +44,12 @@
     // Une couleur par état (croquis 175, planche D) : rouge il écoute, neutre il réfléchit ou répond, vert la discussion.
     ".ecoute[data-etat=reflechit] .fond, .ecoute[data-etat=parle] .fond, .ecoute[data-etat=arrete] .fond { background: var(--t-feuille); border-color: var(--t-line); }",
     ".ecoute[data-etat=discussion] .fond { background: linear-gradient(180deg, #14301f, #0b1c12); border-color: rgba(var(--t-c-vert), .5); }",
+    // En verre, comme la barre qu'elle remplace : la même teinte par état, translucide, et le flou derrière. Le flou suit
+    // la découpe (clip-path) pendant que la pilule s'étire. Mur trop lent : les fonds pleins ci-dessus.
+    "@supports (backdrop-filter: blur(1px)) {",
+    "  :host(:not([data-verre=plein])) .ecoute .fond { background: var(--t-verre), linear-gradient(180deg, rgba(120,30,38,.5), rgba(58,14,19,.6)); " + MATIERE.flou + " }",
+    "  :host(:not([data-verre=plein])) .ecoute:is([data-etat=reflechit], [data-etat=parle], [data-etat=arrete]) .fond { background: var(--t-verre), rgba(32,32,32,.55); }",
+    "  :host(:not([data-verre=plein])) .ecoute[data-etat=discussion] .fond { background: var(--t-verre), linear-gradient(180deg, rgba(34,92,58,.5), rgba(14,46,28,.6)); } }",
     ".ecoute .contenu { position: absolute; inset: 0; opacity: 0; transition: opacity 220ms ease 260ms; }",
     ".ecoute.ouverte .contenu { opacity: 1; } .ecoute.rentre .contenu { opacity: 0; transition: opacity 150ms ease; }",
     // L'œil : 72 px. Il respire à l'écoute (croquis 176), tourne en pointillé à la réflexion, sa pupille bat à la réponse.

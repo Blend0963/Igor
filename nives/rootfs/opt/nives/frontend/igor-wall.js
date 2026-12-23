@@ -22943,7 +22943,7 @@
   // PAS DE TRAIT CLAIR EN HAUT (retours du 22 décembre) : aucune pièce en relief n'a de reflet ni de liseré clair
   // sur son bord du haut ; son relief vient de ses deux ombres, qui doivent avoir la place de se dessiner.
   //
-  // PERFORMANCE (l'ordinateur du mur) : aucune pièce n'a de `backdrop-filter` ; le verre est dessiné (dégradés,
+  // PERFORMANCE (l'ordinateur du mur) : seules la barre du bas et la zone d'Igor ont un `backdrop-filter` (`flou`) ; le verre est dessiné (dégradés,
   // liseré, ombres) sur la matière. Le flou reste à la vitre (toile-vitre.js) et à ses paliers. Ne jamais animer une
   // ombre ni un fond : `transform` et `opacity` seulement (l'interrupteur glisse par `transform`).
   //
@@ -22989,6 +22989,10 @@
     // Le verre flottant : tout ce qui passe par-dessus un contenu (la barre, un bandeau, une question, une fenêtre).
     // Dense, presque opaque : ce qui est derrière ne gêne jamais la lecture, sans flou.
     m.flottant = "background: " + v("flottant") + "; border: 1px solid " + v("line") + "; box-shadow: " + v("ombre-verre") + "; color: " + v("fg") + ";";
+    // Le vrai verre (croquis 175, mur) : flou derrière, teinte légère. Deux pièces seulement, jamais ensemble : la barre du
+    // bas et la zone d'Igor qui la remplace. Sans flou possible (ou mur trop lent : `data-verre=plein`, toile-vitre.js),
+    // la pièce garde son fond presque opaque : jamais de translucide sans flou.
+    m.flou = "backdrop-filter: blur(18px) saturate(1.4);";
     // L'intertitre : l'étiquette et son espacement (la seule pièce qui pose ses marges : c'est sa raison d'être).
     m.intertitre = "margin: " + v("inter-haut") + " 0 " + v("inter-bas") + "; font-family: " + v("font") + "; font-weight: 500; letter-spacing: .18em; text-transform: uppercase; color: " + v("dim") + ";";
     // Un conteneur qui défile ou qui découpe (overflow) et porte des pièces en relief : il garde la place des ombres
@@ -26862,6 +26866,8 @@
   var TOILE_BARRE_CSS = [
     ".barre { position: absolute; left: 24px; right: 24px; bottom: 24px; height: calc(var(--barre-h) - 48px); z-index: 150; display: flex; align-items: center; gap: 12px;",
     "  padding: 0 14px; border-radius: 58px; box-sizing: border-box; " + MATIERE.flottant + " }",
+    // En verre (croquis 175) : ce qui passe dessous se devine, flouté.
+    "@supports (backdrop-filter: blur(1px)) { :host(:not([data-verre=plein])) .barre { background: var(--t-verre), rgba(32,32,32,.55); " + MATIERE.flou + " } }",
     ".barre > .gauche { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; }",
     ".barre > .gauche > button { display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 10px; height: 80px; min-width: 80px; padding: 0; font-size: 24px; line-height: 1.1; background: transparent; border: 1px solid transparent; box-shadow: none; border-radius: 44px; color: var(--t-dim); white-space: nowrap; }",
     ".barre > .gauche > button[hidden] { display: none; }",
@@ -32820,6 +32826,13 @@
     return ids(a) === ids(b) && toileNorm(a.phrase) === toileNorm(b.phrase);
   }
 
+  // « Ouvre-moi une carte » : la réponse entière tient en une carte sans trajet, nouvelle dans le fil. Avec un texte à
+  // côté, la carte reste dans le fil : ouvrir l'Explorer replierait la conversation et le texte avec elle.
+  function toileCarteSeule(pieces, avant) {
+    var p = pieces.length === 1 ? pieces[0] : null;
+    return !!p && p.type === "explorer" && avant.indexOf(p.id) < 0 && !/itineraire/.test(JSON.stringify(p));
+  }
+
   class ConversationMur {
     constructor(parent, ctx) {
       this.parent = parent; this.ctx = ctx || {};
@@ -32911,21 +32924,24 @@
       this.regarde.hidden = true;
       this.tour = null;
       this.ctx.garder(plan, question);
+      if (toileCarteSeule(pieces, avant)) this.ouvrirCarte();
       return true;
     }
     // Une réponse dite pendant que la conversation est ouverte : ses pièces s'ajoutent (celles dont l'id est nouveau),
     // sans la phrase (toile-dite.js). `rang` : leur rang dans le plan dit.
     ajouterDites(pieces) {
       this.dites = this.dites || new Set();
-      var avant = this.ctx.ids ? this.ctx.ids() : [];
+      var avant = this.ctx.ids ? this.ctx.ids() : [], ajoutees = 0;
       pieces.forEach((p, i) => {
         if (!p || typeof p !== "object" || typeof p.id !== "string" || this.dites.has(p.id) || (this.tour && this.tour.ids.has(p.id))) return;
-        this.dites.add(p.id);
+        this.dites.add(p.id); ajoutees++;
         this.silhouette();
         this.ctx.poser(p, i, { niveau: 1 }, { recomposee: avant.indexOf(p.id) >= 0 });
       });
       this.geste();
+      if (ajoutees && toileCarteSeule(pieces, avant)) this.ouvrirCarte();
     }
+    ouvrirCarte() { if (this.ctx.ouvrirCarte) setTimeout(() => { if (this.ouverte) this.ctx.ouvrirCarte(); }, 500); }
     // Fin d'un tour sans plan (erreur) ou plan montré tel quel par la toile : plus de « Igor regarde… ».
     fini() { this.tour = null; this.regarde.hidden = true; this.silhouette(); }
     // Sous une pièce : Épingler, Plein écran, Envoyer au téléphone. `agir` : {epingler(), plein(), envoyer(pos)}.
@@ -33040,6 +33056,9 @@
     var voile = el("div", "vitre-voile", r); voile.hidden = true;
     var pile = [], floues = [], palier = 1, mesures = 0, tFin = null;
     try { palier = vitrePalier(Number(window.localStorage.getItem(VITRE_PALIER_CLE)) || null, null); } catch (e) { /* pas de stockage */ }
+    // Le verre de la barre et de la zone d'Igor : au dernier palier (le flou coûte trop), un fond presque opaque.
+    function verre() { if (palier >= 3) hote.dataset.verre = "plein"; else delete hote.dataset.verre; }
+    verre();
     function reduit() { try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; } }
     // Mesure les images pendant les trois premières ouvertures ; trop lentes : un palier plus bas, retenu.
     function mesurer(duree) {
@@ -33052,7 +33071,7 @@
         if (t.length < 6) return;
         t.sort(function (a, b) { return a - b; });
         var p = vitrePalier(palier, t[Math.floor(t.length / 2)]);
-        if (p !== palier) { palier = p; try { window.localStorage.setItem(VITRE_PALIER_CLE, String(p)); } catch (e) { /* pas de stockage */ } }
+        if (p !== palier) { palier = p; verre(); try { window.localStorage.setItem(VITRE_PALIER_CLE, String(p)); } catch (e) { /* pas de stockage */ } }
       })(avant);
     }
     function nets() {
@@ -33191,6 +33210,12 @@
     // Une couleur par état (croquis 175, planche D) : rouge il écoute, neutre il réfléchit ou répond, vert la discussion.
     ".ecoute[data-etat=reflechit] .fond, .ecoute[data-etat=parle] .fond, .ecoute[data-etat=arrete] .fond { background: var(--t-feuille); border-color: var(--t-line); }",
     ".ecoute[data-etat=discussion] .fond { background: linear-gradient(180deg, #14301f, #0b1c12); border-color: rgba(var(--t-c-vert), .5); }",
+    // En verre, comme la barre qu'elle remplace : la même teinte par état, translucide, et le flou derrière. Le flou suit
+    // la découpe (clip-path) pendant que la pilule s'étire. Mur trop lent : les fonds pleins ci-dessus.
+    "@supports (backdrop-filter: blur(1px)) {",
+    "  :host(:not([data-verre=plein])) .ecoute .fond { background: var(--t-verre), linear-gradient(180deg, rgba(120,30,38,.5), rgba(58,14,19,.6)); " + MATIERE.flou + " }",
+    "  :host(:not([data-verre=plein])) .ecoute:is([data-etat=reflechit], [data-etat=parle], [data-etat=arrete]) .fond { background: var(--t-verre), rgba(32,32,32,.55); }",
+    "  :host(:not([data-verre=plein])) .ecoute[data-etat=discussion] .fond { background: var(--t-verre), linear-gradient(180deg, rgba(34,92,58,.5), rgba(14,46,28,.6)); } }",
     ".ecoute .contenu { position: absolute; inset: 0; opacity: 0; transition: opacity 220ms ease 260ms; }",
     ".ecoute.ouverte .contenu { opacity: 1; } .ecoute.rentre .contenu { opacity: 0; transition: opacity 150ms ease; }",
     // L'œil : 72 px. Il respire à l'écoute (croquis 176), tourne en pointillé à la réflexion, sa pupille bat à la réponse.
@@ -35058,6 +35083,7 @@
         oter: (entree) => this.oterPiece(entree),
         ids: () => this.idsDuFil(),
         garder: (plan, q) => this.garderPlan(plan, q),
+        ouvrirCarte: () => this.contexte().ouvrir({ ecran: "explorer" }),
         occupe: () => this.minuteurEnCours(),
         replier: () => this.replierConversation(),
       });
@@ -35474,8 +35500,6 @@
       this.conversation.actions(cadre, piece, this.actionsDe(piece, i));
       var entree = { piece: piece, cadre: cadre, contenu: node, rang: i };
       this.pieces.push(entree);
-      // « Ouvre-moi une carte » (réponse vivante, pas un Récent rouvert) : l'Explorer s'ouvre vraiment, centré sur la maison.
-      if (piece && piece.type === "explorer" && !/itineraire/.test(JSON.stringify(piece)) && opts && opts.recomposee === false) setTimeout(() => this.contexte().ouvrir({ ecran: "explorer" }), 500);
       croix.addEventListener("click", () => this.retirer(entree));
       this.glisser(entree);
       return entree;

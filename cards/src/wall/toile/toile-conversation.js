@@ -72,6 +72,13 @@
     return ids(a) === ids(b) && toileNorm(a.phrase) === toileNorm(b.phrase);
   }
 
+  // « Ouvre-moi une carte » : la réponse entière tient en une carte sans trajet, nouvelle dans le fil. Avec un texte à
+  // côté, la carte reste dans le fil : ouvrir l'Explorer replierait la conversation et le texte avec elle.
+  function toileCarteSeule(pieces, avant) {
+    var p = pieces.length === 1 ? pieces[0] : null;
+    return !!p && p.type === "explorer" && avant.indexOf(p.id) < 0 && !/itineraire/.test(JSON.stringify(p));
+  }
+
   class ConversationMur {
     constructor(parent, ctx) {
       this.parent = parent; this.ctx = ctx || {};
@@ -163,21 +170,24 @@
       this.regarde.hidden = true;
       this.tour = null;
       this.ctx.garder(plan, question);
+      if (toileCarteSeule(pieces, avant)) this.ouvrirCarte();
       return true;
     }
     // Une réponse dite pendant que la conversation est ouverte : ses pièces s'ajoutent (celles dont l'id est nouveau),
     // sans la phrase (toile-dite.js). `rang` : leur rang dans le plan dit.
     ajouterDites(pieces) {
       this.dites = this.dites || new Set();
-      var avant = this.ctx.ids ? this.ctx.ids() : [];
+      var avant = this.ctx.ids ? this.ctx.ids() : [], ajoutees = 0;
       pieces.forEach((p, i) => {
         if (!p || typeof p !== "object" || typeof p.id !== "string" || this.dites.has(p.id) || (this.tour && this.tour.ids.has(p.id))) return;
-        this.dites.add(p.id);
+        this.dites.add(p.id); ajoutees++;
         this.silhouette();
         this.ctx.poser(p, i, { niveau: 1 }, { recomposee: avant.indexOf(p.id) >= 0 });
       });
       this.geste();
+      if (ajoutees && toileCarteSeule(pieces, avant)) this.ouvrirCarte();
     }
+    ouvrirCarte() { if (this.ctx.ouvrirCarte) setTimeout(() => { if (this.ouverte) this.ctx.ouvrirCarte(); }, 500); }
     // Fin d'un tour sans plan (erreur) ou plan montré tel quel par la toile : plus de « Igor regarde… ».
     fini() { this.tour = null; this.regarde.hidden = true; this.silhouette(); }
     // Sous une pièce : Épingler, Plein écran, Envoyer au téléphone. `agir` : {epingler(), plein(), envoyer(pos)}.
