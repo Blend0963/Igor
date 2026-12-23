@@ -34,7 +34,7 @@
     // et leur croix restent atteignables. Rien d'autre ne bouge.
     ":host([data-appel]) .onglet-mur { padding-top: 162px; } :host([data-appel]) .grille-tout { padding-top: 172px; }",
     // De même le Homelab, et les écrans Musique, Bureau et Pages (leur en-tête défile avec eux).
-    ":host([data-appel]) .homelab { padding-top: 172px; } :host([data-appel]) .ecran-b2 { padding-top: 144px; }",
+    ":host([data-appel]) .homelab { padding-top: 172px; } :host([data-appel]) .ecran-b2 { padding-top: 144px; } :host([data-appel]) .ecrans .pan:is(.son, .reveil) { padding-top: 144px; }",
     ".bandeau-appel.sonne { border-color: rgba(var(--t-c-vert), .6); }",
     ".bandeau-appel > svg { flex: none; font-size: 48px; color: var(--t-green); }",
     ".bandeau-appel.sonne > svg { animation: tel-sonne 1s ease-in-out infinite; }",

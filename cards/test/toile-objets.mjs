@@ -16,6 +16,14 @@ const vrai = (page, f, ms) => attendre(page, new Function("return (" + f.toStrin
 // Glisser de a à b (parts de la largeur de l'élément) ; `apres` : appelé pendant que le doigt tient encore.
 const glisser = async (page, sel, a, b, pendant) => { const g = await boite(page, sel), y = g.y + g.h / 2; await page.mouse.move(g.x + g.l * a, y); await page.mouse.down(); for (let i = 1; i <= 5; i++) await page.mouse.move(g.x + g.l * (a + (b - a) * i / 5), y); if (pendant) await pendant(); await page.mouse.up(); await page.waitForTimeout(250); };
 const onglet = (page, id, choix) => page.evaluate(([i, c]) => window.igorMur.ouvrirOnglet(i, c), [id, choix]);
+// Au repos (12 s sans geste) : ni animation qui tourne, ni image de la maquette redessinée.
+const repos = async (page) => { await page.waitForTimeout(12000); return page.evaluate(async () => {
+  const r = document.querySelector("igor-toile").shadowRoot, vues = r.getAnimations().filter((a) => a.playState === "running" && a.effect.target.checkVisibility() && a.effect.target.closest(".pan.son, .pan.reveil, .plan, .onglet-mur, .ecran-b2"));
+  const P = WebGLRenderingContext.prototype, d = ["drawElements", "drawArrays"].map((n) => [n, P[n]]); let n = 0;
+  d.forEach(([k, f]) => { P[k] = function () { n++; return f.apply(this, arguments); }; });
+  await new Promise((ok) => setTimeout(ok, 2000)); d.forEach(([k, f]) => { P[k] = f; });
+  return JSON.stringify([vues.map((a) => a.animationName || a.transitionProperty), n]);
+}); };
 const fin = async (m, nom) => { await capture(m.page, "objet-" + nom + ".png"); check(nom + " : aucune erreur de la page", !m.site.erreurs); await m.context.close(); };
 const deborde = (page, sel) => dansToile(page, (r, s) => { const n = r.querySelector(s); return n.scrollWidth > n.clientWidth + 1; }, sel);
 let LECTEUR;
@@ -52,6 +60,7 @@ if (faire("son")) {
   await toucher(page, (r) => r.querySelector(".pan.son .g3 .muet")); await page.waitForTimeout(400);
   check("son : remis d'un second toucher", site.sonGestes.at(-1)[1].muet === false);
   await capture(page, "objet-son-page.png");
+  { const x = await repos(page); check("son : au repos, rien ne se dessine", x === "[[],0]", x); }
   await toucher(page, (r) => r.querySelector(".pan.son .g3 .casque")); await page.waitForTimeout(700);
   check("son : « Casque » amène aux casques, avec « Connecter »", await dansToile(page, (r) => { const b = r.querySelector(".pan.son .casques .connecter").getBoundingClientRect(); return b.top > 0 && b.bottom < 1760; }));
   await toucher(page, (r) => r.querySelector(".pan.son .g3 .musique")); await page.waitForTimeout(500);
@@ -83,6 +92,7 @@ if (faire("reveil")) {
   check("réveil : un jour, par son jeton", site.agirs.at(-1)[0].jeton === J("j-sam"));
   await toucher(page, (r) => r.querySelector(".pan.reveil .autres .m-inter")); await page.waitForTimeout(500);
   check("réveil : l'autre réveil se voit et s'allume", /Repos/.test(await texte(page, ".pan.reveil .autres")) && site.agirs.at(-1)[0].jeton === J("autre"));
+  { const x = await repos(page); check("reveil : au repos, rien ne se dessine", x === "[[],0]", x); }
   await fin(m, "reveil");
 }
 
@@ -107,6 +117,7 @@ if (faire("minuteur")) {
   check("minuteur : arrêté", await dansToile(page, (r) => r.querySelectorAll(".en-cours .li").length === 1));
   await toucher(page, (r) => r.querySelector(".barre .accueil")); await page.waitForTimeout(400);
   check("minuteur : « Accueil » ramène l'accueil, où il court toujours", await dansToile(page, (r) => r.querySelector(".onglet-mur").hidden && !!r.querySelector(".accueil .minut")));
+  { const x = await repos(page); check("minuteur : au repos, rien ne se dessine", x === "[[],0]", x); }
   await fin(m, "minuteur");
 }
 
@@ -130,6 +141,7 @@ if (faire("musique")) {
   LECTEUR = { lecteur: "salon", nom: "Salon", etat: "arret" };
   await onglet(page, "musique"); await page.waitForTimeout(700);
   check("musique : quand rien ne joue, elle le dit et n'invente ni durée ni titre", /Rien ne joue/.test(await texte(page, ".musique-b2 .ob-titre")) && await dansToile(page, (r) => !r.querySelector(".musique-b2 .avance").offsetHeight));
+  { const x = await repos(page); check("musique : au repos, rien ne se dessine", x === "[[],0]", x); }
   await fin(m, "musique");
 }
 
@@ -154,6 +166,7 @@ if (faire("meteo")) {
   check("météo : la pluie dit quand elle arrive", /pluie dans \d+ min/i.test(await texte(page, ".meteo-mur .pluie-h")));
   check("météo : la vigilance passe devant la pluie", await dansToile(page, (r) => { const v = r.querySelector(".meteo-mur .m-vig").getBoundingClientRect(), p = r.querySelector(".meteo-mur .pluie-h").getBoundingClientRect(); return v.top < p.top; }));
   check("météo : rien ne déborde", !(await deborde(page, ".onglet-mur .ob")));
+  { const x = await repos(page); check("meteo : au repos, rien ne se dessine", x === "[[],0]", x); }
   await fin(m, "meteo");
 }
 
@@ -198,6 +211,7 @@ if (faire("bourse")) {
   portefeuille = [403, { error: "réservé" }];
   await onglet(page, "bourse"); await page.waitForTimeout(900);
   check("bourse : sans portefeuille, la première valeur suivie", (await texte(page, ".bourse-mur .ob-nom")) === "Société A" && !/portefeuille|part/i.test(await texte(page, ".bourse-mur")));
+  { const x = await repos(page); check("bourse : au repos, rien ne se dessine", x === "[[],0]", x); }
   await fin(m, "bourse");
 }
 await browser.close();

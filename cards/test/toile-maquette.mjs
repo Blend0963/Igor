@@ -72,7 +72,7 @@ const glisser = async (page, a, b) => { await page.mouse.move(a.x, a.y); await p
   const { page, site, context } = await ouvrir();
   await toucher(page, (r) => r.querySelector(".barre .maison")); await page.waitForTimeout(1500);
   check("la même maquette passe sur la Maison", await dansToile(page, (r) => !!r.querySelector(".pan.maison .trou .plan") && r.querySelectorAll(".plan").length === 1));
-  check("une tuile par appareil posé, avec son état", await dansToile(page, (r) => r.querySelectorAll(".g3 .tuile").length === 10 && r.querySelector('.g3 [data-entite="light.l0"] i').textContent === "80 %" && r.querySelector('.g3 [data-entite="cover.v"] i').textContent === "fermé"));
+  check("une tuile par appareil posé, avec son état", await dansToile(page, (r) => r.querySelectorAll(".pan.maison .g3 .tuile").length === 10 && r.querySelector('.g3 [data-entite="light.l0"] i').textContent === "80 %" && r.querySelector('.g3 [data-entite="cover.v"] i').textContent === "fermé"));
   check("sur la Maison, l'enceinte et la télé se montrent", (await puce(page, "media_player.e")).on && !!(await puce(page, "media_player.t")));
   check("la Maison pièce par pièce est toujours là, dessous", await dansToile(page, (r) => !!r.querySelector(".pan.maison .liste").offsetParent));
   await toucher(page, (r) => r.querySelector(".g3 [data-entite='cover.v']")); await page.waitForTimeout(400);
