@@ -43,12 +43,6 @@
     ["bourse", "Bourse", null]
   ];
   var ONGLETS_ZOOM = 1.5;
-  // Le fondu d'un corps qui défile entre une tête fixe et la barre : le contenu s'efface en haut (sous la tête, sans
-  // arête) et en bas (au-dessus de la barre). toileFondu() (toile-matiere.js) ne fait que le bas : à verser au socle.
-  function ongletsFondu(haut, bas) {
-    var g = "linear-gradient(to bottom, transparent, #000 " + haut + ", #000 calc(100% - " + bas + "), transparent)";
-    return "-webkit-mask-image: " + g + "; mask-image: " + g + ";";
-  }
   var TOILE_ONGLETS_CSS = [
     // 0.94.1 : la grille et les onglets descendent jusqu'en bas, sous la barre qui flotte : le fondu de l'écran de
     // dessous ne se voit plus autour de la barre.
@@ -72,7 +66,7 @@
     ".onglet-mur .o-titre { font-size: 36px; font-weight: 500; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
     ".onglet-mur .o-tete button { flex: none; min-height: 80px; min-width: 80px; padding: 0 30px; border-radius: 40px; font-size: 26px; font-weight: 500; " + MATIERE.pilule + " }",
     // Le corps défile entre la tête et la barre : il s'efface en haut et en bas (plus précis que la règle commune).
-    "div.onglet-mur > .o-corps { " + ongletsFondu("28px", "64px") + " }",
+    "div.onglet-mur > .o-corps { " + toileFonduDeux("28px", "64px") + " }",
     // Un bandeau de panne posé seul dans le cadre garde les marges de l'écran (rien ne touche les bords, rien sous le fondu).
     ".onglet-mur > .o-corps > .panne { margin: 36px 40px 0; }",
     ".onglet-mur .o-corps { position: relative; flex: 1; min-height: 0; overflow: hidden; }",

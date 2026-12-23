@@ -6759,7 +6759,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.103.0";
+  var GPS_CARD_VERSION = "0.104.0";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -22791,13 +22791,12 @@
   // verre allumé, boutons, creux, feuille…) dans toile-matiere.js, qui dit comment un écran s'en sert.
   var TOILE_VARS = [
     // Les valeurs sont celles de `matiere.css` du croquis 175, les ombres à l'échelle du mur (doublées).
-    // Le fond : la matière, ses deux halos (ambre à gauche, sarcelle à droite) et une lueur bleue en haut ; `--t-bg` est
-    // la teinte de la matière (les fondus au-dessus de la barre). `--t-card` et `--t-card2` restent des couleurs unies
-    // (les deux bouts de la bosse) : un écran pas encore passé à la matière garde ses cartes plates, dans la même teinte.
-    // Les halos sont cotés sur l'écran (vw, vh), pas sur le bloc : un écran qui pose `--t-fond` depuis le coin haut
-    // gauche (la conversation, un onglet, le Bureau) peint le même fond que la toile, quelle que soit sa hauteur.
+    // Le fond : la matière, unie. Plus de halo fixe (croquis 177) : les lueurs du fond sont des calques à part
+    // (toile-lueurs.js), qui ne s'allument que pour dire la maison. `--t-fond` est le fond d'un écran qui couvre la
+    // toile (la conversation, un onglet, le Bureau) ; `--t-bg` la teinte de la matière. `--t-card` et `--t-card2`
+    // restent des couleurs unies (les deux bouts de la bosse).
     ":host { --t-matiere: #22262d; --t-hi: rgba(255,255,255,.07); --t-lo: rgba(0,0,0,.52);",
-    "  --t-bg: #22262d; --t-fond: radial-gradient(740px 450px at 50vw 30px, rgba(98,160,234,.13), transparent), radial-gradient(75vw 36vh at 0 26vh, rgba(185,118,42,.34), transparent 72%), radial-gradient(80vw 40vh at 100vw 78vh, rgba(29,127,143,.36), transparent 72%), var(--t-matiere);",
+    "  --t-bg: #22262d; --t-fond: var(--t-matiere);",
     "  --t-card: #1e2228; --t-card2: #282d35; --t-line: rgba(255,255,255,.075); --t-fg: #ece7de; --t-dim: #9a948a; --t-mute: #6f6a62;",
     "  --t-red: var(--igor-signal, #e5323b); --t-amber: #e2a94a; --t-green: #7fc79a; --t-blue: #62b6ea; --t-teal: #4fc8bd; --t-violet: #b79cf0;",
     "  --t-barre: rgba(28, 32, 38, 0.96);",
@@ -22926,7 +22925,8 @@
   //  5. Ce qui flotte par-dessus un contenu (barre, bandeau, question, fenêtre) : `flottant`, jamais un fond
   //     translucide maison. Un titre entre deux cartes : `intertitre` (il porte son espacement). Un conteneur qui
   //     défile avec des pièces en relief : `debord` (la place des ombres, sinon elles sont rognées en un trait).
-  //     Un contenu qui défile sous la barre : toileFondu() (sans fond propre) ou TOILE_FONDU_BANDE (avec un fond).
+  //     Un contenu qui défile sous la barre : toileFondu() (sans fond propre), toileFonduDeux() (entre une tête et la
+  //     barre) ou TOILE_FONDU_BANDE (avec un fond).
   //     Aucune copie locale de ces pièces : un défaut se corrige ici, pour tous les écrans.
   //  6. « Choisi » : `choisi` (une puce pleine, claire) ou `segmentChoisi` (dans un segment en creux). TOILE_CHOISI
   //     (bordure claire, 13 décembre) reste tel quel pour les écrans pas encore passés à la matière.
@@ -23087,12 +23087,27 @@
   }
   var MATIERE = toileMatiere("t");
   var MATIERE_CSS = toileMatiereCss("t");
+  // Une pièce native de la toile (calculatrice, minuteur, tableau, texte) est aussi dessinée dans un fil du site, hors
+  // du mur. Là, elle ne porte pas le relief du mur : ses plaques restent plates, comme avant la matière. La pièce se
+  // marque elle-même (`data-plat`) quand elle n'est pas sous <igor-toile> ; sa feuille ajoute TOILE_PLAT_CSS.
+  var TOILE_PLAT_CSS = ":host([data-plat]) { --t-bosse: var(--t-card2); --t-relief: 0 0 0 0 transparent; --t-relief-doux: 0 0 0 0 transparent; --t-gorge: 0 0 0 0 transparent; --t-gorge-fine: 0 0 0 0 transparent; --t-or-lueur: 0 0 0 0 transparent; --t-ombre-verre: 0 0 0 0 transparent; }";
+  function toilePlatHorsMur(piece) {
+    var n = piece, mur = false;
+    while (n && !mur) { mur = n.localName === "igor-toile"; n = n.parentNode || n.host; }
+    if (mur) delete piece.dataset.plat; else piece.dataset.plat = "1";
+  }
   // Le fondu d'un contenu qui défile sous une barre flottante : il passe derrière elle en s'effaçant, sans arête ni
   // bande de fond (le fond du mur n'est plus uni : un dégradé vers une couleur se verrait).
   // toileFondu(hauteur, sous) : pour un conteneur SANS fond propre, un masque ; le contenu s'efface sur `hauteur`,
   // et n'existe plus à `sous` du bas (« 0px », ou la hauteur de la barre).
   function toileFondu(hauteur, sous) {
     var g = "linear-gradient(to bottom, #000 calc(100% - (" + sous + ") - " + hauteur + "), transparent calc(100% - (" + sous + ")))";
+    return "-webkit-mask-image: " + g + "; mask-image: " + g + ";";
+  }
+  // toileFonduDeux(haut, bas) : pour un corps qui défile entre une tête fixe et la barre (un onglet, le Homelab, le
+  // Téléphone) ; le contenu s'efface en haut sur `haut` (sous la tête, sans arête) et en bas sur `bas`.
+  function toileFonduDeux(haut, bas) {
+    var g = "linear-gradient(to bottom, transparent, #000 " + haut + ", #000 calc(100% - " + bas + "), transparent)";
     return "-webkit-mask-image: " + g + "; mask-image: " + g + ";";
   }
   // TOILE_FONDU_BANDE : pour un conteneur qui a son fond (un masque montrerait l'écran de dessous) ; une bande
@@ -23705,8 +23720,9 @@
     constructor() { super(); this.attachShadow({ mode: "open" }); this.expr = ""; }
     setPiece(p) { this.expr = toileEcriture(p && p.expression); if (this.aff) this.dessiner(); }
     connectedCallback() {
+      toilePlatHorsMur(this);
       if (this.aff) return;
-      el("style", "", this.shadowRoot, TOILE_VARS + "\n" + [
+      el("style", "", this.shadowRoot, TOILE_VARS + "\n" + TOILE_PLAT_CSS + "\n" + [
         ":host { display: flex; flex-direction: column; height: 100%; min-height: 0; }",
         ".aff { text-align: right; padding: 4px 6px 14px; flex: none; }",
         ".expr { color: var(--t-dim); font-family: var(--t-num); font-weight: 300; font-size: 30px; min-height: 40px; white-space: nowrap; overflow: hidden; display: flex; justify-content: flex-end; }",
@@ -23811,9 +23827,10 @@
     enPause() { var m = this.minuteur(); return !!(m && m.pause != null); }
     enCours() { var m = this.minuteur(); return !!m && (m.pause != null || m.fin > Date.now() - 120000); }
     connectedCallback() {
+      toilePlatHorsMur(this);
       if (!this.cle) this.setPiece({});
       if (!this.r) {
-        el("style", "", this.shadowRoot, TOILE_VARS + "\n" + [
+        el("style", "", this.shadowRoot, TOILE_VARS + "\n" + TOILE_PLAT_CSS + "\n" + [
           ":host { display: flex; flex-direction: column; gap: 18px; padding: 6px 4px 4px; }",
           ".nom { color: var(--t-dim); font-size: 28px; }",
           ".reste { font-family: var(--t-num); font-weight: 300; font-size: 150px; line-height: 1; font-variant-numeric: tabular-nums; }",
@@ -23989,8 +24006,9 @@
       if (this.tb) this.dessiner();
     }
     connectedCallback() {
+      toilePlatHorsMur(this);
       if (this.tb) return;
-      el("style", "", this.shadowRoot, TOILE_VARS + "\n" + [
+      el("style", "", this.shadowRoot, TOILE_VARS + "\n" + TOILE_PLAT_CSS + "\n" + [
         ":host { display: flex; flex-direction: column; min-height: 0; height: 100%; }",
         ".defile { flex: 1; min-height: 0; overflow: auto; touch-action: pan-x pan-y; overscroll-behavior: contain; }",
         "table { width: 100%; border-collapse: collapse; font-size: 28px; }",
@@ -24111,8 +24129,9 @@
       if (this.c) mdrRendre(this.c, this.corps);
     }
     connectedCallback() {
+      toilePlatHorsMur(this);
       if (this.c) return;
-      el("style", "", this.shadowRoot, TOILE_VARS + "\n" + [
+      el("style", "", this.shadowRoot, TOILE_VARS + "\n" + TOILE_PLAT_CSS + "\n" + [
         ":host { display: flex; flex-direction: column; min-height: 0; height: 100%; }",
         ".defile { flex: 1; min-height: 0; overflow: auto; touch-action: pan-y; overscroll-behavior: contain; font-size: 30px; line-height: 1.45; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }",
         MDR_CSS(".defile")
@@ -27011,7 +27030,8 @@
     ".barre > .gauche > button.cloche svg { transform-origin: 50% 8%; }",
     ".barre > .gauche > button.cloche.sonne svg { animation: cloche-sonne 1.1s ease-in-out 2; }",
     "@keyframes cloche-sonne { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(14deg); } 30% { transform: rotate(-12deg); } 45% { transform: rotate(8deg); } 60% { transform: rotate(-5deg); } 75% { transform: rotate(2deg); } }",
-    ".cloche .pastille { position: absolute; top: 10px; right: 12px; min-width: 32px; height: 32px; padding: 0 8px; border-radius: 16px; background: var(--t-red); color: #fff; font-family: var(--t-num); font-size: 19px; font-weight: 600; line-height: 32px; text-align: center; }",
+    // La pastille : la pièce commune `compteur`, teintée de rouge (une notification non lue), chiffres blancs.
+    ".cloche .pastille { position: absolute; top: 10px; right: 12px; min-width: 32px; height: 32px; padding: 0 8px; border-radius: 16px; font-size: 19px; line-height: 32px; --c: var(--t-c-rouge); " + MATIERE.compteur + " color: #fff; }",
     ".cloche .pastille[hidden] { display: none; }",
     // La pastille est un « span » du bouton : la règle de la barre qui cache les libellés (0.90.5) la cachait aussi.
     ".barre > .gauche > button.cloche > .pastille:not([hidden]) { display: block; box-shadow: 0 0 0 3px var(--t-creux); }",
@@ -27367,6 +27387,9 @@
     ".bandeau-appel { position: absolute; left: 24px; right: 24px; top: 24px; z-index: 175; display: flex; align-items: center; gap: 18px; padding: 18px 20px 18px 28px;",
     "  border-radius: var(--t-r-carte); animation: fondu 0.2s both; " + MATIERE.flottant + " }",
     ".bandeau-appel[hidden] { display: none; }",
+    // Pendant un appel, l'écran d'un onglet et la grille « Tout » commencent sous le bandeau (il finit à 150 px) : leur en-tête
+    // et leur croix restent atteignables. Rien d'autre ne bouge.
+    ":host([data-appel]) .onglet-mur { padding-top: 162px; } :host([data-appel]) .grille-tout { padding-top: 172px; }",
     ".bandeau-appel.sonne { border-color: rgba(var(--t-c-vert), .6); }",
     ".bandeau-appel > svg { flex: none; width: 48px; height: 48px; fill: var(--t-green); }",
     ".bandeau-appel.sonne > svg { animation: tel-sonne 1s ease-in-out infinite; }",
@@ -27393,7 +27416,7 @@
     ".panneau-tel .t-onglets { flex: none; display: flex; gap: 6px; margin: 20px 28px 0; padding: 6px; border-radius: 40px; " + MATIERE.segment + " }",
     ".panneau-tel .t-onglets button { flex: 1; height: 68px; border-radius: 34px; font-size: 26px; font-weight: 500; background: transparent; border: 0; box-shadow: none; color: var(--t-dim); }",
     ".panneau-tel .t-onglets button.on { " + MATIERE.segmentChoisi + " }",
-    ".panneau-tel .t-corps { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; padding: 24px 28px 28px; display: flex; flex-direction: column; gap: 20px; " + ongletsFondu("22px", "28px") + " }",
+    ".panneau-tel .t-corps { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; padding: 24px 28px 28px; display: flex; flex-direction: column; gap: 20px; " + toileFonduDeux("22px", "28px") + " }",
     ".panneau-tel .t-msg { flex: none; min-height: 34px; padding: 0 30px 14px; font-size: 23px; color: var(--t-dim); }",
     ".panneau-tel .t-msg.err { color: var(--t-amber); }",
     ".panneau-tel .t-num { min-height: 96px; display: flex; align-items: center; justify-content: center; font-family: var(--t-num); font-size: 58px; letter-spacing: 0.04em; border-radius: var(--t-r-bloc); overflow-wrap: anywhere; text-align: center; padding: 0 20px; " + MATIERE.creux + " }",
@@ -27446,6 +27469,14 @@
     var bandeau = el("div", "bandeau-appel", parent);
     bandeau.hidden = true;
     bandeau.setAttribute("role", "status");
+    // Le bandeau visible se dit sur la toile (`data-appel`) : l'écran d'un onglet descend sous lui, son en-tête
+    // (« Météo · Fermer ») reste au doigt pendant l'appel.
+    function montrerBandeau(oui) {
+      bandeau.hidden = !oui;
+      var hote = parent.host || (parent.getRootNode && parent.getRootNode().host);
+      if (!hote) return;
+      if (oui) hote.dataset.appel = "1"; else delete hote.dataset.appel;
+    }
     bandeau.innerHTML = telSvg();
     var bTxt = el("div", "b-txt", bandeau);
     var bQui = el("div", "b-qui", bTxt);
@@ -27605,11 +27636,11 @@
       var en = a && (a.etat === "sonne" || a.etat === "en_cours");
       bouton.classList.toggle("sonne", !!(a && a.etat === "sonne"));
       if (!en) {
-        bandeau.hidden = true;
+        montrerBandeau(false);
         if (horloge) { clearInterval(horloge); horloge = null; }
         return;
       }
-      bandeau.hidden = false;
+      montrerBandeau(true);
       var sonne = a.etat === "sonne";
       bandeau.classList.toggle("sonne", sonne);
       bandeau.classList.toggle("en-cours", !sonne);
@@ -27666,7 +27697,7 @@
     }
     function oublier() {
       fermerPanneau();
-      bouton.hidden = true; bandeau.hidden = true;
+      bouton.hidden = true; montrerBandeau(false);
       if (horloge) { clearInterval(horloge); horloge = null; }
       etat = null; numero = ""; contactsQ = ""; contactsListe = null;
       corps.replaceChildren();
@@ -29160,7 +29191,7 @@
     ".homelab .hl-onglets button { height: 64px; min-width: 64px; padding: 0 28px; font-size: 24px; font-weight: 500; border-radius: 32px; background: transparent; border: 0; box-shadow: none; color: var(--t-dim); }",
     ".homelab .hl-onglets button.on { " + MATIERE.segmentChoisi + " }",
     ".homelab .hl-corps { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 28px; overflow-y: auto; overflow-x: hidden; " + MATIERE.debord + " }",
-    "div.homelab > .hl-corps { margin-top: 0; margin-bottom: 0; padding-top: 28px; " + ongletsFondu("28px", "48px") + " }",
+    "div.homelab > .hl-corps { margin-top: 0; margin-bottom: 0; padding-top: 28px; " + toileFonduDeux("28px", "48px") + " }",
     ".homelab .hl-corps > igor-piece-carte { padding: 22px 26px; " + MATIERE.carte + " }",
     ".homelab .hl-corps > igor-piece-carte { flex: 1 1 auto; min-height: 0; }",
     ".homelab .hl-corps.seul > igor-piece-carte { flex: 1 1 0; }",
@@ -29333,6 +29364,92 @@
       reveiller: function () { manuel = false; toucher(); },
       cacher: function () { manuel = false; n.hidden = true; },
       arreter: function () { clearInterval(minuterie); document.removeEventListener("pointerdown", surToucher, true); ["pointerup", "click", "mouseup", "touchend"].forEach(function (t) { document.removeEventListener(t, avaler, true); }); }
+    };
+  }
+  // ===== les lueurs du fond du mur (croquis 177) : « pas d'information, pas de lueur » =====
+  // Le fond du mur est la matière unie. Deux lueurs le teintent, seulement quand elles disent quelque chose :
+  //   en haut, les lampes allumées : ambre, en trois paliers (1 lampe, 2 à 4, 5 et plus) ;
+  //   en bas, ce qui tourne : violet si un média est en lecture, sinon sarcelle si un ventilateur tourne ;
+  //   rouge en haut et en bas tant qu'une alerte dure (alarme déclenchée, fumée, fuite d'eau) : elle passe devant tout.
+  // Rien d'autre : ni l'activité d'Igor, ni un décor. Tout éteint, hors connexion, état inconnu, verrou : le fond est nu.
+  // La source : les états que la toile reçoit déjà pour ses tuiles (GET /states, toutes les 5 s, bornés par le serveur
+  // à ce que le mur a le droit de lire). Rien n'est demandé en plus à la maison.
+  //
+  // PERFORMANCE (l'ordinateur du mur) : cinq calques fixes, derrière tout le contenu, un par lueur et par couleur ;
+  // leur dégradé ne change jamais, seule leur opacité change, par une transition CSS (2 s ; 0,6 s pour l'arrivée
+  // d'une alerte). Aucune transition sur un fond, aucune repeinte par image, aucun flou, aucune animation permanente.
+  // Un changement qui arrive pendant un fondu repart de la valeur en cours : jamais de saut.
+  //
+  // Au-delà de ce délai sans lecture réussie des états, on ne sait plus : les lueurs s'éteignent (en fondu).
+  var TOILE_LUEURS_PERIME_MS = 20000;
+  // La règle, pure : ce qu'on sait de la maison → les deux lueurs.
+  //   e.etats : la liste des états reçus (ou rien) ; e.age : le temps écoulé depuis leur lecture, en ms ;
+  //   e.mode : le mode de la toile (« veille » : l'accueil et ses écrans ; « toile » : une réponse ; le verrou et
+  //   l'écran d'alarme n'ont pas de lueur) ; e.reco : la session est perdue (« Reconnexion… »).
+  // Rend { haut: "" | "ambre" | "rouge", force: 0 à 3 (les paliers de l'ambre), bas: "" | "violet" | "sarcelle" | "rouge" }.
+  function toileLueurs(e) {
+    var rien = { haut: "", force: 0, bas: "" };
+    if (!e || e.reco || (e.mode !== "veille" && e.mode !== "toile")) return rien;
+    if (!Array.isArray(e.etats) || !(e.age <= TOILE_LUEURS_PERIME_MS)) return rien;
+    var lampes = 0, media = false, ventilateur = false, alerte = false;
+    e.etats.forEach(function (s) {
+      if (!s || typeof s.entity_id !== "string") return;
+      var domaine = s.entity_id.split(".")[0], etat = s.state;
+      if (domaine === "light" && etat === "on") lampes++;
+      else if (domaine === "media_player" && etat === "playing") media = true;
+      else if (domaine === "fan" && etat === "on") ventilateur = true;
+      else if (domaine === "alarm_control_panel" && etat === "triggered") alerte = true;
+      else if (domaine === "binary_sensor" && etat === "on") {
+        var sorte = s.attributes && s.attributes.device_class;
+        if (sorte === "smoke" || sorte === "moisture") alerte = true;
+      }
+    });
+    if (alerte) return { haut: "rouge", force: 0, bas: "rouge" };
+    return {
+      haut: lampes ? "ambre" : "", force: lampes >= 5 ? 3 : lampes >= 2 ? 2 : lampes ? 1 : 0,
+      bas: media ? "violet" : ventilateur ? "sarcelle" : ""
+    };
+  }
+  // Les calques. Chacun ne couvre que la bande où sa lueur se voit (le haut ou le bas de l'écran) ; les couleurs et
+  // les forces sont celles de la planche E du croquis 177 (ambre .22 / .38 / .55 selon le palier, par l'opacité).
+  var TOILE_LUEURS_CSS = [
+    ".lueurs { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }",
+    ".lueurs i { position: absolute; left: 0; right: 0; opacity: 0; transition: opacity 2s ease-in-out; }",
+    ".lueurs .haut { top: 0; height: 30%; } .lueurs .bas { bottom: 0; height: 27%; }",
+    ".lueurs .haut.ambre { background: radial-gradient(120% 133.4% at 50% 0%, rgba(185,118,42,.55), transparent 72%); }",
+    ".lueurs .haut.rouge { background: radial-gradient(120% 133.4% at 50% 0%, rgba(229,50,59,.40), transparent 72%); }",
+    ".lueurs .bas.violet { background: radial-gradient(120% 133.4% at 50% 100%, rgba(107,75,184,.50), transparent 72%); }",
+    ".lueurs .bas.sarcelle { background: radial-gradient(120% 133.4% at 50% 100%, rgba(29,127,143,.50), transparent 72%); }",
+    ".lueurs .bas.rouge { background: radial-gradient(120% 133.4% at 50% 100%, rgba(229,50,59,.34), transparent 72%); }",
+    ":host([data-lueur-haut=ambre][data-lueur-force='1']) .lueurs .haut.ambre { opacity: .4; }",
+    ":host([data-lueur-haut=ambre][data-lueur-force='2']) .lueurs .haut.ambre { opacity: .69; }",
+    ":host([data-lueur-haut=ambre][data-lueur-force='3']) .lueurs .haut.ambre { opacity: 1; }",
+    ":host([data-lueur-bas=violet]) .lueurs .bas.violet, :host([data-lueur-bas=sarcelle]) .lueurs .bas.sarcelle { opacity: 1; }",
+    // L'alerte arrive vite (0,6 s) et repart comme le reste (2 s, la règle du dessus).
+    ":host([data-lueur-haut=rouge]) .lueurs .haut.rouge, :host([data-lueur-bas=rouge]) .lueurs .bas.rouge { opacity: 1; transition: opacity .6s ease-out; }",
+    "@media (prefers-reduced-motion: reduce) { .lueurs i, :host([data-lueur-haut=rouge]) .lueurs .haut.rouge, :host([data-lueur-bas=rouge]) .lueurs .bas.rouge { transition: none; } }"
+  ].join("\n");
+  // Pose les calques dans la racine de la toile (derrière tout : z-index négatif) et rend de quoi les tenir à jour.
+  // Les calques naissent à zéro : la première lueur monte en fondu, même au chargement de la page.
+  function toileLueursPoser(racine, hote) {
+    var boite = el("div", "lueurs", racine);
+    boite.setAttribute("aria-hidden", "true");
+    ["haut ambre", "haut rouge", "bas violet", "bas sarcelle", "bas rouge"].forEach(function (c) { el("i", c, boite); });
+    var etats = null, lusA = 0;
+    function revoir() {
+      var l = toileLueurs({ etats: etats, age: lusA ? Date.now() - lusA : Infinity, mode: hote.mode, reco: !!hote.reco });
+      var d = hote.dataset;
+      if (l.haut) d.lueurHaut = l.haut; else delete d.lueurHaut;
+      if (l.force) d.lueurForce = String(l.force); else delete d.lueurForce;
+      if (l.bas) d.lueurBas = l.bas; else delete d.lueurBas;
+    }
+    return {
+      // Les états viennent d'être lus.
+      donner: function (liste) { etats = liste; lusA = Date.now(); revoir(); },
+      // Le temps a passé, le mode a changé, la session est perdue : la règle est relue.
+      revoir: revoir,
+      // Verrou, alarme : rien de la maison ne reste en mémoire.
+      oublier: function () { etats = null; lusA = 0; revoir(); }
     };
   }
   // ----- l'Explorer du mur : ce qu'il demande à igor-geo (croquis 127) -----
@@ -29863,7 +29980,7 @@
   var EX_EPINGLE = "igor.mur.arret", EX_GARDES = "igor.mur.lieux", EX_GARDES_MAX = 20;
   var EX_JOURS = ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"];
   var EXPLORER_FICHES_CSS = [
-    ".explorer .feuille { " + MATIERE.panneau + " border-radius: var(--t-r-bloc); padding: 22px 26px 24px; max-height: 900px; overflow-y: auto; }",
+    ".explorer .feuille { " + MATIERE.flottantDense + " border-radius: var(--t-r-bloc); padding: 22px 26px 24px; max-height: 900px; overflow-y: auto; }",
     // Les boutons d'un itinéraire restent sous le doigt quand la fiche, longue, défile.
     ".explorer .feuille .actions.colle { position: sticky; bottom: -24px; background: var(--t-card); background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--t-card), var(--t-card2)) 28px); padding: 28px 0 24px; margin-top: -16px; margin-bottom: -24px; z-index: 1; pointer-events: none; } .explorer .feuille .actions.colle > * { pointer-events: auto; }",
     ".explorer .feuille .fiche { display: flex; flex-direction: column; gap: 16px; }",
@@ -30457,7 +30574,7 @@
   // La matière (croquis 175) : rien ici n'est dessiné par le croquis du mur ; la référence est ce qui flotte sur une
   // carte dans les planches E et F de l'application. Ce qui est posé sur la carte (passages, pastille du trajet,
   // poignée, raccourcis, recherche) est du verre fumé dense (MATIERE.flottant) ; les panneaux pleins de contenu
-  // (résultats, feuille, « Lieux sur la carte ») sont des plaques opaques (MATIERE.panneau). Les raccourcis défilent
+  // (résultats, feuille, « Lieux sur la carte ») sont du verre flottant opaque (MATIERE.flottantDense : rien de la carte ne se devine derrière). Les raccourcis défilent
   // dans une rangée qui découpe : ils n'ont pas d'ombre portée (elle serait rognée en un trait).
   var TOILE_EXPLORER_CSS = [
     ".explorer .haut-ex { position: absolute; left: 24px; right: 24px; top: 20px; z-index: 6; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; pointer-events: none; } .explorer .haut-ex > * { pointer-events: auto; }",
@@ -30474,10 +30591,10 @@
     ".explorer .poignee { display: flex; gap: 12px; } .explorer .poignee button { height: 80px; border-radius: var(--t-r-bloc); " + MATIERE.flottant + " font-size: 26px; }",
     ".explorer .poignee .plier { flex: 1; min-width: 0; padding: 0 26px; display: flex; align-items: center; gap: 16px; text-align: left; } .explorer .poignee .plier i { flex: none; font-style: normal; font-size: 30px; color: var(--t-amber); } .explorer .poignee .plier span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .explorer .poignee .plier small { flex: none; color: var(--t-dim); font-size: 22px; }",
     ".explorer .poignee .fermer-res { flex: none; width: 88px; font-size: 40px; line-height: 1; }",
-    ".explorer .filtre-lieux { position: absolute; right: 24px; bottom: 360px; width: 560px; z-index: 30; " + MATIERE.panneau + " border-radius: var(--t-r-bloc); padding: 18px 22px; } .explorer .filtre-lieux .ft { display: flex; align-items: center; gap: 12px; font-size: 28px; margin-bottom: 16px; } .explorer .filtre-lieux .ft b { flex: 1; font-weight: 600; }",
+    ".explorer .filtre-lieux { position: absolute; right: 24px; bottom: 360px; width: 560px; z-index: 30; " + MATIERE.flottantDense + " border-radius: var(--t-r-bloc); padding: 18px 22px; } .explorer .filtre-lieux .ft { display: flex; align-items: center; gap: 12px; font-size: 28px; margin-bottom: 16px; } .explorer .filtre-lieux .ft b { flex: 1; font-weight: 600; }",
     ".explorer .filtre-lieux button { min-height: 64px; border-radius: 32px; font-size: 24px; padding: 0 22px; " + MATIERE.pilule + " } .explorer .filtre-lieux .fx { width: 64px; padding: 0; font-size: 36px; } .explorer .filtre-lieux .fg { display: flex; flex-wrap: wrap; gap: 10px; } .explorer .filtre-lieux .fg button { display: inline-flex; align-items: center; gap: 10px; " + MATIERE.puce + " } .explorer .filtre-lieux .fg button.on { " + MATIERE.choisi + " } .explorer .filtre-lieux .fg i { width: 18px; height: 18px; border-radius: 50%; }",
     ".explorer .bas-ex.replie .feuille, .explorer .bas-ex.replie .resultats { display: none; }",
-    ".explorer .resultats { " + MATIERE.panneau + " border-radius: var(--t-r-bloc); padding: 14px 18px; max-height: 760px; overflow-y: auto; }",
+    ".explorer .resultats { " + MATIERE.flottantDense + " border-radius: var(--t-r-bloc); padding: 14px 18px; max-height: 760px; overflow-y: auto; }",
     ".explorer .resultats .t { font-size: 19px; " + MATIERE.etiquette + " margin: 8px 4px 12px; }",
     ".explorer .resultats button { display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 16px; width: 100%; min-height: 88px; padding: 6px 12px; font-size: 27px; background: transparent; color: var(--t-fg); border-radius: 14px; text-align: left; }",
     ".explorer .resultats button + button { " + MATIERE.filet + " border-radius: 0; }",
@@ -33633,7 +33750,7 @@
     ".grille-tout button.ligne-maj { grid-column: 1 / -1; display: flex; align-items: center; gap: 20px; min-height: 104px; padding: 0 32px; font-size: 30px; text-align: left; " + MATIERE.tuile + " color: var(--t-fg); }",
     ".grille-tout button.ligne-maj svg { width: 40px; height: 40px; fill: var(--t-dim); flex: none; }",
     ".grille-tout button.ligne-maj span { flex: 1; }",
-    ".grille-tout button.ligne-maj b { flex: none; min-width: 52px; height: 52px; padding: 0 14px; border-radius: 26px; background: var(--t-red); color: #fff; font-family: var(--t-num); font-size: 26px; font-weight: 600; line-height: 52px; text-align: center; }",
+    ".grille-tout button.ligne-maj b { flex: none; min-width: 52px; height: 52px; padding: 0 14px; border-radius: 26px; font-size: 26px; line-height: 52px; --c: var(--t-c-rouge); " + MATIERE.compteur + " color: #fff; }",
     ".grille-tout button.ligne-maj b.zero { background: transparent; color: var(--t-dim); font-weight: 400; }"
   ].join("\n");
   function toileMajPourcent(l) {
@@ -34110,12 +34227,6 @@
     ["bourse", "Bourse", null]
   ];
   var ONGLETS_ZOOM = 1.5;
-  // Le fondu d'un corps qui défile entre une tête fixe et la barre : le contenu s'efface en haut (sous la tête, sans
-  // arête) et en bas (au-dessus de la barre). toileFondu() (toile-matiere.js) ne fait que le bas : à verser au socle.
-  function ongletsFondu(haut, bas) {
-    var g = "linear-gradient(to bottom, transparent, #000 " + haut + ", #000 calc(100% - " + bas + "), transparent)";
-    return "-webkit-mask-image: " + g + "; mask-image: " + g + ";";
-  }
   var TOILE_ONGLETS_CSS = [
     // 0.94.1 : la grille et les onglets descendent jusqu'en bas, sous la barre qui flotte : le fondu de l'écran de
     // dessous ne se voit plus autour de la barre.
@@ -34139,7 +34250,7 @@
     ".onglet-mur .o-titre { font-size: 36px; font-weight: 500; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
     ".onglet-mur .o-tete button { flex: none; min-height: 80px; min-width: 80px; padding: 0 30px; border-radius: 40px; font-size: 26px; font-weight: 500; " + MATIERE.pilule + " }",
     // Le corps défile entre la tête et la barre : il s'efface en haut et en bas (plus précis que la règle commune).
-    "div.onglet-mur > .o-corps { " + ongletsFondu("28px", "64px") + " }",
+    "div.onglet-mur > .o-corps { " + toileFonduDeux("28px", "64px") + " }",
     // Un bandeau de panne posé seul dans le cadre garde les marges de l'écran (rien ne touche les bords, rien sous le fondu).
     ".onglet-mur > .o-corps > .panne { margin: 36px 40px 0; }",
     ".onglet-mur .o-corps { position: relative; flex: 1; min-height: 0; overflow: hidden; }",
@@ -34464,7 +34575,7 @@
     construire() {
       var r = this.shadowRoot;
       this.r = r;
-      el("style", "", r, [TOILE_VARS, MATIERE_CSS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_DISCUSSION_CSS, TOILE_PAGE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
+      el("style", "", r, [TOILE_VARS, MATIERE_CSS, TOILE_LUEURS_CSS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_DISCUSSION_CSS, TOILE_PAGE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
         // Écrans du mur (B1).
         TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_ACTUALITES_CSS, TOILE_REVEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS, TOILE_VITRE_CSS, TOILE_ECOUTE_CSS, TOILE_SOURDINE_CSS, TOILE_INVITE_CSS,
         // « Tout » : les onglets du mur et la météo détaillée (L4).
@@ -34473,6 +34584,8 @@
         TOILE_NOTIFS_CSS,
         // Le téléphone du propriétaire : sa page et le bandeau d'appel (0.90.6).
         TOILE_TEL_CSS].join("\n"));
+      // Les lueurs du fond (toile-lueurs.js) : derrière tout, elles disent la maison (lampes, musique, alerte).
+      this.lueurs = toileLueursPoser(r, this);
       // Le haut : l'œil, IGOR, et ce que fait l'IA.
       this.haut = el("div", "haut", r);
       toileOeil(this.haut, false);
@@ -34671,9 +34784,12 @@
       if (this.reco) return;
       [this.renouvellement, this.lecture, this.comptage].forEach(clearInterval);
       this.reco = el("div", "reco", this.r, "Reconnexion…");
+      if (this.lueurs) this.lueurs.revoir();
     }
     lireMaison() {
       if (this.mode !== "toile" && this.mode !== "veille") return;
+      // Les lueurs du fond : sans lecture réussie depuis trop longtemps (maison injoignable), elles s'éteignent.
+      if (this.lueurs) this.lueurs.revoir();
       this.son.lire();
       if (this.cloche) this.cloche.lire();
       // 0.90.2 : jamais deux lectures de tous les états en même temps (la réponse est lourde), ni onglet caché.
@@ -34684,6 +34800,7 @@
         return x.ok ? x.json() : null;
       }).then((liste) => {
         if (!Array.isArray(liste) || (this.mode !== "toile" && this.mode !== "veille")) return;
+        if (this.lueurs) this.lueurs.donner(liste);
         var states = {};
         liste.forEach(function (s) { if (s && s.entity_id) states[s.entity_id] = s; });
         // Les registres de Home Assistant (Proxmox, Docker) : relus au plus une fois par minute (site-hass.js).
@@ -34769,6 +34886,7 @@
         this.vider(false); this.viderFil();
         this.cle = null; this.plan = null; this.ici = false;
         this.veille.cacher(); this.veille.oublier(); this.hassCourant = null;
+        if (this.lueurs) this.lueurs.oublier();
         if (this.homelab) this.homelab.oublier();
         this.son.oublier();
         if (this.cloche) this.cloche.oublier();
@@ -34789,6 +34907,7 @@
       else if (this.page) this.page.reveiller();
       if (!ferme && (avant === "verrou" || avant === "alarme" || !avant)) { this.lireMaison(); this.lireCompteur(); }
       if (this.presence) this.presence.rafraichir();
+      if (this.lueurs) this.lueurs.revoir();
     }
     // ----- le plan d'Igor -----
     afficherPlan(plan, question) {

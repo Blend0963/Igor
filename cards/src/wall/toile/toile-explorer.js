@@ -16,7 +16,7 @@
   // La matière (croquis 175) : rien ici n'est dessiné par le croquis du mur ; la référence est ce qui flotte sur une
   // carte dans les planches E et F de l'application. Ce qui est posé sur la carte (passages, pastille du trajet,
   // poignée, raccourcis, recherche) est du verre fumé dense (MATIERE.flottant) ; les panneaux pleins de contenu
-  // (résultats, feuille, « Lieux sur la carte ») sont des plaques opaques (MATIERE.panneau). Les raccourcis défilent
+  // (résultats, feuille, « Lieux sur la carte ») sont du verre flottant opaque (MATIERE.flottantDense : rien de la carte ne se devine derrière). Les raccourcis défilent
   // dans une rangée qui découpe : ils n'ont pas d'ombre portée (elle serait rognée en un trait).
   var TOILE_EXPLORER_CSS = [
     ".explorer .haut-ex { position: absolute; left: 24px; right: 24px; top: 20px; z-index: 6; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; pointer-events: none; } .explorer .haut-ex > * { pointer-events: auto; }",
@@ -33,10 +33,10 @@
     ".explorer .poignee { display: flex; gap: 12px; } .explorer .poignee button { height: 80px; border-radius: var(--t-r-bloc); " + MATIERE.flottant + " font-size: 26px; }",
     ".explorer .poignee .plier { flex: 1; min-width: 0; padding: 0 26px; display: flex; align-items: center; gap: 16px; text-align: left; } .explorer .poignee .plier i { flex: none; font-style: normal; font-size: 30px; color: var(--t-amber); } .explorer .poignee .plier span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .explorer .poignee .plier small { flex: none; color: var(--t-dim); font-size: 22px; }",
     ".explorer .poignee .fermer-res { flex: none; width: 88px; font-size: 40px; line-height: 1; }",
-    ".explorer .filtre-lieux { position: absolute; right: 24px; bottom: 360px; width: 560px; z-index: 30; " + MATIERE.panneau + " border-radius: var(--t-r-bloc); padding: 18px 22px; } .explorer .filtre-lieux .ft { display: flex; align-items: center; gap: 12px; font-size: 28px; margin-bottom: 16px; } .explorer .filtre-lieux .ft b { flex: 1; font-weight: 600; }",
+    ".explorer .filtre-lieux { position: absolute; right: 24px; bottom: 360px; width: 560px; z-index: 30; " + MATIERE.flottantDense + " border-radius: var(--t-r-bloc); padding: 18px 22px; } .explorer .filtre-lieux .ft { display: flex; align-items: center; gap: 12px; font-size: 28px; margin-bottom: 16px; } .explorer .filtre-lieux .ft b { flex: 1; font-weight: 600; }",
     ".explorer .filtre-lieux button { min-height: 64px; border-radius: 32px; font-size: 24px; padding: 0 22px; " + MATIERE.pilule + " } .explorer .filtre-lieux .fx { width: 64px; padding: 0; font-size: 36px; } .explorer .filtre-lieux .fg { display: flex; flex-wrap: wrap; gap: 10px; } .explorer .filtre-lieux .fg button { display: inline-flex; align-items: center; gap: 10px; " + MATIERE.puce + " } .explorer .filtre-lieux .fg button.on { " + MATIERE.choisi + " } .explorer .filtre-lieux .fg i { width: 18px; height: 18px; border-radius: 50%; }",
     ".explorer .bas-ex.replie .feuille, .explorer .bas-ex.replie .resultats { display: none; }",
-    ".explorer .resultats { " + MATIERE.panneau + " border-radius: var(--t-r-bloc); padding: 14px 18px; max-height: 760px; overflow-y: auto; }",
+    ".explorer .resultats { " + MATIERE.flottantDense + " border-radius: var(--t-r-bloc); padding: 14px 18px; max-height: 760px; overflow-y: auto; }",
     ".explorer .resultats .t { font-size: 19px; " + MATIERE.etiquette + " margin: 8px 4px 12px; }",
     ".explorer .resultats button { display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 16px; width: 100%; min-height: 88px; padding: 6px 12px; font-size: 27px; background: transparent; color: var(--t-fg); border-radius: 14px; text-align: left; }",
     ".explorer .resultats button + button { " + MATIERE.filet + " border-radius: 0; }",

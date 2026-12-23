@@ -37,7 +37,7 @@
     ".grille-tout button.ligne-maj { grid-column: 1 / -1; display: flex; align-items: center; gap: 20px; min-height: 104px; padding: 0 32px; font-size: 30px; text-align: left; " + MATIERE.tuile + " color: var(--t-fg); }",
     ".grille-tout button.ligne-maj svg { width: 40px; height: 40px; fill: var(--t-dim); flex: none; }",
     ".grille-tout button.ligne-maj span { flex: 1; }",
-    ".grille-tout button.ligne-maj b { flex: none; min-width: 52px; height: 52px; padding: 0 14px; border-radius: 26px; background: var(--t-red); color: #fff; font-family: var(--t-num); font-size: 26px; font-weight: 600; line-height: 52px; text-align: center; }",
+    ".grille-tout button.ligne-maj b { flex: none; min-width: 52px; height: 52px; padding: 0 14px; border-radius: 26px; font-size: 26px; line-height: 52px; --c: var(--t-c-rouge); " + MATIERE.compteur + " color: #fff; }",
     ".grille-tout button.ligne-maj b.zero { background: transparent; color: var(--t-dim); font-weight: 400; }"
   ].join("\n");
   function toileMajPourcent(l) {

@@ -48,8 +48,9 @@ check("le creux : deux ombres vers l'intérieur", sans(vars.gorge) === "inset8px
 check("le verre : voile à 160°, ombre portée, sans reflet clair", sans(vars.verre) === "linear-gradient(160deg,rgba(255,255,255,.15),rgba(255,255,255,.04))" && sans(vars["ombre-verre"]) === "016px30px-14pxrgba(0,0,0,.7)");
 check("le ventilateur allumé est sarcelle (#4fc8bd), la lumière ambre", sans(vars["c-ventilateur"]) === "79,200,189" && vars.teal === "#4fc8bd" && sans(vars["c-lumiere"]) === "226,169,74");
 check("les rayons : carte 36, tuile 30, feuille 44", vars["r-carte"] === "36px" && vars["r-tuile"] === "30px" && vars["r-feuille"] === "44px");
-check("le fond : la matière et ses halos", /radial-gradient/.test(vars.fond) && /185,\s*118,\s*42/.test(vars.fond) && /29,\s*127,\s*143/.test(vars.fond));
-check("le fond de la toile est dessiné (des halos sur la matière)", await page.evaluate(() => { const cs = getComputedStyle(document.querySelector("igor-toile")); return /radial-gradient/.test(cs.backgroundImage) && cs.backgroundColor === "rgb(34, 38, 45)"; }));
+// Croquis 177 : plus de halo fixe dans le fond ; les lueurs sont des calques à part (toile-lueurs.js, essai toile-lueurs.mjs).
+check("le fond : la matière unie, sans halo fixe", !/radial-gradient/.test(vars.fond));
+check("le fond de la toile est la matière unie", await page.evaluate(() => { const cs = getComputedStyle(document.querySelector("igor-toile")); return cs.backgroundImage === "none" && cs.backgroundColor === "rgb(34, 38, 45)"; }));
 
 // Un écran moins haut que la toile, posé depuis le coin haut gauche avec `--t-fond`, peint le même fond qu'elle ;
 // la bande du fondu (TOILE_FONDU_BANDE), où qu'elle soit, aussi : aucune arête.

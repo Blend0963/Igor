@@ -27,7 +27,7 @@
     ".homelab .hl-onglets button { height: 64px; min-width: 64px; padding: 0 28px; font-size: 24px; font-weight: 500; border-radius: 32px; background: transparent; border: 0; box-shadow: none; color: var(--t-dim); }",
     ".homelab .hl-onglets button.on { " + MATIERE.segmentChoisi + " }",
     ".homelab .hl-corps { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 28px; overflow-y: auto; overflow-x: hidden; " + MATIERE.debord + " }",
-    "div.homelab > .hl-corps { margin-top: 0; margin-bottom: 0; padding-top: 28px; " + ongletsFondu("28px", "48px") + " }",
+    "div.homelab > .hl-corps { margin-top: 0; margin-bottom: 0; padding-top: 28px; " + toileFonduDeux("28px", "48px") + " }",
     ".homelab .hl-corps > igor-piece-carte { padding: 22px 26px; " + MATIERE.carte + " }",
     ".homelab .hl-corps > igor-piece-carte { flex: 1 1 auto; min-height: 0; }",
     ".homelab .hl-corps.seul > igor-piece-carte { flex: 1 1 0; }",

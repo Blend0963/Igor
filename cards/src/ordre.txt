@@ -143,6 +143,7 @@ wall/toile/toile-maison.js
 wall/toile/toile-homelab.js
 wall/toile/toile-recents.js
 wall/toile/toile-noir.js
+wall/toile/toile-lueurs.js
 wall/toile/explorer-geo.js
 wall/toile/explorer-plus.js
 wall/toile/explorer-carte.js

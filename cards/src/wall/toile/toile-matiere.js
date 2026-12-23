@@ -23,7 +23,8 @@
   //  5. Ce qui flotte par-dessus un contenu (barre, bandeau, question, fenêtre) : `flottant`, jamais un fond
   //     translucide maison. Un titre entre deux cartes : `intertitre` (il porte son espacement). Un conteneur qui
   //     défile avec des pièces en relief : `debord` (la place des ombres, sinon elles sont rognées en un trait).
-  //     Un contenu qui défile sous la barre : toileFondu() (sans fond propre) ou TOILE_FONDU_BANDE (avec un fond).
+  //     Un contenu qui défile sous la barre : toileFondu() (sans fond propre), toileFonduDeux() (entre une tête et la
+  //     barre) ou TOILE_FONDU_BANDE (avec un fond).
   //     Aucune copie locale de ces pièces : un défaut se corrige ici, pour tous les écrans.
   //  6. « Choisi » : `choisi` (une puce pleine, claire) ou `segmentChoisi` (dans un segment en creux). TOILE_CHOISI
   //     (bordure claire, 13 décembre) reste tel quel pour les écrans pas encore passés à la matière.
@@ -184,12 +185,27 @@
   }
   var MATIERE = toileMatiere("t");
   var MATIERE_CSS = toileMatiereCss("t");
+  // Une pièce native de la toile (calculatrice, minuteur, tableau, texte) est aussi dessinée dans un fil du site, hors
+  // du mur. Là, elle ne porte pas le relief du mur : ses plaques restent plates, comme avant la matière. La pièce se
+  // marque elle-même (`data-plat`) quand elle n'est pas sous <igor-toile> ; sa feuille ajoute TOILE_PLAT_CSS.
+  var TOILE_PLAT_CSS = ":host([data-plat]) { --t-bosse: var(--t-card2); --t-relief: 0 0 0 0 transparent; --t-relief-doux: 0 0 0 0 transparent; --t-gorge: 0 0 0 0 transparent; --t-gorge-fine: 0 0 0 0 transparent; --t-or-lueur: 0 0 0 0 transparent; --t-ombre-verre: 0 0 0 0 transparent; }";
+  function toilePlatHorsMur(piece) {
+    var n = piece, mur = false;
+    while (n && !mur) { mur = n.localName === "igor-toile"; n = n.parentNode || n.host; }
+    if (mur) delete piece.dataset.plat; else piece.dataset.plat = "1";
+  }
   // Le fondu d'un contenu qui défile sous une barre flottante : il passe derrière elle en s'effaçant, sans arête ni
   // bande de fond (le fond du mur n'est plus uni : un dégradé vers une couleur se verrait).
   // toileFondu(hauteur, sous) : pour un conteneur SANS fond propre, un masque ; le contenu s'efface sur `hauteur`,
   // et n'existe plus à `sous` du bas (« 0px », ou la hauteur de la barre).
   function toileFondu(hauteur, sous) {
     var g = "linear-gradient(to bottom, #000 calc(100% - (" + sous + ") - " + hauteur + "), transparent calc(100% - (" + sous + ")))";
+    return "-webkit-mask-image: " + g + "; mask-image: " + g + ";";
+  }
+  // toileFonduDeux(haut, bas) : pour un corps qui défile entre une tête fixe et la barre (un onglet, le Homelab, le
+  // Téléphone) ; le contenu s'efface en haut sur `haut` (sous la tête, sans arête) et en bas sur `bas`.
+  function toileFonduDeux(haut, bas) {
+    var g = "linear-gradient(to bottom, transparent, #000 " + haut + ", #000 calc(100% - " + bas + "), transparent)";
     return "-webkit-mask-image: " + g + "; mask-image: " + g + ";";
   }
   // TOILE_FONDU_BANDE : pour un conteneur qui a son fond (un masque montrerait l'écran de dessous) ; une bande

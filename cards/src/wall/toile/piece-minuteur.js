@@ -55,9 +55,10 @@
     enPause() { var m = this.minuteur(); return !!(m && m.pause != null); }
     enCours() { var m = this.minuteur(); return !!m && (m.pause != null || m.fin > Date.now() - 120000); }
     connectedCallback() {
+      toilePlatHorsMur(this);
       if (!this.cle) this.setPiece({});
       if (!this.r) {
-        el("style", "", this.shadowRoot, TOILE_VARS + "\n" + [
+        el("style", "", this.shadowRoot, TOILE_VARS + "\n" + TOILE_PLAT_CSS + "\n" + [
           ":host { display: flex; flex-direction: column; gap: 18px; padding: 6px 4px 4px; }",
           ".nom { color: var(--t-dim); font-size: 28px; }",
           ".reste { font-family: var(--t-num); font-weight: 300; font-size: 150px; line-height: 1; font-variant-numeric: tabular-nums; }",

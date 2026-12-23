@@ -13,7 +13,10 @@ import assert from "node:assert/strict";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const src = (p) => readFileSync(join(here, "..", "src", p), "utf8");
+// Un morceau de la toile compose sa feuille avec les pièces communes de la matière (MATIERE, toile-matiere.js) :
+// elles sont chargées devant lui.
 function charger(fichiers, noms) {
+  if (fichiers.some((f) => f.startsWith("wall/toile/"))) fichiers = ["wall/toile/toile-matiere.js", ...fichiers];
   return vm.runInNewContext(fichiers.map(src).join("\n") + "\n;({ " + noms.join(", ") + " })", {});
 }
 

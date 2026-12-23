@@ -18,7 +18,8 @@
     ".barre > .gauche > button.cloche svg { transform-origin: 50% 8%; }",
     ".barre > .gauche > button.cloche.sonne svg { animation: cloche-sonne 1.1s ease-in-out 2; }",
     "@keyframes cloche-sonne { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(14deg); } 30% { transform: rotate(-12deg); } 45% { transform: rotate(8deg); } 60% { transform: rotate(-5deg); } 75% { transform: rotate(2deg); } }",
-    ".cloche .pastille { position: absolute; top: 10px; right: 12px; min-width: 32px; height: 32px; padding: 0 8px; border-radius: 16px; background: var(--t-red); color: #fff; font-family: var(--t-num); font-size: 19px; font-weight: 600; line-height: 32px; text-align: center; }",
+    // La pastille : la pièce commune `compteur`, teintée de rouge (une notification non lue), chiffres blancs.
+    ".cloche .pastille { position: absolute; top: 10px; right: 12px; min-width: 32px; height: 32px; padding: 0 8px; border-radius: 16px; font-size: 19px; line-height: 32px; --c: var(--t-c-rouge); " + MATIERE.compteur + " color: #fff; }",
     ".cloche .pastille[hidden] { display: none; }",
     // La pastille est un « span » du bouton : la règle de la barre qui cache les libellés (0.90.5) la cachait aussi.
     ".barre > .gauche > button.cloche > .pastille:not([hidden]) { display: block; box-shadow: 0 0 0 3px var(--t-creux); }",

@@ -31,6 +31,9 @@
     ".bandeau-appel { position: absolute; left: 24px; right: 24px; top: 24px; z-index: 175; display: flex; align-items: center; gap: 18px; padding: 18px 20px 18px 28px;",
     "  border-radius: var(--t-r-carte); animation: fondu 0.2s both; " + MATIERE.flottant + " }",
     ".bandeau-appel[hidden] { display: none; }",
+    // Pendant un appel, l'écran d'un onglet et la grille « Tout » commencent sous le bandeau (il finit à 150 px) : leur en-tête
+    // et leur croix restent atteignables. Rien d'autre ne bouge.
+    ":host([data-appel]) .onglet-mur { padding-top: 162px; } :host([data-appel]) .grille-tout { padding-top: 172px; }",
     ".bandeau-appel.sonne { border-color: rgba(var(--t-c-vert), .6); }",
     ".bandeau-appel > svg { flex: none; width: 48px; height: 48px; fill: var(--t-green); }",
     ".bandeau-appel.sonne > svg { animation: tel-sonne 1s ease-in-out infinite; }",
@@ -57,7 +60,7 @@
     ".panneau-tel .t-onglets { flex: none; display: flex; gap: 6px; margin: 20px 28px 0; padding: 6px; border-radius: 40px; " + MATIERE.segment + " }",
     ".panneau-tel .t-onglets button { flex: 1; height: 68px; border-radius: 34px; font-size: 26px; font-weight: 500; background: transparent; border: 0; box-shadow: none; color: var(--t-dim); }",
     ".panneau-tel .t-onglets button.on { " + MATIERE.segmentChoisi + " }",
-    ".panneau-tel .t-corps { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; padding: 24px 28px 28px; display: flex; flex-direction: column; gap: 20px; " + ongletsFondu("22px", "28px") + " }",
+    ".panneau-tel .t-corps { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; padding: 24px 28px 28px; display: flex; flex-direction: column; gap: 20px; " + toileFonduDeux("22px", "28px") + " }",
     ".panneau-tel .t-msg { flex: none; min-height: 34px; padding: 0 30px 14px; font-size: 23px; color: var(--t-dim); }",
     ".panneau-tel .t-msg.err { color: var(--t-amber); }",
     ".panneau-tel .t-num { min-height: 96px; display: flex; align-items: center; justify-content: center; font-family: var(--t-num); font-size: 58px; letter-spacing: 0.04em; border-radius: var(--t-r-bloc); overflow-wrap: anywhere; text-align: center; padding: 0 20px; " + MATIERE.creux + " }",
@@ -110,6 +113,14 @@
     var bandeau = el("div", "bandeau-appel", parent);
     bandeau.hidden = true;
     bandeau.setAttribute("role", "status");
+    // Le bandeau visible se dit sur la toile (`data-appel`) : l'écran d'un onglet descend sous lui, son en-tête
+    // (« Météo · Fermer ») reste au doigt pendant l'appel.
+    function montrerBandeau(oui) {
+      bandeau.hidden = !oui;
+      var hote = parent.host || (parent.getRootNode && parent.getRootNode().host);
+      if (!hote) return;
+      if (oui) hote.dataset.appel = "1"; else delete hote.dataset.appel;
+    }
     bandeau.innerHTML = telSvg();
     var bTxt = el("div", "b-txt", bandeau);
     var bQui = el("div", "b-qui", bTxt);
@@ -269,11 +280,11 @@
       var en = a && (a.etat === "sonne" || a.etat === "en_cours");
       bouton.classList.toggle("sonne", !!(a && a.etat === "sonne"));
       if (!en) {
-        bandeau.hidden = true;
+        montrerBandeau(false);
         if (horloge) { clearInterval(horloge); horloge = null; }
         return;
       }
-      bandeau.hidden = false;
+      montrerBandeau(true);
       var sonne = a.etat === "sonne";
       bandeau.classList.toggle("sonne", sonne);
       bandeau.classList.toggle("en-cours", !sonne);
@@ -330,7 +341,7 @@
     }
     function oublier() {
       fermerPanneau();
-      bouton.hidden = true; bandeau.hidden = true;
+      bouton.hidden = true; montrerBandeau(false);
       if (horloge) { clearInterval(horloge); horloge = null; }
       etat = null; numero = ""; contactsQ = ""; contactsListe = null;
       corps.replaceChildren();

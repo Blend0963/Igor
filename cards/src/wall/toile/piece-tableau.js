@@ -27,8 +27,9 @@
       if (this.tb) this.dessiner();
     }
     connectedCallback() {
+      toilePlatHorsMur(this);
       if (this.tb) return;
-      el("style", "", this.shadowRoot, TOILE_VARS + "\n" + [
+      el("style", "", this.shadowRoot, TOILE_VARS + "\n" + TOILE_PLAT_CSS + "\n" + [
         ":host { display: flex; flex-direction: column; min-height: 0; height: 100%; }",
         ".defile { flex: 1; min-height: 0; overflow: auto; touch-action: pan-x pan-y; overscroll-behavior: contain; }",
         "table { width: 100%; border-collapse: collapse; font-size: 28px; }",

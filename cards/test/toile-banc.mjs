@@ -184,7 +184,7 @@ export async function ouvrirMur(browser, opts = {}) {
       if (r) return json(r[1], r[0]);
     }
     if (p === "/site/app/mur/api/geo/places/near") return json({ ok: true, library: "ready", places: site.lieux });
-    if (p === "/site/app/mur/api/states") return json(Object.values(opts.states || ETATS_MAISON));
+    if (p === "/site/app/mur/api/states") return site.statesPanne ? json({ error: "home assistant unavailable" }, 502) : json(Object.values(site.states || opts.states || ETATS_MAISON));
     if (p === "/site/app/mur/api/me") return json({ user: "", name: "mur", role: "mur" });
     if (p === "/site/app/mur/api/dashboard/igor-mur") return json({ views: [{ path: "veille", cards: [{ type: "custom:igor-standby-card", glance: [{ entity: "weather.maison", name: "Dehors" }, { entity: "sensor.dedans", name: "Dedans" }], calm: "Tout va bien à la maison." }] }] });
     // Les prévisions de la météo (weather.get_forecasts), par la porte du mur ou l'ancienne base de site-hass.js.

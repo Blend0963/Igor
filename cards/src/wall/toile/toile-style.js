@@ -8,13 +8,12 @@
   // verre allumé, boutons, creux, feuille…) dans toile-matiere.js, qui dit comment un écran s'en sert.
   var TOILE_VARS = [
     // Les valeurs sont celles de `matiere.css` du croquis 175, les ombres à l'échelle du mur (doublées).
-    // Le fond : la matière, ses deux halos (ambre à gauche, sarcelle à droite) et une lueur bleue en haut ; `--t-bg` est
-    // la teinte de la matière (les fondus au-dessus de la barre). `--t-card` et `--t-card2` restent des couleurs unies
-    // (les deux bouts de la bosse) : un écran pas encore passé à la matière garde ses cartes plates, dans la même teinte.
-    // Les halos sont cotés sur l'écran (vw, vh), pas sur le bloc : un écran qui pose `--t-fond` depuis le coin haut
-    // gauche (la conversation, un onglet, le Bureau) peint le même fond que la toile, quelle que soit sa hauteur.
+    // Le fond : la matière, unie. Plus de halo fixe (croquis 177) : les lueurs du fond sont des calques à part
+    // (toile-lueurs.js), qui ne s'allument que pour dire la maison. `--t-fond` est le fond d'un écran qui couvre la
+    // toile (la conversation, un onglet, le Bureau) ; `--t-bg` la teinte de la matière. `--t-card` et `--t-card2`
+    // restent des couleurs unies (les deux bouts de la bosse).
     ":host { --t-matiere: #22262d; --t-hi: rgba(255,255,255,.07); --t-lo: rgba(0,0,0,.52);",
-    "  --t-bg: #22262d; --t-fond: radial-gradient(740px 450px at 50vw 30px, rgba(98,160,234,.13), transparent), radial-gradient(75vw 36vh at 0 26vh, rgba(185,118,42,.34), transparent 72%), radial-gradient(80vw 40vh at 100vw 78vh, rgba(29,127,143,.36), transparent 72%), var(--t-matiere);",
+    "  --t-bg: #22262d; --t-fond: var(--t-matiere);",
     "  --t-card: #1e2228; --t-card2: #282d35; --t-line: rgba(255,255,255,.075); --t-fg: #ece7de; --t-dim: #9a948a; --t-mute: #6f6a62;",
     "  --t-red: var(--igor-signal, #e5323b); --t-amber: #e2a94a; --t-green: #7fc79a; --t-blue: #62b6ea; --t-teal: #4fc8bd; --t-violet: #b79cf0;",
     "  --t-barre: rgba(28, 32, 38, 0.96);",

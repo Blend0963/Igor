@@ -81,8 +81,9 @@
     constructor() { super(); this.attachShadow({ mode: "open" }); this.expr = ""; }
     setPiece(p) { this.expr = toileEcriture(p && p.expression); if (this.aff) this.dessiner(); }
     connectedCallback() {
+      toilePlatHorsMur(this);
       if (this.aff) return;
-      el("style", "", this.shadowRoot, TOILE_VARS + "\n" + [
+      el("style", "", this.shadowRoot, TOILE_VARS + "\n" + TOILE_PLAT_CSS + "\n" + [
         ":host { display: flex; flex-direction: column; height: 100%; min-height: 0; }",
         ".aff { text-align: right; padding: 4px 6px 14px; flex: none; }",
         ".expr { color: var(--t-dim); font-family: var(--t-num); font-weight: 300; font-size: 30px; min-height: 40px; white-space: nowrap; overflow: hidden; display: flex; justify-content: flex-end; }",

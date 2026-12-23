@@ -131,7 +131,7 @@
     construire() {
       var r = this.shadowRoot;
       this.r = r;
-      el("style", "", r, [TOILE_VARS, MATIERE_CSS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_DISCUSSION_CSS, TOILE_PAGE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
+      el("style", "", r, [TOILE_VARS, MATIERE_CSS, TOILE_LUEURS_CSS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_DISCUSSION_CSS, TOILE_PAGE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
         // Écrans du mur (B1).
         TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_ACTUALITES_CSS, TOILE_REVEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS, TOILE_VITRE_CSS, TOILE_ECOUTE_CSS, TOILE_SOURDINE_CSS, TOILE_INVITE_CSS,
         // « Tout » : les onglets du mur et la météo détaillée (L4).
@@ -140,6 +140,8 @@
         TOILE_NOTIFS_CSS,
         // Le téléphone du propriétaire : sa page et le bandeau d'appel (0.90.6).
         TOILE_TEL_CSS].join("\n"));
+      // Les lueurs du fond (toile-lueurs.js) : derrière tout, elles disent la maison (lampes, musique, alerte).
+      this.lueurs = toileLueursPoser(r, this);
       // Le haut : l'œil, IGOR, et ce que fait l'IA.
       this.haut = el("div", "haut", r);
       toileOeil(this.haut, false);
@@ -338,9 +340,12 @@
       if (this.reco) return;
       [this.renouvellement, this.lecture, this.comptage].forEach(clearInterval);
       this.reco = el("div", "reco", this.r, "Reconnexion…");
+      if (this.lueurs) this.lueurs.revoir();
     }
     lireMaison() {
       if (this.mode !== "toile" && this.mode !== "veille") return;
+      // Les lueurs du fond : sans lecture réussie depuis trop longtemps (maison injoignable), elles s'éteignent.
+      if (this.lueurs) this.lueurs.revoir();
       this.son.lire();
       if (this.cloche) this.cloche.lire();
       // 0.90.2 : jamais deux lectures de tous les états en même temps (la réponse est lourde), ni onglet caché.
@@ -351,6 +356,7 @@
         return x.ok ? x.json() : null;
       }).then((liste) => {
         if (!Array.isArray(liste) || (this.mode !== "toile" && this.mode !== "veille")) return;
+        if (this.lueurs) this.lueurs.donner(liste);
         var states = {};
         liste.forEach(function (s) { if (s && s.entity_id) states[s.entity_id] = s; });
         // Les registres de Home Assistant (Proxmox, Docker) : relus au plus une fois par minute (site-hass.js).
@@ -436,6 +442,7 @@
         this.vider(false); this.viderFil();
         this.cle = null; this.plan = null; this.ici = false;
         this.veille.cacher(); this.veille.oublier(); this.hassCourant = null;
+        if (this.lueurs) this.lueurs.oublier();
         if (this.homelab) this.homelab.oublier();
         this.son.oublier();
         if (this.cloche) this.cloche.oublier();
@@ -456,6 +463,7 @@
       else if (this.page) this.page.reveiller();
       if (!ferme && (avant === "verrou" || avant === "alarme" || !avant)) { this.lireMaison(); this.lireCompteur(); }
       if (this.presence) this.presence.rafraichir();
+      if (this.lueurs) this.lueurs.revoir();
     }
     // ----- le plan d'Igor -----
     afficherPlan(plan, question) {
