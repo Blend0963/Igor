@@ -71,6 +71,11 @@ describe("le lecteur", () => {
     expect(serviceDeCommande("plus", e)).toEqual({ service: "volume_set", data: { volume_level: 0.45 } });
     expect(serviceDeCommande("volume", e, 150)).toBeUndefined();
     expect(serviceDeCommande("repetition", e)?.data).toEqual({ repeat: "all" });
+    // 0.107.0 : se placer dans le morceau, dans sa durée ; une durée inconnue (une radio) ne se parcourt pas.
+    const d = { ...e, duree: 545 };
+    expect(serviceDeCommande("position", d, 120.4)).toEqual({ service: "media_seek", data: { seek_position: 120 } });
+    for (const v of [-1, 546, undefined, "12", NaN]) expect(serviceDeCommande("position", d, v)).toBeUndefined();
+    expect(serviceDeCommande("position", { ...e, duree: undefined }, 12)).toBeUndefined();
   });
 
   it("commande la pause", async () => {

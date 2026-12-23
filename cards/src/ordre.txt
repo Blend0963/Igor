@@ -97,6 +97,7 @@ wall/toile/toile-style.js
 wall/toile/toile-matiere.js
 wall/toile/toile-mouvement.js
 wall/toile/toile-traits.js
+wall/toile/toile-objet.js
 wall/toile/toile-meteo-carte.js
 wall/toile/clavier-mots.js
 wall/toile/clavier-correction.js
@@ -141,6 +142,7 @@ wall/toile/toile-moments.js
 wall/toile/toile-chiffres.js
 wall/toile/toile-actualites.js
 wall/toile/toile-reveil.js
+wall/toile/toile-minuteur-page.js
 wall/toile/toile-accueil.js
 wall/toile/toile-options.js
 wall/toile/toile-tuile.js

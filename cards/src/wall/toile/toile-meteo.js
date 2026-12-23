@@ -1,8 +1,8 @@
   // ----- La météo détaillée du mur (onglet « Météo », L4) -----
   // Reprise de l'écran Météo de l'application Android (MeteoEcran, Ciel, PhraseMeteo), sur le contrat du site
   // `GET /meteo?lieu=maison` (site/meteo/contrat.ts), lu par l'API du propriétaire du mur (/moi, clé présente).
-  // En-tête, phrase, vigilance, pluie des deux heures, prochaines heures, jours, qualité de l'air, pollens, mesures,
-  // sources. Rien que des nœuds et du texte (textContent) : aucune donnée du serveur ne passe par innerHTML.
+  // Croquis 193 : la température de l'heure choisie et la course du soleil ; dessous, vigilance, pluie des deux heures, jours ;
+  // plus bas, prochaines heures, qualité de l'air, pollens, mesures (dont le ressenti), sources. Rien que des nœuds et du texte (textContent) : aucune donnée du serveur ne passe par innerHTML.
   // Les pictogrammes du ciel : la famille au trait du mur (toile-traits.js), comme la carte météo de l'accueil.
   // Les conditions de Home Assistant (weather.*) vers les mêmes pictogrammes que les codes WMO.
   var METEO_MUR_HA = { "sunny": "soleil", "clear-night": "lune", "partlycloudy": "peu", "cloudy": "nuage", "fog": "brouillard", "rainy": "pluie", "pouring": "forte",
@@ -11,26 +11,27 @@
     // La matière (croquis 175, déduite de la carte météo de l'accueil : non dessinée) : le ciel et chaque rubrique
     // sont des cartes en relief, leur titre une étiquette, les mesures des tuiles, les échelles des creux fins. Une
     // vigilance est un verre teinté de sa couleur. Les marges de 40 px laissent la place des ombres.
-    ".meteo-mur { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 20px 48px 96px; display: flex; flex-direction: column; gap: 30px; font-size: 24px; }",
-    // L'en-tête : la carte météo de l'accueil (toile-meteo-carte.js), sans dessin de ciel (retour du 23 décembre 2026).
-    ".meteo-mur .m-carte.meteo-c { flex: none; padding: 26px 36px 34px; gap: 0; } .meteo-mur .meteo-c .m-c span { display: block; }",
-    ".meteo-mur svg.i-t { color: var(--t-fg); } .meteo-mur svg.i-t.eau { color: var(--t-blue); }",
-    ".meteo-mur .m-phrase { font: 300 38px/1.32 var(--t-font); }",
-    ".meteo-mur .m-carte { padding: 26px 30px; display: flex; flex-direction: column; gap: 16px; " + MATIERE.carte + " }",
-    ".meteo-mur .m-carte h3 { margin: 0; font-size: 19px; " + MATIERE.etiquette + " }",
+    ".meteo-mur { font-size: 24px; }",
+    // Le haut du croquis 193 : la température en grand, l'heure choisie et son ciel, le pictogramme, la course du soleil.
+    ".meteo-mur .ob-ciel { position: absolute; left: 48px; right: 48px; top: 170px; display: flex; align-items: center; justify-content: space-between; } .meteo-mur .ob-ciel .g { flex: 1; min-width: 0; } .meteo-mur .ob-deg { font-size: 210px; line-height: 1; letter-spacing: -.04em; } .meteo-mur .ob-dit { font-size: 31px; line-height: 40px; margin-top: 14px; } .meteo-mur .ob-ciel > svg.i-t { flex: none; width: 210px; height: 210px; color: rgb(108,182,230); }",
+    ".meteo-mur .m-phrase { font: 400 25px/34px var(--t-font); color: #a29c92; margin: 4px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".meteo-mur .course { position: absolute; left: 48px; top: 500px; width: 984px; height: 470px; overflow: visible; touch-action: pan-y; } .meteo-mur .course text { font-family: var(--t-font); font-size: 24px; fill: #a29c92; }",
+    ".meteo-mur .m-carte svg.i-t { color: var(--t-amber); } .meteo-mur .m-carte svg.i-t.gris { color: rgb(108,182,230); }",
+    ".meteo-mur .m-carte { padding: 24px 30px; display: flex; flex-direction: column; gap: 10px; " + MATIERE.carte + " }",
+    ".meteo-mur .m-carte h3 { margin: 0; font-size: 18px; " + MATIERE.etiquette + " }",
     // L'orange d'une vigilance est sa couleur officielle (une donnée, pas une teinte du thème).
     ".meteo-mur .m-vig { " + MATIERE.verre + " border-radius: var(--t-r-carte); } .meteo-mur .m-vig.jaune { --c: var(--t-c-ambre); } .meteo-mur .m-vig.orange { --c: 232,131,58; } .meteo-mur .m-vig.rouge { --c: var(--t-c-rouge); }",
     ".meteo-mur .m-vig b { font-size: 28px; } .meteo-mur .m-petit { color: var(--t-dim); font-size: 21px; }",
-    ".meteo-mur .m-barres { display: flex; align-items: flex-end; gap: 8px; height: 120px; }",
-    ".meteo-mur .m-barres i { flex: 1; background: var(--t-line); border-radius: 6px 6px 2px 2px; min-height: 4px; } .meteo-mur .m-barres i.p { background: var(--t-blue); }",
-    ".meteo-mur .m-legende { display: flex; justify-content: space-between; color: var(--t-dim); font-size: 19px; }",
+    ".meteo-mur .m-barres { display: flex; align-items: flex-end; gap: 7px; height: 96px; }",
+    ".meteo-mur .m-barres i { flex: 1; background: rgba(108,182,230,.2); border-radius: 6px; min-height: 5px; } .meteo-mur .m-barres i.p { background: rgba(108,182,230,.85); }",
+    ".meteo-mur .m-legende { display: flex; justify-content: space-between; color: #a29c92; font-size: 21px; margin-top: 2px; }",
     ".meteo-mur .m-heures { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px 8px; }",
     ".meteo-mur .m-heure { display: flex; flex-direction: column; align-items: center; gap: 6px; } .meteo-mur .m-heure svg.i-t { font-size: 42px; }",
     ".meteo-mur .m-heure .h { color: var(--t-dim); font-size: 20px; } .meteo-mur .m-heure .t { font-size: 28px; " + MATIERE.num + " font-weight: 400; } .meteo-mur .m-heure .pp { color: var(--t-blue); font-size: 19px; min-height: 23px; }",
-    ".meteo-mur .m-jour { display: grid; grid-template-columns: 110px 52px 80px 70px 1fr 70px; align-items: center; gap: 12px; min-height: 64px; }",
-    ".meteo-mur .m-jour svg.i-t { font-size: 40px; } .meteo-mur .m-jour .pp { color: var(--t-blue); font-size: 20px; }",
-    ".meteo-mur .m-jour .mn { color: var(--t-dim); text-align: right; font-family: var(--t-num); } .meteo-mur .m-jour .mx { font-family: var(--t-num); }",
-    ".meteo-mur .m-echelle { position: relative; height: 10px; border-radius: 5px; " + MATIERE.creuxFin + " } .meteo-mur .m-echelle i { position: absolute; top: 0; bottom: 0; border-radius: 5px; background: linear-gradient(90deg, var(--t-blue), var(--t-amber)); }",
+    ".meteo-mur .m-jours { gap: 0; } .meteo-mur .m-jours h3 { margin-bottom: 10px; } .meteo-mur .m-jour { display: flex; align-items: center; gap: 24px; height: 74px; font-size: 26px; }",
+    ".meteo-mur .m-jour .j { width: 150px; } .meteo-mur .m-jour svg.i-t { width: 32px; height: 32px; } .meteo-mur .m-jour .pp { width: 62px; color: var(--t-blue); font-size: 21px; }",
+    ".meteo-mur .m-jour .mn { width: 60px; color: #a29c92; text-align: right; " + MATIERE.num + " } .meteo-mur .m-jour .mx { width: 60px; " + MATIERE.num + " }",
+    ".meteo-mur .m-echelle { position: relative; flex: 1; height: 14px; border-radius: 7px; background: #171717; } .meteo-mur .m-echelle i { position: absolute; top: 0; bottom: 0; border-radius: 7px; background: linear-gradient(90deg,#6cb6e6,#e2a94a); }",
     ".meteo-mur .m-segs { display: flex; gap: 6px; } .meteo-mur .m-segs i { flex: 1; height: 12px; border-radius: 6px; " + MATIERE.creuxFin + " }",
     ".meteo-mur .m-pollen { display: grid; grid-template-columns: 200px 1fr 160px; align-items: center; gap: 16px; }",
     ".meteo-mur .m-minis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }",
@@ -42,7 +43,7 @@
   var METEO_MUR_AIR_COULEURS = ["#7fc79a", "#7fc79a", "#e2a94a", "#e8833a", "#e0372f", "#a070d0"];
   var METEO_MUR_POLLENS = { graminees: "Graminées", bouleau: "Bouleau", aulne: "Aulne", armoise: "Armoise", olivier: "Olivier", ambroisie: "Ambroisie" };
   var METEO_MUR_NIVEAUX = ["", "faible", "moyen", "élevé", "très élevé"];
-  var METEO_MUR_JOURS = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
+  var METEO_MUR_JOURS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
   function meteoMurNombre(v) { return typeof v === "number" && isFinite(v) ? v : null; }
   function meteoMurDeg(v) { var n = meteoMurNombre(v); return n == null ? "–" : Math.round(n) + "°"; }
   // Le ciel en mots (codes WMO, comme Ciel.texte de l'application).
@@ -60,6 +61,7 @@
   function meteoMurIcone(code, jour, parent) {
     var k = METEO_TRAITS[meteoDouxCiel(code, jour)] || "nuage", s = toileTrait(k, parent);
     if (k === "pluie" || k === "neige" || k === "orage" || k === "grele") s.classList.add("eau");
+    if (k !== "soleil") s.classList.add("gris");
     return s;
   }
   function meteoMurHeure(ms) { var d = new Date(ms); return isFinite(d.getTime()) ? d.getHours() + " h" : ""; }
@@ -107,23 +109,61 @@
     for (var i = 0; i < n; i++) { var x = el("i", "", s); if (i < plein) x.style.background = couleur; }
     return s;
   }
+  // La course du soleil (croquis 193) : le doigt choisit une heure, la page dit la sienne. L'axe va de 0 h à 23 h ; une heure
+  // déjà passée est celle de demain. Seules les heures données par la météo se choisissent. L'horizon est placé pour que le
+  // soleil le croise à ses vraies heures de lever et de coucher.
+  function meteoMurCourse(page, m, mt, auj, now) {
+    var c = el("div", "ob-ciel", page.haut), g = el("div", "g", c);
+    var deg = el("div", "ob-deg num", g), dit = el("div", "ob-dit", g);
+    el("div", "m-phrase", g, meteoMurPhrase(m, now));
+    var icone = null, ici = new Date(now), h0 = ici.getHours();
+    var enH = function (v, defaut) { var x = /^(\d{2}):(\d{2})$/.exec(meteoMurHeureMin(v)); return x ? Number(x[1]) + Number(x[2]) / 60 : defaut; };
+    var lever = enH(auj.lever, null), coucher = enH(auj.coucher, null), connu = lever != null && coucher != null && coucher > lever;
+    var midi = connu ? (lever + coucher) / 2 : 12.75;
+    var X = function (h) { return h / 23 * 984; }, Y = function (h) { return 205 - 180 * Math.cos((h - midi) / 24 * 2 * Math.PI); };
+    var trace = "M" + Array.from({ length: 93 }, function (_, i) { return X(i / 4).toFixed(1) + " " + Y(i / 4).toFixed(1); }).join("L");
+    var pc = function (h) { return Math.max(0, Math.min(1, h / 23)).toFixed(3); };
+    var s = toileObjetSvg(page.haut, "course", "0 0 984 470", '<defs><linearGradient id="course-g" x1="0" x2="1"><stop offset="0" stop-color="#3b5a80"/><stop offset="' + pc(connu ? lever : 7.36) + '" stop-color="#e2a94a"/><stop offset="' + pc(midi) + '" stop-color="#ffe0a0"/><stop offset="' + pc(connu ? coucher : 16.56) + '" stop-color="#e07a4a"/><stop offset="1" stop-color="#3b4a80"/></linearGradient><radialGradient id="course-h"><stop offset="0" stop-color="#ffd890" stop-opacity=".6"/><stop offset="1" stop-color="#ffd890" stop-opacity="0"/></radialGradient></defs>'
+      + (connu ? '<path d="M0 ' + Y(lever).toFixed(1) + 'H984" stroke="rgba(255,255,255,.08)" stroke-width="2"/>' : "")
+      + '<path d="' + trace + '" fill="none" stroke="#141414" stroke-width="26" stroke-linecap="round"/><path d="' + trace + '" fill="none" stroke="url(#course-g)" stroke-width="10" stroke-linecap="round"/>'
+      + [2, 6, 10, 14, 18, 22].map(function (h) { return '<text x="' + X(h).toFixed(1) + '" y="440" text-anchor="middle">' + h + " h</text>"; }).join("")
+      + '<circle class="halo" r="74" fill="url(#course-h)"/><circle class="astre" r="29" stroke="#fff" stroke-opacity=".5" stroke-width="2"/>');
+    s.setAttribute("role", "slider"); s.setAttribute("aria-label", "L'heure"); s.setAttribute("aria-valuemin", "0"); s.setAttribute("aria-valuemax", "23");
+    // Les vraies heures, rangées par heure du jour (la première qui vient).
+    var par = {};
+    (Array.isArray(m.heures) ? m.heures : []).forEach(function (h) {
+      var d = new Date(Number(h && h.t));
+      if (isNaN(d.getTime()) || meteoMurNombre(h.temp) == null || Number(h.t) < now - 3600000 || Number(h.t) >= now + 86400000) return;
+      if (!par[d.getHours()]) par[d.getHours()] = { h: h, demain: d.getDate() !== ici.getDate() };
+    });
+    var montree = null;
+    function montrer(k) {
+      if (k === montree) return;
+      var x = k === h0 ? { h: { temp: mt.temp, code: mt.code, jour: mt.jour, pluieProba: par[h0] && par[h0].h.pluieProba } } : par[k];
+      if (!x) return;
+      montree = k;
+      var jour = typeof x.h.jour === "boolean" ? x.h.jour : connu && k >= lever && k <= coucher, pluie = meteoMurNombre(x.h.pluieProba), mots = meteoMurCiel(x.h.code, jour);
+      deg.textContent = meteoMurDeg(x.h.temp);
+      dit.textContent = (x.demain ? "demain " : "") + k + " h" + (mots ? " · " + mots.charAt(0).toLowerCase() + mots.slice(1) : "") + (pluie >= 20 ? ", pluie " + Math.round(pluie) + " %" : "");
+      if (icone) icone.remove(); icone = meteoMurIcone(x.h.code, jour, c);
+      s.querySelectorAll("circle").forEach(function (n) { n.setAttribute("cx", X(k).toFixed(1)); n.setAttribute("cy", Y(k).toFixed(1)); });
+      s.querySelector(".astre").setAttribute("fill", jour ? "#ffe2a8" : "#b9c8e8");
+      page.teinter(jour ? "185,130,60" : icone.classList.contains("eau") || pluie >= 20 ? "58,96,132" : "50,60,110");
+      s.setAttribute("aria-valuenow", String(k)); s.setAttribute("aria-valuetext", dit.textContent);
+    }
+    montrer(h0);
+    toileGlisser(s, function (v) { montrer(Math.round(v * 23)); });
+  }
   // Dessine toute la météo dans `corps` (vidé d'abord). `m` : la réponse du site, relue prudemment.
   function meteoMurDessiner(corps, m, maintenant) {
     var now = typeof maintenant === "number" ? maintenant : Date.now();
     corps.replaceChildren();
-    var w = el("div", "meteo-mur", corps);
+    var page = toileObjet(corps, "Météo", 1010, "58,96,132"), w = page.bas;
+    page.el.classList.add("meteo-mur");
     var mt = m.maintenant || {};
     var auj = Array.isArray(m.jours) && m.jours[0] ? m.jours[0] : {};
-    // En-tête : la même carte qu'à l'accueil, sans ses heures (elles sont en entier plus bas), avec le ressenti, max et min.
-    var tete = meteoMurCarte(w, "Météo à la maison", "meteo-c"), zone = el("div", "", tete);
-    tete.insertBefore(el("div", "teinte"), tete.firstChild);
-    toileMeteoCarte(tete, zone, m, 0);
-    var ciel = zone.querySelector(".m-c"), sous = [];
-    if (meteoMurNombre(mt.ressentie) != null) sous.push("ressenti " + meteoMurDeg(mt.ressentie));
-    if (meteoMurNombre(auj.max) != null) sous.push("max " + meteoMurDeg(auj.max) + " · min " + meteoMurDeg(auj.min));
-    if (sous.length) el("span", "", ciel, sous.join(" · "));
-    if (m.lieu && m.lieu.nom && !/^maison$/i.test(m.lieu.nom)) el("span", "", ciel, String(m.lieu.nom).slice(0, 60));
-    el("p", "m-phrase", w, meteoMurPhrase(m, now));
+    page.etat.textContent = m.lieu && m.lieu.nom && !/^maison$/i.test(m.lieu.nom) ? String(m.lieu.nom).slice(0, 40) : "À la maison";
+    meteoMurCourse(page, m, mt, auj, now);
     // Vigilance (rien si verte).
     var vig = m.vigilance;
     if (vig && ["jaune", "orange", "rouge"].indexOf(vig.couleur) >= 0) {
@@ -137,7 +177,7 @@
     // Pluie, deux heures (quarts d'heure).
     var pl = Array.isArray(m.pluie15) ? m.pluie15.slice(0, 8) : [];
     if (pl.length) {
-      var p = meteoMurCarte(w, "Pluie, deux heures");
+      var p = meteoMurCarte(w, pl.length > 4 ? "Dans les deux heures" : "Dans l'heure", "pluie-h");
       var barres = el("div", "m-barres", p);
       pl.forEach(function (q) {
         var mm = Math.max(0, meteoMurNombre(q.mm) || 0), b = el("i", mm >= 0.1 ? "p" : "", barres);
@@ -146,9 +186,33 @@
         b.title = toileNombre(Math.round(mm * 10) / 10) + " mm";
       });
       mouvementBarres(barres);
-      var lg = el("div", "m-legende", p);
-      ["maint.", "+30 min", "+1 h", "+1 h 30", "+2 h"].forEach(function (t) { el("span", "", lg, t); });
+      var lg = el("div", "m-legende", p), arrive = pl.filter(function (q) { return meteoMurNombre(q.mm) >= 0.1; })[0], dans = arrive ? Math.max(0, Math.round((Number(arrive.t) - now) / 300000) * 5) : 0;
+      el("span", "", lg, "maintenant");
+      el("span", "", lg, !arrive ? "pas de pluie prévue" : dans < 5 ? "il pleut" : "pluie dans " + dans + " min");
+      el("span", "", lg, pl.length > 4 ? "+ 2 h" : "+ 1 h");
     }
+    // Les jours, sur une échelle commune.
+    var js = (Array.isArray(m.jours) ? m.jours : []).slice(0, 10).filter(function (j) { return meteoMurNombre(j.min) != null && meteoMurNombre(j.max) != null; });
+    if (js.length) {
+      var jc = meteoMurCarte(w, "Les prochains jours", "m-jours");
+      var bas = Math.min.apply(null, js.map(function (j) { return j.min; })), haut = Math.max.apply(null, js.map(function (j) { return j.max; })), e = Math.max(1, haut - bas);
+      var aujd = new Date(now), cle = function (d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+      var demain = new Date(now + 86400000);
+      js.forEach(function (j) {
+        var l = el("div", "m-jour", jc), date = String(j.date || "");
+        var nom = date === cle(aujd) ? "Aujourd'hui" : date === cle(demain) ? "Demain" : (function () { var d = new Date(date + "T12:00:00"); return isFinite(d.getTime()) ? METEO_MUR_JOURS[d.getDay()] : date; })();
+        el("span", "j", l, nom);
+        meteoMurIcone(j.code, true, l);
+        el("span", "pp", l, meteoMurNombre(j.pluieProba) >= 40 ? Math.round(j.pluieProba) + " %" : "");
+        el("span", "mn", l, meteoMurDeg(j.min));
+        var ech = el("div", "m-echelle", l), i = el("i", "", ech);
+        i.style.left = Math.round((j.min - bas) / e * 100) + "%";
+        i.style.width = Math.max(3, Math.round((j.max - j.min) / e * 100)) + "%";
+        el("span", "mx", l, meteoMurDeg(j.max));
+      });
+    }
+    // Le reste, plus bas sur la page.
+    w = page.suite;
     // Prochaines heures (12).
     var hs = (Array.isArray(m.heures) ? m.heures : []).filter(function (h) { return Number(h.t) >= now - 3600000; }).slice(0, 12);
     if (hs.length) {
@@ -159,26 +223,6 @@
         meteoMurIcone(h.code, h.jour, x);
         el("span", "t", x, meteoMurDeg(h.temp));
         el("span", "pp", x, meteoMurNombre(h.pluieProba) >= 20 ? Math.round(h.pluieProba) + " %" : "");
-      });
-    }
-    // Les jours, sur une échelle commune.
-    var js = (Array.isArray(m.jours) ? m.jours : []).slice(0, 10).filter(function (j) { return meteoMurNombre(j.min) != null && meteoMurNombre(j.max) != null; });
-    if (js.length) {
-      var jc = meteoMurCarte(w, js.length + " jours");
-      var bas = Math.min.apply(null, js.map(function (j) { return j.min; })), haut = Math.max.apply(null, js.map(function (j) { return j.max; })), e = Math.max(1, haut - bas);
-      var aujd = new Date(now), cle = function (d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
-      var demain = new Date(now + 86400000);
-      js.forEach(function (j) {
-        var l = el("div", "m-jour", jc), date = String(j.date || "");
-        var nom = date === cle(aujd) ? "Auj." : date === cle(demain) ? "Dem." : (function () { var d = new Date(date + "T12:00:00"); return isFinite(d.getTime()) ? METEO_MUR_JOURS[d.getDay()] : date; })();
-        el("span", "", l, nom);
-        meteoMurIcone(j.code, true, l);
-        el("span", "pp", l, meteoMurNombre(j.pluieProba) >= 40 ? Math.round(j.pluieProba) + " %" : "");
-        el("span", "mn", l, meteoMurDeg(j.min));
-        var ech = el("div", "m-echelle", l), i = el("i", "", ech);
-        i.style.left = Math.round((j.min - bas) / e * 100) + "%";
-        i.style.width = Math.max(3, Math.round((j.max - j.min) / e * 100)) + "%";
-        el("span", "mx", l, meteoMurDeg(j.max));
       });
     }
     // Qualité de l'air.
@@ -211,6 +255,7 @@
       var x = el("div", "m-mini", minis);
       el("span", "", x, titre); el("b", "", x, valeur); if (detail) el("small", "", x, detail);
     };
+    mini("Ressenti", meteoMurNombre(mt.ressentie) == null ? "" : meteoMurDeg(mt.ressentie), meteoMurNombre(auj.max) == null ? "" : "max " + meteoMurDeg(auj.max) + " · min " + meteoMurDeg(auj.min));
     var uv = meteoMurNombre(mt.uv);
     mini("UV", uv == null ? "" : String(Math.round(uv)), uv == null ? "" : uv < 3 ? "faible" : uv < 6 ? "modéré" : uv < 8 ? "élevé" : uv < 11 ? "très élevé" : "extrême");
     mini("Vent", meteoMurNombre(mt.ventKmh) == null ? "" : Math.round(mt.ventKmh) + " km/h", meteoMurNombre(mt.rafalesKmh) == null ? "" : "rafales " + Math.round(mt.rafalesKmh));
@@ -223,14 +268,14 @@
     var src = Array.isArray(m.sources) ? m.sources.map(function (s) { return String(s).slice(0, 30); }).filter(Boolean) : [];
     var age = meteoMurNombre(m.t) == null ? null : Math.max(0, Math.round((now - m.t) / 60000));
     el("p", "m-sources", w, (src.length ? "Sources : " + src.join(", ") : "") + (age == null ? "" : (src.length ? " · " : "") + (age < 1 ? "lu à l'instant" : "lu il y a " + age + " min")));
-    return w;
+    return page.el;
   }
   // Lit la météo de la maison par l'API du propriétaire (/moi) et la dessine ; en panne, un bandeau « Réessayer ».
   function toileMeteoDetail(corps, toile) {
     var faute = function (t) { var e = new Error(t); e.igor = true; return e; };
     var lire = function () {
       corps.replaceChildren();
-      el("p", "m-attente", corps, "Lecture de la météo…").style.cssText = "padding: 40px; color: var(--t-dim); font-size: 26px;";
+      toileObjet(corps, "Météo", 1010, "58,96,132").etat.textContent = "Lecture de la météo…";
       toile.demander_(toile.api + "/moi/meteo?lieu=maison").then(function (x) {
         if (x.status === 403) throw faute("La météo détaillée s'ouvre clé présente seulement");
         if (x.status === 404) throw faute("La position de la maison n'est pas connue");
@@ -241,7 +286,7 @@
         if (corps.isConnected) meteoMurDessiner(corps, m);
       }).catch(function (e) {
         corps.replaceChildren();
-        toilePanne(corps, lire, e && e.igor ? e.message : "La météo ne répond pas");
+        toilePanne(toileObjet(corps, "Météo", 180, "58,96,132").bas, lire, e && e.igor ? e.message : "La météo ne répond pas");
       });
     };
     lire();

@@ -58,11 +58,11 @@
     // Matière 175 : le verre flottant commun, dense, qui se lit sans flou (plus de `backdrop-filter` ici).
     ".bandeau-verre { " + MATIERE.flottant + " }",
     // Le verre fumé et flouté des panneaux qui flottent (demande du 23 décembre) : le son, les notifications, le téléphone,
-    // le bandeau d'appel et les réglages d'un appareil. Derrière le son et les notifications, la vitre floute déjà le mur : leur
+    // le bandeau d'appel et les réglages d'un appareil. Derrière les notifications, la vitre floute déjà le mur : leur
     // fond est seulement translucide (jamais deux flous empilés). Les autres portent leur flou. Au dernier palier
     // (`data-verre=plein`) ou sans flou possible, tous gardent leur fond opaque.
-    ".panneau-son, .panneau-notifs, .panneau-tel { border-color: var(--t-line); box-shadow: var(--t-ombre-verre); }",
-    ":host([data-vitre]:not([data-verre=plein])) :is(.panneau-son, .panneau-notifs) { background: var(--t-verre), rgba(24,24,24,.5); }",
+    ".panneau-notifs, .panneau-tel { border-color: var(--t-line); box-shadow: var(--t-ombre-verre); }",
+    ":host([data-vitre]:not([data-verre=plein])) .panneau-notifs { background: var(--t-verre), rgba(24,24,24,.5); }",
     "@supports (backdrop-filter: blur(1px)) { :host(:not([data-verre=plein])) :is(.bandeau-appel, .panneau-tel) { background: var(--t-verre), rgba(24,24,24,.6); " + MATIERE.flou + " }",
     // La page du téléphone couvre la grande heure de l'accueil : plus fumée, pour que son titre se lise.
     "  :host(:not([data-verre=plein])) .panneau-tel { background: var(--t-verre), rgba(24,24,24,.76); }",

@@ -137,9 +137,9 @@
       this.r = r;
       el("style", "", r, [TOILE_VARS, MATIERE_CSS, MOUVEMENT_CSS, TOILE_LUEURS_CSS, TOILE_OEIL_CSS, TOILE_TRAITS_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_DISCUSSION_CSS, TOILE_PAGE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
         // Écrans du mur (B1).
-        TOILE_ECRANS_CSS, TOILE_PLAN_CSS, TOILE_PLACER_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_ACTUALITES_CSS, TOILE_REVEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_REPONSE_PLAN_CSS, TOILE_DITE_CSS, TOILE_VITRE_CSS, TOILE_ECOUTE_CSS, TOILE_SOURDINE_CSS, TOILE_INVITE_CSS,
+        TOILE_ECRANS_CSS, TOILE_OBJET_CSS, TOILE_PLAN_CSS, TOILE_PLACER_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_ACTUALITES_CSS, TOILE_REVEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_REPONSE_PLAN_CSS, TOILE_DITE_CSS, TOILE_VITRE_CSS, TOILE_ECOUTE_CSS, TOILE_SOURDINE_CSS, TOILE_INVITE_CSS,
         // « Tout » : les onglets du mur et la météo détaillée (L4).
-        TOILE_ONGLETS_CSS, TOILE_METEO_CSS, TOILE_MAJ_CSS, TOILE_BOURSE_CSS, METEO_SCENE_CSS, METEO_DOUX_CSS, TOILE_FONDU_CSS,
+        TOILE_ONGLETS_CSS, TOILE_METEO_CSS, TOILE_MAJ_CSS, TOILE_BOURSE_CSS, TOILE_MINUTEUR_PAGE_CSS, METEO_SCENE_CSS, METEO_DOUX_CSS, TOILE_FONDU_CSS,
         // Les notifications : la cloche de la barre et son panneau (L8).
         TOILE_NOTIFS_CSS,
         // Le téléphone du propriétaire : sa page et le bandeau d'appel (0.90.6).
@@ -198,13 +198,16 @@
       this.ecouteZone = toileZoneEcoute(this);
       // La page ouverte sur l'ordinateur du mur : sa pastille dans la barre (toile-page.js).
       this.page = toilePage(this, this.barre);
-      // Le son de la maison : un bouton de la barre et son panneau (toile-son.js).
-      this.son = toileSonMaison(r, this.barre.gauche, {
+      // Le son de la maison : un bouton de la barre et sa page (toile-son.js), autour de la maquette.
+      this.son = toileSonMaison(this.barre.gauche, {
+        pan: this.veille.pan("son"),
+        ouvrirPage: () => { this.accueil(); this.veille.aller("son"); },
+        fermerPage: () => { if (this.veille.ecran() === "son") this.accueil(); },
         api: () => this.api,
         demander: (chemin, init) => this.demander_(chemin, init),
         poster: (chemin, corps) => this.poster(chemin, corps),
-        avantOuvrir: () => this.fermerTout(),
       });
+      this.veille.brancherSon(this.son);
       // La sourdine (toile-sourdine.js, croquis 167) : un bouton micro de la barre.
       this.sourdine = toileSourdine(this, this.barre.gauche, this.barre.demande, this.barre.el);
       // « Éteindre l'écran » : à côté du son (toile-veille.js).
@@ -225,8 +228,7 @@
         avantOuvrir: () => this.fermerTout(),
         actif: () => this.demarre && (this.mode === "toile" || this.mode === "veille"),
       });
-      // Règle F : le son, les notifications et les confirmations floutent le mur derrière elles.
-      this.vitre.suivre(this.son.panneau, { ancre: this.barre.gauche.querySelector(".son"), fermer: () => this.son.fermer() });
+      // Règle F : les notifications et les confirmations floutent le mur derrière elles.
       if (this.cloche) this.vitre.suivre(this.cloche.panneau, { ancre: this.cloche.bouton, fermer: () => this.cloche.fermer() });
       this.vitre.suivreDialogues("confirmer-voile", {});
       // B2 : Bureau, Pages et lecture, mini-lecteur de musique (toile-b2.js ; window.IgorToileB2).
@@ -742,7 +744,7 @@
       this.veille.accueil();
     }
     // Les panneaux légers (menu d'appui long, champ et clavier, panneau du son). B2 et les confirmations : « Accueil ».
-    fermerTout() { this.fermerMenu(); this.fermerDemande(); if (this.son) this.son.fermer(); if (this.cloche) this.cloche.fermer(); if (this.telephone) this.telephone.fermer(); if (this.onglets) this.onglets.fermerGrille(); }
+    fermerTout() { this.fermerMenu(); this.fermerDemande(); if (this.cloche) this.cloche.fermer(); if (this.telephone) this.telephone.fermer(); if (this.onglets) this.onglets.fermerGrille(); }
     // ----- l'appui long : « Demander à Igor sur cette ligne » -----
     appuiLong(e) {
       var i = this.pieces.findIndex(function (p) { return p.contenu === e.target; });
@@ -765,7 +767,7 @@
     // ----- « Demander à Igor » : l'oreille écoute, comme à son nom ; le clavier sur demande (23 décembre 2026) -----
     // Le mur n'a pas de micro : le bouton prévient l'oreille (POST /toile/ecouter). Sans oreille, on écrit.
     parlerAIgor() {
-      this.fermerMenu(); this.son.fermer();
+      this.fermerMenu();
       if (!this.ecouteZone || !this.discussion.etat().presente) { this.ouvrirDemande(null); this.sur.textContent = "L'oreille n'est pas là : écrivez votre question"; return; }
       this.ecouteZone.appeler();
       this.poster(this.api + "/toile/ecouter", { actif: true }).then((x) => { if (x.ok) this.sonder(); else throw new Error(String(x.status)); }).catch(() => {
@@ -810,7 +812,6 @@
     // ----- le champ, le clavier, puis la demande -----
     ouvrirDemande(sur) {
       this.fermerMenu();
-      this.son.fermer();
       this.sur.textContent = sur ? "Sur la ligne « " + sur + " »" : "Votre question à Igor";
       this.sur.classList.remove("err");
       if (!sur && this.doigt && this.doigt.ligne) this.doigt = null;

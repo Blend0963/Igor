@@ -118,7 +118,7 @@ export function etatDuLecteur(e: EtatHa | undefined, lecteur: string, now = Date
   return out;
 }
 
-export const COMMANDES = ["lecture", "pause", "basculer", "suivant", "precedent", "volume", "plus", "moins", "muet", "aleatoire", "repetition", "arreter"] as const;
+export const COMMANDES = ["lecture", "pause", "basculer", "suivant", "precedent", "volume", "plus", "moins", "muet", "aleatoire", "repetition", "arreter", "position"] as const;
 export type Commande = (typeof COMMANDES)[number];
 
 /** Le service de Home Assistant d'une commande, et ses données ; undefined si la commande est mal formée. */
@@ -137,6 +137,10 @@ export function serviceDeCommande(c: Commande, etat: EtatLecteur, valeur?: unkno
       const n = typeof valeur === "number" && Number.isFinite(valeur) ? Math.round(valeur) : NaN;
       return n >= 0 && n <= 100 ? { service: "volume_set", data: { volume_level: n / 100 } } : undefined;
     }
+    case "position": {
+      const n = typeof valeur === "number" && Number.isFinite(valeur) ? Math.round(valeur) : NaN;
+      return etat.duree && n >= 0 && n <= etat.duree ? { service: "media_seek", data: { seek_position: n } } : undefined;
+    }
     case "muet": return { service: "volume_mute", data: { is_volume_muted: !etat.muet } };
     case "aleatoire": return { service: "shuffle_set", data: { shuffle: !etat.aleatoire } };
     case "repetition": {
@@ -153,6 +157,7 @@ export function attendu(e: EtatLecteur, c: Commande, data: Record<string, unknow
     case "pause": case "arreter": return { ...e, etat: c === "pause" ? "pause" : "arret" };
     case "basculer": return e.etat === "indisponible" || e.etat === "arret" ? e : { ...e, etat: e.etat === "lecture" ? "pause" : "lecture" };
     case "plus": case "moins": case "volume": return typeof data.volume_level === "number" ? { ...e, volume: Math.round(data.volume_level * 100) } : e;
+    case "position": return typeof data.seek_position === "number" ? { ...e, position: data.seek_position } : e;
     case "muet": return { ...e, muet: !e.muet };
     case "aleatoire": return { ...e, aleatoire: !e.aleatoire };
     case "repetition": return typeof data.repeat === "string" ? { ...e, repetition: data.repeat as "off" | "one" | "all" } : e;

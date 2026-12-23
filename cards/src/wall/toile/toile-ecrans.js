@@ -74,15 +74,16 @@
     var boite = el("div", "ecrans", parent);
     boite.hidden = true;
     var piste = el("div", "piste", boite);
-    var pans = [el("div", "pan maison", piste), el("div", "pan accueil", piste), el("div", "pan explorer", piste), el("div", "pan placer", piste)];
-    // « Placer » n'est pas dans la file des glisser : il s'ouvre depuis la Maison et y ramène.
-    var noms = ["maison", "accueil", "explorer", "placer"];
+    var pans = [el("div", "pan maison", piste), el("div", "pan accueil", piste), el("div", "pan explorer", piste), el("div", "pan placer", piste), el("div", "pan son", piste), el("div", "pan reveil", piste)];
+    // « Placer », Son et Réveil ne sont pas dans la file des glisser : ils s'ouvrent d'un toucher, « Accueil » en ramène.
+    var noms = ["maison", "accueil", "explorer", "placer", "son", "reveil"], son = null;
     // La maison au centre (toile-plan.js) : une seule maquette, qui passe d'une page à l'autre.
     var plan = toilePlan(toile, boite);
     var ici = 1, dernier = Date.now(), lecture = null, retour = null, hassCourant = null;
     var accueil = toileAccueil(pans[1], toile, { recents: function () { ouvrirRecents(); }, aller: function (n) { aller(noms.indexOf(n)); }, relire: function () { lireAccueil(); }, plan: plan });
     var maison = toileMaison(pans[0], toile, plan, function () { aller(3); });
     var placer = toilePlacer(pans[3], toile, plan, function () { aller(0); });
+    var reveil = toileReveilPage(pans[5], toile, plan, function () { lireAccueil(); });
     var explorer = toileExplorer(pans[2], toile);
     var tiroir = el("div", "tiroir", boite);
     var recents = toileRecents(tiroir, toile, { fermer: function () { fermerRecents(); } });
@@ -103,18 +104,18 @@
     var nuit = toileNoir(boite, toile, { reveil: function () { dernier = Date.now(); }, plan: plan, quitter: function () { if (!boite.hidden) placerPlan(); } });
     // La maquette va dans la page où l'on est ; l'Explorer n'en a pas, « Placer » en prend la main.
     function placerPlan() {
-      if (ici === 0) plan.poser(maison.trou, "maison"); else if (ici === 1) plan.poser(accueil.trou, "accueil"); else if (ici === 3) plan.poser(placer.trou, "placer"); else plan.cacher();
+      if (ici === 0) plan.poser(maison.trou, "maison"); else if (ici === 1) plan.poser(accueil.trou, "accueil"); else if (ici === 3) plan.poser(placer.trou, "placer"); else if (ici === 4) plan.poser(son.trou, "son"); else if (ici === 5) plan.poser(reveil.trou, "reveil"); else plan.cacher();
     }
     // Le contenu d'une page entre en montant un peu, la maquette non : elle glisse, elle, jusqu'à sa place.
     function entrer(n) {
       Array.from(n.children).forEach(function (x) {
-        if (x === accueil.trou || x === maison.trou || x === placer.trou) return;
-        if (x.contains(accueil.trou) || x.contains(maison.trou)) { entrer(x); return; }
+        if (x.classList.contains("trou")) return;
+        if (x.querySelector(".trou")) { entrer(x); return; }
         if (x.offsetHeight) x.animate([{ opacity: 0, transform: "translateY(18px)" }, { opacity: 1, transform: "none" }], { duration: 450, easing: TOILE_PLAN_COURBE });
       });
     }
     function aller(i) {
-      if (i < 0 || i > 3 || (i === 3 && !plan.modifiable())) return;
+      if (i < 0 || i > 5 || (i === 3 && !plan.modifiable()) || (i === 4 && !(son && son.permis()))) return;
       var avant = ici, neuf = !pans[i].classList.contains("on");
       if (avant === 3 && i !== 3) placer.quitter();
       ici = i;
@@ -125,6 +126,8 @@
       placerPlan();
       if (neuf && !boite.hidden && !mouvementReduit()) entrer(pans[i]);
       if (i === 0) maison.montrer(); else maison.cacher();
+      if (son) { if (i === 4) son.montrer(); else son.cacher(); }
+      if (i === 5) reveil.montrer(); else reveil.cacher();
       if (i === 2) explorer.montrer(hassCourant); else explorer.cacher();
       if (toile.fermerTout) toile.fermerTout();
     }
@@ -134,7 +137,7 @@
     // décide de défiler, et le glisser se perdait ; le doigt passe donc par les événements tactiles, qui vont
     // jusqu'au bout même pendant un défilement, et le pointeur ne sert plus qu'à la souris.
     var depart = null;
-    function commencer(x, y) { depart = ici === 3 || (ici === 2 && x > 80) ? null : { x: x, y: y }; }
+    function commencer(x, y) { depart = ici >= 3 || (ici === 2 && x > 80) ? null : { x: x, y: y }; }
     function finir(x, y) {
       if (!depart) return;
       var dx = x - depart.x, dy = y - depart.y;
@@ -166,7 +169,7 @@
       toile.demander_(toile.api + "/toile/accueil").then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (a) {
         if (!a || boite.hidden) return;
         accueil.panne(false);
-        accueil.donnees(a);
+        accueil.donnees(a); reveil.donner(a.reveil);
         vite = toileReveilProche(a.reveil);
         nuit.donner(a.noir === true);
         explorer.envoyerPermis(!!a.envoyer);
@@ -199,15 +202,17 @@
         boite.hidden = true;
         clearInterval(lecture); clearInterval(retour); clearInterval(lectureVite);
         placer.quitter(); if (ici === 3) ici = 0;
-        maison.cacher(); explorer.cacher(); nuit.cacher(); accueil.cacher(); plan.cacher();
+        maison.cacher(); explorer.cacher(); reveil.cacher(); if (son) son.cacher(); nuit.cacher(); accueil.cacher(); plan.cacher();
       },
       // « Accueil » : l'accueil, Récents fermés, la nuit réveillée.
       noir: function () { nuit.eteindre(); },
       accueil: function () { dernier = Date.now(); aller(1); fermerRecents(); nuit.reveiller(); accueil.fermerPanneaux(); },
       hass: function (h) { hassCourant = h; plan.hass(h); explorer.hass(h); accueil.hass(h); },
-      oublier: function () { sonnette.cacher(); hassCourant = null; accueil.oublier(); maison.oublier(); plan.oublier(); recents.oublier(); nuit.donner(null); },
+      oublier: function () { sonnette.cacher(); hassCourant = null; accueil.oublier(); reveil.oublier(); maison.oublier(); plan.oublier(); recents.oublier(); nuit.donner(null); },
       ecran: function () { return boite.hidden ? null : recents.ouvert() ? "recents" : noms[ici]; },
       aller: function (n) { var i = noms.indexOf(n); if (i >= 0) aller(i); if (n === "recents") ouvrirRecents(); },
+      // La page Son (toile-son.js) : son pan, puis elle-même.
+      pan: function (n) { return pans[noms.indexOf(n)]; }, brancherSon: function (s) { son = s; },
       // La maquette, pour la réponse d'Igor (toile-reponse-plan.js).
       plan: plan,
       // Le mode Travail du site (toile-b2.js le dit) : la bascule de l'accueil le montre.

@@ -67,9 +67,6 @@
     // Tout en bas : les boutons du mur que la barre ne montre que lorsqu'ils ont quelque chose à dire.
     ".accueil .du-mur { display: flex; flex-wrap: wrap; gap: 16px; padding-bottom: 20px; } .accueil .du-mur .pil { flex: 1 1 auto; justify-content: center; }",
     ".accueil .carte.travail { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; } .accueil .carte.travail .t { flex: 1; }",
-    ".accueil .panneau-min { position: absolute; left: 48px; right: 48px; bottom: calc(var(--barre-h) + 180px); z-index: 25; padding: 28px; display: flex; flex-direction: column; gap: 18px; " + MATIERE.panneau + " }",
-    ".accueil .panneau-min .t { " + TOILE_TITRE_PANNEAU + " } .accueil .panneau-min .durees { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; } .accueil .panneau-min button { height: 84px; font-size: 28px; border-radius: 42px; " + MATIERE.pilule + " }",
-    ".accueil .panneau-min .m { display: flex; align-items: center; gap: 16px; font-size: 28px; } .accueil .panneau-min .m .n { flex: 1; } .accueil .panneau-min .m b { font-size: 40px; " + MATIERE.num + " } .accueil .panneau-min .m.fini b { color: var(--t-amber); } .accueil .panneau-min .m button { min-width: 160px; }"
   ].join("\n") + "\n" + TOILE_MOMENTS_CSS + "\n" + TOILE_METEO_CARTE_CSS + "\n" + TOILE_MINUTEUR_CARTE_CSS;
   var TOILE_JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
   var TOILE_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
@@ -119,7 +116,7 @@
     var duo = el("div", "duo", premier);
     var cPass = el("div", "carte passages", duo); var tPass = titre(cPass, "", "Prochains passages"); var pass = el("div", "corps", cPass);
     var cAg = el("div", "carte agenda", duo); titre(cAg, "", "Aujourd'hui"); var agenda = el("div", "corps", cAg);
-    var reveil = toileReveilCarte(premier, pan, toile, function () { if (nav.relire) nav.relire(); });
+    var reveil = toileReveilCarte(premier, toile, function () { if (nav.relire) nav.relire(); }, function () { nav.aller("reveil"); });
     var cEp = el("div", "carte epingles", suite);
     [cMeteo, cPass, cAg, cEp].forEach(function (c) { c.hidden = true; });
     // La météo : un toucher ouvre sa grande fenêtre (L4). Sans l'onglet dans cette copie de la page : rien ne se passe.
@@ -185,8 +182,7 @@
       duMur.dataset.l = cle; duMur.replaceChildren();
       l.forEach(function (x) { var b = el("button", "pil", duMur); b.type = "button"; b.dataset.pour = x.cls; toileTrait(x.trait, b); b.appendChild(document.createTextNode(x.texte)); b.addEventListener("click", function () { x.bouton.click(); }); });
     }
-    var panneau = toileMinuteursPanneau(pan, function () { panneau.el.hidden = true; });
-    bMin.addEventListener("click", function () { panneau.el.hidden = !panneau.el.hidden; panneau.dessiner(); });
+    bMin.addEventListener("click", function () { window.igorMur.ouvrirOnglet("minuteur"); });
     bRap.addEventListener("click", function () {
       toile.ouvrirDemande(null);
       toile.sur.textContent = "Un rappel";
@@ -209,7 +205,6 @@
       if (heure.dataset.h !== hm.join(":")) { var avant = heure.dataset.h; heure.dataset.h = hm.join(":"); heure.replaceChildren(document.createTextNode(hm[0] + ":")); var minutes = el("em", "", heure, hm[1]); if (avant) mouvementChiffre(minutes); }
       date.textContent = TOILE_JOURS[d.getDay()] + " " + d.getDate() + " " + TOILE_MOIS[d.getMonth()];
       cours.dessiner();
-      if (!panneau.el.hidden) panneau.dessiner();
     }
     function lireMeteo() {
       meteoA = Date.now();
@@ -420,9 +415,9 @@
         epingleChange();
         if (Date.now() - passagesA > 60000) chargerPassages();
       },
-      cacher: function () { panneau.el.hidden = true; },
+      cacher: function () {},
       // « Accueil » : les panneaux fermés. Ni la bascule ni les cartes ne changent (une carte vide reste cachée).
-      fermerPanneaux: function () { panneau.el.hidden = true; horloge(); epingleChange(); if (!passagesA) chargerPassages(); },
+      fermerPanneaux: function () { horloge(); epingleChange(); if (!passagesA) chargerPassages(); },
       // Les mots de la maison, pour le clavier : les noms des appareils que la page lit.
       hass: function (h) {
         var noms = [];
