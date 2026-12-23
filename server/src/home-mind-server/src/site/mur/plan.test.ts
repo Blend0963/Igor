@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import express, { type NextFunction, type Request, type Response } from "express";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
-import { ECRITURES_PAR_MINUTE, FICHIER_PLAN, memoirePlan, monterPlan, validerPlan } from "./plan.js";
+import { ECRITURES_PAR_MINUTE, FICHIER_PLAN, memoirePlan, monterPlan, validerPlan, VOIX_IGOR } from "./plan.js";
 import type { Role } from "../roles.js";
 
 /** Un logement inventé : deux pièces, une cloison, une fenêtre en haut. */
@@ -91,7 +91,7 @@ describe("le plan de la maison : la lecture", () => {
 
 describe("les appareils à poser", () => {
   it("en une fois, sans doublon ni serrure ; refusés quand la garde refuse", async () => {
-    expect(await (await fetch(`${url}/appareils`)).json()).toEqual({ appareils: [{ entite: "light.essai", domaine: "light" }] });
+    expect(await (await fetch(`${url}/appareils`)).json()).toEqual({ appareils: [{ entite: "light.essai", domaine: "light" }, VOIX_IGOR] });
     ouvert = false;
     expect((await fetch(`${url}/appareils`)).status).toBe(403);
   });
@@ -165,6 +165,25 @@ describe("le plan de la maison : l'enregistrement", () => {
     expect((await mettre({ rev, emplacements: {}, meubles: m })).status).toBe(429);
     horloge += 61_000;
     expect((await mettre({ rev, emplacements: {}, meubles: m })).status).toBe(200);
+  });
+});
+
+describe("la voix d'Igor (croquis 193) : une pastille du mur, pas une entité de la maison", () => {
+  it("se pose, se relit et se retire, même quand la maison ne la connaît pas ; elle n'a aucun jeton", async () => {
+    deposer();
+    illisibles.add(VOIX_IGOR.entite);
+    const { rev, plan } = await lire(), voix = { x: 800, y: 235, z: 90 };
+    expect((await mettre({ rev, emplacements: { [VOIX_IGOR.entite]: voix }, meubles: places(plan) })).status).toBe(200);
+    const apres = await lire();
+    expect(apres.plan.emplacements[VOIX_IGOR.entite]).toEqual(voix);
+    expect((await mettre({ rev: apres.rev, emplacements: {}, meubles: places(plan) })).status).toBe(200);
+    expect((await lire()).plan.emplacements).toEqual({});
+    expect(VOIX_IGOR).not.toHaveProperty("jetons");
+  });
+  it("elle seule : aucun autre nom de ce genre", async () => {
+    deposer();
+    const { rev, plan } = await lire();
+    for (const id of ["igor.autre", "igor.voix2", "xigor.voix", "igor.voix\n"]) expect((await mettre({ rev, emplacements: { [id]: { x: 800, y: 235, z: 90 } }, meubles: places(plan) })).status, id).toBe(400);
   });
 });
 

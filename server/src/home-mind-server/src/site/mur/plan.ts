@@ -23,6 +23,8 @@ export const FICHIER_PLAN = "mur_plan.json";
 export const ECRITURES_PAR_MINUTE = 10;
 /** Ce qui se pose sur la maquette. Ni serrure ni alarme : elles gardent leur question dans la Maison. */
 export const PLACABLES = ["light", "switch", "fan", "cover", "media_player", "climate", "humidifier", "vacuum"] as const;
+/** La voix d'Igor : une pastille du mur, pas une entité de la maison. Elle se pose et se retire, et ne commande rien. */
+export const VOIX_IGOR = { entite: "igor.voix", nom: "Voix d'Igor", domaine: "igor", etat: "on" } as const;
 const TAILLE_MAX = 256 * 1024;
 
 const n = z.number().min(-50).max(4000);
@@ -30,7 +32,7 @@ const rect = z.tuple([n, n, n, n]).refine(([x0, y0, x1, y1]) => x1 > x0 && y1 > 
 const hauteur = z.number().min(0).max(400);
 const boite = z.tuple([n, n, n, n, hauteur, hauteur, z.number().min(0.1).max(3)]).refine((b) => b[2] > b[0] && b[3] > b[1] && b[5] > b[4]);
 const nom = z.string().trim().min(1).max(40).regex(/^[^\u0000-\u001f\u007f-\u009f]*$/);
-const entite = z.string().max(120).regex(new RegExp(`^(${PLACABLES.join("|")})\\.[a-z0-9_]+$`));
+const entite = z.string().max(120).regex(new RegExp(`^(?:(?:${PLACABLES.join("|")})\\.[a-z0-9_]+|igor\\.voix)$`));
 const emplacements = z.record(entite, z.strictObject({ x: n, y: n, z: hauteur })).refine((e) => Object.keys(e).length <= 120);
 const schema = z.strictObject({
   v: z.literal(1),
@@ -125,6 +127,11 @@ export function monterPlan(router: Router, d: DepsPlan): void {
   const permis = (res: Response, appareil: string): boolean =>
     res.locals.murVerrouille !== true && d.alarme?.() !== true && d.invite?.() !== true && d.proprietaireDIgor?.(appareil) === true;
 
+  const lisibleOuVoix = async (role: Role): Promise<(id: string) => boolean> => {
+    const lisible = await d.lisible(role);
+    return (id) => id === VOIX_IGOR.entite || lisible(id);
+  };
+
   router.get("/toile/plan", async (req: Request, res: Response) => {
     res.setHeader("Cache-Control", "no-store");
     const g = d.garde(req, res);
@@ -132,7 +139,7 @@ export function monterPlan(router: Router, d: DepsPlan): void {
     const lu = d.memoire.lire();
     if (!lu) { res.json({ plan: null, modifiable: false }); return; }
     try {
-      const lisible = await d.lisible(g.role);
+      const lisible = await lisibleOuVoix(g.role);
       res.json({ plan: { ...lu.plan, emplacements: Object.fromEntries(Object.entries(lu.plan.emplacements).filter(([id]) => lisible(id))) }, rev: lu.rev, modifiable: permis(res, g.appareil) });
     } catch {
       res.status(502).json({ error: "maison injoignable" });
@@ -146,7 +153,7 @@ export function monterPlan(router: Router, d: DepsPlan): void {
     try {
       const vus = new Set<string>();
       const appareils = ((await d.appareils?.(g)) ?? []).filter((a) => (PLACABLES as readonly string[]).includes(a.domaine) && !vus.has(a.entite) && vus.add(a.entite));
-      res.json({ appareils });
+      res.json({ appareils: [...appareils, VOIX_IGOR] });
     } catch {
       res.status(502).json({ error: "maison injoignable" });
     }
@@ -163,7 +170,7 @@ export function monterPlan(router: Router, d: DepsPlan): void {
     const corps = corpsEcriture.safeParse(req.body);
     if (!corps.success) { res.status(400).json({ error: "bad request" }); return; }
     let lisible: (id: string) => boolean;
-    try { lisible = await d.lisible(g.role); } catch { res.status(502).json({ error: "maison injoignable" }); return; }
+    try { lisible = await lisibleOuVoix(g.role); } catch { res.status(502).json({ error: "maison injoignable" }); return; }
     const lu = d.memoire.lire();
     if (!lu) { res.status(404).json({ error: "pas de plan" }); return; }
     if (corps.data.rev !== lu.rev) { res.status(409).json({ error: "le plan a changé" }); return; }

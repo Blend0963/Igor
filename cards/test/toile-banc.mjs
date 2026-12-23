@@ -190,7 +190,7 @@ export async function ouvrirMur(browser, opts = {}) {
     }
     if (p === "/site/app/mur/api/toile/plan/appareils") {
       const vus = new Set();
-      return json({ appareils: (site.appareilsPlan || site.maison.pieces.flatMap((x) => vue(x.appareils))).filter((a) => PLACABLES.test(a.domaine) && !vus.has(a.entite) && vus.add(a.entite)) });
+      return json({ appareils: [...(site.appareilsPlan || site.maison.pieces.flatMap((x) => vue(x.appareils))).filter((a) => PLACABLES.test(a.domaine) && !vus.has(a.entite) && vus.add(a.entite)), { entite: "igor.voix", nom: "Voix d'Igor", domaine: "igor", etat: "on" }] });
     }
     if (p === "/site/app/mur/api/toile/recents") return json({ recents: site.recents });
     if (p.startsWith("/site/app/mur/api/toile/recents/") && m === "POST") {

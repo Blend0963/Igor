@@ -80,7 +80,7 @@ const glisser = async (page, a, b) => { await page.mouse.move(a.x, a.y); await p
   await capture(page, "maquette-maison.png");
   site.agirs.length = 0;
   await toucher(page, (r) => r.querySelector(".placer-b")); await calme(page);
-  check("« Placer » : deux appareils attendent au bac", await dansToile(page, (r) => [...r.querySelectorAll(".bac")].map((b) => b.textContent).join() === "Lampe à poser,Thermostat"));
+  check("« Placer » : deux appareils et la voix d'Igor attendent au bac", await dansToile(page, (r) => [...r.querySelectorAll(".bac")].map((b) => b.textContent).join() === "Lampe à poser,Thermostat,Voix d'Igor"));
   // Une pastille glissée, puis « Annuler » : rien n'est envoyé, tout revient.
   const p0 = await puce(page, "light.l2");
   await glisser(page, p0, { x: p0.x - 90, y: p0.y + 60 });
@@ -99,6 +99,10 @@ const glisser = async (page, a, b) => { await page.mouse.move(a.x, a.y); await p
   // Loin dehors : elle retourne au bac.
   const h = await puce(page, "light.l6"); await glisser(page, h, { x: 1040, y: 1230 });
   check("lâchée hors du plan, une lampe retourne au bac", (await puce(page, "light.l6")) === null && await dansToile(page, (r) => [...r.querySelectorAll(".bac")].some((b) => b.dataset.entite === "light.l6")));
+  // La voix d'Igor (croquis 193) : une pastille du mur, avec l'œil, posée comme un appareil.
+  const v0 = await dansToile(page, (r) => { const n = r.querySelector(".bac[data-entite='igor.voix']"); n.parentNode.scrollLeft = 9999; const b = n.getBoundingClientRect(); return { x: b.x + 40, y: b.y + 40 }; });
+  await glisser(page, v0, { x: 700, y: 700 }); await capture(page, "maquette-voix.png");
+  check("la voix d'Igor se pose sur le plan, rouge, avec l'œil", !!(await puce(page, "igor.voix")) && await dansToile(page, (r) => { const n = r.querySelector(".puce[data-entite='igor.voix']"); return n.classList.contains("on") && n.style.getPropertyValue("--c") === "229,50,59" && !!n.querySelector(".oeil"); }));
   // Les meubles : le canapé se glisse et se tourne, l'évier (fixe) non.
   await toucher(page, (r) => r.querySelectorAll(".placer > .seg-p button")[1]); await page.waitForTimeout(300);
   const ecran = (x, y) => page.evaluate(([x, y]) => { const m = document.querySelector("igor-toile").veille.plan.moteur(), b = m.el.getBoundingClientRect(); let v = null, d = 1e9; for (let i = 0; i <= 100; i++) for (let j = 0; j <= 100; j++) { const c = [b.x + b.width * i / 100, b.y + b.height * j / 100], s = m.sol(c[0], c[1], 0); if (!s) continue; const e = Math.hypot(s[0] - x, s[1] - y); if (e < d) { d = e; v = { x: c[0], y: c[1] }; } } return v; }, [x, y]);
@@ -110,8 +114,9 @@ const glisser = async (page, a, b) => { await page.mouse.move(a.x, a.y); await p
   await toucher(page, (r) => r.querySelector(".placer .fini")); await page.waitForTimeout(1200);
   const [e, entete] = site.planEcrits[0] || [{}, ""];
   check("« Terminé » enregistre une fois, avec l'en-tête du site et la révision", site.planEcrits.length === 1 && entete === "1" && e.rev === "rev1");
-  check("ce qui part : la lampe neuve posée, l'autre retirée, le canapé déplacé, l'évier inchangé", !!e.emplacements && !!e.emplacements["light.neuve"] && !e.emplacements["light.l6"] && e.meubles[0][0][0] !== 330 && JSON.stringify(e.meubles[2][0]) === "[150,744,300,830]");
+  check("ce qui part : la lampe neuve posée, l'autre retirée, le canapé déplacé, l'évier inchangé", !!e.emplacements && !!e.emplacements["light.neuve"] && !!e.emplacements["igor.voix"] && !e.emplacements["light.l6"] && e.meubles[0][0][0] !== 330 && JSON.stringify(e.meubles[2][0]) === "[150,744,300,830]");
   check("puis retour à la Maison", await dansToile(page, (r) => r.querySelector(".ecrans").dataset.ecran === "maison"));
+  check("la voix d'Igor ne se montre pas sur la Maison (ni tuile, ni pastille)", (await puce(page, "igor.voix")) === null && await dansToile(page, (r) => !r.querySelector(".g3 [data-entite='igor.voix']")));
   // Un enregistrement refusé se dit, et l'on reste dans « Placer ».
   site.planStatut = 403;
   await toucher(page, (r) => r.querySelector(".placer-b")); await page.waitForTimeout(1200);
@@ -175,8 +180,21 @@ const glisser = async (page, a, b) => { await page.mouse.move(a.x, a.y); await p
   await toucher(page, (r) => r.querySelector(".fermer-conv")); await page.waitForTimeout(1000);
   check("fermer : la maquette retourne à l'accueil", await dansToile(page, (r) => !!r.querySelector(".accueil .trou .plan") && !r.querySelector(".vue.avec-plan")));
   await page.evaluate(() => document.querySelector("igor-toile").envoyerQuestion("Quelle heure est-il ?")); await page.waitForTimeout(3000);
+  await page.waitForTimeout(100);
   check("rien n'a changé : pas de carte vide", await dansToile(page, (r) => !r.querySelector(".change").offsetParent));
   check("aucune erreur de la page (réponse)", !site.erreurs);
+  await context.close();
+}
+// Deux lampes changent (l'une baisse, l'autre s'éteint) : les deux se disent, et le restent après les lectures suivantes des états.
+{
+  const st = (e, on, n) => ({ entity_id: e, state: on ? "on" : "off", attributes: on ? { brightness: Math.round(n * 2.55) } : {} });
+  const { page, site, context } = await ouvrir({ states: { a: st("light.l0", 1, 80), b: st("light.l2", 1, 80) }, plan: { v: 1, phrase: "C'est fait.", pieces: [], suite: [], niveau: 2, raison: "" } });
+  await page.evaluate(() => document.querySelector("igor-toile").envoyerQuestion("Ambiance de lecture"));
+  site.appareilsPlan = appareils().map((x) => (x.entite === "light.l0" ? { ...x, niveau: 40 } : x.entite === "light.l2" ? { ...x, etat: "off", niveau: undefined } : x));
+  site.states = { a: st("light.l0", 1, 40), b: st("light.l2", 0) };
+  const dites = () => dansToile(page, (r) => [...r.querySelectorAll(".change .li")].map((l) => l.textContent).join("|"));
+  await page.waitForTimeout(3000); const d1 = await dites(); await page.waitForTimeout(6000);
+  check("« Ce qui a changé » : l'intensité baissée ET la lampe éteinte", d1 === "Lampe 080 % avant40 %|Lampe 280 % avantéteinte" && (await dites()) === d1);
   await context.close();
 }
 await browser.close();

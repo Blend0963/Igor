@@ -30016,15 +30016,16 @@
   // ===== les lueurs du fond du mur (croquis 177) : « pas d'information, pas de lueur » =====
   // Le fond du mur est la matière unie. Deux lueurs le teintent, seulement quand elles disent quelque chose :
   //   en haut, les lampes allumées : leur couleur RÉELLE (une seule, ou un mélange de deux ou trois ; l'ambre pour une
-  //   lampe qui ne dit pas la sienne), en trois paliers (1 lampe, 2 à 4, 5 et plus) ;
+  //   lampe qui ne dit pas la sienne), à la force du croquis 193 (1 lampe, 2, 3 et plus) ; la réponse d'Igor y met son
+  //   rouge, la page Réveil son ambre (`page`) ;
   //   en bas, ce qui tourne : violet si un média est en lecture, sinon sarcelle si un ventilateur tourne ;
   //   rouge en haut et en bas tant qu'une alerte dure (alarme déclenchée, fumée, fuite d'eau) : elle passe devant tout.
   // Rien d'autre : ni l'activité d'Igor, ni un décor. Tout éteint, hors connexion, état inconnu, verrou : le fond est nu.
   // La source : les états que la toile reçoit déjà pour ses tuiles (GET /states, toutes les 5 s, bornés par le serveur
   // à ce que le mur a le droit de lire). Rien n'est demandé en plus à la maison.
   //
-  // PERFORMANCE (l'ordinateur du mur) : six calques fixes, derrière tout le contenu ; le haut des lampes en a deux, pour
-  // passer d'une couleur à l'autre en fondu : on ne repeint que celui qui est éteint. Seule l'opacité change, par une transition CSS (2 s ; 0,6 s pour l'arrivée
+  // PERFORMANCE (l'ordinateur du mur) : huit calques fixes, derrière tout le contenu ; le haut des lampes en a deux, pour
+  // passer d'une couleur à l'autre en fondu : on ne repeint que celui qui est éteint. Seule l'opacité change, par une transition CSS (1,6 s ; 0,6 s pour l'arrivée
   // d'une alerte). Aucune transition sur un fond, aucune repeinte par image, aucun flou, aucune animation permanente.
   // Un changement qui arrive pendant un fondu repart de la valeur en cours : jamais de saut.
   //
@@ -30070,11 +30071,14 @@
   //   e.etats : la liste des états reçus (ou rien) ; e.age : le temps écoulé depuis leur lecture, en ms ;
   //   e.mode : le mode de la toile (« veille » : l'accueil et ses écrans ; « toile » : une réponse ; le verrou et
   //   l'écran d'alarme n'ont pas de lueur) ; e.reco : la session est perdue (« Reconnexion… »).
-  // Rend { haut: "" | "ambre" (les lampes) | "rouge", force: 0 à 3 (les paliers des lampes), bas: "" | "violet" |
+  //   e.ecran : l'écran de l'accueil où l'on est.
+  // Rend { page: "" | "reponse" | "reveil" (la couleur de la page, devant celle des lampes), haut: "" | "ambre" (les lampes) | "rouge", force: 0 à 3 (les paliers des lampes), bas: "" | "violet" |
   // "sarcelle" | "rouge", couleurs: celles des lampes, de gauche à droite }.
   function toileLueurs(e) {
-    var rien = { haut: "", force: 0, bas: "", couleurs: [] };
+    var rien = { page: "", haut: "", force: 0, bas: "", couleurs: [] };
     if (!e || e.reco || (e.mode !== "veille" && e.mode !== "toile")) return rien;
+    var page = e.mode === "toile" ? "reponse" : e.ecran === "reveil" ? "reveil" : "";
+    rien.page = page;
     if (!Array.isArray(e.etats) || !(e.age <= TOILE_LUEURS_PERIME_MS)) return rien;
     var lampes = [], media = false, ventilateur = false, alerte = false;
     e.etats.forEach(function (s) {
@@ -30089,36 +30093,40 @@
         if (sorte === "smoke" || sorte === "moisture") alerte = true;
       }
     });
-    if (alerte) return { haut: "rouge", force: 0, bas: "rouge", couleurs: [] };
+    if (alerte) return { page: "", haut: "rouge", force: 0, bas: "rouge", couleurs: [] };
     return {
-      haut: lampes.length ? "ambre" : "", force: lampes.length >= 5 ? 3 : lampes.length >= 2 ? 2 : lampes.length ? 1 : 0,
+      page: page,
+      haut: lampes.length ? "ambre" : "", force: Math.min(3, lampes.length),
       bas: media ? "violet" : ventilateur ? "sarcelle" : "",
       couleurs: toileLueursMelange(lampes)
     };
   }
-  // Le fond d'un calque des lampes : une couleur au milieu, deux sur les côtés, trois partout (un peu moins fortes).
+  // Le fond d'un calque des lampes : l'ellipse du croquis 193 au milieu ; deux couleurs se partagent les côtés, trois la largeur.
   function toileLueursFond(couleurs) {
     var c = couleurs.length ? couleurs : [TOILE_LUEURS_AMBRE.join(",")];
-    var places = c.length === 1 ? [50] : c.length === 2 ? [14, 86] : [4, 50, 96], alpha = c.length === 3 ? .42 : .55;
+    var places = c.length === 1 ? [50] : c.length === 2 ? [22, 78] : [10, 50, 90];
     return c.map(function (rvb, i) {
-      return "radial-gradient(" + (c.length === 1 ? "120%" : c.length === 2 ? "90%" : "62%") + " 133.4% at " + places[i] + "% 0%, rgba(" + rvb + "," + alpha + "), transparent 72%)";
+      return "radial-gradient(" + ["90%", "70%", "52%"][c.length - 1] + " 100% at " + places[i] + "% 0%, rgba(" + rvb + ",.42), transparent 72%)";
     }).join(", ");
   }
-  // Les calques. Chacun ne couvre que la bande où sa lueur se voit (le haut ou le bas de l'écran) ; les couleurs et
-  // les forces sont celles de la planche E du croquis 177 (ambre .22 / .38 / .55 selon le palier, par l'opacité).
+  // Les calques. Chacun ne couvre que la bande où sa lueur se voit (le haut ou le bas de l'écran) ; le haut a
+  // la force du croquis 193 (.35 + .3 par lampe allumée, .75 pour une page), le bas celle du croquis 177.
   var TOILE_LUEURS_CSS = [
     ".lueurs { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }",
-    ".lueurs i { position: absolute; left: 0; right: 0; opacity: 0; transition: opacity 2s ease-in-out; }",
-    ".lueurs .haut { top: 0; height: 30%; } .lueurs .bas { bottom: 0; height: 27%; }",
+    ".lueurs i { position: absolute; left: 0; right: 0; opacity: 0; transition: opacity 1.6s ease; }",
+    ".lueurs .haut { top: 0; height: 640px; } .lueurs .bas { bottom: 0; height: 27%; }",
     ".lueurs .haut.rouge { background: radial-gradient(120% 133.4% at 50% 0%, rgba(229,50,59,.40), transparent 72%); }",
     ".lueurs .bas.violet { background: radial-gradient(120% 133.4% at 50% 100%, rgba(107,75,184,.50), transparent 72%); }",
     ".lueurs .bas.sarcelle { background: radial-gradient(120% 133.4% at 50% 100%, rgba(29,127,143,.50), transparent 72%); }",
     ".lueurs .bas.rouge { background: radial-gradient(120% 133.4% at 50% 100%, rgba(229,50,59,.34), transparent 72%); }",
-    ":host([data-lueur-haut=ambre][data-lueur-force='1']) .lueurs .haut.ambre.montre { opacity: .4; }",
-    ":host([data-lueur-haut=ambre][data-lueur-force='2']) .lueurs .haut.ambre.montre { opacity: .69; }",
+    ":host([data-lueur-haut=ambre][data-lueur-force='1']) .lueurs .haut.ambre.montre { opacity: .65; }",
+    ":host([data-lueur-haut=ambre][data-lueur-force='2']) .lueurs .haut.ambre.montre { opacity: .95; }",
     ":host([data-lueur-haut=ambre][data-lueur-force='3']) .lueurs .haut.ambre.montre { opacity: 1; }",
     ":host([data-lueur-bas=violet]) .lueurs .bas.violet, :host([data-lueur-bas=sarcelle]) .lueurs .bas.sarcelle { opacity: 1; }",
-    // L'alerte arrive vite (0,6 s) et repart comme le reste (2 s, la règle du dessus).
+    // La couleur de la page passe devant celle des lampes (la même ellipse) ; l'alerte passe devant tout.
+    ".lueurs .haut.reponse { background: " + toileLueursFond(["150,40,46"]) + "; } .lueurs .haut.reveil { background: " + toileLueursFond(["185,110,60"]) + "; }",
+    ":host([data-lueur-page][data-lueur-page]) .lueurs .haut.ambre.montre { opacity: 0; } :host([data-lueur-page=reponse]) .lueurs .haut.reponse, :host([data-lueur-page=reveil]) .lueurs .haut.reveil { opacity: .75; }",
+    // L'alerte arrive vite (0,6 s) et repart comme le reste (1,6 s, la règle du dessus).
     ":host([data-lueur-haut=rouge]) .lueurs .haut.rouge, :host([data-lueur-bas=rouge]) .lueurs .bas.rouge { opacity: 1; transition: opacity .6s ease-out; }",
     "@media (prefers-reduced-motion: reduce) { .lueurs i, :host([data-lueur-haut=rouge]) .lueurs .haut.rouge, :host([data-lueur-bas=rouge]) .lueurs .bas.rouge { transition: none; } }"
   ].join("\n");
@@ -30127,7 +30135,7 @@
   function toileLueursPoser(racine, hote) {
     var boite = el("div", "lueurs", racine);
     boite.setAttribute("aria-hidden", "true");
-    ["haut ambre", "haut ambre", "haut rouge", "bas violet", "bas sarcelle", "bas rouge"].forEach(function (c) { el("i", c, boite); });
+    ["haut ambre", "haut ambre", "haut reponse", "haut reveil", "haut rouge", "bas violet", "bas sarcelle", "bas rouge"].forEach(function (c) { el("i", c, boite); });
     var etats = null, lusA = 0, lampes = boite.querySelectorAll(".ambre"), montre = 0, peintes = "", libreA = 0, attente = 0;
     lampes[0].style.background = toileLueursFond([]); lampes[0].classList.add("montre");
     // Une autre couleur : elle est peinte sur le calque éteint, puis les deux se croisent. Un changement pendant ce
@@ -30141,14 +30149,15 @@
       peintes = cle;
       // Rien n'est visible en haut : le calque montré peut être repeint tout de suite.
       if (+getComputedStyle(lampes[montre]).opacity < .01) { lampes[montre].style.background = toileLueursFond(couleurs); return; }
-      montre = 1 - montre; libreA = Date.now() + 2100;
+      montre = 1 - montre; libreA = Date.now() + 1700;
       lampes[montre].style.background = toileLueursFond(couleurs);
       lampes[montre].classList.add("montre"); lampes[1 - montre].classList.remove("montre");
     }
     function revoir() {
-      var l = toileLueurs({ etats: etats, age: lusA ? Date.now() - lusA : Infinity, mode: hote.mode, reco: !!hote.reco });
+      var l = toileLueurs({ etats: etats, age: lusA ? Date.now() - lusA : Infinity, mode: hote.mode, reco: !!hote.reco, ecran: hote.dataset.ecran });
       if (l.couleurs.length) peindre(l.couleurs);
       var d = hote.dataset;
+      if (l.page) d.lueurPage = l.page; else delete d.lueurPage;
       if (l.haut) d.lueurHaut = l.haut; else delete d.lueurHaut;
       if (l.force) d.lueurForce = String(l.force); else delete d.lueurForce;
       if (l.bas) d.lueurBas = l.bas; else delete d.lueurBas;
@@ -30487,7 +30496,9 @@
   // Tout vient du site : le plan et les places (GET /toile/plan), les appareils et leurs jetons ⚡ (GET /toile/plan/appareils,
   // relus toutes les 20 s et après un geste), les états (GET /states, toutes les 5 s). Un état n'est jamais supposé : il
   // change quand la maison a accepté l'ordre. Sans plan, chaque page le dit ou s'en passe.
-  var TOILE_PLAN_VUES = { accueil: { a: -.62, i: .86 }, maison: { a: -.62, i: .98 }, placer: { a: 0, i: 1.32 }, nuit: { a: -.62, i: 1.2 }, reponse: { a: .55, i: .7 } };
+  var TOILE_PLAN_VUES = { accueil: { a: -.62, i: .86 }, maison: { a: -.62, i: .98 }, son: { a: -.62, i: .9 }, reveil: { a: 2.5, i: .62 }, placer: { a: 0, i: 1.32 }, nuit: { a: -.62, i: 1.2 }, reponse: { a: .55, i: .7 } };
+  // La voix d'Igor (site/mur/plan.ts) : une pastille du mur, montrée sur « Placer » et sur Son ; elle ne commande rien.
+  var TOILE_PLAN_VOIX = "igor.voix";
   var TOILE_PLAN_TEINTES = [[255, 214, 170], [255, 176, 92], [240, 96, 60], [214, 92, 190], [98, 140, 250], [79, 200, 189], [120, 210, 120]];
   var TOILE_PLAN_COURBE = "cubic-bezier(.2,.8,.2,1)";
   var TOILE_PLAN_CSS = [
@@ -30495,7 +30506,7 @@
     ".plan[data-vue=nuit] { filter: brightness(.62); }",
     ".puce { position: absolute; left: 0; top: 0; width: 66px; height: 66px; min-width: 0; min-height: 0; margin: -33px 0 0 -33px; padding: 0; border-radius: 50%; display: grid; place-items: center; color: #d8d2c8; background: linear-gradient(180deg,rgba(70,70,70,.6),rgba(30,30,30,.72)); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 10px 24px rgba(0,0,0,.5); transition: color .4s, box-shadow .4s, background .4s, opacity .3s; cursor: pointer; touch-action: none; }",
     "@supports (backdrop-filter: blur(1px)) { :host(:not([data-verre=plein])) .puce { backdrop-filter: blur(8px); } }",
-    ".puce svg.i-t, .bac svg.i-t { width: 32px; height: 32px; } .puce[hidden] { display: none; }",
+    ".puce svg.i-t, .bac svg.i-t { width: 32px; height: 32px; } .puce[hidden] { display: none; } .puce > .oeil, .bac > span > .oeil { width: 44px; height: 44px; border: 3.5px solid currentColor; transform: scale(.72); } .puce > .oeil i, .bac > span > .oeil i { width: 16px; height: 16px; background: currentColor; }",
     ".puce.p { width: 54px; height: 54px; margin: -27px 0 0 -27px; } .puce::before { content: ''; position: absolute; inset: -14px; border-radius: 50%; }",
     ".puce.on { color: #1a1408; background: radial-gradient(circle at 40% 30%,#fff3d8,rgb(var(--c))); border-color: transparent; box-shadow: 0 0 34px 4px rgba(var(--c),.55); }",
     ".puce.choisie { outline: 4px solid #ece7de; outline-offset: 7px; } .plan[data-vue=placer] .puce { cursor: grab; }",
@@ -30521,7 +30532,8 @@
   // Ce que dit et montre un appareil : son pictogramme, sa couleur, allumé ou non, sa ligne d'état.
   function planTele(a) { return a.domaine === "media_player" && (a.classe === "tv" || /t[ée]l[ée](?!phone)|\btv\b|projecteur/i.test(a.nom || "")); }
   function planIcone(a) { return { light: "lampe", fan: "ventilo", cover: "volet", vacuum: "aspi", climate: "thermo", humidifier: "thermo", "switch": "prise" }[a.domaine] || (planTele(a) ? "film" : "enceinte"); }
-  function planTeinte(a) { return { fan: "79,200,189", climate: "79,200,189", humidifier: "79,200,189", cover: "143,180,201", vacuum: "143,180,201", "switch": "226,169,74" }[a.domaine] || (planTele(a) ? "108,182,230" : "183,156,240"); }
+  function planDessin(a, parent) { if (a.domaine === "igor") toileOeil(parent, false); else toileTrait(planIcone(a), parent); }
+  function planTeinte(a) { return { igor: "229,50,59", fan: "79,200,189", climate: "79,200,189", humidifier: "79,200,189", cover: "143,180,201", vacuum: "143,180,201", "switch": "226,169,74" }[a.domaine] || (planTele(a) ? "108,182,230" : "183,156,240"); }
   function planOn(a) {
     if (a.domaine === "media_player") return a.etat === "playing";
     if (a.domaine === "cover") return a.etat === "open" || a.etat === "opening";
@@ -30531,6 +30543,7 @@
   }
   function planEtat(a) {
     if (a.etat === "unavailable" || a.etat === "unknown" || !a.etat) return "indisponible";
+    if (a.domaine === "igor") return "sa voix";
     var on = planOn(a);
     if (a.domaine === "light") return !on ? "éteinte" : typeof a.niveau === "number" ? Math.round(a.niveau) + " %" : "allumée";
     if (a.domaine === "cover") return { opening: "s'ouvre", closing: "se ferme" }[a.etat] || (on ? (a.niveau > 0 && a.niveau < 100 ? "ouvert à " + Math.round(a.niveau) + " %" : "ouvert") : "fermé");
@@ -30610,8 +30623,11 @@
     }
     function poses() { return ordre.filter(function (id) { return !!places[id]; }); }
     // Le jour entre par la fenêtre quand le volet est ouvert ; la nuit (le soleil de la maison) il n'entre rien.
-    function jour() { var h = new Date().getHours(); return vue === "nuit" || sombre || (sombre === null && (h < 8 || h > 19)) ? .06 : .9; }
+    function jour() { if (vue === "reveil") return jourChoisi; var h = new Date().getHours(); return vue === "nuit" || sombre || (sombre === null && (h < 8 || h > 19)) ? .06 : .9; }
+    // Le réveil (croquis 193) : volet ouvert, le jour monte avec l'heure choisie.
+    var jourChoisi = .85;
     function volet() {
+      if (vue === "reveil") return 1;
       var v = poses().concat(ordre).map(function (id) { return appareils[id]; }).filter(function (a) { return a.domaine === "cover"; })[0];
       if (!v) return 1;
       return planOn(v) ? (typeof v.niveau === "number" && v.niveau > 0 ? v.niveau / 100 : 1) : 0;
@@ -30622,6 +30638,12 @@
         return { id: id, x: p.x, y: p.y, z: p.z, on: planOn(a), force: typeof a.niveau === "number" ? Math.max(.06, a.niveau / 100) : .8, couleur: a.teinteVue || [255, 196, 130] };
       });
     }
+    // Son ne montre que ce qui fait du bruit, le réveil aucune pastille, l'accueil et la nuit pas la télé.
+    function cachee(id, a, fidele) {
+      if (vue === "placer") return false;
+      if (vue === "son") return a.domaine !== "media_player" && id !== TOILE_PLAN_VOIX;
+      return vue === "reveil" || id === TOILE_PLAN_VOIX || (fidele && planTele(a));
+    }
     function relire() {
       var l = poses(), fidele = vue === "accueil" || vue === "nuit";
       Object.keys(puces).forEach(function (id) { if (l.indexOf(id) < 0) { puces[id].remove(); delete puces[id]; } });
@@ -30630,7 +30652,7 @@
         d.classList.toggle("on", planOn(a) && !(son && fidele));
         d.classList.toggle("choisie", !!placer && placer.choisi() === id);
         d.style.setProperty("--c", a.domaine === "light" ? (a.teinteVue || [255, 196, 130]).join(",") : planTeinte(a));
-        d.hidden = !q || moteurPanne || (fidele && planTele(a)) || (!!placer && placer.outil() !== "appareils");
+        d.hidden = !q || moteurPanne || cachee(id, a, fidele) || (!!placer && placer.outil() !== "appareils");
         d.setAttribute("aria-label", a.nom + ", " + planEtat(a)); d.setAttribute("aria-pressed", planOn(a) ? "true" : "false");
       });
       // Rien n'a changé depuis le dernier dessin : aucune image (la relecture de toutes les 20 s ne coûte rien).
@@ -30651,7 +30673,7 @@
     }
     function puce(id) {
       var a = appareils[id], d = el("button", "puce" + (a.domaine === "light" ? "" : " p"), noeud), long = 0, fait = false, tenu = false;
-      d.type = "button"; d.dataset.entite = id; toileTrait(planIcone(a), d);
+      d.type = "button"; d.dataset.entite = id; planDessin(a, d);
       puces[id] = d;
       d.addEventListener("pointerdown", function (e) {
         e.stopPropagation(); fait = false; tenu = true;
@@ -30668,7 +30690,7 @@
     var enVol = {};
     function basculer(id) {
       var a = appareils[id], j = a && planJeton(a);
-      if (!a || enVol[id]) return;
+      if (!a || enVol[id] || a.domaine === "igor") return;
       if (!j) { reglages(id); return; }
       enVol[id] = true; clearTimeout(motFin);
       mot.querySelectorAll(".p-confirmer").forEach(function (n) { n.remove(); });
@@ -30687,7 +30709,7 @@
     var feuille = null;
     function reglages(id) {
       var a = appareils[id];
-      if (!a) return;
+      if (!a || a.domaine === "igor") return;
       if (a.domaine === "light") { ficheOuvrir(id); return; }
       toutesOptions(id);
     }
@@ -30789,7 +30811,7 @@
     }
     // Les tuiles des appareils posés (la Maison) : les lampes d'abord.
     function tuiles(boite) {
-      var l = poses().sort(function (a, b) { return (appareils[a].domaine === "light" ? 0 : 1) - (appareils[b].domaine === "light" ? 0 : 1); }), garde = {};
+      var l = poses().filter(function (id) { return id !== TOILE_PLAN_VOIX; }).sort(function (a, b) { return (appareils[a].domaine === "light" ? 0 : 1) - (appareils[b].domaine === "light" ? 0 : 1); }), garde = {};
       Array.from(boite.children).forEach(function (n) { garde[n.dataset.entite] = n; });
       l.forEach(function (id, i) {
         var a = appareils[id], t = garde[id];
@@ -30815,6 +30837,8 @@
       a: function () { return !!plan; }, su: function () { return lu; }, modifiable: function () { return !!plan && modifiable && !!q; },
       moteur: function () { return q; }, plan: function () { return plan; }, places: function () { return places; }, appareils: function () { return appareils; }, ordre: function () { return ordre; },
       relire: relire,
+      // L'heure qu'on choisit sur la page du réveil (0 à 1) : le jour monte dans la pièce.
+      jourReveil: function (v) { jourChoisi = v == null ? .85 : .25 + v * 1.5; relire(); },
       // « Placer » (toile-placer.js) prend la main sur les pastilles, puis la rend.
       // La vue ne revient pas d'elle-même pendant qu'on place : elle bougerait sous le doigt.
       confier: function (p) { placer = p; if (q) q.etat.retour = !p; clore(); relire(); },
@@ -30893,7 +30917,7 @@
     function duBac(id, parent) {
       var a = p.appareils()[id], b = el("div", "bac", parent);
       b.dataset.entite = id; b.style.setProperty("--c", a.domaine === "light" ? (a.teinteVue || [255, 196, 130]).join(",") : planTeinte(a));
-      toileTrait(planIcone(a), el("span", "", b)); b.appendChild(document.createTextNode(a.nom));
+      planDessin(a, el("span", "", b)); b.appendChild(document.createTextNode(a.nom));
       b.addEventListener("pointerdown", function (e) {
         var parti = false, c = cadre(), z = a.domaine === "light" ? 165 : a.domaine === "vacuum" ? 20 : 90;
         if (e.pointerType !== "touch") b.setPointerCapture(e.pointerId);

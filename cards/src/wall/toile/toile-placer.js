@@ -63,7 +63,7 @@
     function duBac(id, parent) {
       var a = p.appareils()[id], b = el("div", "bac", parent);
       b.dataset.entite = id; b.style.setProperty("--c", a.domaine === "light" ? (a.teinteVue || [255, 196, 130]).join(",") : planTeinte(a));
-      toileTrait(planIcone(a), el("span", "", b)); b.appendChild(document.createTextNode(a.nom));
+      planDessin(a, el("span", "", b)); b.appendChild(document.createTextNode(a.nom));
       b.addEventListener("pointerdown", function (e) {
         var parti = false, c = cadre(), z = a.domaine === "light" ? 165 : a.domaine === "vacuum" ? 20 : 90;
         if (e.pointerType !== "touch") b.setPointerCapture(e.pointerId);

@@ -5,7 +5,9 @@
   // Tout vient du site : le plan et les places (GET /toile/plan), les appareils et leurs jetons ⚡ (GET /toile/plan/appareils,
   // relus toutes les 20 s et après un geste), les états (GET /states, toutes les 5 s). Un état n'est jamais supposé : il
   // change quand la maison a accepté l'ordre. Sans plan, chaque page le dit ou s'en passe.
-  var TOILE_PLAN_VUES = { accueil: { a: -.62, i: .86 }, maison: { a: -.62, i: .98 }, placer: { a: 0, i: 1.32 }, nuit: { a: -.62, i: 1.2 }, reponse: { a: .55, i: .7 } };
+  var TOILE_PLAN_VUES = { accueil: { a: -.62, i: .86 }, maison: { a: -.62, i: .98 }, son: { a: -.62, i: .9 }, reveil: { a: 2.5, i: .62 }, placer: { a: 0, i: 1.32 }, nuit: { a: -.62, i: 1.2 }, reponse: { a: .55, i: .7 } };
+  // La voix d'Igor (site/mur/plan.ts) : une pastille du mur, montrée sur « Placer » et sur Son ; elle ne commande rien.
+  var TOILE_PLAN_VOIX = "igor.voix";
   var TOILE_PLAN_TEINTES = [[255, 214, 170], [255, 176, 92], [240, 96, 60], [214, 92, 190], [98, 140, 250], [79, 200, 189], [120, 210, 120]];
   var TOILE_PLAN_COURBE = "cubic-bezier(.2,.8,.2,1)";
   var TOILE_PLAN_CSS = [
@@ -13,7 +15,7 @@
     ".plan[data-vue=nuit] { filter: brightness(.62); }",
     ".puce { position: absolute; left: 0; top: 0; width: 66px; height: 66px; min-width: 0; min-height: 0; margin: -33px 0 0 -33px; padding: 0; border-radius: 50%; display: grid; place-items: center; color: #d8d2c8; background: linear-gradient(180deg,rgba(70,70,70,.6),rgba(30,30,30,.72)); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 10px 24px rgba(0,0,0,.5); transition: color .4s, box-shadow .4s, background .4s, opacity .3s; cursor: pointer; touch-action: none; }",
     "@supports (backdrop-filter: blur(1px)) { :host(:not([data-verre=plein])) .puce { backdrop-filter: blur(8px); } }",
-    ".puce svg.i-t, .bac svg.i-t { width: 32px; height: 32px; } .puce[hidden] { display: none; }",
+    ".puce svg.i-t, .bac svg.i-t { width: 32px; height: 32px; } .puce[hidden] { display: none; } .puce > .oeil, .bac > span > .oeil { width: 44px; height: 44px; border: 3.5px solid currentColor; transform: scale(.72); } .puce > .oeil i, .bac > span > .oeil i { width: 16px; height: 16px; background: currentColor; }",
     ".puce.p { width: 54px; height: 54px; margin: -27px 0 0 -27px; } .puce::before { content: ''; position: absolute; inset: -14px; border-radius: 50%; }",
     ".puce.on { color: #1a1408; background: radial-gradient(circle at 40% 30%,#fff3d8,rgb(var(--c))); border-color: transparent; box-shadow: 0 0 34px 4px rgba(var(--c),.55); }",
     ".puce.choisie { outline: 4px solid #ece7de; outline-offset: 7px; } .plan[data-vue=placer] .puce { cursor: grab; }",
@@ -39,7 +41,8 @@
   // Ce que dit et montre un appareil : son pictogramme, sa couleur, allumé ou non, sa ligne d'état.
   function planTele(a) { return a.domaine === "media_player" && (a.classe === "tv" || /t[ée]l[ée](?!phone)|\btv\b|projecteur/i.test(a.nom || "")); }
   function planIcone(a) { return { light: "lampe", fan: "ventilo", cover: "volet", vacuum: "aspi", climate: "thermo", humidifier: "thermo", "switch": "prise" }[a.domaine] || (planTele(a) ? "film" : "enceinte"); }
-  function planTeinte(a) { return { fan: "79,200,189", climate: "79,200,189", humidifier: "79,200,189", cover: "143,180,201", vacuum: "143,180,201", "switch": "226,169,74" }[a.domaine] || (planTele(a) ? "108,182,230" : "183,156,240"); }
+  function planDessin(a, parent) { if (a.domaine === "igor") toileOeil(parent, false); else toileTrait(planIcone(a), parent); }
+  function planTeinte(a) { return { igor: "229,50,59", fan: "79,200,189", climate: "79,200,189", humidifier: "79,200,189", cover: "143,180,201", vacuum: "143,180,201", "switch": "226,169,74" }[a.domaine] || (planTele(a) ? "108,182,230" : "183,156,240"); }
   function planOn(a) {
     if (a.domaine === "media_player") return a.etat === "playing";
     if (a.domaine === "cover") return a.etat === "open" || a.etat === "opening";
@@ -49,6 +52,7 @@
   }
   function planEtat(a) {
     if (a.etat === "unavailable" || a.etat === "unknown" || !a.etat) return "indisponible";
+    if (a.domaine === "igor") return "sa voix";
     var on = planOn(a);
     if (a.domaine === "light") return !on ? "éteinte" : typeof a.niveau === "number" ? Math.round(a.niveau) + " %" : "allumée";
     if (a.domaine === "cover") return { opening: "s'ouvre", closing: "se ferme" }[a.etat] || (on ? (a.niveau > 0 && a.niveau < 100 ? "ouvert à " + Math.round(a.niveau) + " %" : "ouvert") : "fermé");
@@ -128,8 +132,11 @@
     }
     function poses() { return ordre.filter(function (id) { return !!places[id]; }); }
     // Le jour entre par la fenêtre quand le volet est ouvert ; la nuit (le soleil de la maison) il n'entre rien.
-    function jour() { var h = new Date().getHours(); return vue === "nuit" || sombre || (sombre === null && (h < 8 || h > 19)) ? .06 : .9; }
+    function jour() { if (vue === "reveil") return jourChoisi; var h = new Date().getHours(); return vue === "nuit" || sombre || (sombre === null && (h < 8 || h > 19)) ? .06 : .9; }
+    // Le réveil (croquis 193) : volet ouvert, le jour monte avec l'heure choisie.
+    var jourChoisi = .85;
     function volet() {
+      if (vue === "reveil") return 1;
       var v = poses().concat(ordre).map(function (id) { return appareils[id]; }).filter(function (a) { return a.domaine === "cover"; })[0];
       if (!v) return 1;
       return planOn(v) ? (typeof v.niveau === "number" && v.niveau > 0 ? v.niveau / 100 : 1) : 0;
@@ -140,6 +147,12 @@
         return { id: id, x: p.x, y: p.y, z: p.z, on: planOn(a), force: typeof a.niveau === "number" ? Math.max(.06, a.niveau / 100) : .8, couleur: a.teinteVue || [255, 196, 130] };
       });
     }
+    // Son ne montre que ce qui fait du bruit, le réveil aucune pastille, l'accueil et la nuit pas la télé.
+    function cachee(id, a, fidele) {
+      if (vue === "placer") return false;
+      if (vue === "son") return a.domaine !== "media_player" && id !== TOILE_PLAN_VOIX;
+      return vue === "reveil" || id === TOILE_PLAN_VOIX || (fidele && planTele(a));
+    }
     function relire() {
       var l = poses(), fidele = vue === "accueil" || vue === "nuit";
       Object.keys(puces).forEach(function (id) { if (l.indexOf(id) < 0) { puces[id].remove(); delete puces[id]; } });
@@ -148,7 +161,7 @@
         d.classList.toggle("on", planOn(a) && !(son && fidele));
         d.classList.toggle("choisie", !!placer && placer.choisi() === id);
         d.style.setProperty("--c", a.domaine === "light" ? (a.teinteVue || [255, 196, 130]).join(",") : planTeinte(a));
-        d.hidden = !q || moteurPanne || (fidele && planTele(a)) || (!!placer && placer.outil() !== "appareils");
+        d.hidden = !q || moteurPanne || cachee(id, a, fidele) || (!!placer && placer.outil() !== "appareils");
         d.setAttribute("aria-label", a.nom + ", " + planEtat(a)); d.setAttribute("aria-pressed", planOn(a) ? "true" : "false");
       });
       // Rien n'a changé depuis le dernier dessin : aucune image (la relecture de toutes les 20 s ne coûte rien).
@@ -169,7 +182,7 @@
     }
     function puce(id) {
       var a = appareils[id], d = el("button", "puce" + (a.domaine === "light" ? "" : " p"), noeud), long = 0, fait = false, tenu = false;
-      d.type = "button"; d.dataset.entite = id; toileTrait(planIcone(a), d);
+      d.type = "button"; d.dataset.entite = id; planDessin(a, d);
       puces[id] = d;
       d.addEventListener("pointerdown", function (e) {
         e.stopPropagation(); fait = false; tenu = true;
@@ -186,7 +199,7 @@
     var enVol = {};
     function basculer(id) {
       var a = appareils[id], j = a && planJeton(a);
-      if (!a || enVol[id]) return;
+      if (!a || enVol[id] || a.domaine === "igor") return;
       if (!j) { reglages(id); return; }
       enVol[id] = true; clearTimeout(motFin);
       mot.querySelectorAll(".p-confirmer").forEach(function (n) { n.remove(); });
@@ -205,7 +218,7 @@
     var feuille = null;
     function reglages(id) {
       var a = appareils[id];
-      if (!a) return;
+      if (!a || a.domaine === "igor") return;
       if (a.domaine === "light") { ficheOuvrir(id); return; }
       toutesOptions(id);
     }
@@ -307,7 +320,7 @@
     }
     // Les tuiles des appareils posés (la Maison) : les lampes d'abord.
     function tuiles(boite) {
-      var l = poses().sort(function (a, b) { return (appareils[a].domaine === "light" ? 0 : 1) - (appareils[b].domaine === "light" ? 0 : 1); }), garde = {};
+      var l = poses().filter(function (id) { return id !== TOILE_PLAN_VOIX; }).sort(function (a, b) { return (appareils[a].domaine === "light" ? 0 : 1) - (appareils[b].domaine === "light" ? 0 : 1); }), garde = {};
       Array.from(boite.children).forEach(function (n) { garde[n.dataset.entite] = n; });
       l.forEach(function (id, i) {
         var a = appareils[id], t = garde[id];
@@ -333,6 +346,8 @@
       a: function () { return !!plan; }, su: function () { return lu; }, modifiable: function () { return !!plan && modifiable && !!q; },
       moteur: function () { return q; }, plan: function () { return plan; }, places: function () { return places; }, appareils: function () { return appareils; }, ordre: function () { return ordre; },
       relire: relire,
+      // L'heure qu'on choisit sur la page du réveil (0 à 1) : le jour monte dans la pièce.
+      jourReveil: function (v) { jourChoisi = v == null ? .85 : .25 + v * 1.5; relire(); },
       // « Placer » (toile-placer.js) prend la main sur les pastilles, puis la rend.
       // La vue ne revient pas d'elle-même pendant qu'on place : elle bougerait sous le doigt.
       confier: function (p) { placer = p; if (q) q.etat.retour = !p; clore(); relire(); },
