@@ -10,9 +10,8 @@
   var TOILE_FENETRES_RANGS = ["gauche", "droite", "haut", "bas", "hg", "hd", "bg", "bd", "plein"];
   var TOILE_FENETRES_CSS = [
     ".fenetres { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 75; pointer-events: none; overflow: hidden; }",
-    ".fenetre { position: absolute; pointer-events: auto; display: flex; flex-direction: column; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,0.5); }",
-    ".fenetre.tire { box-shadow: 0 8px 24px rgba(0,0,0,0.6); }",
-    ".fenetre .barre-f { flex: none; display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 0 8px 0 24px; touch-action: none; cursor: grab; background: var(--t-card2); }",
+    ".fenetre { position: absolute; pointer-events: auto; display: flex; flex-direction: column; " + MATIERE.flottantDense + " border-radius: var(--t-r-carte); overflow: hidden; }",
+    ".fenetre .barre-f { flex: none; display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 0 8px 0 24px; touch-action: none; cursor: grab; background: transparent; border-bottom: 1px solid var(--t-line); }",
     ".fenetre .titre-f { flex: 1; min-width: 0; font-size: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".fenetre .fermer-f { flex: none; width: 64px; height: 64px; border-radius: 50%; background: transparent; color: var(--t-dim); font-size: 40px; line-height: 1; }",
     ".fenetre .corps { flex: 1; min-height: 0; padding: 12px 24px 20px; display: flex; flex-direction: column; overflow: auto; --igor-zoom: 2; --schema-hmax: none; --schema-h: 100%; }",
@@ -20,10 +19,10 @@
     ".fenetre .p-boutons { flex: none; padding: 0 24px 20px; --igor-zoom: 2; }",
     ".fenetre .coin-f { position: absolute; right: 0; bottom: 0; width: 60px; height: 60px; min-height: 0; min-width: 0; border-radius: 0; background: transparent; touch-action: none; cursor: nwse-resize; }",
     ".fenetre .coin-f::after { content: ''; position: absolute; right: 12px; bottom: 12px; width: 22px; height: 22px; border-right: 4px solid var(--t-mute); border-bottom: 4px solid var(--t-mute); border-radius: 0 0 8px 0; }",
-    ".zone-f { position: absolute; z-index: 2; pointer-events: none; border: 3px dashed var(--t-blue); background: rgba(98,182,234,0.12); border-radius: 24px; }",
-    ".corbeille { position: absolute; z-index: 3; right: 40px; bottom: 40px; width: 150px; height: 150px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: var(--t-card2); border: 2px solid var(--t-line); color: var(--t-dim); font-size: 22px; pointer-events: none; }",
+    ".zone-f { position: absolute; z-index: 2; pointer-events: none; border: 3px dashed var(--t-blue); background: rgba(var(--t-c-bleu), .12); border-radius: var(--t-r-carte); }",
+    ".corbeille { position: absolute; z-index: 3; right: 40px; bottom: 40px; width: 150px; height: 150px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; " + MATIERE.flottant + " color: var(--t-dim); font-size: 22px; pointer-events: none; }",
     ".corbeille svg { width: 54px; height: 54px; fill: currentColor; }",
-    ".corbeille.sur { background: var(--t-red); border-color: var(--t-red); color: #fff; }"
+    ".corbeille.sur { " + MATIERE.danger + " }"
   ].join("\n");
   var TOILE_FENETRES_POUBELLE = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z'/></svg>";
 

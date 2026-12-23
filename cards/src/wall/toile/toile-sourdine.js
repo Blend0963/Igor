@@ -47,21 +47,23 @@
     ".barre > .demande.sourd .oeil, :host([data-sourdine]) .haut .oeil, :host([data-sourdine]) .accueil .entete .oeil, :host([data-sourdine]) .mur-invite .entete .oeil { border-color: var(--t-amber); }",
     ".barre > .demande.sourd .oeil i, :host([data-sourdine]) .haut .oeil i, :host([data-sourdine]) .accueil .entete .oeil i, :host([data-sourdine]) .mur-invite .entete .oeil i { background: var(--t-amber); width: 60%; height: 4px; border-radius: 2px; }",
     // Le bandeau discret, en haut, sur toutes les pages.
-    ".bandeau-sourdine { position: absolute; left: 24px; right: 24px; top: 24px; z-index: 170; min-height: 120px; border-radius: 30px; display: flex; align-items: center; gap: 22px; padding: 0 18px 0 30px; background: rgba(30, 28, 26, 0.9); animation: sourd-descend 0.36s " + (typeof vitreRessort === "function" ? vitreRessort(360, 0.78, 18) : "ease-out") + " both; }",
+    ".bandeau-sourdine { position: absolute; left: 24px; right: 24px; top: 24px; z-index: 170; min-height: 120px; border-radius: 30px; display: flex; align-items: center; gap: 22px; padding: 0 18px 0 30px; animation: sourd-descend 0.36s " + (typeof vitreRessort === "function" ? vitreRessort(360, 0.78, 18) : "ease-out") + " both; }",
     ".bandeau-sourdine .oeil { width: 40px; height: 40px; border-color: var(--t-amber); } .bandeau-sourdine .oeil i { background: var(--t-amber); width: 60%; height: 4px; border-radius: 2px; }",
     ".bandeau-sourdine .tx { flex: 1; min-width: 0; font-size: 30px; font-weight: 500; } .bandeau-sourdine .tx small { display: block; font-size: 24px; font-weight: 400; color: var(--t-dim); margin-top: 4px; }",
-    ".bandeau-sourdine button { flex: none; height: 84px; padding: 0 30px; border-radius: 42px; font-size: 26px; background: var(--t-amber); color: #131211; font-weight: 600; }",
+    ".bandeau-sourdine button { flex: none; height: 84px; padding: 0 30px; border-radius: 42px; font-size: 26px; font-weight: 600; " + MATIERE.principal + " }",
     ":host([data-mode=verrou]) .bandeau-sourdine, :host([data-mode=alarme]) .bandeau-sourdine { display: none; }",
     "@keyframes sourd-descend { from { opacity: 0; transform: translateY(-30px); } }",
     // La fenêtre des durées (S3).
-    ".sourdine-choix { position: absolute; left: 60px; right: 60px; top: 560px; z-index: 180; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 32px; padding: 36px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 30px 80px rgba(0,0,0,.55); }",
+    ".sourdine-choix { position: absolute; left: 60px; right: 60px; top: 560px; z-index: 180; " + MATIERE.panneau + " padding: 36px; display: flex; flex-direction: column; gap: 22px; }",
     ".sourdine-choix h3 { margin: 0 0 6px; font: 600 40px var(--t-font); }",
-    ".sourdine-choix .opt { display: flex; align-items: center; gap: 22px; min-height: 104px; padding: 0 28px; border-radius: 24px; background: var(--t-card2); border: 2px solid var(--t-line); font-size: 32px; text-align: left; }",
+    ".sourdine-choix .opt { display: flex; align-items: center; gap: 22px; min-height: 104px; padding: 0 28px; border-radius: var(--t-r-bloc); " + MATIERE.bouton + " font-size: 32px; text-align: left; }",
     ".sourdine-choix .opt span { flex: 1; } .sourdine-choix .opt small { color: var(--t-dim); font-size: 24px; }",
     ".sourdine-choix .opt::before { content: ''; flex: none; width: 36px; height: 36px; border-radius: 50%; border: 4px solid var(--t-dim); box-sizing: border-box; }",
-    ".sourdine-choix .opt.on { border-color: var(--t-amber); } .sourdine-choix .opt.on::before { border-color: var(--t-amber); background: radial-gradient(var(--t-amber) 45%, transparent 50%); }",
-    ".sourdine-choix .bt { display: flex; gap: 18px; margin-top: 10px; } .sourdine-choix .bt button { height: 96px; padding: 0 44px; border-radius: 48px; font-size: 32px; }",
-    ".sourdine-choix .bt .oui { background: var(--t-amber); color: #131211; font-weight: 600; }",
+    // La durée choisie : l'état « choisi » de la matière (pleine et claire), sa pastille et son détail en sombre.
+    ".sourdine-choix .opt.on { " + MATIERE.choisi + " } .sourdine-choix .opt.on small { color: var(--t-choisi-fg); opacity: .7; }",
+    ".sourdine-choix .opt.on::before { border-color: var(--t-choisi-fg); background: radial-gradient(var(--t-choisi-fg) 45%, transparent 50%); }",
+    ".sourdine-choix .bt { display: flex; gap: 18px; margin-top: 10px; } .sourdine-choix .bt button { height: 96px; padding: 0 44px; border-radius: 48px; font-size: 32px; font-weight: 500; " + MATIERE.pilule + " }",
+    ".sourdine-choix .bt .oui { font-weight: 600; " + MATIERE.principal + " }",
     ".sourdine-choix .err { color: var(--t-amber); font-size: 24px; min-height: 0; } .sourdine-choix .err:empty { display: none; }",
     "@media (prefers-reduced-motion: reduce) { .bandeau-sourdine { animation: fondu 150ms both; } }"
   ].join("\n");

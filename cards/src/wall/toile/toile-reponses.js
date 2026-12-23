@@ -6,7 +6,8 @@
     ".vue { padding-bottom: 128px; }",
     ".suite { position: absolute; left: 0; right: 0; bottom: 12px; z-index: 12; display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }",
     ".suite .p-boutons { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }",
-    ".suite button { min-height: 88px; min-width: 64px; padding: 0 30px; font-size: 28px; border-radius: 44px; }"
+    ".suite button { min-height: 88px; min-width: 64px; padding: 0 30px; font-size: 28px; border-radius: 44px; }",
+    ".suite { gap: 18px; } .suite .p-boutons { gap: 18px; }"
   ].join("\n");
   function toileReponses(boite, boutons, ctx) {
     clearTimeout(boite.minuteurReponses);

@@ -61,11 +61,13 @@
   // les puces et les onglets de Maison, les boutons « forts » du Bureau et des Pages, « Désépingler ».
   var TOILE_CHOISI = "background: var(--t-card2); color: var(--t-fg); border: 2px solid var(--t-fg); font-weight: 600;";
   // Le bandeau commun d'une panne : discret, sur l'écran concerné, avec « Réessayer ». « Vide » n'est pas « en panne ».
+  // Sa matière (une plaque en relief doux, au liseré ambre ; son bouton en pilule) est une pièce commune : `panne`,
+  // dans toile-matiere.js (MATIERE_CSS, posée avant cette feuille) ; ici, sa disposition seulement.
   var TOILE_PANNE_CSS = [
-    ".panne { display: flex; align-items: center; gap: 16px; padding: 8px 10px 8px 22px; margin: 0 0 16px; min-height: 80px; border: 1px solid var(--t-line); border-radius: 22px; background: var(--t-card); color: var(--t-dim); font-size: 24px; }",
+    ".panne { display: flex; align-items: center; gap: 16px; padding: 8px 10px 8px 22px; margin: 0 0 16px; min-height: 80px; border-radius: var(--t-r-bloc); font-size: 24px; }",
     ".panne::before { content: ''; flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--t-amber); }",
     ".panne span { flex: 1; min-width: 0; }",
-    ".panne button { flex: none; min-height: 64px; padding: 0 26px; font-size: 24px; border-radius: 32px; color: var(--t-fg); }"
+    ".panne button { flex: none; min-height: 64px; padding: 0 26px; font-size: 24px; font-weight: 500; border-radius: 32px; }"
   ].join("\n");
   var TOILE_PANNE = "La maison ne répond pas";
   function toilePanneDe(parent) {

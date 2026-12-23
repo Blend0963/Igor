@@ -28,6 +28,10 @@
   //  6. « Choisi » : `choisi` (une puce pleine, claire) ou `segmentChoisi` (dans un segment en creux). TOILE_CHOISI
   //     (bordure claire, 13 décembre) reste tel quel pour les écrans pas encore passés à la matière.
   //
+  //  7. Ajouts du lot 3 : `flottantDense` (opaque : champ de saisie, menu, clavier, fenêtre), `flottantCouleur` (la zone
+  //     d'Igor, teintée par `--c`), `compteur` (pastille d'un nombre), `panne` (le bandeau « ne répond pas », posé par
+  //     toilePanne()), `titre` (titre léger), `vide` (état vide), `debordCotes` (un corps qui défile sous un titre).
+  //
   // PAS DE TRAIT CLAIR EN HAUT (retours du 22 décembre) : aucune pièce en relief n'a de reflet ni de liseré clair
   // sur son bord du haut ; son relief vient de ses deux ombres, qui doivent avoir la place de se dessiner.
   //
@@ -92,6 +96,25 @@
     // Le texte : l'étiquette en petites capitales espacées, les chiffres fins à chasse fixe.
     m.etiquette = "font-family: " + v("font") + "; font-weight: 500; letter-spacing: .18em; text-transform: uppercase; color: " + v("dim") + ";";
     m.num = "font-family: " + v("num") + "; font-weight: 300; font-feature-settings: 'tnum'; font-variant-numeric: tabular-nums; letter-spacing: -.02em;";
+    // ----- Ajouts du lot 3 (22 décembre) : des pièces en plus, celles du dessus ne changent pas. -----
+    // Le verre flottant dense : comme `flottant`, mais tout à fait opaque (un champ de saisie, un menu, un clavier,
+    // une fenêtre posés sur un contenu dense : rien ne se devine derrière).
+    m.flottantDense = "background: " + v("verre") + ", " + v("creux") + "; border: 1px solid " + v("line") + "; box-shadow: " + v("ombre-verre") + "; color: " + v("fg") + ";";
+    // Le verre flottant teinté par `--c` (la zone d'Igor : rouge quand il écoute, vert en discussion, ambre quand il
+    // réfléchit) : opaque, un voile de la couleur, son liseré. Sans `--c` : ambre.
+    m.flottantCouleur = "background: linear-gradient(180deg, rgba(" + c + ", .26), rgba(" + c + ", .09)), " + v("creux") + "; border: 1px solid rgba(" + c + ", .55); box-shadow: " + v("ombre-verre") + "; color: " + v("fg") + ";";
+    // La pastille de compteur (le nombre sur une cloche, un onglet) : pleine, de la couleur `--c`, chiffres sombres.
+    m.compteur = "background: rgb(" + c + "); border: 0; box-shadow: none; color: " + v("or-fg") + "; font-family: " + v("num") + "; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center;";
+    // Le bandeau de panne (« La maison ne répond pas · Réessayer ») : une plaque en relief doux, au liseré ambre ;
+    // son point ambre et son bouton sont posés par la feuille qui l'emploie (TOILE_PANNE_CSS).
+    m.panne = "background: " + v("bosse") + "; border: 1px solid rgba(" + v("c-ambre") + ", .3); box-shadow: " + v("relief-doux") + "; color: " + v("dim") + ";";
+    // Le titre léger (le nom d'un écran, d'une fenêtre, d'une feuille) : graisse 300, clair.
+    m.titre = "font-family: " + v("font") + "; font-weight: 300; letter-spacing: -.01em; color: " + v("fg") + ";";
+    // Comme `debord`, pour un contenu qui défile sous un titre (le corps d'une pièce) : la place des ombres sur les
+    // côtés et en bas seulement, rien au-dessus (le contenu ne remonte pas sur le titre).
+    m.debordCotes = "padding-left: " + v("marge-ombre") + "; padding-right: " + v("marge-ombre") + "; margin-left: calc(-1 * " + v("marge-ombre") + "); margin-right: calc(-1 * " + v("marge-ombre") + "); padding-bottom: " + v("marge-ombre") + ";";
+    // L'état vide (« Rien ici. ») : un texte discret, jamais une carte.
+    m.vide = "background: transparent; border: 0; box-shadow: none; color: " + v("dim") + ";";
     return m;
   }
   // Les classes `.m-*` : la matière et les cotes du croquis (en pixels du mur). `z` : un facteur pour les cotes
@@ -141,6 +164,16 @@
       ".m-filet { " + m.filet + " }",
       ".m-etiquette { font-size: " + px(19) + "; " + m.etiquette + " }",
       ".m-num { " + m.num + " }",
+      // Ajouts du lot 3.
+      ".m-flottant-dense { " + m.flottantDense + " }",
+      ".m-flottant-couleur { " + m.flottantCouleur + " }",
+      ".m-compteur { display: inline-block; min-width: " + px(32) + "; height: " + px(32) + "; padding: 0 " + px(8) + "; border-radius: " + px(16) + "; font-size: " + px(19) + "; line-height: " + px(32) + "; " + m.compteur + " }",
+      // Le bandeau de panne commun (`.panne`, toilePanne() dans toile-style.js, qui garde sa disposition) et son bouton.
+      ".m-panne, .panne { " + m.panne + " }",
+      ".panne button { " + m.pilule + " }",
+      ".m-titre { font-size: " + px(52) + "; line-height: 1.1; " + m.titre + " }",
+      ".m-debord-cotes { " + m.debordCotes + " }",
+      ".m-vide { font-size: " + px(26) + "; " + m.vide + " }",
       // L'interrupteur : un creux, son bouton ; allumé, teinté par `--c` (ambre par défaut). Le bouton glisse par transform.
       ".m-inter { position: relative; flex: none; width: " + px(92) + "; height: " + px(64) + "; min-width: 0; min-height: 0; padding: 0; border-radius: " + px(32) + "; " + m.creux + " }",
       ".m-inter::after { content: ''; position: absolute; left: " + px(5) + "; top: " + px(11) + "; width: " + px(42) + "; height: " + px(42) + "; border-radius: 50%; background: #77726a; box-shadow: 0 4px 10px rgba(0,0,0,.4); transition: transform 160ms ease; }",

@@ -27,6 +27,8 @@ check("une seule sarcelle : plus de #4cc4b4 ni de --t-turq", !/4cc4b4/i.test(tou
 // Les feuilles d'une pièce partagée, calculées depuis les sources (elles ne sont pas visibles hors du paquet).
 const BANC = new Function(matiere + "\n" + pieces + "\nreturn { vars: PIECES_VARS, css: PIECES_MATIERE_CSS, noms: Object.keys(MATIERE) };")();
 check("MATIERE donne les pièces attendues", ["carte", "panneau", "tuile", "verre", "rond", "pilule", "principal", "danger", "creux", "champ", "piste", "segment", "feuille", "lisere", "choisi", "segmentChoisi", "flottant", "intertitre", "debord"].every((n) => BANC.noms.includes(n)));
+check("MATIERE donne les pièces ajoutées par le lot 3", ["flottantDense", "flottantCouleur", "compteur", "panne", "titre", "vide", "debordCotes"].every((n) => BANC.noms.includes(n)));
+check("le bandeau de panne commun prend sa matière dans le socle (plus de fond dans toile-style.js)", /\.m-panne, \.panne \{/.test(matiere) && !/\.panne \{[^}]*background/.test(style));
 
 // ----- dans la toile -----
 const { page } = await ouvrirMur(browser, {});

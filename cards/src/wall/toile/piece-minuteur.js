@@ -63,10 +63,10 @@
           ".reste { font-family: var(--t-num); font-weight: 300; font-size: 150px; line-height: 1; font-variant-numeric: tabular-nums; }",
           ".fini .reste { color: var(--t-amber); animation: clign 1.2s ease-in-out 3; }",
           "@keyframes clign { 50% { opacity: 0.35; } }",
-          ".jauge { height: 10px; border-radius: 5px; background: var(--t-card2); overflow: hidden; }",
+          ".jauge { height: 10px; border-radius: 5px; " + MATIERE.creuxFin + " overflow: hidden; }",
           ".jauge i { display: block; height: 100%; background: var(--t-amber); transform-origin: left; transition: transform 0.5s linear; }",
-          ".bt { display: flex; gap: 14px; flex-wrap: wrap; }",
-          ".bt button { font-size: 26px; padding: 0 28px; }",
+          ".bt { display: flex; gap: 18px; flex-wrap: wrap; }",
+          ".bt button { font-size: 26px; font-weight: 500; padding: 0 28px; border-radius: 32px; " + MATIERE.pilule + " }",
           "@media (prefers-reduced-motion: reduce) { .fini .reste { animation: none; } .jauge i { transition: none; } }"
         ].join("\n"));
         this.r = el("div", "", this.shadowRoot);

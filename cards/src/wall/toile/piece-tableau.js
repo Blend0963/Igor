@@ -32,12 +32,12 @@
         ":host { display: flex; flex-direction: column; min-height: 0; height: 100%; }",
         ".defile { flex: 1; min-height: 0; overflow: auto; touch-action: pan-x pan-y; overscroll-behavior: contain; }",
         "table { width: 100%; border-collapse: collapse; font-size: 28px; }",
-        "th { position: sticky; top: 0; background: var(--t-card); color: var(--t-dim); font-weight: 400; font-size: 24px; text-align: left; height: 64px; padding: 0 12px; border-bottom: 1px solid var(--t-line); white-space: nowrap; cursor: pointer; }",
+        "th { position: sticky; top: 0; background: var(--t-card2); color: var(--t-dim); font-weight: 400; font-size: 24px; text-align: left; height: 64px; padding: 0 12px; border-bottom: 1px solid var(--t-line); white-space: nowrap; cursor: pointer; }",
         "th .s { color: var(--t-blue); margin-left: 6px; }",
         "td { height: 64px; padding: 6px 12px; border-bottom: 1px solid var(--t-line); overflow-wrap: anywhere; }",
         ".n { text-align: right; font-family: var(--t-num); font-weight: 300; font-variant-numeric: tabular-nums; white-space: nowrap; }",
-        "tr.touchee td { background: var(--t-card2); }",
-        "td.max { color: #ff8a90; font-weight: 700; } tr.total td { border-top: 2px solid var(--t-line); color: var(--t-dim); font-weight: 600; }",
+        "tr.touchee td { background: var(--t-choisi-voile); }",
+        "td.max { color: var(--t-fg); font-weight: 700; } tr.total td { border-top: 2px solid var(--t-line); color: var(--t-dim); font-weight: 600; }",
         ".vide { color: var(--t-dim); padding: 20px 12px; font-size: 26px; }"
       ].join("\n"));
       this.d = el("div", "defile", this.shadowRoot);

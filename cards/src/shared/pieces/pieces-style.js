@@ -4,6 +4,7 @@
   // Tout texte venu du serveur est posé en textContent (el()), jamais en HTML.
   // Sur le mur, leurs variables (`--p-*`) valent celles de la matière du mur (croquis 175, toile-style.js) ; ailleurs
   // (un fil du site), elles gardent la palette d'avant et restent plates (ombres nulles, pas de verre).
+  var PIECES_BOUTON = "background: var(--p-bouton); box-shadow: var(--p-relief-doux);";
   var PIECES_VARS = [
     ":host { --p-bg: var(--t-card, #1b1a18); --p-bg2: var(--t-card2, #22201e); --p-line: var(--t-line, #2c2a27); --p-fg: var(--t-fg, #ece7de);",
     "  --p-dim: var(--t-dim, #9a948a); --p-mute: var(--t-mute, #6b665e); --p-red: var(--igor-signal, #e5323b); --p-amber: var(--t-amber, #e2a94a); --p-green: var(--t-green, #7fc79a);",
@@ -18,12 +19,15 @@
     "  --p-rouge-plein: var(--t-rouge-plein, var(--p-red)); --p-rouge-lueur: var(--t-rouge-lueur, var(--p-nul));",
     "  --p-feuille: var(--t-feuille, var(--p-bg)); --p-feuille-lisere: var(--t-feuille-lisere, var(--p-line)); --p-feuille-ombre: var(--t-feuille-ombre, var(--p-nul));",
     "  --p-poignee: var(--t-poignee, var(--p-line)); --p-voile: var(--t-voile, rgba(0,0,0,.6)); --p-choisi-fg: var(--t-choisi-fg, #131211); --p-choisi-voile: var(--t-choisi-voile, var(--p-bg2));",
+    // Le fond d'un bouton : la bosse sur le mur ; ailleurs, la teinte d'avant (un bouton doit se voir sur sa carte).
+    "  --p-bouton: var(--t-bosse, var(--p-bg2));",
     "  --p-flottant: var(--t-flottant, var(--p-bg)); --p-marge-ombre: var(--t-marge-ombre, 0px); --p-inter-haut: calc(22px * var(--p-z)); --p-inter-bas: calc(10px * var(--p-z));",
     "  --p-r-carte: calc(18px * var(--p-z)); --p-r-tuile: calc(15px * var(--p-z)); --p-r-feuille: calc(22px * var(--p-z)); --p-r-bloc: calc(13px * var(--p-z)); --p-r-petit: calc(6px * var(--p-z));",
     "  display: block; font-family: var(--p-font); color: var(--p-fg); font-size: calc(15px * var(--p-z)); line-height: 1.35; -webkit-tap-highlight-color: transparent; }",
     "* { box-sizing: border-box; }",
     "[hidden] { display: none !important; }",
-    "button { font: inherit; color: inherit; border: 0; background: var(--p-bg2); border-radius: calc(10px * var(--p-z)); min-height: calc(36px * var(--p-z)); padding: 0 calc(14px * var(--p-z)); cursor: pointer; touch-action: manipulation; }",
+    // Le bouton d'une pièce (PIECES_BOUTON) : en relief doux sur le mur, plat ailleurs. Un bouton sans fond l'annule (`box-shadow: none`).
+    "button { font: inherit; color: inherit; border: 0; " + PIECES_BOUTON + " border-radius: calc(10px * var(--p-z)); min-height: calc(36px * var(--p-z)); padding: 0 calc(14px * var(--p-z)); cursor: pointer; touch-action: manipulation; }",
     "button:disabled { opacity: 0.45; cursor: default; }",
     "button:not(:disabled):active { opacity: 0.6; }",
     "button:focus-visible { outline: 2px solid var(--p-dim); outline-offset: 2px; }",
@@ -38,12 +42,12 @@
   // dans la toile du mur, dans <igor-composition> ou dans une page : leur style va avec eux.
   var PIECES_BOUTONS_CSS = [
     ".p-boutons { display: flex; flex-wrap: wrap; gap: calc(8px * var(--igor-zoom, 1)); align-items: center; }",
-    ".p-boutons button { font: inherit; font-size: calc(14px * var(--igor-zoom, 1)); color: var(--t-fg, #ece7de); background: var(--t-card2, #22201e); border: 1px solid var(--t-line, #2c2a27);",
+    ".p-boutons button { font: inherit; font-size: calc(14px * var(--igor-zoom, 1)); color: var(--t-fg, #ece7de); background: var(--t-bosse, var(--t-card2, #22201e)); box-shadow: var(--t-relief-doux, none); border: 1px solid var(--t-line, #2c2a27);",
     "  border-radius: calc(18px * var(--igor-zoom, 1)); min-height: calc(36px * var(--igor-zoom, 1)); padding: 0 calc(14px * var(--igor-zoom, 1)); cursor: pointer; touch-action: manipulation; }",
     ".p-boutons button:disabled { opacity: 0.45; cursor: default; }",
     ".p-boutons button.action::before { content: '⚡ '; color: var(--t-amber, #e2a94a); }",
     ".p-boutons button.demande::before { content: '✦ '; color: var(--t-teal, #4fc8bd); }",
-    ".p-boutons button.oui { background: var(--igor-signal, #e5323b); border-color: transparent; color: #fff; }",
+    ".p-boutons button.oui { background: var(--t-rouge-plein, var(--igor-signal, #e5323b)); box-shadow: none; border-color: transparent; color: #fff; }",
     ".p-boutons .p-etat { color: var(--t-dim, #9a948a); font-size: calc(13px * var(--igor-zoom, 1)); }",
     ".p-boutons .p-etat.err { color: var(--t-amber, #e2a94a); }"
   ].join("\n");

@@ -116,7 +116,7 @@ const choisi175 = (c) => !!c && c.fond === "rgb(236, 231, 222)" && c.texte === "
   const fil = await dansToile(page, (r) => [...r.querySelectorAll(".avant .ech")].map((e) => ({ moi: e.querySelector(".moi")?.textContent, lui: e.querySelector(".lui").textContent, droite: e.querySelector(".moi").getBoundingClientRect().right, gauche: e.querySelector(".lui").getBoundingClientRect().left, h: e.getBoundingClientRect().height })));
   check("fil court : l'échange d'avant (question et phrase d'Igor)", fil.length === 1 && fil[0].moi === "Quel temps fait-il ?" && /8 degrés/.test(fil[0].lui));
   check("fil court : la question à droite, Igor à gauche, 64 px au moins", fil.length === 1 && fil[0].droite > 900 && fil[0].gauche < 120 && fil[0].h >= 64);
-  check("fil court : le plus récent en bas (le fil est au-dessus de la question en cours)", await dansToile(page, (r) => r.querySelector(".avant").getBoundingClientRect().bottom <= r.querySelector(".dem").getBoundingClientRect().top + 1));
+  check("fil court : le plus récent en bas (le fil est au-dessus de la question en cours)", await dansToile(page, (r) => { const e = r.querySelectorAll(".avant .ech"); return e[e.length - 1].getBoundingClientRect().bottom <= r.querySelector(".dem").getBoundingClientRect().top + 1; }));
   site.repondre = () => [200, { plan: planTexte("Prenez un parapluie.", "Oui.") }];
   await demander(page, "Faut-il un parapluie ?");
   await attendre(page, () => /parapluie/.test(document.querySelector("igor-toile").shadowRoot.querySelector(".phrase").textContent));
@@ -273,8 +273,11 @@ const choisi175 = (c) => !!c && c.fond === "rgb(236, 231, 222)" && c.texte === "
   await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".musique-b2 igor-piece-b2"));
   await page.waitForTimeout(800);
   const dansPiece = (sel) => dansToile(page, (r, s) => { for (const p of r.querySelectorAll(".musique-b2 igor-piece-b2")) { const e = p.shadowRoot.querySelector(s); if (e) { const c = getComputedStyle(e); return { fond: c.backgroundColor, bord: c.borderTopWidth, couleurBord: c.borderTopColor, texte: c.color, graisse: c.fontWeight }; } } return null; }, sel);
-  check("style : le bouton lecture/pause de la pièce musique", choisi(await dansPiece(".cmd .lecture")));
-  check("style : l'onglet choisi de la bibliothèque", choisi(await dansPiece(".onglets button.on")));
+  // Matière 175 (lot 3, les pièces) : « lecture » est le bouton principal (ambre plein, écriture sombre) ; l'onglet
+  // choisi de la bibliothèque, la puce pleine et claire du croquis.
+  const lecture = await dansPiece(".cmd .lecture");
+  check("style : le bouton lecture/pause de la pièce musique (principal, ambre plein)", !!lecture && lecture.texte === "rgb(26, 20, 8)" && lecture.graisse === "600");
+  check("style : l'onglet choisi de la bibliothèque (choisi de la matière 175)", choisi175(await dansPiece(".onglets button.on")));
   check("style : l'enceinte choisie de l'écran Musique", choisi(await style(page, ".musique-b2 .puces-b2 button.on")));
   await accueil(page); await page.waitForTimeout(450);
   check("aucune erreur de la page (Accueil, styles)", !site.erreurs);

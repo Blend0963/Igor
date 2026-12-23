@@ -22,6 +22,7 @@
       if (this.c) return;
       el("style", "", this.shadowRoot, PIECES_VARS + "\n" + [
         "svg { width: 100%; height: auto; display: block; }",
+        "svg line { stroke: var(--p-line); }",
         "text { fill: var(--p-dim); font-family: var(--p-num); font-size: 11px; }",
         ".leg { display: flex; flex-wrap: wrap; gap: calc(10px * var(--p-z)); color: var(--p-dim); font-size: calc(12px * var(--p-z)); margin-top: calc(6px * var(--p-z)); }",
         ".leg i { display: inline-block; width: calc(10px * var(--p-z)); height: calc(10px * var(--p-z)); border-radius: 2px; margin-right: 4px; }",

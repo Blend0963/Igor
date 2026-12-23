@@ -7,6 +7,9 @@
  * contenu reste stricte : tout est interdit (`default-src 'none'`) sauf CE style et CE script, désignés par leur
  * empreinte sha256 (calculée ici sur le texte exact), jamais `'unsafe-inline'`. Pas de gestionnaire `on…=` : le
  * script pose ses écouteurs lui-même.
+ *
+ * Matière 175 : la page reste noire (comme le verrou) ; son bouton prend la bosse du mur (les valeurs de
+ * `--t-bosse` et `--t-line`, recopiées ici parce que la page ne charge rien du mur).
  */
 import { createHash } from "node:crypto";
 
@@ -20,7 +23,7 @@ h1{margin:0;font-size:46px;font-weight:400}
 p{margin:0;font-size:28px;color:#9a948a}
 #longue{display:none;flex-direction:column;align-items:center;gap:20px}
 #longue b{font-weight:400;font-size:30px;color:#ece7de}
-button{font:inherit;font-size:28px;color:#ece7de;background:#22201e;border:1px solid #2c2a27;border-radius:38px;min-height:76px;padding:0 40px}
+button{font:inherit;font-size:28px;color:#ece7de;background:linear-gradient(145deg,#282d35,#1e2228);border:1px solid rgba(255,255,255,.075);border-radius:38px;min-height:76px;padding:0 40px}
 @media (prefers-reduced-motion:reduce){.oeil{animation:none;opacity:.8}}
 `;
 

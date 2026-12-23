@@ -54,8 +54,9 @@
     // Une fenêtre sort de son bouton en ressort (≈ 360 ms, ζ 0,78, ω 18) ; sans bouton, du centre.
     ".vitre-sort { animation: vitre-sort 360ms " + vitreRessort(360, 0.78, 18) + " both; }",
     "@keyframes vitre-sort { from { opacity: 0; transform: translateY(40px) scale(0.86); } 40% { opacity: 1; } }",
-    // Le bandeau discret : verre dépoli, le mur ne bouge pas.
-    ".bandeau-verre { background: rgba(34, 32, 30, 0.62); border: 1px solid rgba(255, 255, 255, 0.08); backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45); }",
+    // Le bandeau discret : verre fumé, le mur ne bouge pas.
+    // Matière 175 : le verre flottant commun, dense, qui se lit sans flou (plus de `backdrop-filter` ici).
+    ".bandeau-verre { " + MATIERE.flottant + " }",
     // La confirmation d'une action lourde (toile-ecrans.js) : la vitre la voile déjà, son propre fond s'efface.
     ":host([data-vitre]) .confirmer-voile { background: transparent; } .confirmer-voile .confirmer { animation: vitre-sort 360ms " + vitreRessort(360, 0.78, 18) + " both; }",
     "@media (prefers-reduced-motion: reduce) { .vitre-sort { animation: fondu 150ms both; } .vitre-floue { transition: none; } }"

@@ -8,7 +8,7 @@
   var FICHE_CSS = [
     ".tete { display: flex; align-items: center; gap: calc(12px * var(--p-z)); flex-wrap: wrap; margin-bottom: calc(6px * var(--p-z)); }",
     ".titre { font-size: calc(20px * var(--p-z)); font-weight: 600; min-width: 0; overflow-wrap: anywhere; }",
-    ".etat { padding: calc(2px * var(--p-z)) calc(12px * var(--p-z)); border-radius: calc(14px * var(--p-z)); background: var(--p-bg2); border: 1px solid var(--p-line); font-size: calc(14px * var(--p-z)); }",
+    ".etat { padding: calc(2px * var(--p-z)) calc(12px * var(--p-z)); border-radius: calc(14px * var(--p-z)); background: transparent; border: 1px solid var(--p-line); font-size: calc(14px * var(--p-z)); }",
     ".ligne { display: flex; justify-content: space-between; gap: calc(14px * var(--p-z)); padding: calc(5px * var(--p-z)) 0; border-bottom: 1px solid var(--p-line); font-size: calc(15px * var(--p-z)); }",
     ".ligne:last-of-type { border-bottom: 0; }",
     ".ligne .l { color: var(--p-dim); min-width: 0; } .ligne .v { text-align: right; min-width: 0; overflow-wrap: anywhere; font-family: var(--p-num); }",

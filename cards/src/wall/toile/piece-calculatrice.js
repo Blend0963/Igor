@@ -88,10 +88,12 @@
         ".expr { color: var(--t-dim); font-family: var(--t-num); font-weight: 300; font-size: 30px; min-height: 40px; white-space: nowrap; overflow: hidden; display: flex; justify-content: flex-end; }",
         ".resultat { font-family: var(--t-num); font-weight: 300; font-size: 96px; line-height: 1.05; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }",
         ".resultat.non { color: var(--t-dim); font-size: 56px; }",
-        ".touches { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: minmax(64px, 1fr); gap: 12px; }",
-        ".touches button { font-family: var(--t-num); font-weight: 300; font-size: 40px; border-radius: 14px; }",
+        // La matière (croquis 175) : l'affichage en creux, les touches en relief, « = » en ambre plein (le rouge est à Igor).
+        ".aff { border-radius: var(--t-r-bloc); padding: 14px 22px 16px; margin-bottom: 20px; " + MATIERE.creux + " }",
+        ".touches { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: minmax(64px, 1fr); gap: 16px; }",
+        ".touches button { font-family: var(--t-num); font-weight: 300; font-size: 40px; border-radius: var(--t-r-bloc); " + MATIERE.bouton + " }",
         ".touches button.op { color: var(--t-amber); }",
-        ".touches button.egal { background: var(--t-red); color: #fff; }"
+        ".touches button.egal { font-weight: 400; " + MATIERE.principal + " }"
       ].join("\n"));
       this.aff = el("div", "aff", this.shadowRoot);
       this.ex = el("div", "expr", this.aff);
