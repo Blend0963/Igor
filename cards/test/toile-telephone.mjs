@@ -45,12 +45,12 @@ function routes(p, m, corps, url) {
 const { page, site, context } = await ouvrirMur(browser, { routes, son: { general: { volume: 40, muet: false, sortie: "enceintes" }, tele: { volume: null }, bluetooth: null }, horloge: T0 });
 await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "veille");
 await avancer(page, 6000);
-const vu = await attendre(page, () => { const b = document.querySelector("igor-toile").shadowRoot.querySelector(".barre .telephone"); return b && !b.hidden; }, 4000);
+const vu = await attendre(page, () => { const b = document.querySelector("igor-toile").shadowRoot.querySelector(".barre > .gauche > .telephone"); return b && !b.hidden; }, 4000);
 check("le bouton « Téléphone » apparaît dans la barre", vu);
 const barre = await dansToile(page, (r) => {
   const b = r.querySelector(".barre").getBoundingClientRect();
   const boutons = [...r.querySelectorAll(".barre button")].filter((x) => !x.hidden && x.offsetParent).map((x) => { const q = x.getBoundingClientRect(); return { g: q.left, d: q.right, h: q.height, w: q.width }; });
-  return { g: b.left, d: b.right, boutons, label: r.querySelector(".barre .telephone").getAttribute("aria-label") };
+  return { g: b.left, d: b.right, boutons, label: r.querySelector(".barre > .gauche > .telephone").getAttribute("aria-label") };
 });
 check("aucun bouton de la barre ne dépasse ni ne se chevauche", barre.boutons.every((b) => b.g >= barre.g - 0.5 && b.d <= barre.d + 0.5) && barre.boutons.every((a, i) => barre.boutons.every((b, k) => i === k || a.d <= b.g + 0.5 || b.d <= a.g + 0.5)));
 check("chaque bouton de la barre fait au moins 56 px", barre.boutons.every((b) => b.h >= 56 && b.w >= 56));
@@ -61,7 +61,7 @@ check("l'état du téléphone est relu toutes les 2 s", s.lectures - n0 >= 2);
 await capture(page, "telephone-barre.png");
 
 // La page : Composer.
-await toucher(page, (r) => r.querySelector(".barre .telephone"));
+await toucher(page, (r) => r.querySelector(".barre > .gauche > .telephone"));
 const pageTel = await dansToile(page, (r) => {
   const p = r.querySelector(".panneau-tel");
   if (!p || p.hidden) return null;
@@ -157,7 +157,7 @@ s.appel = { etat: "sonne", nom: "Personne d'essai", depuis: T0 };
 await avancer(page, 2500);
 s.verrouille = true;
 await avancer(page, 2500);
-check("clé retirée (403) : plus de bouton, plus de bandeau", await attendre(page, () => { const r = document.querySelector("igor-toile").shadowRoot; return r.querySelector(".barre .telephone").hidden && r.querySelector(".bandeau-appel").hidden && r.querySelector(".panneau-tel").hidden; }, 3000));
+check("clé retirée (403) : plus de bouton, plus de bandeau", await attendre(page, () => { const r = document.querySelector("igor-toile").shadowRoot; return r.querySelector(".barre > .gauche > .telephone").hidden && r.querySelector(".bandeau-appel").hidden && r.querySelector(".panneau-tel").hidden; }, 3000));
 check("aucune erreur de la page", !site.erreurs);
 check("aucune adresse refusée par la porte Nginx du mur", !site.refusNginx.length);
 await context.close();

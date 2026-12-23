@@ -267,7 +267,9 @@ const choisi175 = (c) => !!c && c.fond === "rgb(236, 231, 222)" && c.texte === "
   await accueil(page); await page.waitForTimeout(450);
   await toucher(page, (r) => r.querySelector(".accueil .bas .pages"));
   await attendre(page, () => window.IgorToileB2.ouvert() === "pages");
-  check("style : un bouton « fort » des écrans B2", choisi(await style(page, ".ecran-b2 button.fort")));
+  // Matière 175 : l'action d'une saisie (« Aller ») est l'action principale du croquis, pleine et ambrée, au texte sombre.
+  const fort = await dansToile(page, (r) => { const e = r.querySelector(".ecran-b2 .saisie button.fort"); if (!e) return null; const c = getComputedStyle(e); return { image: c.backgroundImage, texte: c.color, graisse: c.fontWeight }; });
+  check("style : un bouton « fort » des écrans B2 (action principale de la matière 175)", !!fort && /gradient/.test(fort.image) && fort.texte === "rgb(26, 20, 8)" && fort.graisse === "600");
   await accueil(page); await page.waitForTimeout(450);
   await toucher(page, (r) => r.querySelector(".accueil .bas .mini-acc .ouvrir"));
   await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".musique-b2 igor-piece-b2"));
@@ -278,7 +280,7 @@ const choisi175 = (c) => !!c && c.fond === "rgb(236, 231, 222)" && c.texte === "
   const lecture = await dansPiece(".cmd .lecture");
   check("style : le bouton lecture/pause de la pièce musique (principal, ambre plein)", !!lecture && lecture.texte === "rgb(26, 20, 8)" && lecture.graisse === "600");
   check("style : l'onglet choisi de la bibliothèque (choisi de la matière 175)", choisi175(await dansPiece(".onglets button.on")));
-  check("style : l'enceinte choisie de l'écran Musique", choisi(await style(page, ".musique-b2 .puces-b2 button.on")));
+  check("style : l'enceinte choisie de l'écran Musique", choisi175(await style(page, ".musique-b2 .puces-b2 button.on")));
   await accueil(page); await page.waitForTimeout(450);
   check("aucune erreur de la page (Accueil, styles)", !site.erreurs);
   await context.close();

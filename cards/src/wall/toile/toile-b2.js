@@ -11,30 +11,38 @@
   // Tout texte passe par el() (textContent) ; aucune adresse d'image venue d'ailleurs : seulement les
   // identifiants du relais du site. B1 branche son interrupteur Maison/Travail sur window.IgorToileB2.
   var TOILE_B2_CSS = [
-    ".ecran-b2 { position: absolute; left: 0; right: 0; top: 0; bottom: 0; padding-bottom: var(--barre-h); box-sizing: border-box; z-index: 110; background: var(--t-fond); display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; animation: fondu 0.2s both; --igor-zoom: 2; }",
+    // La matière (croquis 175, déduite de l'accueil : non dessinée) : chaque bloc est une carte en relief, son titre une
+    // étiquette ; les boutons sont des pilules en relief, l'action d'un bloc ou d'une saisie (« fort ») en ambre plein,
+    // la saisie un champ en creux. Le bas de l'écran (« Fermer », « Quitter Bureau ») reste en pilules : rien n'y est
+    // une action principale à lancer.
+    // Le fondu (leçon 3) : l'écran défile sous la barre ; une bande du fond du mur, collée en bas, le couvre de la
+    // barre jusqu'en bas et s'efface vers le haut sur 64 px. Rien ne réapparaît sous la barre ni autour d'elle, et la
+    // fin du contenu s'arrête au-dessus du fondu.
+    ".ecran-b2 { position: absolute; left: 0; right: 0; top: 0; bottom: 0; padding-bottom: 0; box-sizing: border-box; z-index: 110; background: var(--t-fond); display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; animation: fondu 0.2s both; --igor-zoom: 2; }",
     ".ecran-b2 .entete { flex: none; display: flex; align-items: center; gap: 18px; padding: 22px 40px 12px; min-height: 104px; }",
     ".ecran-b2 .entete .nom { font-size: 40px; font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".ecran-b2 .entete .dit { color: var(--t-dim); font-size: 24px; }",
-    ".ecran-b2 .corps { flex: 1 0 auto; min-height: 0; overflow: visible; padding: 8px 40px 24px; display: flex; flex-direction: column; gap: 20px; touch-action: pan-y; }",
-    ".ecran-b2 .bloc { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; padding: 22px 28px; display: flex; flex-direction: column; gap: 14px; }",
-    ".ecran-b2 .bloc > .t { color: var(--t-dim); font-size: 24px; letter-spacing: 0.04em; }",
+    ".ecran-b2::after { height: calc(var(--barre-h) + 64px); margin-top: calc(-1 * (var(--barre-h) + 64px)); -webkit-mask-image: linear-gradient(to bottom, transparent, #000 64px); mask-image: linear-gradient(to bottom, transparent, #000 64px); }",
+    ".ecran-b2 .corps { flex: 1 0 auto; min-height: 0; overflow: visible; padding: 8px 40px 24px; display: flex; flex-direction: column; gap: 28px; touch-action: pan-y; }",
+    ".ecran-b2 .bloc { padding: 26px 32px; display: flex; flex-direction: column; gap: 16px; " + MATIERE.carte + " }",
+    ".ecran-b2 .bloc > .t { font-size: 19px; " + MATIERE.etiquette + " }",
     ".ecran-b2 .grand { font-size: 36px; line-height: 1.25; }",
     ".ecran-b2 .moyen { font-size: 28px; color: var(--t-dim); }",
     ".ecran-b2 .rangee { display: flex; flex-wrap: wrap; gap: 14px; }",
-    ".ecran-b2 .rangee button, .ecran-b2 .bas button { font-size: 28px; padding: 0 30px; min-height: 88px; border-radius: 44px; }",
-    ".ecran-b2 button.fort { " + TOILE_CHOISI + " }",
-    ".ecran-b2 .bas { flex: none; display: flex; flex-wrap: wrap; gap: 12px; padding: 14px 24px; border-top: 1px solid var(--t-line); }",
-    ".ecran-b2 .bas button { flex: 1 1 auto; padding: 0 22px; }",
+    ".ecran-b2 .rangee { gap: 18px; } .ecran-b2 .rangee button, .ecran-b2 .bas button { font-size: 27px; font-weight: 500; padding: 0 30px; min-height: 88px; border-radius: 44px; " + MATIERE.pilule + " }",
+    ".ecran-b2 button.fort { font-weight: 600; " + MATIERE.principal + " }",
+    ".ecran-b2 .bas { flex: none; display: flex; flex-wrap: wrap; gap: 18px; padding: 14px 40px calc(var(--barre-h) + 76px); }",
+    ".ecran-b2 .bas button { flex: 1 1 auto; padding: 0 22px; } .ecran-b2 .bas button.fort { " + MATIERE.pilule + " }",
     ".ecran-b2 .piece-b2 { min-height: 120px; }",
-    ".ecran-b2 .chrono { font-family: var(--t-num); font-size: 72px; }",
+    ".ecran-b2 .chrono { font-size: 72px; " + MATIERE.num + " }",
     ".ecran-b2 .chrono.pause { color: var(--t-green); }",
     ".ecran-b2 .liste-b2 { display: flex; flex-direction: column; }",
     ".ecran-b2 .liste-b2 button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; background: transparent; border-radius: 0; border-bottom: 1px solid var(--t-line); padding: 18px 4px; min-height: 88px; font-size: 30px; }",
     ".ecran-b2 .liste-b2 button span { color: var(--t-dim); font-size: 22px; }",
     ".ecran-b2 .liste-b2 .vide { color: var(--t-mute); font-size: 26px; padding: 12px 0; }",
     ".ecran-b2 .saisie { display: flex; gap: 14px; align-items: stretch; }",
-    ".ecran-b2 .saisie button { flex: none; min-width: 150px; min-height: 96px; padding: 0 26px; font-size: 28px; border-radius: 16px; }",
-    ".ecran-b2 .saisie textarea { flex: 1; font: inherit; font-size: 30px; color: var(--t-fg); background: var(--t-card2); border: 2px solid var(--t-line); border-radius: 16px; padding: 14px 18px; min-height: 96px; resize: none; outline: none; user-select: text; -webkit-user-select: text; }",
+    ".ecran-b2 .saisie { gap: 18px; } .ecran-b2 .saisie button { flex: none; min-width: 150px; min-height: 96px; padding: 0 26px; font-size: 27px; border-radius: var(--t-r-bloc); }",
+    ".ecran-b2 .saisie textarea { flex: 1; font: inherit; font-size: 30px; border-radius: var(--t-r-bloc); padding: 14px 24px; min-height: 96px; resize: none; outline: none; user-select: text; -webkit-user-select: text; " + MATIERE.champ + " } .ecran-b2 .saisie textarea::placeholder { color: var(--t-mute); }",
     ".ecran-b2 .etat-b2 { color: var(--t-dim); font-size: 24px; min-height: 30px; }",
     ".ecran-b2 .etat-b2.err { color: var(--t-amber); }",
     ".ecran-b2 .note-r { font-size: 26px; } .ecran-b2 .note-r b { color: var(--t-amber); font-weight: 600; }",
