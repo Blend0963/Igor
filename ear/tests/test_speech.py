@@ -104,3 +104,42 @@ def test_le_speaker_prepare_chaque_phrase_des_qu_elle_arrive():
     speaker.add("Deux.")
     speaker.finish()
     assert prets == ["Une.", "Deux."] and said == ["Une.", "Deux."]
+
+
+# --- 23 décembre 2026 : « il ne dit pas la phrase d'après, ou il met beaucoup de temps » ---
+from igor_ear.speech import LONGEST, morceaux
+
+
+def test_une_phrase_entendue_jusqu_au_bout_n_attend_pas_le_silence_des_enceintes():
+    # La télévision joue sur les mêmes enceintes : ce silence ne viendrait jamais (60 s d'attente entre deux phrases).
+    voice, said = Voice(), []
+    speaker = Speaker(lambda s: said.append(s) or True, voice)
+    speaker.add("Première phrase.")
+    speaker.add("Deuxième phrase.")
+    speaker.finish()
+    assert said == ["Première phrase.", "Deuxième phrase."] and voice.calls == ["open", "close"]
+
+
+def test_une_liste_sans_point_est_dite_ligne_par_ligne():
+    s = Sentences(min_chars=25)
+    assert s.push("Voici ce qu'il y a demain matin :\n- la réunion de neuf heures au bureau\n- le") == [
+        "Voici ce qu'il y a demain matin :", "- la réunion de neuf heures au bureau"]
+
+
+def test_une_phrase_trop_longue_pour_la_voix_est_coupee_a_une_virgule_sans_rien_perdre():
+    longue = ", ".join(f"la pièce numéro {i} est à vingt degrés" for i in range(30)) + "."
+    s = Sentences()
+    out = s.push(longue + " Fin de la réponse, bonne soirée à vous. ")
+    out.append(s.rest())
+    assert all(len(x) <= LONGEST for x in out) and len(longue) > 600
+    assert " ".join(x for x in out if x) == longue + " Fin de la réponse, bonne soirée à vous."
+    assert out[0].endswith(",")
+    assert morceaux("court") == ["court"] and "".join(morceaux("x" * 700)) == "x" * 700
+
+
+def test_le_dernier_morceau_trop_long_est_coupe_aussi():
+    voice, said = Voice(), []
+    speaker = Speaker(lambda s: said.append(s) or True, voice)
+    speaker.add("mot " * 200)
+    speaker.finish()
+    assert len(said) > 1 and all(len(x) <= LONGEST for x in said) and " ".join(said) == ("mot " * 200).strip()

@@ -631,7 +631,7 @@ describe("les moments de l'accueil et leur réponse (POST /toile/moment/repondre
   });
 
   it("une entité devenue illisible : la proposition disparaît et « Oui » est refusé", async () => {
-    etatsCourants = [...etatsCourants, { ...E("sensor.capteur_cave", "unavailable", { friendly_name: "Capteur cave" }), last_changed: new Date(T - 90 * 60_000).toISOString() }];
+    etatsCourants = [...etatsCourants, { ...E("sensor.capteur_cave", "unavailable", { friendly_name: "Capteur cave" }), last_changed: new Date(T - 7 * 3_600_000).toISOString() }];
     const p = await proposition();
     lisibleFiche = (id) => id !== "sensor.capteur_cave";
     expect(await proposition()).toBeUndefined();

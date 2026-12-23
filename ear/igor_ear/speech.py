@@ -7,14 +7,30 @@ ones follow in order, each heard to its end before the next is announced.
 """
 from __future__ import annotations
 
+import logging
 import queue
 import re
 import threading
 from collections.abc import Callable
 
+log = logging.getLogger("igor-ear")
+
 # A sentence ends with . ! ? or … (a closing quote or bracket may follow),
 # then a space: "3.5" or "M.Dupont" do not end one.
-SENTENCE_END = re.compile(r'[.!?…]+["»)]?\s+')
+# A line that ends (a list, a title) ends one too: without it a list with no full stop waited for the whole answer.
+SENTENCE_END = re.compile(r'[.!?…]+["»)]?\s+|\s*\n\s*')
+# The voice refuses a text of more than 600 characters: a longer "sentence" is cut at a comma, else at a space.
+LONGEST = 300
+
+
+def _coupe(texte: str) -> int:
+    """Où couper une phrase trop longue : la dernière virgule (ou « ; », « : »), sinon le dernier espace, avant LONGEST."""
+    debut = texte[:LONGEST]
+    virgule = max((m.end() for m in re.finditer(r"[,;:]\s", debut)), default=0)
+    if virgule >= LONGEST // 3:
+        return virgule
+    espace = debut.rfind(" ") + 1
+    return espace if espace >= LONGEST // 3 else LONGEST
 
 
 class Sentences:
@@ -31,8 +47,13 @@ class Sentences:
         while True:
             cut = next((m.end() for m in SENTENCE_END.finditer(self._buf)
                         if len(self._buf[:m.end()].strip()) >= self.min_chars), None)
-            if cut is None:
-                return out
+            if cut is None or cut > LONGEST:
+                if len(self._buf.strip()) <= LONGEST:
+                    if cut is None:
+                        return out
+                else:
+                    self._buf = self._buf.lstrip()
+                    cut = _coupe(self._buf)
             out.append(self._buf[:cut].strip())
             self._buf = self._buf[cut:]
 
@@ -41,11 +62,25 @@ class Sentences:
         return rest
 
 
+def morceaux(texte: str) -> list[str]:
+    """Un texte en morceaux que la voix accepte : lui-même s'il est assez court."""
+    out, reste = [], texte.strip()
+    while len(reste) > LONGEST:
+        n = _coupe(reste)
+        out.append(reste[:n].strip())
+        reste = reste[n:].strip()
+    return [*out, reste] if reste else out
+
+
 class Speaker:
     """Says sentences in order on its own thread, inside one `voice.say`
-    (the ear stays closed from the first to the last)."""
+    (the ear stays closed from the first to the last).
 
-    def __init__(self, say_one: Callable[[str], None], voice,
+    `say_one` returns True when the sentence was heard to its end (the direct route plays it here): the next one
+    follows at once. Otherwise (Home Assistant's satellite) the speakers are watched until they are quiet, which
+    never comes while a television or music plays on them."""
+
+    def __init__(self, say_one: Callable[[str], bool | None], voice,
                  prepare: Callable[[str], None] | None = None) -> None:
         # `prepare` (0.96.0) : la voix d'une phrase est demandée dès qu'elle arrive, pendant que la précédente se dit.
         self.say_one, self.voice, self.prepare = say_one, voice, prepare
@@ -58,8 +93,10 @@ class Speaker:
         return self._thread is not None
 
     def add(self, sentence: str) -> None:
-        if not sentence.strip():
-            return
+        for morceau in morceaux(sentence):
+            self._ajouter(morceau)
+
+    def _ajouter(self, sentence: str) -> None:
         if self.prepare is not None:
             try:
                 self.prepare(sentence.strip())
@@ -81,11 +118,13 @@ class Speaker:
             while (sentence := self._queue.get()) is not None:
                 began = self.voice.clock()
                 try:
-                    self.say_one(sentence)
+                    fini = self.say_one(sentence)
                 except Exception as err:  # noqa: BLE001 - the next sentence may still go
                     self.errors.append(str(err))
+                    log.warning("A sentence of the answer was not said (%s)", err)
                     continue
-                self.voice.between(began)
+                if fini is not True:
+                    self.voice.between(began)
 
         self.voice.say(speak_all)
 

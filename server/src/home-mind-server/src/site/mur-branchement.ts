@@ -13,6 +13,7 @@
  * porte signée /site/app selon ce même rôle (comme tout appareil) ; c'est la clé, gardée en 0600 par
  * le compte de l'agent, qui la protège, pas ce montage.
  */
+import { brancherFavoris } from "./mur/favoris-transports.js";
 import path from "node:path";
 import { Router, type Express, type Request, type Response, type NextFunction } from "express";
 import type { DeviceRegistry } from "./devices.js";
@@ -268,6 +269,8 @@ export function brancherMur(o: {
   const ecrans = o.ecrans;
   const passages = ecrans ? new SourcePassages({ ...(ecrans.geo ? { geo: ecrans.geo } : {}), etats: ecrans.etats, memoire, log }) : undefined;
   if (passages) brancherPiecePassages(passages);
+  // Les favoris du téléphone (POST /site/app/transports/favoris) : gardés, et montrés au-dessus des passages.
+  brancherFavoris(passages ? (l) => { memoire.reglerFavoris(l); passages.oublier(); } : undefined);
   const recents = new RecentsMur({ ...(o.dataDir ? { fichier: fichierRecents(o.dataDir) } : {}), log });
   // Les quotas du mur, un seul jeu pour la toile et « Rouvrir » (un trajet rouvert rappelle igor-geo).
   const plafondToile = new PlafondToile();

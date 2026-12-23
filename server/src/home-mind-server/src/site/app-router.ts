@@ -55,7 +55,8 @@ export interface TourMaison {
 import { questionLourde } from "./mur/lourdes.js";
 import { demandeDeLAppareil } from "../pieces/portes.js";
 import type { DemandePieces } from "../pieces/demande.js";
-import { BORNES, type Composition } from "../pieces/schema.js";
+import { recevoirFavoris } from "./mur/favoris-transports.js";
+import type { Composition } from "../pieces/schema.js";
 import { demandeDeSilence } from "../llm/silence.js";
 import { raw, Router, type NextFunction, type Request, type Response } from "express";
 import { deviceMayCall, isDeviceService, isDeviceTarget, type Device, type DeviceRegistry } from "./devices.js";
@@ -274,6 +275,8 @@ const VOICE_LIMIT = 8 * 1024 * 1024;
 const TTS_BODY_LIMIT = 4 * 1024;
 const TTS_MAX_CHARS = 600;
 /** La voix par appareil : une carte en guidage dit beaucoup de phrases courtes. */
+/** Ce que la voix dit au plus d'une réponse qui a des pièces à l'écran. */
+const VOIX_MAX = 900;
 const TTS_PER_MINUTE = 60;
 const TTS_PER_DAY = 1500;
 /** Ce qui ne se dit pas : les caractères de contrôle (retours à la ligne compris), remplacés par une espace. */
@@ -776,13 +779,13 @@ export function createAppRouter(options: AppOptions): Router {
         : undefined);
       // « flux: true » (0.96.0, l'oreille) : le texte part au fil de l'écriture, une ligne JSON par morceau
       // ({"texte"}), puis {"fin": <la réponse habituelle>}. La voix dit la première phrase sans attendre la suite.
-      // Avec des pièces, la voix ne dit que la phrase de la composition : le début du même texte, 300 caractères au
-      // plus (pieces/blocs.ts, phraseDuTexte) ; l'oreille s'arrête d'elle-même à cette borne.
+      // Avec des pièces, la voix s'arrête à VOIX_MAX caractères (une minute environ), l'écran montre le reste. 300 avant le
+      // 23 décembre 2026 : l'oreille est toujours liée au mur, et Igor se taisait au milieu de ses réponses.
       const flux = object(req)?.flux === true;
       const auFil = flux
         ? (texte: string) => {
             if (!texte) return;
-            if (!res.headersSent) ouvrirFlux(res, pieces ? BORNES.phrase : undefined, oreille);
+            if (!res.headersSent) ouvrirFlux(res, pieces ? VOIX_MAX : undefined, oreille);
             res.write(JSON.stringify({ texte }) + "\n");
           }
         : undefined;
@@ -832,7 +835,7 @@ export function createAppRouter(options: AppOptions): Router {
       const answer = spoken && said.composition?.phrase ? said.composition.phrase : said.answer;
       const corps = { answer, actions: said.actions ?? [], scene, ...(said.composition ? { composition: said.composition } : {}), modele: said.modele ?? "en_ligne", ms: Math.max(0, now() - debut), ...(said.repli ? { repli: true } : {}), ...(said.aiguille ? { aiguille: true } : {}) };
       if (flux) {
-        if (!res.headersSent) ouvrirFlux(res, pieces ? BORNES.phrase : undefined, oreille);
+        if (!res.headersSent) ouvrirFlux(res, pieces ? VOIX_MAX : undefined, oreille);
         res.end(JSON.stringify({ fin: corps }) + "\n");
       } else res.json(corps);
     } catch {
@@ -859,6 +862,16 @@ export function createAppRouter(options: AppOptions): Router {
     // Ni la question ni le contexte dans le journal.
     log(`[app] ${d.id} (${req.role!.name}): phrase ${said.status}`);
     res.status(said.status).json(said.body);
+  });
+
+  // Les transports favoris du téléphone du propriétaire, pour les « Prochains passages » du mur (mur/favoris-transports.ts).
+  router.post("/transports/favoris", (req: Signed, res: Response) => {
+    const d = req.device!;
+    if (req.role!.phone !== "tout" || !d.owner) return void res.status(403).json({ error: "not allowed" });
+    const r = recevoirFavoris(object(req));
+    if (r !== "ok") return void res.status(r === "absent" ? 404 : 400).json({ error: r === "absent" ? "no wall" : "bad request" });
+    log(`[app] ${d.id} (${req.role!.name}): favourite stops received`);
+    res.json({ ok: true });
   });
 
   // La voix d'Igor pour l'application (le guidage de la carte, « Essayer la voix ») : le
@@ -1117,7 +1130,7 @@ function ouvrirFlux(res: Response, phraseMax?: number, oreille = false): void {
   // L'oreille de la maison : peut-on couper la parole à Igor (réglage couper_parole, lu à chaud) ? Elle s'y tient
   // pour la réponse qui suit.
   if (oreille) res.setHeader("X-Igor-Couper-Parole", process.env.IGOR_COUPER_PAROLE === "true" ? "1" : "0");
-  // Un tour avec des pièces : la voix n'en dit que les premiers caractères (la phrase de la composition).
+  // Un tour avec des pièces : la voix n'en dit que les premiers caractères (VOIX_MAX).
   if (phraseMax) res.setHeader("X-Igor-Phrase-Max", String(phraseMax));
   res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");

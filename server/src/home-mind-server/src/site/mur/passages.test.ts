@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lireDeparts, SourcePassages, brancherPiecePassages, reglerPassagesMur, boiteSurGrille, RAYON_M } from "./passages.js";
+import { lireFavoris, recevoirFavoris, brancherFavoris } from "./favoris-transports.js";
 import { MemoireMur } from "./memoire-mur.js";
 import { resoudre } from "../../pieces/resolveurs.js";
 
@@ -420,5 +421,70 @@ describe("les horaires pour l'outil `horaires` (0.96.1)", () => {
   });
   it("une panne : indisponible, jamais d'exception", async () => {
     expect((await new SourcePassages({ geo: faux({ panne: true }).geo, etats: async () => [ZONE] }).horaires({ ligne: "J" })).etat).toBe("indisponible");
+  });
+});
+
+describe("les favoris du téléphone, au-dessus des passages", () => {
+  const FAV = [
+    { arret: "Loin", lat: 45.6, lon: 4.8, ligne: "J", direction: "Mantes", mode: "train", couleur: "D5C900", couleurTexte: "000000", demande: "train" },
+    { arret: "Gare", lat: 45.501, lon: 4.8, ligne: "4", direction: "Centre", mode: "bus", couleur: "#aa0000", couleurTexte: "" },
+    { arret: "Gare", lat: 45.501, lon: 4.8, ligne: "9", direction: "Port", mode: "bus", couleur: "" },
+  ];
+  const geo = (appels: string[], panne = false) => ({
+    enabled: true,
+    internal: async (_m: string, chemin: string) => {
+      appels.push(chemin);
+      if (chemin.startsWith("/geo/places")) return panne ? { status: 502, body: {} } : { status: 200, body: { ok: true, library: "ready", places: [{ name: "Mairie", lat: 45.5005, lon: 4.8, subclass: "bus_stop" }] } };
+      const loin = chemin.includes("name=Loin");
+      return { status: 200, body: { ok: true, departures: loin ? [{ mode: "train", line: "J", direction: "Mantes la Jolie", min: 1, color: "#112233" }] : [{ mode: "bus", line: "4", direction: "Centre", min: 9 }, { mode: "bus", line: "4", direction: "Hôpital", min: 2 }] } };
+    },
+  }) as never;
+
+  it("le plus proche de la maison d'abord, dans son sens, avec son arrêt ; un favori sans départ ne se montre pas", async () => {
+    const m = new MemoireMur(), appels: string[] = [];
+    m.reglerFavoris(lireFavoris(FAV)!);
+    const p = await new SourcePassages({ geo: geo(appels), etats: async () => [ZONE], memoire: m }).proches("mur");
+    expect(p.arret?.nom).toBe("Mairie");
+    expect(p.favoris).toEqual([
+      { mode: "bus", ligne: "4", direction: "Centre", min: 9, couleur: "#aa0000", arret: { nom: "Gare", lat: 45.501, lon: 4.8 } },
+      { mode: "train", ligne: "J", direction: "Mantes la Jolie", min: 1, couleur: "#112233", arret: { nom: "Loin", lat: 45.6, lon: 4.8 } },
+    ]);
+    // Une seule demande par arrêt favori, avec le mode de la fiche quand il est connu.
+    expect(appels.filter((a) => a.includes("name=Gare"))).toHaveLength(1);
+    expect(appels.find((a) => a.includes("name=Loin"))).toMatch(/&mode=train$/);
+  });
+
+  it("restent montrés quand l'arrêt proche ne répond pas ; une liste vide les retire tout de suite", async () => {
+    const m = new MemoireMur();
+    m.reglerFavoris(lireFavoris(FAV)!);
+    const s = new SourcePassages({ geo: geo([], true), etats: async () => [ZONE], memoire: m });
+    const p = await s.proches("mur");
+    expect(p.etat).toBe("indisponible");
+    expect(p.favoris).toHaveLength(2);
+    m.reglerFavoris([]); s.oublier();
+    expect((await s.proches("mur")).favoris).toBeUndefined();
+  });
+
+  it("une liste douteuse est relue champ par champ, 12 au plus, sans doublon", () => {
+    expect(lireFavoris("x")).toBeUndefined();
+    expect(lireFavoris([null, { lat: 91, lon: 0, ligne: "1", direction: "A" }, { lat: "45", lon: 4, ligne: "1", direction: "A" }, { lat: 45, lon: 4, ligne: "", direction: "A" }])).toEqual([]);
+    const [f] = lireFavoris([{ ...FAV[0], couleur: "red;x", demande: "../x", arret: "A\u0000B" }])!;
+    expect(f).toEqual({ arret: "A B", lat: 45.6, lon: 4.8, ligne: "J", direction: "Mantes", mode: "train" });
+    expect(lireFavoris([FAV[0], FAV[0]])).toHaveLength(1);
+    expect(lireFavoris(Array.from({ length: 40 }, (_, i) => ({ ...FAV[0], ligne: `L${i}` })))).toHaveLength(12);
+  });
+
+  it("la route : absente sans mur, illisible, puis reçue ; gardés au redémarrage", async () => {
+    brancherFavoris(undefined);
+    expect(recevoirFavoris({ favoris: FAV })).toBe("absent");
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const fichier = `${mkdtempSync(`${tmpdir()}/fav-`)}/m.json`;
+    const m = new MemoireMur(fichier);
+    brancherFavoris((l) => m.reglerFavoris(l));
+    expect(recevoirFavoris({})).toBe("illisible");
+    expect(recevoirFavoris({ favoris: FAV })).toBe("ok");
+    brancherFavoris(undefined);
+    expect(new MemoireMur(fichier).favoris).toHaveLength(3);
   });
 });

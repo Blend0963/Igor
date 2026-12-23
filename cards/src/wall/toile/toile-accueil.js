@@ -43,6 +43,9 @@
     // Les passages et la journée, côte à côte (seul, un encart prend toute la largeur).
     ".accueil .duo { display: flex; gap: 20px; } .accueil .duo > .carte { flex: 1 1 0; min-width: 0; } .accueil .duo .corps { margin-top: 10px; }",
     ".accueil .ligne { display: flex; align-items: center; gap: 18px; width: 100%; min-height: 66px; padding: 0; background: transparent; color: var(--t-fg); text-align: left; border-radius: 0; font-size: 25px; } .accueil .duo .ligne + .ligne { " + MATIERE.filet + " }",
+    // Un passage est un objet à lui seul : toute la largeur de la carte, des coins ronds. Touché, c'est LUI qui s'enfonce,
+    // jamais la carte entière (retour du 23 décembre 2026).
+    ".accueil .passages .ligne { margin: 0 -18px; padding: 0 18px; width: calc(100% + 36px); min-height: 72px; border-radius: 24px; } .accueil .duo .passages .ligne + .ligne { border-top: 0; margin-top: 4px; }",
     ".accueil .ligne .n { flex: 1; min-width: 0; font-size: 25px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .accueil .ligne .n small { display: block; font-size: 20px; color: var(--t-dim); overflow: hidden; text-overflow: ellipsis; } .accueil .ligne .n small.r { color: var(--t-amber); }",
     ".accueil .ligne .h { flex: none; font: 400 30px var(--t-num); font-feature-settings: 'tnum'; } .accueil .ligne .h small { font: 400 19px var(--t-font); color: var(--t-dim); } .accueil .ligne .h.proche { color: var(--t-amber); }",
     ".accueil .ligne .pastille { flex: none; display: grid; place-items: center; min-width: 52px; height: 40px; padding: 0 10px; border-radius: 12px; font: 600 21px var(--t-num); white-space: nowrap; }",
@@ -237,7 +240,9 @@
       var l = el("button", "ligne", pass); l.type = "button";
       exPastille(l, mode, exTexte(String(d.ligne || ""), 12), d.couleur, d.texte);
       var n = el("span", "n", l, exTexte(String(d.direction || ""), 60));
-      if (d.retard) el("small", "r", n, "retard " + d.retard + " min");
+      // Un favori dit son arrêt : chacun a le sien.
+      if (d.favori && arret && arret.nom) el("small", "", n, exTexte(String(arret.nom), 60) + (d.retard ? " · retard " + d.retard + " min" : ""));
+      else if (d.retard) el("small", "r", n, "retard " + d.retard + " min");
       // Les minutes, à droite ; en ambre quand il faut partir (2 min ou moins).
       var h = el("span", "h" + (d.min <= 2 ? " proche" : ""), l, d.min <= 0 ? "à quai" : String(d.min));
       if (d.min > 0) el("small", "", h, " min");
@@ -251,43 +256,48 @@
     function aucunDepart(reglage) { return reglage && reglage.ligne ? "Aucun départ de la ligne " + String(reglage.ligne).slice(0, 20) + " dans les 2 h." : "Aucun départ dans les 2 h."; }
     // Le nom de l'arrêt : dit au lecteur d'écran et par chaque ligne ; le croquis ne l'écrit pas (la fiche, au toucher, oui).
     function passagesDe(nom) { cPass.setAttribute("aria-label", tPass.textContent + (nom ? " · " + String(nom).slice(0, 80) : "")); }
-    function passagesEnPanne() { pass.replaceChildren(); cPass.hidden = false; toilePanne(pass, chargerPassages, "Les passages ne répondent pas"); }
+    // Les favoris du téléphone d'abord (le site les donne, l'arrêt favori le plus proche de la maison en premier), puis
+    // les départs de l'arrêt du mur, trois lignes en tout ; un départ déjà montré en favori n'est pas répété.
+    function passagesMontrer(favoris, lignes, arret, reglage) {
+      pass.replaceChildren(); cPass.hidden = false;
+      passagesDe(favoris.length ? "" : arret && arret.nom);
+      var pareil = function (x) { return [x.ligne, x.direction].join("|").toLowerCase(); }, vus = favoris.map(pareil);
+      favoris.slice(0, 3).forEach(function (f) { lignePassage(Object.assign({}, f, { favori: true }), f.arret); });
+      lignes.filter(function (d) { return vus.indexOf(pareil(d)) < 0; }).slice(0, Math.max(0, 3 - favoris.length)).forEach(function (d) { lignePassage(d, arret); });
+      if (!pass.firstChild) el("div", "vide", pass, aucunDepart(reglage));
+    }
+    function passagesEnPanne(favoris) {
+      if (Array.isArray(favoris) && favoris.length) { passagesMontrer(favoris, [], null, null); return; }
+      pass.replaceChildren(); cPass.hidden = false; toilePanne(pass, chargerPassages, "Les passages ne répondent pas");
+    }
+    function passagesGroupes(l) { return exGrouper(l).map(function (g) { return { min: g.mins[0], ligne: g.ligne, mode: g.mode, direction: g.direction, retard: g.retard, couleur: g.couleur, texte: g.texte }; }); }
     // Les passages par le chemin de la fiche d'arrêt d'Explorer (l'arrêt le plus proche de la maison, par la porte
     // d'igor-geo du mur) : le repli quand le site ne les donne pas ; sinon, la panne.
-    function passagesRepli() {
+    function passagesRepli(favoris) {
+      if (favoris.length >= 3) { passagesMontrer(favoris, [], null, null); return; }
       exPassagesProches(exGeo(toile)).then(function (x) {
-        if (!x) { passagesEnPanne(); return; }
-        passagesDe(x.arret.name);
-        pass.replaceChildren(); cPass.hidden = false;
-        var groupes = exGrouper(x.r.departures);
-        if (!groupes.length) { el("div", "vide", pass, aucunDepart(null)); return; }
-        groupes.slice(0, 3).forEach(function (g) { lignePassage({ min: g.mins[0], ligne: g.ligne, mode: g.mode, direction: g.direction, retard: g.retard, couleur: g.couleur, texte: g.texte }, { nom: x.arret.name, lat: x.arret.lat, lon: x.arret.lon }); });
-      }, passagesEnPanne);
+        if (!x) { passagesEnPanne(favoris); return; }
+        passagesMontrer(favoris, passagesGroupes(x.r.departures), { nom: x.arret.name, lat: x.arret.lat, lon: x.arret.lon }, null);
+      }, function () { passagesEnPanne(favoris); });
     }
     function chargerPassages() {
       passagesA = Date.now();
       // Un arrêt épinglé depuis l'Explorer (explorer-fiches.js) : ses passages, par la porte d'igor-geo du mur.
       var epingle = exArretEpingle();
-      if (epingle) {
-        passagesDe(epingle.name);
-        exGeo(toile).passages(epingle).then(function (r) {
-          if (!r || r.enabled === false || r.ok === false) { passagesEnPanne(); return; }
-          pass.replaceChildren(); cPass.hidden = false;
-          var groupes = exGrouper(r.departures);
-          if (!groupes.length) { el("div", "vide", pass, aucunDepart(r.reglage)); return; }
-          groupes.slice(0, 3).forEach(function (g) { lignePassage({ min: g.mins[0], ligne: g.ligne, mode: g.mode, direction: g.direction, retard: g.retard, couleur: g.couleur, texte: g.texte }, { nom: epingle.name, lat: epingle.lat, lon: epingle.lon }); });
-        }, passagesEnPanne);
-        return;
-      }
-      toile.demander_(toile.api + "/toile/passages").then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (p) {
-        // Aucun arrêt connu près de la maison : la carte ne s'affiche pas (un arrêt s'épingle dans l'Explorer).
-        if (p && p.etat === "aucun") { pass.replaceChildren(); cPass.hidden = true; return; }
-        if (!p || p.etat !== "ok" || !p.arret) { passagesDe(""); passagesRepli(); return; }
-        pass.replaceChildren(); cPass.hidden = false;
-        passagesDe(p.arret.nom);
-        if (!p.departs.length) el("div", "vide", pass, aucunDepart(p.reglage));
-        p.departs.slice(0, 3).forEach(function (d) { lignePassage(d, { nom: p.arret.nom }); });
-      }).catch(function (s) { if (s !== 401 && s !== 403) { passagesDe(""); passagesRepli(); } });
+      toile.demander_(toile.api + "/toile/passages").then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).catch(function (s) { if (s === 401 || s === 403) return Promise.reject(s); return null; }).then(function (p) {
+        var favoris = (p && Array.isArray(p.favoris) ? p.favoris : []).filter(function (f) { return f && f.arret; });
+        if (epingle && favoris.length < 3) {
+          return exGeo(toile).passages(epingle).then(function (r) {
+            if (!r || r.enabled === false || r.ok === false) { passagesEnPanne(favoris); return; }
+            passagesMontrer(favoris, passagesGroupes(r.departures), { nom: epingle.name, lat: epingle.lat, lon: epingle.lon }, r.reglage);
+          }, function () { passagesEnPanne(favoris); });
+        }
+        // Aucun arrêt connu près de la maison, aucun favori : la carte ne s'affiche pas (un arrêt s'épingle dans l'Explorer).
+        if (p && p.etat === "aucun" && !favoris.length) { pass.replaceChildren(); cPass.hidden = true; return; }
+        if (p && p.etat === "aucun") { passagesMontrer(favoris, [], null, null); return; }
+        if (!p || p.etat !== "ok" || !p.arret) { passagesRepli(favoris); return; }
+        passagesMontrer(favoris, p.departs, { nom: p.arret.nom }, p.reglage);
+      }).catch(function () { /* session perdue : la toile le dit */ });
     }
     // La suite d'un « Oui » : l'écran demandé, par les moyens de navigation de la toile.
     function ouvrirEcran(cible) {

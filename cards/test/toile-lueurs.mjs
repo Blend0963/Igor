@@ -53,6 +53,18 @@ check("reconnexion en cours : aucune lueur", vaut(dit(tout, { reco: true }), "",
 check("des états mal formés ne cassent rien", vaut(dit([null, 3, {}, { entity_id: 5 }, e("light.a", "on")]), "ambre", 1, "") && vaut(L.lueurs(null), "", 0, "") && vaut(L.lueurs({ etats: "x", age: 0, mode: "veille" }), "", 0, ""));
 check("pas de lueur « Igor écoute » : la règle ne lit ni l'écoute ni la voix", !/ecoute|voix|parle/i.test(source.split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n")));
 
+// La couleur réelle des lampes (demande du 23 décembre 2026).
+const rvb = (r) => r.couleurs.map((c) => c.split(",").map(Number));
+const bleue = e("light.b", "on", { rgb_color: [0, 60, 255] }), chaude = e("light.c", "on", { color_temp_kelvin: 2700 }), chaude2 = e("light.d", "on", { color_temp_kelvin: 2500 });
+check("une lampe bleue : une lueur bleue", (([r, v, b]) => b === 185 && r < 20 && v < 80)(rvb(dit([bleue]))[0]));
+check("un blanc chaud : l'ambre du croquis, à peu près", (([r, v, b]) => r === 185 && v > 109 && v < 131 && b > 39 && b < 81)(rvb(dit([chaude]))[0]));
+check("une lampe qui ne dit pas sa couleur : l'ambre", dit(lampes(1)).couleurs.join() === "185,118,42");
+check("la couleur par teinte et saturation est lue aussi", rvb(dit([e("light.h", "on", { hs_color: [120, 100] })]))[0].join() === "0,185,0");
+check("deux couleurs se montrent ensemble, les voisines se fondent, l'ordre des lampes ne compte pas", dit([bleue, chaude, chaude2]).couleurs.length === 2 && dit([bleue, chaude, chaude2]).couleurs.join(";") === dit([chaude2, chaude, bleue]).couleurs.join(";"));
+check("trois couleurs au plus", dit([[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 0, 255]].map((c, i) => e("light.x" + i, "on", { rgb_color: c }))).couleurs.length === 3);
+check("une lampe éteinte ne donne pas sa couleur ; une couleur mal formée donne l'ambre", dit([{ ...bleue, state: "off" }, ...lampes(1)]).couleurs.join() === "185,118,42" && dit([e("light.z", "on", { rgb_color: ["x", null, "url(1)"] })]).couleurs.join() === "185,118,42");
+check("l'alerte reste rouge, sans couleur de lampe", dit([bleue, e("alarm_control_panel.m", "triggered")]).couleurs.length === 0);
+
 // ----- la feuille : des fondus d'opacité seulement -----
 const css = L.css;
 check("seule l'opacité est animée (jamais un fond)", (css.match(/transition: [a-z-]+/g) || []).every((t) => t === "transition: opacity" || t === "transition: none") && !/@keyframes|animation:/.test(css));
@@ -65,7 +77,7 @@ const { chromium } = playwright();
 const browser = await chromium.launch();
 const DOSSIER = process.env.CAPTURES || SORTIE;
 const etats = (plus) => { const o = { ...ETATS_MAISON }; plus.forEach((x) => { o[x.entity_id] = { ...x, last_changed: new Date().toISOString() }; }); return o; };
-const op = (page) => dansToile(page, `(r) => { const o = {}; r.querySelectorAll(".lueurs i").forEach((i) => { o[i.className] = +getComputedStyle(i).opacity; }); return o; }`);
+const op = (page) => dansToile(page, `(r) => { const o = {}; r.querySelectorAll(".lueurs i").forEach((i) => { const n = i.className.replace(" montre", ""); o[n] = Math.max(o[n] || 0, +getComputedStyle(i).opacity); }); return o; }`);
 const cible = (page) => dansToile(page, `(r) => { const h = r.host.dataset; return [h.lueurHaut || "", h.lueurForce || "", h.lueurBas || ""].join("/"); }`);
 const pose = (page, ms) => page.waitForTimeout(ms);
 {
@@ -73,7 +85,7 @@ const pose = (page, ms) => page.waitForTimeout(ms);
   site.states = etats([]);
   await attendre(page, () => document.querySelector("igor-toile")?.shadowRoot?.querySelector(".lueurs"));
   const calques = await dansToile(page, `(r) => { const b = r.querySelector(".lueurs"), s = getComputedStyle(b); return { n: b.querySelectorAll("i").length, premier: r.firstElementChild.nextElementSibling === b || r.children[1] === b, pe: s.pointerEvents, z: s.zIndex, fond: getComputedStyle(r.host).backgroundImage }; }`);
-  check("cinq calques (ambre, rouge ; violet, sarcelle, rouge), derrière tout, qui ne prennent aucun toucher", calques.n === 5 && calques.pe === "none" && calques.z === "-1");
+  check("six calques (deux pour les lampes, rouge ; violet, sarcelle, rouge), derrière tout, qui ne prennent aucun toucher", calques.n === 6 && calques.pe === "none" && calques.z === "-1");
   check("le fond du mur n'a plus de halo fixe (la matière unie)", calques.fond === "none");
   await pose(page, 1500);
   let o = await op(page);
@@ -179,6 +191,26 @@ const pose = (page, ms) => page.waitForTimeout(ms);
   const o2 = await op(page);
   check("5 lampes : le palier fort ; ventilateur seul : sarcelle", o2["haut ambre"] === 1 && o2["bas sarcelle"] === 1 && o2["bas violet"] === 0);
   await page.screenshot({ path: path.join(DOSSIER, "lueurs-5-fort-ventilateur.png") });
+  await context.close();
+}
+// Les lampes changent de couleur : un fondu croisé entre les deux calques des lampes, jamais un saut.
+{
+  const { page, site, context } = await ouvrirMur(browser, { states: etats([chaude]) });
+  const deux = () => dansToile(page, `(r) => [...r.querySelectorAll(".lueurs .ambre")].map((i) => ({ o: +getComputedStyle(i).opacity, f: i.style.background }))`);
+  await attendre(page, () => document.querySelector("igor-toile")?.dataset.lueurHaut === "ambre", 9000);
+  await pose(page, 2300);
+  site.states = etats([bleue]);
+  await attendre(page, () => document.querySelector("igor-toile").shadowRoot.querySelectorAll(".lueurs .ambre")[1].classList.contains("montre"), 9000);
+  await pose(page, 700);
+  const c = await deux();
+  check("ambre → bleu : les deux calques se croisent", c.every((x) => x.o > 0.02 && x.o < 0.4) && c[1].f.includes(", 185, "));
+  await pose(page, 1700);
+  site.states = etats([bleue, chaude, e("light.v", "on", { rgb_color: [255, 0, 80] })]);
+  await attendre(page, () => document.querySelector("igor-toile").shadowRoot.querySelectorAll(".lueurs .ambre")[0].classList.contains("montre"), 9000);
+  await pose(page, 2300);
+  const m = await deux();
+  check("plusieurs couleurs : un mélange, un seul calque visible", m[1].o === 0 && m[0].o > 0.5 && m[0].f.split("radial-gradient").length === 4);
+  await page.screenshot({ path: path.join(DOSSIER, "lueurs-6-melange.png") });
   await context.close();
 }
 // Mouvement réduit : pas de fondu, la lueur change d'un coup (aucune animation).

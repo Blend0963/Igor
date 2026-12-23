@@ -195,26 +195,27 @@ def run(settings: Settings) -> None:
             log.error("[igor] route = \"direct\" but this ear is not paired (%s); staying on Home Assistant. "
                       "Pair it as README.md says", err)
 
-    def announce(text: str) -> None:
-        """Say a text with the voice of the chosen route."""
+    def announce(text: str) -> bool:
+        """Say a text with the voice of the chosen route. True: heard to its end (played here)."""
         if direct is not None:
             try:
                 direct.say(text)
-                return
+                return True
             except Exception as err:  # noqa: BLE001
                 if not (settings.ha_url and settings.satellite):
                     raise
                 log.warning("Direct voice failed (%s); the satellite says it", err)
         ha.announce(settings.ha_url, settings.ha_token, settings.satellite, text)
+        return False
 
     def say(text: str) -> None:
         listener.said(text)
         voice.say(lambda: announce(text))
 
-    def say_one(text: str) -> None:
+    def say_one(text: str) -> bool:
         """One sentence of a longer answer, inside the Speaker's voice.say."""
         listener.said(text)
-        announce(text)
+        return announce(text)
 
     def players_sounding(unknown: bool) -> bool:
         if settings.sound_from not in {"players", "both"} or not settings.media_players or watcher is None:

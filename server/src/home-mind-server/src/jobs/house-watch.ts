@@ -42,7 +42,8 @@ export interface WatchFinding {
 
 const COOLDOWN_MS: Record<WatchLevel, number> = { urgent: 3_600_000, warn: 6 * 3_600_000, info: 24 * 3_600_000 };
 const OPEN_MINUTES = 30;
-const UNAVAILABLE_MINUTES = 60;
+// A real failure, not a short disconnection: `last_changed` starts again as soon as the device answers once.
+const UNAVAILABLE_MINUTES = 6 * 60;
 const BATTERY_LOW = 15;
 const COLD = 5;
 const HOT = 35;
