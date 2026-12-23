@@ -23124,14 +23124,13 @@
   var TOILE_FONDU_BANDE = "content: ''; position: sticky; bottom: 0; flex: none; background: var(--t-fond); background-attachment: fixed; -webkit-mask-image: linear-gradient(to bottom, transparent, #000); mask-image: linear-gradient(to bottom, transparent, #000); pointer-events: none; z-index: 5;";
   // Le fondu au-dessus de la barre (0.93.1 pour les écrans de l'accueil, 0.94.0 pour tous les autres) : un écran qui
   // défile s'arrête juste au-dessus de la barre ; sa dernière hauteur s'efface au lieu d'être coupée net. Les écrans de
-  // B2 et la réponse d'Igor (qui ont leur fond) portent la bande ; le Homelab et la grande fenêtre d'un onglet
+  // B2 (qui ont leur fond) portent la bande ; la réponse d'Igor, le Homelab et la grande fenêtre d'un onglet
   // (Réglages, Agenda… dans un cadre, Météo, Mises à jour) le masque. Ils gardent assez de marge basse pour que la fin
   // du contenu reste nette. Les fenêtres flottantes, aux coins arrondis, n'atteignent pas le bord : elles n'en ont pas.
   var TOILE_FONDU_CSS = [
     ".ecran-b2 > .bas { padding-bottom: 58px; }",
     ".ecran-b2::after { height: 44px; margin-top: -44px; " + TOILE_FONDU_BANDE + " }",
-    ".vue { padding-bottom: 56px; }",
-    ".vue::after { height: 48px; margin-top: -70px; " + TOILE_FONDU_BANDE + " }",
+    ".vue { padding-bottom: 56px; " + toileFondu("48px", "0px") + " }",
     ".homelab .hl-corps { padding-bottom: 48px; " + toileFondu("48px", "0px") + " }",
     ".onglet-mur .o-corps { " + toileFondu("64px", "0px") + " }"
   ].join("\n");
@@ -23220,6 +23219,8 @@
       // Une gorge plus fine pour une petite touche : l'ombre du creux ne doit pas en noyer le dessin.
       var petit = Math.min(n.offsetWidth, n.offsetHeight) < 110;
       var gorge = mouvementCalque(n, "background:rgba(0,0,0,.16);box-shadow:" + (petit ? "inset 5px 5px 11px var(--t-lo), inset -4px -4px 9px var(--t-hi)" : "var(--t-gorge)") + ";opacity:0;");
+      // Une ligne à plat, sans rayon : le creux a tout de même des coins doux.
+      if (parseFloat(s.borderTopLeftRadius) === 0) gorge.style.borderRadius = "16px";
       n.appendChild(gorge); calques.push(gorge);
       animations.push(mouvementJouer(gorge, [{ opacity: 0 }, { opacity: 1 }], MOUVEMENT.appui, null, tenir));
       // `add` : un bouton déjà placé par une transformation la garde.
@@ -32757,10 +32758,11 @@
   //         ids() (les ids des pièces des échanges d'avant), garder(plan, question), replier().
   var TOILE_CONVERSATION_MS = 120000;
   var TOILE_CONVERSATION_CSS = [
-    ".vue { z-index: 70; left: 0; right: 0; top: 0; padding: 170px 48px 16px; background: var(--t-fond); }",
+    // Sans fond propre : l'accueil est caché pendant une réponse, et la lueur de la maison (croquis 177) reste visible.
+    ".vue { z-index: 70; left: 0; right: 0; top: 0; padding: 170px 48px 16px; }",
     ".haut { z-index: 71; }",
     // Pendant qu'Igor répond, sa zone (260 px) couvre le bas : la fin de la réponse se fait défiler au-dessus.
-    ":host([data-ecoute=parle]) .vue { padding-bottom: 148px; } :host([data-ecoute=parle]) .vue::after { display: none; }",
+    ":host([data-ecoute=parle]) .vue { padding-bottom: 148px; } :host([data-ecoute=parle]) .vue { -webkit-mask-image: none; mask-image: none; }",
     ".haut .fermer-conv { flex: none; width: 72px; height: 72px; border-radius: 50%; " + MATIERE.rond + " display: grid; place-items: center; font-size: 30px; padding: 0; }",
     ".regarde { flex: none; display: flex; align-items: center; gap: 14px; color: var(--t-dim); font-size: 26px; }",
     ".regarde .oeil { width: 28px; height: 28px; border-width: 3px; } .regarde .oeil i { width: 9px; height: 9px; }",

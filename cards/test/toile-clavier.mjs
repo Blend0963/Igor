@@ -11,13 +11,19 @@ await page.waitForTimeout(500);
 
 const clavierOuvert = () => dansToile(page, (r) => { const k = r.querySelector("igor-clavier"); return !!k && !k.hidden && !!k.offsetParent; });
 const champ = () => dansToile(page, (r) => r.querySelector(".demander .champ").value);
+// Le clavier s'ouvre en glissant : une place lue pendant l'ouverture n'est plus celle de la touche l'instant d'après (la
+// touche se dérobe sous le pointeur immobile, « pointerleave », et l'appui long s'annule). On attend la fin de ce glissement,
+// pas une durée ; les animations sans fin sont laissées.
+const pose = () => page.evaluate(() => Promise.all(document.querySelector("igor-toile").shadowRoot.querySelector("igor-clavier").getAnimations().filter((a) => a.effect.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))).then(() => 0));
 const touche = async (t) => {
+  await pose();
   const b = await page.evaluate((t) => { const k = document.querySelector("igor-toile").shadowRoot.querySelector("igor-clavier"); const e = [...k.shadowRoot.querySelectorAll("button")].find((x) => x.dataset.k === t); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, t);
   if (!b) throw new Error("touche absente : " + t);
   await page.mouse.click(b.x, b.y);
 };
 // L'appui long sur une lettre, puis l'accent choisi dans la bulle.
 const accent = async (lettre, a) => {
+  await pose();
   const b = await page.evaluate((t) => { const k = document.querySelector("igor-toile").shadowRoot.querySelector("igor-clavier"); const e = [...k.shadowRoot.querySelectorAll(".corps button")].find((x) => x.dataset.k === t); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, lettre);
   await page.mouse.move(b.x, b.y); await page.mouse.down(); await page.waitForTimeout(650); await page.mouse.up();
   await touche(a);

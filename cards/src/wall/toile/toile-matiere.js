@@ -217,14 +217,13 @@
   var TOILE_FONDU_BANDE = "content: ''; position: sticky; bottom: 0; flex: none; background: var(--t-fond); background-attachment: fixed; -webkit-mask-image: linear-gradient(to bottom, transparent, #000); mask-image: linear-gradient(to bottom, transparent, #000); pointer-events: none; z-index: 5;";
   // Le fondu au-dessus de la barre (0.93.1 pour les écrans de l'accueil, 0.94.0 pour tous les autres) : un écran qui
   // défile s'arrête juste au-dessus de la barre ; sa dernière hauteur s'efface au lieu d'être coupée net. Les écrans de
-  // B2 et la réponse d'Igor (qui ont leur fond) portent la bande ; le Homelab et la grande fenêtre d'un onglet
+  // B2 (qui ont leur fond) portent la bande ; la réponse d'Igor, le Homelab et la grande fenêtre d'un onglet
   // (Réglages, Agenda… dans un cadre, Météo, Mises à jour) le masque. Ils gardent assez de marge basse pour que la fin
   // du contenu reste nette. Les fenêtres flottantes, aux coins arrondis, n'atteignent pas le bord : elles n'en ont pas.
   var TOILE_FONDU_CSS = [
     ".ecran-b2 > .bas { padding-bottom: 58px; }",
     ".ecran-b2::after { height: 44px; margin-top: -44px; " + TOILE_FONDU_BANDE + " }",
-    ".vue { padding-bottom: 56px; }",
-    ".vue::after { height: 48px; margin-top: -70px; " + TOILE_FONDU_BANDE + " }",
+    ".vue { padding-bottom: 56px; " + toileFondu("48px", "0px") + " }",
     ".homelab .hl-corps { padding-bottom: 48px; " + toileFondu("48px", "0px") + " }",
     ".onglet-mur .o-corps { " + toileFondu("64px", "0px") + " }"
   ].join("\n");

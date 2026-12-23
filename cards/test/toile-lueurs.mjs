@@ -190,5 +190,15 @@ const pose = (page, ms) => page.waitForTimeout(ms);
   check("mouvement réduit : aucune transition", d === "0s");
   await context.close();
 }
+// Pendant une réponse d'Igor, rien d'opaque ne couvre la lueur (la réponse n'a pas de fond à elle).
+{
+  const { page, site, context } = await ouvrirMur(browser, { states: etats([e("light.salon", "on"), e("light.lampe", "on")]) });
+  site.etat = { mode: "toile", version: 9, plan: { v: 1, phrase: "C'est allumé.", niveau: 1, raison: "essai", suite: [], pieces: [], source: "mur" } };
+  await attendre(page, () => document.querySelector("igor-toile")?.mode === "toile", 9000);
+  await page.waitForTimeout(400);
+  const vue = await dansToile(page, `(r) => { const v = r.querySelector(".vue"), c = getComputedStyle(v); return !v.hidden && c.backgroundColor === "rgba(0, 0, 0, 0)" && c.backgroundImage === "none"; }`);
+  check("une réponse d'Igor laisse voir la lueur des lampes", vue && await page.evaluate(() => document.querySelector("igor-toile").dataset.lueurHaut) === "ambre");
+  await context.close();
+}
 await browser.close();
 process.exit(bilan() ? 1 : 0);

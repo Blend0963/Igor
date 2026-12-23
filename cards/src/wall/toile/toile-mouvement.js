@@ -83,6 +83,8 @@
       // Une gorge plus fine pour une petite touche : l'ombre du creux ne doit pas en noyer le dessin.
       var petit = Math.min(n.offsetWidth, n.offsetHeight) < 110;
       var gorge = mouvementCalque(n, "background:rgba(0,0,0,.16);box-shadow:" + (petit ? "inset 5px 5px 11px var(--t-lo), inset -4px -4px 9px var(--t-hi)" : "var(--t-gorge)") + ";opacity:0;");
+      // Une ligne à plat, sans rayon : le creux a tout de même des coins doux.
+      if (parseFloat(s.borderTopLeftRadius) === 0) gorge.style.borderRadius = "16px";
       n.appendChild(gorge); calques.push(gorge);
       animations.push(mouvementJouer(gorge, [{ opacity: 0 }, { opacity: 1 }], MOUVEMENT.appui, null, tenir));
       // `add` : un bouton déjà placé par une transformation la garde.
