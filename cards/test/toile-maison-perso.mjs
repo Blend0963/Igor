@@ -38,7 +38,7 @@ check("Accueil : « Tout éteindre » a la hauteur et la ligne de ses voisines",
 const versMaison = async () => { await toucher(page, (r) => [...r.querySelectorAll(".barre button")].find((b) => b.textContent.trim() === "Maison")); await page.waitForTimeout(700); };
 await versMaison();
 // 1b. Couleur réelle des lampes : rose, blanc chaud, et sans couleur (le jaune d'avant).
-check("Lampes : la rose est rose, la blanche n'est pas rose, la lampe sans couleur garde le jaune", await dansToile(page, (r) => { const f = (id) => r.querySelector('.app[data-entite="' + id + '"] svg').style.fill; return f("light.rose") === "rgb(255, 105, 180)" && f("light.chaud") !== f("light.rose") && f("light.salon") === ""; }));
+check("Lampes : la rose est rose, la blanche n'est pas rose, la lampe sans couleur garde le jaune", await dansToile(page, (r) => { const f = (id) => getComputedStyle(r.querySelector('.app[data-entite="' + id + '"] svg')).color; const s = r.querySelector('.app[data-entite="light.salon"]'); return f("light.rose") === "rgb(255, 105, 180)" && f("light.chaud") !== f("light.rose") && s.style.getPropertyValue("--c") === ""; }));
 await capture(page, "maison-couleurs.png");
 await toucher(page, (r) => r.querySelector('.piece-tuile[data-piece="scenes"]'));
 await page.waitForTimeout(500);

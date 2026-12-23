@@ -48,6 +48,10 @@
     telephone: "<path d='M6.5 3.5h3l1.5 4-2 1.5a12 12 0 0 0 6 6l1.5-2 4 1.5v3a2 2 0 0 1-2 2A15.5 15.5 0 0 1 4.5 5.5a2 2 0 0 1 2-2z'/>",
     alerte: "<path d='M12 4L2.8 19.5h18.4zM12 10v4.5M12 17.2h.01'/>",
     mobile: "<rect x='6.5' y='2.5' width='11' height='19' rx='2.5'/><path d='M11 18.5h2'/>",
+    cadenas: "<rect x='5' y='10.5' width='14' height='10' rx='2.5'/><path d='M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2'/>",
+    bouclier: "<path d='M12 3l7.500 2.800v5.700c0 4.600-3 8-7.500 9.500-4.500-1.500-7.500-4.900-7.500-9.500V5.800z'/>",
+    prise: "<path d='M8.5 3v5M15.5 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4'/>",
+    mesure: "<path d='M5 19v-5M12 19V9M19 19V5'/>",
     etincelle: "<path d='M12 3.5l2 6 6 2.5-6 2.5-2 6-2-6-6-2.5 6-2.5z'/>"
   };
   var TOILE_TRAITS_CSS = "svg.i-t.i-t { width: 1em; height: 1em; flex: none; fill: none !important; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }";

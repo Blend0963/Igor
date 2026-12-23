@@ -143,6 +143,7 @@ wall/toile/toile-actualites.js
 wall/toile/toile-reveil.js
 wall/toile/toile-accueil.js
 wall/toile/toile-options.js
+wall/toile/toile-tuile.js
 wall/toile/toile-maison.js
 wall/toile/toile-homelab.js
 wall/toile/toile-recents.js

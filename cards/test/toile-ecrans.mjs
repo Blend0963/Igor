@@ -81,8 +81,8 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   await toucher(page, (r) => r.querySelector('.pieces .piece-tuile[data-piece="salon"]'));
   await page.waitForTimeout(300);
   const m2 = await dansToile(page, (r) => r.querySelector(".pan.maison").textContent);
-  check("Maison : la pièce ouvre ses commandes en grand (onglets et gestes de groupe)", m2.includes("Lumières") && m2.includes("Volets") && m2.includes("Télé et son") && m2.includes("Tout éteindre") && m2.includes("Tout à 30 %"));
-  check("Maison : les appareils de la pièce en tuiles, avec leur état", await dansToile(page, (r) => { const t = r.querySelector('.pan.maison .app[data-entite="light.salon"] .tuile'); return !!t && /allumé · 60 %/.test(t.textContent) && t.getBoundingClientRect().height >= 56; }));
+  check("Maison : la pièce ouvre ses commandes en grand (onglets et gestes de groupe)", m2.includes("Lumières") && m2.includes("Télé et son") && m2.includes("Tout éteindre") && m2.includes("Tout à 30 %"));
+  check("Maison : les appareils de la pièce en tuiles, avec leur état", await dansToile(page, (r) => { const t = r.querySelector('.pan.maison .app[data-entite="light.salon"] .tuile'); return !!t && /60 %/.test(t.textContent) && t.getBoundingClientRect().height >= 56; }));
   await toucher(page, (r) => r.querySelector('.pieces .piece-tuile[data-piece="entree"]'));
   await page.waitForTimeout(300);
   check("Maison : l'entrée ouvre l'onglet Sécurité", (await dansToile(page, (r) => r.querySelector(".onglets button.on").textContent)) === "Sécurité");

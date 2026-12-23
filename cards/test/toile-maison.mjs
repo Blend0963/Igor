@@ -26,8 +26,8 @@ site.agirs.length = 0;
 await toucher(page, (r) => r.querySelector('.app[data-entite="light.salon"] .tuile'));
 await page.waitForTimeout(300);
 check("toucher la tuile d'une lumière la bascule (son jeton « basculer »)", site.agirs.length === 1 && site.agirs[0][0].jeton === "a".repeat(22));
-await toucher(page, (r) => r.querySelector('.pan.maison .onglets button[data-onglet="volets"]'));
-await page.waitForTimeout(200);
+// Croquis 175 : dans une pièce qui a des lampes, le volet est avec elles.
+check("Maison : le volet du salon est dans « Lumières », sans onglet à part", await dansToile(page, (r) => !r.querySelector('.pan.maison .onglets button[data-onglet="volets"]') && !!r.querySelector('.app[data-entite="cover.salon"] .lam')));
 await toucher(page, (r) => r.querySelector('.app[data-entite="cover.salon"] .tuile'));
 await page.waitForTimeout(200);
 check("toucher un volet ouvre sa tuile en grand, avec ses boutons de 64 px", await dansToile(page, (r) => { const a = r.querySelector('.app[data-entite="cover.salon"]'); const b = [...a.querySelectorAll(".cmd button")]; return a.classList.contains("ouverte") && b.length === 3 && b.every((x) => x.getBoundingClientRect().height >= 64 && x.getBoundingClientRect().right <= 1080); }));

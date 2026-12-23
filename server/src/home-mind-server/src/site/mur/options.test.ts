@@ -15,7 +15,7 @@ function feuille(e: ReturnType<typeof E>, permis: (s: string) => boolean = () =>
 }
 
 describe("la feuille d'options d'un appareil du mur", () => {
-  it("une lumière couleur et blanc : allumer/éteindre, intensité, blanc dans les bornes de la lampe, dix couleurs", () => {
+  it("une lumière couleur et blanc : allumer/éteindre, intensité, blanc dans les bornes de la lampe, neuf couleurs, et celle de la lampe", () => {
     const { o, jetons, groupe } = feuille(E("light.bandeau", "on", { friendly_name: "Bandeau", brightness: 128, supported_color_modes: ["color_temp", "hs"], min_color_temp_kelvin: 2200, max_color_temp_kelvin: 6000, color_temp_kelvin: 3000 }));
     expect(o.groupes.map((g) => [g.genre, g.libelle])).toEqual([["boutons", "Lumière"], ["curseur", "Intensité"], ["curseur", "Chaleur du blanc"], ["couleurs", "Couleur"]]);
     const i = groupe("Intensité") as Extract<GroupeOption, { genre: "curseur" }>;
@@ -23,7 +23,7 @@ describe("la feuille d'options d'un appareil du mur", () => {
     expect(jetons.lire(i.jeton)).toMatchObject({ outil: "call_service_valeur", usage: "repetable", arguments: { domain: "light", service: "turn_on", entity_id: ["light.bandeau"], cle: "brightness_pct", borne: { genre: "entier", min: 1, max: 100 } } });
     const b = groupe("Chaleur du blanc") as Extract<GroupeOption, { genre: "curseur" }>;
     expect(b).toMatchObject({ min: 2200, max: 6000, valeur: 3000 });
-    expect((groupe("Couleur") as Extract<GroupeOption, { genre: "couleurs" }>).couleurs).toHaveLength(10);
+    expect((groupe("Couleur") as Extract<GroupeOption, { genre: "couleurs" }>).couleurs).toHaveLength(9);
     // Aucune commande dans la feuille : seulement des jetons.
     expect(JSON.stringify(o)).not.toContain("turn_on");
   });
