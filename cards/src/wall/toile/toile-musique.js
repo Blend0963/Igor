@@ -176,7 +176,7 @@
       var pb = fabriquerPiece({ type: "bibliotheque", sorte: "native", donnees: {} }, null, toile.contexte());
       pb.classList.add("piece-b2");
       biblio.appendChild(pb);
-      o.bouton(e.bas, "Fermer", b2.fermer, "fort");
+      o.bouton(e.bas, "Fermer", function () { b2.fermer(); mouvementRetour(toile.r); }, "fort");
       lire();
     }
 

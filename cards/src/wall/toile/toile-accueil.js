@@ -31,7 +31,7 @@
     ".accueil .entete .oeil { width: 38px; height: 38px; border-width: 2.5px; } .accueil .entete .oeil i { width: 13px; height: 13px; }",
     ".accueil .entete .la { color: var(--t-dim); font-size: 22px; display: flex; align-items: center; gap: 12px; } .accueil .entete .la::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--t-green); }",
     // L'heure (deux-points gris), la date, puis la phrase d'Igor : petite, grise, son trait rouge à gauche.
-    ".accueil .heure { font: 300 216px/0.9 var(--t-num); letter-spacing: -.045em; font-feature-settings: 'tnum'; margin: 46px 0 0 -6px; color: var(--t-fg); } .accueil .heure span { color: var(--t-mute); margin: 0 -.04em; position: relative; top: -.05em; }",
+    ".accueil .heure { font: 300 216px/0.9 var(--t-num); letter-spacing: -.045em; font-feature-settings: 'tnum'; margin: 46px 0 0 -6px; color: var(--t-fg); } .accueil .heure em { display: inline-block; font-style: normal; } .accueil .heure span { color: var(--t-mute); margin: 0 -.04em; position: relative; top: -.05em; }",
     ".accueil .date { font-size: 34px; line-height: 40px; margin-top: 22px; color: var(--t-fg); }",
     ".accueil .phrase-igor { font-size: 29px; line-height: 1.35; color: var(--t-dim); margin-top: 14px; padding-left: 19px; position: relative; } .accueil .phrase-igor::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: var(--t-red); }",
     ".accueil .phrase-igor.longue { font-size: 27px; } .accueil .phrase-igor.tres-longue { font-size: 25px; line-height: 1.3; } .accueil .phrase-igor:empty { display: none; }",
@@ -186,7 +186,7 @@
     function horloge() {
       var d = new Date();
       var hm = hhmm(d).split(":");
-      if (heure.dataset.h !== hm.join(":")) { heure.dataset.h = hm.join(":"); heure.replaceChildren(document.createTextNode(hm[0])); el("span", "", heure, ":"); heure.appendChild(document.createTextNode(hm[1])); }
+      if (heure.dataset.h !== hm.join(":")) { var avant = heure.dataset.h; heure.dataset.h = hm.join(":"); heure.replaceChildren(document.createTextNode(hm[0])); el("span", "", heure, ":"); var minutes = el("em", "", heure, hm[1]); if (avant) mouvementChiffre(minutes); }
       date.textContent = TOILE_JOURS[d.getDay()] + " " + d.getDate() + " " + TOILE_MOIS[d.getMonth()];
       cours.dessiner();
       if (!panneau.el.hidden) panneau.dessiner();

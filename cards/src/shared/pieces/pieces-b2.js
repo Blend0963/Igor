@@ -9,7 +9,7 @@
   var B2_CSS = [
     ":host { display: block; min-height: 0; height: 100%; }",
     // Le corps défile en gardant la place des ombres de ses boutons, sur les côtés et en bas (pièce commune `debordCotes`).
-    ".defile { height: 100%; overflow: auto; touch-action: pan-y; " + PIECES_MATIERE.debordCotes + " }",
+    ".defile { height: var(--defile-h, 100%); overflow: auto; touch-action: pan-y; " + PIECES_MATIERE.debordCotes + " }",
     ".lignes { display: flex; flex-direction: column; gap: calc(6px * var(--p-z)); }",
     ".ligne { display: flex; align-items: center; gap: calc(10px * var(--p-z)); min-height: calc(32px * var(--p-z)); }",
     ".ligne .h { font-family: var(--p-num); color: var(--p-dim); min-width: calc(52px * var(--p-z)); }",

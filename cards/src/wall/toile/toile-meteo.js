@@ -27,7 +27,7 @@
     ".meteo-mur .m-vig { " + MATIERE.verre + " border-radius: var(--t-r-carte); } .meteo-mur .m-vig.jaune { --c: var(--t-c-ambre); } .meteo-mur .m-vig.orange { --c: 232,131,58; } .meteo-mur .m-vig.rouge { --c: var(--t-c-rouge); }",
     ".meteo-mur .m-vig b { font-size: 28px; } .meteo-mur .m-petit { color: var(--t-dim); font-size: 21px; }",
     ".meteo-mur .m-barres { display: flex; align-items: flex-end; gap: 8px; height: 120px; }",
-    ".meteo-mur .m-barres i { flex: 1; background: var(--t-line); border-radius: 6px 6px 2px 2px; min-height: 4px; transition: height 0.6s ease-out; } .meteo-mur .m-barres i.p { background: var(--t-blue); }",
+    ".meteo-mur .m-barres i { flex: 1; background: var(--t-line); border-radius: 6px 6px 2px 2px; min-height: 4px; } .meteo-mur .m-barres i.p { background: var(--t-blue); }",
     ".meteo-mur .m-legende { display: flex; justify-content: space-between; color: var(--t-dim); font-size: 19px; }",
     ".meteo-mur .m-heures { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px 8px; }",
     ".meteo-mur .m-heure { display: flex; flex-direction: column; align-items: center; gap: 6px; } .meteo-mur .m-heure svg.i-t { font-size: 42px; }",
@@ -154,7 +154,7 @@
         b.style.height = b.dataset.h + "%";
         b.title = toileNombre(Math.round(mm * 10) / 10) + " mm";
       });
-      meteoSceneRemplir(barres);
+      mouvementBarres(barres);
       var lg = el("div", "m-legende", p);
       ["maint.", "+30 min", "+1 h", "+1 h 30", "+2 h"].forEach(function (t) { el("span", "", lg, t); });
     }

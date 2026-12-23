@@ -24,7 +24,7 @@
     ".ecran-b2 .entete .dit { color: var(--t-dim); font-size: 24px; }",
     ".ecran-b2::after { height: calc(var(--barre-h) + 64px); margin-top: calc(-1 * (var(--barre-h) + 64px)); -webkit-mask-image: linear-gradient(to bottom, transparent, #000 64px); mask-image: linear-gradient(to bottom, transparent, #000 64px); }",
     ".ecran-b2 .corps { flex: 1 0 auto; min-height: 0; overflow: visible; padding: 8px 48px 24px; display: flex; flex-direction: column; gap: 28px; touch-action: pan-y; }",
-    ".ecran-b2 .bloc { padding: 26px 32px; display: flex; flex-direction: column; gap: 16px; " + MATIERE.carte + " }",
+    ".ecran-b2 .bloc, .ecran-b2 .piece-b2 { flex: none; height: auto; --defile-h: auto; } .ecran-b2 .bloc { padding: 26px 32px; display: flex; flex-direction: column; gap: 16px; " + MATIERE.carte + " }",
     ".ecran-b2 .bloc > .t { font-size: 19px; " + MATIERE.etiquette + " }",
     ".ecran-b2 .grand { font: 300 44px/1.25 var(--t-font); }",
     ".ecran-b2 .moyen { font-size: 28px; color: var(--t-dim); }",
@@ -398,7 +398,7 @@
         if (s === 403) dire("Les pages ne sont pas permises sur ce mur.", true);
         else toilePanne(listes, function () { ouvrirPages(); }, "Les pages gardées ne répondent pas");
       });
-      bouton(e.bas, "Fermer", fermer, "fort");
+      bouton(e.bas, "Fermer", function () { fermer(); mouvementRetour(r); }, "fort");
     }
 
     // ===== l'ouverture d'une page =====

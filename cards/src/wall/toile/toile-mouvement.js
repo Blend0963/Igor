@@ -60,23 +60,31 @@
     }
     function descendre(n) {
       var s = getComputedStyle(n), reduit = mouvementReduit(), relief = s.boxShadow !== "none", animations = [], calques = [];
+      var parent = n.parentElement, repere = null;
       var avant = { position: n.style.position, ombre: n.style.boxShadow };
       if (s.position === "static") n.style.position = "relative";
       var tenir = { fill: "forwards" };
-      // Au plus 12 px de retrait : une grande ligne ne se dérobe pas sous le doigt.
-      var creux = 1 - Math.min(0.03, 12 / Math.max(1, n.offsetWidth));
-      if (relief || reduit) {
-        // Son ombre (et la lueur du bouton ambre) passe sur un calque qui s'éteint ; le creux monte à la place. Une pièce
-        // qui découpe son contenu garde la sienne : le calque y serait rogné.
-        if (relief && s.overflowX === "visible") {
-          var lueur = mouvementCalque(n, "box-shadow:" + s.boxShadow + ";");
-          n.style.boxShadow = "none"; n.appendChild(lueur); calques.push(lueur);
-          animations.push(mouvementJouer(lueur, [{ opacity: 1 }, { opacity: 0 }], MOUVEMENT.appui, null, tenir));
+      var creux = 0.97;
+      // Son ombre (et la lueur du bouton ambre) passe sur un calque qui s'éteint, le creux monte à la place : c'est
+      // « sorti » qui devient « enfoncé ». Une pièce qui découpe son contenu rognerait l'ombre : le calque se pose alors
+      // juste derrière elle, à la même place.
+      if (relief) {
+        var lueur = mouvementCalque(n, "box-shadow:" + s.boxShadow + ";");
+        if (s.overflowX === "visible") n.appendChild(lueur);
+        else if (parent) {
+          if (getComputedStyle(parent).position === "static") { repere = parent.style.position; parent.style.position = "relative"; }
+          lueur.style.left = n.offsetLeft + "px"; lueur.style.top = n.offsetTop + "px"; lueur.style.right = lueur.style.bottom = "auto";
+          lueur.style.width = n.offsetWidth + "px"; lueur.style.height = n.offsetHeight + "px";
+          parent.insertBefore(lueur, n);
         }
-        var gorge = mouvementCalque(n, "background:rgba(0,0,0,.14);box-shadow:var(--t-gorge);opacity:0;");
-        n.appendChild(gorge); calques.push(gorge);
-        animations.push(mouvementJouer(gorge, [{ opacity: 0 }, { opacity: 1 }], MOUVEMENT.appui, null, tenir));
+        n.style.boxShadow = "none"; calques.push(lueur);
+        animations.push(mouvementJouer(lueur, [{ opacity: 1 }, { opacity: 0 }], MOUVEMENT.appui, null, tenir));
       }
+      // Une gorge plus fine pour une petite touche : l'ombre du creux ne doit pas en noyer le dessin.
+      var petit = Math.min(n.offsetWidth, n.offsetHeight) < 110;
+      var gorge = mouvementCalque(n, "background:rgba(0,0,0,.16);box-shadow:" + (petit ? "inset 5px 5px 11px var(--t-lo), inset -4px -4px 9px var(--t-hi)" : "var(--t-gorge)") + ";opacity:0;");
+      n.appendChild(gorge); calques.push(gorge);
+      animations.push(mouvementJouer(gorge, [{ opacity: 0 }, { opacity: 1 }], MOUVEMENT.appui, null, tenir));
       // `add` : un bouton déjà placé par une transformation la garde.
       var bas = reduit ? null : mouvementJouer(n, [{ transform: "scale(1)" }, { transform: "scale(" + creux + ")" }], MOUVEMENT.appui, null, { fill: "forwards", composite: "add" });
       if (bas) animations.push(bas);
@@ -87,6 +95,7 @@
         animations.forEach(function (a) { if (a) a.cancel(); });
         calques.forEach(function (c) { c.remove(); });
         n.style.position = avant.position; n.style.boxShadow = avant.ombre;
+        if (repere != null && parent) parent.style.position = repere;
       }
       // Un appui bref va jusqu'au fond avant de ressortir : l'action, elle, est déjà partie.
       function remonter() {
@@ -95,7 +104,7 @@
           var creuxLa = i === calques.length - 1;
           animations.push(mouvementJouer(c, [{ opacity: creuxLa ? 1 : 0 }, { opacity: creuxLa ? 0 : 1 }], MOUVEMENT.etat, null, tenir));
         });
-        if (bas) animations.push(mouvementJouer(n, [{ transform: "scale(" + creux + ")", easing: MOUVEMENT.courbe }, { transform: "scale(" + (2 - creux - (1 - creux) / 3) + ")", offset: 0.55, easing: MOUVEMENT.courbe }, { transform: "scale(1)" }], MOUVEMENT.etat, ranger, { easing: "linear", composite: "add" }), bas.cancel());
+        if (bas) animations.push(mouvementJouer(n, [{ transform: "scale(" + creux + ")", easing: MOUVEMENT.courbe }, { transform: "scale(1.02)", offset: 0.55, easing: MOUVEMENT.courbe }, { transform: "scale(1)" }], MOUVEMENT.etat, ranger, { easing: "linear", composite: "add" }), bas.cancel());
         else setTimeout(ranger, MOUVEMENT.etat);
       }
       o.lever = function () {
@@ -112,11 +121,28 @@
       var n = bouton(e);
       if (!n) return;
       if (enCours.has(n)) enCours.get(n).ranger();
-      enCours.set(n, descendre(n));
+      var o = descendre(n);
+      o.x = e.clientX; o.y = e.clientY; o.doigt = e.pointerId;
+      enCours.set(n, o);
     }, { capture: true, passive: true });
-    // Le lâcher (ou le défilement qui prend la main) remonte tout ce qui est enfoncé.
+    // Le doigt qui part (défiler, glisser d'un écran à l'autre) n'appuie plus : la pièce ressort tout de suite.
+    window.addEventListener("pointermove", function (e) {
+      enCours.forEach(function (o) { if (!o.leve && o.doigt === e.pointerId && Math.hypot(e.clientX - o.x, e.clientY - o.y) > 14) o.lever(); });
+    }, { capture: true, passive: true });
+    // Le lâcher (ou le défilement du navigateur) remonte tout ce qui est enfoncé.
     ["pointerup", "pointercancel"].forEach(function (t) {
       window.addEventListener(t, function () { enCours.forEach(function (o) { o.lever(); }); }, { capture: true, passive: true });
+    });
+  }
+
+  // ----- un chiffre qui change, des barres qui poussent -----
+  // Le nouveau texte arrive en montant de 10 px, en fondu ; rien au premier affichage ni quand il ne change pas.
+  function mouvementChiffre(n) { mouvementJouer(n, [mouvementReduit() ? { opacity: 0 } : { opacity: 0, transform: "translateY(10px)" }, {}], MOUVEMENT.etat); }
+  // Les barres (la pluie des deux heures) poussent du bas, l'une après l'autre.
+  function mouvementBarres(boite) {
+    Array.prototype.forEach.call(boite.children, function (b, i) {
+      b.style.transformOrigin = "50% 100%";
+      mouvementJouer(b, [mouvementReduit() ? { opacity: 0 } : { transform: "scaleY(0)" }, {}], MOUVEMENT.feuille, null, { delay: Math.min(i, 12) * 20, fill: "backwards" });
     });
   }
 

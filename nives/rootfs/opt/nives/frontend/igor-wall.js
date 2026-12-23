@@ -23197,23 +23197,31 @@
     }
     function descendre(n) {
       var s = getComputedStyle(n), reduit = mouvementReduit(), relief = s.boxShadow !== "none", animations = [], calques = [];
+      var parent = n.parentElement, repere = null;
       var avant = { position: n.style.position, ombre: n.style.boxShadow };
       if (s.position === "static") n.style.position = "relative";
       var tenir = { fill: "forwards" };
-      // Au plus 12 px de retrait : une grande ligne ne se dérobe pas sous le doigt.
-      var creux = 1 - Math.min(0.03, 12 / Math.max(1, n.offsetWidth));
-      if (relief || reduit) {
-        // Son ombre (et la lueur du bouton ambre) passe sur un calque qui s'éteint ; le creux monte à la place. Une pièce
-        // qui découpe son contenu garde la sienne : le calque y serait rogné.
-        if (relief && s.overflowX === "visible") {
-          var lueur = mouvementCalque(n, "box-shadow:" + s.boxShadow + ";");
-          n.style.boxShadow = "none"; n.appendChild(lueur); calques.push(lueur);
-          animations.push(mouvementJouer(lueur, [{ opacity: 1 }, { opacity: 0 }], MOUVEMENT.appui, null, tenir));
+      var creux = 0.97;
+      // Son ombre (et la lueur du bouton ambre) passe sur un calque qui s'éteint, le creux monte à la place : c'est
+      // « sorti » qui devient « enfoncé ». Une pièce qui découpe son contenu rognerait l'ombre : le calque se pose alors
+      // juste derrière elle, à la même place.
+      if (relief) {
+        var lueur = mouvementCalque(n, "box-shadow:" + s.boxShadow + ";");
+        if (s.overflowX === "visible") n.appendChild(lueur);
+        else if (parent) {
+          if (getComputedStyle(parent).position === "static") { repere = parent.style.position; parent.style.position = "relative"; }
+          lueur.style.left = n.offsetLeft + "px"; lueur.style.top = n.offsetTop + "px"; lueur.style.right = lueur.style.bottom = "auto";
+          lueur.style.width = n.offsetWidth + "px"; lueur.style.height = n.offsetHeight + "px";
+          parent.insertBefore(lueur, n);
         }
-        var gorge = mouvementCalque(n, "background:rgba(0,0,0,.14);box-shadow:var(--t-gorge);opacity:0;");
-        n.appendChild(gorge); calques.push(gorge);
-        animations.push(mouvementJouer(gorge, [{ opacity: 0 }, { opacity: 1 }], MOUVEMENT.appui, null, tenir));
+        n.style.boxShadow = "none"; calques.push(lueur);
+        animations.push(mouvementJouer(lueur, [{ opacity: 1 }, { opacity: 0 }], MOUVEMENT.appui, null, tenir));
       }
+      // Une gorge plus fine pour une petite touche : l'ombre du creux ne doit pas en noyer le dessin.
+      var petit = Math.min(n.offsetWidth, n.offsetHeight) < 110;
+      var gorge = mouvementCalque(n, "background:rgba(0,0,0,.16);box-shadow:" + (petit ? "inset 5px 5px 11px var(--t-lo), inset -4px -4px 9px var(--t-hi)" : "var(--t-gorge)") + ";opacity:0;");
+      n.appendChild(gorge); calques.push(gorge);
+      animations.push(mouvementJouer(gorge, [{ opacity: 0 }, { opacity: 1 }], MOUVEMENT.appui, null, tenir));
       // `add` : un bouton déjà placé par une transformation la garde.
       var bas = reduit ? null : mouvementJouer(n, [{ transform: "scale(1)" }, { transform: "scale(" + creux + ")" }], MOUVEMENT.appui, null, { fill: "forwards", composite: "add" });
       if (bas) animations.push(bas);
@@ -23224,6 +23232,7 @@
         animations.forEach(function (a) { if (a) a.cancel(); });
         calques.forEach(function (c) { c.remove(); });
         n.style.position = avant.position; n.style.boxShadow = avant.ombre;
+        if (repere != null && parent) parent.style.position = repere;
       }
       // Un appui bref va jusqu'au fond avant de ressortir : l'action, elle, est déjà partie.
       function remonter() {
@@ -23232,7 +23241,7 @@
           var creuxLa = i === calques.length - 1;
           animations.push(mouvementJouer(c, [{ opacity: creuxLa ? 1 : 0 }, { opacity: creuxLa ? 0 : 1 }], MOUVEMENT.etat, null, tenir));
         });
-        if (bas) animations.push(mouvementJouer(n, [{ transform: "scale(" + creux + ")", easing: MOUVEMENT.courbe }, { transform: "scale(" + (2 - creux - (1 - creux) / 3) + ")", offset: 0.55, easing: MOUVEMENT.courbe }, { transform: "scale(1)" }], MOUVEMENT.etat, ranger, { easing: "linear", composite: "add" }), bas.cancel());
+        if (bas) animations.push(mouvementJouer(n, [{ transform: "scale(" + creux + ")", easing: MOUVEMENT.courbe }, { transform: "scale(1.02)", offset: 0.55, easing: MOUVEMENT.courbe }, { transform: "scale(1)" }], MOUVEMENT.etat, ranger, { easing: "linear", composite: "add" }), bas.cancel());
         else setTimeout(ranger, MOUVEMENT.etat);
       }
       o.lever = function () {
@@ -23249,11 +23258,28 @@
       var n = bouton(e);
       if (!n) return;
       if (enCours.has(n)) enCours.get(n).ranger();
-      enCours.set(n, descendre(n));
+      var o = descendre(n);
+      o.x = e.clientX; o.y = e.clientY; o.doigt = e.pointerId;
+      enCours.set(n, o);
     }, { capture: true, passive: true });
-    // Le lâcher (ou le défilement qui prend la main) remonte tout ce qui est enfoncé.
+    // Le doigt qui part (défiler, glisser d'un écran à l'autre) n'appuie plus : la pièce ressort tout de suite.
+    window.addEventListener("pointermove", function (e) {
+      enCours.forEach(function (o) { if (!o.leve && o.doigt === e.pointerId && Math.hypot(e.clientX - o.x, e.clientY - o.y) > 14) o.lever(); });
+    }, { capture: true, passive: true });
+    // Le lâcher (ou le défilement du navigateur) remonte tout ce qui est enfoncé.
     ["pointerup", "pointercancel"].forEach(function (t) {
       window.addEventListener(t, function () { enCours.forEach(function (o) { o.lever(); }); }, { capture: true, passive: true });
+    });
+  }
+
+  // ----- un chiffre qui change, des barres qui poussent -----
+  // Le nouveau texte arrive en montant de 10 px, en fondu ; rien au premier affichage ni quand il ne change pas.
+  function mouvementChiffre(n) { mouvementJouer(n, [mouvementReduit() ? { opacity: 0 } : { opacity: 0, transform: "translateY(10px)" }, {}], MOUVEMENT.etat); }
+  // Les barres (la pluie des deux heures) poussent du bas, l'une après l'autre.
+  function mouvementBarres(boite) {
+    Array.prototype.forEach.call(boite.children, function (b, i) {
+      b.style.transformOrigin = "50% 100%";
+      mouvementJouer(b, [mouvementReduit() ? { opacity: 0 } : { transform: "scaleY(0)" }, {}], MOUVEMENT.feuille, null, { delay: Math.min(i, 12) * 20, fill: "backwards" });
     });
   }
 
@@ -24620,8 +24646,7 @@
   // Les animations ne touchent que transform et opacity. Elles s'ARRÊTENT : page cachée (visibilitychange), mur
   // en veille (le noir de toile-noir.js appelle `meteoSceneRaison("veille", …)`) et préférence « réduire les
   // animations » (CSS). Les feuilles de style se posent là où la scène se pose : `METEO_SCENE_CSS`.
-  // À l'ouverture : la température monte jusqu'à sa valeur (`meteoSceneCompter`), la barre de pluie se remplit de
-  // gauche à droite (`meteoSceneRemplir`) ; une fois, puis tout se calme.
+  // À l'ouverture : la température monte jusqu'à sa valeur (`meteoSceneCompter`) ; une fois, puis tout se calme.
   var METEO_SCENE_NS = "http://www.w3.org/2000/svg";
   // Les conditions de Home Assistant (weather.*) vers une scène.
   var METEO_SCENE_HA = { "sunny": "soleil", "clear-night": "nuit", "partlycloudy": "peu", "cloudy": "nuages", "fog": "nuages", "rainy": "pluie", "pouring": "pluie",
@@ -24765,14 +24790,6 @@
       if (!noeud.isConnected || v >= fin) { clearInterval(pas); noeud.textContent = dit(fin); return; }
       noeud.textContent = dit(v);
     }, 60);
-  }
-  // La barre qui se remplit de gauche à droite : chaque enfant porte sa hauteur finale (data-h, en %) ; une transition
-  // CSS (`height`) fait le reste. Immédiat avec « réduire les animations ».
-  function meteoSceneRemplir(barres) {
-    var cases = Array.prototype.slice.call(barres.children);
-    if (meteoSceneReduit()) { cases.forEach(function (b) { b.style.height = b.dataset.h + "%"; }); return; }
-    cases.forEach(function (b) { b.style.height = "4%"; });
-    cases.forEach(function (b, i) { setTimeout(function () { if (b.isConnected) b.style.height = b.dataset.h + "%"; }, 120 + i * 70); });
   }
   // ----- les dessins du ciel d'Igor, famille « Doux » (croquis 166, fabriqués par familles.mjs et scenes.mjs) -----
   // Ne pas modifier à la main : ces chaînes sont la sortie du croquis (dépôt de travail), refaites par son script.
@@ -26171,7 +26188,7 @@
   var B2_CSS = [
     ":host { display: block; min-height: 0; height: 100%; }",
     // Le corps défile en gardant la place des ombres de ses boutons, sur les côtés et en bas (pièce commune `debordCotes`).
-    ".defile { height: 100%; overflow: auto; touch-action: pan-y; " + PIECES_MATIERE.debordCotes + " }",
+    ".defile { height: var(--defile-h, 100%); overflow: auto; touch-action: pan-y; " + PIECES_MATIERE.debordCotes + " }",
     ".lignes { display: flex; flex-direction: column; gap: calc(6px * var(--p-z)); }",
     ".ligne { display: flex; align-items: center; gap: calc(10px * var(--p-z)); min-height: calc(32px * var(--p-z)); }",
     ".ligne .h { font-family: var(--p-num); color: var(--p-dim); min-width: calc(52px * var(--p-z)); }",
@@ -27774,7 +27791,7 @@
     // De même le Homelab, et les écrans Musique, Bureau et Pages (leur en-tête défile avec eux).
     ":host([data-appel]) .homelab { padding-top: 172px; } :host([data-appel]) .ecran-b2 { padding-top: 144px; }",
     ".bandeau-appel.sonne { border-color: rgba(var(--t-c-vert), .6); }",
-    ".bandeau-appel > svg { flex: none; width: 48px; height: 48px; color: var(--t-green); }",
+    ".bandeau-appel > svg { flex: none; font-size: 48px; color: var(--t-green); }",
     ".bandeau-appel.sonne > svg { animation: tel-sonne 1s ease-in-out infinite; }",
     "@keyframes tel-sonne { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-14deg); } 40% { transform: rotate(12deg); } 60% { transform: rotate(-8deg); } }",
     ".bandeau-appel .b-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }",
@@ -28678,7 +28695,7 @@
     ".accueil .entete .oeil { width: 38px; height: 38px; border-width: 2.5px; } .accueil .entete .oeil i { width: 13px; height: 13px; }",
     ".accueil .entete .la { color: var(--t-dim); font-size: 22px; display: flex; align-items: center; gap: 12px; } .accueil .entete .la::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--t-green); }",
     // L'heure (deux-points gris), la date, puis la phrase d'Igor : petite, grise, son trait rouge à gauche.
-    ".accueil .heure { font: 300 216px/0.9 var(--t-num); letter-spacing: -.045em; font-feature-settings: 'tnum'; margin: 46px 0 0 -6px; color: var(--t-fg); } .accueil .heure span { color: var(--t-mute); margin: 0 -.04em; position: relative; top: -.05em; }",
+    ".accueil .heure { font: 300 216px/0.9 var(--t-num); letter-spacing: -.045em; font-feature-settings: 'tnum'; margin: 46px 0 0 -6px; color: var(--t-fg); } .accueil .heure em { display: inline-block; font-style: normal; } .accueil .heure span { color: var(--t-mute); margin: 0 -.04em; position: relative; top: -.05em; }",
     ".accueil .date { font-size: 34px; line-height: 40px; margin-top: 22px; color: var(--t-fg); }",
     ".accueil .phrase-igor { font-size: 29px; line-height: 1.35; color: var(--t-dim); margin-top: 14px; padding-left: 19px; position: relative; } .accueil .phrase-igor::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: var(--t-red); }",
     ".accueil .phrase-igor.longue { font-size: 27px; } .accueil .phrase-igor.tres-longue { font-size: 25px; line-height: 1.3; } .accueil .phrase-igor:empty { display: none; }",
@@ -28833,7 +28850,7 @@
     function horloge() {
       var d = new Date();
       var hm = hhmm(d).split(":");
-      if (heure.dataset.h !== hm.join(":")) { heure.dataset.h = hm.join(":"); heure.replaceChildren(document.createTextNode(hm[0])); el("span", "", heure, ":"); heure.appendChild(document.createTextNode(hm[1])); }
+      if (heure.dataset.h !== hm.join(":")) { var avant = heure.dataset.h; heure.dataset.h = hm.join(":"); heure.replaceChildren(document.createTextNode(hm[0])); el("span", "", heure, ":"); var minutes = el("em", "", heure, hm[1]); if (avant) mouvementChiffre(minutes); }
       date.textContent = TOILE_JOURS[d.getDay()] + " " + d.getDate() + " " + TOILE_MOIS[d.getMonth()];
       cours.dessiner();
       if (!panneau.el.hidden) panneau.dessiner();
@@ -31574,7 +31591,7 @@
     // 0.93.1 : les écrans descendent jusqu'au bas, sous la barre qui flotte ; le contenu s'efface en fondu juste
     // au-dessus d'elle au lieu d'être coupé net par une bande vide (le bas de page garde la hauteur de la barre).
     ".ecrans { position: absolute; left: 0; right: 0; top: 0; bottom: 0; overflow: hidden; }",
-    ".ecrans .piste { position: absolute; left: 0; top: 0; bottom: 0; width: 3240px; display: flex; transition: transform 0.28s ease-out; touch-action: pan-y; }",
+    ".ecrans .piste { position: absolute; left: 0; top: 0; bottom: 0; width: 3240px; display: flex; transition: transform " + MOUVEMENT.feuille + "ms " + MOUVEMENT.courbe + "; touch-action: pan-y; }",
     ".ecrans .pan { flex: 0 0 1080px; height: 100%; box-sizing: border-box; padding: 40px 40px calc(var(--barre-h) + 16px); overflow-y: auto; position: relative; touch-action: pan-y; }",
     ".ecrans .pan:not(.explorer) { " + toileFondu("104px", "var(--barre-h) - 8px") + " }",
     ".ecrans .pan.explorer { padding: 0; overflow: hidden; }",
@@ -31589,7 +31606,7 @@
     ".ecrans button.g.rouge { background: var(--t-red); color: #fff; } .ecrans button.g.on { " + TOILE_CHOISI + " }",
     ".ecrans .p-etat { color: var(--t-dim); font-size: 22px; margin-left: 10px; } .ecrans .p-etat.err { color: var(--t-red); }",
     ".ecrans .p-confirmer { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; } .ecrans .p-confirmer button { height: 72px; min-width: 120px; font-size: 24px; border-radius: 18px; background: var(--t-card2); } .ecrans .p-confirmer button.oui { background: var(--t-red); color: #fff; }",
-    ".ecrans .tiroir { position: absolute; left: 0; right: 0; bottom: 0; top: 120px; z-index: 30; background: var(--t-bg); border-top: 1px solid var(--t-line); border-radius: 32px 32px 0 0; padding: 28px 40px calc(var(--barre-h) + 28px); overflow-y: auto; transform: translateY(100%); transition: transform 0.28s ease-out; }",
+    ".ecrans .tiroir { position: absolute; left: 0; right: 0; bottom: 0; top: 120px; z-index: 30; background: var(--t-bg); border-top: 1px solid var(--t-line); border-radius: 32px 32px 0 0; padding: 28px 40px calc(var(--barre-h) + 28px); overflow-y: auto; transform: translateY(100%); transition: transform " + MOUVEMENT.feuille + "ms " + MOUVEMENT.courbe + "; }",
     ".ecrans .tiroir.ouvert { transform: none; }",
     // Le dialogue commun de confirmation (matière 175) : un voile, une fenêtre en verre flottant, « Confirmer » en rouge plein.
     ".confirmer-voile { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 300; background: var(--t-voile); display: grid; place-items: center; }",
@@ -31762,7 +31779,7 @@
     ".ecran-b2 .entete .dit { color: var(--t-dim); font-size: 24px; }",
     ".ecran-b2::after { height: calc(var(--barre-h) + 64px); margin-top: calc(-1 * (var(--barre-h) + 64px)); -webkit-mask-image: linear-gradient(to bottom, transparent, #000 64px); mask-image: linear-gradient(to bottom, transparent, #000 64px); }",
     ".ecran-b2 .corps { flex: 1 0 auto; min-height: 0; overflow: visible; padding: 8px 48px 24px; display: flex; flex-direction: column; gap: 28px; touch-action: pan-y; }",
-    ".ecran-b2 .bloc { padding: 26px 32px; display: flex; flex-direction: column; gap: 16px; " + MATIERE.carte + " }",
+    ".ecran-b2 .bloc, .ecran-b2 .piece-b2 { flex: none; height: auto; --defile-h: auto; } .ecran-b2 .bloc { padding: 26px 32px; display: flex; flex-direction: column; gap: 16px; " + MATIERE.carte + " }",
     ".ecran-b2 .bloc > .t { font-size: 19px; " + MATIERE.etiquette + " }",
     ".ecran-b2 .grand { font: 300 44px/1.25 var(--t-font); }",
     ".ecran-b2 .moyen { font-size: 28px; color: var(--t-dim); }",
@@ -32136,7 +32153,7 @@
         if (s === 403) dire("Les pages ne sont pas permises sur ce mur.", true);
         else toilePanne(listes, function () { ouvrirPages(); }, "Les pages gardées ne répondent pas");
       });
-      bouton(e.bas, "Fermer", fermer, "fort");
+      bouton(e.bas, "Fermer", function () { fermer(); mouvementRetour(r); }, "fort");
     }
 
     // ===== l'ouverture d'une page =====
@@ -32370,7 +32387,7 @@
       var pb = fabriquerPiece({ type: "bibliotheque", sorte: "native", donnees: {} }, null, toile.contexte());
       pb.classList.add("piece-b2");
       biblio.appendChild(pb);
-      o.bouton(e.bas, "Fermer", b2.fermer, "fort");
+      o.bouton(e.bas, "Fermer", function () { b2.fermer(); mouvementRetour(toile.r); }, "fort");
       lire();
     }
 
@@ -33940,7 +33957,7 @@
     ".meteo-mur .m-vig { " + MATIERE.verre + " border-radius: var(--t-r-carte); } .meteo-mur .m-vig.jaune { --c: var(--t-c-ambre); } .meteo-mur .m-vig.orange { --c: 232,131,58; } .meteo-mur .m-vig.rouge { --c: var(--t-c-rouge); }",
     ".meteo-mur .m-vig b { font-size: 28px; } .meteo-mur .m-petit { color: var(--t-dim); font-size: 21px; }",
     ".meteo-mur .m-barres { display: flex; align-items: flex-end; gap: 8px; height: 120px; }",
-    ".meteo-mur .m-barres i { flex: 1; background: var(--t-line); border-radius: 6px 6px 2px 2px; min-height: 4px; transition: height 0.6s ease-out; } .meteo-mur .m-barres i.p { background: var(--t-blue); }",
+    ".meteo-mur .m-barres i { flex: 1; background: var(--t-line); border-radius: 6px 6px 2px 2px; min-height: 4px; } .meteo-mur .m-barres i.p { background: var(--t-blue); }",
     ".meteo-mur .m-legende { display: flex; justify-content: space-between; color: var(--t-dim); font-size: 19px; }",
     ".meteo-mur .m-heures { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px 8px; }",
     ".meteo-mur .m-heure { display: flex; flex-direction: column; align-items: center; gap: 6px; } .meteo-mur .m-heure svg.i-t { font-size: 42px; }",
@@ -34067,7 +34084,7 @@
         b.style.height = b.dataset.h + "%";
         b.title = toileNombre(Math.round(mm * 10) / 10) + " mm";
       });
-      meteoSceneRemplir(barres);
+      mouvementBarres(barres);
       var lg = el("div", "m-legende", p);
       ["maint.", "+30 min", "+1 h", "+1 h 30", "+2 h"].forEach(function (t) { el("span", "", lg, t); });
     }

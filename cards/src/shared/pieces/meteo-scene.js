@@ -5,8 +5,7 @@
   // Les animations ne touchent que transform et opacity. Elles s'ARRÊTENT : page cachée (visibilitychange), mur
   // en veille (le noir de toile-noir.js appelle `meteoSceneRaison("veille", …)`) et préférence « réduire les
   // animations » (CSS). Les feuilles de style se posent là où la scène se pose : `METEO_SCENE_CSS`.
-  // À l'ouverture : la température monte jusqu'à sa valeur (`meteoSceneCompter`), la barre de pluie se remplit de
-  // gauche à droite (`meteoSceneRemplir`) ; une fois, puis tout se calme.
+  // À l'ouverture : la température monte jusqu'à sa valeur (`meteoSceneCompter`) ; une fois, puis tout se calme.
   var METEO_SCENE_NS = "http://www.w3.org/2000/svg";
   // Les conditions de Home Assistant (weather.*) vers une scène.
   var METEO_SCENE_HA = { "sunny": "soleil", "clear-night": "nuit", "partlycloudy": "peu", "cloudy": "nuages", "fog": "nuages", "rainy": "pluie", "pouring": "pluie",
@@ -150,12 +149,4 @@
       if (!noeud.isConnected || v >= fin) { clearInterval(pas); noeud.textContent = dit(fin); return; }
       noeud.textContent = dit(v);
     }, 60);
-  }
-  // La barre qui se remplit de gauche à droite : chaque enfant porte sa hauteur finale (data-h, en %) ; une transition
-  // CSS (`height`) fait le reste. Immédiat avec « réduire les animations ».
-  function meteoSceneRemplir(barres) {
-    var cases = Array.prototype.slice.call(barres.children);
-    if (meteoSceneReduit()) { cases.forEach(function (b) { b.style.height = b.dataset.h + "%"; }); return; }
-    cases.forEach(function (b) { b.style.height = "4%"; });
-    cases.forEach(function (b, i) { setTimeout(function () { if (b.isConnected) b.style.height = b.dataset.h + "%"; }, 120 + i * 70); });
   }
