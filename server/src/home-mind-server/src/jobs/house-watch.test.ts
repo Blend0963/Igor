@@ -39,9 +39,9 @@ describe("findIssues", () => {
     const seen = new Set(["binary_sensor.browsermodd82760ac45f8c84b", "light.browser_mod_tablette_screen", "switch.videoprojecteur"]);
     const keys = findIssues(
       [
-        st("binary_sensor.browsermodd82760ac45f8c84b", "unavailable", {}, 90),
-        st("light.browser_mod_tablette_screen", "unavailable", {}, 90),
-        st("switch.videoprojecteur", "unavailable", {}, 90),
+        st("binary_sensor.browsermodd82760ac45f8c84b", "unavailable", {}, 400),
+        st("light.browser_mod_tablette_screen", "unavailable", {}, 400),
+        st("switch.videoprojecteur", "unavailable", {}, 400),
       ],
       NOW,
       seen
@@ -49,11 +49,17 @@ describe("findIssues", () => {
     expect(keys).toEqual(["unavailable:switch.videoprojecteur"]);
   });
 
+  it("stays quiet about a short disconnection (under 6 h)", () => {
+    const seen = new Set(["camera.jardin"]);
+    for (const min of [61, 180, 359]) expect(findIssues([st("camera.jardin", "unavailable", {}, min)], NOW, seen)).toEqual([]);
+    expect(findIssues([st("camera.jardin", "unavailable", {}, 361)], NOW, seen)).toHaveLength(1);
+  });
+
   it("counts a device as gone only once it was seen working", () => {
     const seen = new Set<string>();
-    expect(findIssues([st("light.cuisine", "unavailable", {}, 120)], NOW, seen)).toEqual([]);
+    expect(findIssues([st("light.cuisine", "unavailable", {}, 400)], NOW, seen)).toEqual([]);
     findIssues([st("light.salon", "on")], NOW, seen);
-    const gone = findIssues([st("light.salon", "unavailable", {}, 90)], NOW, seen);
+    const gone = findIssues([st("light.salon", "unavailable", {}, 400)], NOW, seen);
     expect(gone.map((f) => f.key)).toEqual(["unavailable:light.salon"]);
   });
 

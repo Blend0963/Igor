@@ -1,3 +1,13 @@
+## 0.106.0 — Une voix qui finit ses phrases, et un mur qui répond à ce qu'on touche
+
+- **La voix ne s'arrête plus entre deux phrases** : quand la télé ou la musique jouait, Igor attendait le silence avant chaque phrase, parfois une minute. Il enchaîne maintenant dès que la phrase suivante est prête.
+- **La voix ne perd plus de phrase** : une phrase longue, une liste sans point ou une synthèse ratée pouvaient n'être jamais dites. Les longues phrases sont découpées, et une synthèse ratée est essayée une seconde fois.
+- **La lueur du haut du mur prend la couleur de vos lampes** : celle de la lampe allumée, ou leur mélange quand il y en a plusieurs de couleurs différentes.
+- **Vos transports favoris en tête des « Prochains passages »** : ceux que vous avez choisis sur le téléphone, l'arrêt le plus proche de la maison d'abord, puis les autres départs. Il faut la nouvelle version de l'application, qui les envoie à Igor ; votre position, elle, reste dans le téléphone.
+- **Ce qui s'enfonce est ce que vous touchez** : un passage seul, et non toute la carte ; le réveil en entier, et non plus seulement la ligne de l'heure.
+- **« Ne répond plus » seulement pour une vraie panne** : le mur et la Veille de la maison attendent maintenant six heures sans aucune réponse (au lieu d'une demi-heure sur le mur et d'une heure pour la Veille). Si l'appareil revient, même un instant, le compte repart de zéro. Le mur ne dit rien non plus quand une autre partie du même appareil répond encore.
+- **À savoir** : pour la voix, l'oreille d'Igor (sur la machine du son) est à mettre à jour aussi.
+
 ## 0.105.1 — Le bon nombre de pistes dans chaque station
 
 - **Les nombres de pistes sont justes** : les petits morceaux sans nom (liaisons, variantes) comptaient chacun pour une piste, si bien que les grands domaines en affichaient trois ou quatre fois trop. Seules les pistes qui ont un nom sont comptées, sauf dans les stations où presque aucune n'en a.

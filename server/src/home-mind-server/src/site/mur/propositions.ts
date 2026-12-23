@@ -9,7 +9,8 @@
  *
  * Les sujets, du plus urgent au moins urgent : securite (serrure déverrouillée, porte ou fenêtre ouverte),
  * chauffage (fenêtre ouverte et chauffage allumé), depart (un rendez-vous dans l'heure et des passages connus),
- * homelab (machine ou conteneur arrêté), muette (entité `unavailable` depuis plus de 30 min).
+ * homelab (machine ou conteneur arrêté), muette (appareil `unavailable` depuis
+ * plus de 6 h sans interruption, dont aucune autre entité ne répond : une coupure passagère ne dit rien).
  *
  * Chaque règle définit son geste « Oui » (`Geste`) : ouvrir un écran, ouvrir la fiche d'une entité, ou une action
  * (le cœur en fait un jeton lié au mur, ou, s'il ne peut pas le faire sûrement, ouvre la fiche à la place).
@@ -18,7 +19,7 @@
 import type { EtatHa } from "../../pieces/resolveurs.js";
 import { dureeFr, idDe, type Bouton, type EntreeMoments, type MomentMur } from "./en-ce-moment.js";
 import { SUJETS_PROPOSITIONS } from "./memoire-mur.js";
-import { nomDe } from "./maison.js";
+import { nomDe, type RegistreHa } from "./maison.js";
 
 export type Sujet = (typeof SUJETS_PROPOSITIONS)[number];
 
@@ -32,6 +33,8 @@ export interface EntreeProposition extends Omit<EntreeMoments, "proposition"> {
   nuit: boolean;
   /** Des passages sont connus pour l'arrêt de la maison (jamais « aucun arrêt »). */
   passages: boolean;
+  /** Le registre de Home Assistant, quand il est lu : entités cachées ou de diagnostic, appareil de chacune. */
+  registre?: RegistreHa;
 }
 
 export interface PropositionFaite {
@@ -40,7 +43,8 @@ export interface PropositionFaite {
   oui: Geste;
 }
 
-export const MUETTE_MS = 30 * 60_000;
+/** Une vraie panne, pas une coupure : le compteur repart de zéro dès que l'entité répond, ne serait-ce qu'une fois. */
+export const MUETTE_MS = 6 * 3_600_000;
 export const OUVERT_SECURITE_MS = 30 * 60_000;
 export const OUVERT_CHAUFFAGE_MS = 10 * 60_000;
 export const DEPART_MS = 45 * 60_000;
@@ -54,6 +58,18 @@ const OUVERTURES = new Set(["door", "window", "opening", "garage_door"]);
 /** Les domaines dont le silence mérite une proposition (pas les boutons, mises à jour, scènes, événements). */
 const MUETTES = new Set(["sensor", "binary_sensor", "light", "switch", "climate", "cover", "lock", "media_player", "camera"]);
 const MACHINE = /(^|_)(vm|lxc|container|conteneur|docker|proxmox|nas|serveur|server|homelab)(_|$)|vm_?\d+/;
+
+/** Les appareils dont au moins une entité répond : une seule de leurs entités muette n'est pas une panne. */
+function appareilsQuiRepondent(etats: readonly EtatHa[], registre: RegistreHa | undefined): Set<string> {
+  const out = new Set<string>();
+  if (!registre) return out;
+  for (const x of etats) {
+    if (x.state === "unavailable" || x.state === "unknown" || x.attributes?.restored === true || !MUETTES.has(domaine(x.entity_id))) continue;
+    const a = registre.appareils.get(x.entity_id);
+    if (a) out.add(a.id);
+  }
+  return out;
+}
 
 /** Ce rendez-vous proche (pour savoir s'il vaut la peine de lire les passages). */
 export function rendezVousProche(agenda: EntreeMoments["agenda"], now: number): boolean {
@@ -139,9 +155,12 @@ const REGLES: readonly Regle[] = [
   {
     sujet: "muette",
     faire: (e, _lu, depuis) => {
+      const vivants = appareilsQuiRepondent(e.etats, e.registre);
       let meilleur: { x: EtatHa; d: number } | undefined;
       for (const x of e.etats) {
-        if (x.state !== "unavailable" || !e.lisible(x.entity_id) || !MUETTES.has(domaine(x.entity_id))) continue;
+        if (x.state !== "unavailable" || !e.lisible(x.entity_id) || !MUETTES.has(domaine(x.entity_id)) || e.registre?.caches.has(x.entity_id)) continue;
+        const appareil = e.registre?.appareils.get(x.entity_id);
+        if (appareil && vivants.has(appareil.id)) continue;
         const d = depuis(x.entity_id);
         if (d === undefined || e.now - d < MUETTE_MS || e.now - d > PERIME_MS) continue;
         if (!meilleur || d > meilleur.d) meilleur = { x, d };

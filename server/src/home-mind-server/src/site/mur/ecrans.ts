@@ -365,7 +365,8 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     // Les passages ne sont lus que s'il y a un rendez-vous proche : jamais un appel à igor-geo pour rien.
     let passages = false;
     if (!nuit && d.passages && rendezVousProche(agenda, t)) passages = ((await d.passages.proches(appareil).catch(() => undefined))?.departs.length ?? 0) > 0;
-    const proposition = proposer({ ...base, nuit, passages });
+    const registre = d.registre?.();
+    const proposition = proposer({ ...base, nuit, passages, ...(registre ? { registre } : {}) });
     return { candidats: candidatsDuMur({ ...base, ...(proposition ? { proposition: proposition.moment } : {}) }), ...(proposition ? { proposition } : {}) };
   };
 

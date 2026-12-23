@@ -1,7 +1,7 @@
 /**
  * La table des transitions du mur : pour chaque entité, son état et depuis quand il dure. Tenue par le cœur à
  * chaque lecture des états et toutes les 30 s (site/mur-branchement.ts), elle sert « En ce moment » (une sonnette
- * depuis 1 min, une machine arrêtée depuis 10 min) et les propositions (une entité muette depuis 30 min).
+ * depuis 1 min, une machine arrêtée depuis 10 min) et les propositions (un appareil muet depuis 6 h).
  *
  * `last_changed` de Home Assistant fait foi quand il existe. Sans lui, la première lecture d'une entité ne dit rien
  * (on ne sait pas depuis quand : `depuis` rend undefined, donc aucun moment faux au démarrage) ; ensuite, l'heure du
