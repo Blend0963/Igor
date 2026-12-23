@@ -63,6 +63,7 @@ import type { PieceHa, RegistreHa } from "./mur/maison.js";
 import type { B2 } from "./b2-branchement.js";
 import { createOngletsMurRouter, estProprietaireDIgor, moiDuMur } from "./mur/onglets.js";
 import { createHomelabRouter } from "./mur/homelab.js";
+import { createMachinesRouter } from "./mur/machines.js";
 import type { HaAsk } from "./ha-ws.js";
 import type { HaGate } from "./router.js";
 import { brancherCoteMur } from "./mur/commande-distante.js";
@@ -410,7 +411,14 @@ export function brancherMur(o: {
     page: path.join(o.publicDir, "site", "mur-toile.html"),
     cartes: o.cardsFile,
     api: [createToileRouter(deps), createMaisonMurRouter({ maison: maisonEcoute, log }), ...(routeurEcrans ? [routeurEcrans] : []),
-      ...(o.homelab ? [createHomelabRouter({ ...o.homelab, readState: o.readState, monde: path.join(path.dirname(o.cardsFile), "igor-world.json"), log })] : []), ...(o.pieces ? [o.pieces] : []), ...(o.b2 ? [o.b2.routeurMur(deps.plafond)] : []),
+      ...(o.homelab ? [createHomelabRouter({ ...o.homelab, readState: o.readState, monde: path.join(path.dirname(o.cardsFile), "igor-world.json"), log })] : []),
+      /* La page Machines (mur/machines.ts, croquis 197) : l'architecture et ses corrections, clé présente seulement. */
+      ...(o.homelab && ecrans ? [createMachinesRouter({
+        ...o.homelab, readState: o.readState, etats: ecrans.etats, invite: () => maisonEcoute.invite.actif(), alarme: () => alarmeActive(deps), log,
+        ...(o.dataDir ? { dataDir: o.dataDir, reseau: () => chargerReseau(o.dataDir!) } : {}),
+        proprietaireDIgor: (appareil) => estProprietaireDIgor(o.devices.list().find((x) => x.id === appareil && x.state === "active")?.owner, o.proprietaire?.()),
+      })] : []),
+      ...(o.pieces ? [o.pieces] : []), ...(o.b2 ? [o.b2.routeurMur(deps.plafond)] : []),
       /* L8 : la cloche du mur (mur/notifications.ts), clé présente seulement. */ createNotificationsMurRouter({ ...(o.homelab ? { ha: o.homelab.ha, ...(o.homelab.ask ? { ask: o.homelab.ask } : {}) } : {}), ...(o.messages ? { messages: o.messages } : {}), ...(o.telephone ? { telephone: o.telephone } : {}), devices: o.devices, readState: o.readState, ...(o.journalNotifications ? { journal: o.journalNotifications } : {}), log }),
       ...(o.routeursMur ?? []),
       /* Le téléphone du propriétaire au mur (mur/telephone-routes.ts), clé présente seulement. */

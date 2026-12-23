@@ -276,6 +276,8 @@
     }
     return {
       el: T, sol: sol, etat: e, redessine: redessine,
+      // Les boîtes dessinées, à changer sur place puis `refaire` : pour un dessin qui n'est pas un plan (la page Machines).
+      boites: M,
       // Les lampes posées : [{ id, x, y, z, on, force (0 à 1), couleur [r, v, b] }]. Une lampe connue garde sa lumière déjà
       // calculée ; une nouvelle (ou une déplacée) est calculée vite, puis finement, sans figer l'écran.
       lampes: function (liste) {

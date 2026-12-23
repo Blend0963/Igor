@@ -1,15 +1,15 @@
   // ===== l'écran Homelab du mur (lot L2 du mur complet) =====
-  // Une grande fenêtre au-dessus de l'écran, jamais sur la barre du bas, avec cinq sous-onglets : Machines (Proxmox et
-  // Docker), Réseau (le schéma complet), DNS (AdGuard en direct), Monde (où vont les connexions) et Bavards (les
-  // appareils les plus actifs). Ce sont les cartes du site (`src/system/igor-*-card.js`), réutilisées telles quelles
+  // Une grande fenêtre au-dessus de l'écran, jamais sur la barre du bas. Sa page est « Machines » (croquis 197,
+  // toile-machines.js) : toute l'architecture, le réseau et le pare-feu. Quatre sous-écrans s'ouvrent depuis elle :
+  // Serveur (Proxmox et Docker), DNS (AdGuard en direct), Monde (où vont les connexions) et Bavards (les appareils les
+  // plus actifs). Ce sont les cartes du site (`src/system/igor-*-card.js`), réutilisées telles quelles
   // dans une pièce « carte » (`igor-piece-carte`) : même source que le site, aucune copie. Leurs lectures passent par
   // la porte du Homelab du mur (site/mur/homelab.ts, clé en place seulement) via site-hass.js.
-  // Ouvrir : `window.IgorToileHomelab.ouvrir("reseau")` (sous-onglet facultatif), `fermer()`, `ouvert()`. Clé retirée
-  // ou verrou : la toile appelle `oublier()`, tout disparaît.
-  var TOILE_HOMELAB_ONGLETS = [["machines", "Machines"], ["reseau", "Réseau"], ["dns", "DNS"], ["monde", "Monde"], ["bavards", "Bavards"]];
+  // Ouvrir : `window.IgorToileHomelab.ouvrir("dns")` (sous-écran facultatif ; « machines » par défaut, « reseau » : les
+  // échanges et le pare-feu), `fermer()`, `ouvert()`. Clé retirée ou verrou : la toile appelle `oublier()`, tout disparaît.
+  var TOILE_HOMELAB_ONGLETS = [["serveur", "Serveur"], ["dns", "DNS"], ["monde", "Monde"], ["bavards", "Bavards"]];
   var TOILE_HOMELAB_CARTES = {
-    machines: [{ type: "custom:igor-proxmox-card", title: "proxmox" }, { type: "custom:igor-docker-card", title: "docker" }],
-    reseau: [{ type: "custom:igor-netmap-card", title: "réseau", animate: false }],
+    serveur: [{ type: "custom:igor-proxmox-card", title: "proxmox" }, { type: "custom:igor-docker-card", title: "docker" }],
     dns: [{ type: "custom:igor-dns-card", title: "dns · en direct", interval: 5 }],
     monde: [{ type: "custom:igor-map-card", title: "le monde · 15 min", minutes: 15, interval: 30, animate: false }],
     bavards: [{ type: "custom:igor-talkers-card", title: "les plus actifs" }]
@@ -20,6 +20,7 @@
     // relief. Les terres de « Monde » prennent la teinte de la matière (plus de brun). Le corps garde la place des
     // ombres et s'efface en haut et en bas.
     ".homelab { --land: #505050; --land-line: #969696; --land-w: 1.2; position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 90; background: var(--t-fond); display: flex; flex-direction: column; padding: 40px 48px calc(var(--barre-h) + 16px); box-sizing: border-box; " + mouvementEntree("m-page") + " }",
+    ".homelab .hl-haut[hidden], .homelab .hl-onglets[hidden], .homelab .hl-corps[hidden] { display: none !important; }",
     ".homelab .hl-haut { flex: none; display: flex; align-items: center; gap: 18px; min-height: 92px; margin-bottom: 26px; }",
     ".homelab .hl-haut h2 { " + TOILE_TITRE + " flex: 1; }",
     ".homelab .hl-retour { order: 2; display: flex; align-items: center; gap: 12px; height: 80px; padding: 0 32px 0 24px; font-size: 26px; font-weight: 500; border-radius: 40px; " + MATIERE.pilule + " }",
@@ -44,6 +45,7 @@
     var onglets = el("div", "hl-onglets", boite);
     var corps = el("div", "hl-corps", boite);
     var sous = "machines", cartes = [];
+    var machines = toileMachines(boite, toile, { cartes: function (nom) { choisir(nom); } });
     function hassFrais() {
       var base = toile.hassCourant, site = window.IgorSite && window.IgorSite.hass ? window.IgorSite.hass() : null;
       if (!site) return base || null;
@@ -61,10 +63,14 @@
       glisser(onglets, onglets.querySelector(".on"), sous);
     }
     function choisir(nom) {
-      if (!TOILE_HOMELAB_CARTES[nom]) nom = "machines";
+      if (nom !== "reseau" && !TOILE_HOMELAB_CARTES[nom]) nom = "machines";
       sous = nom;
-      dessinerOnglets();
       vider();
+      var page = !TOILE_HOMELAB_CARTES[nom];
+      haut.hidden = onglets.hidden = corps.hidden = page;
+      if (page) { machines.montrer(); if (nom === "reseau") machines.reseau.ouvrir("echanges"); else machines.reseau.fermer(); return; }
+      machines.cacher();
+      dessinerOnglets();
       var liste = TOILE_HOMELAB_CARTES[nom];
       corps.className = "hl-corps " + (liste.length > 1 ? "multiple" : "seul");
       var h = hassFrais();
@@ -79,20 +85,21 @@
       // Les registres (Proxmox, Docker) arrivent un instant après : les cartes reçoivent alors le « hass » à jour.
       if (window.IgorSite && window.IgorSite.registers) window.IgorSite.registers().then(function () { api.hass(hassFrais()); });
     }
-    retour.addEventListener("click", function () { api.fermer(); mouvementRetour(toile.r); });
+    retour.addEventListener("click", function () { choisir("machines"); mouvementRetour(toile.r); });
     var api = {
       ouvrir: function (nom) {
         // Au-dessus de tout le reste des écrans : on ferme ce qui est ouvert au-dessus (menu, champ, son).
         if (toile.fermerTout) toile.fermerTout();
         boite.hidden = false;
-        choisir(typeof nom === "string" ? nom : sous);
+        choisir(typeof nom === "string" ? nom : "machines");
         return true;
       },
-      fermer: function () { if (boite.hidden) return; boite.hidden = true; vider(); },
+      fermer: function () { if (boite.hidden) return; boite.hidden = true; vider(); machines.cacher(); },
       ouvert: function () { return !boite.hidden; },
       sousOnglet: function () { return boite.hidden ? null : sous; },
-      hass: function (h) { cartes.forEach(function (c) { try { c.hass = h; } catch (e) { /* une carte fautive reste seule */ } }); },
-      oublier: function () { api.fermer(); }
+      hass: function (h) { machines.hass(); cartes.forEach(function (c) { try { c.hass = h; } catch (e) { /* une carte fautive reste seule */ } }); },
+      oublier: function () { api.fermer(); machines.oublier(); },
+      machines: machines
     };
     window.IgorToileHomelab = api;
     // Le contrat des onglets du mur : l'événement `igor-mur-onglet` {id: "homelab"} et `igorMur.ouvrirOnglet("homelab")`

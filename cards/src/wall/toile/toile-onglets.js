@@ -198,7 +198,7 @@
       if (o[0] === "homelab") {
         toile.fermerTout();
         if (typeof enregistres.homelab === "function") { try { enregistres.homelab(); return true; } catch (e) { igorFault(null, e); } }
-        // L'écran Homelab du mur (toile-homelab.js, L2) : Machines, Réseau, DNS, Monde, Bavards.
+        // L'écran Homelab du mur (toile-homelab.js, L2) : la page Machines, puis Serveur, DNS, Monde, Bavards.
         if (window.IgorToileHomelab && window.IgorToileHomelab.ouvrir) { try { window.IgorToileHomelab.ouvrir(); return true; } catch (e) { igorFault(null, e); } }
         // Repli : la pièce native « home lab » en grande fenêtre.
         toile.ouvrirFenetre({ type: "homelab", sorte: "native", titre: "Home lab" }, null, null, { plein: true });

@@ -147,11 +147,15 @@ wall/toile/toile-accueil.js
 wall/toile/toile-options.js
 wall/toile/toile-tuile.js
 wall/toile/toile-maison.js
+wall/toile/toile-maquette.js
+wall/toile/toile-machines-dessin.js
+wall/toile/toile-machines.js
+wall/toile/toile-machines-fiche.js
+wall/toile/toile-machines-reseau.js
 wall/toile/toile-homelab.js
 wall/toile/toile-recents.js
 wall/toile/toile-noir.js
 wall/toile/toile-lueurs.js
-wall/toile/toile-maquette.js
 wall/toile/toile-plan.js
 wall/toile/toile-placer.js
 wall/toile/explorer-geo.js

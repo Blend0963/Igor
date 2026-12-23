@@ -1,4 +1,4 @@
-// Essai de l'écran Homelab du mur (1080 × 1920) : cinq sous-onglets (Machines, Réseau, DNS, Monde, Bavards) qui
+// Essai de l'écran Homelab du mur (1080 × 1920) : la page Machines (détaillée dans toile-machines.mjs) et ses sous-écrans (Serveur, DNS, Monde, Bavards), qui
 // réutilisent les cartes du site, les registres de la fausse `hass`, et la pièce « schéma » en plein écran.
 // Le site est simulé (noms génériques). Rien n'a été essayé contre un vrai Home Assistant.
 //   node cards/test/toile-homelab.mjs     (captures L2-*.png dans cards/test/sortie/)
@@ -29,9 +29,11 @@ const ETATS = [
   { entity_id: "sensor.pve_vm_a_cpu_used", state: "12", attributes: {} }, { entity_id: "binary_sensor.pve_vm_a_status", state: "on", attributes: {} },
   { entity_id: "sensor.cont_a_cpu_usage_total", state: "3", attributes: {} }, { entity_id: "sensor.cont_a_state", state: "running", attributes: {} },
 ];
+const MODELE = { rev: "r", modifiable: false, sources: { reseau: "ok", proxmox: "ok", docker: "ok" }, zones: [], elements: [], resume: {}, aVoir: [], corrections: { v: 1, vlans: [], ajouts: [], zones: {}, elements: {} } };
 const appels = [];
 const routes = (chemin, methode, corps) => {
   if (chemin === "/homelab/lire") { appels.push(corps && corps.service); return [200, { resultat: corps.service === "nives.net_map" ? NET_MAP : corps.service === "nives.dns_log" ? DNS_LOG : { clients: [] } }]; }
+  if (chemin === "/homelab/machines") return [200, MODELE];
   if (chemin === "/homelab/registre") return [200, REGISTRE];
   if (chemin === "/homelab/monde") return [200, JSON.stringify({ type: "FeatureCollection", features: [] }), "application/json"];
 };
@@ -44,15 +46,18 @@ check("fermé au départ", await page.evaluate(() => !window.IgorToileHomelab.ou
 await page.evaluate(() => window.IgorToileHomelab.ouvrir());
 await page.waitForTimeout(800);
 check("ouvert", await page.evaluate(() => window.IgorToileHomelab.ouvert()));
+check("il s'ouvre sur la page Machines", await page.evaluate(() => window.IgorToileHomelab.sousOnglet() === "machines") && await dansToile(page, (r) => !r.querySelector(".mc-page").hidden && r.querySelector(".homelab .hl-corps").hidden));
+await toucher(page, (r) => r.querySelector(".mc-tuile"));
+await page.waitForTimeout(500);
 const onglets = await dansToile(page, (r) => [...r.querySelectorAll(".homelab .hl-onglets button")].map((b) => b.textContent.trim()));
-check("cinq sous-onglets : " + onglets.join(","), onglets.join(",") === "Machines,Réseau,DNS,Monde,Bavards");
-check("cibles de 56 px au moins", await dansToile(page, (r) => [...r.querySelectorAll(".homelab button")].every((b) => b.getBoundingClientRect().height >= 56)));
+check("quatre sous-écrans : " + onglets.join(","), onglets.join(",") === "Serveur,DNS,Monde,Bavards");
+check("cibles de 56 px au moins", await dansToile(page, (r) => [...r.querySelectorAll(".homelab button")].filter((b) => b.offsetWidth).every((b) => b.getBoundingClientRect().height >= 56)));
 check("aucune ligne coupée au bord", await dansToile(page, (r) => [...r.querySelectorAll(".homelab .hl-onglets button")].every((b) => b.getBoundingClientRect().right <= 1080)));
-check("Machines : proxmox et docker présents", await dansToile(page, (r) => { const t = r.querySelector(".homelab").innerHTML; return !!r.querySelector(".homelab igor-piece-carte"); }));
+check("Serveur : proxmox et docker présents", await dansToile(page, (r) => { const t = r.querySelector(".homelab").innerHTML; return !!r.querySelector(".homelab igor-piece-carte"); }));
 await page.waitForTimeout(1200);
 const texteMachines = await dansToile(page, (r) => { let s = ""; const w = (n) => { if (n.shadowRoot) w(n.shadowRoot); (n.children ? [...n.children] : []).forEach(w); if (n.nodeType === 11 || n.nodeType === 1) s += " " + (n.textContent || "").slice(0, 0); }; const t = []; const coll = (n) => { if (n.shadowRoot) coll(n.shadowRoot); if (n.childNodes) n.childNodes.forEach((c) => { if (c.nodeType === 3) t.push(c.textContent); else coll(c); }); }; coll(r.querySelector(".homelab")); return t.join(" "); });
-check("Machines : pas de « Aucun conteneur … trouvé »", !/Aucun conteneur/i.test(texteMachines));
-check("Machines : la machine du registre apparaît", /vm-a/i.test(texteMachines) || /conteneur-a/i.test(texteMachines));
+check("Serveur : pas de « Aucun conteneur … trouvé »", !/Aucun conteneur/i.test(texteMachines));
+check("Serveur : la machine du registre apparaît", /vm-a/i.test(texteMachines) || /conteneur-a/i.test(texteMachines));
 await capture(page, "L2-machines.png");
 
 for (const [nom, cap] of [["reseau", "L2-reseau.png"], ["dns", "L2-dns.png"], ["monde", "L2-monde.png"], ["bavards", "L2-bavards.png"]]) {
@@ -63,6 +68,9 @@ for (const [nom, cap] of [["reseau", "L2-reseau.png"], ["dns", "L2-dns.png"], ["
 }
 check("les lectures passent par /homelab/lire", appels.includes("nives.net_map") && appels.includes("nives.dns_log"));
 
+await page.evaluate(() => window.IgorToileHomelab.ouvrir("dns"));
+await toucher(page, (r) => r.querySelector(".homelab .hl-retour"));
+check("« Retour » ramène à la page Machines", await page.evaluate(() => window.IgorToileHomelab.sousOnglet() === "machines"));
 await page.evaluate(() => window.IgorToileHomelab.fermer());
 await page.evaluate(() => window.dispatchEvent(new CustomEvent("igor-mur-onglet", { detail: { id: "homelab" } })));
 await page.waitForTimeout(300);

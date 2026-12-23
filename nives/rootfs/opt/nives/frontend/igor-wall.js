@@ -29966,18 +29966,1068 @@
       oublier: function () { etats.oublier(); vue = null; detail = null; piece = null; machine = null; ouvert = null; pieces.replaceChildren(); resume.textContent = ""; astuce.textContent = ""; onglets.replaceChildren(); groupes.replaceChildren(); liste.replaceChildren(); }
     };
   }
+  // ===== la maquette de la maison (croquis 192 et 193) : WebGL nu, sans bibliothèque =====
+  // Une image n'est dessinée que si quelque chose change. La lumière de chaque lampe est calculée UNE fois sur le plan
+  // (murs compris, ombres douces) : ensuite, allumer ne coûte rien. Autant de lampes que l'on veut : leurs plans de
+  // lumière sont rangés par quatre dans une même image (un canal chacune), et le dessin ne parcourt que ceux des lampes
+  // allumées. Le plan n'est jamais écrit ici : il vient du site (GET /toile/plan, site/mur/plan.ts).
+  //   opts : plan (cadre, hauteur, murs, ombres, fenetre, plante, meubles), repos {a, i, z}, jour, volet, apres(ecran),
+  //          prise(ev) (vrai : le doigt a pris autre chose), panne(oui) (dessin perdu ou refusé), portee, finesse,
+  //          et pour un objet seul (une baie) : seul, extra(face, CX, CY, S), vif, vif2, baisse.
+  var MAQUETTE_LX = 212, MAQUETTE_LY = 352;
+  function maquette(boite, opts) {
+    var P = opts.plan, C = P.cadre, HM = P.hauteur, LX = MAQUETTE_LX, LY = MAQUETTE_LY, seul = !!opts.seul;
+    var LARGE = C[2] - C[0], HAUT = C[3] - C[1], CX = Math.floor((C[0] + C[2]) / 2), CY = Math.floor((C[1] + C[3]) / 2);
+    var GX = C[0] - 6, GY = C[1] - 6, GL = LARGE + 12, GH = HAUT + 10;
+    var murs = P.murs, fen = P.fenetre, plante = P.plante;
+    var M = []; (P.meubles || []).forEach(function (m) { m.boites.forEach(function (b) { M.push(b); }); });
+    var genre = function (m) { return m[7] == null ? 2 : m[7]; };
+    var T = document.createElement("canvas");
+    T.style.cssText = "position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab";
+    boite.insertBefore(T, boite.firstChild);
+    var gl = null;
+    try { gl = T.getContext("webgl", { antialias: true, alpha: true, premultipliedAlpha: true }); } catch (e) { gl = null; }
+    if (!gl) { T.remove(); return null; }
+
+    // --- la géométrie : des boîtes ; par sommet : position, normale, teinte, genre (0 sol, 1 mur, 2 meuble, 3 socle,
+    // 4 feuille, 5 volet, 6 et 7 couleurs vives), normale du mur extérieur
+    var S = [], nMurs, volet, nTout;
+    function face(p, n, t, g, ext) { [0, 1, 2, 0, 2, 3].forEach(function (k) { S.push(p[k][0], p[k][1], p[k][2], n[0], n[1], n[2], t, g, ext ? ext[0] : 0, ext ? ext[1] : 0); }); }
+    function bte(x0, y0, x1, y1, b, h, t, g, ext) {
+      x0 -= CX; x1 -= CX; y0 -= CY; y1 -= CY;
+      face([[x0, y0, h], [x1, y0, h], [x1, y1, h], [x0, y1, h]], [0, 0, 1], t, g, ext);
+      face([[x0, y0, b], [x1, y0, b], [x1, y0, h], [x0, y0, h]], [0, -1, 0], t, g, ext); face([[x1, y1, b], [x0, y1, b], [x0, y1, h], [x1, y1, h]], [0, 1, 0], t, g, ext);
+      face([[x0, y1, b], [x0, y0, b], [x0, y0, h], [x0, y1, h]], [-1, 0, 0], t, g, ext); face([[x1, y0, b], [x1, y1, b], [x1, y1, h], [x1, y0, h]], [1, 0, 0], t, g, ext);
+    }
+    // La façade d'un mur extérieur (il touche le tour du plan et il est mince) : il s'abaisse quand on le regarde de face.
+    function facade(m) {
+      if (m[0] === C[0] && m[2] - m[0] <= 60) return [-1, 0];
+      if (m[2] === C[2] && m[2] - m[0] <= 60) return [1, 0];
+      if (m[1] === C[1] && m[3] - m[1] <= 60) return [0, -1];
+      if (m[3] === C[3] && m[3] - m[1] <= 60) return [0, 1];
+      return null;
+    }
+    // La fenêtre : la façade où elle est, et une boîte à l'intérieur (a : le retrait le long du mur, b et c : l'épaisseur).
+    var fe = fen ? facade(fen) : null;
+    function dansFenetre(a, b, c) {
+      if (!fe[0]) return fe[1] < 0 ? [fen[0] + a, fen[1] + b, fen[2] - a, fen[1] + c] : [fen[0] + a, fen[3] - c, fen[2] - a, fen[3] - b];
+      return fe[0] < 0 ? [fen[0] + b, fen[1] + a, fen[0] + c, fen[3] - a] : [fen[2] - c, fen[1] + a, fen[2] - b, fen[3] - a];
+    }
+    function construire() {
+      S.length = 0;
+      bte(C[0] - 12, C[1] - 12, C[2] + 12, C[3] + 12, -26, -1, .8, 3);
+      face([[C[0], C[1]], [C[2], C[1]], [C[2], C[3]], [C[0], C[3]]].map(function (p) { return [p[0] - CX, p[1] - CY, 0]; }), [0, 0, 1], 1, 0);
+      murs.forEach(function (m) { bte(m[0], m[1], m[2], m[3], 0, HM, 1, 1, facade(m)); });
+      if (fe) bte(fen[0], fen[1], fen[2], fen[3], 0, 26, 1, 1, fe);
+      nMurs = S.length / 10;
+      M.forEach(function (m) { bte(m[0], m[1], m[2], m[3], m[4], m[5], m[6], genre(m)); });
+      if (opts.extra) opts.extra(face, CX, CY, S);
+      if (plante) {
+        bte(plante[0] - 24, plante[1] - 24, plante[0] + 24, plante[1] + 24, 0, 34, 1.2, 2);
+        for (var i = 0; i < 9; i++) {
+          var a = i * .7, r = 46, x = plante[0] - CX, y = plante[1] - CY, dx = Math.cos(a), dy = Math.sin(a), h = 74 + (i % 3) * 16;
+          face([[x, y, 32], [x + dx * r * .5 - dy * 9, y + dy * r * .5 + dx * 9, h], [x + dx * r, y + dy * r, h - 12], [x + dx * r * .5 + dy * 9, y + dy * r * .5 - dx * 9, h]], [0, 0, 1], 1, 4);
+        }
+      }
+      volet = S.length / 10;
+      if (fe) { var v = dansFenetre(2, 14, 24); bte(v[0], v[1], v[2], v[3], 26, HM - 4, 1, 5, fe); }
+      nTout = S.length / 10;
+    }
+
+    // --- la lumière cuite : pour chaque point du sol, ce qu'il reçoit de chaque lampe (murs opaques, source large)
+    var bouche = seul ? M.filter(function (m) { return m[5] > 40 && genre(m) === 2; }) : murs.concat(P.ombres || []), PORTEE = opts.portee || 250, NS = seul ? 4 : 10;
+    function coupe(ax, ay, bx, by, r) {
+      var t0 = 0, t1 = 1, dx = bx - ax, dy = by - ay, u, v;
+      if (Math.abs(dx) < 1e-6) { if (ax < r[0] || ax > r[2]) return false; }
+      else { u = (r[0] - ax) / dx; v = (r[2] - ax) / dx; if (u > v) { t0 = Math.max(t0, v); t1 = Math.min(t1, u); } else { t0 = Math.max(t0, u); t1 = Math.min(t1, v); } if (t0 > t1) return false; }
+      if (Math.abs(dy) < 1e-6) { if (ay < r[1] || ay > r[3]) return false; }
+      else { u = (r[1] - ay) / dy; v = (r[3] - ay) / dy; if (u > v) { t0 = Math.max(t0, v); t1 = Math.min(t1, u); } else { t0 = Math.max(t0, u); t1 = Math.min(t1, v); } if (t0 > t1) return false; }
+      return true;
+    }
+    function libre(ax, ay, bx, by) { for (var k = 0; k < bouche.length; k++) if (coupe(ax, ay, bx, by, bouche[k])) return false; return true; }
+    function X(i) { return GX + (i + .5) * GL / LX; }
+    function Y(j) { return GY + (j + .5) * GH / LY; }
+    // Les lampes : chacune garde sa place (`n` : le paquet n>>2, le canal n&3) tant qu'elle est posée.
+    var lampes = [], places = [], paquets = [], sales = {}, ombres = new Uint8Array(LX * LY * 4), occ = new Float32Array(LX * LY), attente = [], minuterie = 0;
+    // Vite : pendant le glisser, un point sur neuf et une source ponctuelle ; au lâcher, le calcul entier.
+    function cuire(l, vite) {
+      var px = paquets[l.n >> 2], c = l.n & 3, pas = vite ? 3 : 1, n = vite ? 1 : NS, p2 = PORTEE * PORTEE, sx = [], sy = [], q;
+      for (q = 0; q < n; q++) { var an = q * 2.4, r = 26 * Math.sqrt((q + .5) / n); sx.push(l.x + (vite ? 0 : Math.cos(an) * r)); sy.push(l.y + (vite ? 0 : Math.sin(an) * r)); }
+      for (var j = 0; j < LY; j += pas) for (var i = 0; i < LX; i += pas) {
+        var x = X(i), y = Y(j), f = 1 / (1 + ((x - l.x) * (x - l.x) + (y - l.y) * (y - l.y)) / p2), v = 0;
+        if (f >= .06) for (q = 0; q < n; q++) if (libre(x, y, sx[q], sy[q])) v++;
+        var o = 255 * v / n * f;
+        for (var a = 0; a < pas && j + a < LY; a++) for (var b = 0; b < pas && i + b < LX; b++) px[((j + a) * LX + i + b) * 4 + c] = o;
+      }
+      sales[l.n >> 2] = true;
+    }
+    // Le calcul entier, une lampe à la fois, sans figer l'écran.
+    function plusTard() { if (minuterie || !attente.length) return; minuterie = setTimeout(function () { minuterie = 0; var l = attente.shift(); if (l && places[l.n] === l) { cuire(l); redessine(); } plusTard(); }, 30); }
+    function jourCuit() {
+      var src = [], n = null;
+      if (fe) { n = [-fe[0], -fe[1]]; var b = dansFenetre(0, 0, 46), long = fe[0] ? fen[3] - fen[1] : fen[2] - fen[0]; for (var k = 0; k < 12; k++) { var t = 13 + k * (long - 27) / 11; src.push(fe[0] ? [fe[0] < 0 ? fen[2] + 7 : fen[0] - 7, b[1] + t] : [b[0] + t, fe[1] < 0 ? fen[3] + 7 : fen[1] - 7]); } }
+      for (var j = 0; j < LY; j++) for (var i = 0; i < LX; i++) {
+        var x = X(i), y = Y(j), v = seul ? 7.5 : 0;
+        for (var s = 0; s < src.length; s++) {
+          var dx = x - src[s][0], dy = y - src[s][1], av = dx * n[0] + dy * n[1];
+          if (av > -7 && libre(x, y, src[s][0], src[s][1])) { var d = Math.sqrt(dx * dx + dy * dy); v += Math.max(0, av / (d + 1)) / (1 + d * d / 90000); }
+        }
+        ombres[(j * LX + i) * 4 + 1] = Math.min(255, v * 34);
+      }
+    }
+    // L'ombre de contact au pied des murs et des meubles.
+    function flou(a) {
+      var b = new Float32Array(a.length), c = new Float32Array(a.length), i, j, q, s, n;
+      for (j = 0; j < LY; j++) for (i = 0; i < LX; i++) { s = 0; n = 0; for (q = -3; q <= 3; q++) if (i + q >= 0 && i + q < LX) { s += a[j * LX + i + q]; n++; } b[j * LX + i] = s / n; }
+      for (j = 0; j < LY; j++) for (i = 0; i < LX; i++) { s = 0; n = 0; for (q = -3; q <= 3; q++) if (j + q >= 0 && j + q < LY) { s += b[(j + q) * LX + i]; n++; } c[j * LX + i] = s / n; }
+      return c;
+    }
+    function contact() {
+      occ.fill(0);
+      M.filter(function (m) { return m[4] < 20 && genre(m) === 2; }).concat(murs).forEach(function (m) {
+        for (var j = Math.max(0, Math.ceil((m[1] - GY) * LY / GH - .5)); j < LY && Y(j) < m[3]; j++) for (var i = Math.max(0, Math.ceil((m[0] - GX) * LX / GL - .5)); i < LX && X(i) < m[2]; i++) occ[j * LX + i] = 1;
+      });
+      var ao = flou(flou(occ));
+      for (var k = 0; k < ao.length; k++) ombres[k * 4] = 255 * (1 - .62 * Math.min(1, ao[k] * 1.5));
+    }
+
+    // --- la carte graphique : tout ce qui se perd avec le contexte, refait par `monter`
+    var VS = "attribute vec3 p;attribute vec3 n;attribute vec2 t;attribute vec2 e;uniform mat4 m;uniform vec2 vue;uniform float hm,vol;varying vec3 P,N;varying float T,G,F;" +
+      "void main(){vec3 q=p;F=dot(e,vue);if(t.y>.5&&t.y<1.5&&q.z>30.)q.z=mix(q.z*hm,24.,smoothstep(.12,.55,F));if(t.y>4.5&&t.y<5.5){float h=mix(" + (HM - 4).toFixed(1) + "*hm,24.,smoothstep(.12,.55,F));q.z=q.z>" + ((HM + 22) / 2).toFixed(1) + "?h:mix(h-1.,26.,vol);q.z=max(q.z,24.);}P=vec3(p.xy,q.z);N=n;T=t.x;G=t.y;gl_Position=m*vec4(q,1.);}";
+    // `k[i]` : le rang du paquet dans l'image des lumières (LG colonnes, LR rangées) ; le bord d'un paquet ne prend rien au voisin.
+    function FS(n) {
+      return "precision highp float;varying vec3 P,N;varying float T,G,F;uniform sampler2D L,A;uniform vec3 c[" + n * 4 + "];uniform vec3 s[" + n * 4 + "];uniform float k[" + n + "];uniform vec2 LG;uniform vec3 cj;uniform vec3 E0,E1;" +
+        "vec4 li(float r,vec2 v){v=clamp(v,vec2(" + (.5 / LX).toFixed(6) + "," + (.5 / LY).toFixed(6) + "),vec2(" + (1 - .5 / LX).toFixed(6) + "," + (1 - .5 / LY).toFixed(6) + "));float col=floor(r/LG.y+.001);return texture2D(L,(v+vec2(col,r-col*LG.y))/LG);}" +
+        "float lam(vec3 q){vec3 d=q-P;float x=max(0.,dot(N,normalize(d)));return G<.5?1.:mix(.25,1.,x);}" +
+        "void main(){vec2 u=(P.xy+N.xy*9.+vec2(" + (CX - GX).toFixed(1) + "," + (CY - GY).toFixed(1) + "))/vec2(" + GL.toFixed(1) + "," + GH.toFixed(1) + ");float jr=texture2D(A,u).g;float ao=N.z>.5&&G>.5?1.:texture2D(A,u).r;if(G>.5&&N.z<.5)ao=mix(.72,1.,clamp(P.z/70.,0.,1.));" +
+        "float dessus=N.z>.5&&G>.5&&G<1.5?.55:1.;vec3 base=G<.5?vec3(.150):G<1.5?vec3(.255):G<2.5?vec3(.215)*T:G<3.5?vec3(.105):vec3(.16,.27,.19);" +
+        "if(G<.5){float r=abs(fract(P.x/27.)-.5);base*=.97+.05*smoothstep(.49,.44,r);}" +
+        "float haut=.62+.38*N.z+.10*N.x-.12*N.y;vec3 co=base*haut*ao;bool des=G<1.5&&G>.5&&N.z>.5;" +
+        "if(des)jr=.225*(texture2D(A,u+vec2(.034,0.)).g+texture2D(A,u-vec2(.034,0.)).g+texture2D(A,u+vec2(0.,.021)).g+texture2D(A,u-vec2(0.,.021)).g);" +
+        "vec3 lu=cj*jr;for(int i=0;i<" + n + ";i++){float r=k[i];vec4 l=des?.225*(li(r,u+vec2(.034,0.))+li(r,u-vec2(.034,0.))+li(r,u+vec2(0.,.021))+li(r,u-vec2(0.,.021))):li(r,u);" +
+        "lu+=c[i*4]*l.r*lam(s[i*4])+c[i*4+1]*l.g*lam(s[i*4+1])+c[i*4+2]*l.b*lam(s[i*4+2])+c[i*4+3]*l.a*lam(s[i*4+3]);}" +
+        "co+=(base*3.0+.03)*lu*ao*dessus;if(G>4.5){co=vec3(.30,.36,.42)*(.7+.3*step(.18,fract(P.z/9.)));co*=.9;}" +
+        "if(G>2.5&&G<3.5)co=vec3(.115)*(.7+.3*N.z);if(G>5.5){gl_FragColor=vec4(mix(E0,E1,step(6.5,G))*(.62+.38*max(N.z,.35))*T,1.);return;}co=1.-exp(-co*1.55);gl_FragColor=vec4(co,1.);}";
+    }
+    var programmes, sommets, tLum, tOmb, colonnes, rangees, plafond, perdu = false;
+    function compiler(t, s) { var o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(o) || "shader"); return o; }
+    // Un programme par nombre de paquets allumés, gardé : allumer une cinquième lampe n'en fabrique un qu'une fois.
+    function programme(n) {
+      var g = programmes[n];
+      if (!g) {
+        var pr = gl.createProgram(); gl.attachShader(pr, compiler(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, compiler(gl.FRAGMENT_SHADER, FS(n)));
+        ["p", "n", "t", "e"].forEach(function (a, i) { gl.bindAttribLocation(pr, i, a); });
+        gl.linkProgram(pr); gl.useProgram(pr);
+        g = programmes[n] = { pr: pr, u: {} };
+        ["m", "vue", "hm", "vol", "L", "A", "c", "s", "k", "LG", "cj", "E0", "E1"].forEach(function (x) { g.u[x] = gl.getUniformLocation(pr, x); });
+        gl.uniform1i(g.u.L, 0); gl.uniform1i(g.u.A, 1); gl.uniform3fv(g.u.E0, opts.vif || [.35, .62, .95]); gl.uniform3fv(g.u.E1, opts.vif2 || [.9, .2, .24]);
+      }
+      gl.useProgram(g.pr);
+      return g.u;
+    }
+    function image2(n, t, l, h, d) {
+      gl.activeTexture(gl.TEXTURE0 + n); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, l, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, d);
+      [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]].forEach(function (x) { gl.texParameteri(gl.TEXTURE_2D, x[0], x[1]); });
+    }
+    function ranger() {
+      rangees = Math.max(1, Math.min(paquets.length || 1, plafond)); colonnes = Math.max(1, Math.ceil(paquets.length / plafond));
+      image2(0, tLum, LX * colonnes, LY * rangees, null);
+      paquets.forEach(function (_, i) { sales[i] = true; });
+    }
+    function envoyer() { gl.bindBuffer(gl.ARRAY_BUFFER, sommets); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(S), gl.DYNAMIC_DRAW); }
+    function envoyerOmbres() { gl.activeTexture(gl.TEXTURE1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, LX, LY, gl.RGBA, gl.UNSIGNED_BYTE, ombres); }
+    function monter() {
+      programmes = {}; plafond = Math.max(1, Math.floor((gl.getParameter(gl.MAX_TEXTURE_SIZE) || 2048) / LY));
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      tLum = gl.createTexture(); tOmb = gl.createTexture(); sommets = gl.createBuffer();
+      ranger(); image2(1, tOmb, LX, LY, ombres); envoyer();
+      [[3, 0], [3, 12], [2, 24], [2, 32]].forEach(function (x, i) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, x[0], gl.FLOAT, false, 40, x[1]); });
+      programme(1); gl.enable(gl.DEPTH_TEST); gl.clearColor(0, 0, 0, 0);
+    }
+    construire(); jourCuit(); contact();
+    try { monter(); } catch (e) { T.remove(); return null; }
+    function auPerdu(ev) { ev.preventDefault(); perdu = true; cancelAnimationFrame(demande); demande = 0; if (opts.panne) opts.panne(true); }
+    function auRetour() { try { monter(); } catch (e) { return; } perdu = false; if (opts.panne) opts.panne(false); redessine(); }
+    T.addEventListener("webglcontextlost", auPerdu); T.addEventListener("webglcontextrestored", auRetour);
+
+    // --- la vue
+    var REPOS = Object.assign({ a: -.62, i: .86, z: 1 }, opts.repos), v = Object.assign({}, REPOS), but = Object.assign({}, REPOS);
+    var e = { hm: 1, meubles: true, jour: opts.jour == null ? .12 : opts.jour, volet: opts.volet || 0, retour: true, tourne: false };
+    var cour = { hm: 1, jour: e.jour, volet: e.volet };
+    var prev = 0, demande = 0, vit = 0, vitI = 0, mat = null, touche = 0, images = 0, actif = true;
+    function mul(a, b) { var o = new Float32Array(16); for (var c = 0; c < 4; c++) for (var r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]; return o; }
+    function matrice() {
+      var w = T.clientWidth, h = T.clientHeight, f = 1 / Math.tan(.36), n = 800, l = 6000, ca = Math.cos(v.a), sa = Math.sin(v.a), ci = Math.cos(v.i), si = Math.sin(v.i);
+      // Toute la maquette tient dans le cadre quel que soit l'angle : la distance suit la largeur et la hauteur montrées.
+      var dl = (LARGE + 1) / 2, dh = (HAUT + 2) / 2, lar = dl * Math.abs(ca) + dh * Math.abs(sa), pro = dl * Math.abs(sa) + dh * Math.abs(ca), hau = pro * si + 70 * ci;
+      var d = (Math.max(lar * f / (w / h), hau * f) + pro * ci * .6) / v.z;
+      var R = new Float32Array(16);
+      R[0] = ca; R[4] = -sa; R[1] = -sa * si; R[5] = -ca * si; R[2] = sa * ci; R[6] = ca * ci; R[9] = ci; R[10] = si; R[13] = -20 * ci + 105 * si * ci - (opts.baisse || 0) * ci; R[14] = -d; R[15] = 1;
+      return mul(new Float32Array([f / (w / h), 0, 0, 0, 0, f, 0, 0, 0, 0, (l + n) / (n - l), -1, 0, 0, 2 * l * n / (n - l), 0]), R);
+    }
+    // Un point du plan sur l'écran : de 0 à 1 dans le cadre de la maquette.
+    function ecran(x, y, z) { var a = x - CX, b = y - CY, m = mat, w = m[3] * a + m[7] * b + m[11] * z + m[15]; return [(m[0] * a + m[4] * b + m[8] * z + m[12]) / w * .5 + .5, .5 - (m[1] * a + m[5] * b + m[9] * z + m[13]) / w * .5]; }
+    function vers(x, y, dt, k) { var d = y - x; return Math.abs(d) < .002 ? y : x + d * (1 - Math.exp(-dt * k)); }
+    function image(t) {
+      demande = 0;
+      if (perdu || !T.clientWidth || !T.clientHeight) { prev = 0; return; }
+      var dt = Math.min(.05, (t - (prev || t)) / 1000 || .016), encore = false, n; prev = t;
+      var dpr = Math.min(2, window.devicePixelRatio || 1) * (opts.finesse || 1), W = Math.round(T.clientWidth * dpr), H = Math.round(T.clientHeight * dpr);
+      if (T.width !== W || T.height !== H) { T.width = W; T.height = H; }
+      if (!touche) {
+        if (Math.abs(vit) > .02 || Math.abs(vitI) > .02) { but.a += vit * dt; but.i += vitI * dt; vit *= Math.exp(-dt * 3.2); vitI *= Math.exp(-dt * 5); encore = true; } else vit = vitI = 0;
+        if (e.tourne) { but.a += dt * .12; encore = true; }
+      }
+      but.i = Math.max(.24, Math.min(1.5, but.i)); but.z = Math.max(.8, Math.min(2.4, but.z));
+      [["a", 14], ["i", 14], ["z", 12]].forEach(function (x) { n = vers(v[x[0]], but[x[0]], dt, x[1]); if (n !== v[x[0]]) encore = true; v[x[0]] = n; });
+      ["hm", "jour", "volet"].forEach(function (c) { n = vers(cour[c], e[c], dt, c === "volet" ? 2.2 : 5); if (n !== cour[c]) encore = true; cour[c] = n; });
+      // Les paquets des lampes qui éclairent (ou s'éteignent) : le dessin ne lit que ceux-là.
+      var vus = [], rang = {};
+      lampes.forEach(function (l) {
+        n = vers(l.vu, l.on ? l.force : 0, dt, 4.5); if (n !== l.vu) encore = true; l.vu = n;
+        if (l.vu > 0 && rang[l.n >> 2] === undefined) { rang[l.n >> 2] = vus.length; vus.push(l.n >> 2); }
+      });
+      var np = Math.max(1, vus.length), u = programme(np), cs = new Float32Array(np * 12), ss = new Float32Array(np * 12), ks = new Float32Array(np);
+      vus.forEach(function (p, i) { ks[i] = p; });
+      lampes.forEach(function (l) {
+        if (!(l.vu > 0)) return;
+        var o = (rang[l.n >> 2] * 4 + (l.n & 3)) * 3, k = l.vu * 1.5 / 255;
+        cs[o] = l.couleur[0] * k; cs[o + 1] = l.couleur[1] * k; cs[o + 2] = l.couleur[2] * k;
+        ss[o] = l.x - CX; ss[o + 1] = l.y - CY; ss[o + 2] = l.z + 25;
+      });
+      gl.activeTexture(gl.TEXTURE0);
+      Object.keys(sales).forEach(function (p) { delete sales[p]; if (paquets[p]) gl.texSubImage2D(gl.TEXTURE_2D, 0, Math.floor(p / rangees) * LX, (p % rangees) * LY, LX, LY, gl.RGBA, gl.UNSIGNED_BYTE, paquets[p]); });
+      mat = matrice(); gl.viewport(0, 0, W, H); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.uniformMatrix4fv(u.m, false, mat); gl.uniform2f(u.vue, Math.sin(v.a), Math.cos(v.a)); gl.uniform1f(u.hm, cour.hm); gl.uniform1f(u.vol, 1 - cour.volet);
+      gl.uniform3fv(u.c, cs); gl.uniform3fv(u.s, ss); gl.uniform1fv(u.k, ks); gl.uniform2f(u.LG, colonnes, rangees);
+      var j = cour.jour * cour.volet; gl.uniform3f(u.cj, j * .75, j * .9, j * 1.15);
+      gl.drawArrays(gl.TRIANGLES, 0, e.meubles ? nTout : nMurs); if (!e.meubles) gl.drawArrays(gl.TRIANGLES, volet, nTout - volet);
+      images++;
+      if (opts.apres) opts.apres(ecran, v);
+      if (encore) redessine(); else prev = 0;
+    }
+    function redessine() { if (!demande && actif && !perdu) demande = requestAnimationFrame(image); }
+
+    // --- le doigt : tourner (de côté), pencher (de haut en bas), deux doigts pour approcher, double appui pour revenir
+    var D = new Map(), ecart = 0, bouge = 0, der = 0, tt = 0, retourT = 0;
+    function droit(z) { but.a = REPOS.a + Math.round((but.a - REPOS.a) / (2 * Math.PI)) * 2 * Math.PI; but.i = REPOS.i; but.z = z; }
+    function revient() { clearTimeout(retourT); if (e.retour) retourT = setTimeout(function () { droit(REPOS.z); redessine(); }, 30000); }
+    T.addEventListener("pointerdown", function (ev) {
+      if (opts.prise && opts.prise(ev)) return;
+      T.setPointerCapture(ev.pointerId); D.set(ev.pointerId, [ev.clientX, ev.clientY]); touche = D.size; vit = vitI = 0; bouge = 0; ecart = 0; tt = ev.timeStamp; clearTimeout(retourT);
+    });
+    T.addEventListener("pointermove", function (ev) {
+      var p = D.get(ev.pointerId); if (!p) return;
+      var dx = ev.clientX - p[0], dy = ev.clientY - p[1], ms = Math.max(8, ev.timeStamp - tt);
+      D.set(ev.pointerId, [ev.clientX, ev.clientY]); bouge += Math.hypot(dx, dy);
+      if (D.size === 1) { var k = 3.6 / T.getBoundingClientRect().width; but.a -= dx * k; but.i += dy * k * .8; vit = -dx * k / ms * 1000 * .55; vitI = dy * k * .8 / ms * 1000 * .35; }
+      else { var q = Array.from(D.values()), n = Math.hypot(q[0][0] - q[1][0], q[0][1] - q[1][1]); if (ecart) but.z *= n / ecart; ecart = n; }
+      tt = ev.timeStamp; redessine();
+    });
+    function fin(ev) {
+      if (!D.delete(ev.pointerId)) return;
+      touche = D.size; ecart = 0;
+      if (ev.timeStamp - tt > 80) vit = vitI = 0;
+      if (!touche && bouge < 10) { if (ev.timeStamp - der < 320) droit(1); der = ev.timeStamp; }
+      revient(); redessine();
+    }
+    T.addEventListener("pointerup", fin); T.addEventListener("pointercancel", fin);
+    T.addEventListener("wheel", function (ev) { ev.preventDefault(); but.z *= Math.exp(-ev.deltaY * .001); revient(); redessine(); }, { passive: false });
+    var taille = new ResizeObserver(redessine); taille.observe(T); redessine();
+    // Du doigt vers le plan : le point à la hauteur z sous le doigt.
+    function sol(cx, cy, z) {
+      if (!mat) return null;
+      z = z || 0;
+      var r = T.getBoundingClientRect(), nx = (cx - r.left) / r.width * 2 - 1, ny = 1 - (cy - r.top) / r.height * 2, m = mat;
+      var a = m[0] - nx * m[3], b = m[4] - nx * m[7], c = nx * (m[11] * z + m[15]) - m[8] * z - m[12], d = m[1] - ny * m[3], f = m[5] - ny * m[7], g = ny * (m[11] * z + m[15]) - m[9] * z - m[13], k = a * f - b * d;
+      return Math.abs(k) < 1e-9 ? null : [(c * f - b * g) / k + CX, (a * g - c * d) / k + CY];
+    }
+    return {
+      el: T, sol: sol, etat: e, redessine: redessine,
+      // Les boîtes dessinées, à changer sur place puis `refaire` : pour un dessin qui n'est pas un plan (la page Machines).
+      boites: M,
+      // Les lampes posées : [{ id, x, y, z, on, force (0 à 1), couleur [r, v, b] }]. Une lampe connue garde sa lumière déjà
+      // calculée ; une nouvelle (ou une déplacée) est calculée vite, puis finement, sans figer l'écran.
+      lampes: function (liste) {
+        var avant = {}, neuves = [];
+        lampes.forEach(function (l) { avant[l.id] = l; });
+        lampes = liste.map(function (x) {
+          var l = avant[x.id];
+          delete avant[x.id];
+          if (l) { if (l.x !== x.x || l.y !== x.y) neuves.push(l); }
+          else { l = { id: x.id, vu: 0, n: 0 }; neuves.push(l); }
+          l.x = x.x; l.y = x.y; l.z = x.z; l.on = !!x.on; l.force = x.force; l.couleur = x.couleur;
+          return l;
+        });
+        Object.keys(avant).forEach(function (k) { places[avant[k].n] = undefined; });
+        var combien = paquets.length;
+        neuves.forEach(function (l) {
+          if (places[l.n] !== l) { var n = 0; while (places[n]) n++; l.n = n; places[n] = l; }
+          while (paquets.length <= l.n >> 2) paquets.push(new Uint8Array(LX * LY * 4));
+          cuire(l, true); attente.push(l);
+        });
+        if (paquets.length !== combien && !perdu) ranger();
+        plusTard(); redessine();
+      },
+      // Une lampe suit le doigt (vite), ou vient d'être lâchée.
+      bouger: function (id, x, y, z, vite) { lampes.forEach(function (l) { if (l.id === id) { l.x = x; l.y = y; l.z = z; cuire(l, vite); } }); redessine(); },
+      // Les meubles ont bougé ; `ombre` : leur ombre au sol est refaite aussi (au lâcher).
+      refaire: function (ombre) { construire(); if (!perdu) envoyer(); if (ombre) { contact(); if (!perdu) envoyerOmbres(); } redessine(); },
+      repos: function (r) { Object.assign(REPOS, { z: 1 }, r); },
+      aller: function (a, i, z) { but.a = a + Math.round((but.a - a) / (2 * Math.PI)) * 2 * Math.PI; but.i = i; but.z = z || 1; vit = vitI = 0; revient(); redessine(); },
+      angle: function () { return [v.a, v.i, v.z]; }, images: function () { return images; },
+      // Cachée, elle ne dessine rien.
+      montrer: function (oui) { if (actif === oui) return; actif = oui; if (oui) redessine(); else { cancelAnimationFrame(demande); demande = 0; prev = 0; } },
+      detruire: function () {
+        actif = false; cancelAnimationFrame(demande); clearTimeout(minuterie); clearTimeout(retourT); attente = []; taille.disconnect();
+        T.removeEventListener("webglcontextlost", auPerdu);
+        var x = gl.getExtension("WEBGL_lose_context"); if (x) x.loseContext();
+        T.remove();
+      }
+    };
+  }
+  // ===== la page Machines (croquis 197) : le modèle devient un dessin =====
+  // Pur : du modèle (GET /homelab/machines, site/mur/machines-modele.ts) aux boîtes de la maquette (toile-maquette.js),
+  // aux noms à poser et aux endroits à toucher. Rien n'est écrit en dur : ajouter un VLAN ou une machine ne demande rien
+  // d'autre. Un VLAN ou un serveur est un plateau relié au pare-feu ; un bloc est une machine, d'autant plus haut qu'elle
+  // travaille ; les petits cubes posés dessus sont ses conteneurs ; gris, c'est éteint, absent ou inconnu.
+  var MACHINES_VERT = "127,199,154", MACHINES_AMBRE = "226,169,74", MACHINES_BLEU = "108,182,230", MACHINES_GRIS = "162,156,146";
+  var MACHINES_CADRE = [198, 172, 1047, 1570], MACHINES_MX = 622;
+  var MACHINES_TYPES = { vm: ["Machine virtuelle", "serveur"], ct: ["Conteneur", "couches"], hote: ["Serveur", "serveur"], reseau: ["Matériel réseau", "boussole"], appareil: ["Appareil", "maison"] };
+  function machinesType(e) { return e.lxc && e.type === "vm" ? "Conteneur Proxmox" : MACHINES_TYPES[e.type][0]; }
+  function machinesVit(e) { return e.etat === "on" || e.etat === "alerte"; }
+  function machinesCouleur(e) { return e.etat === "alerte" ? MACHINES_AMBRE : e.etat === "on" ? MACHINES_VERT : MACHINES_GRIS; }
+  function machinesBloc(e) { return e.type === "vm" || e.type === "hote"; }
+  // L'état en un mot ; rien quand on ne sait pas.
+  function machinesEtat(e) {
+    var m = machinesBloc(e) || e.type === "ct";
+    if (e.etat === "inconnu") return "";
+    if (e.etat === "absent") return m ? "disparue" : "absent";
+    if (e.etat === "off") return m ? "arrêtée" : "absent";
+    if (machinesBloc(e) && e.cpu !== undefined) return Math.round(e.cpu) + " %";
+    return m ? "en marche" : "présent";
+  }
+  // Ce qui est posé, et sur quoi : par identifiant (deux machines peuvent porter le même nom).
+  function machinesIndex(modele) { var i = {}; modele.elements.forEach(function (e) { i[e.id] = e; }); return i; }
+  function machinesHoteFinal(e, index) { var x = e; for (var i = 0; i < 6 && x.hote && index[x.hote]; i++) x = index[x.hote]; return x; }
+  // Les plateaux : un par VLAN, ou un par serveur puis le réseau, les appareils et les sites distants.
+  function machinesGroupes(modele, mode) {
+    var poses = modele.elements.filter(function (e) { return e.zone; }), index = machinesIndex(modele);
+    if (mode !== "hote") return modele.zones.map(function (z) { return { id: z.id, nom: z.nom, zone: z, e: poses.filter(function (e) { return e.zone === z.id; }) }; });
+    var loin = {}, g = [], hotes = {};
+    modele.zones.forEach(function (z) { if (z.distant) loin[z.id] = z; });
+    var ici = poses.filter(function (e) { return !loin[e.zone]; });
+    ici.forEach(function (e) { var h = machinesHoteFinal(e, index); if (h !== e) (hotes[h.id] = hotes[h.id] || []).push(e); });
+    Object.keys(hotes).sort(function (a, b) { return hotes[b].length - hotes[a].length || (index[a].nom < index[b].nom ? -1 : 1); }).forEach(function (h) { g.push({ id: "h:" + h, nom: "Serveur " + index[h].nom, hote: index[h], e: hotes[h] }); });
+    var seules = ici.filter(function (e) { return (machinesBloc(e) || e.type === "ct") && machinesHoteFinal(e, index) === e && !hotes[e.id]; });
+    if (seules.length) g.push({ id: "h:-seules", nom: "Sans serveur connu", e: seules });
+    g.push({ id: "h:-reseau", nom: "Le réseau", e: ici.filter(function (e) { return e.type === "reseau"; }) }, { id: "h:-appareils", nom: "Appareils", e: ici.filter(function (e) { return e.type === "appareil"; }) });
+    Object.keys(loin).forEach(function (z) { g.push({ id: "h:" + z, nom: loin[z].nom, zone: loin[z], e: poses.filter(function (e) { return e.zone === z; }) }); });
+    return g;
+  }
+  // Les éléments qui ont leur propre place : tous, sauf un conteneur dont la machine est sur le même plateau.
+  function machinesSocles(e) { return e.filter(function (x) { return !(x.type === "ct" && x.hote && e.some(function (y) { return y.id === x.hote; })); }); }
+  // Le dessin : { boites, places: [{e | groupe, r, haut}], noms: [{x, y, z, dy, c, nom, dit, m, petit, groupe, e, feu}] }.
+  //   o : { mode, vue (l'id d'un plateau où l'on est entré), choisi (l'id d'un élément) }
+  function machinesDisposer(modele, o) {
+    var M = [], places = [], noms = [], G = machinesGroupes(modele, o.mode), MX = MACHINES_MX, X0 = 214, X1 = 1031, Y1 = 1554;
+    function alerte(e) { return e.some(function (x) { return x.etat === "alerte"; }); }
+    function blocs(e, r, gros) {
+      var l = machinesSocles(e), w = r[2] - r[0], h = r[3] - r[1] - (gros ? 0 : 50), c = 1, s = 0, u = 0;
+      if (!l.length) return;
+      for (var k = 1; k <= l.length; k++) { var t = Math.min(w / k, h / Math.ceil(l.length / k)); if (t > s) { s = t; c = k; } }
+      s = Math.min(s, gros ? 330 : G.length < 6 ? 190 : 112);
+      var nl = Math.ceil(l.length / c);
+      l.forEach(function (x, i) {
+        var li = Math.floor(i / c), nb = li === nl - 1 ? l.length - li * c : c, m = machinesBloc(x), vit = machinesVit(x), cpu = vit && x.cpu !== undefined ? Math.min(1, x.cpu / 100) : 0;
+        var px = (r[0] + r[2]) / 2 + (i % c - (nb - 1) / 2) * Math.min(s * 1.25, w / c), py = r[1] + h / 2 + (li - (nl - 1) / 2) * Math.min(s * 1.2, h / nl);
+        var d = s * (m ? .33 : .25), b = 15, haut = b + (m ? (gros ? 60 : 34) + cpu * (gros ? 230 : 130) : gros ? 44 : 24), g = x.etat === "alerte" ? 7 : 6;
+        M.push([px - d, py - d, px + d, py + d, b, haut, vit ? (o.choisi === x.id ? 1.7 : 1.25) : o.choisi === x.id ? 1.1 : .7]);
+        if (vit && m) { var z = b + (haut - b) * .62; M.push([px - d - 1.5, py - d - 1.5, px + d + 1.5, py + d + 1.5, z, z + (gros ? 6 : 4), 1, g]); }
+        else if (vit) M.push([px - d * .3, py - d * .3, px + d * .3, py + d * .3, haut, haut + 2, 1, g]);
+        var ct = e.filter(function (y) { return y.type === "ct" && y.hote === x.id; }), q = Math.ceil(Math.sqrt(ct.length)); u = 2 * d / (q || 1);
+        ct.forEach(function (y, j) { var cx = px - d + u * (j % q + .5), cy = py - d + u * (Math.floor(j / q) + .5); M.push([cx - u * .3, cy - u * .3, cx + u * .3, cy + u * .3, haut, haut + u * .5, machinesVit(y) ? 1.55 : .75]); });
+        places.push({ e: x, r: [px - d, py - d, px + d, py + d], haut: haut });
+        if (gros) noms.push({ x: px, y: py, z: haut + (ct.length ? u * .5 : 0), dy: -58, c: machinesCouleur(x), m: true, nom: x.nom, dit: machinesEtat(x), e: x });
+      });
+    }
+    var ici = o.vue && G.filter(function (x) { return x.id === o.vue; })[0];
+    if (ici) {
+      M.push([240, 330, 1005, 1412, 0, 14, 1.05], [MX - 4, 190, MX + 4, 330, 4, 9, 1, alerte(ici.e) ? 7 : 6]);
+      blocs(ici.e, [270, 380, 975, 1370], true);
+      if (noms.length > 9) noms.forEach(function (n) { n.dit = ""; n.petit = true; });
+      return { boites: M, places: places, noms: noms, groupes: G };
+    }
+    // Le pare-feu en tête, l'épine lumineuse, une branche par plateau ; deux colonnes équilibrées, la place suit le contenu.
+    M.push([MX - 105, 190, MX + 105, 300, 0, 74, 1.35], [MX - 107, 188, MX + 107, 302, 44, 49, 1, 6]);
+    noms.push({ x: MX, y: 245, z: 74, dy: -46, c: modele.sources.reseau === "ok" ? MACHINES_BLEU : MACHINES_GRIS, nom: "OPNsense", dit: modele.sources.reseau === "ok" ? "Internet" : "", feu: true });
+    var col = [[], []], s = [0, 0], bout = 300, E0 = G.length > 16 ? 14 : 22;
+    function poids(x) { return Math.min(5, 1.1 + Math.ceil(Math.max(1, machinesSocles(x.e).length) / 3) * .8); }
+    G.forEach(function (x) { var k = s[0] <= s[1] ? 0 : 1; col[k].push(x); s[k] += poids(x); });
+    col.forEach(function (l, k) {
+      var h = Y1 - 340 - E0 * (l.length - 1), y = 340;
+      l.forEach(function (x) {
+        var p = Math.min(h * poids(x) / s[k], G.length > 6 ? 330 : 1000), r = k ? [MX + 42, y, X1, y + p] : [X0, y, MX - 42, y + p], a = alerte(x.e) ? 7 : 6, m = y + p / 2;
+        y += p + E0; bout = Math.max(bout, m);
+        M.push([r[0], r[1], r[2], r[3], 0, 14, x.e.length ? 1.05 : .72]);
+        if (x.e.length) M.push(k ? [MX, m - 3, r[0], m + 3, 3, 8, 1, a] : [r[2], m - 3, MX, m + 3, 3, 8, 1, a]);
+        places.push({ groupe: x, r: r, haut: 14 });
+        blocs(x.e, [r[0] + 14, r[1] + 12, r[2] - 14, r[3] - 4], false);
+        noms.push({ x: (r[0] + r[2]) / 2, y: r[3] - 26, z: 16, dy: 0, c: alerte(x.e) ? MACHINES_AMBRE : x.e.some(machinesVit) ? MACHINES_VERT : MACHINES_GRIS, nom: x.nom, dit: x.e.length ? String(x.e.length) : "vide", groupe: x.id });
+      });
+    });
+    M.push([MX - 4, 300, MX + 4, bout, 3, 8, 1, 6]);
+    return { boites: M, places: places, noms: noms, groupes: G };
+  }
+  // ===== la page Machines du mur (croquis 197) : toute l'architecture =====
+  // Le modèle vient du site (GET /homelab/machines : VLAN et éléments découverts, corrections du propriétaire), le dessin
+  // de toile-machines-dessin.js, la maquette de toile-maquette.js. Ici : la tête, la maquette et ses noms, ce qu'il y a
+  // dessous, et « Modifier » (ranger en glissant, ajouter, renommer). La fiche d'un élément : toile-machines-fiche.js ;
+  // les échanges et le pare-feu : toile-machines-reseau.js. Une image n'est dessinée que si quelque chose change ; la
+  // page se relit toutes les 30 s quand elle est montrée, jamais pendant une modification.
+  // Les corrections (`page.C`) s'appliquent tout de suite au modèle montré (`page.M`) et ne partent qu'à « Terminé ».
+  var MACHINES_RELIRE_MS = 30000;
+  var MACHINES_OR = "background: linear-gradient(180deg,#f0bd63,#cf9434); color: #1a1408;";
+  var TOILE_MACHINES_CSS = [
+    ".mc-page { position: absolute; inset: 0; overflow: hidden; } .mc-page[hidden] { display: none; }",
+    ".mc-page::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 640px; pointer-events: none; background: radial-gradient(90% 100% at 50% 0, rgba(58,92,76,.42), transparent 72%); }",
+    ".mc-page button { min-height: 0; min-width: 0; margin: 0; } .mc-page svg { flex: none; }",
+    ".mc-page .mc-tete { position: absolute; left: 48px; right: 48px; top: 52px; min-height: 80px; display: flex; align-items: center; justify-content: space-between; gap: 20px; z-index: 3; }",
+    ".mc-page .mc-tete h2 { margin: 0; flex: 1; min-width: 0; font: 300 58px var(--t-font); color: var(--t-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".mc-page .mc-tete span { display: flex; gap: 14px; align-items: center; flex: none; }",
+    ".mc-page .mc-pil { display: flex; align-items: center; justify-content: center; gap: 14px; height: 72px; padding: 0 30px; border-radius: 36px; font: 500 25px var(--t-font); cursor: pointer; white-space: nowrap; " + MATIERE.pilule + " }",
+    ".mc-page .mc-pil svg { width: 28px; height: 28px; } .mc-page .mc-pil.fort, .mc-page .mc-pil.sel { " + MACHINES_OR + " } .mc-page .mc-pil:disabled { opacity: .5; }",
+    ".mc-page .mc-arch, .mc-page .mc-noms { position: absolute; left: 0; width: 1080px; top: 140px; height: 960px; } .mc-page .mc-noms { pointer-events: none; }",
+    ".mc-page .vn { position: absolute; left: 0; top: 0; max-width: 340px; box-sizing: border-box; white-space: nowrap; pointer-events: auto; cursor: pointer; height: 46px; padding: 0 18px; border-radius: 23px; display: flex; align-items: center; gap: 10px; font: 500 21px var(--t-font); color: #ece7de; background: linear-gradient(180deg,rgba(66,66,66,.8),rgba(30,30,30,.88)); box-shadow: 0 8px 20px rgba(0,0,0,.5); }",
+    ".mc-page .vn b { font-weight: 500; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; } .mc-page .vn i { width: 10px; height: 10px; border-radius: 50%; background: rgb(var(--c)); box-shadow: 0 0 12px rgb(var(--c)); flex: none; } .mc-page .vn u { text-decoration: none; color: #a29c92; font-weight: 400; flex: none; }",
+    ".mc-page .vn.cible { box-shadow: 0 0 0 3px #e2a94a, 0 0 40px rgba(226,169,74,.6); } .mc-page .vn.m { flex-direction: column; gap: 0; height: 68px; justify-content: center; border-radius: 22px; line-height: 1.25; } .mc-page .vn.m u { color: rgb(var(--c)); }",
+    ".mc-page .mc-bas { position: absolute; left: 48px; right: 48px; top: 1116px; display: flex; flex-direction: column; gap: 20px; }",
+    ".mc-page .mc-ca { padding: 24px 30px; " + MATIERE.carte + " } .mc-page .mc-et { font-size: 18px; margin-bottom: 10px; " + MATIERE.etiquette + " }",
+    ".mc-page .mc-li { width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 24px; min-height: 92px; padding: 0; text-align: left; background: none; border: 0; border-radius: 0; box-shadow: none; color: inherit; cursor: pointer; } .mc-page .mc-li + .mc-li { box-shadow: 0 -1px rgba(255,255,255,.055); } .mc-page .mc-li.absent { opacity: .55; }",
+    ".mc-page .mc-ic { width: 56px; height: 56px; border-radius: 18px; display: grid; place-items: center; flex: none; color: rgb(var(--c,200,194,184)); background: rgba(var(--c,200,194,184),.13); } .mc-page .mc-ic svg { width: 32px; height: 32px; }",
+    ".mc-page .mc-tx { flex: 1; min-width: 0; } .mc-page .mc-tx b { display: block; font: 500 27px/1.2 var(--t-font); color: #ece7de; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mc-page .mc-tx i { display: block; font: 400 22px/1.2 var(--t-font); color: #a29c92; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".mc-page .mc-va { flex: none; font-size: 29px; color: #c9c3b8; " + MATIERE.num + " } .mc-page .mc-va svg { color: rgb(var(--c)); width: 32px; height: 32px; display: block; }",
+    ".mc-page .mc-seg { display: flex; padding: 7px; border-radius: 40px; " + MATIERE.segment + " } .mc-page .mc-seg button { flex: 1; height: 62px; padding: 0; text-align: center; font: 400 25px var(--t-font); border-radius: 33px; color: #a29c92; background: transparent; border: 0; box-shadow: none; white-space: nowrap; } .mc-page .mc-seg button.on { " + MATIERE.segmentChoisi + " color: #ece7de; }",
+    ".mc-page .mc-g3 { display: grid; grid-template-columns: repeat(3,1fr); gap: 20px; } .mc-page .mc-g3 .mc-pil { height: 88px; }",
+    ".mc-page .mc-tuile { height: 150px; padding: 22px 24px; position: relative; text-align: left; display: block; cursor: pointer; " + MATIERE.verre + " color: rgb(var(--c)); } .mc-page .mc-tuile svg { width: 32px; height: 32px; position: absolute; left: 24px; top: 22px; } .mc-page .mc-tuile span { position: absolute; left: 24px; right: 16px; bottom: 18px; } .mc-page .mc-tuile b { display: block; font: 500 27px/1.2 var(--t-font); color: #ece7de; } .mc-page .mc-tuile i { display: block; font: 400 22px/1.2 var(--t-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".mc-page .mc-dim { color: #a29c92; font-size: 25px; } .mc-page .mc-dit { color: var(--t-amber); font-size: 25px; } .mc-page .mc-dit:empty { display: none; } .mc-page .mc-defile { max-height: 500px; overflow-y: auto; scrollbar-width: none; }",
+    ".mc-page .mc-ranger { display: flex; gap: 18px; margin: 0 -30px; padding: 0 30px; overflow-x: auto; scrollbar-width: none; }",
+    ".mc-page .mc-bac { flex: none; max-width: 420px; box-sizing: border-box; display: flex; align-items: center; gap: 18px; font: 400 26px var(--t-font); color: #ece7de; cursor: grab; padding: 6px 26px 6px 6px; border-radius: 50px; background: rgba(255,255,255,.045); touch-action: pan-x; user-select: none; } .mc-page .mc-bac span { flex: none; width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; color: #ece7de; background: #3b3b3b; } .mc-page .mc-bac span svg { width: 32px; height: 32px; } .mc-page .mc-bac b { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".mc-page .mc-fantome { position: absolute; left: 0; top: 0; pointer-events: none; opacity: 0; z-index: 9; } .mc-page .mc-fantome .mc-bac { background: #333; box-shadow: 0 20px 40px rgba(0,0,0,.6); }",
+    // Un appel en cours : la tête passe sous son bandeau (toile-telephone.js).
+    ":host([data-appel]) .mc-page > .mc-tete { top: 164px; } :host([data-appel]) .mc-page > .mc-arch, :host([data-appel]) .mc-page > .mc-noms { top: 240px; height: 860px; } :host([data-appel]) .mc-page .mc-reseau { padding-top: 164px; }",
+    // La liste, quand l'écran ne peut pas dessiner la maquette.
+    ".mc-page .mc-secours { position: absolute; left: 48px; right: 48px; top: 150px; height: 930px; overflow-y: auto; padding: 24px 30px; box-sizing: border-box; scrollbar-width: none; " + MATIERE.carte + " }"
+  ].join("\n");
+
+  // « à 14:02 », « hier à 14:02 », « le 12 déc. à 14:02 ».
+  function machinesQuand(ms) {
+    var d = new Date(ms), n = new Date(), j = Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+    var h = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    return (j === 0 ? "" : j === 1 ? "hier " : "le " + d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + " ") + "à " + h;
+  }
+  function machinesId(lettre) { var t = "", a = new Uint8Array(10); crypto.getRandomValues(a); a.forEach(function (x) { t += (x % 36).toString(36); }); return lettre + "_" + t; }
+  function machinesLigne(parent, ic, titre, sous, valeur, couleur, clic) {
+    var l = el(clic ? "button" : "div", "mc-li", parent), t;
+    if (clic) { l.type = "button"; l.addEventListener("click", clic); } else l.style.cursor = "default";
+    l.style.setProperty("--c", couleur || MACHINES_GRIS);
+    if (ic) toileTrait(ic, el("span", "mc-ic", l));
+    t = el("span", "mc-tx", l); el("b", "", t, titre); if (sous) el("i", "", t, sous);
+    var v = el("span", "mc-va", l, valeur === "coche" ? "" : valeur || ""); if (valeur === "coche") toileTrait("coche", v);
+    return l;
+  }
+  function machinesPil(parent, texte, clic, cls, trait) {
+    var b = el("button", "mc-pil" + (cls ? " " + cls : ""), parent); b.type = "button";
+    if (trait) toileTrait(trait, b);
+    b.appendChild(document.createTextNode(texte));
+    b.addEventListener("click", clic);
+    return b;
+  }
+  function machinesSeg(parent, liste, choisi, clic) {
+    var s = el("div", "mc-seg", parent);
+    liste.forEach(function (x) { var b = el("button", x[0] === choisi ? "on" : "", s, x[1]); b.type = "button"; b.dataset.s = x[0]; b.addEventListener("click", function () { clic(x[0]); }); });
+    return s;
+  }
+  // Un champ de texte du mur : son clavier s'ouvre au toucher (clavier-flottant.js).
+  function machinesChamp(parent, valeur, libelle, max) {
+    var c = el("input", "", parent);
+    c.type = "text"; c.maxLength = max || 40; c.value = valeur || ""; c.placeholder = libelle; c.autocomplete = "off";
+    c.setAttribute("aria-label", libelle); c.setAttribute("inputmode", "none");
+    // Dans la fiche, la zone est la feuille entière : la toucher ne ferme pas le clavier (elle bougerait sous le doigt).
+    if (!parent.closest("[data-clavier-zone]")) c.setAttribute("data-clavier-zone", "");
+    c.addEventListener("pointerdown", function () { ouvrirClavier(c); });
+    return c;
+  }
+
+  // `o.cartes(nom)` : ouvre un sous-écran fait des cartes du site (serveur, dns, monde, bavards).
+  function toileMachines(parent, toile, o) {
+    var boite = el("div", "mc-page", parent); boite.hidden = true;
+    var tete = el("div", "mc-tete", boite), arch = el("div", "mc-arch", boite), noms = el("div", "mc-noms", boite), bas = el("div", "mc-bas", boite);
+    var q = null, sansDessin = false, liste = false, D = null, secours = null, minuterie = 0, lecture = 0, visible = false, modif = false, garde = null, envoi = false, dessinee = "", dite = "", glisse = false;
+    var page = {
+      toile: toile, boite: boite, M: null, C: null, mode: "vlan", vue: null, choisi: null,
+      modif: function () { return modif; }, modifiable: function () { return !!page.M && page.M.modifiable; },
+      element: function (id) { return page.M && page.M.elements.filter(function (e) { return e.id === id; })[0]; },
+      zone: function (id) { return page.M && page.M.zones.filter(function (z) { return z.id === id; })[0]; },
+      dire: function (t) { dite = t || ""; var d = bas.querySelector(".mc-dit"); if (d) d.textContent = dite; },
+      tout: tout, disposer: disposer, enregistrer: enregistrer, lire: lire
+    };
+
+    // ----- les corrections : appliquées au modèle montré, et notées pour « Terminé » -----
+    function corr(id) { return page.C.elements[id] || (page.C.elements[id] = {}); }
+    // Les conteneurs d'une machine la suivent, sauf ceux dont le VLAN a été choisi.
+    function suivre(e) { page.M.elements.forEach(function (k) { var c = page.C.elements[k.id]; if (k.type === "ct" && k.hote === e.id && !(c && (c.zone || c.retire))) k.zone = e.zone; }); }
+    Object.assign(page, {
+      renommer: function (e, n) { n = n.trim().slice(0, 40); if (!n || n === e.nom) return false; e.nom = n; corr(e.id).nom = n; return true; },
+      placer: function (e, z) { var c = corr(e.id); e.zone = z; c.zone = z; delete c.retire; suivre(e); },
+      retirer: function (e) {
+        if (e.ajoute) {
+          page.C.ajouts = page.C.ajouts.filter(function (a) { return a.id !== e.id; }); delete page.C.elements[e.id];
+          page.M.elements = page.M.elements.filter(function (x) { return x !== e; });
+          page.M.elements.forEach(function (x) { if (x.hote === e.id) { delete x.hote; delete corr(x.id).hote; } });
+          return;
+        }
+        var c = corr(e.id); delete c.zone; c.retire = true; e.zone = null; suivre(e);
+      },
+      typer: function (e, t) { e.type = t; corr(e.id).type = t; },
+      heberger: function (e, h) { if (h) e.hote = h; else delete e.hote; corr(e.id).hote = h || null; if (h && e.type === "ct" && !corr(e.id).zone) e.zone = page.element(h).zone; },
+      relier: function (e, l) { e.entites = l; e.choisies = true; corr(e.id).entites = l.map(function (x) { return x.id; }); },
+      fondre: function (e, dans) {
+        corr(e.id).meme = dans.id;
+        page.M.elements = page.M.elements.filter(function (x) { return x !== e; });
+        page.M.elements.forEach(function (x) { if (x.hote === e.id) x.hote = dans.id; });
+        ["adresse", "mac", "fabricant", "wifi", "vpn"].forEach(function (k) { if (dans[k] === undefined && e[k] !== undefined) dans[k] = e[k]; });
+        dans.noeuds = (dans.noeuds || []).concat(e.noeuds || []);
+      },
+      ajouter: function (type, nom, zone) {
+        var e = { id: machinesId("a"), nom: nom, type: type, zone: zone, etat: "inconnu", entites: [], ajoute: true };
+        page.C.ajouts.push({ id: e.id, type: type }); page.C.elements[e.id] = { nom: nom, zone: zone }; page.M.elements.push(e);
+        return e;
+      },
+      ajouterVlan: function (nom) {
+        var z = { id: machinesId("v"), nom: nom, ajoute: true }, i = page.M.zones.findIndex(function (x) { return x.distant; });
+        page.C.vlans.push({ id: z.id, nom: nom }); page.M.zones.splice(i < 0 ? page.M.zones.length : i, 0, z);
+        return z;
+      },
+      renommerVlan: function (z, n) {
+        n = n.trim().slice(0, 40); if (!n || n === z.nom) return false;
+        z.nom = n; var v = page.C.vlans.filter(function (x) { return x.id === z.id; })[0];
+        if (v) v.nom = n; else page.C.zones[z.id] = { nom: n };
+        return true;
+      },
+      retirerVlan: function (z) {
+        page.C.vlans = page.C.vlans.filter(function (x) { return x.id !== z.id; }); page.M.zones = page.M.zones.filter(function (x) { return x !== z; });
+        page.M.elements.forEach(function (e) { if (e.zone === z.id) { e.zone = null; if (page.C.elements[e.id]) delete page.C.elements[e.id].zone; } });
+      },
+      // À ranger : sans VLAN. Un conteneur dont la machine est elle-même à ranger viendra avec elle.
+      aRanger: function () { var i = machinesIndex(page.M); return page.M.elements.filter(function (e) { var h = e.hote && i[e.hote]; return !e.zone && !(e.type === "ct" && h && !h.zone); }); }
+    });
+    function photo() { return JSON.stringify([page.M, page.C]); }
+    function enregistrer() {
+      var c = page.C, propres = {};
+      Object.keys(c.elements).forEach(function (k) { if (Object.keys(c.elements[k]).length) propres[k] = c.elements[k]; });
+      return toile.demander_(toile.api + "/homelab/machines", { method: "PUT", headers: { "Content-Type": "application/json", "X-Igor-Site": "1" }, body: JSON.stringify({ rev: page.M.rev, corrections: Object.assign({}, c, { elements: propres }) }) }, 15000).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }).then(function (j) { if (page.M) page.M.rev = j.rev; });
+    }
+    page.refus = function (s) { return s === 403 ? "Réservé au propriétaire d'Igor." : s === 409 ? "Les machines ont changé ailleurs : annulez, puis recommencez." : "Pas enregistré. Réessayez."; };
+
+    // ----- lire -----
+    function lire(force) {
+      if (!visible || lecture || envoi || ((modif || glisse || page.fiche.occupee()) && !force)) return;
+      var n = ++page.tour; lecture = n;
+      toile.demander_(toile.api + "/homelab/machines", {}, 16000).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }).then(function (m) {
+        if (n !== page.tour || !visible || (!force && (modif || glisse || page.fiche.occupee()))) return;
+        page.M = m; page.C = m.corrections; toilePanneOter(bas);
+        if (page.vue && !machinesGroupes(m, page.mode).some(function (g) { return g.id === page.vue; })) entrer(null); else tout();
+        page.fiche.rafraichir();
+      }).catch(function (s) {
+        if (n !== page.tour || !visible) return;
+        toilePanne(bas, function () { lire(true); }, s === 403 ? "Les machines ne se lisent qu'avec la clé" : undefined);
+      }).then(function () { if (lecture === n) lecture = 0; });
+    }
+    page.tour = 0;
+
+    // ----- la maquette -----
+    function monter() {
+      if (q || sansDessin) return;
+      q = maquette(arch, {
+        plan: { cadre: MACHINES_CADRE, hauteur: 118, murs: [], meubles: [] }, seul: true, repos: { a: -.2, i: 1.16, z: .97 }, jour: .1, vif: [.36, .72, .5], vif2: [.95, .66, .26], portee: 210,
+        apres: poserNoms, panne: function (oui) { arch.hidden = noms.hidden = liste = oui; enSecours(oui); }
+      });
+      if (!q) { sansDessin = liste = true; enSecours(true); return; }
+      q.lampes([{ id: "a", x: 400, y: 500, z: 330, on: true, force: .62, couleur: [255, 176, 92] }, { id: "b", x: 850, y: 800, z: 330, on: true, force: .5, couleur: [110, 200, 160] }, { id: "c", x: 420, y: 1250, z: 330, on: true, force: .5, couleur: [120, 165, 230] }]);
+    }
+    function poserNoms(ecran) {
+      if (!D) return;
+      var L = noms.offsetWidth, H = noms.offsetHeight, mis = [];
+      D.noms.slice().sort(function (a, b) { return b.y - a.y; }).forEach(function (n) {
+        if (!n.d) return;
+        var p = ecran(n.x, n.y, n.z), px = Math.max(8, Math.min(L - n.w - 8, p[0] * L - n.w / 2)), py = p[1] * H - n.h / 2 + n.dy, y0 = py;
+        mis.forEach(function (m) { if (px < m[0] + m[2] + 6 && px + n.w + 6 > m[0] && py < m[1] + m[3] + 6 && py + n.h + 6 > m[1]) py = m[1] - n.h - 6; });
+        // Trop serré : un nom qui irait loin de son bloc se tait (il est dans la liste, et dans la fiche au toucher).
+        var tu = !!n.petit && (py < 0 || y0 - py > 50);
+        n.d.style.visibility = tu ? "hidden" : ""; if (tu) return;
+        mis.push([px, py, n.w, n.h]); n.d.style.transform = "translate(" + px + "px," + py + "px)";
+      });
+    }
+    function disposer() {
+      if (!page.M || !visible) return;
+      var d = machinesDisposer(page.M, page), s = JSON.stringify([d.boites.map(function (b) { return b.map(Math.round); }), d.noms.map(function (n) { return [n.nom, n.dit, n.c]; }), page.choisi]);
+      if (s === dessinee) { (D || d).places.forEach(function (p, i) { if (d.places[i]) { p.e = d.places[i].e; p.groupe = d.places[i].groupe; } }); return; }
+      dessinee = s; D = d; noms.replaceChildren();
+      d.noms.forEach(function (n) {
+        var v = el("div", "vn" + (n.m && !n.petit ? " m" : ""), noms); v.style.setProperty("--c", n.c); v.setAttribute("role", "button");
+        if (!(n.m && !n.petit)) el("i", "", v);
+        el("b", "", v, n.nom); if (n.dit) el("u", "", v, n.dit);
+        if (n.groupe) v.dataset.z = n.groupe;
+        var id = n.e && n.e.id;
+        v.addEventListener("click", function () { if (n.feu) page.reseau.ouvrir("echanges"); else if (n.groupe) entrer(n.groupe); else page.fiche.ouvrir(id); });
+        n.d = v; n.w = v.offsetWidth; n.h = v.offsetHeight;
+      });
+      if (q) { q.boites.length = 0; d.boites.forEach(function (b) { q.boites.push(b); }); q.refaire(true); }
+      if (liste) enSecours(true);
+    }
+    function enSecours(oui) {
+      if (secours) { secours.remove(); secours = null; }
+      if (!oui || !page.M) return;
+      secours = el("div", "mc-secours", null); boite.insertBefore(secours, bas);
+      machinesGroupes(page.M, page.mode).forEach(function (g) { machinesLigne(secours, g.hote ? "serveur" : "couches", g.nom, "", g.e.length ? String(g.e.length) : "vide", g.e.some(machinesVit) ? MACHINES_VERT : MACHINES_GRIS, function () { entrer(g.id); }).dataset.z = g.id; });
+    }
+    // Ce qui est sous le doigt : un bloc d'abord, son plateau sinon.
+    function sous(x, y) {
+      var b = null;
+      if (q && D) D.places.forEach(function (p) { var s = q.sol(x, y, p.haut * (p.e ? .6 : 1)); if (s && s[0] > p.r[0] && s[0] < p.r[2] && s[1] > p.r[1] && s[1] < p.r[3] && (!b || p.e)) b = p; });
+      return b;
+    }
+    var dep = null;
+    arch.addEventListener("pointerdown", function (e) { dep = [e.clientX, e.clientY]; });
+    arch.addEventListener("click", function (e) {
+      if (!dep || Math.hypot(e.clientX - dep[0], e.clientY - dep[1]) > 8) return;
+      var p = sous(e.clientX, e.clientY);
+      if (!p) page.fiche.fermer(); else if (p.e) page.fiche.ouvrir(p.e.id); else entrer(p.groupe.id);
+    });
+    function entrer(id) {
+      page.fiche.fermer(); page.vue = id;
+      var v = id ? [-.42, .92, .98] : [-.2, 1.16, .97];
+      if (q) { q.repos({ a: v[0], i: v[1], z: v[2] }); q.aller(v[0], v[1], v[2]); }
+      tout();
+    }
+    page.entrer = entrer;
+
+    // ----- la tête et le bas -----
+    function groupe() { return page.vue && machinesGroupes(page.M, page.mode).filter(function (g) { return g.id === page.vue; })[0]; }
+    function dessinerTete(g) {
+      tete.replaceChildren();
+      if (g && modif && g.zone) {
+        var c = machinesChamp(tete, g.nom, "Nom du VLAN"); c.className = "mc-nom";
+        c.addEventListener("change", poser); c.addEventListener("valider", poser);
+        c.addEventListener("input", function () { var n = c.value.trim(); if (n) page.renommerVlan(g.zone, n); });
+      } else el("h2", "", tete, g ? g.nom : "Machines");
+      function poser() { tout(); }
+      var s = el("span", "", tete);
+      if (g) machinesPil(s, "Tout voir", function () { entrer(null); }, "mc-retour");
+      else if (modif) machinesPil(s, "Annuler", annuler, "mc-annule").disabled = envoi;
+      if (modif) machinesPil(s, "Terminé", finir, "fort mc-modif").disabled = envoi;
+      else if (page.modifiable()) machinesPil(s, "Modifier", commencer, "mc-modif", "reglages");
+    }
+    function sousTitre(e) {
+      var h = e.hote && page.element(e.hote), n = e.entites.length;
+      if (e.etat === "absent" && e.vu) return "dernière vue " + machinesQuand(e.vu);
+      return e.type === "ct" ? "conteneur" + (h ? " sur " + h.nom : "") : machinesType(e).toLowerCase() + (n ? " · " + n + " entité" + (n > 1 ? "s" : "") : "");
+    }
+    page.ligne = function (parent, e, sous2, valeur) {
+      var l = machinesLigne(parent, MACHINES_TYPES[e.type][1], e.nom, sous2 || sousTitre(e), valeur !== undefined ? valeur : machinesBloc(e) ? machinesEtat(e) : machinesVit(e) ? "coche" : machinesEtat(e), machinesCouleur(e), function () { page.fiche.ouvrir(e.id); });
+      l.dataset.e = e.id; if (e.etat === "absent") l.classList.add("absent");
+      return l;
+    };
+    function dessinerBas(g) {
+      var pan = toilePanneDe(bas); bas.replaceChildren(); if (pan) bas.appendChild(pan);
+      var c, M = page.M;
+      if (modif) {
+        c = el("div", "mc-ca", bas); el("div", "mc-et", c, "À ranger · glissez sur un VLAN");
+        var l = page.aRanger();
+        if (l.length) { var r = el("div", "mc-ranger", c); l.forEach(function (e) { bac(r, e); }); } else el("div", "mc-dim", c, "Tout est rangé.").style.cssText = "font-size:26px;padding:14px 0";
+        c = el("div", "mc-g3", bas);
+        [["el", "+ Élément"], ["vlan", "+ VLAN"], ["lien", "+ Entités"]].forEach(function (x) { machinesPil(c, x[1], function () { page.fiche.nouveau(x[0]); }).dataset.n = x[0]; });
+        c = el("div", "mc-ca", bas);
+        if (g && g.zone && g.zone.ajoute) {
+          el("div", "", c, "Ce VLAN a été ajouté ici, à la main.").style.cssText = "font-size:26px;padding:6px 0 18px";
+          machinesPil(c, "Retirer ce VLAN", function () { page.retirerVlan(g.zone); entrer(null); }, "mc-ote").style.color = "#f08a80";
+        } else {
+          var t = el("div", "", c, "Ce qu'Igor voit sur le réseau se range tout seul. Touchez un élément pour le renommer, le déplacer ou lui relier des entités : "); t.style.cssText = "font-size:26px;line-height:1.4;padding:6px 0";
+          el("b", "", t, "votre choix est gardé").style.fontWeight = 500; t.appendChild(document.createTextNode("."));
+        }
+        el("div", "mc-dit", bas, dite);
+        return;
+      }
+      if (g) {
+        var z = g.zone, dit = z ? [z.numero ? "VLAN " + z.numero : "", z.reseau || "", z.passerelle ? "passerelle " + z.passerelle : "", z.ajoute ? "ajouté à la main" : ""].filter(Boolean).join(" · ") : g.hote ? [machinesType(g.hote), machinesEtat(g.hote)].filter(Boolean).join(" · ") : "";
+        var rg = el("div", "mc-dim", bas); rg.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:26px;padding:0 6px;min-height:32px"; el("span", "", rg, dit);
+        if (z && !z.ajoute) { var x = el("button", "mc-vers", rg, "Ses échanges"); x.type = "button"; x.style.cssText = "height:64px;margin:-16px 0;padding:0 10px;background:none;border:0;box-shadow:none;font:500 25px var(--t-font);color:#c9c3b8"; x.addEventListener("click", function () { page.reseau.ouvrir("echanges", { zone: z.id }); }); }
+        c = el("div", "mc-defile", el("div", "mc-ca", bas));
+        if (g.hote) page.ligne(c, g.hote);
+        g.e.forEach(function (e) { page.ligne(c, e); });
+        if (!g.e.length && !g.hote) el("div", "mc-dim", c, "Personne pour l'instant.").style.cssText = "font-size:27px;padding:18px 0";
+        return;
+      }
+      machinesSeg(bas, [["vlan", "Par VLAN"], ["hote", "Par serveur"]], page.mode, function (m) { page.mode = m; tout(); }).classList.add("mc-mode");
+      c = el("div", "mc-g3", bas);
+      var s = M.resume.serveur, b = M.resume.bloques, n = M.elements.filter(function (e) { return e.type !== "ct"; }).length;
+      tuile(c, "serveur", "Serveur", s ? Math.round(s.cpu) + " %" + (s.temperature !== undefined ? " · " + s.temperature + "°" : "") : "", s && s.cpu >= 80 ? MACHINES_AMBRE : MACHINES_VERT, function () { o.cartes("serveur"); });
+      tuile(c, "boussole", "Réseau", n + " élément" + (n > 1 ? "s" : ""), MACHINES_BLEU, function () { page.reseau.ouvrir("elements"); });
+      tuile(c, "bouclier", "Bloqués", b === undefined ? "" : b ? b + " au journal" : "aucun au journal", MACHINES_AMBRE, function () { page.reseau.ouvrir("refus"); });
+      c = el("div", "mc-ca mc-voir", bas);
+      var v = [["reseau", "OPNsense"], ["proxmox", "Proxmox"], ["docker", "Docker"]].filter(function (y) { return M.sources[y[0]] === "injoignable"; }).map(function (y) { return { titre: y[1] + " ne répond pas", detail: "sa dernière vue est montrée" }; });
+      if (M.abime) v.push({ titre: "Vos corrections ne se lisent plus", detail: "le fichier est abîmé : il n'est ni montré, ni écrasé" });
+      v = v.concat(M.aVoir);
+      el("div", "mc-et", c, "À voir" + (v.length > 2 ? " · 2 sur " + v.length : ""));
+      v.slice(0, 2).forEach(function (y) { voir(c, y); });
+      if (v.length > 2) { c.style.cursor = "pointer"; c.firstChild.setAttribute("role", "button"); c.firstChild.addEventListener("click", function () { page.fiche.liste("À voir", function (p) { v.forEach(function (y) { voir(p, y); }); }); }); }
+      if (!v.length) el("div", "mc-dim", c, "Rien à signaler.").style.cssText = "font-size:27px;padding:18px 0";
+      machinesSeg(bas, [["dns", "DNS"], ["monde", "Monde"], ["bavards", "Bavards"], ["feu", "Pare-feu"]], "", function (k) { if (k === "feu") page.reseau.ouvrir("echanges"); else o.cartes(k); }).classList.add("mc-plus");
+    }
+    function voir(parent2, y) { machinesLigne(parent2, "alerte", y.titre, y.detail, y.valeur, MACHINES_AMBRE, y.id ? function () { page.fiche.ouvrir(y.id); } : null); }
+    function tuile(parent2, ic, titre, dit, c, clic) {
+      var b = el("button", "mc-tuile", parent2), t; b.type = "button"; b.style.setProperty("--c", c); toileTrait(ic, b);
+      t = el("span", "", b); el("b", "", t, titre); if (dit) el("i", "", t, dit);
+      b.addEventListener("click", clic);
+    }
+    var basDit = "";
+    function tout() {
+      if (!page.M || !visible) return;
+      disposer();
+      var g = groupe(), s = JSON.stringify([page.M, modif, envoi, page.vue, page.mode]);
+      if (s === basDit) return;
+      basDit = s; var d = bas.querySelector(".mc-defile"), y = d ? d.scrollTop : 0;
+      dessinerTete(g); dessinerBas(g);
+      d = bas.querySelector(".mc-defile"); if (d && y) d.scrollTop = y;
+    }
+
+    // ----- modifier -----
+    function commencer() { page.fiche.fermer(); garde = photo(); modif = true; dite = ""; page.mode = "vlan"; entrer(null); }
+    function annuler() {
+      if (!modif) return;
+      var g = JSON.parse(garde); page.M = g[0]; page.C = g[1]; modif = false; dite = ""; garde = null;
+      page.fiche.fermer(); basDit = ""; tout(); lire(true);
+    }
+    function finir() {
+      if (envoi) return;
+      page.fiche.fermer(); envoi = true; dite = ""; tout();
+      enregistrer().then(function () { envoi = false; if (!modif) return; modif = false; garde = null; basDit = ""; page.vue ? entrer(null) : tout(); lire(true); }, function (s) { envoi = false; basDit = ""; dite = page.refus(s); tout(); });
+    }
+    // Glisser un élément à ranger sur un VLAN (vers le haut ; de côté, la rangée défile).
+    var fantome = el("div", "mc-fantome", boite);
+    function bac(parent2, e) {
+      var b = el("div", "mc-bac", parent2), ev = null; b.dataset.e = e.id;
+      toileTrait(MACHINES_TYPES[e.type][1], el("span", "", b)); el("b", "", b, e.nom);
+      function zone() { var p = ev && sous(ev.clientX, ev.clientY); if (p) return p.groupe ? p.groupe.id : p.e.zone; var l = ev && boite.getRootNode().elementFromPoint(ev.clientX, ev.clientY); l = l && l.closest("[data-z]"); return l ? l.dataset.z : null; }
+      function suit(x) {
+        ev = x; var r = boite.getBoundingClientRect(), k = r.width / boite.offsetWidth || 1;
+        fantome.style.transform = "translate(" + ((x.clientX - r.left) / k - 60) + "px," + ((x.clientY - r.top) / k - 90) + "px)";
+        var z = zone(); Array.prototype.forEach.call(noms.children, function (n) { n.classList.toggle("cible", !!z && n.dataset.z === z); });
+      }
+      var debut = null;
+      b.addEventListener("pointerdown", function (x) { if (envoi) return; debut = x; glisse = true; b.setPointerCapture(x.pointerId); fantome.replaceChildren(b.cloneNode(true)); fantome.style.opacity = 1; b.style.opacity = .3; suit(x); });
+      b.addEventListener("pointermove", function (x) { if (ev) suit(x); });
+      function fin(x) {
+        if (!ev) return;
+        ev = x; var z = x.type === "pointerup" ? zone() : null, touche = x.type === "pointerup" && Math.hypot(x.clientX - debut.clientX, x.clientY - debut.clientY) < 8;
+        ev = null; glisse = false; fantome.style.opacity = 0; fantome.replaceChildren(); b.style.opacity = "";
+        Array.prototype.forEach.call(noms.children, function (n) { n.classList.remove("cible"); });
+        if (touche) page.fiche.ouvrir(e.id); else if (z && page.zone(z)) { page.placer(e, z); tout(); }
+      }
+      b.addEventListener("pointerup", fin); b.addEventListener("pointercancel", fin);
+    }
+
+    page.fiche = toileMachinesFiche(boite, page);
+    page.reseau = toileMachinesReseau(boite, page);
+    page.montrer = function () {
+      if (visible) return;
+      visible = true; boite.hidden = false; monter(); dessinee = basDit = ""; if (q) q.montrer(true);
+      if (page.M) tout(); else { dessinerTete(null); }
+      clearInterval(minuterie); minuterie = setInterval(function () { lire(); }, MACHINES_RELIRE_MS); lire(true);
+    };
+    // Quitter sans « Terminé » : rien n'est gardé.
+    page.cacher = function () {
+      if (!visible) return;
+      if (modif) { var g = JSON.parse(garde); page.M = g[0]; page.C = g[1]; modif = false; garde = null; dite = ""; }
+      page.fiche.fermer(); page.reseau.fermer(); visible = false; page.tour++; lecture = 0; clearInterval(minuterie); minuterie = 0; if (q) q.montrer(false); boite.hidden = true;
+    };
+    page.oublier = function () { page.cacher(); page.M = page.C = D = null; page.vue = page.choisi = null; page.mode = "vlan"; sansDessin = liste = false; arch.hidden = noms.hidden = false; dessinee = basDit = ""; if (secours) { secours.remove(); secours = null; } if (q) { q.detruire(); q = null; } [tete, noms, bas].forEach(function (n) { n.replaceChildren(); }); page.reseau.oublier(); };
+    page.hass = function () { if (visible) page.fiche.valeurs(); };
+    page.images = function () { return q ? q.images() : 0; };
+    return page;
+  }
+  // ===== la fiche d'un élément de la page Machines (croquis 197) : son VLAN, son serveur, ses entités =====
+  // Une feuille de verre, posée au-dessus de la barre. Hors de « Modifier », elle montre et relie des entités (gardé
+  // aussitôt) ; pendant « Modifier », elle renomme, déplace, héberge ailleurs, confond deux éléments ou retire.
+  // Un bouton relié passe par la porte `/service` du mur (site-hass.js), et une question est toujours posée : celle du
+  // site quand l'action est lourde (`demande`), celle d'ici sinon ; jamais deux. Ni serrure ni alarme ne deviennent un bouton.
+  var MACHINES_ENTITES_MAX = 12;
+  var TOILE_MACHINES_FICHE_CSS = [
+    ".mc-page .mc-feuille { position: absolute; left: 24px; right: 24px; bottom: calc(var(--barre-h) + 2px); max-height: 1380px; box-sizing: border-box; display: flex; flex-direction: column; border-radius: 44px; padding: 34px 44px 40px; z-index: 5; background: linear-gradient(180deg,rgba(56,56,56,.9),rgba(30,30,30,.95)); border: 1px solid rgba(255,255,255,.09); box-shadow: 0 30px 70px rgba(0,0,0,.65); transform: translateY(130%); visibility: hidden; transition: transform " + MOUVEMENT.feuille + "ms " + MOUVEMENT.courbe + ", visibility " + MOUVEMENT.feuille + "ms; }",
+    "@supports (backdrop-filter: blur(1px)) { :host(:not([data-verre=plein])) .mc-page .mc-feuille { backdrop-filter: blur(26px); } }",
+    ".mc-page .mc-feuille.ouverte { transform: none; visibility: visible; } .mc-page.clavier .mc-feuille { bottom: calc(var(--barre-h) + 590px); max-height: 1000px; } @media (prefers-reduced-motion: reduce) { .mc-page .mc-feuille { transition: none; } }",
+    ".mc-page .mc-feuille .mc-li { min-height: 84px; } .mc-page .mc-feuille .mc-et { margin: 22px 0 10px; } .mc-page .mc-corps { min-height: 0; overflow-y: auto; scrollbar-width: none; margin: 0 -44px -30px; padding: 0 44px 30px; } .mc-page .mc-corps > .mc-pil { margin-top: 18px; }",
+    ".mc-page .mc-titre { flex: none; display: flex; align-items: center; gap: 22px; } .mc-page .mc-titre > b { font: 300 44px var(--t-font); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #ece7de; }",
+    ".mc-page .mc-titre input, .mc-page .mc-tete .mc-nom { flex: 1; min-width: 0; font: 300 44px var(--t-font); color: #ece7de; background: none; border: 0; border-bottom: 2px solid rgba(255,255,255,.18); border-radius: 0; box-shadow: none; outline: 0; padding: 4px 0; } .mc-page .mc-tete .mc-nom { font-size: 58px; } .mc-page .mc-titre input::placeholder, .mc-page .mc-cherche::placeholder { color: #7d776e; opacity: 1; }",
+    ".mc-page .mc-cherche { width: 100%; box-sizing: border-box; height: 76px; margin: 18px 0 8px; padding: 0 30px; font: 400 27px var(--t-font); border-radius: 38px; outline: 0; color: #ece7de; " + MATIERE.creux + " }",
+    ".mc-page .mc-pt { display: flex; gap: 14px; flex-wrap: wrap; padding: 2px; } .mc-page .mc-pt .mc-pil { height: 64px; padding: 0 24px; max-width: 440px; display: block; overflow: hidden; text-overflow: ellipsis; } .mc-page .mc-pt.long { max-height: 238px; overflow-y: auto; scrollbar-width: none; }",
+    ".mc-page .mc-inter { width: 84px; height: 48px; border-radius: 24px; background: #171717; box-shadow: inset 0 3px 7px rgba(0,0,0,.6); position: relative; flex: none; } .mc-page .mc-inter::after { content: ''; position: absolute; left: 5px; top: 5px; width: 38px; height: 38px; border-radius: 50%; background: #8d877d; transition: transform .25s; } .mc-page .mc-inter.on { background: rgba(127,199,154,.55); } .mc-page .mc-inter.on::after { transform: translateX(36px); background: #ece7de; }",
+    ".mc-page .mc-go { width: 100%; height: 104px; flex: none; margin-top: 30px; border: 0; border-radius: 52px; font: 500 34px var(--t-font); cursor: pointer; box-shadow: 0 14px 30px rgba(0,0,0,.4); " + MACHINES_OR + " }"
+  ].join("\n");
+  // L'état d'une entité, en français ; vide quand personne ne le donne.
+  function machinesValeur(id, nom, s) {
+    var v = s ? String(s.state) : "", a = (s && s.attributes) || {}, d = id.slice(0, id.indexOf(".")), u = a.unit_of_measurement;
+    if (!v || v === "unavailable" || v === "unknown") return "";
+    if (/^\d{4}-\d\d-\d\dT/.test(v)) { var q = Date.parse(v); return isNaN(q) ? "" : machinesQuand(q).replace(/^à /, ""); }
+    if (/^-?\d+(\.\d+)?$/.test(v)) { var n = Number(v); return toileNombre(Math.round(n * (Math.abs(n) < 10 ? 10 : 1)) / (Math.abs(n) < 10 ? 10 : 1)) + (u ? (/^°/.test(u) ? "°" : " " + String(u).slice(0, 8)) : ""); }
+    var mots = d === "binary_sensor" ? { connectivity: ["connecté", "déconnecté"], presence: ["présent", "absent"], occupancy: ["présent", "absent"], motion: ["mouvement", "calme"], door: ["ouverte", "fermée"], window: ["ouverte", "fermée"], opening: ["ouvert", "fermé"], problem: ["problème", "aucun"], update: ["à faire", "à jour"], battery: ["faible", "bonne"] }[a.device_class] || (nom === "État" || a.device_class === "running" || a.device_class === "power" ? ["en marche", "arrêté"] : ["oui", "non"]) : ["allumé", "éteint"];
+    if (v === "on") return mots[0]; if (v === "off") return mots[1];
+    return { running: "en marche", exited: "arrêté", stopped: "arrêté", paused: "en pause", healthy: "bonne", unhealthy: "mauvaise", starting: "démarre", home: "présent", not_home: "absent", open: "ouvert", closed: "fermé", locked: "verrouillé", unlocked: "déverrouillé" }[v] || v.slice(0, 28);
+  }
+  function toileMachinesFiche(boite, page) {
+    var F = el("div", "mc-feuille", boite), ici = null, change = false, vals = [], cherche = 0, tour = 0; F.setAttribute("data-clavier-zone", "");
+    page.toile.r.addEventListener("clavier-change", function (e) { boite.classList.toggle("clavier", !!(e.detail && e.detail.ouvert) && F.classList.contains("ouverte")); });
+    function etat(id) { var h = page.toile.hassCourant; return h && h.states ? h.states[id] : null; }
+    function fermerClavier() { var k = boite.getRootNode().querySelector("igor-clavier"); if (k && !k.hidden) k.fermer(); boite.classList.remove("clavier"); }
+    function ouvre(sorte) { tour++; clearTimeout(cherche); vals = []; ici = sorte; F.replaceChildren(); F.classList.add("ouverte"); return F; }
+    function titre(texte, bouton, clic, champ) {
+      var t = el("div", "mc-titre", F), r = null;
+      if (champ) r = champ(t); else el("b", "", t, texte);
+      machinesPil(t, bouton, clic, "mc-x");
+      return r;
+    }
+    function fermer() {
+      if (!ici) return;
+      ici = null; tour++; clearTimeout(cherche); vals = []; F.classList.remove("ouverte"); fermerClavier();
+      if (page.choisi) { page.choisi = null; page.disposer(); }
+      // Des entités reliées hors de « Modifier » : gardées en fermant.
+      if (change) { change = false; page.enregistrer().then(function () { page.lire(true); }, function (s) { page.fiche.liste("Pas enregistré", function (p) { el("div", "mc-dim", p, page.refus(s)); }); page.lire(true); }); }
+      page.tout();
+    }
+    function agir(x, l) {
+      var d = x.id.split(".")[0], s = etat(x.id), service = d === "button" || d === "input_button" ? "press" : x.genre === "bouton" ? "turn_on" : s && s.state === "on" ? "turn_off" : "turn_on";
+      var h = page.toile.hassCourant; if (!h || l.disabled) return;
+      l.disabled = true;
+      var oui = (x.demande || []).indexOf(service) >= 0 ? Promise.resolve(true) : window.IgorConfirmer ? window.IgorConfirmer((service === "turn_off" ? "Éteindre" : service === "turn_on" && x.genre === "bascule" ? "Allumer" : "Lancer") + " « " + x.nom + " » ?") : Promise.resolve(false);
+      Promise.resolve(oui).then(function (ok) { if (ok) return h.callService(d, service, { entity_id: x.id }).then(function () { dire(l, "fait"); }); }).catch(function (e) { if (!/cancelled/.test(String(e && e.message))) dire(l, "refusé"); }).then(function () { l.disabled = false; });
+    }
+    function dire(l, t) { var v = l.querySelector(".mc-va"); if (v) v.textContent = t; }
+    function ouvrir(id) {
+      var e = page.element(id); if (!e) return;
+      ouvre("fiche"); page.choisi = id; page.disposer();
+      var modif = page.modif(), z = e.zone && page.zone(e.zone), h = e.hote && page.element(e.hote), t = el("div", "mc-titre", F), ic = el("span", "mc-ic", t), c;
+      ic.style.setProperty("--c", machinesCouleur(e)); toileTrait(MACHINES_TYPES[e.type][1], ic);
+      if (modif) { var champ = machinesChamp(t, e.nom, "Nom"); champ.addEventListener("input", function () { page.renommer(e, champ.value); }); champ.addEventListener("change", function () { page.disposer(); }); champ.addEventListener("valider", function () { page.disposer(); }); } else el("b", "", t, e.nom);
+      machinesPil(t, "Fermer", fermer, "mc-x");
+      var s = el("div", "mc-dim", F, [machinesType(e), z ? z.nom + (z.numero ? " (VLAN " + z.numero + ")" : "") : "à ranger", h ? "sur " + h.nom : "", e.etat === "absent" && e.vu ? "dernière vue " + machinesQuand(e.vu) : ""].filter(Boolean).join(" · ")); s.style.cssText = "margin-top:14px;flex:none";
+      var v = e.vpn, r = [e.adresse, e.mac, e.fabricant, e.wifi ? "Wi-Fi" + (e.wifi.nom ? " " + e.wifi.nom : "") + (e.wifi.signal !== undefined ? " " + e.wifi.signal + " dBm" : "") : "", v ? (v.enLigne ? "connecté au VPN" : "VPN : pas connecté") + (v.depuis ? " depuis " + v.depuis : "") : "", v && !v.enLigne && v.contact !== undefined ? "dernier contact il y a " + (v.contact < 3600 ? Math.round(v.contact / 60) + " min" : v.contact < 86400 ? Math.round(v.contact / 3600) + " h" : Math.round(v.contact / 86400) + " j") : "", v && (v.recu || v.envoye) ? "reçu " + human(v.recu) + ", envoyé " + human(v.envoye) : ""].filter(Boolean);
+      if (r.length) el("div", "mc-dim mc-faits", F, r.join(" · ")).style.cssText = "margin-top:6px;flex:none;font-size:22px;line-height:1.35;overflow-wrap:anywhere";
+      var b = el("div", "mc-corps", F);
+      el("div", "mc-et", b, "Ses entités");
+      e.entites.forEach(function (x) {
+        var agit = x.genre !== "valeur", l = machinesLigne(b, "", x.nom, "", "", "", agit ? function () { agir(x, l); } : null); l.dataset.k = x.id;
+        if (x.genre === "bascule") { l.querySelector(".mc-va").remove(); var i = el("span", "mc-inter", l); vals.push(function () { var y = etat(x.id); i.classList.toggle("on", !!y && y.state === "on"); }); }
+        else if (agit) dire(l, "›"); else vals.push(function () { dire(l, machinesValeur(x.id, x.nom, etat(x.id))); });
+      });
+      if (!e.entites.length) el("div", "mc-dim", b, "Aucune pour l'instant.");
+      valeurs();
+      var p = el("div", "mc-pt", b); p.style.marginTop = "18px";
+      if (page.modifiable()) machinesPil(p, "+ Relier une entité", function () { relier(e); }, "mc-relier").style.cssText = "height:72px;padding:0 30px";
+      if ((e.noeuds || []).length && !modif) machinesPil(p, "Ses échanges", function () { fermer(); page.reseau.ouvrir("echanges", { element: e.id }); }, "mc-echanges").style.cssText = "height:72px;padding:0 30px";
+      if (!modif) return;
+      el("div", "mc-et", b, "VLAN"); c = el("div", "mc-pt long", b);
+      page.M.zones.forEach(function (y) { machinesPil(c, y.nom, function () { page.placer(e, y.id); encore(e); }, y.id === e.zone ? "sel" : "").dataset.z = y.id; });
+      el("div", "mc-et", b, "C'est"); c = el("div", "mc-pt", b);
+      TYPES(e.type, function (k) { page.typer(e, k); encore(e); });
+      if (e.type === "vm" || e.type === "ct") {
+        el("div", "mc-et", b, "Sur"); c = el("div", "mc-pt long", b);
+        machinesPil(c, "Aucun serveur", function () { page.heberger(e, null); encore(e); }, h ? "" : "sel");
+        page.M.elements.filter(function (y) { return y !== e && (y.type === "hote" || (e.type === "ct" && y.type === "vm")) && y.hote !== e.id; }).forEach(function (y) { machinesPil(c, y.nom, function () { page.heberger(e, y.id); encore(e); }, e.hote === y.id ? "sel" : "").dataset.h = y.id; });
+      }
+      function TYPES(ici2, clic) { Object.keys(MACHINES_TYPES).forEach(function (k) { machinesPil(c, MACHINES_TYPES[k][0], function () { clic(k); }, k === ici2 ? "sel" : "").dataset.t = k; }); }
+      p = el("div", "mc-pt", b); p.style.marginTop = "22px";
+      if (!e.ajoute) machinesPil(p, "C'est la même machine que…", function () { choisir("La même machine que", e, function (y) { page.fondre(e, y); page.disposer(); ouvrir(y.id); }, function () { ouvrir(e.id); }); }, "mc-meme");
+      machinesPil(p, e.ajoute ? "Supprimer" : "Retirer de la maquette", function () { page.retirer(e); fermer(); }, "mc-ote").style.color = "#f08a80";
+    }
+    function encore(e) { var y = F.querySelector(".mc-corps").scrollTop; page.disposer(); ouvrir(e.id); F.querySelector(".mc-corps").scrollTop = y; }
+    // Les entités de Home Assistant : celles de l'élément d'abord, les autres en cherchant.
+    function relier(e) {
+      ouvre("relier"); page.choisi = e.id;
+      titre(e.nom, "Fermer", function () { fermerClavier(); page.disposer(); ouvrir(e.id); });
+      el("div", "mc-et", F, "Entités de Home Assistant");
+      var c = machinesChamp(F, "", "Chercher une entité", 60); c.className = "mc-cherche"; c.style.flex = "none";
+      var dit = el("div", "mc-dit", F), b = el("div", "mc-corps mc-defile", F), n = tour;
+      function lister() {
+        page.toile.demander_(page.toile.api + "/homelab/machines/entites?element=" + encodeURIComponent(e.id) + "&nom=" + coder(e.nom) + "&q=" + coder(c.value.trim()), {}, 16000).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }).then(function (j) {
+          if (n !== tour) return;
+          b.replaceChildren(); dit.textContent = "";
+          var la = {}; j.entites.forEach(function (x) { la[x.id] = 1; });
+          (c.value.trim() ? [] : e.entites.filter(function (x) { return !la[x.id]; })).concat(j.entites).forEach(function (x) {
+            var l = machinesLigne(b, "", x.nom, x.genre === "valeur" ? "capteur" : "demandera confirmation", "", "", function () {
+              var lies = e.entites.slice(), i = lies.findIndex(function (y) { return y.id === x.id; });
+              if (i >= 0) lies.splice(i, 1); else if (lies.length >= MACHINES_ENTITES_MAX) { dit.textContent = "Douze entités au plus par élément."; return; } else lies.push({ id: x.id, nom: court(x.nom, e.nom), genre: x.genre, demande: x.demande });
+              page.relier(e, lies); if (!page.modif()) change = true; dit.textContent = "";
+              s.classList.toggle("on", i < 0);
+            });
+            l.dataset.k = x.id; l.querySelector(".mc-va").remove(); var s = el("span", "mc-inter" + (e.entites.some(function (y) { return y.id === x.id; }) ? " on" : ""), l);
+          });
+          if (!b.children.length) el("div", "mc-dim", b, c.value.trim() ? "Rien à ce nom." : "Rien ne lui ressemble : cherchez par son nom.").style.padding = "18px 0";
+          if (j.autres) el("div", "mc-dim", b, j.autres + " de plus : précisez.").style.padding = "18px 0";
+        }).catch(function () { if (n === tour) dit.textContent = "Home Assistant ne répond pas."; });
+      }
+      c.addEventListener("input", function () { clearTimeout(cherche); cherche = setTimeout(lister, 350); });
+      lister();
+    }
+    // Comme le site (machines-modele.ts, nomEntite) : sans le nom de l'élément.
+    function court(ami, nom) { var n = ami.toLowerCase().indexOf(nom.toLowerCase()) === 0 ? ami.slice(nom.length).replace(/^[\s:·_-]+/, "") : ami; return n ? n.charAt(0).toUpperCase() + n.slice(1) : ami; }
+    // Le Nginx du mur ne laisse passer que des lettres sans apostrophe ni parenthèse.
+    function coder(t) { return encodeURIComponent(t).replace(/[!'()*]/g, function (x) { return "%" + x.charCodeAt(0).toString(16).toUpperCase(); }); }
+    function choisir(quoi, sauf, clic, retour) {
+      ouvre("choix"); titre(quoi, "Fermer", retour);
+      var c = machinesChamp(F, "", "Chercher", 40), b = el("div", "mc-corps mc-pt", F); c.className = "mc-cherche"; c.style.flex = "none"; b.style.maxHeight = "500px";
+      function lister() { b.replaceChildren(); var m = nu(c.value); page.M.elements.filter(function (e) { return e !== sauf && (!m || nu(e.nom).indexOf(m) >= 0); }).forEach(function (e) { machinesPil(b, e.nom, function () { fermerClavier(); clic(e); }).dataset.e = e.id; }); }
+      c.addEventListener("input", lister); lister();
+    }
+    function nu(t) { return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim(); }
+    function nouveau(k, type, zone, nom) {
+      var c, b, go;
+      if (k === "lien") { choisir("Relier des entités", null, relier, fermer); return; }
+      ouvre("nouveau");
+      if (k === "vlan") {
+        c = titre("", "Annuler", fermer, function (t) { return machinesChamp(t, "", "Nom du VLAN"); });
+        el("div", "mc-dim", F, "Cela l'ajoute à la maquette. Le VLAN lui-même se crée toujours dans OPNsense ; dès qu'il y existe, il apparaît ici tout seul.").style.cssText = "line-height:1.4;margin:22px 0 0";
+        go = el("button", "mc-go", F, "Ajouter"); go.type = "button";
+        go.addEventListener("click", function () { var n = c.value.trim(); if (!n) { ouvrirClavier(c); return; } page.ajouterVlan(n); fermer(); });
+        return;
+      }
+      type = type || "vm"; zone = zone || (page.zone(page.vue) ? page.vue : (page.M.zones[0] || {}).id);
+      c = titre("", "Annuler", fermer, function (t) { return machinesChamp(t, nom || "", "Nom"); });
+      var corps = el("div", "mc-corps", F);
+      el("div", "mc-et", corps, "C'est"); b = el("div", "mc-pt", corps);
+      Object.keys(MACHINES_TYPES).forEach(function (x) { machinesPil(b, MACHINES_TYPES[x][0], function () { nouveau(k, x, zone, c.value); }, x === type ? "sel" : "").dataset.t = x; });
+      el("div", "mc-et", corps, "Dans"); b = el("div", "mc-pt long", corps);
+      page.M.zones.forEach(function (z) { machinesPil(b, z.nom, function () { nouveau(k, type, z.id, c.value); }, z.id === zone ? "sel" : "").dataset.z = z.id; });
+      go = el("button", "mc-go", F, "Ajouter, puis relier ses entités"); go.type = "button";
+      go.addEventListener("click", function () { var n = c.value.trim(); if (!n || !zone) { ouvrirClavier(c); return; } fermerClavier(); var e = page.ajouter(type, n, zone); page.tout(); relier(e); });
+    }
+    function valeurs() { vals.forEach(function (f) { f(); }); }
+    return {
+      ouvrir: ouvrir, fermer: fermer, nouveau: nouveau, valeurs: valeurs, relier: relier,
+      // Une question ou un choix en cours : le modèle n'est pas relu dessous.
+      occupee: function () { return change || (!!ici && ici !== "fiche" && ici !== "liste"); },
+      rafraichir: function () { if (ici !== "fiche" || page.modif()) return; if (page.element(page.choisi)) encore(page.element(page.choisi)); else fermer(); },
+      liste: function (t, remplir) { ouvre("liste"); titre(t, "Fermer", fermer); remplir(el("div", "mc-corps", F)); }
+    };
+  }
+  // ===== le réseau et le pare-feu de la page Machines (croquis 197) =====
+  // Ce que montrait l'ancien schéma réseau (igor-netmap-card), sans dessin : tous les éléments (avec une recherche), ce qui
+  // passe d'un VLAN à l'autre et son détail, ce que le pare-feu a refusé, ses règles, les opérateurs d'internet, et ce qui
+  // est à vérifier. Lu par /homelab/lire (nives.net_map), comme la carte. Ne se voit que ce qui traverse OPNsense.
+  var MACHINES_RESEAU = [["elements", "Éléments"], ["echanges", "Échanges"], ["refus", "Refusés"], ["regles", "Règles"], ["internet", "Internet"], ["verifier", "À vérifier"]];
+  var TOILE_MACHINES_RESEAU_CSS = [
+    ".mc-page .mc-reseau { position: absolute; inset: 0; z-index: 4; background: var(--t-fond); display: flex; flex-direction: column; gap: 20px; padding: 52px 48px calc(var(--barre-h) + 10px); box-sizing: border-box; " + mouvementEntree("m-page") + " } .mc-page .mc-reseau[hidden] { display: none; }",
+    ".mc-page .mc-reseau .mc-tete { position: static; flex: none; } .mc-page .mc-reseau .mc-seg, .mc-page .mc-reseau .mc-cherche { flex: none; margin: 0; }",
+    ".mc-page .mc-res { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 12px 30px; " + MATIERE.carte + " } .mc-page .mc-res > .mc-et { margin: 22px 0 6px; }"
+  ].join("\n");
+  function toileMachinesReseau(boite, page) {
+    var R = el("div", "mc-reseau", boite), T = el("div", "mc-tete", R), segs = el("div", "", R), c = machinesChamp(R, "", "Chercher un nom, une adresse, un réseau", 40), L = el("div", "mc-res", R);
+    var onglet = "elements", filtre = null, d = null, panne = false, tour = 0, noeuds = {};
+    R.hidden = true; c.className = "mc-cherche"; c.addEventListener("input", dessiner);
+    function nu(t) { return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
+    function cherche() { var m = nu(c.value).trim(); return function () { return !m || Array.prototype.some.call(arguments, function (x) { return nu(x).indexOf(m) >= 0; }); }; }
+    // Un nœud de net_map : l'élément de la page (avec son nom et son VLAN corrigés), OPNsense ou un opérateur.
+    function indexer() {
+      var parNoeud = {}; noeuds = {};
+      page.M.elements.forEach(function (e) { (e.noeuds || []).forEach(function (n) { parNoeud[n] = e; }); });
+      ((d && d.nodes) || []).forEach(function (n) {
+        var e = parNoeud[n.id], z = e && e.zone && page.zone(e.zone);
+        noeuds[n.id] = { nom: n.kind === "router" ? "OPNsense" : e ? e.nom : n.name || n.ip || n.id, zone: n.kind === "router" ? "opnsense" : n.kind === "remote" ? "internet" : z ? z.id : "?", e: e, n: n };
+      });
+    }
+    function noeud(id) { return noeuds[id] || { nom: id === "router" ? "OPNsense" : String(id).replace(/^net:/, ""), zone: id === "router" ? "opnsense" : /^net:/.test(id) ? "internet" : "?" }; }
+    function nomZone(z) { return z === "opnsense" ? "OPNsense" : z === "internet" ? "Internet" : z === "?" ? "À ranger" : (page.zone(z) || {}).nom || z; }
+    function ports(x) { return (x || []).slice(0, 6).join(", "); }
+    function fiche(id) { var e = noeud(id).e; return e ? function () { page.fiche.ouvrir(e.id); } : null; }
+    function refus(l) { l.forEach(function (x) { machinesLigne(L, "bouclier", noeud(x.a).nom + " → " + noeud(x.b).nom, [ports(x.ports), (x.rules || [])[0]].filter(Boolean).join(" · "), "×" + x.count, MACHINES_AMBRE, fiche(x.a)); }); }
+    function flux(l) { l.slice().sort(function (a, b) { return b.bytes - a.bytes; }).slice(0, 60).forEach(function (x) { machinesLigne(L, "", noeud(x.a).nom + " → " + noeud(x.b).nom, ports(x.ports), human(x.bytes), "", fiche(filtre && filtre.element && noeud(x.a).e && noeud(x.a).e.id === filtre.element ? x.b : x.a)); }); }
+    function regles(l) { l.slice(0, 200).forEach(function (r) { var k = machinesLigne(L, "", r.descr || r.src + " → " + r.dst, [r.descr ? r.src + " → " + r.dst : "", r.iface, r.port ? "port " + r.port : "", r.proto && r.proto !== "any" ? r.proto : "", r.enabled ? "" : "désactivée"].filter(Boolean).join(" · "), r.action === "pass" ? "passe" : r.action === "block" ? "bloque" : r.action); if (!r.enabled) k.classList.add("absent"); }); }
+    function rien(t) { el("div", "mc-dim", L, t).style.padding = "26px 0"; }
+    // Les règles qui nomment ce VLAN, par son nom ou son réseau.
+    function reglesDe(z) { var v = page.zone(z), cles = v ? [v.nom, v.reseau].filter(Boolean).map(nu) : []; return (d.rules || []).filter(function (r) { return cles.some(function (k) { return [r.iface, r.src, r.dst, r.descr].some(function (x) { return nu(x).indexOf(k) >= 0; }); }); }); }
+    function dessiner() {
+      if (R.hidden || !page.M) return;
+      var ok = cherche(), zf = filtre && filtre.zone && page.zone(filtre.zone), ef = filtre && filtre.element && page.element(filtre.element);
+      T.replaceChildren(); el("h2", "", T, filtre && filtre.paire ? nomZone(filtre.paire[0]) + " → " + nomZone(filtre.paire[1]) : ef ? ef.nom : zf ? zf.nom : onglet === "elements" ? "Réseau" : "Pare-feu");
+      machinesPil(el("span", "", T), "Retour", function () { if (filtre && filtre.paire) { filtre = filtre.avant; dessiner(); } else fermer(); }, "mc-retour");
+      segs.replaceChildren(); segs.hidden = !!filtre; if (!filtre) machinesSeg(segs, MACHINES_RESEAU, onglet, function (o) { onglet = o; L.scrollTop = 0; dessiner(); });
+      c.hidden = !!filtre || onglet === "verifier";
+      L.replaceChildren(); indexer();
+      var edges = (d && d.edges) || [], ko = (d && d.blocked) || [], l;
+      if (onglet === "elements" && !filtre) {
+        var par = {}; edges.forEach(function (x) { [x.a, x.b].forEach(function (i) { var e = noeud(i).e; if (e) par[e.id] = (par[e.id] || 0) + x.bytes; }); });
+        l = page.M.elements.filter(function (e) { return ok(e.nom, e.adresse, e.mac, (page.zone(e.zone) || {}).nom); }).sort(function (a, b) { return (par[b.id] || 0) - (par[a.id] || 0) || a.nom.localeCompare(b.nom, "fr"); });
+        l.forEach(function (e) { page.ligne(L, e, [(page.zone(e.zone) || { nom: "à ranger" }).nom, e.adresse, e.etat === "absent" && e.vu ? "dernière vue " + machinesQuand(e.vu) : ""].filter(Boolean).join(" · "), par[e.id] ? human(par[e.id]) : undefined); });
+        if (!l.length) rien("Rien à ce nom.");
+        return;
+      }
+      if (!d) { rien(panne ? "OPNsense ne répond pas." : "Lecture…"); return; }
+      if (filtre) {
+        var dedans = function (x) { var a = noeud(x.a), b = noeud(x.b); return filtre.paire ? a.zone === filtre.paire[0] && b.zone === filtre.paire[1] : ef ? (a.e && a.e.id === ef.id) || (b.e && b.e.id === ef.id) : (a.zone === filtre.zone || b.zone === filtre.zone) && a.zone !== b.zone; };
+        var f = edges.filter(dedans), k = ko.filter(dedans), r = ef ? [] : filtre.paire ? reglesDe(filtre.paire[0]).concat(reglesDe(filtre.paire[1])).filter(function (x, i, t) { return t.indexOf(x) === i; }) : reglesDe(filtre.zone);
+        el("div", "mc-et", L, "Ce qui passe"); if (f.length) flux(f); else rien("Rien vu passer à travers OPNsense.");
+        el("div", "mc-et", L, "Refusé par le pare-feu"); if (k.length) refus(k); else rien("Rien de refusé au journal.");
+        if (r.length) { el("div", "mc-et", L, "Règles concernées"); regles(r); }
+        return;
+      }
+      if (onglet === "echanges") {
+        var P = {}; function paire(x) { var a = noeud(x.a).zone, b = noeud(x.b).zone, i = a + "\n" + b; return P[i] || (P[i] = { a: a, b: b, bytes: 0, ko: 0, ports: {} }); }
+        edges.forEach(function (x) { if (noeud(x.a).zone !== noeud(x.b).zone) { var p = paire(x); p.bytes += x.bytes; (x.ports || []).forEach(function (y) { p.ports[y] = 1; }); } }); ko.forEach(function (x) { paire(x).ko += x.count; });
+        l = Object.keys(P).map(function (i) { return P[i]; }).filter(function (p) { return ok(nomZone(p.a), nomZone(p.b)); }).sort(function (a, b) { return b.bytes - a.bytes || b.ko - a.ko; });
+        l.forEach(function (p) { machinesLigne(L, "", nomZone(p.a) + " → " + nomZone(p.b), [ports(Object.keys(p.ports)), p.ko ? "refusé ×" + p.ko : ""].filter(Boolean).join(" · "), p.bytes ? human(p.bytes) : "", "", function () { filtre = { paire: [p.a, p.b], avant: null }; L.scrollTop = 0; dessiner(); }); });
+        if (!l.length) rien("Rien vu passer d'un réseau à l'autre.");
+      } else if (onglet === "refus") {
+        l = ko.filter(function (x) { return ok(noeud(x.a).nom, noeud(x.b).nom, x.a, x.b, (x.rules || [])[0]); }); if (l.length) refus(l); else rien("Rien de refusé au journal.");
+      } else if (onglet === "regles") {
+        l = (d.rules || []).filter(function (r2) { return ok(r2.descr, r2.src, r2.dst, r2.iface, r2.port); }); if (l.length) regles(l); else rien("Aucune règle lue.");
+      } else if (onglet === "internet") {
+        var tot = {}; edges.forEach(function (x) { [x.a, x.b].forEach(function (i) { if (noeud(i).zone === "internet") tot[i] = (tot[i] || 0) + x.bytes; }); });
+        l = Object.keys(noeuds).filter(function (i) { return noeuds[i].zone === "internet" && ok(noeuds[i].nom); }).sort(function (a, b) { return (tot[b] || 0) - (tot[a] || 0); });
+        l.forEach(function (i) { machinesLigne(L, "boussole", noeuds[i].nom, noeuds[i].n.cc ? countryName(noeuds[i].n.cc) : "", tot[i] ? human(tot[i]) : "", MACHINES_BLEU); });
+        if (!l.length) rien("Personne pour l'instant.");
+      } else {
+        var sans = page.M.elements.filter(function (e) { return e.adresse && e.nom === e.adresse; });
+        (d.notes || []).forEach(function (t) { var x = machinesLigne(L, "alerte", String(t), "", "", MACHINES_AMBRE); x.querySelector("b").style.whiteSpace = "normal"; });
+        sans.forEach(function (e) { page.ligne(L, e, "sans nom", ""); });
+        if (d.states) machinesLigne(L, "", d.states + " connexions suivies par OPNsense", "", "");
+        if (!sans.length && !(d.notes || []).length) rien("Rien à vérifier.");
+      }
+    }
+    function lire() {
+      var n = ++tour;
+      page.toile.poster(page.toile.api + "/homelab/lire", { service: "nives.net_map", data: {} }).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }).then(function (j) {
+        if (n !== tour) return;
+        var x = j.resultat; panne = !x || !!x.error && !(x.nodes || []).length; d = panne ? null : x; dessiner();
+      }).catch(function () { if (n === tour) { panne = true; d = null; dessiner(); } });
+    }
+    function fermer() { if (R.hidden) return; tour++; R.hidden = true; filtre = null; c.value = ""; var k = boite.getRootNode().querySelector("igor-clavier"); if (k && !k.hidden) k.fermer(); }
+    return {
+      ouvrir: function (o, f) { page.fiche.fermer(); onglet = o; filtre = f || null; panne = false; R.hidden = false; L.scrollTop = 0; dessiner(); lire(); },
+      fermer: fermer, ouvert: function () { return !R.hidden; }, oublier: function () { fermer(); d = null; noeuds = {}; T.replaceChildren(); L.replaceChildren(); }
+    };
+  }
   // ===== l'écran Homelab du mur (lot L2 du mur complet) =====
-  // Une grande fenêtre au-dessus de l'écran, jamais sur la barre du bas, avec cinq sous-onglets : Machines (Proxmox et
-  // Docker), Réseau (le schéma complet), DNS (AdGuard en direct), Monde (où vont les connexions) et Bavards (les
-  // appareils les plus actifs). Ce sont les cartes du site (`src/system/igor-*-card.js`), réutilisées telles quelles
+  // Une grande fenêtre au-dessus de l'écran, jamais sur la barre du bas. Sa page est « Machines » (croquis 197,
+  // toile-machines.js) : toute l'architecture, le réseau et le pare-feu. Quatre sous-écrans s'ouvrent depuis elle :
+  // Serveur (Proxmox et Docker), DNS (AdGuard en direct), Monde (où vont les connexions) et Bavards (les appareils les
+  // plus actifs). Ce sont les cartes du site (`src/system/igor-*-card.js`), réutilisées telles quelles
   // dans une pièce « carte » (`igor-piece-carte`) : même source que le site, aucune copie. Leurs lectures passent par
   // la porte du Homelab du mur (site/mur/homelab.ts, clé en place seulement) via site-hass.js.
-  // Ouvrir : `window.IgorToileHomelab.ouvrir("reseau")` (sous-onglet facultatif), `fermer()`, `ouvert()`. Clé retirée
-  // ou verrou : la toile appelle `oublier()`, tout disparaît.
-  var TOILE_HOMELAB_ONGLETS = [["machines", "Machines"], ["reseau", "Réseau"], ["dns", "DNS"], ["monde", "Monde"], ["bavards", "Bavards"]];
+  // Ouvrir : `window.IgorToileHomelab.ouvrir("dns")` (sous-écran facultatif ; « machines » par défaut, « reseau » : les
+  // échanges et le pare-feu), `fermer()`, `ouvert()`. Clé retirée ou verrou : la toile appelle `oublier()`, tout disparaît.
+  var TOILE_HOMELAB_ONGLETS = [["serveur", "Serveur"], ["dns", "DNS"], ["monde", "Monde"], ["bavards", "Bavards"]];
   var TOILE_HOMELAB_CARTES = {
-    machines: [{ type: "custom:igor-proxmox-card", title: "proxmox" }, { type: "custom:igor-docker-card", title: "docker" }],
-    reseau: [{ type: "custom:igor-netmap-card", title: "réseau", animate: false }],
+    serveur: [{ type: "custom:igor-proxmox-card", title: "proxmox" }, { type: "custom:igor-docker-card", title: "docker" }],
     dns: [{ type: "custom:igor-dns-card", title: "dns · en direct", interval: 5 }],
     monde: [{ type: "custom:igor-map-card", title: "le monde · 15 min", minutes: 15, interval: 30, animate: false }],
     bavards: [{ type: "custom:igor-talkers-card", title: "les plus actifs" }]
@@ -29988,6 +31038,7 @@
     // relief. Les terres de « Monde » prennent la teinte de la matière (plus de brun). Le corps garde la place des
     // ombres et s'efface en haut et en bas.
     ".homelab { --land: #505050; --land-line: #969696; --land-w: 1.2; position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 90; background: var(--t-fond); display: flex; flex-direction: column; padding: 40px 48px calc(var(--barre-h) + 16px); box-sizing: border-box; " + mouvementEntree("m-page") + " }",
+    ".homelab .hl-haut[hidden], .homelab .hl-onglets[hidden], .homelab .hl-corps[hidden] { display: none !important; }",
     ".homelab .hl-haut { flex: none; display: flex; align-items: center; gap: 18px; min-height: 92px; margin-bottom: 26px; }",
     ".homelab .hl-haut h2 { " + TOILE_TITRE + " flex: 1; }",
     ".homelab .hl-retour { order: 2; display: flex; align-items: center; gap: 12px; height: 80px; padding: 0 32px 0 24px; font-size: 26px; font-weight: 500; border-radius: 40px; " + MATIERE.pilule + " }",
@@ -30012,6 +31063,7 @@
     var onglets = el("div", "hl-onglets", boite);
     var corps = el("div", "hl-corps", boite);
     var sous = "machines", cartes = [];
+    var machines = toileMachines(boite, toile, { cartes: function (nom) { choisir(nom); } });
     function hassFrais() {
       var base = toile.hassCourant, site = window.IgorSite && window.IgorSite.hass ? window.IgorSite.hass() : null;
       if (!site) return base || null;
@@ -30029,10 +31081,14 @@
       glisser(onglets, onglets.querySelector(".on"), sous);
     }
     function choisir(nom) {
-      if (!TOILE_HOMELAB_CARTES[nom]) nom = "machines";
+      if (nom !== "reseau" && !TOILE_HOMELAB_CARTES[nom]) nom = "machines";
       sous = nom;
-      dessinerOnglets();
       vider();
+      var page = !TOILE_HOMELAB_CARTES[nom];
+      haut.hidden = onglets.hidden = corps.hidden = page;
+      if (page) { machines.montrer(); if (nom === "reseau") machines.reseau.ouvrir("echanges"); else machines.reseau.fermer(); return; }
+      machines.cacher();
+      dessinerOnglets();
       var liste = TOILE_HOMELAB_CARTES[nom];
       corps.className = "hl-corps " + (liste.length > 1 ? "multiple" : "seul");
       var h = hassFrais();
@@ -30047,20 +31103,21 @@
       // Les registres (Proxmox, Docker) arrivent un instant après : les cartes reçoivent alors le « hass » à jour.
       if (window.IgorSite && window.IgorSite.registers) window.IgorSite.registers().then(function () { api.hass(hassFrais()); });
     }
-    retour.addEventListener("click", function () { api.fermer(); mouvementRetour(toile.r); });
+    retour.addEventListener("click", function () { choisir("machines"); mouvementRetour(toile.r); });
     var api = {
       ouvrir: function (nom) {
         // Au-dessus de tout le reste des écrans : on ferme ce qui est ouvert au-dessus (menu, champ, son).
         if (toile.fermerTout) toile.fermerTout();
         boite.hidden = false;
-        choisir(typeof nom === "string" ? nom : sous);
+        choisir(typeof nom === "string" ? nom : "machines");
         return true;
       },
-      fermer: function () { if (boite.hidden) return; boite.hidden = true; vider(); },
+      fermer: function () { if (boite.hidden) return; boite.hidden = true; vider(); machines.cacher(); },
       ouvert: function () { return !boite.hidden; },
       sousOnglet: function () { return boite.hidden ? null : sous; },
-      hass: function (h) { cartes.forEach(function (c) { try { c.hass = h; } catch (e) { /* une carte fautive reste seule */ } }); },
-      oublier: function () { api.fermer(); }
+      hass: function (h) { machines.hass(); cartes.forEach(function (c) { try { c.hass = h; } catch (e) { /* une carte fautive reste seule */ } }); },
+      oublier: function () { api.fermer(); machines.oublier(); },
+      machines: machines
     };
     window.IgorToileHomelab = api;
     // Le contrat des onglets du mur : l'événement `igor-mur-onglet` {id: "homelab"} et `igorMur.ouvrirOnglet("homelab")`
@@ -30340,324 +31397,6 @@
       revoir: revoir,
       // Verrou, alarme : rien de la maison ne reste en mémoire.
       oublier: function () { etats = null; lusA = 0; revoir(); }
-    };
-  }
-  // ===== la maquette de la maison (croquis 192 et 193) : WebGL nu, sans bibliothèque =====
-  // Une image n'est dessinée que si quelque chose change. La lumière de chaque lampe est calculée UNE fois sur le plan
-  // (murs compris, ombres douces) : ensuite, allumer ne coûte rien. Autant de lampes que l'on veut : leurs plans de
-  // lumière sont rangés par quatre dans une même image (un canal chacune), et le dessin ne parcourt que ceux des lampes
-  // allumées. Le plan n'est jamais écrit ici : il vient du site (GET /toile/plan, site/mur/plan.ts).
-  //   opts : plan (cadre, hauteur, murs, ombres, fenetre, plante, meubles), repos {a, i, z}, jour, volet, apres(ecran),
-  //          prise(ev) (vrai : le doigt a pris autre chose), panne(oui) (dessin perdu ou refusé), portee, finesse,
-  //          et pour un objet seul (une baie) : seul, extra(face, CX, CY, S), vif, vif2, baisse.
-  var MAQUETTE_LX = 212, MAQUETTE_LY = 352;
-  function maquette(boite, opts) {
-    var P = opts.plan, C = P.cadre, HM = P.hauteur, LX = MAQUETTE_LX, LY = MAQUETTE_LY, seul = !!opts.seul;
-    var LARGE = C[2] - C[0], HAUT = C[3] - C[1], CX = Math.floor((C[0] + C[2]) / 2), CY = Math.floor((C[1] + C[3]) / 2);
-    var GX = C[0] - 6, GY = C[1] - 6, GL = LARGE + 12, GH = HAUT + 10;
-    var murs = P.murs, fen = P.fenetre, plante = P.plante;
-    var M = []; (P.meubles || []).forEach(function (m) { m.boites.forEach(function (b) { M.push(b); }); });
-    var genre = function (m) { return m[7] == null ? 2 : m[7]; };
-    var T = document.createElement("canvas");
-    T.style.cssText = "position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab";
-    boite.insertBefore(T, boite.firstChild);
-    var gl = null;
-    try { gl = T.getContext("webgl", { antialias: true, alpha: true, premultipliedAlpha: true }); } catch (e) { gl = null; }
-    if (!gl) { T.remove(); return null; }
-
-    // --- la géométrie : des boîtes ; par sommet : position, normale, teinte, genre (0 sol, 1 mur, 2 meuble, 3 socle,
-    // 4 feuille, 5 volet, 6 et 7 couleurs vives), normale du mur extérieur
-    var S = [], nMurs, volet, nTout;
-    function face(p, n, t, g, ext) { [0, 1, 2, 0, 2, 3].forEach(function (k) { S.push(p[k][0], p[k][1], p[k][2], n[0], n[1], n[2], t, g, ext ? ext[0] : 0, ext ? ext[1] : 0); }); }
-    function bte(x0, y0, x1, y1, b, h, t, g, ext) {
-      x0 -= CX; x1 -= CX; y0 -= CY; y1 -= CY;
-      face([[x0, y0, h], [x1, y0, h], [x1, y1, h], [x0, y1, h]], [0, 0, 1], t, g, ext);
-      face([[x0, y0, b], [x1, y0, b], [x1, y0, h], [x0, y0, h]], [0, -1, 0], t, g, ext); face([[x1, y1, b], [x0, y1, b], [x0, y1, h], [x1, y1, h]], [0, 1, 0], t, g, ext);
-      face([[x0, y1, b], [x0, y0, b], [x0, y0, h], [x0, y1, h]], [-1, 0, 0], t, g, ext); face([[x1, y0, b], [x1, y1, b], [x1, y1, h], [x1, y0, h]], [1, 0, 0], t, g, ext);
-    }
-    // La façade d'un mur extérieur (il touche le tour du plan et il est mince) : il s'abaisse quand on le regarde de face.
-    function facade(m) {
-      if (m[0] === C[0] && m[2] - m[0] <= 60) return [-1, 0];
-      if (m[2] === C[2] && m[2] - m[0] <= 60) return [1, 0];
-      if (m[1] === C[1] && m[3] - m[1] <= 60) return [0, -1];
-      if (m[3] === C[3] && m[3] - m[1] <= 60) return [0, 1];
-      return null;
-    }
-    // La fenêtre : la façade où elle est, et une boîte à l'intérieur (a : le retrait le long du mur, b et c : l'épaisseur).
-    var fe = fen ? facade(fen) : null;
-    function dansFenetre(a, b, c) {
-      if (!fe[0]) return fe[1] < 0 ? [fen[0] + a, fen[1] + b, fen[2] - a, fen[1] + c] : [fen[0] + a, fen[3] - c, fen[2] - a, fen[3] - b];
-      return fe[0] < 0 ? [fen[0] + b, fen[1] + a, fen[0] + c, fen[3] - a] : [fen[2] - c, fen[1] + a, fen[2] - b, fen[3] - a];
-    }
-    function construire() {
-      S.length = 0;
-      bte(C[0] - 12, C[1] - 12, C[2] + 12, C[3] + 12, -26, -1, .8, 3);
-      face([[C[0], C[1]], [C[2], C[1]], [C[2], C[3]], [C[0], C[3]]].map(function (p) { return [p[0] - CX, p[1] - CY, 0]; }), [0, 0, 1], 1, 0);
-      murs.forEach(function (m) { bte(m[0], m[1], m[2], m[3], 0, HM, 1, 1, facade(m)); });
-      if (fe) bte(fen[0], fen[1], fen[2], fen[3], 0, 26, 1, 1, fe);
-      nMurs = S.length / 10;
-      M.forEach(function (m) { bte(m[0], m[1], m[2], m[3], m[4], m[5], m[6], genre(m)); });
-      if (opts.extra) opts.extra(face, CX, CY, S);
-      if (plante) {
-        bte(plante[0] - 24, plante[1] - 24, plante[0] + 24, plante[1] + 24, 0, 34, 1.2, 2);
-        for (var i = 0; i < 9; i++) {
-          var a = i * .7, r = 46, x = plante[0] - CX, y = plante[1] - CY, dx = Math.cos(a), dy = Math.sin(a), h = 74 + (i % 3) * 16;
-          face([[x, y, 32], [x + dx * r * .5 - dy * 9, y + dy * r * .5 + dx * 9, h], [x + dx * r, y + dy * r, h - 12], [x + dx * r * .5 + dy * 9, y + dy * r * .5 - dx * 9, h]], [0, 0, 1], 1, 4);
-        }
-      }
-      volet = S.length / 10;
-      if (fe) { var v = dansFenetre(2, 14, 24); bte(v[0], v[1], v[2], v[3], 26, HM - 4, 1, 5, fe); }
-      nTout = S.length / 10;
-    }
-
-    // --- la lumière cuite : pour chaque point du sol, ce qu'il reçoit de chaque lampe (murs opaques, source large)
-    var bouche = seul ? M.filter(function (m) { return m[5] > 40 && genre(m) === 2; }) : murs.concat(P.ombres || []), PORTEE = opts.portee || 250, NS = seul ? 4 : 10;
-    function coupe(ax, ay, bx, by, r) {
-      var t0 = 0, t1 = 1, dx = bx - ax, dy = by - ay, u, v;
-      if (Math.abs(dx) < 1e-6) { if (ax < r[0] || ax > r[2]) return false; }
-      else { u = (r[0] - ax) / dx; v = (r[2] - ax) / dx; if (u > v) { t0 = Math.max(t0, v); t1 = Math.min(t1, u); } else { t0 = Math.max(t0, u); t1 = Math.min(t1, v); } if (t0 > t1) return false; }
-      if (Math.abs(dy) < 1e-6) { if (ay < r[1] || ay > r[3]) return false; }
-      else { u = (r[1] - ay) / dy; v = (r[3] - ay) / dy; if (u > v) { t0 = Math.max(t0, v); t1 = Math.min(t1, u); } else { t0 = Math.max(t0, u); t1 = Math.min(t1, v); } if (t0 > t1) return false; }
-      return true;
-    }
-    function libre(ax, ay, bx, by) { for (var k = 0; k < bouche.length; k++) if (coupe(ax, ay, bx, by, bouche[k])) return false; return true; }
-    function X(i) { return GX + (i + .5) * GL / LX; }
-    function Y(j) { return GY + (j + .5) * GH / LY; }
-    // Les lampes : chacune garde sa place (`n` : le paquet n>>2, le canal n&3) tant qu'elle est posée.
-    var lampes = [], places = [], paquets = [], sales = {}, ombres = new Uint8Array(LX * LY * 4), occ = new Float32Array(LX * LY), attente = [], minuterie = 0;
-    // Vite : pendant le glisser, un point sur neuf et une source ponctuelle ; au lâcher, le calcul entier.
-    function cuire(l, vite) {
-      var px = paquets[l.n >> 2], c = l.n & 3, pas = vite ? 3 : 1, n = vite ? 1 : NS, p2 = PORTEE * PORTEE, sx = [], sy = [], q;
-      for (q = 0; q < n; q++) { var an = q * 2.4, r = 26 * Math.sqrt((q + .5) / n); sx.push(l.x + (vite ? 0 : Math.cos(an) * r)); sy.push(l.y + (vite ? 0 : Math.sin(an) * r)); }
-      for (var j = 0; j < LY; j += pas) for (var i = 0; i < LX; i += pas) {
-        var x = X(i), y = Y(j), f = 1 / (1 + ((x - l.x) * (x - l.x) + (y - l.y) * (y - l.y)) / p2), v = 0;
-        if (f >= .06) for (q = 0; q < n; q++) if (libre(x, y, sx[q], sy[q])) v++;
-        var o = 255 * v / n * f;
-        for (var a = 0; a < pas && j + a < LY; a++) for (var b = 0; b < pas && i + b < LX; b++) px[((j + a) * LX + i + b) * 4 + c] = o;
-      }
-      sales[l.n >> 2] = true;
-    }
-    // Le calcul entier, une lampe à la fois, sans figer l'écran.
-    function plusTard() { if (minuterie || !attente.length) return; minuterie = setTimeout(function () { minuterie = 0; var l = attente.shift(); if (l && places[l.n] === l) { cuire(l); redessine(); } plusTard(); }, 30); }
-    function jourCuit() {
-      var src = [], n = null;
-      if (fe) { n = [-fe[0], -fe[1]]; var b = dansFenetre(0, 0, 46), long = fe[0] ? fen[3] - fen[1] : fen[2] - fen[0]; for (var k = 0; k < 12; k++) { var t = 13 + k * (long - 27) / 11; src.push(fe[0] ? [fe[0] < 0 ? fen[2] + 7 : fen[0] - 7, b[1] + t] : [b[0] + t, fe[1] < 0 ? fen[3] + 7 : fen[1] - 7]); } }
-      for (var j = 0; j < LY; j++) for (var i = 0; i < LX; i++) {
-        var x = X(i), y = Y(j), v = seul ? 7.5 : 0;
-        for (var s = 0; s < src.length; s++) {
-          var dx = x - src[s][0], dy = y - src[s][1], av = dx * n[0] + dy * n[1];
-          if (av > -7 && libre(x, y, src[s][0], src[s][1])) { var d = Math.sqrt(dx * dx + dy * dy); v += Math.max(0, av / (d + 1)) / (1 + d * d / 90000); }
-        }
-        ombres[(j * LX + i) * 4 + 1] = Math.min(255, v * 34);
-      }
-    }
-    // L'ombre de contact au pied des murs et des meubles.
-    function flou(a) {
-      var b = new Float32Array(a.length), c = new Float32Array(a.length), i, j, q, s, n;
-      for (j = 0; j < LY; j++) for (i = 0; i < LX; i++) { s = 0; n = 0; for (q = -3; q <= 3; q++) if (i + q >= 0 && i + q < LX) { s += a[j * LX + i + q]; n++; } b[j * LX + i] = s / n; }
-      for (j = 0; j < LY; j++) for (i = 0; i < LX; i++) { s = 0; n = 0; for (q = -3; q <= 3; q++) if (j + q >= 0 && j + q < LY) { s += b[(j + q) * LX + i]; n++; } c[j * LX + i] = s / n; }
-      return c;
-    }
-    function contact() {
-      occ.fill(0);
-      M.filter(function (m) { return m[4] < 20 && genre(m) === 2; }).concat(murs).forEach(function (m) {
-        for (var j = Math.max(0, Math.ceil((m[1] - GY) * LY / GH - .5)); j < LY && Y(j) < m[3]; j++) for (var i = Math.max(0, Math.ceil((m[0] - GX) * LX / GL - .5)); i < LX && X(i) < m[2]; i++) occ[j * LX + i] = 1;
-      });
-      var ao = flou(flou(occ));
-      for (var k = 0; k < ao.length; k++) ombres[k * 4] = 255 * (1 - .62 * Math.min(1, ao[k] * 1.5));
-    }
-
-    // --- la carte graphique : tout ce qui se perd avec le contexte, refait par `monter`
-    var VS = "attribute vec3 p;attribute vec3 n;attribute vec2 t;attribute vec2 e;uniform mat4 m;uniform vec2 vue;uniform float hm,vol;varying vec3 P,N;varying float T,G,F;" +
-      "void main(){vec3 q=p;F=dot(e,vue);if(t.y>.5&&t.y<1.5&&q.z>30.)q.z=mix(q.z*hm,24.,smoothstep(.12,.55,F));if(t.y>4.5&&t.y<5.5){float h=mix(" + (HM - 4).toFixed(1) + "*hm,24.,smoothstep(.12,.55,F));q.z=q.z>" + ((HM + 22) / 2).toFixed(1) + "?h:mix(h-1.,26.,vol);q.z=max(q.z,24.);}P=vec3(p.xy,q.z);N=n;T=t.x;G=t.y;gl_Position=m*vec4(q,1.);}";
-    // `k[i]` : le rang du paquet dans l'image des lumières (LG colonnes, LR rangées) ; le bord d'un paquet ne prend rien au voisin.
-    function FS(n) {
-      return "precision highp float;varying vec3 P,N;varying float T,G,F;uniform sampler2D L,A;uniform vec3 c[" + n * 4 + "];uniform vec3 s[" + n * 4 + "];uniform float k[" + n + "];uniform vec2 LG;uniform vec3 cj;uniform vec3 E0,E1;" +
-        "vec4 li(float r,vec2 v){v=clamp(v,vec2(" + (.5 / LX).toFixed(6) + "," + (.5 / LY).toFixed(6) + "),vec2(" + (1 - .5 / LX).toFixed(6) + "," + (1 - .5 / LY).toFixed(6) + "));float col=floor(r/LG.y+.001);return texture2D(L,(v+vec2(col,r-col*LG.y))/LG);}" +
-        "float lam(vec3 q){vec3 d=q-P;float x=max(0.,dot(N,normalize(d)));return G<.5?1.:mix(.25,1.,x);}" +
-        "void main(){vec2 u=(P.xy+N.xy*9.+vec2(" + (CX - GX).toFixed(1) + "," + (CY - GY).toFixed(1) + "))/vec2(" + GL.toFixed(1) + "," + GH.toFixed(1) + ");float jr=texture2D(A,u).g;float ao=N.z>.5&&G>.5?1.:texture2D(A,u).r;if(G>.5&&N.z<.5)ao=mix(.72,1.,clamp(P.z/70.,0.,1.));" +
-        "float dessus=N.z>.5&&G>.5&&G<1.5?.55:1.;vec3 base=G<.5?vec3(.150):G<1.5?vec3(.255):G<2.5?vec3(.215)*T:G<3.5?vec3(.105):vec3(.16,.27,.19);" +
-        "if(G<.5){float r=abs(fract(P.x/27.)-.5);base*=.97+.05*smoothstep(.49,.44,r);}" +
-        "float haut=.62+.38*N.z+.10*N.x-.12*N.y;vec3 co=base*haut*ao;bool des=G<1.5&&G>.5&&N.z>.5;" +
-        "if(des)jr=.225*(texture2D(A,u+vec2(.034,0.)).g+texture2D(A,u-vec2(.034,0.)).g+texture2D(A,u+vec2(0.,.021)).g+texture2D(A,u-vec2(0.,.021)).g);" +
-        "vec3 lu=cj*jr;for(int i=0;i<" + n + ";i++){float r=k[i];vec4 l=des?.225*(li(r,u+vec2(.034,0.))+li(r,u-vec2(.034,0.))+li(r,u+vec2(0.,.021))+li(r,u-vec2(0.,.021))):li(r,u);" +
-        "lu+=c[i*4]*l.r*lam(s[i*4])+c[i*4+1]*l.g*lam(s[i*4+1])+c[i*4+2]*l.b*lam(s[i*4+2])+c[i*4+3]*l.a*lam(s[i*4+3]);}" +
-        "co+=(base*3.0+.03)*lu*ao*dessus;if(G>4.5){co=vec3(.30,.36,.42)*(.7+.3*step(.18,fract(P.z/9.)));co*=.9;}" +
-        "if(G>2.5&&G<3.5)co=vec3(.115)*(.7+.3*N.z);if(G>5.5){gl_FragColor=vec4(mix(E0,E1,step(6.5,G))*(.62+.38*max(N.z,.35))*T,1.);return;}co=1.-exp(-co*1.55);gl_FragColor=vec4(co,1.);}";
-    }
-    var programmes, sommets, tLum, tOmb, colonnes, rangees, plafond, perdu = false;
-    function compiler(t, s) { var o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(o) || "shader"); return o; }
-    // Un programme par nombre de paquets allumés, gardé : allumer une cinquième lampe n'en fabrique un qu'une fois.
-    function programme(n) {
-      var g = programmes[n];
-      if (!g) {
-        var pr = gl.createProgram(); gl.attachShader(pr, compiler(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, compiler(gl.FRAGMENT_SHADER, FS(n)));
-        ["p", "n", "t", "e"].forEach(function (a, i) { gl.bindAttribLocation(pr, i, a); });
-        gl.linkProgram(pr); gl.useProgram(pr);
-        g = programmes[n] = { pr: pr, u: {} };
-        ["m", "vue", "hm", "vol", "L", "A", "c", "s", "k", "LG", "cj", "E0", "E1"].forEach(function (x) { g.u[x] = gl.getUniformLocation(pr, x); });
-        gl.uniform1i(g.u.L, 0); gl.uniform1i(g.u.A, 1); gl.uniform3fv(g.u.E0, opts.vif || [.35, .62, .95]); gl.uniform3fv(g.u.E1, opts.vif2 || [.9, .2, .24]);
-      }
-      gl.useProgram(g.pr);
-      return g.u;
-    }
-    function image2(n, t, l, h, d) {
-      gl.activeTexture(gl.TEXTURE0 + n); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, l, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, d);
-      [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]].forEach(function (x) { gl.texParameteri(gl.TEXTURE_2D, x[0], x[1]); });
-    }
-    function ranger() {
-      rangees = Math.max(1, Math.min(paquets.length || 1, plafond)); colonnes = Math.max(1, Math.ceil(paquets.length / plafond));
-      image2(0, tLum, LX * colonnes, LY * rangees, null);
-      paquets.forEach(function (_, i) { sales[i] = true; });
-    }
-    function envoyer() { gl.bindBuffer(gl.ARRAY_BUFFER, sommets); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(S), gl.DYNAMIC_DRAW); }
-    function envoyerOmbres() { gl.activeTexture(gl.TEXTURE1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, LX, LY, gl.RGBA, gl.UNSIGNED_BYTE, ombres); }
-    function monter() {
-      programmes = {}; plafond = Math.max(1, Math.floor((gl.getParameter(gl.MAX_TEXTURE_SIZE) || 2048) / LY));
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-      tLum = gl.createTexture(); tOmb = gl.createTexture(); sommets = gl.createBuffer();
-      ranger(); image2(1, tOmb, LX, LY, ombres); envoyer();
-      [[3, 0], [3, 12], [2, 24], [2, 32]].forEach(function (x, i) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, x[0], gl.FLOAT, false, 40, x[1]); });
-      programme(1); gl.enable(gl.DEPTH_TEST); gl.clearColor(0, 0, 0, 0);
-    }
-    construire(); jourCuit(); contact();
-    try { monter(); } catch (e) { T.remove(); return null; }
-    function auPerdu(ev) { ev.preventDefault(); perdu = true; cancelAnimationFrame(demande); demande = 0; if (opts.panne) opts.panne(true); }
-    function auRetour() { try { monter(); } catch (e) { return; } perdu = false; if (opts.panne) opts.panne(false); redessine(); }
-    T.addEventListener("webglcontextlost", auPerdu); T.addEventListener("webglcontextrestored", auRetour);
-
-    // --- la vue
-    var REPOS = Object.assign({ a: -.62, i: .86, z: 1 }, opts.repos), v = Object.assign({}, REPOS), but = Object.assign({}, REPOS);
-    var e = { hm: 1, meubles: true, jour: opts.jour == null ? .12 : opts.jour, volet: opts.volet || 0, retour: true, tourne: false };
-    var cour = { hm: 1, jour: e.jour, volet: e.volet };
-    var prev = 0, demande = 0, vit = 0, vitI = 0, mat = null, touche = 0, images = 0, actif = true;
-    function mul(a, b) { var o = new Float32Array(16); for (var c = 0; c < 4; c++) for (var r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]; return o; }
-    function matrice() {
-      var w = T.clientWidth, h = T.clientHeight, f = 1 / Math.tan(.36), n = 800, l = 6000, ca = Math.cos(v.a), sa = Math.sin(v.a), ci = Math.cos(v.i), si = Math.sin(v.i);
-      // Toute la maquette tient dans le cadre quel que soit l'angle : la distance suit la largeur et la hauteur montrées.
-      var dl = (LARGE + 1) / 2, dh = (HAUT + 2) / 2, lar = dl * Math.abs(ca) + dh * Math.abs(sa), pro = dl * Math.abs(sa) + dh * Math.abs(ca), hau = pro * si + 70 * ci;
-      var d = (Math.max(lar * f / (w / h), hau * f) + pro * ci * .6) / v.z;
-      var R = new Float32Array(16);
-      R[0] = ca; R[4] = -sa; R[1] = -sa * si; R[5] = -ca * si; R[2] = sa * ci; R[6] = ca * ci; R[9] = ci; R[10] = si; R[13] = -20 * ci + 105 * si * ci - (opts.baisse || 0) * ci; R[14] = -d; R[15] = 1;
-      return mul(new Float32Array([f / (w / h), 0, 0, 0, 0, f, 0, 0, 0, 0, (l + n) / (n - l), -1, 0, 0, 2 * l * n / (n - l), 0]), R);
-    }
-    // Un point du plan sur l'écran : de 0 à 1 dans le cadre de la maquette.
-    function ecran(x, y, z) { var a = x - CX, b = y - CY, m = mat, w = m[3] * a + m[7] * b + m[11] * z + m[15]; return [(m[0] * a + m[4] * b + m[8] * z + m[12]) / w * .5 + .5, .5 - (m[1] * a + m[5] * b + m[9] * z + m[13]) / w * .5]; }
-    function vers(x, y, dt, k) { var d = y - x; return Math.abs(d) < .002 ? y : x + d * (1 - Math.exp(-dt * k)); }
-    function image(t) {
-      demande = 0;
-      if (perdu || !T.clientWidth || !T.clientHeight) { prev = 0; return; }
-      var dt = Math.min(.05, (t - (prev || t)) / 1000 || .016), encore = false, n; prev = t;
-      var dpr = Math.min(2, window.devicePixelRatio || 1) * (opts.finesse || 1), W = Math.round(T.clientWidth * dpr), H = Math.round(T.clientHeight * dpr);
-      if (T.width !== W || T.height !== H) { T.width = W; T.height = H; }
-      if (!touche) {
-        if (Math.abs(vit) > .02 || Math.abs(vitI) > .02) { but.a += vit * dt; but.i += vitI * dt; vit *= Math.exp(-dt * 3.2); vitI *= Math.exp(-dt * 5); encore = true; } else vit = vitI = 0;
-        if (e.tourne) { but.a += dt * .12; encore = true; }
-      }
-      but.i = Math.max(.24, Math.min(1.5, but.i)); but.z = Math.max(.8, Math.min(2.4, but.z));
-      [["a", 14], ["i", 14], ["z", 12]].forEach(function (x) { n = vers(v[x[0]], but[x[0]], dt, x[1]); if (n !== v[x[0]]) encore = true; v[x[0]] = n; });
-      ["hm", "jour", "volet"].forEach(function (c) { n = vers(cour[c], e[c], dt, c === "volet" ? 2.2 : 5); if (n !== cour[c]) encore = true; cour[c] = n; });
-      // Les paquets des lampes qui éclairent (ou s'éteignent) : le dessin ne lit que ceux-là.
-      var vus = [], rang = {};
-      lampes.forEach(function (l) {
-        n = vers(l.vu, l.on ? l.force : 0, dt, 4.5); if (n !== l.vu) encore = true; l.vu = n;
-        if (l.vu > 0 && rang[l.n >> 2] === undefined) { rang[l.n >> 2] = vus.length; vus.push(l.n >> 2); }
-      });
-      var np = Math.max(1, vus.length), u = programme(np), cs = new Float32Array(np * 12), ss = new Float32Array(np * 12), ks = new Float32Array(np);
-      vus.forEach(function (p, i) { ks[i] = p; });
-      lampes.forEach(function (l) {
-        if (!(l.vu > 0)) return;
-        var o = (rang[l.n >> 2] * 4 + (l.n & 3)) * 3, k = l.vu * 1.5 / 255;
-        cs[o] = l.couleur[0] * k; cs[o + 1] = l.couleur[1] * k; cs[o + 2] = l.couleur[2] * k;
-        ss[o] = l.x - CX; ss[o + 1] = l.y - CY; ss[o + 2] = l.z + 25;
-      });
-      gl.activeTexture(gl.TEXTURE0);
-      Object.keys(sales).forEach(function (p) { delete sales[p]; if (paquets[p]) gl.texSubImage2D(gl.TEXTURE_2D, 0, Math.floor(p / rangees) * LX, (p % rangees) * LY, LX, LY, gl.RGBA, gl.UNSIGNED_BYTE, paquets[p]); });
-      mat = matrice(); gl.viewport(0, 0, W, H); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      gl.uniformMatrix4fv(u.m, false, mat); gl.uniform2f(u.vue, Math.sin(v.a), Math.cos(v.a)); gl.uniform1f(u.hm, cour.hm); gl.uniform1f(u.vol, 1 - cour.volet);
-      gl.uniform3fv(u.c, cs); gl.uniform3fv(u.s, ss); gl.uniform1fv(u.k, ks); gl.uniform2f(u.LG, colonnes, rangees);
-      var j = cour.jour * cour.volet; gl.uniform3f(u.cj, j * .75, j * .9, j * 1.15);
-      gl.drawArrays(gl.TRIANGLES, 0, e.meubles ? nTout : nMurs); if (!e.meubles) gl.drawArrays(gl.TRIANGLES, volet, nTout - volet);
-      images++;
-      if (opts.apres) opts.apres(ecran, v);
-      if (encore) redessine(); else prev = 0;
-    }
-    function redessine() { if (!demande && actif && !perdu) demande = requestAnimationFrame(image); }
-
-    // --- le doigt : tourner (de côté), pencher (de haut en bas), deux doigts pour approcher, double appui pour revenir
-    var D = new Map(), ecart = 0, bouge = 0, der = 0, tt = 0, retourT = 0;
-    function droit(z) { but.a = REPOS.a + Math.round((but.a - REPOS.a) / (2 * Math.PI)) * 2 * Math.PI; but.i = REPOS.i; but.z = z; }
-    function revient() { clearTimeout(retourT); if (e.retour) retourT = setTimeout(function () { droit(REPOS.z); redessine(); }, 30000); }
-    T.addEventListener("pointerdown", function (ev) {
-      if (opts.prise && opts.prise(ev)) return;
-      T.setPointerCapture(ev.pointerId); D.set(ev.pointerId, [ev.clientX, ev.clientY]); touche = D.size; vit = vitI = 0; bouge = 0; ecart = 0; tt = ev.timeStamp; clearTimeout(retourT);
-    });
-    T.addEventListener("pointermove", function (ev) {
-      var p = D.get(ev.pointerId); if (!p) return;
-      var dx = ev.clientX - p[0], dy = ev.clientY - p[1], ms = Math.max(8, ev.timeStamp - tt);
-      D.set(ev.pointerId, [ev.clientX, ev.clientY]); bouge += Math.hypot(dx, dy);
-      if (D.size === 1) { var k = 3.6 / T.getBoundingClientRect().width; but.a -= dx * k; but.i += dy * k * .8; vit = -dx * k / ms * 1000 * .55; vitI = dy * k * .8 / ms * 1000 * .35; }
-      else { var q = Array.from(D.values()), n = Math.hypot(q[0][0] - q[1][0], q[0][1] - q[1][1]); if (ecart) but.z *= n / ecart; ecart = n; }
-      tt = ev.timeStamp; redessine();
-    });
-    function fin(ev) {
-      if (!D.delete(ev.pointerId)) return;
-      touche = D.size; ecart = 0;
-      if (ev.timeStamp - tt > 80) vit = vitI = 0;
-      if (!touche && bouge < 10) { if (ev.timeStamp - der < 320) droit(1); der = ev.timeStamp; }
-      revient(); redessine();
-    }
-    T.addEventListener("pointerup", fin); T.addEventListener("pointercancel", fin);
-    T.addEventListener("wheel", function (ev) { ev.preventDefault(); but.z *= Math.exp(-ev.deltaY * .001); revient(); redessine(); }, { passive: false });
-    var taille = new ResizeObserver(redessine); taille.observe(T); redessine();
-    // Du doigt vers le plan : le point à la hauteur z sous le doigt.
-    function sol(cx, cy, z) {
-      if (!mat) return null;
-      z = z || 0;
-      var r = T.getBoundingClientRect(), nx = (cx - r.left) / r.width * 2 - 1, ny = 1 - (cy - r.top) / r.height * 2, m = mat;
-      var a = m[0] - nx * m[3], b = m[4] - nx * m[7], c = nx * (m[11] * z + m[15]) - m[8] * z - m[12], d = m[1] - ny * m[3], f = m[5] - ny * m[7], g = ny * (m[11] * z + m[15]) - m[9] * z - m[13], k = a * f - b * d;
-      return Math.abs(k) < 1e-9 ? null : [(c * f - b * g) / k + CX, (a * g - c * d) / k + CY];
-    }
-    return {
-      el: T, sol: sol, etat: e, redessine: redessine,
-      // Les lampes posées : [{ id, x, y, z, on, force (0 à 1), couleur [r, v, b] }]. Une lampe connue garde sa lumière déjà
-      // calculée ; une nouvelle (ou une déplacée) est calculée vite, puis finement, sans figer l'écran.
-      lampes: function (liste) {
-        var avant = {}, neuves = [];
-        lampes.forEach(function (l) { avant[l.id] = l; });
-        lampes = liste.map(function (x) {
-          var l = avant[x.id];
-          delete avant[x.id];
-          if (l) { if (l.x !== x.x || l.y !== x.y) neuves.push(l); }
-          else { l = { id: x.id, vu: 0, n: 0 }; neuves.push(l); }
-          l.x = x.x; l.y = x.y; l.z = x.z; l.on = !!x.on; l.force = x.force; l.couleur = x.couleur;
-          return l;
-        });
-        Object.keys(avant).forEach(function (k) { places[avant[k].n] = undefined; });
-        var combien = paquets.length;
-        neuves.forEach(function (l) {
-          if (places[l.n] !== l) { var n = 0; while (places[n]) n++; l.n = n; places[n] = l; }
-          while (paquets.length <= l.n >> 2) paquets.push(new Uint8Array(LX * LY * 4));
-          cuire(l, true); attente.push(l);
-        });
-        if (paquets.length !== combien && !perdu) ranger();
-        plusTard(); redessine();
-      },
-      // Une lampe suit le doigt (vite), ou vient d'être lâchée.
-      bouger: function (id, x, y, z, vite) { lampes.forEach(function (l) { if (l.id === id) { l.x = x; l.y = y; l.z = z; cuire(l, vite); } }); redessine(); },
-      // Les meubles ont bougé ; `ombre` : leur ombre au sol est refaite aussi (au lâcher).
-      refaire: function (ombre) { construire(); if (!perdu) envoyer(); if (ombre) { contact(); if (!perdu) envoyerOmbres(); } redessine(); },
-      repos: function (r) { Object.assign(REPOS, { z: 1 }, r); },
-      aller: function (a, i, z) { but.a = a + Math.round((but.a - a) / (2 * Math.PI)) * 2 * Math.PI; but.i = i; but.z = z || 1; vit = vitI = 0; revient(); redessine(); },
-      angle: function () { return [v.a, v.i, v.z]; }, images: function () { return images; },
-      // Cachée, elle ne dessine rien.
-      montrer: function (oui) { if (actif === oui) return; actif = oui; if (oui) redessine(); else { cancelAnimationFrame(demande); demande = 0; prev = 0; } },
-      detruire: function () {
-        actif = false; cancelAnimationFrame(demande); clearTimeout(minuterie); clearTimeout(retourT); attente = []; taille.disconnect();
-        T.removeEventListener("webglcontextlost", auPerdu);
-        var x = gl.getExtension("WEBGL_lose_context"); if (x) x.loseContext();
-        T.remove();
-      }
     };
   }
   // ===== la maison au centre du mur (croquis 193) =====
@@ -37703,7 +38442,7 @@
       if (o[0] === "homelab") {
         toile.fermerTout();
         if (typeof enregistres.homelab === "function") { try { enregistres.homelab(); return true; } catch (e) { igorFault(null, e); } }
-        // L'écran Homelab du mur (toile-homelab.js, L2) : Machines, Réseau, DNS, Monde, Bavards.
+        // L'écran Homelab du mur (toile-homelab.js, L2) : la page Machines, puis Serveur, DNS, Monde, Bavards.
         if (window.IgorToileHomelab && window.IgorToileHomelab.ouvrir) { try { window.IgorToileHomelab.ouvrir(); return true; } catch (e) { igorFault(null, e); } }
         // Repli : la pièce native « home lab » en grande fenêtre.
         toile.ouvrirFenetre({ type: "homelab", sorte: "native", titre: "Home lab" }, null, null, { plein: true });
@@ -37884,7 +38623,7 @@
       this.r = r;
       el("style", "", r, [TOILE_VARS, MATIERE_CSS, MOUVEMENT_CSS, TOILE_LUEURS_CSS, TOILE_OEIL_CSS, TOILE_TRAITS_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_DISCUSSION_CSS, TOILE_PAGE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
         // Écrans du mur (B1).
-        TOILE_ECRANS_CSS, TOILE_OBJET_CSS, TOILE_PLAN_CSS, TOILE_PLACER_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_ACTUALITES_CSS, TOILE_REVEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_REPONSE_PLAN_CSS, TOILE_DITE_CSS, TOILE_VITRE_CSS, TOILE_ECOUTE_CSS, TOILE_SOURDINE_CSS, TOILE_INVITE_CSS,
+        TOILE_ECRANS_CSS, TOILE_OBJET_CSS, TOILE_PLAN_CSS, TOILE_PLACER_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_ACTUALITES_CSS, TOILE_REVEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_MACHINES_CSS, TOILE_MACHINES_FICHE_CSS, TOILE_MACHINES_RESEAU_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_REPONSE_PLAN_CSS, TOILE_DITE_CSS, TOILE_VITRE_CSS, TOILE_ECOUTE_CSS, TOILE_SOURDINE_CSS, TOILE_INVITE_CSS,
         // « Tout » : les onglets du mur et la météo détaillée (L4).
         TOILE_ONGLETS_CSS, TOILE_METEO_CSS, TOILE_MAJ_CSS, TOILE_BOURSE_CSS, TOILE_MINUTEUR_PAGE_CSS, TOILE_SPORT_SCENE_CSS, TOILE_SPORT_CSS, METEO_SCENE_CSS, METEO_DOUX_CSS, TOILE_FONDU_CSS,
         // Les notifications : la cloche de la barre et son panneau (L8).
