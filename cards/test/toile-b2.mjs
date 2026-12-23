@@ -153,13 +153,13 @@ const appel = (site, m, p) => site.appels.filter((a) => a[0] === m && a[1] === p
   await page.evaluate(() => window.IgorToileB2.ouvrirPages());
   await page.waitForTimeout(600);
   check("Pages : épinglées, récentes, pages de la maison", /Recettes de saison/.test(await ecr()) && /Un article/.test(await ecr()) && /Supervision/.test(await ecr()));
-  await toucher(page, (r) => [...r.querySelectorAll(".ecran-b2 .liste-b2 button")].find((b) => b.textContent.startsWith("Supervision")));
+  await toucher(page, (r) => [...r.querySelectorAll(".ecran-b2 .pg-tuiles button")].find((b) => b.textContent.endsWith("Supervision")));
   await page.waitForTimeout(300);
   check("page de la maison : POST /toile/pages/ouvrir {id}, jamais son adresse", appel(s, "POST", "/toile/pages/ouvrir").some((a) => a[2].id === "x1" && !a[2].url));
   await page.waitForTimeout(400);
   await capture(page, "toile-b2-pages.png");
   // 0.94.0 : plus de lecteur dans le mur. Une page touchée part à l'ordinateur ; le lecteur et ses boutons n'existent plus.
-  await toucher(page, (r) => [...r.querySelectorAll(".ecran-b2 .liste-b2 button")].find((b) => b.textContent.startsWith("Un article")));
+  await toucher(page, (r) => [...r.querySelectorAll(".ecran-b2 .li, .ecran-b2 .pg")].find((b) => b.textContent.includes("Un article")));
   await page.waitForTimeout(500);
   check("une page touchée : POST /toile/pages/ouvrir {url}, elle part à l'ordinateur", appel(s, "POST", "/toile/pages/ouvrir").some((a) => a[2].url === "https://exemple.test/article"));
   check("plus de lecteur : ni écran de lecture, ni Lire, ni Résumer dans le mur", !(await dansToile(page, (r) => !!r.querySelector(".lecture-b2")))

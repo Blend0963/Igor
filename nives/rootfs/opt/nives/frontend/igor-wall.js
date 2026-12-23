@@ -31125,70 +31125,69 @@
     // passent par toile-onglets.js (qui vérifie le verrou), qui appelle cet écran ; pas d'écouteur ici (sinon deux ouvertures).
     return api;
   }
-  // ----- les Récents du mur (croquis 126) -----
-  // Les compositions des 7 derniers jours (GET /toile/recents), qui montent par-dessous l'accueil. Chacune :
-  // « Rouvrir » (le plan gardé, les données relues, sans rappeler Mistral), « Épingler » (vers l'accueil),
-  // « Refaire avec Igor » (la même question, un nouveau tour), « Oublier ». Un appui long épingle aussi.
+  // ----- les Récents du mur (croquis 126, sa page au croquis 193) -----
+  // Les compositions des 7 derniers jours (GET /toile/recents), qui montent par-dessous l'accueil. La dernière est en grand :
+  // « Rouvrir » (le plan gardé, les données relues, sans rappeler Mistral), « Épingler » (vers l'accueil), « Refaire »
+  // (la même question, un nouveau tour), « Oublier ». Toucher une ligne la met en grand, avec les mêmes gestes.
   var TOILE_RECENTS_CSS = [
-    ".tiroir .tete { display: flex; align-items: center; justify-content: space-between; min-height: 80px; margin-bottom: 26px; } .ecrans .tiroir .tete h2 { " + TOILE_TITRE_PANNEAU + " font-size: 52px; }",
-    // La matière (croquis 175) : le tiroir est la feuille du bas commune, chaque récent une carte en relief.
-    // Sa liste passe derrière la barre en s'effaçant (jamais d'arête) : une bande collante au bas du tiroir, peinte de
-    // la feuille, pleine sous la barre et fondue sur 64 px au-dessus ; elle tient lieu de marge basse.
-    ".ecrans .tiroir { display: flex; flex-direction: column; padding-bottom: 0; " + MATIERE.feuille + " } .ecrans .tiroir > * { flex: none; }",
-    ".ecrans .tiroir::after { " + TOILE_FONDU_BANDE + " height: calc(var(--barre-h) + 64px); margin: auto -40px 0; background: var(--t-feuille); background-attachment: fixed; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 64px); mask-image: linear-gradient(to bottom, transparent, #000 64px); }",
-    // « Rouvrir » est la seule action pleine d'un récent (ambre : le rouge reste à Igor) ; « Désépingler » est choisi.
-    ".tiroir button.g { border-radius: 36px; " + MATIERE.pilule + " } .tiroir button.g.rouge { " + MATIERE.principal + " } .tiroir button.g.on { " + MATIERE.choisi + " }",
-    ".tiroir .rec { padding: 22px 26px; margin-bottom: 26px; " + MATIERE.carte + " }",
-    ".tiroir .rec .q { font: 300 36px/1.25 var(--t-font); } .tiroir .rec .s { color: var(--t-dim); font-size: 22px; margin: 6px 0 12px; }",
-    ".tiroir .rec .bt { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }",
-    ".tiroir .rec.epingle { border-color: rgba(var(--t-c-ambre), .5); }"
+    ".ecrans .tiroir { top: 0; padding: 0; border: 0; border-radius: 0; background: var(--t-fond); overscroll-behavior: contain; scrollbar-width: none; }",
+    // Une bande du fond, collée en bas : la page s'efface vers la barre sans laisser voir l'accueil dessous.
+    ".ecrans .tiroir::after { " + TOILE_FONDU_BANDE + " display: block; height: calc(var(--barre-h) + 64px); margin-top: calc(-1 * (var(--barre-h) + 64px)); -webkit-mask-image: linear-gradient(to bottom, transparent, #000 64px); mask-image: linear-gradient(to bottom, transparent, #000 64px); pointer-events: none; }",
+    ".tiroir .rec .gr { flex: none; font-size: 150px; color: rgb(var(--c)); display: grid; place-items: center; } .tiroir .rec .gr svg.i-t { stroke-width: 1.6; }"
   ].join("\n");
+  // Le pictogramme et la couleur d'une composition : ceux de sa première pièce.
+  function recentsTrait(r) {
+    var k = { meteo: ["pluie", OBJET_BLEU], vignette: ["boussole"], explorer: ["boussole"], passages: ["bus", OBJET_BLEU], appareils: ["lampe", OBJET_AMBRE], tableau: ["grille"], minuteur: ["sablier", OBJET_AMBRE], calculatrice: ["mesure"], texte: ["notes"], recette: ["notes"], "graphique-valeurs": ["courbe", OBJET_VERT] };
+    return k[(r.pieces[0] || {}).type] || ["recents"];
+  }
+  function recentsIlYa(t, n) {
+    var m = Math.floor(((n == null ? Date.now() : n) - t) / 60000), h = Math.floor(m / 60);
+    if (m < 1) return "À l'instant";
+    if (h < 1) return "Il y a " + m + " min";
+    if (lectureEcart(t, n) === 0) return h === 1 ? "Il y a une heure" : "Il y a " + h + " heures";
+    return lectureMaj(lectureQuand(t, n)) + " à " + hhmm(new Date(t));
+  }
   var TOILE_TYPES_NOMS = { meteo: "météo", vignette: "carte", explorer: "carte", passages: "passages", appareils: "appareils", tableau: "tableau", minuteur: "minuteur", calculatrice: "calcul", texte: "texte", recette: "recette", "graphique-valeurs": "graphique" };
   function toileRecents(tiroir, toile, nav) {
-    var tete = el("div", "tete", tiroir);
-    el("h2", "", tete, "Récents");
-    var f = el("button", "g fermer-recents", tete, "Fermer"); f.type = "button";
-    f.addEventListener("click", function () { nav.fermer(); });
-    var liste = el("div", "liste", tiroir);
+    var page = toileObjet(tiroir, "Récents", 0), choisi = null, tous = [];
+    page.el.classList.add("lecture"); page.haut.style.height = "";
     function geste(chemin, corps) { return toile.poster(toile.api + chemin, corps).then(function (x) { return x.status; }).catch(function () { return 0; }); }
+    function nom(r) { return r.question || r.phrase || "Composition"; }
+    function sous(r) { return (r.epingle ? "épinglé · " : "") + r.pieces.map(function (p) { return p.titre || TOILE_TYPES_NOMS[p.type] || p.type; }).join(", "); }
     function dessiner(l) {
-      liste.replaceChildren();
-      if (!l.length) { el("div", "vide", liste, "Rien depuis 7 jours."); return; }
-      l.forEach(function (r) {
-        var c = el("div", "rec" + (r.epingle ? " epingle" : ""), liste);
-        c.dataset.id = r.id;
-        el("div", "q", c, r.question || r.phrase || "Composition");
-        var d = new Date(r.a);
-        el("div", "s", c, TOILE_JOURS[d.getDay()] + " " + hhmm(d) + " · " + r.pieces.map(function (p) { return p.titre || TOILE_TYPES_NOMS[p.type] || p.type; }).join(", "));
-        var bt = el("div", "bt", c);
-        var etat;
-        var b1 = el("button", "g rouge", bt, "Rouvrir"); b1.type = "button";
-        b1.addEventListener("click", function () { toileRouvrir(toile, r.id, etat); });
-        var b2 = el("button", "g" + (r.epingle ? " on" : ""), bt, r.epingle ? "Désépingler" : "Épingler"); b2.type = "button";
-        var epingler = function () { geste("/toile/recents/epingle", { id: r.id, oui: !r.epingle }).then(function (s) { if (s === 409) { etat.textContent = "6 épingles au plus."; etat.className = "p-etat err"; } else lire(); }); };
-        b2.addEventListener("click", epingler);
-        if (r.question) {
-          var b3 = el("button", "g", bt, "Refaire avec Igor"); b3.type = "button";
-          b3.addEventListener("click", function () { nav.fermer(); toile.envoyerQuestion(r.question); });
-        }
-        var b4 = el("button", "g", bt, "Oublier"); b4.type = "button";
-        b4.addEventListener("click", function () { geste("/toile/recents/oublier", { id: r.id }).then(lire); });
-        etat = el("span", "p-etat", bt);
-        var long = null;
-        c.addEventListener("pointerdown", function (e) { if (e.target === c || e.target.parentNode === c) long = setTimeout(epingler, 600); });
-        ["pointerup", "pointerleave", "pointercancel"].forEach(function (n) { c.addEventListener(n, function () { clearTimeout(long); }); });
+      tous = l;
+      page.haut.replaceChildren(); page.bas.replaceChildren();
+      if (!l.length) { lectureRien(page, "Rien depuis 7 jours."); return; }
+      var r = l.filter(function (x) { return x.id === choisi; })[0] || l[0], k = recentsTrait(r);
+      var c = el("div", "ca feuille rec", lectureGros(page)), g = el("div", "le-rang", c), m = el("div", "le-mots", g); c.dataset.id = r.id;
+      if (k[1]) c.style.setProperty("--c", k[1]); else c.style.setProperty("--c", OBJET_GRIS);
+      toileTrait(k[0], el("span", "gr", g));
+      lectureMots(page, m, recentsIlYa(r.a), nom(r), r.question && r.phrase ? r.phrase : sous(r));
+      m.lastChild.remove(); lectureBoutons(page, c, [
+        ["Rouvrir", function () { toileRouvrir(toile, r.id, page.dit); }],
+        [r.epingle ? "Désépingler" : "Épingler", function () { geste("/toile/recents/epingle", { id: r.id, oui: !r.epingle }).then(function (s) { if (s === 409) page.dire("6 épingles au plus."); else if (s >= 200 && s < 300) lire(); else page.dire("Cela n'a pas pu se faire. Réessayez."); }); }],
+        r.question ? ["Refaire", function () { nav.fermer(); toile.envoyerQuestion(r.question); }] : null,
+        ["Oublier", function () { geste("/toile/recents/oublier", { id: r.id }).then(function (s) { if (s >= 200 && s < 300) lire(); else page.dire("Cela n'a pas pu se faire. Réessayez."); }); }]
+      ]);
+      // Les autres, jour par jour.
+      var jours = {}, ordre = [];
+      l.forEach(function (x) { if (x === r) return; var e = lectureEcart(x.a), j = e === 0 ? "Aujourd'hui" : lectureMaj(lectureQuand(x.a)); if (!jours[j]) { jours[j] = []; ordre.push(j); } jours[j].push(x); });
+      ordre.forEach(function (j) {
+        var ca = toileObjetCarte(page.bas, j);
+        jours[j].forEach(function (x) { var t = recentsTrait(x), n = lectureLigne(ca, { icone: t[0], c: t[1], titre: nom(x), sous: sous(x), valeur: hhmm(new Date(x.a)) }, function () { choisi = x.id; dessiner(tous); tiroir.scrollTop = 0; }); n.el.classList.add("rec"); n.el.dataset.id = x.id; });
       });
     }
+    page.dire = function (t) { if (page.dit) page.dit.textContent = t; };
     function lire() {
       toile.demander_(toile.api + "/toile/recents").then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (j) {
-        toilePanneOter(liste);
+        toilePanneOter(page.bas);
         if (j && Array.isArray(j.recents)) dessiner(j.recents);
-      }).catch(function () { toilePanne(liste, lire); });
+      }).catch(function () { page.haut.replaceChildren(); page.bas.replaceChildren(); toilePanne(page.bas, lire); });
     }
     return {
-      lire: lire,
+      lire: function () { choisi = null; tiroir.scrollTop = 0; lire(); },
       ouvert: function () { return tiroir.classList.contains("ouvert"); },
-      oublier: function () { liste.replaceChildren(); }
+      oublier: function () { tous = []; page.haut.replaceChildren(); page.bas.replaceChildren(); }
     };
   }
   // ----- le noir de la maison éteinte -----
@@ -34686,6 +34685,7 @@
       if (avant === 3 && i !== 3) placer.quitter();
       ici = i;
       boite.dataset.ecran = noms[i]; toile.dataset.ecran = i === 3 ? "maison" : noms[i];
+      if (toile.lueurs) toile.lueurs.revoir();
       pans.forEach(function (x, k) { x.classList.toggle("on", k === i); });
       if (neuf) pans[i].scrollTop = 0;
       if (i === 3 && avant !== 3) placer.ouvrir();
@@ -34825,6 +34825,10 @@
     ".ecran-b2 .bas { flex: none; display: flex; flex-wrap: wrap; gap: 18px; padding: 14px 48px calc(var(--barre-h) + 76px); }",
     ".ecran-b2 .bas button { flex: 1 1 auto; padding: 0 22px; } .ecran-b2 .bas button.fort { " + MATIERE.pilule + " }",
     ".ecran-b2 .piece-b2 { min-height: 120px; }",
+    // La page « Pages » (croquis 193) : le champ en creux, trois vignettes par rangée, les récentes.
+    ".pages-b2 > .entete, .pages-b2 > .bas { display: none; } .ecran-b2.pages-b2 > .corps { padding: 0; display: block; } .pages-b2 .le-gros .etat-b2:empty { display: none; }",
+    ".pg-chp { display: flex; align-items: center; gap: 24px; height: 96px; box-sizing: border-box; padding: 0 12px 0 38px; border-radius: 48px; color: #c9c3b8; font-size: 30px; " + MATIERE.creux + " } .ecran-b2 .pg-chp .saisie { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; } .ecran-b2.pages-b2 .pg-chp textarea { flex: 1; min-width: 0; box-sizing: border-box; height: 96px; min-height: 0; border-radius: 0; padding: 30px 0; font: 400 27px/36px var(--t-font); color: #ece7de; background: transparent; border: 0; box-shadow: none; outline: none; resize: none; } .ecran-b2.pages-b2 .pg-chp textarea::placeholder { color: #ece7de; } .ecran-b2 .pg-chp button.fort { min-height: 72px; height: 72px; padding: 0 30px; border-radius: 36px; font-size: 25px; } .pg-chp:has(textarea:placeholder-shown) button.fort { visibility: hidden; }",
+    ".pages-b2 .g3.pg-tuiles { margin-top: 28px; } .pages-b2 .g3[hidden] { display: none; } .pages-b2 .ca.pg { min-width: 0; padding: 14px 14px 20px; border-radius: 32px; text-align: left; font: 400 25px var(--t-font); color: #ece7de; } .ca.pg .v { display: block; box-sizing: border-box; height: 240px; border-radius: 22px; padding: 24px; font-size: 22px; line-height: 1.3; color: rgba(255,255,255,.72); overflow: hidden; overflow-wrap: anywhere; } .ca.pg b { display: block; font-weight: 400; margin: 18px 10px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
     ".ecran-b2 .chrono { font-size: 72px; " + MATIERE.num + " }",
     ".ecran-b2 .chrono.pause { color: var(--t-green); }",
     ".ecran-b2 .liste-b2 { display: flex; flex-direction: column; }",
@@ -35136,13 +35140,11 @@
 
     // ===== les Pages =====
     function ouvrirPages(message) {
-      var e = nouvelEcran("pages", "Pages");
-      var dire = etat(e.corps);
-      if (typeof message === "string" && message) dire(message, true);
-      var cherche = el("div", "bloc", e.corps);
-      el("div", "t", cherche, "Une adresse, ou ce que vous cherchez");
-      var resultats = el("div", "liste-b2", cherche);
-      saisie(cherche, "https://… ou « recettes de crêpes »", "Aller", function (v) {
+      var e = nouvelEcran("pages", "Pages", "pages-b2"), page = toileObjet(e.corps, "Pages", 0);
+      page.el.classList.add("lecture"); page.haut.style.height = "";
+      var gros = lectureGros(page), zone = el("div", "pg-chp", gros);
+      toileTrait("boussole", zone);
+      saisie(zone, "Une adresse, ou ce que vous cherchez", "Aller", function (v) {
         if (/^https:\/\/\S+$/.test(v)) { ouvrirPage(v, dire); return; }
         // Une adresse d'un autre protocole : le dire. Une adresse sans « https:// » devant : on l'ajoute.
         if (/^[a-z][a-z0-9+.-]*:/i.test(v) && !/\s/.test(v)) { dire(B2_PAS_HTTPS, true); return; }
@@ -35151,45 +35153,37 @@
         poster("/toile/page/chercher", { q: v.slice(0, 200) }).then(function (j) {
           dire("");
           resultats.replaceChildren();
-          var l = Array.isArray(j.resultats) ? j.resultats : [];
-          if (!l.length) el("div", "vide", resultats, "Rien trouvé.");
-          l.forEach(function (x) {
-            var b = bouton(resultats, piecesTexte(x.titre, 140), function () { ouvrirPage(x.url, dire); });
-            el("span", "", b, piecesTexte(x.site, 60) + (x.video ? " · vidéo" : ""));
-          });
+          var l = Array.isArray(j.resultats) ? j.resultats : [], c = toileObjetCarte(resultats, "Trouvées");
+          if (!l.length) el("div", "ob-vide", c, "Rien trouvé.");
+          l.forEach(function (x) { ligne(c, piecesTexte(x.titre, 140), piecesTexte(x.site, 60) + (x.video ? " · vidéo" : ""), null, function () { ouvrirPage(x.url, dire); }); });
         }, function (err) {
           dire(err === "plafond" ? "Assez de recherches pour aujourd'hui." : err === "non_reglee" ? "La recherche sur le web n'est pas réglée." : "La recherche ne répond pas.", true);
         });
-      });
-      var listes = el("div", "bloc", e.corps);
+      }).rows = 1;
+      var dire = etat(gros), tuiles = el("div", "g3 pg-tuiles", gros), resultats = el("div", "ob-bas", page.bas), listes = el("div", "ob-bas", page.bas);
+      if (typeof message === "string" && message) dire(message, true);
+      function site(u) { return piecesTexte(String(u).replace(/^https:\/\/(www\.)?/, "").split("/")[0], 60); }
+      function ligne(c, titre, sous, valeur, f) { lectureLigne(c, { icone: "pages", titre: titre, sous: sous, valeur: valeur }, f); }
+      // Une page gardée : une vignette de couleur qui porte son site (le mur n'a pas d'image de la page).
+      function tuile(titre, dessus, f) {
+        var b = bouton(tuiles, "", f, "ca pg"), k = [["160,96,60", "40,60,50"], ["90,110,170", "50,60,90"], ["60,130,110", "30,60,56"]][(tuiles.children.length - 1) % 3];
+        var v = el("span", "v", b, dessus); v.style.background = "linear-gradient(150deg,rgb(" + k[0] + "),rgb(" + k[1] + "))"; el("b", "", b, titre);
+      }
       demander("/toile/pages").then(function (j) {
-        [["epinglees", "Épinglées"], ["favoris", "Favoris"], ["recentes", "Récentes"]].forEach(function (s) {
-          var l = Array.isArray(j[s[0]]) ? j[s[0]] : [];
-          if (!l.length) return;
-          el("div", "t", listes, s[1]);
-          var ll = el("div", "liste-b2", listes);
-          l.slice(0, 12).forEach(function (p) {
-            var b = bouton(ll, piecesTexte(p.titre, 120), function () { ouvrirPage(p.url, dire); });
-            el("span", "", b, piecesTexte(String(p.url).replace(/^https:\/\/(www\.)?/, "").split("/")[0], 60));
+        ["epinglees", "favoris"].forEach(function (s) { (Array.isArray(j[s]) ? j[s] : []).slice(0, 12).forEach(function (p) { tuile(piecesTexte(p.titre, 120), site(p.url), function () { ouvrirPage(p.url, dire); }); }); });
+        (Array.isArray(j.admin) ? j.admin : []).forEach(function (p) {
+          tuile(piecesTexte(p.nom, 60), "page de la maison", function () {
+            poster("/toile/pages/ouvrir", { id: String(p.id) }).then(function (r2) { dire(r2.envoye ? "" : "L'ordinateur du mur ne répond pas.", !r2.envoye); if (r2.envoye && toile.page) toile.page.relire(); }, function () { dire("Impossible d'ouvrir cette page.", true); });
           });
         });
-        var adm = Array.isArray(j.admin) ? j.admin : [];
-        if (adm.length) {
-          el("div", "t", listes, "Pages de la maison (sur l'ordinateur)");
-          var la = el("div", "liste-b2", listes);
-          adm.forEach(function (p) {
-            var b = bouton(la, piecesTexte(p.nom, 60), function () {
-              poster("/toile/pages/ouvrir", { id: String(p.id) }).then(function (r2) { dire(r2.envoye ? "" : "L'ordinateur du mur ne répond pas.", !r2.envoye); if (r2.envoye && toile.page) toile.page.relire(); }, function () { dire("Impossible d'ouvrir cette page.", true); });
-            });
-            el("span", "", b, "S'ouvre sur l'ordinateur");
-          });
-        }
-        if (!listes.children.length) el("div", "moyen", listes, "Aucune page gardée pour l'instant.");
+        var rec = (Array.isArray(j.recentes) ? j.recentes : []).slice(0, 12);
+        if (rec.length) { var c = toileObjetCarte(listes, "Récentes"); rec.forEach(function (p) { ligne(c, piecesTexte(p.titre, 120), site(p.url), typeof p.a === "number" ? lectureQuand(p.a) : null, function () { ouvrirPage(p.url, dire); }); }); }
+        tuiles.hidden = !tuiles.children.length;
+        if (tuiles.hidden && !rec.length) el("div", "ob-vide", listes, "Aucune page gardée pour l'instant.");
       }, function (s) {
         if (s === 403) dire("Les pages ne sont pas permises sur ce mur.", true);
         else toilePanne(listes, function () { ouvrirPages(); }, "Les pages gardées ne répondent pas");
       });
-      bouton(e.bas, "Fermer", function () { fermer(); mouvementRetour(r); }, "fort");
     }
 
     // ===== l'ouverture d'une page =====
@@ -38249,7 +38243,7 @@
     return function () { fini = true; if (scene) scene.detruire(); scene = null; };
   }
   // ===== les pages à lire du mur (croquis 193) : la chose du moment en grand, puis la liste =====
-  // Agenda, Notes, Rappels (ici), Conversations, Mémoire, Santé, Coûts et Réglages (toile-lecture-soi.js). Chaque page lit
+  // Agenda, Notes, Rappels (ici), Conversations, Mémoire, Santé, Coûts, Journaux et Réglages (toile-lecture-soi.js). Chaque page lit
   // l'API du propriétaire (clé présente : /moi/…, les routes des pages du site) et ne montre que ce qu'elle répond. Elle fait
   // les gestes du croquis ; tout le reste (écrire, modifier, chercher…) est dans la page complète du site, ouverte à la bonne
   // place par `page.ouvrir` ; « Fermer » en revient (toile-onglets.js). Au repos, rien ne bouge.
@@ -38257,6 +38251,7 @@
   var LECTURE_SARC = "79,200,189", LECTURE_ROSE = "214,110,170", LECTURE_JOUR = 86400000;
   var LECTURE_PAGES = {};
   var TOILE_LECTURE_CSS = [
+    ".lecture .ob-bas > .ob-bas:empty { display: none; }",
     ".le-gros { box-sizing: border-box; min-height: 790px; padding: 160px 48px 30px; display: flex; flex-direction: column; justify-content: center; } .le-gros:empty { min-height: 200px; }",
     ".le-sur { font-size: 28px; color: #a29c92; } .le-titre { font: 300 64px/1.15 var(--t-font); margin: 14px 0 18px; color: #ece7de; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; } .le-sous { font-size: 27px; line-height: 1.45; color: #c9c3b8; } .le-sous:empty { display: none; }",
     ".le-pils { display: flex; gap: 16px; margin-top: 34px; flex-wrap: wrap; } .le-dit { margin-top: 18px; font-size: 24px; line-height: 1.4; color: var(--t-amber); } .le-dit:empty { display: none; }",
@@ -38555,7 +38550,7 @@
       });
     }
   };
-  // ===== les pages à lire du mur, suite (toile-lecture.js) : Conversations, Mémoire, Santé, Coûts, Réglages =====
+  // ===== les pages à lire du mur, suite (toile-lecture.js) : Conversations, Mémoire, Santé, Coûts, Journaux, Réglages =====
   var TOILE_LECTURE_SOI_CSS = [
     ".bul { display: flex; gap: 18px; align-items: flex-start; max-width: 860px; font-size: 31px; line-height: 1.42; color: #d8d2c8; } .bul .oeil { transform: scale(.7); } .bul.moi { align-self: flex-end; padding: 24px 36px; border-radius: 40px 40px 12px 40px; margin-bottom: 34px; background: linear-gradient(145deg,#3a3a3a,#2d2d2d); box-shadow: 0 12px 26px rgba(0,0,0,.4); }",
     ".bul .t { min-width: 0; overflow: hidden; overflow-wrap: anywhere; } .bul.moi .t { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; } .bul:not(.moi) .t { max-height: 352px; } .bul .t strong { font-weight: 600; color: #ece7de; }",
@@ -38564,7 +38559,8 @@
     ".sa-nuit { position: absolute; left: 48px; top: 440px; width: 984px; height: 480px; } .sa-nuit text { font: 400 25px var(--t-font); fill: #a29c92; } .sa-vide { position: absolute; left: 48px; right: 48px; top: 600px; text-align: center; font-size: 28px; color: #a29c92; }",
     ".sa-jours { display: flex; align-items: flex-end; gap: 26px; height: 190px; } .sa-jours div { flex: 1; text-align: center; font-size: 21px; color: #a29c92; } .sa-jours i { display: block; border-radius: 14px; margin-bottom: 10px; background: rgba(" + LECTURE_ROSE + ",.35); } .sa-jours .on i { background: rgba(" + LECTURE_ROSE + ",.95); }",
     ".co-total { font-size: 150px; line-height: 1.15; letter-spacing: -.04em; } .co-jours { display: flex; align-items: flex-end; gap: 9px; height: 210px; margin-top: 16px; } .co-jours i { flex: 1; min-height: 8px; border-radius: 9px; background: rgba(226,169,74,.4); } .co-jours i.on { background: rgb(226,169,74); } .co-jours i.vide { height: 8px; border-radius: 4px; background: #171717; }",
-    ".re-oeil { flex: none; width: 250px; height: 250px; display: grid; place-items: center; } .re-oeil .oeil { transform: scale(5.65); } .lecture-reglages .le-rang { gap: 64px; }"
+    ".jx { display: flex; align-items: flex-end; gap: 7px; height: 130px; margin-top: 34px; } .jx i { flex: 1; min-height: 8px; border-radius: 7px; background: rgba(127,199,154,.5); } .jx i.on { background: rgb(226,169,74); } .jx i.vide { background: #171717; } .jx-h { display: flex; justify-content: space-between; font-size: 20px; color: #a29c92; margin-top: 12px; }",
+    ".re-oeil { flex: none; width: 250px; height: 250px; display: grid; place-items: center; } .re-oeil .oeil { width: 202px; height: 202px; border-width: 16px; } .re-oeil .oeil i { width: 74px; height: 74px; } .lecture-reglages .le-rang { gap: 64px; }"
   ].join("\n");
 
   // ----- les conversations (les fils d'Igor) -----
@@ -38698,6 +38694,40 @@
     }
   };
 
+  // ----- les journaux du cœur -----
+  // Les lignes gardées depuis le dernier démarrage d'Igor (100 par catégorie) : la journée par demi-heures, ce qui a alerté, les catégories.
+  LECTURE_PAGES.journaux = {
+    titre: "Journaux",
+    lire: function (page) {
+      page.demander(["/journaux"], function (d) {
+        var cats = lectureListe(d && d.categories), g = lectureGros(page), n = cats.reduce(function (a, k) { return a + (k.n || 0); }, 0), al = cats.reduce(function (a, k) { return a + (k.alertes || 0); }, 0);
+        lectureMots(page, g, "Depuis le dernier démarrage d'Igor", !n ? "Rien d'écrit" : al ? al + (al > 1 ? " lignes à lire" : " ligne à lire") : "Rien d'anormal", toileNombre(n) + (n > 1 ? " lignes gardées" : " ligne gardée") + (n && !al ? ", aucune alerte." : "."));
+        var lire = el("div", "ob-bas", page.bas);
+        if (cats.length) {
+          var c = toileObjetCarte(page.bas, "Tout");
+          cats.slice().sort(function (a, b) { return b.alertes - a.alertes || b.derniere - a.derniere; }).slice(0, 8).forEach(function (k) {
+            lectureLigne(c, { icone: "journal", titre: lectureMaj(String(k.nom)), sous: k.n + (k.n > 1 ? " lignes" : " ligne") + (k.alertes ? " · " + k.alertes + (k.alertes > 1 ? " alertes" : " alerte") : ""), valeur: k.derniere ? lectureQuand(k.derniere) : null }, function () { page.ouvrir(); });
+          });
+        }
+        lectureTout(page, "Tous les journaux");
+        Promise.all(cats.slice(0, 60).map(function (k) { return page.toile.demander_(page.toile.api + "/moi/journaux/" + encodeURIComponent(k.nom), null, 15000).then(function (x) { return x.ok ? x.json() : null; }).then(function (j) { return lectureListe(j && j.lignes).map(function (l) { return { a: l.a, alerte: l.niveau !== "info", texte: String(l.texte || ""), nom: k.nom }; }); }).catch(function () { return []; }); })).then(function (l) {
+          if (!g.isConnected) return;
+          l = Array.prototype.concat.apply([], l);
+          var minuit = new Date().setHours(0, 0, 0, 0), t = [], maxi = 1;
+          for (var i = 0; i < 48; i++) t.push({ n: 0, alerte: false });
+          l.forEach(function (x) { var k = t[Math.floor((x.a - minuit) / 1800000)]; if (k) { k.n++; if (x.alerte) k.alerte = true; maxi = Math.max(maxi, k.n); } });
+          if (l.some(function (x) { return x.a >= minuit; })) {
+            var b = el("div", "jx", g); b.setAttribute("role", "img"); b.setAttribute("aria-label", "Les lignes gardées aujourd'hui, demi-heure par demi-heure");
+            t.forEach(function (k) { el("i", k.alerte ? "on" : k.n ? "" : "vide", b).style.height = 8 + k.n / maxi * 116 + "px"; });
+            var h = el("div", "jx-h", g); ["minuit", "midi", "minuit"].forEach(function (x) { el("span", "", h, x); });
+          }
+          var a = l.filter(function (x) { return x.alerte; }).sort(function (x, y) { return y.a - x.a; }).slice(0, 4);
+          if (a.length) { var c2 = toileObjetCarte(lire, "À lire"); a.forEach(function (x) { lectureLigne(c2, { icone: "alerte", c: OBJET_AMBRE, titre: x.texte.slice(0, 160), sous: lectureMaj(String(x.nom)), valeur: lectureQuand(x.a) }, function () { page.ouvrir(); }); }); }
+        });
+      });
+    }
+  };
+
   // ----- les réglages -----
   LECTURE_PAGES.reglages = {
     titre: "Réglages",
@@ -38729,7 +38759,7 @@
   // la porte du mur (/site/app/mur/onglets/<page>, clé présente seulement : le serveur refuse sinon) dans un
   // cadre de 720 px agrandi (mise en page du téléphone, cibles plus grandes) ; Maison, Explorer, Musique, Pages
   // et Homelab ouvrent l'écran du mur ; Météo, sa météo détaillée (toile-meteo.js) ; Sport, sa page (toile-sport.js),
-  // et les pages à lire (toile-lecture.js) : Agenda, Notes, Rappels, Conversations, Mémoire, Santé, Coûts, Réglages. Elles ont
+  // et les pages à lire (toile-lecture.js) : Agenda, Notes, Rappels, Conversations, Mémoire, Santé, Coûts, Journaux, Réglages. Elles ont
   // leur page au mur (croquis 193), d'où l'on ouvre celle du site (choix.complet), et « Fermer » en revient.
   // API : window.igorMur.ouvrirOnglet(id), window.igorMur.enregistrerOnglet(id, fn) (Homelab, fourni par L2),
   // l'événement « igor-mur-onglet » (detail.id), la pièce `onglet` (donnees.onglet). Un id inconnu : rien ;
@@ -38763,7 +38793,7 @@
     ".grille-tout .tuile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 0; font: 400 26px/32px var(--t-font); min-width: 0; " + MATIERE.tuile + " color: #d8d2c8; }",
     ".grille-tout .tuile .pic { display: grid; place-items: center; color: #b8b2a7; font-size: 46px; flex: none; }",
     // La lueur des lampes (toile-lueurs.js) derrière la grille et les pages qui n'ont pas la leur : ces écrans couvrent celle du fond.
-    ".grille-tout::before, .onglet-mur::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 640px; z-index: -1; pointer-events: none; background: var(--lueur-lampes, none); opacity: var(--lueur-lampes-o, 0); } .onglet-mur:has(.lueur-page)::before { display: none; }",
+    ".grille-tout::before, .onglet-mur::before, .ecrans .tiroir::before, .pages-b2::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 640px; z-index: -1; pointer-events: none; background: var(--lueur-lampes, none); opacity: var(--lueur-lampes-o, 0); } .onglet-mur:has(.lueur-page)::before { display: none; }",
     ".onglet-mur { position: absolute; left: 0; right: 0; top: 0; bottom: 0; padding-bottom: var(--barre-h); box-sizing: border-box; z-index: 115; background: var(--t-fond); display: flex; flex-direction: column; " + mouvementEntree("m-page") + " }",
     ".onglet-mur[hidden] { display: none; }",
     ".onglet-mur { overflow: hidden; } .onglet-mur .o-tete { flex: none; display: flex; align-items: center; gap: 18px; min-height: 128px; padding: 28px 48px 20px; }",

@@ -120,6 +120,7 @@
       if (avant === 3 && i !== 3) placer.quitter();
       ici = i;
       boite.dataset.ecran = noms[i]; toile.dataset.ecran = i === 3 ? "maison" : noms[i];
+      if (toile.lueurs) toile.lueurs.revoir();
       pans.forEach(function (x, k) { x.classList.toggle("on", k === i); });
       if (neuf) pans[i].scrollTop = 0;
       if (i === 3 && avant !== 3) placer.ouvrir();

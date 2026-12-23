@@ -1,5 +1,5 @@
   // ===== les pages à lire du mur (croquis 193) : la chose du moment en grand, puis la liste =====
-  // Agenda, Notes, Rappels (ici), Conversations, Mémoire, Santé, Coûts et Réglages (toile-lecture-soi.js). Chaque page lit
+  // Agenda, Notes, Rappels (ici), Conversations, Mémoire, Santé, Coûts, Journaux et Réglages (toile-lecture-soi.js). Chaque page lit
   // l'API du propriétaire (clé présente : /moi/…, les routes des pages du site) et ne montre que ce qu'elle répond. Elle fait
   // les gestes du croquis ; tout le reste (écrire, modifier, chercher…) est dans la page complète du site, ouverte à la bonne
   // place par `page.ouvrir` ; « Fermer » en revient (toile-onglets.js). Au repos, rien ne bouge.
@@ -7,6 +7,7 @@
   var LECTURE_SARC = "79,200,189", LECTURE_ROSE = "214,110,170", LECTURE_JOUR = 86400000;
   var LECTURE_PAGES = {};
   var TOILE_LECTURE_CSS = [
+    ".lecture .ob-bas > .ob-bas:empty { display: none; }",
     ".le-gros { box-sizing: border-box; min-height: 790px; padding: 160px 48px 30px; display: flex; flex-direction: column; justify-content: center; } .le-gros:empty { min-height: 200px; }",
     ".le-sur { font-size: 28px; color: #a29c92; } .le-titre { font: 300 64px/1.15 var(--t-font); margin: 14px 0 18px; color: #ece7de; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; } .le-sous { font-size: 27px; line-height: 1.45; color: #c9c3b8; } .le-sous:empty { display: none; }",
     ".le-pils { display: flex; gap: 16px; margin-top: 34px; flex-wrap: wrap; } .le-dit { margin-top: 18px; font-size: 24px; line-height: 1.4; color: var(--t-amber); } .le-dit:empty { display: none; }",

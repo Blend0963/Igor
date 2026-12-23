@@ -82,7 +82,7 @@ await page.context().close();
   check("« réduire les animations » : le creux vient en fondu, sans rétrécir", e.t === "none" && e.gorge === 1);
   await page.mouse.move(q.x + 40, q.y - 80); await page.mouse.up(); await page.waitForTimeout(400);
   await page.evaluate(() => window.IgorToileB2.ouvrirPages()); await page.waitForTimeout(500);
-  await toucher(page, (r) => [...r.querySelectorAll(".ecran-b2 .bas button")].find((x) => x.textContent === "Fermer")); await page.waitForTimeout(200);
+  await toucher(page, (r) => r.querySelector(".barre .accueil")); await page.waitForTimeout(200);
   check("« réduire les animations » : que des fondus", (await page.evaluate(() => window.__anim)).every((a) => a.p.every((p) => p === "opacity")));
   await page.context().close();
 }
@@ -97,7 +97,7 @@ await page.context().close();
   await page.waitForTimeout(1500);
   check("l'appel en cours a son bandeau", await dansToile(page, (r) => { const n = r.querySelector(".bandeau-appel"); return !!n && !n.hidden && n.textContent.includes("Camille"); }));
   const ECRANS = [["homelab", "Homelab", () => window.IgorToileHomelab.ouvrir("dns"), ".homelab", ".homelab .hl-retour", ".homelab .hl-corps"], ["musique", "Musique", () => window.IgorToileMusique.ouvrir(), ".ecran-b2", ".barre .accueil"],
-    ["bureau", "Bureau", () => window.IgorToileB2.ouvrirBureau(true), ".ecran-b2", ".ecran-b2 .bas button:last-child"], ["pages", "Pages", () => window.IgorToileB2.ouvrirPages(), ".ecran-b2", ".ecran-b2 .bas button:last-child"]];
+    ["bureau", "Bureau", () => window.IgorToileB2.ouvrirBureau(true), ".ecran-b2", ".ecran-b2 .bas button:last-child"], ["pages", "Pages", () => window.IgorToileB2.ouvrirPages(), ".ecran-b2", ".barre .accueil"]];
   for (const [id, nom, ouvrir, sel, fermer, ferme = sel] of ECRANS) {
     await page.evaluate(ouvrir); await page.waitForTimeout(700);
     const etat = await dansToile(page, (r, [s, f]) => {
@@ -112,7 +112,7 @@ await page.context().close();
     await page.screenshot({ path: path.join(DOSSIER, "appel-" + id + "-2-ferme.png") });
     check(nom + ", pendant un appel : le titre est sous le bandeau, le bouton se touche et ferme l'écran, l'appel reste", etat.sous && etat.dessus
       && await dansToile(page, (r, s) => { const e = r.querySelector(s); return (!e || e.hidden) && !r.querySelector(".bandeau-appel").hidden; }, ferme));
-    if (id !== "bureau" && id !== "musique") check(nom + " : l'écran retrouvé revient par la gauche (320 ms)", (await page.evaluate(() => window.__anim)).some((a) => a.d === 320 && a.p.includes("transform")));
+    if (id === "homelab") check(nom + " : l'écran retrouvé revient par la gauche (320 ms)", (await page.evaluate(() => window.__anim)).some((a) => a.d === 320 && a.p.includes("transform")));
   }
   await page.context().close();
 }

@@ -5,7 +5,7 @@
 //   node cards/test/toile-lecture.mjs
 import { readFileSync } from "node:fs";
 import { playwright, check, bilan, ouvrirMur, PLAN_ESSAI, dansToile, toucher, attendre, capture } from "./toile-banc.mjs";
-import { T0, NOTES, FILS, routes } from "./toile-lecture-donnees.mjs";
+import { T0, NOTES, FILS, PAGES, RECENTS, routes } from "./toile-lecture-donnees.mjs";
 
 // ----- la logique, sans navigateur -----
 const src = readFileSync(new URL("../src/wall/toile/toile-lecture.js", import.meta.url), "utf8");
@@ -27,7 +27,7 @@ egal("les liens vers la page du site : seulement ce qui a la bonne forme", [
 const { chromium } = playwright(), browser = await chromium.launch();
 const SON = { general: { volume: 40, muet: false, sortie: "enceintes" }, tele: { volume: null }, bluetooth: null };
 const ecrits = [], pannes = {};
-const { page, site, context } = await ouvrirMur(browser, { routes: routes(ecrits, pannes), son: SON, horloge: T0, planMaison: PLAN_ESSAI });
+const { page, site, context } = await ouvrirMur(browser, { routes: routes(ecrits, pannes), son: SON, horloge: T0, planMaison: PLAN_ESSAI, recents: RECENTS });
 await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "veille");
 const ouvrir = async (id, choix) => { await page.evaluate(([i, c]) => window.igorMur.ouvrirOnglet(i, c || undefined), [id, choix]); await page.waitForTimeout(700); };
 const texte = () => dansToile(page, (r) => r.querySelector(".onglet-mur").innerText.replace(/[\u00a0\u202f]/g, " "));
@@ -127,6 +127,24 @@ await toucher(page, (r) => [...r.querySelectorAll(".presence-boite button")][0])
 await ouvrir("reglages"); await bouton("Sa voix et son écoute"); await page.waitForTimeout(500);
 check("réglages : « Sa voix et son écoute » ouvre la page Son", await dansToile(page, (r) => r.querySelector(".onglet-mur").hidden && r.querySelector(".ecrans").dataset.ecran === "son"));
 
+// ----- Journaux -----
+await ouvrir("journaux"); await page.waitForTimeout(400);
+await contient("journaux : ce qui a alerté, les catégories, la page complète", "1 ligne à lire", "85 lignes gardées", "Connexion refusée", "Site", "60 lignes", "Tous les journaux");
+check("journaux : 48 demi-heures, celle de l'alerte en ambre, le soir vide", await dansToile(page, (r) => { const b = [...r.querySelectorAll(".jx i")]; return b.length === 48 && b[33].className === "on" && b[47].className === "vide" && b.filter((x) => x.className === "on").length === 1; }));
+
+// ----- Pages, Récents, « Tout » -----
+await page.evaluate(() => window.igorMur.ouvrirOnglet("pages")); await page.waitForTimeout(700);
+const pg = await dansToile(page, (r) => { const e = r.querySelector(".pages-b2"); return e && { tuiles: [...e.querySelectorAll(".pg b")].map((b) => b.textContent), rec: [...e.querySelectorAll(".li b")].map((b) => b.textContent), quand: e.querySelector(".li .va").textContent, invite: e.querySelector("textarea").placeholder, image: !!e.querySelector("img") }; });
+egal("pages : les gardées en vignettes, les récentes en liste, le champ", pg, { tuiles: ["Recettes", "Un article", "Supervision"], rec: PAGES.recentes.map((x) => x.titre), quand: "hier", invite: "Une adresse, ou ce que vous cherchez", image: false });
+await page.evaluate(() => { const t = document.querySelector("igor-toile"); t.accueil(); t.veille.aller("recents"); }); await page.waitForTimeout(700);
+const re = () => dansToile(page, (r) => { const t = r.querySelector(".tiroir"); return { grand: t.querySelector(".le-titre").textContent, sur: t.querySelector(".le-sur").textContent, pils: [...t.querySelectorAll(".le-pils button")].map((b) => b.textContent), cartes: [...t.querySelectorAll(".ca h3")].map((x) => x.textContent), n: t.querySelectorAll(".rec").length }; });
+egal("récents : le dernier en grand, les autres par jour", await re(), { grand: "La météo de la semaine", sur: "Il y a une heure", pils: ["Rouvrir", "Épingler", "Refaire", "Oublier"], cartes: ["Aujourd'hui", "Hier"], n: 4 });
+await toucher(page, (r) => [...r.querySelectorAll(".tiroir .li")].find((l) => l.textContent.includes("Courses"))); await page.waitForTimeout(200);
+{ const x = await re(); check("récents : toucher une ligne la met en grand, avec ses gestes", x.grand === "Courses" && x.pils[1] === "Désépingler" && x.n === 4); }
+await toucher(page, (r) => r.querySelector(".barre button.tout")); await page.waitForTimeout(500);
+const tout = await dansToile(page, (r) => { const g = r.querySelector(".grille-tout"); return { t: [...g.querySelectorAll(".tuile")].filter((b) => b.offsetParent).map((b) => b.textContent), h: g.querySelector(".tuile").offsetHeight }; });
+egal("« Tout » : l'ordre du croquis (le téléphone seulement quand il est là)", tout, { t: ["Maison", "Son", "Musique", "Météo", "Explorer", "Bourse", "Agenda", "Réveil", "Minuteur", "Sport", "Santé", "Machines", "Notes", "Rappels", "Conversations", "Mémoire", "Coûts", "Journaux", "Pages", "Réglages"], h: 178 });
+
 // ----- une page vide, une panne, la clé retirée -----
 pannes["/moi/rappels"] = 500; await ouvrir("rappels");
 await contient("une panne se dit, avec « Réessayer »", "Rappels", "Réessayer");
@@ -135,7 +153,7 @@ await contient("« Réessayer » relit la page", "Sortir les poubelles");
 pannes["/moi/memoire"] = 403; await ouvrir("memoire"); await contient("clé retirée entre-temps : la page le dit", "clé présente"); delete pannes["/moi/memoire"];
 await ouvrir("notes"); site.etat = { mode: "verrou" };
 await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "verrou", 9000);
-check("clé retirée : rien de la page ne reste", await dansToile(page, (r) => r.querySelector(".onglet-mur").hidden && !r.querySelector(".lecture")));
+check("clé retirée : rien de la page ne reste", await dansToile(page, (r) => r.querySelector(".onglet-mur").hidden && !r.querySelector(".onglet-mur .lecture, .ecran-b2, .le-titre, .tiroir .li")));
 check("aucune erreur de la page", !site.erreurs);
 await context.close();
 await browser.close();

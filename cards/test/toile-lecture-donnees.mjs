@@ -51,6 +51,8 @@ export const PAGES = {
   epinglees: [{ id: "p1", titre: "Recettes", url: "https://recettes.exemple/", a: H(-9, 9) }], favoris: [{ id: "p2", titre: "Un article", url: "https://journal.exemple/a", a: H(-9, 9) }], admin: [{ id: "a1", nom: "Supervision" }],
   recentes: [{ id: "p3", titre: "Tailler un olivier", url: "https://jardin.exemple/olivier", a: H(-1, 9) }, { id: "p4", titre: "Horaires de la piscine", url: "https://piscine.exemple/", a: H(-2, 9) }, { id: "p5", titre: "Notice du ventilateur", url: "https://notice.exemple/", a: H(-3, 9) }],
 };
+const ligneJ = (h, m, niveau = "info", texte = "une ligne d'essai") => ({ a: H(0, h, m), niveau, texte });
+export const JOURNAUX = { site: Array.from({ length: 60 }, (_, i) => ligneJ(Math.floor(i * 19 / 60), i % 60)), voix: Array.from({ length: 24 }, (_, i) => ligneJ(7 + i % 12, (i * 17) % 60)), securite: [ligneJ(16, 30, "warn", "Connexion refusée")] };
 export const RECENTS = [
   { id: "c1", a: T0 - 3600000, question: "La météo de la semaine", phrase: "Pluie jeudi et vendredi, soleil samedi.", epingle: false, pieces: [{ type: "meteo", titre: "Météo" }] },
   { id: "c2", a: H(0, 17, 48), question: "Les passages du bus", phrase: "", epingle: false, pieces: [{ type: "passages", titre: "Gare centrale" }] },
@@ -84,6 +86,8 @@ export function routes(ecrits = [], pannes = {}) {
     if (q === "/moi/couts") return [200, COUTS];
     if (q === "/moi/reglages/cles") return [200, { ok: true, keys: Array.from({ length: 14 }, (_, i) => ({ name: "CLE_" + i, label: "Clé", group: "Carte", set: i < 11 })) }];
     if (q === "/moi/modeles-ia") return [200, { mode: "auto", roles: {}, effectifs: { voix: "local", fils: "en_ligne" }, briques: [], pilote: true }];
+    if (q === "/moi/journaux") return [200, { categories: Object.entries(JOURNAUX).map(([nom, l]) => ({ nom, n: l.length, derniere: l.at(-1).a, alertes: l.filter((x) => x.niveau !== "info").length })) }];
+    if (q.startsWith("/moi/journaux/")) return [200, { lignes: JOURNAUX[decodeURIComponent(q.slice(14))] || [] }];
     if (q === "/toile/pages") return [200, PAGES];
     if (q === "/toile/recents") return [200, { recents: RECENTS }];
     return undefined;

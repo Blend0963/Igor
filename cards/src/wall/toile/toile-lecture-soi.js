@@ -1,4 +1,4 @@
-  // ===== les pages à lire du mur, suite (toile-lecture.js) : Conversations, Mémoire, Santé, Coûts, Réglages =====
+  // ===== les pages à lire du mur, suite (toile-lecture.js) : Conversations, Mémoire, Santé, Coûts, Journaux, Réglages =====
   var TOILE_LECTURE_SOI_CSS = [
     ".bul { display: flex; gap: 18px; align-items: flex-start; max-width: 860px; font-size: 31px; line-height: 1.42; color: #d8d2c8; } .bul .oeil { transform: scale(.7); } .bul.moi { align-self: flex-end; padding: 24px 36px; border-radius: 40px 40px 12px 40px; margin-bottom: 34px; background: linear-gradient(145deg,#3a3a3a,#2d2d2d); box-shadow: 0 12px 26px rgba(0,0,0,.4); }",
     ".bul .t { min-width: 0; overflow: hidden; overflow-wrap: anywhere; } .bul.moi .t { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; } .bul:not(.moi) .t { max-height: 352px; } .bul .t strong { font-weight: 600; color: #ece7de; }",
@@ -7,7 +7,8 @@
     ".sa-nuit { position: absolute; left: 48px; top: 440px; width: 984px; height: 480px; } .sa-nuit text { font: 400 25px var(--t-font); fill: #a29c92; } .sa-vide { position: absolute; left: 48px; right: 48px; top: 600px; text-align: center; font-size: 28px; color: #a29c92; }",
     ".sa-jours { display: flex; align-items: flex-end; gap: 26px; height: 190px; } .sa-jours div { flex: 1; text-align: center; font-size: 21px; color: #a29c92; } .sa-jours i { display: block; border-radius: 14px; margin-bottom: 10px; background: rgba(" + LECTURE_ROSE + ",.35); } .sa-jours .on i { background: rgba(" + LECTURE_ROSE + ",.95); }",
     ".co-total { font-size: 150px; line-height: 1.15; letter-spacing: -.04em; } .co-jours { display: flex; align-items: flex-end; gap: 9px; height: 210px; margin-top: 16px; } .co-jours i { flex: 1; min-height: 8px; border-radius: 9px; background: rgba(226,169,74,.4); } .co-jours i.on { background: rgb(226,169,74); } .co-jours i.vide { height: 8px; border-radius: 4px; background: #171717; }",
-    ".re-oeil { flex: none; width: 250px; height: 250px; display: grid; place-items: center; } .re-oeil .oeil { transform: scale(5.65); } .lecture-reglages .le-rang { gap: 64px; }"
+    ".jx { display: flex; align-items: flex-end; gap: 7px; height: 130px; margin-top: 34px; } .jx i { flex: 1; min-height: 8px; border-radius: 7px; background: rgba(127,199,154,.5); } .jx i.on { background: rgb(226,169,74); } .jx i.vide { background: #171717; } .jx-h { display: flex; justify-content: space-between; font-size: 20px; color: #a29c92; margin-top: 12px; }",
+    ".re-oeil { flex: none; width: 250px; height: 250px; display: grid; place-items: center; } .re-oeil .oeil { width: 202px; height: 202px; border-width: 16px; } .re-oeil .oeil i { width: 74px; height: 74px; } .lecture-reglages .le-rang { gap: 64px; }"
   ].join("\n");
 
   // ----- les conversations (les fils d'Igor) -----
@@ -137,6 +138,40 @@
         var avant = lectureListe(d.douzeMois).filter(function (m) { return m.mois < mois && m.eur > 0; }).slice(-3).reverse();
         if (avant.length) { var c2 = toileObjetCarte(page.bas, "Mois passés"); avant.forEach(function (m) { lectureLigne(c2, { icone: "depenses", titre: lectureMois(m.mois), valeur: lectureEuros(m.eur) }); }); }
         lectureTout(page, "Tous les coûts");
+      });
+    }
+  };
+
+  // ----- les journaux du cœur -----
+  // Les lignes gardées depuis le dernier démarrage d'Igor (100 par catégorie) : la journée par demi-heures, ce qui a alerté, les catégories.
+  LECTURE_PAGES.journaux = {
+    titre: "Journaux",
+    lire: function (page) {
+      page.demander(["/journaux"], function (d) {
+        var cats = lectureListe(d && d.categories), g = lectureGros(page), n = cats.reduce(function (a, k) { return a + (k.n || 0); }, 0), al = cats.reduce(function (a, k) { return a + (k.alertes || 0); }, 0);
+        lectureMots(page, g, "Depuis le dernier démarrage d'Igor", !n ? "Rien d'écrit" : al ? al + (al > 1 ? " lignes à lire" : " ligne à lire") : "Rien d'anormal", toileNombre(n) + (n > 1 ? " lignes gardées" : " ligne gardée") + (n && !al ? ", aucune alerte." : "."));
+        var lire = el("div", "ob-bas", page.bas);
+        if (cats.length) {
+          var c = toileObjetCarte(page.bas, "Tout");
+          cats.slice().sort(function (a, b) { return b.alertes - a.alertes || b.derniere - a.derniere; }).slice(0, 8).forEach(function (k) {
+            lectureLigne(c, { icone: "journal", titre: lectureMaj(String(k.nom)), sous: k.n + (k.n > 1 ? " lignes" : " ligne") + (k.alertes ? " · " + k.alertes + (k.alertes > 1 ? " alertes" : " alerte") : ""), valeur: k.derniere ? lectureQuand(k.derniere) : null }, function () { page.ouvrir(); });
+          });
+        }
+        lectureTout(page, "Tous les journaux");
+        Promise.all(cats.slice(0, 60).map(function (k) { return page.toile.demander_(page.toile.api + "/moi/journaux/" + encodeURIComponent(k.nom), null, 15000).then(function (x) { return x.ok ? x.json() : null; }).then(function (j) { return lectureListe(j && j.lignes).map(function (l) { return { a: l.a, alerte: l.niveau !== "info", texte: String(l.texte || ""), nom: k.nom }; }); }).catch(function () { return []; }); })).then(function (l) {
+          if (!g.isConnected) return;
+          l = Array.prototype.concat.apply([], l);
+          var minuit = new Date().setHours(0, 0, 0, 0), t = [], maxi = 1;
+          for (var i = 0; i < 48; i++) t.push({ n: 0, alerte: false });
+          l.forEach(function (x) { var k = t[Math.floor((x.a - minuit) / 1800000)]; if (k) { k.n++; if (x.alerte) k.alerte = true; maxi = Math.max(maxi, k.n); } });
+          if (l.some(function (x) { return x.a >= minuit; })) {
+            var b = el("div", "jx", g); b.setAttribute("role", "img"); b.setAttribute("aria-label", "Les lignes gardées aujourd'hui, demi-heure par demi-heure");
+            t.forEach(function (k) { el("i", k.alerte ? "on" : k.n ? "" : "vide", b).style.height = 8 + k.n / maxi * 116 + "px"; });
+            var h = el("div", "jx-h", g); ["minuit", "midi", "minuit"].forEach(function (x) { el("span", "", h, x); });
+          }
+          var a = l.filter(function (x) { return x.alerte; }).sort(function (x, y) { return y.a - x.a; }).slice(0, 4);
+          if (a.length) { var c2 = toileObjetCarte(lire, "À lire"); a.forEach(function (x) { lectureLigne(c2, { icone: "alerte", c: OBJET_AMBRE, titre: x.texte.slice(0, 160), sous: lectureMaj(String(x.nom)), valeur: lectureQuand(x.a) }, function () { page.ouvrir(); }); }); }
+        });
       });
     }
   };

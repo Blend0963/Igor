@@ -110,17 +110,19 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   check("raccourci « Récents » : les Récents", (await ecran(page)) === "recents");
   check("Récents : les compositions de la semaine", (await dansToile(page, (r) => r.querySelectorAll(".tiroir .rec").length)) === 2);
   await capture(page, "ecrans-recents.png");
-  await toucher(page, (r) => r.querySelectorAll(".tiroir .rec")[1].querySelector("button"));
+  await toucher(page, (r) => r.querySelectorAll(".tiroir .rec")[1]);
+  await page.waitForTimeout(200);
+  await toucher(page, (r) => r.querySelector(".tiroir .rec button"));
   await page.waitForTimeout(300);
   check("Rouvrir : la toile montre le plan, sans demander à Igor", (await mode(page)) === "toile" && site.rouverts.length === 1 && site.demandes.length === 0);
   check("le plan rouvert est dessiné", (await dansToile(page, (r) => r.querySelector(".phrase").textContent)) === "Les prochains bus.");
   await accueil(page);
   await aller(page, "recents");
   await page.waitForTimeout(500);
-  await toucher(page, (r) => [...r.querySelectorAll(".tiroir .rec")[1].querySelectorAll("button")].find((b) => b.textContent === "Épingler"));
+  await toucher(page, (r) => [...r.querySelectorAll(".tiroir .rec button")].find((b) => b.textContent === "Épingler"));
   await page.waitForTimeout(300);
   check("Épingler : vers l'accueil", site.gestesRecents.some(([q, b]) => q === "epingle" && b.oui === true));
-  await toucher(page, (r) => [...r.querySelectorAll(".tiroir .rec")[0].querySelectorAll("button")].find((b) => b.textContent === "Refaire avec Igor"));
+  await toucher(page, (r) => [...r.querySelectorAll(".tiroir .rec button")].find((b) => b.textContent === "Refaire"));
   await page.waitForTimeout(300);
   check("Refaire avec Igor : la même question, un nouveau tour", site.demandes.length === 1 && site.demandes[0].question === "La météo de la semaine");
 

@@ -10,7 +10,13 @@
 - **La musique** : glissez l'avancement pour vous placer dans le morceau.
 - **La météo** : glissez le soleil pour lire une heure, aujourd'hui puis demain matin.
 - **La bourse** : votre portefeuille en grand, avec les parts, le prix de revient et la plus-value de chaque ligne, et l'heure du dernier cours. Le mur le lit seulement ; il se modifie sur le téléphone ou le site.
-- **« Tout »** : Son, Réveil et Minuteur y sont aussi.
+- **La page Sport du mur** : votre dernière séance s'affiche sur son vrai relief, en maquette que l'on tourne au doigt. Votre parcours ne quitte pas la maison : seuls des numéros de carreaux de carte sont demandés au dehors.
+- **L'Explorer en bloc de ville** : le quartier devient une maquette en relief que l'on tourne et que l'on rapproche au doigt, avec les transports, les parkings et les sorties posés dessus ; en s'éloignant, elle laisse la place à la ville, au pays, puis à la Terre. La carte à plat reste à un toucher.
+- **Les Machines** (l'ancien Homelab) : le serveur, ses machines et le réseau en maquette, avec ce qui travaille beaucoup et ce qui est à voir. Toucher une machine ouvre sa fiche.
+- **Neuf pages qui se lisent d'un coup d'œil** : Agenda, Notes, Rappels, Conversations, Mémoire, Santé, Coûts, Journaux et Réglages. L'essentiel est en grand, la suite dessous ; un bouton en bas de chaque page (« Toutes les notes », « Tout l'agenda »…) ouvre la page complète, où tout ce que vous saviez faire est resté.
+- **Des gestes sans quitter la page** : cocher une course dans la note, dire « C'est fait » ou « Plus tard » à un rappel, reprendre une conversation, oublier une chose apprise (Igor demande alors confirmation).
+- **« Pages » et « Récents »** suivent le même dessin : vos pages gardées en vignettes, et la dernière composition d'Igor en grand ; touchez-en une autre pour la mettre à sa place.
+- **« Tout »** : tous les écrans du mur, dans un ordre plus logique ; Son, Réveil, Minuteur et Téléphone y sont aussi.
 - **À savoir** : le plan de la maison est un fichier privé, à déposer une fois sur la machine d'Igor. Sans lui, le mur le dit et tout le reste marche.
 
 ## 0.106.0 — Une voix qui finit ses phrases, et un mur qui répond à ce qu'on touche
