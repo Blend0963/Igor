@@ -70,6 +70,8 @@ def depart(s: dict, tags: dict) -> dict:
     m = _montee(tags)
     if m is not None:
         p["dp"] = m
+    if s.get("balise"):
+        p["bal"] = s["balise"]
     p.update({"boucle": 1 if s["boucle"] else 0, "src": s.get("source", "osm")})
     p.update({f"n_{f}": 1 if f == d else 0 for f in LES_FAMILLES})
     lat, lon = s["depart"]
