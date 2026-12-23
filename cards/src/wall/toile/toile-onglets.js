@@ -39,7 +39,7 @@
     ".grille-tout .tuile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 0; font: 400 26px/32px var(--t-font); min-width: 0; " + MATIERE.tuile + " color: #d8d2c8; }",
     ".grille-tout .tuile .pic { display: grid; place-items: center; color: #b8b2a7; font-size: 46px; flex: none; }",
     // La lueur des lampes (toile-lueurs.js) derrière la grille et les pages qui n'ont pas la leur : ces écrans couvrent celle du fond.
-    ".grille-tout::before, .onglet-mur::before, .ecrans .tiroir::before, .pages-b2::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 640px; z-index: -1; pointer-events: none; background: var(--lueur-lampes, none); opacity: var(--lueur-lampes-o, 0); } .onglet-mur:has(.lueur-page)::before { display: none; }",
+    ".grille-tout::before, .onglet-mur::before, .ecrans .tiroir::before, .pages-b2::before, .page-mur::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 640px; z-index: -1; pointer-events: none; background: var(--lueur-lampes, none); opacity: var(--lueur-lampes-o, 0); } .onglet-mur:has(.lueur-page)::before { display: none; }",
     ".onglet-mur { position: absolute; left: 0; right: 0; top: 0; bottom: 0; padding-bottom: var(--barre-h); box-sizing: border-box; z-index: 115; background: var(--t-fond); display: flex; flex-direction: column; " + mouvementEntree("m-page") + " }",
     ".onglet-mur[hidden] { display: none; }",
     ".onglet-mur { overflow: hidden; } .onglet-mur .o-tete { flex: none; display: flex; align-items: center; gap: 18px; min-height: 128px; padding: 28px 48px 20px; }",

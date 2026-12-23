@@ -180,7 +180,11 @@
       var l = toile.barre && toile.barre.ranges ? toile.barre.ranges() : [], cle = l.map(function (x) { return x.cls; }).join();
       if (duMur.dataset.l === cle) return;
       duMur.dataset.l = cle; duMur.replaceChildren();
-      l.forEach(function (x) { var b = el("button", "pil", duMur); b.type = "button"; b.dataset.pour = x.cls; toileTrait(x.trait, b); b.appendChild(document.createTextNode(x.texte)); b.addEventListener("click", function () { x.bouton.click(); }); });
+      l.forEach(function (x) { var b = el("button", "pil", duMur); b.type = "button"; b.dataset.pour = x.cls; toileTrait(x.trait, b); b.appendChild(document.createTextNode(x.texte)); b.addEventListener("click", function () { x.bouton.click(); });
+        // L'appui long passe aussi (la sourdine : pour combien de temps).
+        ["pointerdown", "pointerup", "pointercancel", "pointerleave"].forEach(function (n) { b.addEventListener(n, function () { x.bouton.dispatchEvent(new Event(n)); }); });
+        b.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+      });
     }
     bMin.addEventListener("click", function () { window.igorMur.ouvrirOnglet("minuteur"); });
     bRap.addEventListener("click", function () {

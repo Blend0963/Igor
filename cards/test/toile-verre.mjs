@@ -36,7 +36,7 @@ for (const [nom, palier] of [["verre", 1], ["plein", 3]]) {
   }
   // Les panneaux qui flottent (23 décembre) : au dernier palier, plus rien de translucide. On pose de quoi lire leur style,
   // sans ouvrir chaque écran : la règle dépend du seul état du mur (`data-verre`, `data-vitre`).
-  const pan = await dansToile(page, (r) => { r.host.dataset.vitre = "fenetre"; const o = [".panneau-notifs", ".panneau-tel", ".bandeau-appel", ".opt-feuille"].map((s) => { const e = document.createElement("div"); e.className = s.slice(1); r.appendChild(e); const c = getComputedStyle(e), x = { s, flou: c.backdropFilter, clair: /rgba\(2[04], 2[04], 2[04], 0\.(5|6|76)\)/.test(c.background) }; e.remove(); return x; }); delete r.host.dataset.vitre; return o; });
+  const pan = await dansToile(page, (r) => { r.host.dataset.vitre = "fenetre"; const o = [".bandeau-appel", ".opt-feuille"].map((s) => { const e = document.createElement("div"); e.className = s.slice(1); r.appendChild(e); const c = getComputedStyle(e), x = { s, flou: c.backdropFilter, clair: /rgba\(2[04], 2[04], 2[04], 0\.(5|6|76)\)/.test(c.background) }; e.remove(); return x; }); delete r.host.dataset.vitre; return o; });
   check(`${nom} : les panneaux ${palier === 1 ? "sont translucides" : "sont opaques, sans flou"}`, pan.every((x) => (palier === 1 ? x.clair : !x.clair && x.flou === "none")), JSON.stringify(pan));
   check(`${nom} : aucune erreur de la page`, !site.erreurs);
   await context.close();

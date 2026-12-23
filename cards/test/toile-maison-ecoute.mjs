@@ -25,7 +25,9 @@ const { page, site } = await ouvrirMur(browser, { etat: { mode: "veille", versio
 await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "veille");
 await page.waitForTimeout(1200);
 const host = (page, k) => dansToile(page, (r, k) => r.host.dataset[k], k);
-const clic = async (page, fn) => { const b = await dansToile(page, `(r) => { const e = (${fn})(r); if (!e) return null; const x = e.getBoundingClientRect(); return { x: x.x + x.width / 2, y: x.y + x.height / 2 }; }`); if (b) await page.mouse.click(b.x, b.y); return !!b; };
+// Croquis 193 : la cloche et le micro sont au bas de l'accueil quand la barre ne les montre pas ; on les touche là.
+const SUR_ACCUEIL = `(e) => { const b = e && e.closest(".barre > .gauche > button"); if (!b || b.getBoundingClientRect().width) return e; const c = ["cloche", "sourdine"].find((x) => b.classList.contains(x)), d = c && r.querySelector(".du-mur [data-pour=" + c + "]"); if (d) d.scrollIntoView({ block: "center" }); return d || e; }`;
+const clic = async (page, fn) => { const b = await dansToile(page, `(r) => { const e = (${SUR_ACCUEIL})((${fn})(r)); if (!e) return null; if (e.getBoundingClientRect().top < 0) e.scrollIntoView({ block: "center" }); const x = e.getBoundingClientRect(); return { x: x.x + x.width / 2, y: x.y + x.height / 2 }; }`); if (b) await page.mouse.click(b.x, b.y); return !!b; };
 
 // ---------- la météo Doux et la baie (accueil) ----------
 const ciel = await dansToile(page, (r) => ({ grand: !!r.querySelector(".accueil .meteo .m-haut > svg.i-t"), heures: r.querySelectorAll(".accueil .meteo .m-hs svg.i-t").length, baie: !!r.querySelector(".accueil .baie") }));
@@ -56,13 +58,13 @@ await clic(page, "(r) => r.querySelector('.barre .gauche .son')");
 await page.waitForTimeout(500);
 check("… un second toucher sur « Son » ramène l'accueil", await dansToile(page, (r) => r.querySelector(".panneau-son").hidden && r.querySelector(".ecrans").dataset.ecran === "accueil"));
 
-// ---------- la vitre : les notifications ----------
+// ---------- les notifications ----------
 if (await clic(page, "(r) => r.querySelector('.barre .gauche .cloche')")) {
   await page.waitForTimeout(700);
   const vn = await dansToile(page, (r) => ({ vitre: r.host.dataset.vitre || "", ouvert: !r.querySelector(".panneau-notifs").hidden }));
-  check("les notifications : le mur flou derrière", vn.vitre === "fenetre" && vn.ouvert, JSON.stringify(vn));
-  await capture(page, "03b-vitre-notifications.png");
-  await page.mouse.click(540, 400);
+  check("les notifications : une page entière, plus de mur flou derrière (croquis 193)", vn.vitre === "" && vn.ouvert, JSON.stringify(vn));
+  await capture(page, "03b-notifications.png");
+  await clic(page, "(r) => r.querySelector('.barre .gauche .cloche')");
   await page.waitForTimeout(500);
 } else check("la cloche est dans la barre", false);
 
@@ -87,7 +89,7 @@ await attendre(page, () => !document.querySelector("igor-toile").dataset.sourdin
 check("réveillé : le bandeau part", await dansToile(page, (r) => !r.querySelector(".bandeau-sourdine")));
 
 // ---------- S3 : l'appui long, les durées ----------
-const bs = await dansToile(page, (r) => { const b = r.querySelector(".barre .sourdine").getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; });
+const bs = await dansToile(page, `(r) => { const b = (${SUR_ACCUEIL})(r.querySelector(".barre .sourdine")).getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; }`);
 await page.mouse.move(bs.x, bs.y); await page.mouse.down(); await page.waitForTimeout(800); await page.mouse.up();
 await page.waitForTimeout(500);
 const s3 = await dansToile(page, (r) => { const c = r.querySelector(".sourdine-choix"); return c ? { t: c.textContent, vitre: r.host.dataset.vitre || "", n: c.querySelectorAll(".opt").length } : null; });
@@ -195,4 +197,4 @@ check("fin du mode invité (par le téléphone) : les écrans reviennent", await
 check("aucune erreur de la page", !site.erreurs, JSON.stringify(site.erreurs));
 await page.close();
 await browser.close();
-bilan();
+process.exit(bilan() ? 1 : 0);

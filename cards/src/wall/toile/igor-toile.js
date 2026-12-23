@@ -212,7 +212,7 @@
       this.sourdine = toileSourdine(this, this.barre.gauche, this.barre.demande, this.barre.el);
       // « Éteindre l'écran » : à côté du son (toile-veille.js).
       toileBoutonVeille(this.barre.gauche, { noir: () => this.veille.noir(), api: () => this.api, poster: (chemin, corps) => this.poster(chemin, corps) });
-      // Les notifications (toile-notifications.js) : la cloche, à gauche de « Demander à Igor », et son panneau.
+      // Les notifications (toile-notifications.js) : la cloche, à gauche de « Demander à Igor », et sa page.
       this.cloche = toileCloche(r, this.barre.gauche, {
         api: () => this.api,
         demander: (chemin, init) => this.demander_(chemin, init),
@@ -228,8 +228,7 @@
         avantOuvrir: () => this.fermerTout(),
         actif: () => this.demarre && (this.mode === "toile" || this.mode === "veille"),
       });
-      // Règle F : les notifications et les confirmations floutent le mur derrière elles.
-      if (this.cloche) this.vitre.suivre(this.cloche.panneau, { ancre: this.cloche.bouton, fermer: () => this.cloche.fermer() });
+      // Règle F : les confirmations floutent le mur derrière elles (les notifications sont une page, croquis 193).
       this.vitre.suivreDialogues("confirmer-voile", {});
       // B2 : Bureau, Pages et lecture, mini-lecteur de musique (toile-b2.js ; window.IgorToileB2).
       this.b2 = toileB2(this);
@@ -482,6 +481,9 @@
       // Le même tour redonné (autre forme du même plan) : il ne monte pas dans le fil à côté de lui-même.
       if (this.plan && toilePlanMeme(this.plan, plan)) { question = question || this.question; this.plan = null; }
       this.conversation.fini();
+      // Les pages Notifications et Téléphone couvrent tout : elles s'effacent devant la réponse.
+      if (this.cloche) this.cloche.ceder();
+      if (this.telephone) this.telephone.fermer();
       this.archiver();
       this.vider(true);
       this.plan = plan;

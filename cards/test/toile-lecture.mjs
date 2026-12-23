@@ -9,7 +9,7 @@ import { T0, NOTES, FILS, PAGES, RECENTS, routes } from "./toile-lecture-donnees
 
 // ----- la logique, sans navigateur -----
 const src = readFileSync(new URL("../src/wall/toile/toile-lecture.js", import.meta.url), "utf8");
-const L = new Function("hhmm", "MATIERE", "OBJET_VERT", "OBJET_BLEU", "OBJET_AMBRE", src + "\nreturn { lectureQuand, lectureMoment, lectureCases, lectureCocher, lectureRangs, lectureRvb, lectureAttente, lectureDuree, lectureLien };")((d) => String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"), {}, "", "", "");
+const L = new Function("hhmm", "MATIERE", "OBJET_VERT", "OBJET_BLEU", "OBJET_AMBRE", "TOILE_FONDU_BANDE", "mouvementEntree", src + "\nreturn { lectureQuand, lectureMoment, lectureCases, lectureCocher, lectureRangs, lectureRvb, lectureAttente, lectureDuree, lectureLien };")((d) => String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"), {}, "", "", "", "", () => "");
 const H = (j, h, m = 0) => +new Date(2026, 11, 23 + j, h, m), egal = (nom, a, b) => check(nom + (JSON.stringify(a) === JSON.stringify(b) ? "" : ` (${JSON.stringify(a)})`), JSON.stringify(a) === JSON.stringify(b));
 egal("une date se dit court : l'heure, hier, demain, le jour, la date", [H(0, 9, 20), H(-1, 9), H(1, 9), H(-2, 9), H(-11, 9), H(22, 9)].map((t) => L.lectureQuand(t, T0)), ["09:20", "hier", "demain", "lundi", "12 déc.", "14 janv."]);
 egal("un moment à venir se dit en toutes lettres", [H(0, 21), H(0, 21, 30), H(1, 10), H(3, 9), H(22, 9)].map((t) => L.lectureMoment(t, T0)), ["Ce soir à 21 h", "Ce soir à 21 h 30", "Demain à 10 h", "Samedi à 9 h", "Le 14 janvier à 9 h"]);

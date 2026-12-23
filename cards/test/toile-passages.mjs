@@ -49,4 +49,4 @@ const ouvrir = async (passages) => { const m = await ouvrirMur(browser, { passag
   }
 }
 await browser.close();
-bilan();
+process.exit(bilan() ? 1 : 0);

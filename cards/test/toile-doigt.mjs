@@ -30,4 +30,4 @@ check("doigt vers la gauche depuis la Maison : l'accueil", (await ecran(page)) =
 await doigt(page, 540, 1200, 560, 600);
 check("doigt vers le haut : l'accueil reste (0.96.1 : il défile, les Récents ne s'ouvrent plus)", (await ecran(page)) === "accueil");
 await browser.close();
-bilan();
+process.exit(bilan() ? 1 : 0);

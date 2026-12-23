@@ -13,6 +13,11 @@
     ".le-pils { display: flex; gap: 16px; margin-top: 34px; flex-wrap: wrap; } .le-dit { margin-top: 18px; font-size: 24px; line-height: 1.4; color: var(--t-amber); } .le-dit:empty { display: none; }",
     ".le-rang { display: flex; align-items: center; gap: 60px; } .le-rang > .le-mots { flex: 1; min-width: 0; } .le-anneau { flex: none; width: 400px; height: 400px; } .le-anneau text { font: 400 25px var(--t-font); fill: #a29c92; text-anchor: middle; } .le-anneau .g { font: 300 70px var(--t-num); fill: #ece7de; }",
     ".lecture .ca.feuille { padding: 44px 48px; border-radius: 44px; } .lecture .li.touche { cursor: pointer; border-radius: 18px; } .lecture .va svg.i-t { width: 30px; height: 30px; display: block; color: #a29c92; } .lecture .le-tout { align-self: flex-start; margin-top: 6px; }",
+    // Une page qui dépasse l'écran finit au-dessus de la barre, jamais dessous.
+    ".lecture > .ob-premier { min-height: 1920px; padding-bottom: calc(var(--barre-h) + 44px); }",
+    // Une page de la toile hors des onglets (Notifications, Téléphone) : elle couvre tout, sous la barre ; l'appel (toile-telephone.js) passe devant.
+    ".page-mur { position: absolute; inset: 0; z-index: 140; background: var(--t-fond); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; " + mouvementEntree("m-page") + " } .page-mur[hidden] { display: none; } .page-mur .le-gros { min-height: 790px; }",
+    ".page-mur::after { " + TOILE_FONDU_BANDE + " display: block; height: calc(var(--barre-h) + 64px); margin-top: calc(-1 * (var(--barre-h) + 64px)); -webkit-mask-image: linear-gradient(to bottom, transparent, #000 64px); mask-image: linear-gradient(to bottom, transparent, #000 64px); pointer-events: none; }",
     // L'agenda : le grand jour, la semaine, la journée de 60 px par heure.
     ".ag-haut { position: relative; height: 1000px; } .ag-jour { position: absolute; left: 48px; top: 170px; } .ag-jour .num { font-size: 180px; line-height: 1; letter-spacing: -.04em; } .ag-jour div + div { font-size: 31px; margin-top: 10px; }",
     ".ag-sem { position: absolute; right: 48px; top: 232px; display: flex; gap: 14px; } .ag-sem .jo { width: 84px; min-width: 0; height: 128px; padding: 0; border-radius: 30px; display: grid; place-items: center; align-content: center; gap: 8px; font: 400 21px var(--t-font); color: #a29c92; background: transparent; border: 1px solid transparent; box-shadow: none; } .ag-sem .jo b { font-size: 33px; color: #c9c3b8; " + MATIERE.num + " } .ag-sem .jo.on { " + MATIERE.tuile + " color: #a29c92; } .ag-sem .jo.on b { color: #ece7de; }",
@@ -162,6 +167,21 @@
       s.querySelector(".p").setAttribute("stroke-dasharray", Math.max(0, Math.min(1, v)) * 1055.6 + " 1056");
       s.querySelector(".g").textContent = grand; s.querySelector(".m").textContent = petit;
     };
+  }
+
+  // Une page de la toile hors des onglets : cachée, son titre posé. Le clavier du mur ouvert, elle s'arrête au-dessus de lui et
+  // amène `zone()` (l'élément où l'on écrit, ou rien) à l'écran.
+  function toilePageMur(parent, cls, titre, zone) {
+    var p = el("div", "page-mur " + cls, parent), page = toileObjet(p, titre, 0);
+    p.hidden = true; p.setAttribute("role", "region"); p.setAttribute("aria-label", titre);
+    page.el.classList.add("lecture"); page.haut.style.height = ""; page.racine = p;
+    page.placer = function () {
+      var z = !p.hidden && zone(), k = parent.querySelector ? parent.querySelector("igor-clavier") : null, h = z && k && !k.hidden && !k.flottant ? Math.round(k.getBoundingClientRect().height) : 0;
+      p.style.bottom = h ? "calc(var(--barre-h) + " + (h + 12) + "px)" : "";
+      if (h) z.scrollIntoView({ block: "center" });
+    };
+    parent.addEventListener("clavier-change", function () { page.placer(); setTimeout(page.placer, 280); });
+    return page;
   }
 
   // ----- l'agenda -----

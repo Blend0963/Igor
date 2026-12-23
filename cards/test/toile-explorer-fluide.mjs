@@ -93,6 +93,8 @@ if (!autre) { // Un quartier jamais vu, puis des images longues (le dessin logic
     check("puis le premier quartier est préparé sans ouvrir l'Explorer", await pret(o.page, 40000) && await o.page.evaluate(() => !document.querySelector("igor-toile").shadowRoot.querySelector(".explorer").matches(".la, .montre") ));
   }
   if (!autre) {
+    // Le quartier prêt, la carte finit ses fondus en quelques images (selon la charge) : on compte après une seconde de calme.
+    await E(o.page, (x) => new Promise((f) => { let t = 0; const fin = () => { x.map.off("render", p); clearTimeout(m); f(); }, p = () => { clearTimeout(t); t = setTimeout(fin, 1000); }, m = setTimeout(fin, 15000); x.map.on("render", p); p(); }));
     const n = await E(o.page, (x) => new Promise((f) => { let n = 0; const p = () => n++; x.map.on("render", p); setTimeout(() => { x.map.off("render", p); f(n); }, 4000); }));
     check("puis la carte cachée ne dessine rien derrière l'accueil (" + n + " image)", n === 0);
   }

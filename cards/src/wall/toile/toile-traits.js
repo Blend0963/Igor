@@ -64,6 +64,7 @@
     serveur: "<rect x='3.5' y='4' width='17' height='7' rx='2'/><rect x='3.5' y='13' width='17' height='7' rx='2'/><path d='M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6'/>",
     courbe: "<path d='M4 4v16h16M7.5 15l4-5 3 3 5-6.5'/>",
     arrivee: "<path d='M12 4v11M7 10.5l5 5 5-5M5 20h14'/>",
+    retourarriere: "<path d='M9 6h10.5v12H9l-5.5-6zM12 9.8l4.4 4.4M16.4 9.8L12 14.2'/>",
     precedent: "<path d='M18 6v12l-9-6zM6 6v12'/>",
     aleatoire: "<path d='M4 7h3.5l9 10h3.5M4 17h3.5l2.5-2.8M14 9.8l2.5-2.8h3.5M17.5 4.5l2.5 2.5-2.5 2.5M17.5 14.5l2.5 2.5-2.5 2.5'/>",
     repetition: "<path d='M5 11v-1.5a2.5 2.5 0 0 1 2.5-2.5h11.5M16.5 4.5l2.5 2.5-2.5 2.5M19 13v1.5a2.5 2.5 0 0 1-2.5 2.5h-11.5M7.5 14.5l-2.5 2.5 2.5 2.5'/>",
