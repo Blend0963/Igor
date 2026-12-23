@@ -213,6 +213,11 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
 
   // Le plan de la maison et la place des appareils (plan.ts), pour la maquette.
   monterPlan(router, {
+    appareils: async (g) => {
+      const p = await d.portee(g.role), f = jetonsPour(g.role, g.appareil, p);
+      const v = vueMaison(await d.etats(), d.pieces(), p.lisible, d.registre?.(), { perso: perso.lire(), modifier: false, maintenant: now() });
+      return v.pieces.flatMap((x) => (detailPiece(v, x.id, f)?.appareils ?? []).map((a) => ({ ...a, piece: x.nom })));
+    },
     garde, lisible: async (role) => (await d.portee(role)).lisible, memoire: d.plan ?? memoirePlan(undefined), now, log,
     ...(d.proprietaireDIgor ? { proprietaireDIgor: d.proprietaireDIgor } : {}), ...(d.invite ? { invite: d.invite } : {}), ...(d.alarme ? { alarme: d.alarme } : {}),
   });

@@ -4,6 +4,7 @@
  * (`mur_plan.json`), déposé par le propriétaire, jamais dans ce dépôt. Sans lui, le mur le dit et marche sans maquette.
  *
  *   GET /toile/plan  → { plan, rev, modifiable } ; { plan: null, modifiable: false } sans fichier (ou fichier abîmé)
+ *   GET /toile/plan/appareils → { appareils } : ce qui se pose, de toutes les pièces en une fois, avec ses jetons
  *   PUT /toile/plan  { rev, emplacements, meubles } : l'écran « Placer ». Seulement la place des appareils et des
  *                    meubles : les murs, les hauteurs, les noms et les meubles `fixe` ne changent que par le fichier.
  *
@@ -108,6 +109,8 @@ export interface DepsPlan {
   garde: (req: Request, res: Response) => { role: Role; appareil: string } | undefined;
   /** Ce que ce rôle lit : une entité illisible n'est ni montrée, ni déplacée. */
   lisible: (role: Role) => Promise<(id: string) => boolean>;
+  /** Les appareils de la Maison (toutes les pièces), chacun avec ses jetons ⚡ pour ce mur. */
+  appareils?: (g: { role: Role; appareil: string }) => Promise<Array<{ entite: string; domaine: string }>>;
   proprietaireDIgor?: (appareil: string) => boolean;
   invite?: () => boolean;
   alarme?: () => boolean;
@@ -131,6 +134,19 @@ export function monterPlan(router: Router, d: DepsPlan): void {
     try {
       const lisible = await d.lisible(g.role);
       res.json({ plan: { ...lu.plan, emplacements: Object.fromEntries(Object.entries(lu.plan.emplacements).filter(([id]) => lisible(id))) }, rev: lu.rev, modifiable: permis(res, g.appareil) });
+    } catch {
+      res.status(502).json({ error: "maison injoignable" });
+    }
+  });
+
+  router.get("/toile/plan/appareils", async (req: Request, res: Response) => {
+    res.setHeader("Cache-Control", "no-store");
+    const g = d.garde(req, res);
+    if (!g) return;
+    try {
+      const vus = new Set<string>();
+      const appareils = ((await d.appareils?.(g)) ?? []).filter((a) => (PLACABLES as readonly string[]).includes(a.domaine) && !vus.has(a.entite) && vus.add(a.entite));
+      res.json({ appareils });
     } catch {
       res.status(502).json({ error: "maison injoignable" });
     }

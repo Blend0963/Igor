@@ -35,6 +35,7 @@ beforeEach(() => {
   monterPlan(router, {
     garde: (_q, res) => { if (ouvert) return { role: { name: "mur", wall: true } as unknown as Role, appareil: "mur-1" }; res.status(403).json({ error: "not allowed" }); return undefined; },
     lisible: async () => (id) => !illisibles.has(id),
+    appareils: async () => [{ entite: "light.essai", domaine: "light" }, { entite: "light.essai", domaine: "light" }, { entite: "lock.porte", domaine: "lock" }],
     proprietaireDIgor: () => proprio, invite: () => invite, alarme: () => alarme,
     memoire: memoirePlan(dossier), now: () => horloge,
   });
@@ -85,6 +86,14 @@ describe("le plan de la maison : la lecture", () => {
       regler();
       expect((await lire()).modifiable).toBe(false);
     }
+  });
+});
+
+describe("les appareils à poser", () => {
+  it("en une fois, sans doublon ni serrure ; refusés quand la garde refuse", async () => {
+    expect(await (await fetch(`${url}/appareils`)).json()).toEqual({ appareils: [{ entite: "light.essai", domaine: "light" }] });
+    ouvert = false;
+    expect((await fetch(`${url}/appareils`)).status).toBe(403);
   });
 });
 
