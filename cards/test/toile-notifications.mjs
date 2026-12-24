@@ -138,6 +138,10 @@ check("« Revoir » montre l'image sur toute la largeur", im2 && im2.w > 800, JS
 await toucher(page, (r) => r.querySelector(".panneau-notifs .grande .effacer"));
 check("« C'est vu » efface la dernière, la suivante passe en grand", await attendre(page, () => { const t = document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-notifs .grande .n-t"); return t && t.textContent === "Mouvement au garage"; }, 3000) && s.effaces.at(-1).jeton === j(11));
 check("une image qui ne se charge pas : ni cadre, ni « Revoir »", await attendre(page, () => { const g = document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-notifs .grande"); return !g.querySelector(".revoir") && !g.querySelector(".n-cadre").offsetParent; }, 3000));
+check("en grand aussi, la source se dit : Home Assistant", / · Home Assistant$/.test((await grande(".n-h")).t));
+s.liste = [{ jeton: j(13), source: "autres", titre: "Colis", texte: "Devant la porte.", a: T0 + 130000 }];
+await avancer(page, 6000);
+check("en grand aussi, « envoyée par l'extérieur »", await attendre(page, () => { const h = document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-notifs .grande .n-h"); return / · envoyée par l'extérieur$/.test(h.textContent); }, 3000));
 
 // Clé retirée : le site répond 403, la cloche disparaît.
 s.verrouille = true;

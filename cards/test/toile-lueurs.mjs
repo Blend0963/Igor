@@ -184,11 +184,26 @@ const pose = (page, ms) => page.waitForTimeout(ms);
 }
 // Au chargement, la maison déjà allumée : la lueur part de zéro et monte (jamais affichée d'un coup).
 {
-  const { page, context } = await ouvrirMur(browser, { states: etats([e("light.salon", "on"), e("light.a", "on"), e("light.b", "on"), e("light.c", "on"), e("light.d", "on"), e("fan.salon", "on")]) });
+  // Le départ de chaque fondu, noté quand il naît (une mesure à la montre dépend de la charge de la machine).
+  const departs = () => {
+    window.__departs = {};
+    const creer = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function (o) {
+      const r = creer.call(this, o);
+      if (this.localName === "igor-toile") r.addEventListener("transitionrun", (ev) => {
+        const i = ev.target, n = i.className.replace(" montre", "");
+        if (ev.propertyName !== "opacity" || !i.closest(".lueurs") || window.__departs[n]) return;
+        const t = i.getAnimations().find((x) => x.transitionProperty === "opacity"), k = t && t.effect.getKeyframes();
+        window.__departs[n] = k && { de: +k[0].opacity, a: +k[k.length - 1].opacity, ms: t.effect.getTiming().duration };
+      });
+      return r;
+    };
+  };
+  const { page, context } = await ouvrirMur(browser, { init: departs, states: etats([e("light.salon", "on"), e("light.a", "on"), e("light.b", "on"), e("light.c", "on"), e("light.d", "on"), e("fan.salon", "on")]) });
   await attendre(page, () => document.querySelector("igor-toile")?.dataset.lueurHaut === "ambre", 9000);
-  await pose(page, 250);
-  const o = await op(page);
-  check("au chargement : la lueur monte depuis zéro", o["haut ambre"] > 0 && o["haut ambre"] < 0.8 && o["bas sarcelle"] > 0 && o["bas sarcelle"] < 0.6);
+  await attendre(page, () => window.__departs["haut ambre"] && window.__departs["bas sarcelle"], 3000);
+  const o = await page.evaluate(() => window.__departs), monte = (x) => !!x && x.de === 0 && x.a > 0.5 && x.ms >= 400;
+  check("au chargement : la lueur monte depuis zéro", monte(o["haut ambre"]) && monte(o["bas sarcelle"]), JSON.stringify(o));
   await pose(page, 2300);
   const o2 = await op(page);
   check("5 lampes : le palier fort ; ventilateur seul : sarcelle", o2["haut ambre"] === 1 && o2["bas sarcelle"] === 1 && o2["bas violet"] === 0);

@@ -15,7 +15,7 @@
     // La matière (croquis 175, déduite de l'accueil : non dessinée) : chaque genre est une carte en relief, son titre
     // une étiquette, ses lignes séparées d'un filet ; « Mettre à jour » est une pilule en relief, « Tout mettre à jour »
     // l'action principale (ambre plein), « en cours » une pastille teintée de sarcelle.
-    ".maj-mur { height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 28px 48px 96px; display: flex; flex-direction: column; gap: 28px; }",
+    ".maj-mur { padding: 28px 48px calc(var(--barre-h) + 44px); display: flex; flex-direction: column; gap: 28px; }",
     ".maj-mur .m-haut { display: flex; align-items: center; gap: 20px; min-height: 80px; }",
     ".maj-mur .m-nombre { flex: 1; min-width: 0; font: 300 38px/1.2 var(--t-font); }",
     ".maj-mur button.tout-maj { height: 80px; padding: 0 30px; border-radius: 40px; font-size: 26px; font-weight: 600; " + MATIERE.principal + " }",

@@ -110,6 +110,16 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   check("raccourci « Récents » : les Récents", (await ecran(page)) === "recents");
   check("Récents : les compositions de la semaine", (await dansToile(page, (r) => r.querySelectorAll(".tiroir .rec").length)) === 2);
   await capture(page, "ecrans-recents.png");
+  // L'appui long épingle (ou désépingle) sans rien ouvrir : sur une ligne, sur la grande carte.
+  const tenir = async (sel) => {
+    const b = await dansToile(page, (r, s) => { const x = r.querySelector(s).getBoundingClientRect(); return [x.left + x.width * 0.4, x.top + x.height / 2]; }, sel);
+    await page.mouse.move(b[0], b[1]); await page.mouse.down(); await page.waitForTimeout(750); await page.mouse.up(); await page.waitForTimeout(400);
+    return dansToile(page, (r) => r.querySelector(".tiroir .rec").textContent);
+  };
+  const grande = await dansToile(page, (r) => r.querySelector(".tiroir .rec").dataset.id);
+  const vues = [await tenir(".tiroir .li.rec"), await tenir(".tiroir .li.rec"), await tenir(".tiroir .rec .le-rang"), await tenir(".tiroir .rec .le-rang")];
+  check("Récents : un appui long épingle et désépingle, la ligne comme la grande carte", site.gestesRecents.map(([q, b]) => q + b.id.slice(-1) + b.oui).join() === "epingle2true,epingle2false,epingle1false,epingle1true" && grande.endsWith("1") && vues.every((t) => t.includes("La météo de la semaine")), JSON.stringify([site.gestesRecents, vues]));
+  site.gestesRecents.length = 0;
   await toucher(page, (r) => r.querySelectorAll(".tiroir .rec")[1]);
   await page.waitForTimeout(200);
   await toucher(page, (r) => r.querySelector(".tiroir .rec button"));

@@ -102,6 +102,8 @@ const texte = (page, sel) => dansToile(page, (r, s) => (r.querySelector(".explor
   await toucher(page, (r) => r.querySelector(".passe .fort")); await page.waitForTimeout(1500); await calme(page); v = await vue(page);
   check("« Y aller » : le trajet d'igor-geo, tracé à plat", trajets > 0 && v.pitch < 0.1 && await E(page, (x) => !!x.map.getLayer("igor-mur-trajet-ligne")));
   await capture(page, "bloc-7-trajet-feuille.png");
+  const colle = await dansToile(page, (r) => { const f = r.querySelector(".explorer .feuille"), g = f.getBoundingClientRect(), a = f.querySelector(".actions.colle").getBoundingClientRect(); return { g: a.left - g.left, d: g.right - a.right, large: f.scrollWidth - f.clientWidth }; });
+  check("trajet : le fond des boutons va d'un bord à l'autre de la feuille (aucune arête sur les côtés)", colle.g <= 1 && colle.d <= 1 && colle.large === 0, JSON.stringify(colle));
   await toucher(page, (r) => r.querySelector(".poignee .plier")); await calme(page);
   check("feuille repliée : la case dit le trajet, « Effacer »", /Musée du Banc.*Effacer.*min/.test(await texte(page, ".passe")));
   await capture(page, "bloc-8-trajet.png");

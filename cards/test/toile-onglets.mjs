@@ -205,5 +205,24 @@ async function ouvrir(opts = {}) {
   await context.close();
 }
 
+// Les mises à jour : une longue liste défile avec son titre ; aucune bande ne coupe la lueur ni les cartes sous un titre fixe.
+{
+  const lignes = Array.from({ length: 20 }, (_, i) => ({ id: "m" + i, genre: i < 10 ? "module" : "conteneur", nom: "Module " + i, de: "1.0", a: "1.1", etat: "dispo" }));
+  const { page, site, context } = await ouvrirMur(browser, { routes: (p) => (p === "/toile/maj" ? [200, { lignes, total: lignes.length }] : undefined) });
+  await page.waitForTimeout(800);
+  await page.evaluate(() => window.igorMur.ouvrirOnglet("maj"));
+  await attendre(page, () => document.querySelector("igor-toile").shadowRoot.querySelectorAll(".maj-mur .m-ligne").length === 20, 3000);
+  const m = await dansToile(page, (r) => {
+    const e = r.querySelector(".onglet-mur"), c = e.querySelector(".o-corps"), t = e.querySelector(".o-titre"), haut = () => Math.round(t.getBoundingClientRect().top), a = haut(), s = [...e.querySelectorAll("*"), e].find((x) => x.scrollHeight > x.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(x).overflowY));
+    s.scrollTop = 260; const b = haut(); s.scrollTop = 99999;
+    const l = [...e.querySelectorAll(".m-groupe")].pop().getBoundingClientRect(), z = { decale: a - b, masque: getComputedStyle(c).maskImage, fin: l.bottom, barre: r.querySelector(".barre").getBoundingClientRect().top };
+    s.scrollTop = 0; return z;
+  });
+  check("mises à jour : le titre défile avec la liste, sans fondu sous lui, et la fin passe au-dessus de la barre", m.decale === 260 && m.masque === "none" && m.fin < m.barre, JSON.stringify(m));
+  await page.evaluate(() => window.igorMur.ouvrirOnglet("meteo"));
+  check("un autre onglet reprend sa mise en page", await dansToile(page, (r) => !r.querySelector(".onglet-mur").classList.contains("defile")) && !site.erreurs);
+  await context.close();
+}
+
 await browser.close();
 process.exit(bilan() ? 1 : 0);

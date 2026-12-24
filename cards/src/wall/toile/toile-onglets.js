@@ -47,6 +47,9 @@
     ".onglet-mur .o-tete button { flex: none; min-height: 80px; min-width: 80px; padding: 0 30px; border-radius: 40px; font-size: 26px; font-weight: 500; " + MATIERE.pilule + " }",
     // Le corps défile entre la tête et la barre : il s'efface en haut et en bas (plus précis que la règle commune).
     "div.onglet-mur > .o-corps { " + toileFonduDeux("28px", "64px") + " }",
+    // Les mises à jour : toute la page défile, titre compris. Un fondu sous un titre fixe y coupait net la lueur et les cartes.
+    ".onglet-mur.defile { display: block; padding-bottom: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; } div.onglet-mur.defile > .o-corps { min-height: calc(100% - 128px); overflow: visible; -webkit-mask-image: none; mask-image: none; }",
+    ".onglet-mur.defile::after { " + TOILE_FONDU_BANDE + " display: block; height: calc(var(--barre-h) + 64px); margin-top: calc(-1 * (var(--barre-h) + 64px)); -webkit-mask-image: linear-gradient(to bottom, transparent, #000 64px); mask-image: linear-gradient(to bottom, transparent, #000 64px); pointer-events: none; }",
     // Un bandeau de panne posé seul dans le cadre garde les marges de l'écran (rien ne touche les bords, rien sous le fondu).
     ".onglet-mur > .o-corps > .panne { margin: 36px 48px 0; }",
     ".onglet-mur .o-corps { position: relative; flex: 1; min-height: 0; overflow: hidden; }",
@@ -161,6 +164,7 @@
       fermerGrille(); partir();
       corps.replaceChildren(); corps.scrollTop = 0;
       ecran.classList.toggle("objet", !duSite && ongletNatif(o[0]));
+      ecran.classList.toggle("defile", o[0] === "maj"); ecran.scrollTop = 0;
       titre.textContent = o[1];
       courant = o[0];
       ecran.hidden = false;

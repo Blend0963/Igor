@@ -261,6 +261,7 @@ const choisi175 = (c) => !!c && c.fond === "rgb(236, 231, 222)" && c.texte === "
   await toucher(page, (r) => r.querySelector('.pieces .piece-tuile[data-piece="salon"]'));
   await page.waitForTimeout(300);
   // Matière 175 : la Maison est passée au « choisi » du croquis (un segment en creux, l'onglet choisi voilé de clair, sans bordure).
+  await attendre(page, () => { const b = document.querySelector("igor-toile").shadowRoot.querySelector(".pan.maison .onglets button.on"); return b && !b.getAnimations().length; }, 3000); // son fondu fini
   const ongletChoisi = await style(page, ".pan.maison .onglets button.on");
   check("style : l'onglet choisi de Maison (segment de la matière 175)", !!ongletChoisi && /^rgba\(255, 255, 255, 0\.1\)$/.test(ongletChoisi.fond) && ongletChoisi.bord === "0px");
   check("style : le point choisi de la rangée (la référence)", choisi(await style(page, ".ecrans button.g.on")) || choisi175(await style(page, ".ecrans button.g.on")) || (await style(page, ".ecrans button.g.on")) === null);

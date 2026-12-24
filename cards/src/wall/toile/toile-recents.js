@@ -2,6 +2,7 @@
   // Les compositions des 7 derniers jours (GET /toile/recents), qui montent par-dessous l'accueil. La dernière est en grand :
   // « Rouvrir » (le plan gardé, les données relues, sans rappeler Mistral), « Épingler » (vers l'accueil), « Refaire »
   // (la même question, un nouveau tour), « Oublier ». Toucher une ligne la met en grand, avec les mêmes gestes.
+  // Un appui long épingle ou désépingle aussi, sur une ligne comme sur la grande carte.
   var TOILE_RECENTS_CSS = [
     ".ecrans .tiroir { top: 0; padding: 0; border: 0; border-radius: 0; background: var(--t-fond); overscroll-behavior: contain; scrollbar-width: none; }",
     // Une bande du fond, collée en bas : la page s'efface vers la barre sans laisser voir l'accueil dessous.
@@ -27,6 +28,13 @@
     function geste(chemin, corps) { return toile.poster(toile.api + chemin, corps).then(function (x) { return x.status; }).catch(function () { return 0; }); }
     function nom(r) { return r.question || r.phrase || "Composition"; }
     function sous(r) { return (r.epingle ? "épinglé · " : "") + r.pieces.map(function (p) { return p.titre || TOILE_TYPES_NOMS[p.type] || p.type; }).join(", "); }
+    function epingler(r) {
+      geste("/toile/recents/epingle", { id: r.id, oui: !r.epingle }).then(function (s) {
+        if (s >= 200 && s < 300) { lire(); return; }
+        // Le refus se dit sous la grande carte : on y remonte quand le doigt était plus bas.
+        page.dire(s === 409 ? "6 épingles au plus." : "Cela n'a pas pu se faire. Réessayez."); tiroir.scrollTop = 0;
+      });
+    }
     function dessiner(l) {
       tous = l;
       page.haut.replaceChildren(); page.bas.replaceChildren();
@@ -36,9 +44,10 @@
       if (k[1]) c.style.setProperty("--c", k[1]); else c.style.setProperty("--c", OBJET_GRIS);
       toileTrait(k[0], el("span", "gr", g));
       lectureMots(page, m, recentsIlYa(r.a), nom(r), r.question && r.phrase ? r.phrase : sous(r));
+      toileAppuiLong(g, function () { epingler(r); });
       m.lastChild.remove(); lectureBoutons(page, c, [
         ["Rouvrir", function () { toileRouvrir(toile, r.id, page.dit); }],
-        [r.epingle ? "Désépingler" : "Épingler", function () { geste("/toile/recents/epingle", { id: r.id, oui: !r.epingle }).then(function (s) { if (s === 409) page.dire("6 épingles au plus."); else if (s >= 200 && s < 300) lire(); else page.dire("Cela n'a pas pu se faire. Réessayez."); }); }],
+        [r.epingle ? "Désépingler" : "Épingler", function () { epingler(r); }],
         r.question ? ["Refaire", function () { nav.fermer(); toile.envoyerQuestion(r.question); }] : null,
         ["Oublier", function () { geste("/toile/recents/oublier", { id: r.id }).then(function (s) { if (s >= 200 && s < 300) lire(); else page.dire("Cela n'a pas pu se faire. Réessayez."); }); }]
       ]);
@@ -47,7 +56,7 @@
       l.forEach(function (x) { if (x === r) return; var e = lectureEcart(x.a), j = e === 0 ? "Aujourd'hui" : lectureMaj(lectureQuand(x.a)); if (!jours[j]) { jours[j] = []; ordre.push(j); } jours[j].push(x); });
       ordre.forEach(function (j) {
         var ca = toileObjetCarte(page.bas, j);
-        jours[j].forEach(function (x) { var t = recentsTrait(x), n = lectureLigne(ca, { icone: t[0], c: t[1], titre: nom(x), sous: sous(x), valeur: hhmm(new Date(x.a)) }, function () { choisi = x.id; dessiner(tous); tiroir.scrollTop = 0; }); n.el.classList.add("rec"); n.el.dataset.id = x.id; });
+        jours[j].forEach(function (x) { var t = recentsTrait(x), n = lectureLigne(ca, { icone: t[0], c: t[1], titre: nom(x), sous: sous(x), valeur: hhmm(new Date(x.a)) }, function () { choisi = x.id; dessiner(tous); tiroir.scrollTop = 0; }); n.el.classList.add("rec"); n.el.dataset.id = x.id; toileAppuiLong(n.el, function () { epingler(x); }); });
       });
     }
     page.dire = function (t) { if (page.dit) page.dit.textContent = t; };

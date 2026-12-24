@@ -144,5 +144,20 @@ for (const [nom, pieces, attendu] of [["une carte seule", [B], true], ["la carte
   check("la croix replie la conversation", (await mode(page)) === "veille");
 }
 
+// ---------- une longue réponse qui défile s'efface avant la tête, jamais dessous ----------
+{
+  const L = texte("pLLLLLLLLLL", "Le point", "Un texte assez long pour remplir la page. ".repeat(90));
+  const { page } = await ouvrirMur(browser, { etat: { mode: "toile", version: 2, question: "Fais le point", plan: plan([L, { ...L, id: "pMMMMMMMMMM" }], "Voici le point.") } });
+  await attendre(page, () => document.querySelector("igor-toile").shadowRoot.querySelectorAll(".pile .piece").length === 2, 4000);
+  const lire = () => dansToile(page, `(r) => { const v = r.querySelector(".vue"), m = /, 0\\) (\\d+)px, rgb\\(0, 0, 0\\) (\\d+)px/.exec(getComputedStyle(v).maskImage) || []; v.scrollTop = 400; return { defile: v.scrollTop, bas: r.querySelector(".fermer-conv").getBoundingClientRect().bottom, vide: Number(m[1]), plein: Number(m[2]), debut: parseFloat(getComputedStyle(v).paddingTop) }; }`);
+  const bon = (z) => z.defile > 300 && z.vide >= z.bas - 16 && z.plein - z.vide >= 48 && z.plein <= z.debut;
+  const a = await lire();
+  check("conversation : le texte qui défile s'efface sous la tête (l'œil, le mode, la croix se lisent)", bon(a), JSON.stringify(a));
+  await page.evaluate(() => { document.querySelector("igor-toile").dataset.ecoute = "parle"; });
+  const b = await lire();
+  check("pendant qu'Igor parle aussi", bon(b), JSON.stringify(b));
+  await capture(page, "conversation-longue.png");
+}
+
 await browser.close();
 process.exit(bilan() ? 1 : 0);

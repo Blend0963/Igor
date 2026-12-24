@@ -23134,7 +23134,8 @@
   var TOILE_FONDU_CSS = [
     ".ecran-b2 > .bas { padding-bottom: 58px; }",
     ".ecran-b2::after { height: 44px; margin-top: -44px; " + TOILE_FONDU_BANDE + " }",
-    ".vue { padding-bottom: 56px; " + toileFondu("48px", "0px") + " }",
+    // Une réponse défile aussi sous sa tête (l'œil, le mode, la croix, jusqu'à 124 px) : elle s'y efface.
+    ".vue { padding-bottom: 56px; -webkit-mask-image: linear-gradient(to bottom, transparent 112px, #000 168px, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(to bottom, transparent 112px, #000 168px, #000 calc(100% - 48px), transparent); }",
     ".homelab .hl-corps { padding-bottom: 48px; " + toileFondu("48px", "0px") + " }",
     ".onglet-mur .o-corps { " + toileFondu("64px", "0px") + " }"
   ].join("\n");
@@ -27535,6 +27536,8 @@
   var NOTIFS_RELIRE_MS = 30000;
   var NOTIFS_VU = "igor-mur-notifications-vu";
   var NOTIFS_SOURCES = { maison: "Home Assistant", igor: "Igor", autres: "Envoyée par l'extérieur", telephone: "Téléphone" };
+  // En grand, la source suit l'heure quand elle n'est pas évidente (ni Igor, ni le téléphone, dont l'application est dans le titre).
+  var NOTIFS_DEPUIS = { maison: "Home Assistant", autres: "envoyée par l'extérieur" };
   var NOTIFS_OUVRE = { notes: "Ouvrir la note", agenda: "Ouvrir l'agenda", maj: "Ouvrir les mises à jour" };
   // Le pictogramme et sa couleur disent ce que c'est : un rendez-vous, une note, une mise à jour, un rappel, une chose
   // finie ; sinon, d'où ça vient.
@@ -27644,7 +27647,7 @@
       l.dataset.source = n.source;
       if (grande) {
         var cadre = el("div", "n-cadre", l), m = el("div", "le-mots", l), quand = el("time", "le-sur n-h", m);
-        dater = function () { quand.textContent = recentsIlYa(n.a).replace(/^(Il y a )1 min$/, "$1une minute").replace(/ min$/, " minutes"); }; dater();
+        dater = function () { quand.textContent = recentsIlYa(n.a).replace(/^(Il y a )1 min$/, "$1une minute").replace(/ min$/, " minutes") + (NOTIFS_DEPUIS[n.source] ? " · " + NOTIFS_DEPUIS[n.source] : ""); }; dater();
         el("div", "le-titre n-t", m, n.titre || "");
         if (n.texte) notifsTexte(el("div", "n-x", m), n.texte);
         gestes = el("div", "n-gestes", m);
@@ -31082,6 +31085,7 @@
   // Les compositions des 7 derniers jours (GET /toile/recents), qui montent par-dessous l'accueil. La dernière est en grand :
   // « Rouvrir » (le plan gardé, les données relues, sans rappeler Mistral), « Épingler » (vers l'accueil), « Refaire »
   // (la même question, un nouveau tour), « Oublier ». Toucher une ligne la met en grand, avec les mêmes gestes.
+  // Un appui long épingle ou désépingle aussi, sur une ligne comme sur la grande carte.
   var TOILE_RECENTS_CSS = [
     ".ecrans .tiroir { top: 0; padding: 0; border: 0; border-radius: 0; background: var(--t-fond); overscroll-behavior: contain; scrollbar-width: none; }",
     // Une bande du fond, collée en bas : la page s'efface vers la barre sans laisser voir l'accueil dessous.
@@ -31107,6 +31111,13 @@
     function geste(chemin, corps) { return toile.poster(toile.api + chemin, corps).then(function (x) { return x.status; }).catch(function () { return 0; }); }
     function nom(r) { return r.question || r.phrase || "Composition"; }
     function sous(r) { return (r.epingle ? "épinglé · " : "") + r.pieces.map(function (p) { return p.titre || TOILE_TYPES_NOMS[p.type] || p.type; }).join(", "); }
+    function epingler(r) {
+      geste("/toile/recents/epingle", { id: r.id, oui: !r.epingle }).then(function (s) {
+        if (s >= 200 && s < 300) { lire(); return; }
+        // Le refus se dit sous la grande carte : on y remonte quand le doigt était plus bas.
+        page.dire(s === 409 ? "6 épingles au plus." : "Cela n'a pas pu se faire. Réessayez."); tiroir.scrollTop = 0;
+      });
+    }
     function dessiner(l) {
       tous = l;
       page.haut.replaceChildren(); page.bas.replaceChildren();
@@ -31116,9 +31127,10 @@
       if (k[1]) c.style.setProperty("--c", k[1]); else c.style.setProperty("--c", OBJET_GRIS);
       toileTrait(k[0], el("span", "gr", g));
       lectureMots(page, m, recentsIlYa(r.a), nom(r), r.question && r.phrase ? r.phrase : sous(r));
+      toileAppuiLong(g, function () { epingler(r); });
       m.lastChild.remove(); lectureBoutons(page, c, [
         ["Rouvrir", function () { toileRouvrir(toile, r.id, page.dit); }],
-        [r.epingle ? "Désépingler" : "Épingler", function () { geste("/toile/recents/epingle", { id: r.id, oui: !r.epingle }).then(function (s) { if (s === 409) page.dire("6 épingles au plus."); else if (s >= 200 && s < 300) lire(); else page.dire("Cela n'a pas pu se faire. Réessayez."); }); }],
+        [r.epingle ? "Désépingler" : "Épingler", function () { epingler(r); }],
         r.question ? ["Refaire", function () { nav.fermer(); toile.envoyerQuestion(r.question); }] : null,
         ["Oublier", function () { geste("/toile/recents/oublier", { id: r.id }).then(function (s) { if (s >= 200 && s < 300) lire(); else page.dire("Cela n'a pas pu se faire. Réessayez."); }); }]
       ]);
@@ -31127,7 +31139,7 @@
       l.forEach(function (x) { if (x === r) return; var e = lectureEcart(x.a), j = e === 0 ? "Aujourd'hui" : lectureMaj(lectureQuand(x.a)); if (!jours[j]) { jours[j] = []; ordre.push(j); } jours[j].push(x); });
       ordre.forEach(function (j) {
         var ca = toileObjetCarte(page.bas, j);
-        jours[j].forEach(function (x) { var t = recentsTrait(x), n = lectureLigne(ca, { icone: t[0], c: t[1], titre: nom(x), sous: sous(x), valeur: hhmm(new Date(x.a)) }, function () { choisi = x.id; dessiner(tous); tiroir.scrollTop = 0; }); n.el.classList.add("rec"); n.el.dataset.id = x.id; });
+        jours[j].forEach(function (x) { var t = recentsTrait(x), n = lectureLigne(ca, { icone: t[0], c: t[1], titre: nom(x), sous: sous(x), valeur: hhmm(new Date(x.a)) }, function () { choisi = x.id; dessiner(tous); tiroir.scrollTop = 0; }); n.el.classList.add("rec"); n.el.dataset.id = x.id; toileAppuiLong(n.el, function () { epingler(x); }); });
       });
     }
     page.dire = function (t) { if (page.dit) page.dit.textContent = t; };
@@ -32427,7 +32439,7 @@
   var EXPLORER_FICHES_CSS = [
     ".explorer .feuille { " + MATIERE.flottantDense + " border-radius: var(--t-r-bloc); padding: 22px 26px 24px; max-height: 900px; overflow-y: auto; }",
     // Les boutons d'un itinéraire restent sous le doigt quand la fiche, longue, défile.
-    ".explorer .feuille .actions.colle { position: sticky; bottom: -24px; background: var(--t-card); background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--t-card), var(--t-card2)) 28px); padding: 28px 0 24px; margin-top: -16px; margin-bottom: -24px; z-index: 1; pointer-events: none; } .explorer .feuille .actions.colle > * { pointer-events: auto; }",
+    ".explorer .feuille .actions.colle { position: sticky; bottom: -24px; background: linear-gradient(to bottom, transparent, #262626 28px); padding: 28px 26px 24px; margin: -16px -26px -24px; z-index: 1; pointer-events: none; } .explorer .feuille .actions.colle > * { pointer-events: auto; }",
     ".explorer .feuille .fiche { display: flex; flex-direction: column; gap: 16px; }",
     ".explorer .feuille .tete { display: flex; align-items: flex-start; gap: 18px; }",
     ".explorer .feuille .tete .ic { flex: none; width: 72px; height: 72px; border-radius: 20px; display: grid; place-items: center; background: var(--t-blue); color: var(--t-choisi-fg); font-size: 38px; }",
@@ -35801,7 +35813,7 @@
     ".vue { z-index: 70; left: 0; right: 0; top: 0; padding: 170px 48px 16px; }",
     ".haut { z-index: 71; }",
     // Pendant qu'Igor répond, sa zone (260 px) couvre le bas : la fin de la réponse se fait défiler au-dessus.
-    ":host([data-ecoute=parle]) .vue { padding-bottom: 148px; } :host([data-ecoute=parle]) .vue { -webkit-mask-image: none; mask-image: none; }",
+    ":host([data-ecoute=parle]) .vue { padding-bottom: 148px; } :host([data-ecoute=parle]) .vue { -webkit-mask-image: linear-gradient(to bottom, transparent 112px, #000 168px); mask-image: linear-gradient(to bottom, transparent 112px, #000 168px); }",
     ".haut .fermer-conv { flex: none; width: 72px; height: 72px; border-radius: 50%; " + MATIERE.rond + " display: grid; place-items: center; font-size: 30px; padding: 0; }",
     ".regarde { flex: none; display: flex; align-items: center; gap: 14px; color: var(--t-dim); font-size: 26px; }",
     ".regarde .oeil { width: 28px; height: 28px; border-width: 3px; } .regarde .oeil i { width: 9px; height: 9px; }",
@@ -37391,7 +37403,7 @@
     // La matière (croquis 175, déduite de l'accueil : non dessinée) : chaque genre est une carte en relief, son titre
     // une étiquette, ses lignes séparées d'un filet ; « Mettre à jour » est une pilule en relief, « Tout mettre à jour »
     // l'action principale (ambre plein), « en cours » une pastille teintée de sarcelle.
-    ".maj-mur { height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 28px 48px 96px; display: flex; flex-direction: column; gap: 28px; }",
+    ".maj-mur { padding: 28px 48px calc(var(--barre-h) + 44px); display: flex; flex-direction: column; gap: 28px; }",
     ".maj-mur .m-haut { display: flex; align-items: center; gap: 20px; min-height: 80px; }",
     ".maj-mur .m-nombre { flex: 1; min-width: 0; font: 300 38px/1.2 var(--t-font); }",
     ".maj-mur button.tout-maj { height: 80px; padding: 0 30px; border-radius: 40px; font-size: 26px; font-weight: 600; " + MATIERE.principal + " }",
@@ -38759,6 +38771,9 @@
     ".onglet-mur .o-tete button { flex: none; min-height: 80px; min-width: 80px; padding: 0 30px; border-radius: 40px; font-size: 26px; font-weight: 500; " + MATIERE.pilule + " }",
     // Le corps défile entre la tête et la barre : il s'efface en haut et en bas (plus précis que la règle commune).
     "div.onglet-mur > .o-corps { " + toileFonduDeux("28px", "64px") + " }",
+    // Les mises à jour : toute la page défile, titre compris. Un fondu sous un titre fixe y coupait net la lueur et les cartes.
+    ".onglet-mur.defile { display: block; padding-bottom: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; } div.onglet-mur.defile > .o-corps { min-height: calc(100% - 128px); overflow: visible; -webkit-mask-image: none; mask-image: none; }",
+    ".onglet-mur.defile::after { " + TOILE_FONDU_BANDE + " display: block; height: calc(var(--barre-h) + 64px); margin-top: calc(-1 * (var(--barre-h) + 64px)); -webkit-mask-image: linear-gradient(to bottom, transparent, #000 64px); mask-image: linear-gradient(to bottom, transparent, #000 64px); pointer-events: none; }",
     // Un bandeau de panne posé seul dans le cadre garde les marges de l'écran (rien ne touche les bords, rien sous le fondu).
     ".onglet-mur > .o-corps > .panne { margin: 36px 48px 0; }",
     ".onglet-mur .o-corps { position: relative; flex: 1; min-height: 0; overflow: hidden; }",
@@ -38873,6 +38888,7 @@
       fermerGrille(); partir();
       corps.replaceChildren(); corps.scrollTop = 0;
       ecran.classList.toggle("objet", !duSite && ongletNatif(o[0]));
+      ecran.classList.toggle("defile", o[0] === "maj"); ecran.scrollTop = 0;
       titre.textContent = o[1];
       courant = o[0];
       ecran.hidden = false;

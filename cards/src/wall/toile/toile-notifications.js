@@ -11,6 +11,8 @@
   var NOTIFS_RELIRE_MS = 30000;
   var NOTIFS_VU = "igor-mur-notifications-vu";
   var NOTIFS_SOURCES = { maison: "Home Assistant", igor: "Igor", autres: "Envoyée par l'extérieur", telephone: "Téléphone" };
+  // En grand, la source suit l'heure quand elle n'est pas évidente (ni Igor, ni le téléphone, dont l'application est dans le titre).
+  var NOTIFS_DEPUIS = { maison: "Home Assistant", autres: "envoyée par l'extérieur" };
   var NOTIFS_OUVRE = { notes: "Ouvrir la note", agenda: "Ouvrir l'agenda", maj: "Ouvrir les mises à jour" };
   // Le pictogramme et sa couleur disent ce que c'est : un rendez-vous, une note, une mise à jour, un rappel, une chose
   // finie ; sinon, d'où ça vient.
@@ -120,7 +122,7 @@
       l.dataset.source = n.source;
       if (grande) {
         var cadre = el("div", "n-cadre", l), m = el("div", "le-mots", l), quand = el("time", "le-sur n-h", m);
-        dater = function () { quand.textContent = recentsIlYa(n.a).replace(/^(Il y a )1 min$/, "$1une minute").replace(/ min$/, " minutes"); }; dater();
+        dater = function () { quand.textContent = recentsIlYa(n.a).replace(/^(Il y a )1 min$/, "$1une minute").replace(/ min$/, " minutes") + (NOTIFS_DEPUIS[n.source] ? " · " + NOTIFS_DEPUIS[n.source] : ""); }; dater();
         el("div", "le-titre n-t", m, n.titre || "");
         if (n.texte) notifsTexte(el("div", "n-x", m), n.texte);
         gestes = el("div", "n-gestes", m);
