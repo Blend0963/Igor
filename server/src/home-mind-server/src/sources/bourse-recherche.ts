@@ -11,6 +11,7 @@
  * le symbole exact (« AI.PA »), pour retrouver toujours la même cotation. Rien d'une réponse n'est suivi ni exécuté.
  */
 import { HOTE, json, lireParDefaut, normaliser, SYMBOLE, symboleDe, TABLE_SYMBOLES, type DepsBourse } from "./bourse.js";
+import { fondsDe, isinDe } from "./bourse-fonds.js";
 
 export const RESULTATS_MAX = 6;
 export const ACTUS_MAX = 6;
@@ -81,8 +82,17 @@ export async function chercherValeurs(entree: unknown, d: DepsBourse = {}): Prom
       r.push({ valeur: symbole, nom: propre(o.shortname, 60) || propre(o.longname, 60) || symbole, place: propre(o.exchDisp, 30), type });
     }
   } catch {
-    if (!r.length) return { erreur: "recherche indisponible" };
+    if (!r.length && !isinDe(q)) return { erreur: "recherche indisponible" };
   }
+  // Un code ISIN que Yahoo n'a pas : un fonds non coté, trouvé par sa page publique.
+  const isin = r.length ? undefined : isinDe(q);
+  const f = isin ? await fondsDe(isin, { ...(d.lirePage ? { lire: d.lirePage } : {}), maintenant: () => now }) : undefined;
+  if (f) {
+    const j = new Date(f.date).toISOString().slice(0, 10).split("-").reverse().join("/");
+    r.push({ valeur: f.isin, nom: f.nom, place: `${f.cours.toLocaleString("fr-FR", { minimumFractionDigits: 2 })} ${f.devise === "EUR" ? "€" : f.devise} au ${j}`, type: "fonds" });
+  }
+  // Un code sans réponse n'est pas gardé : la prochaine recherche redemande.
+  if (isin && !f) return [];
   const fin = r.slice(0, RESULTATS_MAX);
   if (recherches.size > 200) recherches.clear();
   recherches.set(cle, { t: now, r: fin });

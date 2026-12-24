@@ -6759,7 +6759,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.107.0";
+  var GPS_CARD_VERSION = "0.107.1";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -37684,8 +37684,9 @@
     var tSuivre = toileObjetTuile(tuiles, "plus", "Suivre", "une valeur", OBJET_GRIS, "b-suivre", function () { etat.edition = !etat.edition; etat.msg = ""; dessiner(); if (etat.edition) toileObjetVoir(zoneMes); });
     var tGenre = toileObjetTuile(tuiles, "courbe", "Bougies", "", OBJET_VERT, "b-genre", function () { etat.graphique = etat.graphique === "bougies" ? "courbe" : "bougies"; dessinerHaut(); });
     function lignesP() { return (etat.portefeuille && etat.portefeuille.lignes) || []; }
-    function ligneDe(nom) { return lignesP().filter(function (l) { return l.valeur === nom; })[0] || null; }
-    function valeurDe(nom) { return etat.valeurs.filter(function (v) { return v.nom === nom; })[0] || null; }
+    // Une ligne du portefeuille porte la valeur gardée (« AI.PA », un code FR…), un cours porte le nom affiché et le symbole.
+    function valeurDe(nom) { return etat.valeurs.filter(function (v) { return v.nom === nom; })[0] || etat.valeurs.filter(function (v) { return v.symbole === nom; })[0] || null; }
+    function ligneDe(nom) { var v = valeurDe(nom); return lignesP().filter(function (l) { return l.valeur === nom || (v && (l.valeur === v.nom || l.valeur === v.symbole)); })[0] || null; }
     // Les lignes du portefeuille qui comptent dans son total : cotées, dans sa devise.
     function comptees() { return lignesP().filter(function (l) { return typeof l.valeurActuelle === "number" && l.devise === etat.portefeuille.devise; }); }
     function lireSeries() {
@@ -37738,7 +37739,9 @@
       // Le marché, et la fraîcheur : l'heure du dernier cours reçu.
       var noms = etat.choisie ? [etat.choisie] : comptees().map(function (l) { return l.valeur; }), ouvert = noms.some(function (n) { var x = etat.series[n] || valeurDe(n); return !!(x && x.ouvert); });
       var der = points.length ? points[points.length - 1].t : null, d = der ? new Date(der) : null, meme = d && d.toDateString() === new Date().toDateString();
-      etatTx.textContent = !noms.length ? "" : (ouvert ? "Marché ouvert" : "Marché fermé") + (d ? " · " + (meme ? "" : d.getDate() + " " + TOILE_MOIS[d.getMonth()] + " ") + (meme || etat.periode === "jour" || etat.periode === "3jours" ? hhmm(d) : "") : "").replace(/ · $/, "").trimEnd();
+      var au = etat.choisie && ((etat.series[etat.choisie] || valeurDe(etat.choisie) || {}).valeur_du || "").split("-");
+      // Un fonds non coté n'a pas de marché : le jour de sa dernière valeur.
+      etatTx.textContent = !noms.length ? "" : au && au.length === 3 ? "Valeur du " + Number(au[2]) + " " + TOILE_MOIS[Number(au[1]) - 1] + " " + au[0] : (ouvert ? "Marché ouvert" : "Marché fermé") + (d ? " · " + (meme ? "" : d.getDate() + " " + TOILE_MOIS[d.getMonth()] + " ") + (meme || etat.periode === "jour" || etat.periode === "3jours" ? hhmm(d) : "") : "").replace(/ · $/, "").trimEnd();
       seg.replaceChildren();
       etat.periodes.forEach(function (x) {
         var b = el("button", x[0] === etat.periode ? "choisi" : "", seg, (TOILE_BOURSE_MOTS[x[0]] || [x[1]])[0]); b.type = "button"; b.setAttribute("aria-pressed", x[0] === etat.periode ? "true" : "false");
@@ -37771,17 +37774,17 @@
         el("em", va.classe, x, toileBourseSigne(p.total.plusValue, p.devise) + " (" + va.texte + ")").style.fontStyle = "normal";
         if (p.manquantes) x.appendChild(document.createTextNode(" · sans " + p.manquantes + (p.manquantes > 1 ? " valeurs" : " valeur")));
       }
-      var liste = el("div", "b-liste", carte);
+      var liste = el("div", "b-liste", carte), choisie = function (x) { return !!etat.choisie && (x.nom === etat.choisie || !!(x.v && (x.v.nom === etat.choisie || x.v.symbole === etat.choisie))); };
       lignesP().map(function (l) { return { nom: l.valeur, l: l, v: valeurDe(l.valeur) }; }).concat(etat.valeurs.filter(function (v) { return !ligneDe(v.nom); }).map(function (v) { return { nom: v.nom, v: v }; })).forEach(function (x) {
-        var b = el("button", "b-ligne" + (x.nom === etat.choisie ? " choisi" : ""), liste); b.type = "button";
-        var t = el("span", "tx", b); el("b", "", t, x.nom);
+        var b = el("button", "b-ligne" + (choisie(x) ? " choisi" : ""), liste); b.type = "button";
+        var t = el("span", "tx", b); el("b", "", t, x.v ? x.v.nom : x.nom);
         if (x.l) el("i", "", t, toileBourseParts(x.l.parts) + (x.l.parts > 1 ? " parts" : " part") + " · revient à " + toileBourseNombre(x.l.prixUnitaire, x.l.devise)); else if (p) el("i", "", t, "suivie");
         var va = toileBourseVariation(x.v ? x.v.variation_pct : x.l && x.l.jourPct);
         if (x.v) toileBourseMini(x.v.mini, va.classe, b);
         el("span", "val num", b, x.l ? (typeof x.l.valeurActuelle === "number" ? toileBourseSomme2(x.l.valeurActuelle, x.l.devise) : "—") : toileBourseNombre(x.v.cours, x.v.devise));
         el("span", "var " + va.classe, b, va.texte);
         // Touchée encore : retour au portefeuille.
-        b.addEventListener("click", function () { if (x.nom !== etat.choisie) choisir(x.nom); else if (p) choisir(null); });
+        b.addEventListener("click", function () { if (!choisie(x)) choisir(x.nom); else if (p) choisir(null); });
       });
       carte.hidden = !liste.children.length;
     }

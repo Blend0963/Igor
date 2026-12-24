@@ -12,6 +12,7 @@
  */
 import { lireSur, type Resultat } from "../site/lecture/fetch-sur.js";
 import { DELAI_LECTURE_MS, type Lire } from "./lecture.js";
+import { fondsDe, isinDe, isinDuNom, type Fonds } from "./bourse-fonds.js";
 
 export const CACHE_COURS_MS = 60_000;
 export const NOMS_MAX = 10;
@@ -72,14 +73,49 @@ export function symboleDe(entree: string): { symbole: string; nom: string | unde
 
 export interface Cote {
   nom: string; symbole: string; cours: number; devise: string; variation_pct: number | null; ouvert: boolean; heure: string | null;
+  /** Un fonds : le jour de sa dernière valeur publiée (AAAA-MM-JJ). */
+  valeur_du?: string;
 }
 export type LigneBourse = Cote | { nom: string; erreur: string };
 
-export interface DepsBourse { lire?: Lire; maintenant?: () => number }
+export interface DepsBourse {
+  lire?: Lire; maintenant?: () => number;
+  /** Les pages d'un fonds (essais) ; absent : Boursorama. */
+  lirePage?: Lire;
+}
+
+/**
+ * Un code ISIN (ou le nom d'un fonds déjà lu) : le symbole de Yahoo s'il le connaît, sinon le fonds lui-même
+ * (sources/bourse-fonds.ts). undefined : ce n'est pas un code, ou personne ne le connaît.
+ */
+export async function parIsin(entree: string, d: DepsBourse): Promise<{ symbole: string } | { fonds: Fonds } | undefined> {
+  const deja = isinDuNom(entree.trim());
+  const isin = deja ?? isinDe(entree);
+  if (!isin) return undefined;
+  if (!deja) {
+    const symbole = await symboleIsin(isin, d).catch(() => undefined);
+    if (symbole) return { symbole };
+  }
+  const fonds = await fondsDe(isin, { ...(d.lirePage ? { lire: d.lirePage } : {}), ...(d.maintenant ? { maintenant: d.maintenant } : {}) });
+  return fonds ? { fonds } : undefined;
+}
+export const jourDe = (t: number): string => new Date(t).toISOString().slice(0, 10);
+const isins = new Map<string, { t: number; symbole: string | undefined }>();
+/** Le symbole d'un code, gardé un jour : un fonds suivi ne redemande pas Yahoo à chaque lecture. */
+async function symboleIsin(isin: string, d: DepsBourse): Promise<string | undefined> {
+  const now = (d.maintenant ?? Date.now)();
+  const hit = isins.get(isin);
+  if (hit && now - hit.t < 24 * 3_600_000) return hit.symbole;
+  const symbole = await chercherSymbole(isin, d);
+  if (isins.size > 200) isins.clear();
+  isins.set(isin, { t: now, symbole });
+  return symbole;
+}
 
 export const lireParDefaut: Lire = (url) => lireSur(url, { genre: "json", delaiMs: DELAI_LECTURE_MS });
 const cache = new Map<string, { t: number; cote: Omit<Cote, "nom"> & { nomYahoo: string } }>();
 export function viderCacheBourse(): void {
+  isins.clear();
   cache.clear();
 }
 
@@ -146,7 +182,7 @@ export async function chercherSymbole(nom: string, d: DepsBourse): Promise<strin
   return undefined;
 }
 
-const NOTE = "Indicative market data from Yahoo Finance (possibly delayed), not financial advice. Say whether the market is open (ouvert) and give the change in % against the previous close. Never present it as a recommendation.";
+const NOTE = "Indicative market data from Yahoo Finance (possibly delayed), not financial advice. Say whether the market is open (ouvert) and give the change in % against the previous close. Never present it as a recommendation. A line with valeur_du is a fund valued only from time to time: say the date of that value, and never that a market is open or closed.";
 
 export async function bourse(noms: unknown, d: DepsBourse = {}): Promise<{ cotes: LigneBourse[]; note: string } | { error: string }> {
   if (!Array.isArray(noms) || !noms.length || noms.length > NOMS_MAX || noms.some((n) => typeof n !== "string" || !n.trim() || n.length > 80)) {
@@ -157,7 +193,14 @@ export async function bourse(noms: unknown, d: DepsBourse = {}): Promise<{ cotes
   const lignes = await Promise.all((noms as string[]).map(async (entree): Promise<LigneBourse | undefined> => {
     const nom = entree.trim();
     try {
-      const direct = symboleDe(nom);
+      const code = await parIsin(nom, d);
+      if (code && "fonds" in code) {
+        const f = code.fonds;
+        if (vus.has(f.isin)) return undefined;
+        vus.add(f.isin);
+        return { nom: f.nom, symbole: f.isin, cours: f.cours, devise: f.devise, variation_pct: null, ouvert: false, heure: null, valeur_du: jourDe(f.date) };
+      }
+      const direct = code ? { symbole: code.symbole, nom: undefined } : symboleDe(nom);
       let symbole = direct?.symbole;
       let cote = symbole ? await coteDe(symbole, d, now) : undefined;
       // Un « symbole » qui n'en est pas un (ENGIE, ORANGE) : on cherche le nom.

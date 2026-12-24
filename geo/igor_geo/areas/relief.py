@@ -1,10 +1,11 @@
-"""Le relief de la page Sport du mur (croquis 193 et 194).
+"""Le relief de la page Sport du mur (croquis 193 et 194) et de la montagne d'Igor Sport au téléphone (croquis 207).
 
   GET /geo/relief?t=z/x/y  → {ok, alt} : les altitudes d'UN carreau (256 × 256 entiers de 16 bits en base64, en mètres,
                              du nord au sud), zoom 4 à 13 (400 sinon) ; 502 « relief injoignable ».
 
-Niveau « site » : seul le cœur d'Igor le demande (site/montre-relief.ts). Il ne donne que le numéro d'un carreau : ni le
-tracé, ni la séance, ni la personne ; et seul ce numéro sort de la maison, vers la source publique (igor_geo/relief.py).
+Niveau « carte » : le cœur d'Igor (site/montre-relief.ts) et un appareil appairé qui a droit à la carte le demandent. Ils
+ne donnent que le numéro d'un carreau : ni le tracé, ni la séance, ni la personne ; et seul ce numéro sort de la maison, vers
+la source publique (igor_geo/relief.py).
 Un carreau ne change pas : il est gardé sans limite de durée, CARREAUX_MAX au plus (les plus anciens partent). Une panne
 n'est pas gardée. Le diagnostic ne dit jamais quel carreau.
 """
@@ -25,7 +26,7 @@ from .. import relief as RL
 from . import relais
 from .lieux import _tile
 
-CARREAUX_MAX = 400  # environ 30 Mo au plus
+CARREAUX_MAX = 1200  # environ 90 Mo au plus
 PNG_MAX = 512 * 1024
 NET = (aiohttp.ClientError, asyncio.TimeoutError, relais.Refused, ValueError)
 
@@ -89,7 +90,7 @@ async def _carreau(geo, z: int, x: int, y: int) -> bytes | None:
     return await asyncio.shield(en_vol[t])
 
 
-@REGISTRY.route("GET", "/geo/relief", level="site")
+@REGISTRY.route("GET", "/geo/relief", level="carte")
 async def relief(geo, request):
     t = _tile(request)
     if t is None or not RL.ZOOM_MIN <= t[0] <= RL.ZOOM_MAX:

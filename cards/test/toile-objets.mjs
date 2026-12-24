@@ -175,14 +175,14 @@ if (faire("meteo")) {
 // ===== Bourse =====
 if (faire("bourse")) {
   const V = [["Société A", 180, .8], ["Fonds B", 95, -.4], ["Indice C", 7512, 1.2]], series = [], envois = [];
-  const cours = (nom) => V.find((v) => v[0] === nom);
+  const cours = (nom) => V.find((v) => v[0] === nom || (nom === "FR0000000010" && v[0] === "Fonds non coté D"));
   const ligne = (nom, parts, prixUnitaire) => { const c = cours(nom)[1], v = parts * c, i = parts * prixUnitaire; return { valeur: nom, parts, prixUnitaire, investi: i, valeurActuelle: v, plusValue: v - i, plusValuePct: (v - i) / i * 100, jourPct: cours(nom)[2], devise: "EUR" }; };
   let portefeuille = [200, { ok: true, portefeuille: { lignes: [ligne("Société A", 8, 160), ligne("Fonds B", 10, 100)], total: { investi: 2280, valeur: 2390, plusValue: 110, plusValuePct: 4.82, jourPct: .32 }, manquantes: 0, devise: "EUR" } }];
   const FIN = new Date("2026-12-23T17:35:00").getTime();
   const routes = (p, m, corps, url) => {
     if (p === "/moi/bourse/portefeuille") { if (m !== "GET") envois.push([m, p]); return portefeuille; }
-    if (p === "/toile/bourse") return [200, { valeurs: V.map(([nom, c, v]) => ({ nom, symbole: nom, cours: c, devise: "EUR", variation_pct: v, ouvert: false, mini: [c * .98, c * .99, c] })), favoris: V.map((v) => v[0]), plus_suivis: ["Indice C"], graphique: "courbe", note: "Cours indicatifs de Yahoo Finance." }];
-    if (p === "/toile/bourse/serie") { const nom = url.searchParams.get("nom"), per = url.searchParams.get("periode"), c = cours(nom)[1]; series.push(nom + ":" + per); return [200, { nom, devise: "EUR", cours: c, variation_pct: cours(nom)[2], ouvert: false, periode: per, points: Array.from({ length: 31 }, (_, i) => { const x = c * (.9 + i / 300); return { t: FIN - (30 - i) * 86400000, o: x, h: x + 1, l: x - 1, c: x }; }) }]; }
+    if (p === "/toile/bourse") return [200, { valeurs: V.map(([nom, c, v]) => ({ nom, symbole: nom === "Fonds non coté D" ? "FR0000000010" : nom, cours: c, devise: "EUR", variation_pct: v, ouvert: false, mini: [c * .98, c * .99, c], ...(nom === "Fonds non coté D" ? { valeur_du: "2026-06-30" } : {}) })), favoris: V.map((v) => v[0]), plus_suivis: ["Indice C"], graphique: "courbe", note: "Cours indicatifs de Yahoo Finance." }];
+    if (p === "/toile/bourse/serie") { const nom = url.searchParams.get("nom"), per = url.searchParams.get("periode"), c = cours(nom)[1]; series.push(nom + ":" + per); return [200, { nom: cours(nom)[0], ...(cours(nom)[0] === "Fonds non coté D" ? { valeur_du: "2026-06-30" } : {}), devise: "EUR", cours: c, variation_pct: cours(nom)[2], ouvert: false, periode: per, points: Array.from({ length: 31 }, (_, i) => { const x = c * (.9 + i / 300); return { t: FIN - (30 - i) * 86400000, o: x, h: x + 1, l: x - 1, c: x }; }) }]; }
   };
   const m = await ouvrir({ routes }), { page } = m;
   await onglet(page, "bourse"); await vrai(page, (r) => /2\s390/.test((r.querySelector(".bourse-mur .ob-val") || {}).textContent || ""));
@@ -209,6 +209,14 @@ if (faire("bourse")) {
   await toucher(page, (r) => r.querySelector(".bourse-mur .b-suivre")); await page.waitForTimeout(400);
   check("bourse : « Suivre » ouvre la liste des valeurs suivies", await dansToile(page, (r) => r.querySelectorAll(".b-mes .b-fav").length === 3));
   check("bourse : le mur n'écrit jamais le portefeuille", !envois.length);
+  // Un fonds non coté, gardé par son code : une seule ligne, avec ses parts et le jour de sa valeur, sans parler de marché.
+  V.push(["Fonds non coté D", 120.5, 0]);
+  portefeuille[1].portefeuille.lignes.push({ ...ligne("Fonds non coté D", 5, 100), valeur: "FR0000000010" });
+  await onglet(page, "bourse"); await page.waitForTimeout(900);
+  check("bourse : un fonds gardé par son code n'a qu'une ligne, à son nom, avec ses parts", await dansToile(page, (r) => { const l = [...r.querySelectorAll(".bourse-mur .b-ligne")].filter((x) => /Fonds non coté D|FR0000000010/.test(x.textContent)); return l.length === 1 && /Fonds non coté D/.test(l[0].textContent) && /5 parts/.test(l[0].textContent); }));
+  await toucher(page, (r) => [...r.querySelectorAll(".bourse-mur .b-ligne")].find((x) => /Fonds non coté D/.test(x.textContent))); await page.waitForTimeout(600);
+  check("bourse : le fonds dit le jour de sa valeur", /Valeur du 30 juin 2026/.test(await texte(page, ".bourse-mur .tete-page")) && !/Marché/.test(await texte(page, ".bourse-mur .tete-page")) && /Plus-value/.test(await texte(page, ".bourse-mur .b-detail")) && await dansToile(page, (r) => /Fonds non coté D/.test((r.querySelector(".bourse-mur .b-ligne.choisi") || {}).textContent || "")));
+  await capture(page, "objet-bourse-fonds.png");
   // Sans portefeuille (refusé, ou vide) : la page montre la première valeur suivie, sans rien inventer.
   portefeuille = [403, { error: "réservé" }];
   await onglet(page, "bourse"); await page.waitForTimeout(900);

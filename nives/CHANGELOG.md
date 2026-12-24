@@ -1,3 +1,9 @@
+## 0.107.1 — Le relief pour Igor Sport, et les fonds dans la Bourse
+
+- **La montagne d'Igor Sport** : le téléphone appairé peut lire le vrai relief (altitudes publiques) pour dessiner le bloc de montagne de la prochaine version de l'application. Il ne donne qu'un numéro de carreau : ni votre tracé, ni votre séance, ni votre position.
+- **La Bourse trouve vos fonds par leur code** : tapez le code ISIN (« FR… ») d'un fonds que Yahoo Finance n'a pas, et sa valeur s'affiche avec le jour où elle a été arrêtée. Elle est relue une fois par jour au plus sur la page publique de Boursorama ; si le site ne répond pas, la dernière valeur connue reste. Le fonds s'ajoute à vos valeurs suivies et compte dans votre portefeuille.
+- **Mes valeurs, au mur** : une ligne du portefeuille gardée par son symbole n'apparaît plus une deuxième fois comme « suivie ».
+
 ## 0.107.0 — Le mur autour de la maquette de la maison
 
 - **Votre maison au milieu du mur** : une maquette en relief, avec vos vraies lampes, à leur vraie couleur. Le doigt la fait tourner ; toucher une pastille allume ou éteint, la garder appuyée règle l'intensité et la couleur.
