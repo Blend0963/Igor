@@ -8,6 +8,8 @@
  *   PUT /toile/plan  { rev, emplacements, meubles } : l'écran « Placer ». Seulement la place des appareils et des
  *                    meubles : les murs, les hauteurs, les noms et les meubles `fixe` ne changent que par le fichier.
  *
+ * L'application lit le même plan par sa propre porte, signée : GET /site/app/toile/plan (app-router.ts), sans écriture.
+ *
  * Écrire : le propriétaire d'Igor, clé en place ; jamais verrouillé, en alarme ni en mode invité (403). `rev` est
  * l'empreinte du fichier lu : un plan remplacé entre-temps n'est pas écrasé (409). Le fichier est relu quand il change,
  * sans redémarrer. Le journal ne dit ni place ni nom.
@@ -104,6 +106,10 @@ export function memoirePlan(dataDir: string | undefined): MemoirePlan {
   };
 }
 
+/** Le plan tel qu'un lecteur le voit : sans la place de ce qu'il ne lit pas. */
+export const planVu = (p: PlanMaison, lisible: (id: string) => boolean): PlanMaison =>
+  ({ ...p, emplacements: Object.fromEntries(Object.entries(p.emplacements).filter(([id]) => lisible(id))) });
+
 const corpsEcriture = z.strictObject({ rev: z.string().max(64), emplacements, meubles: z.array(z.array(rect).max(20)).max(60) });
 const rond = (v: number): number => Math.round(v * 10) / 10;
 
@@ -140,7 +146,7 @@ export function monterPlan(router: Router, d: DepsPlan): void {
     if (!lu) { res.json({ plan: null, modifiable: false }); return; }
     try {
       const lisible = await lisibleOuVoix(g.role);
-      res.json({ plan: { ...lu.plan, emplacements: Object.fromEntries(Object.entries(lu.plan.emplacements).filter(([id]) => lisible(id))) }, rev: lu.rev, modifiable: permis(res, g.appareil) });
+      res.json({ plan: planVu(lu.plan, lisible), rev: lu.rev, modifiable: permis(res, g.appareil) });
     } catch {
       res.status(502).json({ error: "maison injoignable" });
     }
