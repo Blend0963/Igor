@@ -102,11 +102,11 @@ def test_niveau_et_numero(geo):
     async def go():
         c = await client_for(geo)
         try:
-            return [(await _get(c, t))[0] for t in ("", "a/b/c", "14/0/0", "3/1/1", "12/4096/1", "12/-1/1", "12/1", "12/1/1/1")], [(await _get(c, "12/1/1", n))[0] for n in ("carte", "tout")]
+            return [(await _get(c, t))[0] for t in ("", "a/b/c", "14/0/0", "3/1/1", "12/4096/1", "12/-1/1", "12/1", "12/1/1/1")], [(await _get(c, "12/1/1", n))[0] for n in ("", "carte", "tout", "site")]
         finally:
             await c.close()
     mauvais, niveaux = run(go())
-    assert mauvais == [400] * 8 and niveaux == [403, 403] and not net.calls
+    assert mauvais == [400] * 8 and niveaux[0] in (401, 403) and niveaux[1:] == [200, 200, 200] and len(net.calls) == 1
 
 
 @pytest.mark.parametrize("rep", [lambda: FakeResponse(503, b""), lambda: FakeResponse(200, b"<html>"), lambda: FakeResponse(200, b"x" * (A.PNG_MAX + 1)), "panne"])

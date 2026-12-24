@@ -1,3 +1,7 @@
+## 0.107.1 — Le relief pour Igor Sport sur le téléphone
+
+- **La montagne d'Igor Sport** : le téléphone appairé peut lire le vrai relief (altitudes publiques) pour dessiner le bloc de montagne de la prochaine version de l'application. Il ne donne qu'un numéro de carreau : ni votre tracé, ni votre séance, ni votre position.
+
 ## 0.107.0 — Le mur autour de la maquette de la maison
 
 - **Votre maison au milieu du mur** : une maquette en relief, avec vos vraies lampes, à leur vraie couleur. Le doigt la fait tourner ; toucher une pastille allume ou éteint, la garder appuyée règle l'intensité et la couleur.
