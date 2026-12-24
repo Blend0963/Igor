@@ -87,7 +87,7 @@ const planTexte = (phrase, corps) => ({ v: 1, phrase, niveau: 2, raison: "essai"
     await toucher(page, (r, q) => r.querySelector(".accueil " + q), quoi);
     await page.waitForTimeout(300);
     const oa = await ongletOuvert();
-    check("toucher " + (quoi === ".heure" ? "l'heure" : "la date") + " ouvre l'onglet Agenda (page du propriétaire au mur)", !!oa && oa.titre === "Agenda" && /\/onglets\/agenda$/.test(oa.src));
+    check("toucher " + (quoi === ".heure" ? "l'heure" : "la date") + " ouvre l'onglet Agenda (page du propriétaire au mur)", !!oa && await dansToile(page, (r) => !!r.querySelector(".onglet-mur .lecture-agenda")) && !oa.src);
     await dansToile(page, (r) => r.querySelector(".barre .accueil").click());
     await page.waitForTimeout(200);
   }
@@ -155,6 +155,8 @@ const planTexte = (phrase, corps) => ({ v: 1, phrase, niveau: 2, raison: "essai"
   const s = { statut: 504 };
   const routes = (p) => (p === "/toile/ecran/veille" ? [s.statut, s.statut === 200 ? { ok: true, accuse: true } : { error: "sans accusé" }] : undefined);
   const { page, site, context } = await ouvrirMur(browser, { routes });
+  // L'accueil se met en place au chargement (le bouton descend puis remonte) : on touche quand il ne bouge plus.
+  await attendre(page, () => { const b = document.querySelector("igor-toile").shadowRoot.querySelector(".du-mur [data-pour=veille]"), y = b ? b.getBoundingClientRect().top : -1; window.__stable = y >= 0 && y === window.__y ? (window.__stable || 0) + 1 : 0; window.__y = y; return window.__stable > 30; }, 8000);
   await toucher(page, (r) => r.querySelector(".barre .veille"));
   // 0.90.1 : le noir tombe tout de suite et reste sans accusé de l'agent (le détail est dans toile-veille.mjs).
   check("sans accusé de l'agent (504) : le noir tombe", await attendre(page, () => { const n = document.querySelector("igor-toile").shadowRoot.querySelector(".noir-maison"); return !!n && !n.hidden; }, 3000));

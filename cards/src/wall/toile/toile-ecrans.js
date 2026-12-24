@@ -1,5 +1,6 @@
   // ----- les écrans du mur (croquis 126, équipe B1) -----
-  // Hors d'une réponse d'Igor, le mur montre trois écrans côte à côte : Maison (à gauche), l'accueil (au milieu),
+  // Hors d'une réponse d'Igor, le mur montre trois écrans (croquis 193 : l'un s'efface, l'autre entre, la maquette passe de
+  // l'un à l'autre) : Maison (à gauche), l'accueil (au milieu),
   // l'Explorer (à droite), et les Récents qui montent par-dessous. « Le doigt pousse » : glisser vers la gauche
   // amène l'Explorer, vers la droite la Maison (0.96.1 : plus de glisser vers le haut, qui ouvrait les Récents en faisant défiler
   // l'accueil ; ils s'ouvrent par leur raccourci) ; sur l'Explorer, seulement depuis le bord
@@ -23,8 +24,12 @@
     // 0.93.1 : les écrans descendent jusqu'au bas, sous la barre qui flotte ; le contenu s'efface en fondu juste
     // au-dessus d'elle au lieu d'être coupé net par une bande vide (le bas de page garde la hauteur de la barre).
     ".ecrans { position: absolute; left: 0; right: 0; top: 0; bottom: 0; overflow: hidden; }",
-    ".ecrans .piste { position: absolute; left: 0; top: 0; bottom: 0; width: 3240px; display: flex; transition: transform " + MOUVEMENT.feuille + "ms " + MOUVEMENT.courbe + "; touch-action: pan-y; }",
-    ".ecrans .pan { flex: 0 0 1080px; height: 100%; box-sizing: border-box; padding: 40px 40px calc(var(--barre-h) + 16px); overflow-y: auto; position: relative; touch-action: pan-y; }",
+    ".ecrans .piste { position: absolute; inset: 0; touch-action: pan-y; }",
+    ".ecrans .pan { position: absolute; inset: 0; box-sizing: border-box; padding: 40px 40px calc(var(--barre-h) + 16px); overflow-y: auto; touch-action: pan-y; z-index: 0; opacity: 0; transform: translateY(18px); transition: opacity .45s, transform .45s " + TOILE_PLAN_COURBE + "; }",
+    // Ni `visibility` ni `pointer-events` ici : les blocs animés par `entrer` gardaient la valeur héritée d'avant (Chromium). La page
+    // où l'on est couvre les autres, invisibles : elles ne reçoivent aucun toucher.
+    // La page où l'on est : là d'un coup (son contenu entre en fondu, `entrer`), pendant que l'autre s'efface dessous.
+    ".ecrans .pan.on { z-index: 1; opacity: 1; transform: none; transition: none; }",
     ".ecrans .pan:not(.explorer) { " + toileFondu("104px", "var(--barre-h) - 8px") + " }",
     ".ecrans .pan.explorer { padding: 0; overflow: hidden; }",
     // 0.90.1 : sur Explorer, la carte descend jusqu'au bas de l'écran ; la barre flotte par-dessus (plus de bande grise).
@@ -44,7 +49,7 @@
     ".confirmer-voile { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 300; background: var(--t-voile); display: grid; place-items: center; }",
     ".confirmer { border-radius: var(--t-r-carte); padding: 40px; width: 760px; display: flex; flex-direction: column; gap: 34px; font-size: 32px; " + MATIERE.flottant + " }",
     ".confirmer .bt { display: flex; gap: 22px; justify-content: flex-end; } .confirmer button { height: 88px; min-width: 200px; padding: 0 36px; font-size: 28px; font-weight: 500; border-radius: 44px; " + MATIERE.pilule + " } .confirmer button.rouge { " + MATIERE.danger + " }",
-    "@media (prefers-reduced-motion: reduce) { .ecrans .piste, .ecrans .tiroir { transition: none; } }"
+    "@media (prefers-reduced-motion: reduce) { .ecrans .pan, .ecrans .tiroir { transition: none; } }"
   ].join("\n");
   // La confirmation d'une action lourde passée par /service (site-hass.js, 409 {confirmer}) : un toucher de plus.
   // Le voile s'arrête au-dessus de la barre du bas : « Accueil » reste au doigt, et vaut « Annuler ».
@@ -69,11 +74,16 @@
     var boite = el("div", "ecrans", parent);
     boite.hidden = true;
     var piste = el("div", "piste", boite);
-    var pans = [el("div", "pan maison", piste), el("div", "pan accueil", piste), el("div", "pan explorer", piste)];
-    var noms = ["maison", "accueil", "explorer"];
+    var pans = [el("div", "pan maison", piste), el("div", "pan accueil", piste), el("div", "pan explorer", piste), el("div", "pan placer", piste), el("div", "pan son", piste), el("div", "pan reveil", piste)];
+    // « Placer », Son et Réveil ne sont pas dans la file des glisser : ils s'ouvrent d'un toucher, « Accueil » en ramène.
+    var noms = ["maison", "accueil", "explorer", "placer", "son", "reveil"], son = null;
+    // La maison au centre (toile-plan.js) : une seule maquette, qui passe d'une page à l'autre.
+    var plan = toilePlan(toile, boite);
     var ici = 1, dernier = Date.now(), lecture = null, retour = null, hassCourant = null;
-    var accueil = toileAccueil(pans[1], toile, { recents: function () { ouvrirRecents(); }, aller: function (n) { aller(noms.indexOf(n)); }, relire: function () { lireAccueil(); } });
-    var maison = toileMaison(pans[0], toile);
+    var accueil = toileAccueil(pans[1], toile, { recents: function () { ouvrirRecents(); }, aller: function (n) { aller(noms.indexOf(n)); }, relire: function () { lireAccueil(); }, plan: plan });
+    var maison = toileMaison(pans[0], toile, plan, function () { aller(3); });
+    var placer = toilePlacer(pans[3], toile, plan, function () { aller(0); });
+    var reveil = toileReveilPage(pans[5], toile, plan, function () { lireAccueil(); });
     var explorer = toileExplorer(pans[2], toile);
     var tiroir = el("div", "tiroir", boite);
     var recents = toileRecents(tiroir, toile, { fermer: function () { fermerRecents(); } });
@@ -91,13 +101,34 @@
       if (!boite.hidden) { sonnette.cacher(); return; }
       toile.demander_(toile.api + "/toile/accueil").then(function (x) { return x.ok ? x.json() : null; }).then(function (a) { if (boite.hidden) { sonnette.montrer(a && a.moments); vite = toileReveilProche(a && a.reveil); } }).catch(function () {});
     }
-    var nuit = toileNoir(boite, toile, { reveil: function () { dernier = Date.now(); } });
+    var nuit = toileNoir(boite, toile, { reveil: function () { dernier = Date.now(); }, plan: plan, quitter: function () { if (!boite.hidden) placerPlan(); } });
+    // La maquette va dans la page où l'on est ; l'Explorer n'en a pas, « Placer » en prend la main.
+    function placerPlan() {
+      if (ici === 0) plan.poser(maison.trou, "maison"); else if (ici === 1) plan.poser(accueil.trou, "accueil"); else if (ici === 3) plan.poser(placer.trou, "placer"); else if (ici === 4) plan.poser(son.trou, "son"); else if (ici === 5) plan.poser(reveil.trou, "reveil"); else plan.cacher();
+    }
+    // Le contenu d'une page entre en montant un peu, la maquette non : elle glisse, elle, jusqu'à sa place.
+    function entrer(n) {
+      Array.from(n.children).forEach(function (x) {
+        if (x.classList.contains("trou")) return;
+        if (x.querySelector(".trou")) { entrer(x); return; }
+        if (x.offsetHeight) x.animate([{ opacity: 0, transform: "translateY(18px)" }, { opacity: 1, transform: "none" }], { duration: 450, easing: TOILE_PLAN_COURBE });
+      });
+    }
     function aller(i) {
-      if (i < 0 || i > 2) return;
+      if (i < 0 || i > 5 || (i === 3 && !plan.modifiable()) || (i === 4 && !(son && son.permis()))) return;
+      var avant = ici, neuf = !pans[i].classList.contains("on");
+      if (avant === 3 && i !== 3) placer.quitter();
       ici = i;
-      boite.dataset.ecran = noms[i]; toile.dataset.ecran = noms[i];
-      piste.style.transform = "translateX(" + (-1080 * i) + "px)";
+      boite.dataset.ecran = noms[i]; toile.dataset.ecran = i === 3 ? "maison" : noms[i];
+      if (toile.lueurs) toile.lueurs.revoir();
+      pans.forEach(function (x, k) { x.classList.toggle("on", k === i); });
+      if (neuf) pans[i].scrollTop = 0;
+      if (i === 3 && avant !== 3) placer.ouvrir();
+      placerPlan();
+      if (neuf && !boite.hidden && !mouvementReduit()) entrer(pans[i]);
       if (i === 0) maison.montrer(); else maison.cacher();
+      if (son) { if (i === 4) son.montrer(); else son.cacher(); }
+      if (i === 5) reveil.montrer(); else reveil.cacher();
       if (i === 2) explorer.montrer(hassCourant); else explorer.cacher();
       if (toile.fermerTout) toile.fermerTout();
     }
@@ -107,17 +138,20 @@
     // décide de défiler, et le glisser se perdait ; le doigt passe donc par les événements tactiles, qui vont
     // jusqu'au bout même pendant un défilement, et le pointeur ne sert plus qu'à la souris.
     var depart = null;
-    function commencer(x, y) { depart = ici === 2 && x > 80 ? null : { x: x, y: y }; }
+    function commencer(x, y) { depart = ici >= 3 || (ici === 2 && x > 80) ? null : { x: x, y: y }; }
     function finir(x, y) {
       if (!depart) return;
       var dx = x - depart.x, dy = y - depart.y;
       depart = null;
-      if (Math.abs(dx) > 120 && Math.abs(dx) > Math.abs(dy) * 1.5) { glisse = Date.now(); aller(ici + (dx < 0 ? 1 : -1)); }
+      if (Math.abs(dx) > 120 && Math.abs(dx) > Math.abs(dy) * 1.5) { var i = ici + (dx < 0 ? 1 : -1); if (i < 3) { glisse = Date.now(); aller(i); } }
     }
-    piste.addEventListener("pointerdown", function (e) { if (e.pointerType !== "touch") commencer(e.clientX, e.clientY); });
+    // La maquette tourne sous le doigt, une pastille se touche : ce n'est jamais un changement de page.
+    function surPlan(e) { var c = e.target && e.target.closest ? e.target.closest(".plan") : null; if (c) depart = null; return !!c; }
+    piste.addEventListener("pointerdown", function (e) { if (surPlan(e)) return; if (e.pointerType !== "touch") commencer(e.clientX, e.clientY); });
     piste.addEventListener("pointerup", function (e) { if (e.pointerType !== "touch") finir(e.clientX, e.clientY); });
     piste.addEventListener("pointercancel", function (e) { if (e.pointerType !== "touch") depart = null; });
     piste.addEventListener("touchstart", function (e) {
+      if (surPlan(e)) return;
       if (e.touches.length !== 1) { depart = null; return; }
       commencer(e.touches[0].clientX, e.touches[0].clientY);
     }, { passive: true });
@@ -136,7 +170,7 @@
       toile.demander_(toile.api + "/toile/accueil").then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (a) {
         if (!a || boite.hidden) return;
         accueil.panne(false);
-        accueil.donnees(a);
+        accueil.donnees(a); reveil.donner(a.reveil);
         vite = toileReveilProche(a.reveil);
         nuit.donner(a.noir === true);
         explorer.envoyerPermis(!!a.envoyer);
@@ -168,15 +202,20 @@
       cacher: function () {
         boite.hidden = true;
         clearInterval(lecture); clearInterval(retour); clearInterval(lectureVite);
-        maison.cacher(); explorer.cacher(); nuit.cacher(); accueil.cacher();
+        placer.quitter(); if (ici === 3) ici = 0;
+        maison.cacher(); explorer.cacher(); reveil.cacher(); if (son) son.cacher(); nuit.cacher(); accueil.cacher(); plan.cacher();
       },
       // « Accueil » : l'accueil, Récents fermés, la nuit réveillée.
       noir: function () { nuit.eteindre(); },
       accueil: function () { dernier = Date.now(); aller(1); fermerRecents(); nuit.reveiller(); accueil.fermerPanneaux(); },
-      hass: function (h) { hassCourant = h; explorer.hass(h); accueil.hass(h); },
-      oublier: function () { sonnette.cacher(); hassCourant = null; accueil.oublier(); maison.oublier(); recents.oublier(); nuit.donner(null); },
+      hass: function (h) { hassCourant = h; plan.hass(h); explorer.hass(h); accueil.hass(h); },
+      oublier: function () { sonnette.cacher(); hassCourant = null; accueil.oublier(); reveil.oublier(); maison.oublier(); plan.oublier(); recents.oublier(); nuit.donner(null); },
       ecran: function () { return boite.hidden ? null : recents.ouvert() ? "recents" : noms[ici]; },
       aller: function (n) { var i = noms.indexOf(n); if (i >= 0) aller(i); if (n === "recents") ouvrirRecents(); },
+      // La page Son (toile-son.js) : son pan, puis elle-même.
+      pan: function (n) { return pans[noms.indexOf(n)]; }, brancherSon: function (s) { son = s; },
+      // La maquette, pour la réponse d'Igor (toile-reponse-plan.js).
+      plan: plan,
       // Le mode Travail du site (toile-b2.js le dit) : la bascule de l'accueil le montre.
       travail: function (oui) { accueil.travailActif(!!oui); },
       travailOuvrir: function () { accueil.travailOuvrir(); },

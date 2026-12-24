@@ -10,7 +10,7 @@ import { createEcransMurRouter, type DepsEcrans } from "./ecrans.js";
 import { RecentsMur } from "./recents.js";
 import { fabriqueJetons } from "./jetons-mur.js";
 import { JetonsAction } from "../../pieces/actions.js";
-import { trouverReveil, vueReveil, heureDe } from "./reveil.js";
+import { trouverReveil, trouverReveils, vueReveil, heureDe } from "./reveil.js";
 import { valeurBornee, lireAppelValeur } from "../../pieces/agir-valeur.js";
 import type { RegistreHa } from "./maison.js";
 import type { Role } from "../roles.js";
@@ -102,6 +102,27 @@ describe("vueReveil", () => {
     const v = vueReveil(r, etats(), fabriqueJetons(acteur, { peutAppeler: () => false, son: false }, new JetonsAction()));
     expect(v.jeton).toBeUndefined();
     expect(v.jours.some((j) => j.jeton)).toBe(false);
+  });
+  it("les autres réveils : nom, heure, allumé ou non, et le jeton de leur interrupteur ; rien quand il n'y en a qu'un", () => {
+    const f = fabriqueJetons(acteur, tout, new JetonsAction());
+    const reg = registre([["time.repos_alarm_time", "dev_repos", "Repos"], ["switch.repos_enabled", "dev_repos", "Repos"], ["time.sans_alarm_time", "dev_sans", "Sans interrupteur"], ["time.vide_alarm_time", "dev_vide", "Vide"]]);
+    const lus = [...etats(), E("time.repos_alarm_time", "09:15:00"), E("switch.repos_enabled", "off"), E("time.sans_alarm_time", "10:00:00"), E("time.vide_alarm_time", "unavailable")];
+    const [un, ...autres] = trouverReveils(reg, () => true);
+    expect(un.nom).toBe("Matin");
+    const v = vueReveil(un, lus, f, () => true, autres);
+    // « Vide » n'a pas d'heure lisible : il n'est pas montré (aucune heure inventée).
+    expect(v.autres).toEqual([{ nom: "Repos", heure: "09:15", actif: false, jeton: expect.stringMatching(/^[A-Za-z0-9_-]{22}$/) }, { nom: "Sans interrupteur", heure: "10:00", actif: false }]);
+    expect(vueReveil(un, etats(), f)).not.toHaveProperty("autres");
+  });
+  it("le matin : avance et montée du son, seulement si le réveil les donne et qu'elles sont réglées", () => {
+    const f = fabriqueJetons(acteur, tout, new JetonsAction());
+    const r = trouverReveil(registre([["number.matin_pre_offset", "dev_reveil", "Matin"], ["number.matin_volume_ramp", "dev_reveil", "Matin"], ["select.matin_ringtone", "dev_reveil", "Matin"]]), () => true)!;
+    const N = (id: string, state: string, unite?: string) => ({ entity_id: id, state, attributes: unite ? { unit_of_measurement: unite } : {} });
+    const v = vueReveil(r, [...etats(), N("number.matin_pre_offset", "10", "min"), N("number.matin_volume_ramp", "90", "s"), E("select.matin_ringtone", "Oiseaux")], f);
+    expect(v.matin).toEqual({ avance: 10, monte: 1.5, sonnerie: "Oiseaux" });
+    // Zéro, illisible ou sans unité connue : rien.
+    expect(vueReveil(r, [...etats(), N("number.matin_pre_offset", "0", "min"), N("number.matin_volume_ramp", "30"), E("select.matin_ringtone", "unknown")], f)).not.toHaveProperty("matin");
+    expect(vueReveil(trouverReveil(registre(), () => true)!, etats(), f)).not.toHaveProperty("matin");
   });
   it("heureDe lit « 07:30:00 » et « 7:5 », refuse le reste", () => {
     expect(heureDe("07:30:00")).toBe("07:30");

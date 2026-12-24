@@ -34,6 +34,10 @@
     ".ecran-b2 .bas { flex: none; display: flex; flex-wrap: wrap; gap: 18px; padding: 14px 48px calc(var(--barre-h) + 76px); }",
     ".ecran-b2 .bas button { flex: 1 1 auto; padding: 0 22px; } .ecran-b2 .bas button.fort { " + MATIERE.pilule + " }",
     ".ecran-b2 .piece-b2 { min-height: 120px; }",
+    // La page « Pages » (croquis 193) : le champ en creux, trois vignettes par rangée, les récentes.
+    ".pages-b2 > .entete, .pages-b2 > .bas { display: none; } .ecran-b2.pages-b2 > .corps { padding: 0; display: block; } .pages-b2 .le-gros .etat-b2:empty { display: none; }",
+    ".pg-chp { display: flex; align-items: center; gap: 24px; height: 96px; box-sizing: border-box; padding: 0 12px 0 38px; border-radius: 48px; color: #c9c3b8; font-size: 30px; " + MATIERE.creux + " } .ecran-b2 .pg-chp .saisie { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; } .ecran-b2.pages-b2 .pg-chp textarea { flex: 1; min-width: 0; box-sizing: border-box; height: 96px; min-height: 0; border-radius: 0; padding: 30px 0; font: 400 27px/36px var(--t-font); color: #ece7de; background: transparent; border: 0; box-shadow: none; outline: none; resize: none; } .ecran-b2.pages-b2 .pg-chp textarea::placeholder { color: #ece7de; } .ecran-b2 .pg-chp button.fort { min-height: 72px; height: 72px; padding: 0 30px; border-radius: 36px; font-size: 25px; } .pg-chp:has(textarea:placeholder-shown) button.fort { visibility: hidden; }",
+    ".pages-b2 .g3.pg-tuiles { margin-top: 28px; } .pages-b2 .g3[hidden] { display: none; } .pages-b2 .ca.pg { min-width: 0; padding: 14px 14px 20px; border-radius: 32px; text-align: left; font: 400 25px var(--t-font); color: #ece7de; } .ca.pg .v { display: block; box-sizing: border-box; height: 240px; border-radius: 22px; padding: 24px; font-size: 22px; line-height: 1.3; color: rgba(255,255,255,.72); overflow: hidden; overflow-wrap: anywhere; } .ca.pg b { display: block; font-weight: 400; margin: 18px 10px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
     ".ecran-b2 .chrono { font-size: 72px; " + MATIERE.num + " }",
     ".ecran-b2 .chrono.pause { color: var(--t-green); }",
     ".ecran-b2 .liste-b2 { display: flex; flex-direction: column; }",
@@ -345,13 +349,11 @@
 
     // ===== les Pages =====
     function ouvrirPages(message) {
-      var e = nouvelEcran("pages", "Pages");
-      var dire = etat(e.corps);
-      if (typeof message === "string" && message) dire(message, true);
-      var cherche = el("div", "bloc", e.corps);
-      el("div", "t", cherche, "Une adresse, ou ce que vous cherchez");
-      var resultats = el("div", "liste-b2", cherche);
-      saisie(cherche, "https://… ou « recettes de crêpes »", "Aller", function (v) {
+      var e = nouvelEcran("pages", "Pages", "pages-b2"), page = toileObjet(e.corps, "Pages", 0);
+      page.el.classList.add("lecture"); page.haut.style.height = "";
+      var gros = lectureGros(page), zone = el("div", "pg-chp", gros);
+      toileTrait("boussole", zone);
+      saisie(zone, "Une adresse, ou ce que vous cherchez", "Aller", function (v) {
         if (/^https:\/\/\S+$/.test(v)) { ouvrirPage(v, dire); return; }
         // Une adresse d'un autre protocole : le dire. Une adresse sans « https:// » devant : on l'ajoute.
         if (/^[a-z][a-z0-9+.-]*:/i.test(v) && !/\s/.test(v)) { dire(B2_PAS_HTTPS, true); return; }
@@ -360,45 +362,37 @@
         poster("/toile/page/chercher", { q: v.slice(0, 200) }).then(function (j) {
           dire("");
           resultats.replaceChildren();
-          var l = Array.isArray(j.resultats) ? j.resultats : [];
-          if (!l.length) el("div", "vide", resultats, "Rien trouvé.");
-          l.forEach(function (x) {
-            var b = bouton(resultats, piecesTexte(x.titre, 140), function () { ouvrirPage(x.url, dire); });
-            el("span", "", b, piecesTexte(x.site, 60) + (x.video ? " · vidéo" : ""));
-          });
+          var l = Array.isArray(j.resultats) ? j.resultats : [], c = toileObjetCarte(resultats, "Trouvées");
+          if (!l.length) el("div", "ob-vide", c, "Rien trouvé.");
+          l.forEach(function (x) { ligne(c, piecesTexte(x.titre, 140), piecesTexte(x.site, 60) + (x.video ? " · vidéo" : ""), null, function () { ouvrirPage(x.url, dire); }); });
         }, function (err) {
           dire(err === "plafond" ? "Assez de recherches pour aujourd'hui." : err === "non_reglee" ? "La recherche sur le web n'est pas réglée." : "La recherche ne répond pas.", true);
         });
-      });
-      var listes = el("div", "bloc", e.corps);
+      }).rows = 1;
+      var dire = etat(gros), tuiles = el("div", "g3 pg-tuiles", gros), resultats = el("div", "ob-bas", page.bas), listes = el("div", "ob-bas", page.bas);
+      if (typeof message === "string" && message) dire(message, true);
+      function site(u) { return piecesTexte(String(u).replace(/^https:\/\/(www\.)?/, "").split("/")[0], 60); }
+      function ligne(c, titre, sous, valeur, f) { lectureLigne(c, { icone: "pages", titre: titre, sous: sous, valeur: valeur }, f); }
+      // Une page gardée : une vignette de couleur qui porte son site (le mur n'a pas d'image de la page).
+      function tuile(titre, dessus, f) {
+        var b = bouton(tuiles, "", f, "ca pg"), k = [["160,96,60", "40,60,50"], ["90,110,170", "50,60,90"], ["60,130,110", "30,60,56"]][(tuiles.children.length - 1) % 3];
+        var v = el("span", "v", b, dessus); v.style.background = "linear-gradient(150deg,rgb(" + k[0] + "),rgb(" + k[1] + "))"; el("b", "", b, titre);
+      }
       demander("/toile/pages").then(function (j) {
-        [["epinglees", "Épinglées"], ["favoris", "Favoris"], ["recentes", "Récentes"]].forEach(function (s) {
-          var l = Array.isArray(j[s[0]]) ? j[s[0]] : [];
-          if (!l.length) return;
-          el("div", "t", listes, s[1]);
-          var ll = el("div", "liste-b2", listes);
-          l.slice(0, 12).forEach(function (p) {
-            var b = bouton(ll, piecesTexte(p.titre, 120), function () { ouvrirPage(p.url, dire); });
-            el("span", "", b, piecesTexte(String(p.url).replace(/^https:\/\/(www\.)?/, "").split("/")[0], 60));
+        ["epinglees", "favoris"].forEach(function (s) { (Array.isArray(j[s]) ? j[s] : []).slice(0, 12).forEach(function (p) { tuile(piecesTexte(p.titre, 120), site(p.url), function () { ouvrirPage(p.url, dire); }); }); });
+        (Array.isArray(j.admin) ? j.admin : []).forEach(function (p) {
+          tuile(piecesTexte(p.nom, 60), "page de la maison", function () {
+            poster("/toile/pages/ouvrir", { id: String(p.id) }).then(function (r2) { dire(r2.envoye ? "" : "L'ordinateur du mur ne répond pas.", !r2.envoye); if (r2.envoye && toile.page) toile.page.relire(); }, function () { dire("Impossible d'ouvrir cette page.", true); });
           });
         });
-        var adm = Array.isArray(j.admin) ? j.admin : [];
-        if (adm.length) {
-          el("div", "t", listes, "Pages de la maison (sur l'ordinateur)");
-          var la = el("div", "liste-b2", listes);
-          adm.forEach(function (p) {
-            var b = bouton(la, piecesTexte(p.nom, 60), function () {
-              poster("/toile/pages/ouvrir", { id: String(p.id) }).then(function (r2) { dire(r2.envoye ? "" : "L'ordinateur du mur ne répond pas.", !r2.envoye); if (r2.envoye && toile.page) toile.page.relire(); }, function () { dire("Impossible d'ouvrir cette page.", true); });
-            });
-            el("span", "", b, "S'ouvre sur l'ordinateur");
-          });
-        }
-        if (!listes.children.length) el("div", "moyen", listes, "Aucune page gardée pour l'instant.");
+        var rec = (Array.isArray(j.recentes) ? j.recentes : []).slice(0, 12);
+        if (rec.length) { var c = toileObjetCarte(listes, "Récentes"); rec.forEach(function (p) { ligne(c, piecesTexte(p.titre, 120), site(p.url), typeof p.a === "number" ? lectureQuand(p.a) : null, function () { ouvrirPage(p.url, dire); }); }); }
+        tuiles.hidden = !tuiles.children.length;
+        if (tuiles.hidden && !rec.length) el("div", "ob-vide", listes, "Aucune page gardée pour l'instant.");
       }, function (s) {
         if (s === 403) dire("Les pages ne sont pas permises sur ce mur.", true);
         else toilePanne(listes, function () { ouvrirPages(); }, "Les pages gardées ne répondent pas");
       });
-      bouton(e.bas, "Fermer", function () { fermer(); mouvementRetour(r); }, "fort");
     }
 
     // ===== l'ouverture d'une page =====

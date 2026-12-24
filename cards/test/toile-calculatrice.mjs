@@ -89,4 +89,4 @@ const CAPTURES = process.env.CAPTURES_L7 || "";
 }
 
 await browser.close();
-bilan();
+process.exit(bilan() ? 1 : 0);

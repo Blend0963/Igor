@@ -168,7 +168,7 @@ function maisonDuMur(d: ToileDeps): Record<string, unknown> {
   }
 }
 
-function alarmeActive(d: ToileDeps): boolean {
+export function alarmeActive(d: Pick<ToileDeps, "alarmes" | "readState">): boolean {
   let ids: string[] = [];
   try {
     ids = d.alarmes();

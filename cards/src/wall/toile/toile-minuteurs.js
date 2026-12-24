@@ -47,38 +47,3 @@
     if (change || garde.length !== l.length) toileMinuteursEcrire(garde);
     return garde;
   }
-  function toileReste(ms) {
-    var s = Math.max(0, Math.ceil(ms / 1000));
-    return Math.floor(s / 60) + ":" + pad(s % 60);
-  }
-  // Le panneau « Minuteur » : les durées rapides, puis les minuteurs qui tournent (chacun « Arrêter »).
-  function toileMinuteursPanneau(parent, fermer) {
-    var p = el("div", "panneau-min", parent);
-    p.hidden = true;
-    var titre = el("div", "t", p, "Minuteur");
-    titre.setAttribute("role", "heading");
-    var durees = el("div", "durees", p);
-    [1, 5, 10, 15, 30, 60].forEach(function (n) {
-      var b = el("button", "", durees, n < 60 ? n + " min" : "1 h");
-      b.type = "button";
-      b.addEventListener("click", function () { toileMinuteursAjouter(n); dessiner(); });
-    });
-    var liste = el("div", "liste", p);
-    var f = el("button", "fermer", p, "Fermer");
-    f.type = "button";
-    f.addEventListener("click", function () { fermer(); });
-    function dessiner() {
-      liste.replaceChildren();
-      var t = Date.now();
-      toileMinuteursTic().forEach(function (m) {
-        var fini = m.pause == null && m.fin <= t;
-        var l = el("div", "m" + (fini ? " fini" : ""), liste);
-        el("span", "n", l, m.nom);
-        el("b", "", l, fini ? "Terminé" : toileReste(toileMinuteurReste(m)) + (m.pause != null ? " · pause" : ""));
-        var x = el("button", "", l, "Arrêter");
-        x.type = "button";
-        x.addEventListener("click", function () { toileMinuteursRetirer(m.id); dessiner(); });
-      });
-    }
-    return { el: p, dessiner: dessiner };
-  }

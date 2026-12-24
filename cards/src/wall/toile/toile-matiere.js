@@ -227,7 +227,8 @@
   var TOILE_FONDU_CSS = [
     ".ecran-b2 > .bas { padding-bottom: 58px; }",
     ".ecran-b2::after { height: 44px; margin-top: -44px; " + TOILE_FONDU_BANDE + " }",
-    ".vue { padding-bottom: 56px; " + toileFondu("48px", "0px") + " }",
+    // Une réponse défile aussi sous sa tête (l'œil, le mode, la croix, jusqu'à 124 px) : elle s'y efface.
+    ".vue { padding-bottom: 56px; -webkit-mask-image: linear-gradient(to bottom, transparent 112px, #000 168px, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(to bottom, transparent 112px, #000 168px, #000 calc(100% - 48px), transparent); }",
     ".homelab .hl-corps { padding-bottom: 48px; " + toileFondu("48px", "0px") + " }",
     ".onglet-mur .o-corps { " + toileFondu("64px", "0px") + " }"
   ].join("\n");

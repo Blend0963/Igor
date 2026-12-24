@@ -702,6 +702,7 @@ if (siteRolesFile && siteProxies.length) {
     const sitePublicHost = (process.env.SITE_PUBLIC_HOST ?? "").trim().toLowerCase();
     if (devices && /^[a-z0-9.-]{3,253}$/.test(sitePublicHost)) {
       const { createAppRouter } = await import("./site/app-router.js");
+      const { memoirePlan } = await import("./site/mur/plan.js");
       // What no device turn touches. A list half understood protects nothing: then no device talks to Igor.
       const { parseProtected } = await import("./llm/device-turn.js");
       const { deviceAskRequest } = await import("./llm/device-ask.js");
@@ -848,6 +849,7 @@ if (siteRolesFile && siteProxies.length) {
       if (photosAlarme) app.use("/site/app/alarme-photo", (await import("./site/maison/routes-photos.js")).createPhotosAlarmeRouter(photosAlarme));
       app.use("/site/app", createAppRouter({
         readState: etats.lire,
+        plan: memoirePlan(dataDir),
         coeur: (router, bodyOf, lecteurs, reachOf) => coeur.monter(router, "app", { ha: siteHa, arreter, bodyOf, lecteurs, reachOf }),
         ...(igorAutoradio ? { autoradio: igorAutoradio } : {}),
         roles, trustedProxies: siteProxies, devices, ha: siteHa, ask: siteAsk, host: sitePublicHost, messages: deviceMessages, phone: phoneBridge,

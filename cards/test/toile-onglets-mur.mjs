@@ -106,7 +106,7 @@ const BRUNS = ["rgb(27, 26, 24)", "rgb(34, 32, 30)"];
 
 for (const id of ONGLETS) {
   courant = id;
-  await page.evaluate((i) => window.igorMur.ouvrirOnglet(i), id);
+  await page.evaluate((i) => window.igorMur.ouvrirOnglet(i, { complet: true }), id); // La page du site : le mur a d'abord la sienne (toile-sport.mjs, toile-lecture.mjs)
   const f = await cadre(id);
   check(`${id} : la page se charge`, !!f);
   if (!f) continue;
@@ -191,6 +191,14 @@ for (const id of ONGLETS) {
   } else {
     await capture(page, "onglet-" + id + ".png");
   }
+}
+// « Tout voir » de la page Sport du mur : la page du site s'ouvre sur la fiche de la séance que l'on regardait.
+await page.evaluate(() => window.igorMur.ouvrirOnglet("sport", { complet: true, seance: "s1" }));
+{
+  const f = await cadre("sport#seance=s1");
+  await page.waitForTimeout(1200);
+  const nom = SEANCES[1].nom, fi = f && await f.evaluate(() => ({ t: document.querySelector(".main").innerText, main: getComputedStyle(document.querySelector(".main")).display, side: getComputedStyle(document.querySelector(".side")).display }));
+  check("sport : ouverte sur une séance, la page montre sa fiche (" + nom + ")", !!fi && fi.t.includes(nom) && fi.main !== "none" && fi.side === "none");
 }
 check("aucune erreur de page (toile et cadres)", !site.erreurs && !erreursPage.length);
 if (erreursPage.length) console.log(erreursPage.slice(0, 5));

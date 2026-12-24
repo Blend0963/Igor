@@ -1,36 +1,25 @@
-  // ----- le son de la maison sur la toile -----
-  // Un bouton « Son » dans la barre du bas, toujours au doigt hors du verrou et de l'alarme,
-  // montré seulement quand le site propose /son à ce mur (son rôle a `son`, le son est réglé ;
-  // relu au plus toutes les minutes, et toutes les 5 s quand le panneau est ouvert). Le panneau :
-  // le volume général (−, +, la glissière), Muet, et la télé quand sa boucle est là.
-  // 0.90.1 : « Volume » ouvre une petite fenêtre, une barre verticale à tirer par source (Maison, Télé, et le lecteur qui joue) ;
-  // le volume part à la fin du geste. Plus de − / +. 23 déc. 2026 : redessiné comme la planche B du croquis 175.
+  // ----- le son de la maison sur la toile (croquis 193 : une page autour de la maquette) -----
+  // Un bouton « Son » dans la barre du bas, montré seulement quand le site propose /son à ce mur (son rôle a `son`, le son
+  // est réglé ; relu au plus toutes les minutes, et toutes les 5 s quand la page est ouverte). La page : la maquette, qui ne
+  // montre que ce qui fait du bruit, puis une glissière par source (Musique, Télé, Igor), le casque, « Tout couper », la
+  // musique ; plus bas, les casques Bluetooth. Un volume ne part qu'au lâcher du doigt ; ouvrir la page ne change rien, et
+  // un geste que le navigateur reprend pour défiler non plus. Le son coupé ne revient que d'un toucher.
   var TOILE_SON_CSS = [
-    // La barre garde « Demander à Igor » au milieu, avec « Accueil » et « Son » à gauche.
     ".barre { grid-template-columns: auto 1fr auto; } .barre .demande { justify-self: center; }",
-    ".barre .gauche { justify-self: start; display: flex; align-items: center; gap: 6px; }",
+    ".barre .gauche { justify-self: start; display: flex; align-items: center; gap: 0; }",
     ".barre .son { display: inline-flex; align-items: center; gap: 10px; height: 80px; padding: 0 24px 0 18px; font-size: 27px; border-radius: 40px; }",
     ".barre .son.muet { color: var(--t-amber); }",
-    ".panneau-son { position: absolute; left: 24px; right: 24px; bottom: calc(var(--barre-h) + 12px); z-index: 140; padding: 28px 32px; display: flex; flex-direction: column; animation: fondu 0.2s both; " + MATIERE.panneau + " }",
-    // Le croquis 175 (planche B) : l'étiquette, une rangée par source (nom, curseur, valeur), puis Muet, Musique, Fermer.
-    ".panneau-son .t { display: flex; align-items: center; gap: 12px; font-size: 19px; line-height: 23px; min-height: 26px; margin-bottom: 14px; " + MATIERE.etiquette + " } .panneau-son .t svg { font-size: 26px; color: var(--t-mute); }",
-    ".panneau-son .t .etat { margin-left: auto; font-size: 21px; font-weight: 400; letter-spacing: .04em; text-transform: none; }",
-    ".panneau-son .cols { display: flex; flex-direction: column; }",
-    ".panneau-son .col { min-height: 84px; display: flex; flex-direction: row; align-items: center; gap: 22px; }",
-    // 0.94.1 : une source sans son reste visible, grisée (on sait toujours où elle est).
-    ".panneau-son .col.eteinte { opacity: .4; pointer-events: none; }",
-    ".panneau-son .col[hidden] { display: none; }",
-    ".panneau-son .nom { font-size: 25px; color: var(--t-dim); flex: 0 0 120px; order: 0; text-align: left; line-height: 1.1; max-height: 2.2em; overflow: hidden; overflow-wrap: anywhere; }",
-    ".panneau-son .val { order: 2; flex: 0 0 70px; text-align: right; font: 400 28px var(--t-num); color: var(--t-fg); }",
-    // Le curseur commun : une piste en creux, remplie d'une lumière douce, un repère clair au bout.
-    ".panneau-son .glisse { position: relative; order: 1; flex: 1; height: 64px; border-radius: 32px; overflow: hidden; touch-action: none; " + MATIERE.piste + " }",
-    ".panneau-son .glisse .rempli { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 32px; " + MATIERE.plein + " } .panneau-son .glisse .rempli::after { content: ''; position: absolute; right: 9px; top: 14px; bottom: 14px; width: 5px; border-radius: 3px; background: var(--t-fg); }",
-    ".panneau-son .bas { display: flex; gap: 14px; margin-top: 20px; }",
-    ".panneau-son .bas button { font: 500 25px var(--t-font); padding: 0 31px; height: 72px; border-radius: 36px; " + MATIERE.pilule + " } .panneau-son .bas .muet { margin-right: auto; }",
-    ".panneau-son .bas .muet.on { " + MATIERE.actif + " }",
-    ".panneau-son .ligne.off { opacity: 0.4; }",
+    ".pan.son .trou { top: 180px; height: 800px; } .panneau-son[hidden] { display: none; }",
+    // Une source : son pictogramme, son nom et ce qu'elle joue, sa valeur, sa glissière.
+    ".panneau-son .col { display: flex; align-items: center; gap: 26px; height: 118px; } .panneau-son .col[hidden] { display: none; } .panneau-son .col > .corps { flex: 1; min-width: 0; }",
+    ".panneau-son .col .tete-s { display: flex; align-items: baseline; gap: 16px; font-size: 26px; } .panneau-son .col .sous-s { flex: 1; min-width: 0; font-size: 21px; color: #a29c92; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .panneau-son .col .val { " + MATIERE.num + " } .panneau-son .col .cur { margin-top: 14px; }",
+    // Une source sans son reste visible, grisée (on sait toujours où elle est).
+    ".panneau-son .col.eteinte { opacity: .4; pointer-events: none; } .panneau-son .col.eteinte .cur i { visibility: hidden; }",
+    // Ce qui joue fait des ronds sur la maquette, trois fois à l'arrivée sur la page, puis plus rien ne bouge.
+    ".plan[data-vue=son] .puce.on::after { content: ''; position: absolute; inset: -2px; border-radius: 50%; border: 3px solid rgb(var(--c)); opacity: 0; animation: son-onde 2.4s ease-out 3; } @keyframes son-onde { from { transform: scale(1); opacity: .7; } to { transform: scale(3); opacity: 0; } }",
+    "@media (prefers-reduced-motion: reduce) { .plan[data-vue=son] .puce.on::after { animation: none; } }",
     // Le casque (17 déc. 2026) : les casques appairés, « Connecter », puis Casque / Enceintes et Déconnecter.
-    ".panneau-son .casques { margin-top: 14px; padding-top: 14px; " + MATIERE.filet + " display: flex; flex-direction: column; gap: 12px; }",
+    ".panneau-son .casques { display: flex; flex-direction: column; gap: 12px; }",
     ".panneau-son .casques[hidden] { display: none; }",
     ".panneau-son .casques .ligne-c { display: flex; align-items: center; gap: 14px; min-height: 72px; }",
     ".panneau-son .casques .nom-c { flex: 1; font-size: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
@@ -47,64 +36,68 @@
   ].join("\n");
   var TOILE_HP = toileTraitSvg("son");
 
-  // `api` : la base de l'API du mur ; `demander(chemin, init)` et `poster(chemin, corps)` : ceux de la toile.
-  function toileSonMaison(parent, gauche, o) {
+  // `api` : la base de l'API du mur ; `demander(chemin, init)` et `poster(chemin, corps)` : ceux de la toile ;
+  // `ouvrirPage()` : le mur passe sur la page Son ; `fermerPage()` : il revient à l'accueil.
+  function toileSonMaison(gauche, o) {
     var bouton = el("button", "son", gauche);
     bouton.type = "button";
     bouton.innerHTML = TOILE_HP;
     el("span", "", bouton, "Volume");
     bouton.setAttribute("aria-label", "Volume");
     bouton.hidden = true;
-    var p = el("div", "panneau-son", parent);
+    var pan = o.pan, page = toileObjet(pan, "Son", 1000);
+    var trou = el("div", "trou", page.haut);
+    var etatTx = page.etat;
+    var p = el("div", "ob-bas panneau-son", page.bas);
     p.hidden = true;
-    var t = el("div", "t", p);
-    toileTrait("son", t); el("span", "", t, "Son de la maison");
-    var etatTx = el("span", "etat", t, "");
-    var cols = el("div", "cols", p);
-    // Une colonne : une barre à tirer (0–100). L'envoi se fait à la fin du geste ; `envoi(n)` pose le volume.
-    function colonne(nom, envoi) {
-      var c = el("div", "col", cols);
-      var v = el("span", "val", c, "—");
-      var g = el("div", "glisse", c), plein = el("div", "rempli", g);
-      var nomEl = el("span", "nom", c, nom);
-      g.setAttribute("role", "slider"); g.setAttribute("aria-valuemin", "0"); g.setAttribute("aria-valuemax", "100"); g.setAttribute("aria-label", "Volume " + nom);
-      var x = { l: c, v: v, g: g, nom: nomEl, bouge: false, valeur: null };
-      function montrer(n) { plein.style.width = n + "%"; v.textContent = String(n); g.setAttribute("aria-valuetext", n + " %"); g.setAttribute("aria-valuenow", String(n)); }
-      x.poser = function (n) { x.valeur = n; montrer(n); };
-      function depuis(e) { var r = g.getBoundingClientRect(); return Math.max(0, Math.min(100, Math.round(100 * (e.clientX - r.left) / (r.width || 1)))); }
-      var en = 0;
-      g.addEventListener("pointerdown", function (e) { x.bouge = true; en = depuis(e); try { g.setPointerCapture(e.pointerId); } catch (_) {} montrer(en); });
-      g.addEventListener("pointermove", function (e) { if (x.bouge) { en = depuis(e); montrer(en); } });
-      g.addEventListener("pointerup", function (e) { if (!x.bouge) return; x.bouge = false; en = depuis(e); x.valeur = en; montrer(en); envoi(en); });
-      g.addEventListener("pointercancel", function () { x.bouge = false; if (x.valeur != null) montrer(x.valeur); });
+    var cols = toileObjetCarte(p, "", "cols"); cols.firstChild.remove();
+    function colonne(icone, c, nom, sous, envoi) {
+      var l = el("div", "col", cols);
+      l.style.setProperty("--c", c);
+      var ic = el("span", "ic", l);
+      if (icone) toileTrait(icone, ic); else toileOeil(ic, false);
+      var corps = el("div", "corps", l), t = el("div", "tete-s", corps);
+      el("span", "nom", t, nom);
+      var x = { l: l, sous: el("span", "sous-s", t, sous || ""), v: el("span", "val", t, "—") };
+      x.cur = toileCurseur(corps, "Volume " + nom, c, {
+        sur: function (v) { x.v.textContent = String(Math.round(v * 100)); },
+        fin: function (v) { x.v.textContent = String(Math.round(v * 100)); envoi(Math.round(v * 100)); },
+        rendu: function () { if (x.cur.valeur != null) x.v.textContent = String(Math.round(x.cur.valeur * 100)); }
+      });
+      x.g = x.cur.el; x.g.classList.add("glisse");
+      x.poser = function (n) { if (x.cur.tient()) return; x.cur.poser(n / 100); x.v.textContent = String(n); x.g.setAttribute("aria-valuetext", n + " %"); };
       return x;
     }
-    // 0.94.1 : plus de barre « Maison » (le volume général se règle une fois, le maximum sur les enceintes) :
-    // une barre par source, toujours là, grisée quand elle ne joue pas : Télé, puis Musique.
-    var tele = colonne("Télé", function (n) { envoyer("volume", { cible: "tele", volume: n }); });
     var joue = null;
-    var colJoue = colonne("Musique", function (n) {
+    var colJoue = colonne("note", OBJET_VIOLET, "Musique", "", function (n) {
       if (!joue) return;
-      o.poster(o.api() + "/toile/musique/commande", { commande: "volume", valeur: n, lecteur: joue.lecteur }).catch(function () {});
+      o.poster(o.api() + "/toile/musique/commande", { commande: "volume", valeur: n, lecteur: joue.lecteur }).then(function (x) { if (!x.ok) rater(); }).catch(rater);
     });
-    function eteindre(c) { c.l.classList.add("eteinte"); c.v.textContent = "—"; }
-    eteindre(colJoue);
+    var tele = colonne("film", OBJET_BLEU, "Télé", "", function (n) { envoyer("volume", { cible: "tele", volume: n }); });
     // La voix d'Igor seule (le volume de chacune de ses phrases sur la machine du son) ; cachée avec un igor-sound d'avant.
-    var colIgor = colonne("Igor", function (n) { envoyer("volume", { cible: "igor", volume: n }); });
+    var colIgor = colonne(null, OBJET_ROUGE, "Igor", "sa voix", function (n) { envoyer("volume", { cible: "igor", volume: n }); });
     colIgor.l.hidden = true;
+    function eteindre(c) { c.l.classList.add("eteinte"); c.v.textContent = "—"; }
+    eteindre(colJoue); eteindre(tele);
     function lireJoue() {
       if (!ouvert) return;
       o.demander(o.api() + "/toile/musique").then(function (x) { return x.ok ? x.json() : null; }).then(function (j) {
-        var e = j && j.etat;
-        if (!e || e.etat !== "lecture") { joue = null; colJoue.g.setAttribute("aria-label", "Volume Musique"); eteindre(colJoue); return; }
+        var e = j && j.etat, joueT = !!e && e.etat === "lecture";
+        tMus.el.classList.toggle("on", joueT);
+        if (!joueT) { joue = null; colJoue.sous.textContent = ""; colJoue.g.setAttribute("aria-label", "Volume Musique"); eteindre(colJoue); return; }
         joue = { lecteur: j.lecteur || e.lecteur };
-        colJoue.l.classList.remove("eteinte");
+        colJoue.sous.textContent = [piecesTexte(e.titre || "", 80), piecesTexte(e.artiste || "", 60)].filter(Boolean).join(" · ");
         colJoue.g.setAttribute("aria-label", "Volume Musique" + (e.nom ? " : " + piecesNomLecteur(e.nom) : ""));
-        if (!colJoue.bouge && typeof e.volume === "number") colJoue.poser(Math.round(e.volume));
+        if (typeof e.volume === "number") { colJoue.l.classList.remove("eteinte"); colJoue.poser(Math.round(e.volume)); } else eteindre(colJoue);
       }).catch(function () {});
     }
+    var tuiles = el("div", "g3", p);
+    var tCasque = toileObjetTuile(tuiles, "mobile", "Casque", "aucun", OBJET_AMBRE, "casque", function () { toileObjetVoir(casques); });
+    var tMuet = toileObjetTuile(tuiles, "pause", "Tout couper", "toute la maison", OBJET_AMBRE, "muet", function () { if (etat) envoyer("muet", { muet: !etat.general.muet }); });
+    var tMus = toileObjetTuile(tuiles, "note", "Musique", "ouvrir", OBJET_VIOLET, "musique", function () { if (window.IgorToileMusique) window.IgorToileMusique.ouvrir(); });
     // Les casques Bluetooth : montrés seulement par un igor-sound qui les liste.
-    var casques = el("div", "casques", p);
+    var suite = el("div", "panneau-son", page.suite); suite.hidden = true;
+    var casques = el("section", "ca casques", suite);
     casques.hidden = true;
     var ATTENTE = { connecter: "Connexion…", appairer: "Appairage… (jusqu'à 40 s)", oublier: "Oubli…", rechercher: "Recherche…", musique: "Qualité musique…" };
     function bt(action, appareil) {
@@ -173,62 +166,63 @@
       });
       if (b.recherche && !trouves.length) el("div", "sous-c", casques, "Mettez le casque en mode appairage…");
     }
-    var bas = el("div", "bas", p);
-    var muet = el("button", "muet", bas, "Muet"); muet.type = "button";
-    var fermer = el("button", "", bas, "Fermer"); fermer.type = "button";
-    var etat = null, vuA = 0, ouvert = false;
-    document.defaultView && window.addEventListener("igor-mur-volume", function () { if (!ouvert) bouton.click(); });
+    var etat = null, vuA = 0, ouvert = false, releve = null, dit = 0;
+    window.addEventListener("igor-mur-volume", function () { if (!ouvert && !bouton.hidden) o.ouvrirPage(); });
 
+    function etatDire(t, err) { etatTx.textContent = t; etatTx.classList.toggle("err", !!err); if (err) dit = Date.now(); }
+    function rater() { etatDire("Le réglage n'est pas passé", true); }
     function dessiner(e) {
       etat = e;
       bouton.hidden = false;
       bouton.classList.toggle("muet", !!e.general.muet);
-      var n = e.tele && typeof e.tele.volume === "number" ? e.tele.volume : null;
-      if (n == null) eteindre(tele);
-      else { tele.l.classList.remove("eteinte"); if (!tele.bouge) tele.poser(n); }
+      var n = e.tele && typeof e.tele.volume === "number" ? e.tele.volume : null, b = e.bluetooth || {}, auCasque = e.general.sortie === "casque";
+      if (n == null) eteindre(tele); else { tele.l.classList.remove("eteinte"); tele.poser(n); }
+      tele.sous.textContent = auCasque ? "dans le casque" : (Array.isArray(b.appareils) && b.appareils.length) ? "au casque possible" : "";
       var ni = e.igor && typeof e.igor.volume === "number" ? e.igor.volume : null;
       colIgor.l.hidden = ni == null;
-      if (ni != null && !colIgor.bouge) colIgor.poser(ni);
-      muet.classList.toggle("on", !!e.general.muet);
-      muet.textContent = e.general.muet ? "Remettre le son" : "Muet";
-      var dit = [];
-      if (e.general.sortie === "casque") dit.push("casque");
-      if (e.bluetooth && e.bluetooth.appareil) dit.push(e.bluetooth.appareil);
-      etatTx.textContent = dit.join(" · ");
+      if (ni != null) colIgor.poser(ni);
+      var muet = !!e.general.muet;
+      tMuet.el.classList.toggle("on", muet); tMuet.el.setAttribute("aria-pressed", muet ? "true" : "false");
+      tMuet.titre.textContent = muet ? "Remettre le son" : "Tout couper"; tMuet.sous.textContent = muet ? "le son est coupé" : "toute la maison";
+      tCasque.el.classList.toggle("on", auCasque); tCasque.sous.textContent = b.appareil ? piecesTexte(b.appareil, 40) : "aucun";
+      // Un réglage refusé reste dit six secondes.
+      if (Date.now() - dit > 6000) etatDire(muet ? "Son coupé" : auCasque ? "Dans le casque" : "Toute la maison");
       dessinerCasques(e);
+      tCasque.el.hidden = casques.hidden;
     }
     function lire(force) {
       if (!force && !ouvert && Date.now() - vuA < 60000) return;
       vuA = Date.now();
       o.demander(o.api() + "/son").then(function (x) {
         if (x.ok) return x.json();
-        // Pas proposé à ce mur (ancien site, rôle sans `son`, son non réglé, verrouillé) : pas de bouton.
-        if (x.status !== 502) { bouton.hidden = true; fermerPanneau(); return null; }
-        etatTx.textContent = "Son de la maison injoignable";
+        // Pas proposé à ce mur (ancien site, rôle sans `son`, son non réglé, verrouillé) : pas de bouton, pas de page.
+        if (x.status !== 502) { bouton.hidden = true; if (ouvert) o.fermerPage(); return null; }
+        etatDire("Son de la maison injoignable", true);
         return null;
       }).then(function (e) { if (e && e.general && e.tele) dessiner(e); }).catch(function () {});
     }
     function envoyer(quoi, corps) {
       o.poster(o.api() + "/son/" + quoi, corps).then(function (x) { return x.ok ? x.json() : null; }).then(function (e) {
-        if (e && e.general && e.tele) dessiner(e); else { etatTx.textContent = "Le réglage n'est pas passé"; lire(true); }
-      }).catch(function () { etatTx.textContent = "Le réglage n'est pas passé"; });
+        if (e && e.general && e.tele) dessiner(e); else { rater(); lire(true); }
+      }).catch(rater);
     }
-    function fermerPanneau() { ouvert = false; p.hidden = true; if (suivi) { clearTimeout(suivi); suivi = null; } }
-    bouton.addEventListener("click", function () {
-      if (ouvert) { fermerPanneau(); return; }
-      o.avantOuvrir();
-      ouvert = true; p.hidden = false;
-      if (etat) dessiner(etat);
-      lire(true); lireJoue();
-    });
-    muet.addEventListener("click", function () { if (etat) envoyer("muet", { muet: !etat.general.muet }); });
-    fermer.addEventListener("click", fermerPanneau);
+    bouton.addEventListener("click", function () { if (ouvert) o.fermerPage(); else o.ouvrirPage(); });
+    function cacher() { ouvert = false; p.hidden = suite.hidden = true; clearInterval(releve); if (suivi) { clearTimeout(suivi); suivi = null; } }
     return {
+      trou: trou,
       lire: function () { lire(false); },
-      fermer: fermerPanneau,
-      // Le panneau : toile-musique.js y pose son bouton « Musique » (ce qui joue, avec toutes ses commandes).
-      panneau: p,
+      // La page s'ouvre (toile-ecrans.js) : le son et ce qui joue sont lus, puis relus toutes les 5 s (le son, par la toile).
+      montrer: function () {
+        if (ouvert) return;
+        ouvert = true; pan.scrollTop = 0; p.hidden = suite.hidden = false; dit = 0;
+        etatDire("Toute la maison");
+        if (etat) dessiner(etat);
+        lire(true); lireJoue();
+        clearInterval(releve); releve = setInterval(function () { if (document.hidden) return; lireJoue(); }, 5000);
+      },
+      cacher: cacher,
+      permis: function () { return !bouton.hidden; },
       // Verrou ou alarme : rien du son ne reste, le bouton se remontre à la prochaine lecture permise.
-      oublier: function () { fermerPanneau(); bouton.hidden = true; etat = null; vuA = 0; }
+      oublier: function () { cacher(); bouton.hidden = true; etat = null; vuA = 0; }
     };
   }

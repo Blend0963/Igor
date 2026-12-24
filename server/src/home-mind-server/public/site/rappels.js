@@ -213,7 +213,7 @@
   function dateLocale(d) { return d.getFullYear() + "-" + aDeux(d.getMonth() + 1) + "-" + aDeux(d.getDate()); }
 
   /** Créer (r = null) ou modifier un rappel. Le résumé du matin : seulement « où il sonne ». */
-  function editer(r) {
+  function editer(r, depart) {
     C.dialogue(function (d, fermer) {
       var resume = r && r.resume, condition = r && r.condition;
       el("h3", "", d, !r ? "Nouveau rappel" : resume ? "Résumé du matin" : r.sorte === "tache" ? "Modifier la tâche" : "Modifier le rappel");
@@ -221,7 +221,7 @@
       if (resume) el("p", "", d, "Son heure et son contenu se règlent dans « Réglages d'Igor ». Ici, vous choisissez seulement où il sonne.");
       if (condition) el("p", "", d, "« " + description(r) + " » : pour changer la condition, redites-le à Igor.");
       var v = {
-        sorte: r ? r.sorte : "rappel", texte: r ? r.texte : "",
+        sorte: r ? r.sorte : "rappel", texte: r ? r.texte : depart || "",
         facon: !r ? "une" : r.repete ? (r.repete.tous === "jour" ? "jour" : r.repete.tous === "mois" ? "mois" : "jours") : "une",
         jours: r && r.repete && r.repete.jours ? r.repete.jours.slice() : [new Date().getDay() || 7],
         ou: r ? r.ou.slice() : ["telephone"], commun: r ? r.commun : false,
@@ -332,5 +332,12 @@
     });
   }
 
-  charger();
+  // « /site/rappels#nouveau » ouvre l'ajout, « #nouveau=<texte> » avec son texte déjà écrit (le mur : « Me le rappeler »).
+  charger().then(function () {
+    var m = /^#nouveau(?:=(.*))?$/.exec(location.hash || ""), t = "";
+    if (!m) return;
+    try { t = decodeURIComponent(m[1] || "").slice(0, 200); } catch (e) { /* adresse abîmée : un rappel vide */ }
+    history.replaceState(null, "", location.pathname);
+    editer(null, t);
+  });
 })();

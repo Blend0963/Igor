@@ -44,3 +44,16 @@
       var i = el("i", "", d); i.style.setProperty("--p", p + "%"); i.setAttribute("role", "img"); i.setAttribute("aria-label", "pluie " + p + " %");
     });
   }
+  // La météo en deux mots (croquis 193, en haut de l'accueil) : le ciel, la température, et la pluie annoncée dans les douze
+  // heures (la première heure à 50 % ou plus ; s'il pleut déjà, celle où elle s'arrête). Rien d'annoncé : rien de plus.
+  function toileMeteoMots(zone, mt) {
+    var m = mt.maintenant, ciel = toileMeteoCiel(m), trait = METEO_TRAITS[ciel] || "nuage", t = Date.now(), mots = String(meteoMurCiel(m.code, m.jour) || "").toLowerCase();
+    var eau = /^(pluie|neige|orage|grele)$/.test(trait);
+    var h = (Array.isArray(mt.heures) ? mt.heures : []).filter(function (x) { var d = new Date(x.t).getTime(); return d > t && d < t + 43200000 && typeof x.pluieProba === "number" && (eau ? x.pluieProba < 30 : x.pluieProba >= 50); })[0];
+    if (h) mots += (mots ? ", " : "") + (eau ? "fin vers " : "pluie vers ") + new Date(h.t).getHours() + " h";
+    zone.hidden = false; zone.replaceChildren();
+    zone.style.setProperty("--ciel", ciel === "soleil" || ciel === "peu" ? "var(--t-c-ambre)" : "var(--t-c-bleu)");
+    var r = el("div", "r", zone); toileTrait(trait, r);
+    el("span", "t0", r, typeof m.temp === "number" && isFinite(m.temp) ? String(Math.round(m.temp)).replace("-", "−") + "°" : "–");
+    el("div", "c", zone, mots);
+  }

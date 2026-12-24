@@ -98,4 +98,4 @@ check("l'échec : l'erreur est dite", (await dansToile(page, (r) => (r.querySele
 check("aucune erreur de la page", !site.erreurs);
 await page.close();
 await browser.close();
-bilan();
+process.exit(bilan() ? 1 : 0);

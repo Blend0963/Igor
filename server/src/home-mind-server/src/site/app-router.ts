@@ -55,6 +55,7 @@ export interface TourMaison {
 import { questionLourde } from "./mur/lourdes.js";
 import { demandeDeLAppareil } from "../pieces/portes.js";
 import type { DemandePieces } from "../pieces/demande.js";
+import { planVu, VOIX_IGOR, type MemoirePlan } from "./mur/plan.js";
 import { recevoirFavoris } from "./mur/favoris-transports.js";
 import type { Composition } from "../pieces/schema.js";
 import { demandeDeSilence } from "../llm/silence.js";
@@ -228,6 +229,8 @@ export interface AppOptions {
   montre?: MontreOptions;
   /** L'état d'une entité de Home Assistant (la clé du mur, key-gate.ts) ; absent : clé « inconnu », un rôle `key_locked` est verrouillé. */
   readState?: LireEtat;
+  /** Le plan de la maison (mur/plan.ts), lu seulement ; sans lui, l'application ne montre pas de maquette. */
+  plan?: MemoirePlan;
   now?: () => number;
   log?: (line: string) => void;
 }
@@ -485,6 +488,18 @@ export function createAppRouter(options: AppOptions): Router {
     } catch {
       res.status(502).json({ error: "home assistant unavailable" });
     }
+  });
+
+  // Le plan de la maison pour la maquette de l'application : lu seulement (les places se règlent au mur). Il décrit un
+  // logement : jamais à la voiture, à un rôle sans tableau de la maison, ni à un appareil dont personne ne répond.
+  router.get("/toile/plan", async (req: Signed, res: Response) => {
+    res.setHeader("Cache-Control", "no-store");
+    const role = req.role!;
+    if (!req.device!.owner || role.vehicle || role.dashboards.length === 0) return void res.status(403).json({ error: "not allowed" });
+    const lu = options.plan?.lire();
+    if (!lu) return void res.json({ plan: null, modifiable: false });
+    const reach = await reachOf(role);
+    res.json({ plan: planVu(lu.plan, (id) => (id === VOIX_IGOR.entite ? role.talk : reach.mayRead(id))), rev: lu.rev, modifiable: false });
   });
 
   router.post("/service", async (req: Signed, res: Response) => {

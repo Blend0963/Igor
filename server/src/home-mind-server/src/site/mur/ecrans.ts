@@ -6,6 +6,7 @@
  *   GET  /toile/accueil            agenda du jour, « En ce moment » (moments, autres), lumières allumées, épingles, nuit
  *   GET  /toile/maison             les pièces et leurs appareils (états, sans jeton)
  *   GET  /toile/maison/:piece      une pièce (ou « reseau ») avec ses jetons ⚡
+ *   GET, PUT /toile/plan           le plan de la maison et la place des appareils, pour la maquette (plan.ts)
  *   GET  /toile/passages           les passages réglés pour ce mur, sinon ceux de l'arrêt le plus proche de la maison
  *   POST /toile/passages/annuler   remet le réglage d'avant (404 s'il n'y en a pas)
  *   GET  /toile/mots               la liste de mots français du clavier (texte brut, un mot par ligne, mise en cache)
@@ -44,7 +45,8 @@ import type { ResultatActualites } from "../../sources/actualites.js";
 import { nouvelIdPiece, DUREE_BOUTONS_MS } from "../../pieces/compositeur.js";
 import { JETON, pieceIgorSchema } from "../../pieces/schema.js";
 import { memoirePerso, validerPerso, type MemoirePerso } from "./maison-perso.js";
-import { trouverReveil, vueReveil } from "./reveil.js";
+import { memoirePlan, monterPlan, type MemoirePlan } from "./plan.js";
+import { trouverReveils, vueReveil } from "./reveil.js";
 import { detailPiece, lumieresAllumees, pourLeMur, vueMaison, type PieceHa, type RegistreHa } from "./maison.js";
 import { readFileSync } from "node:fs";
 import { maisonNoire, heureLocale, NUIT_DEBUT_H, NUIT_FIN_H } from "./nuit.js";
@@ -96,6 +98,11 @@ export interface DepsEcrans {
   portee: (role: Role) => Promise<PorteeMur>;
   /** Les choix de la Maison (mur_maison_perso) ; sans lui, en mémoire. */
   perso?: MemoirePerso;
+  /** Le plan de la maison (mur_plan.json) ; sans lui, pas de maquette. */
+  plan?: MemoirePlan;
+  /** Le mode invité et l'alarme : le plan ne s'enregistre pas alors. */
+  invite?: () => boolean;
+  alarme?: () => boolean;
   /** Le propriétaire de CET appareil est celui d'Igor (même condition que les pages du propriétaire, onglets.ts). */
   proprietaireDIgor?: (appareil: string) => boolean;
   /** Écrit les favoris de la bourse (réglage `bourse_valeurs`). */
@@ -202,6 +209,17 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
   monterBourse(router, {
     garde, now, ...(d.serieBourse ? { serie: d.serieBourse } : {}),
     ...(d.ecrireFavoris ? { ecrireFavoris: d.ecrireFavoris } : {}), ...(d.proprietaireDIgor ? { proprietaireDIgor: d.proprietaireDIgor } : {}),
+  });
+
+  // Le plan de la maison et la place des appareils (plan.ts), pour la maquette.
+  monterPlan(router, {
+    appareils: async (g) => {
+      const p = await d.portee(g.role), f = jetonsPour(g.role, g.appareil, p);
+      const v = vueMaison(await d.etats(), d.pieces(), p.lisible, d.registre?.(), { perso: perso.lire(), modifier: false, maintenant: now() });
+      return v.pieces.flatMap((x) => (detailPiece(v, x.id, f)?.appareils ?? []).map((a) => ({ ...a, piece: x.nom })));
+    },
+    garde, lisible: async (role) => (await d.portee(role)).lisible, memoire: d.plan ?? memoirePlan(undefined), now, log,
+    ...(d.proprietaireDIgor ? { proprietaireDIgor: d.proprietaireDIgor } : {}), ...(d.invite ? { invite: d.invite } : {}), ...(d.alarme ? { alarme: d.alarme } : {}),
   });
 
   const perso = d.perso ?? memoirePerso(undefined);
@@ -400,8 +418,8 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     // `?tous=1` : le panneau « et N autres » demande tous les moments (20 au plus) ; mêmes règles d'accès.
     const plafond = req.query.tous === "1" ? MOMENTS_TOUS_MAX : MOMENTS_MAX;
     // Le réveil (Alarm Clocks) : seulement s'il y en a un au registre, lisible par ce mur.
-    const rev = trouverReveil(d.registre?.(), p.lisible);
-    const reveil = rev ? vueReveil(rev, etats, f, p.lisible) : undefined;
+    const [rev, ...autresRev] = trouverReveils(d.registre?.(), p.lisible);
+    const reveil = rev ? vueReveil(rev, etats, f, p.lisible, autresRev) : undefined;
     const noir = maisonNoire({ eteinteDepuis: d.eteinteDepuis?.(), delaiS: d.regles?.()?.delai_s, now: t });
     res.json({
       a: t,

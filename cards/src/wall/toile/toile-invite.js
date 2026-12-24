@@ -247,6 +247,8 @@
         dessinerPuce(x);
         return c;
       },
+      // « Mode invité » des Réglages : la même question que la pastille.
+      inviter: function (ancre) { if (presencePuce(etat).invite) expliquer(ancre); else confirmer(ancre); },
       appliquer: function (e) {
         etat = e && typeof e === "object" ? e : {};
         var invite = presencePuce(etat).invite;

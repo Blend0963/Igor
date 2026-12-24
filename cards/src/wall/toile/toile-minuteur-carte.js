@@ -13,6 +13,18 @@
     return (h ? h + ":" : "") + pad(Math.floor(s / 60) % 60) + ":" + pad(s % 60);
   }
   function toileMinuteurSur(ms) { var s = Math.round(ms / 1000); return s < 60 ? s + " s" : s % 60 ? Math.floor(s / 60) + " min " + pad(s % 60) : toileDureeDite(s / 60); }
+  // Une minute de plus ; terminé : une minute à partir de maintenant.
+  function toileMinuteurPlus(id) {
+    toileMinuteurChanger(id, function (m) {
+      var t = Date.now();
+      // Terminé : une minute de plus à partir de maintenant.
+      if (m.pause == null && m.fin <= t) { m.fin = t + 60000; m.duree = 60000; m.sonne = false; return; }
+      m.duree += 60000;
+      if (m.pause != null) m.pause += 60000; else m.fin += 60000;
+    });
+  }
+  // Un minuteur lancé sans nom porte sa durée : la ligne la dit déjà.
+  function toileMinuteurNom(m) { return /^\d+ (min|h)$|^[\d:]+$/.test(m.nom) ? "Minuteur" : m.nom; }
   function toileMinuteursCartes(zone) {
     var cartes = {};
     function creer(id) {
@@ -23,13 +35,7 @@
       toileTrait("croix", croix);
       x.croix = croix; x.plus = plus;
       plus.addEventListener("click", function () {
-        toileMinuteurChanger(id, function (m) {
-          var t = Date.now();
-          // Terminé : une minute de plus à partir de maintenant.
-          if (m.pause == null && m.fin <= t) { m.fin = t + 60000; m.duree = 60000; m.sonne = false; return; }
-          m.duree += 60000;
-          if (m.pause != null) m.pause += 60000; else m.fin += 60000;
-        });
+        toileMinuteurPlus(id);
         dessiner();
       });
       croix.addEventListener("click", function () { toileMinuteursRetirer(id); dessiner(); });
@@ -39,8 +45,7 @@
       var t = Date.now(), vus = {};
       toileMinuteursTic().forEach(function (m) {
         var x = cartes[m.id] || (cartes[m.id] = creer(m.id)), fini = m.pause == null && m.fin <= t, reste = toileMinuteurReste(m);
-        // Un minuteur lancé sans nom porte sa durée : la carte la dit déjà.
-        var nom = /^\d+ (min|h)$|^[\d:]+$/.test(m.nom) ? "Minuteur" : m.nom;
+        var nom = toileMinuteurNom(m);
         vus[m.id] = true;
         x.el.classList.toggle("fini", fini); x.el.classList.toggle("pause", m.pause != null);
         x.h.textContent = toileMinuteurDit(reste);

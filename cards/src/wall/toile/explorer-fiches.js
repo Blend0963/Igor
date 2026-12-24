@@ -15,7 +15,7 @@
   var EXPLORER_FICHES_CSS = [
     ".explorer .feuille { " + MATIERE.flottantDense + " border-radius: var(--t-r-bloc); padding: 22px 26px 24px; max-height: 900px; overflow-y: auto; }",
     // Les boutons d'un itinéraire restent sous le doigt quand la fiche, longue, défile.
-    ".explorer .feuille .actions.colle { position: sticky; bottom: -24px; background: var(--t-card); background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--t-card), var(--t-card2)) 28px); padding: 28px 0 24px; margin-top: -16px; margin-bottom: -24px; z-index: 1; pointer-events: none; } .explorer .feuille .actions.colle > * { pointer-events: auto; }",
+    ".explorer .feuille .actions.colle { position: sticky; bottom: -24px; background: linear-gradient(to bottom, transparent, #262626 28px); padding: 28px 26px 24px; margin: -16px -26px -24px; z-index: 1; pointer-events: none; } .explorer .feuille .actions.colle > * { pointer-events: auto; }",
     ".explorer .feuille .fiche { display: flex; flex-direction: column; gap: 16px; }",
     ".explorer .feuille .tete { display: flex; align-items: flex-start; gap: 18px; }",
     ".explorer .feuille .tete .ic { flex: none; width: 72px; height: 72px; border-radius: 20px; display: grid; place-items: center; background: var(--t-blue); color: var(--t-choisi-fg); font-size: 38px; }",

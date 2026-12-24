@@ -1,12 +1,16 @@
   // ----- l'onglet « Bourse » du mur (0.94.0, croquis 137) -----
-  // Le site donne les valeurs suivies (GET /toile/bourse → { valeurs: [{ nom, symbole, cours, devise, variation_pct,
-  // ouvert, mini }], introuvables, graphique, note }) et la série de l'une d'elles (GET /toile/bourse/serie?nom=&periode=
-  // → { points: [{ t, o, h, l, c }], cours, devise, variation_pct, ouvert }). En haut, la valeur choisie en grand
-  // (courbe ou bougies, Jour · Semaine · Mois · An) ; dessous, la liste avec sa petite courbe du jour. La voix peut
-  // l'ouvrir sur une valeur, une période et un graphique (la pièce `onglet` : donnees.valeur, periode, graphique).
-  // Sans la clé, le site répond 403. Des cours indicatifs : la note de Yahoo reste en bas. Tout texte par textContent.
+  // La page du croquis 193 : ce qu'on possède (ou la valeur choisie) en grand, sa courbe que le doigt remonte, les périodes,
+  // puis les valeurs. Le site donne les valeurs suivies (GET /toile/bourse → { valeurs: [{ nom, symbole, cours, devise,
+  // variation_pct, ouvert, mini }], introuvables, graphique, note }), la série de l'une d'elles (GET /toile/bourse/serie?nom=
+  // &periode= → { points: [{ t, o, h, l, c }], cours, devise, variation_pct, ouvert }) et le portefeuille du propriétaire d'Igor
+  // (GET /moi/bourse/portefeuille : lu seulement, jamais écrit d'ici ; refusé ou vide, la page montre les valeurs suivies).
+  // La courbe du portefeuille : les parts d'aujourd'hui aux cours passés. La voix peut ouvrir la page sur une valeur, une
+  // période et un graphique (la pièce `onglet` : donnees.valeur, periode, graphique). Sans la clé, le site répond 403. Des
+  // cours indicatifs : la note de Yahoo reste en bas. Tout texte par textContent.
   // Les sept périodes (croquis 138) ; le cœur les redonne dans `periodes`, ceci sert en attendant sa réponse.
   var TOILE_BOURSE_PERIODES = [["jour", "24 h"], ["3jours", "3 jours"], ["semaine", "1 semaine"], ["mois", "1 mois"], ["6mois", "6 mois"], ["an", "1 an"], ["5ans", "5 ans"]];
+  // Le mot de chaque période sur le segment, et dans « + 1,2 % sur un mois ».
+  var TOILE_BOURSE_MOTS = { jour: ["Jour", "aujourd'hui"], "3jours": ["3 jours", "sur trois jours"], semaine: ["Semaine", "sur une semaine"], mois: ["Mois", "sur un mois"], "6mois": ["6 mois", "sur six mois"], an: ["Année", "sur un an"], "5ans": ["5 ans", "sur cinq ans"] };
   var TOILE_BOURSE_FAVORIS_MAX = 8;
   // Ce que vaut une bougie : l'intervalle des cours lus chez Yahoo (ouverture, plus haut, plus bas, clôture réels),
   // le même que PERIODES_BOURSE du cœur (sources/bourse-serie.ts).
@@ -14,33 +18,16 @@
   var TOILE_BOURSE_GRAPHIQUES = [["courbe", "Courbe"], ["bougies", "Bougies"]];
   var TOILE_BOURSE_MS = 60000;
   var TOILE_BOURSE_CSS = [
-    // La matière (croquis 175, déduite de la Maison et de l'accueil : non dessinée) : les périodes et le genre de
-    // graphique sont des puces (celle qui est choisie pleine et claire), la valeur en grand une carte en relief, chaque
-    // valeur de la liste une tuile (celle qui est montrée est enfoncée, comme une machine ouverte de la Maison),
-    // « Mes valeurs » une carte dont les lignes sont des boutons en relief et la recherche un champ en creux.
-    ".bourse-mur { height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 20px 48px 96px; display: flex; flex-direction: column; gap: 28px; }",
-    ".bourse-mur .b-puces { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }",
-    ".bourse-mur .b-puces .sep { width: 24px; }",
-    ".bourse-mur .b-puces button { height: 72px; padding: 0 28px; border-radius: 36px; font-size: 25px; font-weight: 500; " + MATIERE.puce + " }",
-    ".bourse-mur .b-puces button.choisi { " + MATIERE.choisi + " }",
-    ".bourse-mur .b-grand { padding: 28px 32px; display: flex; flex-direction: column; gap: 10px; " + MATIERE.carte + " }",
-    ".bourse-mur .b-titre { display: flex; align-items: baseline; gap: 18px; flex-wrap: wrap; }",
-    ".bourse-mur .b-titre b { font: 300 46px/1.2 var(--t-font); }",
-    ".bourse-mur .b-titre .cours { font: 300 56px var(--t-num); font-feature-settings: 'tnum'; }",
-    ".bourse-mur .b-titre span:not(.cours) { font: 500 30px var(--t-num); }",
-    ".bourse-mur .hausse { color: var(--t-green); } .bourse-mur .baisse { color: var(--t-red); } .bourse-mur .neutre { color: var(--t-dim); }",
-    ".bourse-mur .b-etat { font-size: 22px; color: var(--t-dim); }",
-    ".bourse-mur .b-grand svg { width: 100%; height: 520px; display: block; }",
-    ".bourse-mur .b-axe { display: flex; justify-content: space-between; font-size: 20px; color: var(--t-dim); }",
-    ".bourse-mur .b-liste { display: flex; flex-direction: column; gap: 20px; }",
-    ".bourse-mur .b-ligne { display: flex; align-items: center; gap: 20px; min-height: 112px; padding: 12px 26px; text-align: left; width: 100%; " + MATIERE.tuile + " color: var(--t-fg); }",
-    ".bourse-mur .b-ligne.choisi { " + MATIERE.creux + " }",
-    ".bourse-mur .b-ligne .nom { flex: 1; min-width: 0; font-size: 30px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
-    ".bourse-mur .b-ligne svg { flex: none; width: 200px; height: 64px; }",
-    ".bourse-mur .b-ligne .val { flex: none; min-width: 210px; text-align: right; display: flex; flex-direction: column; font: 500 28px var(--t-num); }",
-    ".bourse-mur .b-ligne .val span { font-size: 22px; }",
-    ".bourse-mur .b-note, .bourse-mur .b-vide { color: var(--t-dim); font-size: 22px; line-height: 1.35; }",
-    ".bourse-mur .b-vide { font-size: 30px; padding: 40px 6px; }",
+    // Le haut : le nom, la valeur en grand, la variation ; la courbe sur toute la largeur ; les périodes.
+    ".bourse-mur .ob-tete { position: absolute; left: 48px; right: 48px; top: 170px; } .bourse-mur .ob-nom { font-size: 28px; line-height: 34px; color: #a29c92; } .bourse-mur .ob-val { font-size: 128px; line-height: 1.1; letter-spacing: -.035em; white-space: nowrap; } .bourse-mur .ob-val.long { font-size: 104px; line-height: 141px; } .bourse-mur .ob-var { font-size: 30px; line-height: 36px; }",
+    ".bourse-mur .hausse { color: rgb(" + OBJET_VERT + "); } .bourse-mur .baisse { color: rgb(" + OBJET_BAISSE + "); } .bourse-mur .neutre { color: #a29c92; }",
+    ".bourse-mur .courbe { position: absolute; left: 0; top: 430px; width: 1080px; height: 480px; touch-action: pan-y; } .bourse-mur .b-lit { position: absolute; left: 48px; right: 48px; top: 640px; text-align: center; font-size: 26px; color: #a29c92; } .bourse-mur .seg { position: absolute; left: 48px; right: 48px; top: 930px; }",
+    // Les lignes : le nom et les parts, la petite courbe, la valeur, la variation.
+    ".bourse-mur .b-carte > h3 { display: flex; justify-content: space-between; gap: 20px; } .bourse-mur .b-carte > h3 span { text-transform: none; letter-spacing: 0; font-size: 21px; font-weight: 400; }",
+    ".bourse-mur .b-ligne { display: flex; align-items: center; gap: 24px; height: 92px; width: calc(100% + 28px); margin: 0 -14px; padding: 0 14px; text-align: left; color: #ece7de; background: transparent; border: 0; border-radius: 24px; box-shadow: none; } .bourse-mur .b-ligne.choisi { background: rgba(255,255,255,.05); }",
+    ".bourse-mur .b-ligne svg { flex: none; width: 150px; height: 44px; } .bourse-mur .b-ligne .val { flex: none; width: 160px; text-align: right; font-size: 29px; white-space: nowrap; } .bourse-mur .b-ligne .var { flex: none; width: 112px; text-align: right; font-size: 24px; white-space: nowrap; }",
+    ".bourse-mur .b-detail .g { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px 40px; } .bourse-mur .b-detail .g div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font-size: 24px; color: #a29c92; } .bourse-mur .b-detail .g b { font-size: 29px; color: #ece7de; " + MATIERE.num + " } .bourse-mur .b-detail .g b.hausse { color: rgb(" + OBJET_VERT + "); } .bourse-mur .b-detail .g b.baisse { color: rgb(" + OBJET_BAISSE + "); }",
+    ".bourse-mur .b-note, .bourse-mur .b-vide { color: var(--t-dim); font-size: 22px; line-height: 1.35; } .bourse-mur .b-note { padding: 0 6px; }",
     // « Mes valeurs » (croquis 138) : les favoris, à glisser par ≡ ou retirer par ✕ ; la recherche ; les plus suivis.
     ".bourse-mur .b-mes { padding: 28px 32px; display: flex; flex-direction: column; gap: 16px; " + MATIERE.carte + " }",
     ".bourse-mur .b-mes h3 { " + TOILE_TITRE_PANNEAU + " display: flex; justify-content: space-between; }",
@@ -65,17 +52,17 @@
     if (parent) parent.appendChild(n);
     return n;
   }
-  function toileBourseNombre(v, devise) {
+  function toileBourseNombre(v, devise, rond) {
     var n = Number(v);
     if (!isFinite(n)) return "—";
-    var d = Math.abs(n) >= 1000 ? 0 : Math.abs(n) >= 10 ? 2 : 4;
+    var d = rond || Math.abs(n) >= 1000 ? 0 : Math.abs(n) >= 10 ? 2 : 4;
     var s = n.toLocaleString("fr-FR", { minimumFractionDigits: Math.min(d, 2), maximumFractionDigits: d });
     return devise && devise !== "?" ? s + " " + (devise === "EUR" ? "€" : devise === "USD" ? "$" : devise) : s;
   }
   function toileBourseVariation(v) {
     var n = Number(v);
     if (v === null || v === undefined || !isFinite(n)) return { texte: "", classe: "neutre" };
-    return { texte: (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " %", classe: n > 0 ? "hausse" : n < 0 ? "baisse" : "neutre" };
+    return { texte: (n > 0 ? "+ " : n < 0 ? "− " : "") + Math.abs(n).toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " %", classe: n > 0 ? "hausse" : n < 0 ? "baisse" : "neutre" };
   }
   // Les points d'une courbe dans un cadre l × h (marge m), ou "" s'il y en a moins de deux.
   function toileBourseTrace(valeurs, l, h, m) {
@@ -84,109 +71,199 @@
     var min = Math.min.apply(null, v), max = Math.max.apply(null, v), e = max - min || 1;
     return v.map(function (x, i) { return (m + (i * (l - 2 * m)) / (v.length - 1)).toFixed(1) + "," + (m + (h - 2 * m) * (1 - (x - min) / e)).toFixed(1); }).join(" ");
   }
+  function toileBourseCouleur(classe) { return "rgb(" + (classe === "baisse" ? OBJET_BAISSE : classe === "hausse" ? OBJET_VERT : OBJET_GRIS) + ")"; }
   function toileBourseMini(valeurs, classe, parent) {
-    var s = toileBourseSvg("svg", { viewBox: "0 0 200 64", "aria-hidden": "true", preserveAspectRatio: "none" }, parent);
-    var p = toileBourseTrace(valeurs, 200, 64, 4);
-    if (p) toileBourseSvg("polyline", { points: p, fill: "none", stroke: classe === "baisse" ? "var(--t-red)" : classe === "hausse" ? "var(--t-green)" : "var(--t-dim)", "stroke-width": 3, "stroke-linejoin": "round" }, s);
+    var s = toileBourseSvg("svg", { viewBox: "0 0 150 44", "aria-hidden": "true" }, parent);
+    var p = toileBourseTrace(valeurs, 150, 44, 4);
+    if (p) toileBourseSvg("polyline", { points: p, fill: "none", stroke: toileBourseCouleur(classe), "stroke-width": 3.5, "stroke-linejoin": "round" }, s);
     return s;
   }
-  // Le grand graphique : courbe des clôtures, ou bougies (ouverture, plus haut, plus bas, clôture).
-  function toileBourseGrand(points, graphique, classe, parent) {
-    var L = 1000, H = 520, M = 12;
-    var s = toileBourseSvg("svg", { viewBox: "0 0 " + L + " " + H, "aria-hidden": "true", preserveAspectRatio: "none" }, parent);
-    var p = (points || []).filter(function (x) { return x && [x.o, x.h, x.l, x.c].every(function (n) { return isFinite(Number(n)); }); });
-    if (p.length < 2) return { min: null, max: null };
-    var min = Math.min.apply(null, p.map(function (x) { return Number(x.l); })), max = Math.max.apply(null, p.map(function (x) { return Number(x.h); }));
-    var e = max - min || 1;
-    var y = function (v) { return M + (H - 2 * M) * (1 - (Number(v) - min) / e); };
-    for (var g = 1; g < 4; g++) toileBourseSvg("line", { x1: 0, x2: L, y1: (H * g) / 4, y2: (H * g) / 4, stroke: "var(--t-line)", "stroke-width": 1 }, s);
-    if (graphique === "bougies") {
-      var pas = (L - 2 * M) / p.length, larg = Math.max(2, Math.min(24, pas * 0.6));
+  // Le grand graphique (croquis 193), 1080 × 480 bord à bord : la courbe des clôtures et son voile, ou les bougies (ouverture,
+  // plus haut, plus bas, clôture), et le repère que le doigt déplace. Rend { placer(i) }, ou null s'il n'y a pas deux points.
+  function toileBourseGrand(p, graphique, classe, parent) {
+    var L = 1080, H = 480;
+    var s = toileBourseSvg("svg", { viewBox: "0 0 " + L + " " + H, "class": "courbe" }, parent);
+    if (p.length < 2) return null;
+    var bougies = graphique === "bougies", bas = function (x) { return bougies ? x.l : x.c; }, haut = function (x) { return bougies ? x.h : x.c; };
+    var min = Math.min.apply(null, p.map(bas)), max = Math.max.apply(null, p.map(haut)), e = max - min || 1;
+    var pas = bougies ? (L - 40) / p.length : L / (p.length - 1), X = function (i) { return bougies ? 20 + pas * (i + .5) : i * pas; }, Y = function (v) { return 400 - (v - min) / e * 320; };
+    if (bougies) {
+      var larg = Math.max(2, Math.min(24, pas * .6));
       p.forEach(function (x, i) {
-        var cx = M + pas * (i + 0.5), monte = Number(x.c) >= Number(x.o), coul = monte ? "var(--t-green)" : "var(--t-red)";
-        toileBourseSvg("line", { x1: cx, x2: cx, y1: y(x.h), y2: y(x.l), stroke: coul, "stroke-width": 2 }, s);
-        var haut = y(Math.max(Number(x.o), Number(x.c))), bas = y(Math.min(Number(x.o), Number(x.c)));
-        toileBourseSvg("rect", { x: cx - larg / 2, y: haut, width: larg, height: Math.max(2, bas - haut), fill: coul, rx: 2 }, s);
+        var coul = toileBourseCouleur(x.c >= x.o ? "hausse" : "baisse"), h = Y(Math.max(x.o, x.c));
+        toileBourseSvg("line", { x1: X(i), x2: X(i), y1: Y(x.h), y2: Y(x.l), stroke: coul, "stroke-width": 2 }, s);
+        toileBourseSvg("rect", { x: X(i) - larg / 2, y: h, width: larg, height: Math.max(2, Y(Math.min(x.o, x.c)) - h), fill: coul, rx: 2 }, s);
       });
     } else {
-      var trace = p.map(function (x, i) { return (M + (i * (L - 2 * M)) / (p.length - 1)).toFixed(1) + "," + y(x.c).toFixed(1); }).join(" ");
-      var coul2 = classe === "baisse" ? "var(--t-red)" : classe === "hausse" ? "var(--t-green)" : "var(--t-fg)";
-      toileBourseSvg("polygon", { points: M + "," + (H - M) + " " + trace + " " + (L - M) + "," + (H - M), fill: coul2, opacity: 0.08 }, s);
-      toileBourseSvg("polyline", { points: trace, fill: "none", stroke: coul2, "stroke-width": 4, "stroke-linejoin": "round" }, s);
+      var trace = p.map(function (x, i) { return X(i).toFixed(1) + " " + Y(x.c).toFixed(1); }).join("L"), c = toileBourseCouleur(classe);
+      var g = toileBourseSvg("linearGradient", { id: "bourse-g", x1: 0, x2: 0, y1: 0, y2: 1 }, toileBourseSvg("defs", {}, s));
+      toileBourseSvg("stop", { offset: 0, "stop-color": c, "stop-opacity": .34 }, g); toileBourseSvg("stop", { offset: 1, "stop-color": c, "stop-opacity": 0 }, g);
+      toileBourseSvg("path", { d: "M0 480L" + trace + "L1080 480Z", fill: "url(#bourse-g)" }, s);
+      toileBourseSvg("path", { d: "M" + trace, fill: "none", stroke: c, "stroke-width": 5, "stroke-linejoin": "round" }, s);
     }
-    return { min: min, max: max };
+    var rep = toileBourseSvg("g", {}, s);
+    toileBourseSvg("path", { d: "M0 0V480", stroke: "rgba(236,231,222,.35)", "stroke-width": 2 }, rep);
+    var rond = toileBourseSvg("circle", { r: 17, fill: "#ece7de" }, rep);
+    return { el: s, placer: function (i) { rep.setAttribute("transform", "translate(" + Math.max(20, Math.min(1060, X(i))) + " 0)"); rond.setAttribute("cy", Y(p[i].c)); } };
   }
+  function toileBoursePoints(j) {
+    return (j && Array.isArray(j.points) ? j.points : []).map(function (x) { return x && { t: Number(x.t), o: Number(x.o), h: Number(x.h), l: Number(x.l), c: Number(x.c) }; })
+      .filter(function (x) { return x && [x.t, x.o, x.h, x.l, x.c].every(isFinite); });
+  }
+  // La courbe d'un portefeuille : les parts d'aujourd'hui aux cours passés. Les séries n'ont pas les mêmes heures : à chaque
+  // instant de la plus fournie, chaque ligne vaut son dernier cours connu ; avant le premier de l'une d'elles, rien n'est dessiné.
+  function toileBourseSomme(lignes) {
+    if (!lignes.length || lignes.some(function (l) { return l.points.length < 2; })) return [];
+    var axe = lignes.reduce(function (a, l) { return l.points.length > a.points.length ? l : a; }).points, k = lignes.map(function () { return 0; }), debut = Math.max.apply(null, lignes.map(function (l) { return l.points[0].t; }));
+    return axe.filter(function (x) { return x.t >= debut; }).map(function (x) {
+      var v = 0;
+      lignes.forEach(function (l, i) { while (k[i] + 1 < l.points.length && l.points[k[i] + 1].t <= x.t) k[i]++; v += l.parts * l.points[k[i]].c; });
+      return { t: x.t, o: v, h: v, l: v, c: v };
+    });
+  }
+  // « il y a 3 jours », « il y a 2 h ».
+  function toileBourseQuand(t, fin) {
+    var min = Math.round((fin - t) / 60000), h = Math.round(min / 60), j = Math.round(min / 1440);
+    if (min < 60) return "il y a " + min + " min";
+    if (h < 24) return "il y a " + h + " h";
+    if (j < 60) return "il y a " + j + (j > 1 ? " jours" : " jour");
+    if (j < 730) return "il y a " + Math.round(j / 30.4) + " mois";
+    return "il y a " + Math.round(j / 365) + " ans";
+  }
+  // Une somme d'argent : sans centimes au-delà de cent ; une différence, avec son signe ; des parts, telles quelles.
+  function toileBourseSomme2(v, devise) { return toileBourseNombre(v, devise, Math.abs(v) >= 100); }
+  function toileBourseSigne(v, devise) { return (v > 0 ? "+ " : v < 0 ? "− " : "") + toileBourseSomme2(Math.abs(v), devise); }
+  function toileBourseParts(n) { return Number(n).toLocaleString("fr-FR", { maximumFractionDigits: 6 }); }
   // Dessine l'onglet dans `corps`. `choix` : { valeur?, periode?, graphique? } (la voix).
   function toileBourseDessiner(corps, toile, choix) {
     choix = choix || {};
-    var racine = el("div", "bourse-mur", corps);
-    var etat = { valeurs: [], note: "", periode: "jour", graphique: "courbe", choisie: null, serie: null, lue: 0,
+    var page = toileObjet(corps, "Bourse", 1040, "58,116,84"), racine = page.el, etatTx = page.etat;
+    racine.classList.add("bourse-mur");
+    // `choisie` : une valeur ; null : le portefeuille, quand il y en a un.
+    var etat = { valeurs: [], note: "", periode: "mois", graphique: "courbe", choisie: null, series: {}, erreur: false, lue: 0, portefeuille: null,
       periodes: TOILE_BOURSE_PERIODES, favoris: [], plusSuivis: [], edition: false, resultats: [], recherche: "", msg: "" };
     if (TOILE_BOURSE_PERIODES.some(function (x) { return x[0] === choix.periode; })) etat.periode = choix.periode;
     var minuterieRecherche = null, champ = null, zoneRes = null;
     var graphiqueVoulu = TOILE_BOURSE_GRAPHIQUES.some(function (x) { return x[0] === choix.graphique; }) ? choix.graphique : null;
-    if (typeof choix.valeur === "string" && choix.valeur) etat.choisie = choix.valeur;
-    var minuterie = null;
-    function lireSerie() {
-      if (!etat.choisie) return;
-      var nom = etat.choisie, periode = etat.periode;
-      toile.demander_(toile.api + "/toile/bourse/serie?nom=" + encodeURIComponent(nom) + "&periode=" + periode).then(function (x) {
-        return x.ok ? x.json() : null;
-      }).then(function (j) {
-        if (!racine.isConnected || nom !== etat.choisie || periode !== etat.periode) return;
-        etat.serie = j && Array.isArray(j.points) ? j : { erreur: true };
-        dessiner();
-      }, function () { etat.serie = { erreur: true }; if (racine.isConnected) dessiner(); });
-    }
-    function puces(parent, liste, courant, quand) {
-      liste.forEach(function (x) {
-        var b = el("button", x[0] === courant ? "choisi" : "", parent, x[1]); b.type = "button";
-        b.addEventListener("click", function () { quand(x[0]); });
+    var valeurVoulue = typeof choix.valeur === "string" && choix.valeur ? choix.valeur : null;
+    var minuterie = null, grand = null, points = [], doigt = null, tour = 0, garde = {};
+    var tete = el("div", "ob-tete", page.haut), tNom = el("div", "ob-nom", tete), tVal = el("div", "ob-val num", tete), tVar = el("div", "ob-var", tete);
+    var zone = el("div", "", page.haut), seg = el("div", "seg", page.haut), detail = toileObjetCarte(page.bas, "Ma ligne", "b-detail"), carte = toileObjetCarte(page.bas, "", "b-carte");
+    var tuiles = el("div", "g3", page.bas), zoneMes = el("div", "", page.bas), note = el("div", "b-note", page.bas);
+    var tSuivre = toileObjetTuile(tuiles, "plus", "Suivre", "une valeur", OBJET_GRIS, "b-suivre", function () { etat.edition = !etat.edition; etat.msg = ""; dessiner(); if (etat.edition) toileObjetVoir(zoneMes); });
+    var tGenre = toileObjetTuile(tuiles, "courbe", "Bougies", "", OBJET_VERT, "b-genre", function () { etat.graphique = etat.graphique === "bougies" ? "courbe" : "bougies"; dessinerHaut(); });
+    function lignesP() { return (etat.portefeuille && etat.portefeuille.lignes) || []; }
+    function ligneDe(nom) { return lignesP().filter(function (l) { return l.valeur === nom; })[0] || null; }
+    function valeurDe(nom) { return etat.valeurs.filter(function (v) { return v.nom === nom; })[0] || null; }
+    // Les lignes du portefeuille qui comptent dans son total : cotées, dans sa devise.
+    function comptees() { return lignesP().filter(function (l) { return typeof l.valeurActuelle === "number" && l.devise === etat.portefeuille.devise; }); }
+    function lireSeries() {
+      var noms = etat.choisie ? [etat.choisie] : comptees().map(function (l) { return l.valeur; }), periode = etat.periode, n = ++tour;
+      etat.erreur = false;
+      if (!noms.length) return;
+      Promise.all(noms.map(function (nom) {
+        // Une série lue depuis moins d'une minute sert encore : changer de période et revenir ne relit rien.
+        var g = garde[nom + "|" + periode];
+        if (g && Date.now() - g.t < TOILE_BOURSE_MS - 5000) return [nom, g.j];
+        return toile.demander_(toile.api + "/toile/bourse/serie?nom=" + encodeURIComponent(nom) + "&periode=" + periode).then(function (x) { return x.ok ? x.json() : null; }).catch(function () { return null; }).then(function (j) { if (j) garde[nom + "|" + periode] = { t: Date.now(), j: j }; return [nom, j]; });
+      })).then(function (r) {
+        if (!racine.isConnected || n !== tour) return;
+        etat.series = {};
+        r.forEach(function (x) { if (x[1] && Array.isArray(x[1].points)) etat.series[x[0]] = x[1]; else etat.erreur = true; });
+        etat.series.periode = periode;
+        dessinerHaut();
       });
+    }
+    // ----- le haut : la valeur, la courbe, le doigt -----
+    function ecrire(i) {
+      var fin = points.length - 1, l = etat.choisie ? ligneDe(etat.choisie) : null, v = etat.choisie ? valeurDe(etat.choisie) : null, s = etat.choisie ? etat.series[etat.choisie] : null;
+      var devise = etat.choisie ? (s ? s.devise : v && v.devise) : etat.portefeuille && etat.portefeuille.devise;
+      var t = i != null && i < fin ? points[i].c : etat.choisie ? (s ? s.cours : v && v.cours) : etat.portefeuille ? etat.portefeuille.total.valeur : null;
+      tNom.textContent = etat.choisie ? (s && s.nom) || etat.choisie : "Mon portefeuille";
+      tVal.textContent = t == null ? "" : etat.choisie ? toileBourseNombre(t, devise) : toileBourseSomme2(t, devise);
+      tVal.classList.toggle("long", tVal.textContent.length > 11);
+      if (i != null && i < fin) { tVar.className = "ob-var neutre"; tVar.textContent = toileBourseQuand(points[i].t, points[fin].t); return; }
+      var pct = variation(), va = toileBourseVariation(pct);
+      tVar.className = "ob-var " + va.classe; tVar.textContent = va.texte ? va.texte + " " + ((TOILE_BOURSE_MOTS[etat.periode] || [])[1] || "") : "";
+    }
+    // Le jour : depuis la clôture d'hier (le site le calcule) ; les autres périodes d'un portefeuille : du premier au dernier point.
+    function variation() {
+      if (etat.choisie) { var s = etat.series[etat.choisie], v = valeurDe(etat.choisie); return s ? s.variation_pct : etat.periode === "jour" && v ? v.variation_pct : null; }
+      if (etat.periode === "jour") return etat.portefeuille && etat.portefeuille.total.jourPct;
+      return points.length > 1 && points[0].c > 0 ? (points[points.length - 1].c - points[0].c) / points[0].c * 100 : null;
+    }
+    function dessinerHaut() {
+      if (doigt && doigt.tient()) return;
+      var pret = etat.series.periode === etat.periode;
+      points = !pret ? [] : etat.choisie ? toileBoursePoints(etat.series[etat.choisie]) : toileBourseSomme(comptees().map(function (l) { return { parts: l.parts, points: toileBoursePoints(etat.series[l.valeur]) }; }));
+      zone.replaceChildren(); grand = null; doigt = null;
+      ecrire(null);
+      grand = toileBourseGrand(points, etat.choisie ? etat.graphique : "courbe", toileBourseVariation(variation()).classe, zone);
+      if (grand) {
+        grand.placer(points.length - 1);
+        var lire = function (v) { var i = Math.round(v * (points.length - 1)); grand.placer(i); ecrire(i); }, rendre = function () { grand.placer(points.length - 1); ecrire(null); };
+        doigt = toileGlisser(grand.el, lire, rendre, rendre);
+      } else el("div", "b-lit", zone, !pret && !etat.erreur ? "Lecture des cours…" : etat.choisie ? "Les cours de cette valeur ne sont pas disponibles." : "La courbe du portefeuille n'est pas disponible.");
+      // Le marché, et la fraîcheur : l'heure du dernier cours reçu.
+      var noms = etat.choisie ? [etat.choisie] : comptees().map(function (l) { return l.valeur; }), ouvert = noms.some(function (n) { var x = etat.series[n] || valeurDe(n); return !!(x && x.ouvert); });
+      var der = points.length ? points[points.length - 1].t : null, d = der ? new Date(der) : null, meme = d && d.toDateString() === new Date().toDateString();
+      etatTx.textContent = !noms.length ? "" : (ouvert ? "Marché ouvert" : "Marché fermé") + (d ? " · " + (meme ? "" : d.getDate() + " " + TOILE_MOIS[d.getMonth()] + " ") + (meme || etat.periode === "jour" || etat.periode === "3jours" ? hhmm(d) : "") : "").replace(/ · $/, "").trimEnd();
+      seg.replaceChildren();
+      etat.periodes.forEach(function (x) {
+        var b = el("button", x[0] === etat.periode ? "choisi" : "", seg, (TOILE_BOURSE_MOTS[x[0]] || [x[1]])[0]); b.type = "button"; b.setAttribute("aria-pressed", x[0] === etat.periode ? "true" : "false");
+        b.addEventListener("click", function () { if (x[0] === etat.periode) return; etat.periode = x[0]; dessinerHaut(); lireSeries(); });
+      });
+      var bo = etat.graphique === "bougies";
+      tGenre.el.hidden = !etat.choisie; tGenre.el.classList.toggle("on", bo); tGenre.titre.textContent = bo ? "Courbe" : "Bougies";
+      tGenre.sous.textContent = bo ? "une bougie = " + (TOILE_BOURSE_UNITE[etat.periode] || "") : "hauts et bas";
+      // Le détail de ce qui est montré : la ligne possédée, et les bornes de la période.
+      while (detail.children[1]) detail.children[1].remove();
+      var l = etat.choisie && ligneDe(etat.choisie), g = el("div", "g", detail), dire = function (t, v, c) { var x = el("div", "", g, t); el("b", c || "", x, v); };
+      detail.firstChild.textContent = l ? "Ma ligne" : "Sur la période";
+      if (l) {
+        dire("Parts", toileBourseParts(l.parts)); dire("Prix de revient", toileBourseNombre(l.prixUnitaire, l.devise));
+        dire("Investi", toileBourseSomme2(l.investi, l.devise)); if (typeof l.valeurActuelle === "number") dire("Valeur", toileBourseSomme2(l.valeurActuelle, l.devise));
+        if (typeof l.plusValue === "number") { var va = toileBourseVariation(l.plusValuePct); dire("Plus-value", toileBourseSigne(l.plusValue, l.devise), va.classe); dire("soit", va.texte, va.classe); }
+      }
+      if (etat.choisie && points.length > 1) {
+        dire("Plus bas", toileBourseNombre(Math.min.apply(null, points.map(function (x) { return x.l; })), "")); dire("Plus haut", toileBourseNombre(Math.max.apply(null, points.map(function (x) { return x.h; })), ""));
+      }
+      detail.hidden = !g.children.length;
+    }
+    function choisir(nom) { etat.choisie = nom; etat.series = {}; dessiner(); lireSeries(); corps.scrollTo({ top: 0, behavior: mouvementReduit() ? "auto" : "smooth" }); }
+    // ----- les valeurs : celles qu'on possède d'abord, puis celles qu'on suit -----
+    function dessinerListe() {
+      while (carte.children[1]) carte.children[1].remove();
+      var h = carte.firstChild, p = etat.portefeuille; h.textContent = "Mes valeurs";
+      if (p) {
+        var va = toileBourseVariation(p.total.plusValuePct), x = el("span", "", h, "investi " + toileBourseSomme2(p.total.investi, p.devise) + " · ");
+        el("em", va.classe, x, toileBourseSigne(p.total.plusValue, p.devise) + " (" + va.texte + ")").style.fontStyle = "normal";
+        if (p.manquantes) x.appendChild(document.createTextNode(" · sans " + p.manquantes + (p.manquantes > 1 ? " valeurs" : " valeur")));
+      }
+      var liste = el("div", "b-liste", carte);
+      lignesP().map(function (l) { return { nom: l.valeur, l: l, v: valeurDe(l.valeur) }; }).concat(etat.valeurs.filter(function (v) { return !ligneDe(v.nom); }).map(function (v) { return { nom: v.nom, v: v }; })).forEach(function (x) {
+        var b = el("button", "b-ligne" + (x.nom === etat.choisie ? " choisi" : ""), liste); b.type = "button";
+        var t = el("span", "tx", b); el("b", "", t, x.nom);
+        if (x.l) el("i", "", t, toileBourseParts(x.l.parts) + (x.l.parts > 1 ? " parts" : " part") + " · revient à " + toileBourseNombre(x.l.prixUnitaire, x.l.devise)); else if (p) el("i", "", t, "suivie");
+        var va = toileBourseVariation(x.v ? x.v.variation_pct : x.l && x.l.jourPct);
+        if (x.v) toileBourseMini(x.v.mini, va.classe, b);
+        el("span", "val num", b, x.l ? (typeof x.l.valeurActuelle === "number" ? toileBourseSomme2(x.l.valeurActuelle, x.l.devise) : "—") : toileBourseNombre(x.v.cours, x.v.devise));
+        el("span", "var " + va.classe, b, va.texte);
+        // Touchée encore : retour au portefeuille.
+        b.addEventListener("click", function () { if (x.nom !== etat.choisie) choisir(x.nom); else if (p) choisir(null); });
+      });
+      carte.hidden = !liste.children.length;
     }
     function dessiner() {
-      racine.replaceChildren();
-      var haut = el("div", "b-puces", racine);
-      puces(haut, etat.periodes, etat.periode, function (p) { etat.periode = p; etat.serie = null; dessiner(); lireSerie(); });
-      el("span", "sep", haut);
-      puces(haut, TOILE_BOURSE_GRAPHIQUES, etat.graphique, function (g) { etat.graphique = g; dessiner(); });
-      el("span", "sep", haut);
-      var mes = el("button", etat.edition ? "choisi" : "", haut, "Mes valeurs"); mes.type = "button";
-      mes.addEventListener("click", function () { etat.edition = !etat.edition; etat.msg = ""; dessiner(); });
-      if (etat.edition) dessinerMes();
-      if (!etat.choisie) return;
-      var grand = el("div", "b-grand", racine);
-      var ligne = null;
-      for (var i = 0; i < etat.valeurs.length; i++) if (etat.valeurs[i].nom === etat.choisie) ligne = etat.valeurs[i];
-      var s = etat.serie && !etat.serie.erreur ? etat.serie : null;
-      var titre = el("div", "b-titre", grand);
-      el("b", "", titre, (s && s.nom) || etat.choisie || "");
-      var vari = toileBourseVariation(s ? s.variation_pct : ligne && ligne.variation_pct);
-      el("span", "cours", titre, toileBourseNombre(s ? s.cours : ligne && ligne.cours, s ? s.devise : ligne && ligne.devise));
-      el("span", vari.classe, titre, vari.texte);
-      var ouvert = s ? s.ouvert : ligne && ligne.ouvert;
-      el("div", "b-etat", grand, (ouvert ? "Marché ouvert" : "Marché fermé") + (etat.periode === "jour" ? " · depuis la clôture d'hier" : " · sur la période")
-        + (etat.graphique === "bougies" && TOILE_BOURSE_UNITE[etat.periode] ? " · une bougie = " + TOILE_BOURSE_UNITE[etat.periode] : ""));
-      if (etat.serie && etat.serie.erreur) el("div", "b-vide", grand, "Les cours de cette valeur ne sont pas disponibles.");
-      else if (!s) el("div", "b-vide", grand, "Lecture des cours…");
-      else {
-        var bornes = toileBourseGrand(s.points, etat.graphique, vari.classe, grand);
-        var axe = el("div", "b-axe", grand);
-        el("span", "", axe, bornes.min === null ? "" : "plus bas " + toileBourseNombre(bornes.min, ""));
-        el("span", "", axe, bornes.max === null ? "" : "plus haut " + toileBourseNombre(bornes.max, ""));
-      }
-      var liste = el("div", "b-liste", racine);
-      etat.valeurs.forEach(function (v) {
-        var b = el("button", "b-ligne" + (v.nom === etat.choisie ? " choisi" : ""), liste); b.type = "button";
-        el("span", "nom", b, v.nom);
-        var va = toileBourseVariation(v.variation_pct);
-        toileBourseMini(v.mini, va.classe, b);
-        var val = el("span", "val", b, toileBourseNombre(v.cours, v.devise));
-        el("span", va.classe, val, va.texte);
-        b.addEventListener("click", function () { if (v.nom === etat.choisie) return; etat.choisie = v.nom; etat.serie = null; dessiner(); lireSerie(); });
-      });
-      if (etat.note) el("div", "b-note", racine, etat.note);
+      page.haut.hidden = !etat.choisie && !etat.portefeuille; page.haut.style.display = page.haut.hidden ? "none" : "";
+      if (page.haut.hidden) page.bas.style.paddingTop = "180px"; else page.bas.style.paddingTop = "";
+      if (!page.haut.hidden) dessinerHaut(); else { detail.hidden = true; tGenre.el.hidden = true; }
+      dessinerListe();
+      tSuivre.el.classList.toggle("on", etat.edition);
+      zoneMes.replaceChildren(); if (etat.edition) dessinerMes();
+      note.textContent = etat.note + (etat.portefeuille && !etat.choisie && etat.note ? " La courbe suppose les parts d'aujourd'hui." : "");
     }
+    function vide(t) { page.haut.style.display = "none"; page.bas.replaceChildren(); page.bas.style.paddingTop = "180px"; el("div", "b-vide ob-vide", page.bas, t); }
     // ----- « Mes valeurs » : chaque changement s'écrit tout de suite (PUT /toile/bourse/valeurs) -----
     function enregistrer(liste) {
       var avant = etat.favoris.slice();
@@ -219,7 +296,7 @@
       return v;
     }
     function dessinerMes() {
-      var b = el("div", "b-mes", racine);
+      var b = el("div", "b-mes", zoneMes);
       var h = el("h3", "", b, "Mes valeurs");
       el("span", "", h, etat.favoris.length + " / " + TOILE_BOURSE_FAVORIS_MAX);
       var liste = el("div", "", b);
@@ -299,30 +376,40 @@
       }
       if (etat.msg) el("div", "b-msg", b, etat.msg);
     }
+    // Le portefeuille : refusé, absent ou vide, la page s'en passe sans le dire (elle montre les valeurs suivies).
+    function lirePortefeuille() {
+      return toile.demander_(toile.api + "/moi/bourse/portefeuille").then(function (x) { return x.ok ? x.json() : null; }).then(function (j) {
+        var p = j && j.portefeuille;
+        return p && Array.isArray(p.lignes) && p.lignes.length && p.total && typeof p.total.valeur === "number" ? p : null;
+      }).catch(function () { return null; });
+    }
     function relire() {
       if (!racine.isConnected) { if (minuterie) clearInterval(minuterie); return; }
-      toile.demander_(toile.api + "/toile/bourse").then(function (x) {
-        if (x.status === 403) { if (minuterie) clearInterval(minuterie); racine.replaceChildren(); el("div", "b-vide", racine, "Mettez la clé pour voir la bourse."); return null; }
+      Promise.all([toile.demander_(toile.api + "/toile/bourse").then(function (x) {
+        if (x.status === 403) { if (minuterie) clearInterval(minuterie); vide("Mettez la clé pour voir la bourse."); return null; }
         return x.ok ? x.json() : { valeurs: [], panne: true };
-      }).then(function (j) {
+      }), lirePortefeuille()]).then(function (r) {
+        var j = r[0];
         if (!j || !racine.isConnected) return;
         etat.valeurs = Array.isArray(j.valeurs) ? j.valeurs.filter(function (v) { return v && typeof v.nom === "string"; }).slice(0, 8) : [];
         etat.note = typeof j.note === "string" ? j.note : "";
+        etat.portefeuille = r[1];
         if (Array.isArray(j.favoris)) etat.favoris = j.favoris.filter(function (v) { return typeof v === "string"; }).slice(0, TOILE_BOURSE_FAVORIS_MAX);
         if (Array.isArray(j.plus_suivis)) etat.plusSuivis = j.plus_suivis.filter(function (v) { return typeof v === "string"; }).slice(0, 20);
         if (Array.isArray(j.periodes) && j.periodes.length) etat.periodes = j.periodes.filter(function (p) { return Array.isArray(p) && typeof p[0] === "string" && typeof p[1] === "string"; });
-        if (!etat.lue) {
-          etat.graphique = graphiqueVoulu || (j.graphique === "bougies" ? "bougies" : "courbe");
-          if (!etat.choisie && etat.valeurs.length) etat.choisie = etat.valeurs[0].nom;
-        }
-        if (!etat.valeurs.length && !etat.choisie && j.panne) { racine.replaceChildren(); el("div", "b-vide", racine, "La bourse ne répond pas pour l'instant."); return; }
-        if (!etat.valeurs.length && !etat.choisie) { etat.edition = true; etat.lue += 1; dessiner(); return; }
+        if (!etat.lue) { etat.graphique = graphiqueVoulu || (j.graphique === "bougies" ? "bougies" : "courbe"); etat.choisie = valeurVoulue; }
+        // Une valeur choisie qui a quitté la liste, ou pas de portefeuille : la première valeur suivie.
+        if (!etat.choisie && !etat.portefeuille && etat.valeurs.length) etat.choisie = etat.valeurs[0].nom;
+        if (!etat.valeurs.length && !etat.choisie && !etat.portefeuille && j.panne) { vide("La bourse ne répond pas pour l'instant."); return; }
+        if (!etat.valeurs.length && !etat.choisie && !etat.portefeuille) etat.edition = true;
         etat.lue += 1;
         if (etat.edition && champ && champ.isConnected && String(champ.value || "").trim()) return;
         dessiner();
-        lireSerie();
-      }, function () { if (racine.isConnected) { racine.replaceChildren(); el("div", "b-vide", racine, "La bourse ne répond pas pour l'instant."); } });
+        lireSeries();
+      }, function () { if (racine.isConnected) vide("La bourse ne répond pas pour l'instant."); });
     }
+    page.haut.style.display = "none"; detail.hidden = carte.hidden = true; tGenre.el.hidden = true; tuiles.style.display = "none"; etatTx.textContent = "Lecture des cours…";
+    var premierDessin = dessiner; dessiner = function () { tuiles.style.display = ""; premierDessin(); };
     relire();
     minuterie = setInterval(relire, TOILE_BOURSE_MS);
   }

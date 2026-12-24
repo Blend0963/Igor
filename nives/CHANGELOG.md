@@ -1,3 +1,28 @@
+## 0.107.0 — Le mur autour de la maquette de la maison
+
+- **Votre maison au milieu du mur** : une maquette en relief, avec vos vraies lampes, à leur vraie couleur. Le doigt la fait tourner ; toucher une pastille allume ou éteint, la garder appuyée règle l'intensité et la couleur.
+- **La même maquette partout** : sur l'accueil, dans la Maison (avec une tuile par appareil dessous), la nuit quand la maison est éteinte, et dans la réponse d'Igor, qui montre alors ce qui a vraiment changé.
+- **« Placer »** (Maison, en haut à droite) : faites glisser une lampe, un appareil ou un meuble là où il est vraiment, puis « Terminé ». Réservé au propriétaire, jamais en mode invité.
+- **Rien n'est perdu** : la phrase d'Igor, la météo heure par heure, l'épinglé, la musique, les nouvelles et la Maison pièce par pièce sont dessous, en faisant défiler. La cloche, le micro et le téléphone ne viennent dans la barre que lorsqu'ils ont quelque chose à dire ; sinon ils sont tout en bas de l'accueil, avec « Éteindre l'écran ».
+- **Six pages autour d'un objet** : Son et Réveil gardent la maquette au centre, le Minuteur a son cadran, la Musique sa pochette, la Météo la course du soleil, la Bourse la courbe. Le doigt agit sur l'objet ; tout ce que ces écrans savaient faire est dessous, en défilant.
+- **Le son** : une glissière pour la musique, la télé et la voix d'Igor, le casque, « Tout couper ». Un volume ne change qu'au moment où vous lâchez la glissière, jamais en ouvrant la page.
+- **Le réveil** : glissez l'heure, le jour monte dans la pièce. Vos autres réveils sont là aussi, et ce que le réveil fait autour de l'heure quand Home Assistant le dit.
+- **La musique** : glissez l'avancement pour vous placer dans le morceau.
+- **La météo** : glissez le soleil pour lire une heure, aujourd'hui puis demain matin.
+- **La bourse** : votre portefeuille en grand, avec les parts, le prix de revient et la plus-value de chaque ligne, et l'heure du dernier cours. Le mur le lit seulement ; il se modifie sur le téléphone ou le site.
+- **La page Sport du mur** : votre dernière séance s'affiche sur son vrai relief, en maquette que l'on tourne au doigt. Votre parcours ne quitte pas la maison : seuls des numéros de carreaux de carte sont demandés au dehors.
+- **L'Explorer en bloc de ville** : le quartier devient une maquette en relief que l'on tourne et que l'on rapproche au doigt, avec les transports, les parkings et les sorties posés dessus ; en s'éloignant, elle laisse la place à la ville, au pays, puis à la Terre. La carte à plat reste à un toucher.
+- **Les Machines** (l'ancien Homelab) : le serveur, ses machines et le réseau en maquette, avec ce qui travaille beaucoup et ce qui est à voir. Toucher une machine ouvre sa fiche.
+- **Neuf pages qui se lisent d'un coup d'œil** : Agenda, Notes, Rappels, Conversations, Mémoire, Santé, Coûts, Journaux et Réglages. L'essentiel est en grand, la suite dessous ; un bouton en bas de chaque page (« Toutes les notes », « Tout l'agenda »…) ouvre la page complète, où tout ce que vous saviez faire est resté.
+- **Des gestes sans quitter la page** : cocher une course dans la note, dire « C'est fait » ou « Plus tard » à un rappel, reprendre une conversation, oublier une chose apprise (Igor demande alors confirmation).
+- **« Pages » et « Récents »** suivent le même dessin : vos pages gardées en vignettes, et la dernière composition d'Igor en grand ; touchez-en une autre pour la mettre à sa place.
+- **Notifications et Téléphone en pages entières** : la dernière notification en grand, avec son image si elle en a une, puis les autres jour par jour ; pour le téléphone, le clavier, « Appeler », vos contacts et vos appels récents sur une seule page. Un appel qui arrive reste affiché par-dessus tout.
+- **« Tout »** : tous les écrans du mur, dans un ordre plus logique ; Son, Réveil, Minuteur et Téléphone y sont aussi.
+- **Une lumière continue** : une longue réponse d'Igor s'efface en passant sous l'en-tête au lieu de s'écrire par-dessus, et la page « Mises à jour » défile avec son titre, sans bande qui coupe la lueur.
+- **Récents** : l'appui long pour épingler ou retirer l'épingle est là, sur chaque ligne et sur la grande carte. Une notification dit aussi d'où elle vient.
+- **La maquette sur le téléphone** : le site donne maintenant le plan à l'application, en lecture seule, avec la nouvelle version Android. L'autoradio ne le reçoit pas.
+- **À savoir** : le plan de la maison est un fichier privé, à déposer une fois sur la machine d'Igor. Sans lui, le mur le dit et tout le reste marche.
+
 ## 0.106.0 — Une voix qui finit ses phrases, et un mur qui répond à ce qu'on touche
 
 - **La voix ne s'arrête plus entre deux phrases** : quand la télé ou la musique jouait, Igor attendait le silence avant chaque phrase, parfois une minute. Il enchaîne maintenant dès que la phrase suivante est prête.

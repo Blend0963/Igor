@@ -57,15 +57,10 @@
     // Le bandeau discret : verre fumé, le mur ne bouge pas.
     // Matière 175 : le verre flottant commun, dense, qui se lit sans flou (plus de `backdrop-filter` ici).
     ".bandeau-verre { " + MATIERE.flottant + " }",
-    // Le verre fumé et flouté des panneaux qui flottent (demande du 23 décembre) : le son, les notifications, le téléphone,
-    // le bandeau d'appel et les réglages d'un appareil. Derrière le son et les notifications, la vitre floute déjà le mur : leur
-    // fond est seulement translucide (jamais deux flous empilés). Les autres portent leur flou. Au dernier palier
-    // (`data-verre=plein`) ou sans flou possible, tous gardent leur fond opaque.
-    ".panneau-son, .panneau-notifs, .panneau-tel { border-color: var(--t-line); box-shadow: var(--t-ombre-verre); }",
-    ":host([data-vitre]:not([data-verre=plein])) :is(.panneau-son, .panneau-notifs) { background: var(--t-verre), rgba(24,24,24,.5); }",
-    "@supports (backdrop-filter: blur(1px)) { :host(:not([data-verre=plein])) :is(.bandeau-appel, .panneau-tel) { background: var(--t-verre), rgba(24,24,24,.6); " + MATIERE.flou + " }",
-    // La page du téléphone couvre la grande heure de l'accueil : plus fumée, pour que son titre se lise.
-    "  :host(:not([data-verre=plein])) .panneau-tel { background: var(--t-verre), rgba(24,24,24,.76); }",
+    // Le verre fumé et flouté de ce qui surgit par-dessus un écran : le bandeau d'appel et les réglages d'un appareil. (Le
+    // son, les notifications et le téléphone sont des pages entières depuis le croquis 193.) Au dernier palier
+    // (`data-verre=plein`) ou sans flou possible, ils gardent leur fond opaque.
+    "@supports (backdrop-filter: blur(1px)) { :host(:not([data-verre=plein])) .bandeau-appel { background: var(--t-verre), rgba(24,24,24,.6); " + MATIERE.flou + " }",
     "  :host(:not([data-verre=plein])) .opt-feuille { background: var(--t-verre), rgba(20,20,20,.5); " + MATIERE.flou + " }",
     // Sous la feuille, un voile plus léger : le verre laisse deviner les couleurs de l'écran.
     "  :host(:not([data-verre=plein])) .opt-fond { --t-voile: rgba(8,9,10,.42); } }",
@@ -156,19 +151,6 @@
         if (i < 0) return;
         pile.splice(i, 1);
         if (!sansPoser) poser();
-      },
-      // Une fenêtre qui s'ouvre et se ferme par son attribut `hidden` (le son, les notifications).
-      suivre: function (fenetre, o) {
-        var ouverte = false;
-        function voir() {
-          var oui = !fenetre.hidden && fenetre.isConnected;
-          if (oui === ouverte) return;
-          ouverte = oui;
-          if (oui) { fenetre.classList.remove("vitre-sort"); void fenetre.offsetWidth; fenetre.classList.add("vitre-sort"); api.ouvrir(fenetre, Object.assign({ nets: [fenetre] }, o)); }
-          else api.fermer(fenetre);
-        }
-        new MutationObserver(voir).observe(fenetre, { attributes: true, attributeFilter: ["hidden"] });
-        voir();
       },
       // Les dialogues posés à la racine (la confirmation d'une action lourde…) : vitre tant qu'ils sont là.
       suivreDialogues: function (classe, o) {

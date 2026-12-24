@@ -1,15 +1,16 @@
   // ===== les lueurs du fond du mur (croquis 177) : « pas d'information, pas de lueur » =====
   // Le fond du mur est la matière unie. Deux lueurs le teintent, seulement quand elles disent quelque chose :
   //   en haut, les lampes allumées : leur couleur RÉELLE (une seule, ou un mélange de deux ou trois ; l'ambre pour une
-  //   lampe qui ne dit pas la sienne), en trois paliers (1 lampe, 2 à 4, 5 et plus) ;
+  //   lampe qui ne dit pas la sienne), à la force du croquis 193 (1 lampe, 2, 3 et plus) ; la réponse d'Igor y met son
+  //   rouge, la page Réveil son ambre, l'Explorer son bleu (`page`) ;
   //   en bas, ce qui tourne : violet si un média est en lecture, sinon sarcelle si un ventilateur tourne ;
   //   rouge en haut et en bas tant qu'une alerte dure (alarme déclenchée, fumée, fuite d'eau) : elle passe devant tout.
   // Rien d'autre : ni l'activité d'Igor, ni un décor. Tout éteint, hors connexion, état inconnu, verrou : le fond est nu.
   // La source : les états que la toile reçoit déjà pour ses tuiles (GET /states, toutes les 5 s, bornés par le serveur
   // à ce que le mur a le droit de lire). Rien n'est demandé en plus à la maison.
   //
-  // PERFORMANCE (l'ordinateur du mur) : six calques fixes, derrière tout le contenu ; le haut des lampes en a deux, pour
-  // passer d'une couleur à l'autre en fondu : on ne repeint que celui qui est éteint. Seule l'opacité change, par une transition CSS (2 s ; 0,6 s pour l'arrivée
+  // PERFORMANCE (l'ordinateur du mur) : neuf calques fixes, derrière tout le contenu ; le haut des lampes en a deux, pour
+  // passer d'une couleur à l'autre en fondu : on ne repeint que celui qui est éteint. Seule l'opacité change, par une transition CSS (1,6 s ; 0,6 s pour l'arrivée
   // d'une alerte). Aucune transition sur un fond, aucune repeinte par image, aucun flou, aucune animation permanente.
   // Un changement qui arrive pendant un fondu repart de la valeur en cours : jamais de saut.
   //
@@ -55,11 +56,14 @@
   //   e.etats : la liste des états reçus (ou rien) ; e.age : le temps écoulé depuis leur lecture, en ms ;
   //   e.mode : le mode de la toile (« veille » : l'accueil et ses écrans ; « toile » : une réponse ; le verrou et
   //   l'écran d'alarme n'ont pas de lueur) ; e.reco : la session est perdue (« Reconnexion… »).
-  // Rend { haut: "" | "ambre" (les lampes) | "rouge", force: 0 à 3 (les paliers des lampes), bas: "" | "violet" |
+  //   e.ecran : l'écran de l'accueil où l'on est.
+  // Rend { page: "" | "reponse" | "reveil" | "explorer" (la couleur de la page, devant celle des lampes), haut: "" | "ambre" (les lampes) | "rouge", force: 0 à 3 (les paliers des lampes), bas: "" | "violet" |
   // "sarcelle" | "rouge", couleurs: celles des lampes, de gauche à droite }.
   function toileLueurs(e) {
-    var rien = { haut: "", force: 0, bas: "", couleurs: [] };
+    var rien = { page: "", haut: "", force: 0, bas: "", couleurs: [] };
     if (!e || e.reco || (e.mode !== "veille" && e.mode !== "toile")) return rien;
+    var page = e.mode === "toile" ? "reponse" : e.ecran === "reveil" || e.ecran === "explorer" ? e.ecran : "";
+    rien.page = page;
     if (!Array.isArray(e.etats) || !(e.age <= TOILE_LUEURS_PERIME_MS)) return rien;
     var lampes = [], media = false, ventilateur = false, alerte = false;
     e.etats.forEach(function (s) {
@@ -74,36 +78,40 @@
         if (sorte === "smoke" || sorte === "moisture") alerte = true;
       }
     });
-    if (alerte) return { haut: "rouge", force: 0, bas: "rouge", couleurs: [] };
+    if (alerte) return { page: "", haut: "rouge", force: 0, bas: "rouge", couleurs: [] };
     return {
-      haut: lampes.length ? "ambre" : "", force: lampes.length >= 5 ? 3 : lampes.length >= 2 ? 2 : lampes.length ? 1 : 0,
+      page: page,
+      haut: lampes.length ? "ambre" : "", force: Math.min(3, lampes.length),
       bas: media ? "violet" : ventilateur ? "sarcelle" : "",
       couleurs: toileLueursMelange(lampes)
     };
   }
-  // Le fond d'un calque des lampes : une couleur au milieu, deux sur les côtés, trois partout (un peu moins fortes).
+  // Le fond d'un calque des lampes : l'ellipse du croquis 193 au milieu ; deux couleurs se partagent les côtés, trois la largeur.
   function toileLueursFond(couleurs) {
     var c = couleurs.length ? couleurs : [TOILE_LUEURS_AMBRE.join(",")];
-    var places = c.length === 1 ? [50] : c.length === 2 ? [14, 86] : [4, 50, 96], alpha = c.length === 3 ? .42 : .55;
+    var places = c.length === 1 ? [50] : c.length === 2 ? [22, 78] : [10, 50, 90];
     return c.map(function (rvb, i) {
-      return "radial-gradient(" + (c.length === 1 ? "120%" : c.length === 2 ? "90%" : "62%") + " 133.4% at " + places[i] + "% 0%, rgba(" + rvb + "," + alpha + "), transparent 72%)";
+      return "radial-gradient(" + ["90%", "70%", "52%"][c.length - 1] + " 100% at " + places[i] + "% 0%, rgba(" + rvb + ",.42), transparent 72%)";
     }).join(", ");
   }
-  // Les calques. Chacun ne couvre que la bande où sa lueur se voit (le haut ou le bas de l'écran) ; les couleurs et
-  // les forces sont celles de la planche E du croquis 177 (ambre .22 / .38 / .55 selon le palier, par l'opacité).
+  // Les calques. Chacun ne couvre que la bande où sa lueur se voit (le haut ou le bas de l'écran) ; le haut a
+  // la force du croquis 193 (.35 + .3 par lampe allumée, .75 pour une page), le bas celle du croquis 177.
   var TOILE_LUEURS_CSS = [
     ".lueurs { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }",
-    ".lueurs i { position: absolute; left: 0; right: 0; opacity: 0; transition: opacity 2s ease-in-out; }",
-    ".lueurs .haut { top: 0; height: 30%; } .lueurs .bas { bottom: 0; height: 27%; }",
+    ".lueurs i { position: absolute; left: 0; right: 0; opacity: 0; transition: opacity 1.6s ease; }",
+    ".lueurs .haut { top: 0; height: 640px; } .lueurs .bas { bottom: 0; height: 27%; }",
     ".lueurs .haut.rouge { background: radial-gradient(120% 133.4% at 50% 0%, rgba(229,50,59,.40), transparent 72%); }",
     ".lueurs .bas.violet { background: radial-gradient(120% 133.4% at 50% 100%, rgba(107,75,184,.50), transparent 72%); }",
     ".lueurs .bas.sarcelle { background: radial-gradient(120% 133.4% at 50% 100%, rgba(29,127,143,.50), transparent 72%); }",
     ".lueurs .bas.rouge { background: radial-gradient(120% 133.4% at 50% 100%, rgba(229,50,59,.34), transparent 72%); }",
-    ":host([data-lueur-haut=ambre][data-lueur-force='1']) .lueurs .haut.ambre.montre { opacity: .4; }",
-    ":host([data-lueur-haut=ambre][data-lueur-force='2']) .lueurs .haut.ambre.montre { opacity: .69; }",
+    ":host([data-lueur-haut=ambre][data-lueur-force='1']) .lueurs .haut.ambre.montre { opacity: .65; }",
+    ":host([data-lueur-haut=ambre][data-lueur-force='2']) .lueurs .haut.ambre.montre { opacity: .95; }",
     ":host([data-lueur-haut=ambre][data-lueur-force='3']) .lueurs .haut.ambre.montre { opacity: 1; }",
     ":host([data-lueur-bas=violet]) .lueurs .bas.violet, :host([data-lueur-bas=sarcelle]) .lueurs .bas.sarcelle { opacity: 1; }",
-    // L'alerte arrive vite (0,6 s) et repart comme le reste (2 s, la règle du dessus).
+    // La couleur de la page passe devant celle des lampes (la même ellipse) ; l'alerte passe devant tout.
+    ".lueurs .haut.reponse { background: " + toileLueursFond(["150,40,46"]) + "; } .lueurs .haut.reveil { background: " + toileLueursFond(["185,110,60"]) + "; } .lueurs .haut.explorer { background: " + toileLueursFond(["60,84,120"]) + "; }",
+    ":host([data-lueur-page][data-lueur-page]) .lueurs .haut.ambre.montre { opacity: 0; } :host([data-lueur-page=reponse]) .lueurs .haut.reponse, :host([data-lueur-page=reveil]) .lueurs .haut.reveil, :host([data-lueur-page=explorer]) .lueurs .haut.explorer { opacity: .75; }",
+    // L'alerte arrive vite (0,6 s) et repart comme le reste (1,6 s, la règle du dessus).
     ":host([data-lueur-haut=rouge]) .lueurs .haut.rouge, :host([data-lueur-bas=rouge]) .lueurs .bas.rouge { opacity: 1; transition: opacity .6s ease-out; }",
     "@media (prefers-reduced-motion: reduce) { .lueurs i, :host([data-lueur-haut=rouge]) .lueurs .haut.rouge, :host([data-lueur-bas=rouge]) .lueurs .bas.rouge { transition: none; } }"
   ].join("\n");
@@ -112,7 +120,7 @@
   function toileLueursPoser(racine, hote) {
     var boite = el("div", "lueurs", racine);
     boite.setAttribute("aria-hidden", "true");
-    ["haut ambre", "haut ambre", "haut rouge", "bas violet", "bas sarcelle", "bas rouge"].forEach(function (c) { el("i", c, boite); });
+    ["haut ambre", "haut ambre", "haut reponse", "haut reveil", "haut explorer", "haut rouge", "bas violet", "bas sarcelle", "bas rouge"].forEach(function (c) { el("i", c, boite); });
     var etats = null, lusA = 0, lampes = boite.querySelectorAll(".ambre"), montre = 0, peintes = "", libreA = 0, attente = 0;
     lampes[0].style.background = toileLueursFond([]); lampes[0].classList.add("montre");
     // Une autre couleur : elle est peinte sur le calque éteint, puis les deux se croisent. Un changement pendant ce
@@ -126,14 +134,18 @@
       peintes = cle;
       // Rien n'est visible en haut : le calque montré peut être repeint tout de suite.
       if (+getComputedStyle(lampes[montre]).opacity < .01) { lampes[montre].style.background = toileLueursFond(couleurs); return; }
-      montre = 1 - montre; libreA = Date.now() + 2100;
+      montre = 1 - montre; libreA = Date.now() + 1700;
       lampes[montre].style.background = toileLueursFond(couleurs);
       lampes[montre].classList.add("montre"); lampes[1 - montre].classList.remove("montre");
     }
     function revoir() {
-      var l = toileLueurs({ etats: etats, age: lusA ? Date.now() - lusA : Infinity, mode: hote.mode, reco: !!hote.reco });
+      var l = toileLueurs({ etats: etats, age: lusA ? Date.now() - lusA : Infinity, mode: hote.mode, reco: !!hote.reco, ecran: hote.dataset.ecran });
       if (l.couleurs.length) peindre(l.couleurs);
+      // Pour les écrans qui couvrent le fond (« Tout », les pages) : la même lueur, à la même force.
+      if (l.haut) hote.style.setProperty("--lueur-lampes", l.haut === "rouge" ? toileLueursFond(["229,50,59"]) : toileLueursFond(l.couleurs));
+      hote.style.setProperty("--lueur-lampes-o", l.haut === "rouge" ? "1" : l.haut ? ["0", ".65", ".95", "1"][l.force] : "0");
       var d = hote.dataset;
+      if (l.page) d.lueurPage = l.page; else delete d.lueurPage;
       if (l.haut) d.lueurHaut = l.haut; else delete d.lueurHaut;
       if (l.force) d.lueurForce = String(l.force); else delete d.lueurForce;
       if (l.bas) d.lueurBas = l.bas; else delete d.lueurBas;

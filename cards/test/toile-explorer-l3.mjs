@@ -10,6 +10,7 @@
 // L'appui long sur la carte : la fiche du point (adresse d'igor-geo, sinon les coordonnées), « Itinéraire jusqu'ici »,
 // le glisser et le toucher court sans fiche.
 // Captures 1080×1920 dans cards/test/sortie/L3-*.png et A-point.png.
+import { ville, servir } from "./explorer-tuiles.mjs";
 import { playwright, check, bilan, ouvrirMur, dansToile, toucher as toucherBrut, attendre, capture, MOTEUR_CARTE, ARGS_CARTE } from "./toile-banc.mjs";
 // Un vrai toucher, l'élément d'abord amené dans la vue (une fiche longue défile, comme au doigt).
 async function toucher(page, fn) {
@@ -152,8 +153,8 @@ const PASSAGES = { etat: "ok", arret: { nom: "Gare Centre", sorte: "station" }, 
   await toucher(page, (r) => [...r.querySelectorAll(".feuille .actions button")].find((b) => b.textContent === "Envoyer au téléphone"));
   await page.waitForTimeout(300);
   check("aucun téléphone : « Aucun téléphone ne peut recevoir ce trajet. » (voiture → car), aucun lien", s.envois[1] && s.envois[1].mode === "car" && (await dansToile(page, (r) => r.querySelector(".feuille .etat").textContent)) === "Aucun téléphone ne peut recevoir ce trajet." && !(await dansToile(page, (r) => r.querySelector(".feuille a"))));
-  check("la pastille du trajet dit le mode (« voiture 18 min ») une fois la fiche repliée", await (async () => { await toucher(page, (r) => r.querySelector(".poignee .plier")); return (await dansToile(page, (r) => r.querySelector(".trajet-pastille").textContent)).includes("Maison → Station du Centre · voiture 18 min"); })());
-  await toucher(page, (r) => r.querySelector(".poignee .plier"));
+  check("la pastille du trajet dit le mode (« voiture 18 min ») une fois la fiche repliée", await (async () => { await toucher(page, (r) => r.querySelector(".poignee .plier")); return /Station du Centre.*18 min voiture/.test(await dansToile(page, (r) => r.querySelector(".passe").textContent)); })());
+  await toucher(page, (r) => r.querySelector(".trajet-pastille"));
 
   // ----- la fiche d'un arrêt : ligne touchée, alerte entière -----
   // La croix de l'itinéraire le replie sur la carte ; la poignée rouvre la fiche du lieu, sa croix les résultats.
@@ -161,6 +162,8 @@ const PASSAGES = { etat: "ok", arret: { nom: "Gare Centre", sorte: "station" }, 
   await toucher(page, (r) => r.querySelector(".poignee .plier"));
   await toucher(page, (r) => r.querySelector(".feuille .tete .x"));
   await toucher(page, (r) => r.querySelector(".poignee .fermer-res"));
+  // Un trajet gardé tient la case des départs : « Effacer » la leur rend.
+  await toucher(page, (r) => r.querySelector(".passe .effacer")); await page.waitForTimeout(400);
   await toucher(page, (r) => [...r.querySelectorAll(".passe .d button")][0]);
   await page.waitForTimeout(800);
   check("bandeau du haut : un passage touché ouvre la fiche de son arrêt, sa ligne mise en avant", (await dansToile(page, (r) => r.querySelector(".feuille .tete .n").textContent)) === "Gare Centre" && await dansToile(page, (r) => !r.querySelector(".feuille .focus").hidden && r.querySelector(".feuille .focus").textContent.includes("Ermont - Eaubonne")));
@@ -237,24 +240,18 @@ if (!MOTEUR_CARTE) check("mapbox-gl est installé (npm install dans cards/) pour
 else {
   const s = nouveauSite();
   const { page, site, context } = await ouvrirMur(browser, { geo, routes: s.routes, carte: true });
+  await servir(page, ville());
   await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "veille");
   await aller(page, "explorer");
-  const C = "document.querySelector('igor-toile').shadowRoot.querySelector('.carte-mur igor-gps-card')";
-  check("la carte du mur est dessinée par le vrai mapbox-gl", await attendre(page, `(() => { const c = ${C}; return !!(c && c.map && c.map.loaded && c.map.loaded()); })()`, 20000));
-  await page.waitForTimeout(800);
+  // Le bloc de ville (toile-explorer-bloc-carte.js) sur des tuiles inventées (explorer-tuiles.mjs).
+  const C = "document.querySelector('igor-toile').shadowRoot.querySelector('.carte-mur').exb";
+  const calme = async (ms = 25000) => { const t = Date.now(); while (Date.now() - t < ms) { await page.waitForTimeout(250); if (await page.evaluate(`(() => { const x = ${C}; return !!(x && x.map && x.map.loaded() && !x.map.isMoving() && !x.camera().suit() && (!x.bloc() || !x.bloc().etat().attente)); })()`)) { await page.waitForTimeout(400); return true; } } return false; };
+  check("la carte du mur est dessinée par le vrai mapbox-gl", await calme());
   const dansCarte = (fn, arg) => page.evaluate(([f, a, C]) => new Function("c", "a", "return (" + f + ")(c, a)")(eval(C), a), [fn.toString(), arg, C]);
-
-  // Les arrêts : une épingle de leur mode, sans texte (comme l'application), ni bulle ni liste de lignes.
-  const arrets = await dansCarte((c) => { c.tlLayers(c.map); const m = c.map, L = m.getLayer("igor-tl-stc"); return { type: L && L.type, min: L && L.minzoom, texte: L ? m.getLayoutProperty("igor-tl-stc", "text-field") : "?", icone: JSON.stringify(m.getLayoutProperty("igor-tl-stc", "icon-image")), stt: !!m.getLayer("igor-tl-stt"), sts: !!m.getLayer("igor-tl-sts") }; });
-  check("arrêts de la carte : une épingle de leur mode (symbole), sans texte, plus de bulle ni de liste de lignes", arrets.type === "symbol" && arrets.min === 12.5 && arrets.texte == null && arrets.icone.includes("igl|transport|subway-variant") && arrets.icone.includes("igl|transport|tram") && !arrets.stt && !arrets.sts, JSON.stringify(arrets));
 
   // La bande vide du bas : la carte et la poignée descendent jusqu'à la barre.
   const bande = await dansToile(page, (r) => ({ pan: Math.round(r.querySelector(".pan.explorer").getBoundingClientRect().bottom), barre: Math.round(r.querySelector(".ecrans").getBoundingClientRect().bottom) }));
   check("plus de bande vide de 96 px : l'écran va jusqu'à la barre (" + bande.pan + " / " + bande.barre + ")", bande.pan === bande.barre);
-  // Le bandeau de rue de la carte (la rue de la maison) n'apparaît pas sur le mur, même renseigné.
-  await dansCarte((c) => { const s = c.shadowRoot.querySelector("#street"); s.textContent = "Avenue de la Maison"; s.hidden = false; });
-  check("le bandeau de rue n'est pas affiché sur le mur (il passait sous la poignée)", await dansCarte((c) => getComputedStyle(c.shadowRoot.querySelector("#street")).display === "none"));
-
   // Le tracé du mode touché.
   await chercher(page, "station");
   await toucher(page, (r) => r.querySelectorAll(".resultats button")[1]);
@@ -282,13 +279,12 @@ else {
 
   // Une station touchée sur la carte (une station du flux sous le doigt) : la fiche du mur avec ses prix.
   // Replié sur l'itinéraire : la poignée rouvre la fiche du lieu (sous l'itinéraire), sa croix les résultats.
-  await toucher(page, (r) => r.querySelector(".poignee .plier"));
+  await toucher(page, (r) => r.querySelector(".trajet-pastille"));
   await toucher(page, (r) => r.querySelector(".feuille .tete .x"));
   await toucher(page, (r) => r.querySelector(".poignee .plier"));
   await toucher(page, (r) => r.querySelector(".feuille .tete .x"));
   await toucher(page, (r) => r.querySelector(".poignee .fermer-res"));
   const ou = await dansCarte((c) => {
-    c.fluxFuel = [{ id: "flux1", kind: "fuel", p: [4.8452, 45.7631], label: "Station du Banc", brand: "Station du Banc", prices: { gazole: 1.879, sp98: 1.999 }, rupture: { e10: "definitive" } }];
     c.map.jumpTo({ center: [4.8452, 45.7631], zoom: 16 });
     const q = c.map.project([4.8452, 45.7631]), r = c.map.getCanvas().getBoundingClientRect();
     return { x: r.left + q.x, y: r.top + q.y };
@@ -298,7 +294,7 @@ else {
   await page.mouse.click(ou.x, ou.y);
   await page.waitForTimeout(900);
   const pc = await dansToile(page, (r) => ({ n: (r.querySelector(".feuille .tete .n") || {}).textContent, prix: [...r.querySelectorAll(".feuille .prix div")].map((d) => d.textContent) }));
-  check("station touchée sur la carte : sa fiche du mur avec les prix déjà lus par la carte", pc.n === "Station du Banc" && pc.prix[0] === "Gazole1,879€/L" && pc.prix[1] === "SP95-E10rupture définitive" && pc.prix[3] === "SP981,999€/L" && site.geoAppels.filter((a) => a.chemin === "call/car_fuel").length === avantPrix, JSON.stringify(pc));
+  check("station touchée sur la carte : sa fiche du mur, ses prix demandés à igor-geo", pc.n === "Station du Banc" && pc.prix.length > 0 && site.geoAppels.filter((a) => a.chemin === "call/car_fuel").length > avantPrix, JSON.stringify(pc));
   await capture(page, "L3-station-carte.png");
 
   // ----- l'appui long sur la carte : la fiche du point touché -----
@@ -322,7 +318,7 @@ else {
   check("appui long sur la station : la fiche du point (adresse d'igor-geo), pas celle de la station", fp && fp.n === "Rue du Banc, Villebanc" && /^45,763\d\d N, 4,845\d\d E$/.test(fp.s) && fp.b.filter((x) => x !== "Wikipédia" && x !== "Site web").join("|") === "Itinéraire jusqu'ici|Au téléphone|Plus", JSON.stringify(fp));
   const l1 = limites();
   check("l'adresse est demandée une fois, position au dix-millième", l1.length === 1 && Math.abs(l1[0].b.latitude - 45.7631) < 2e-4 && String(l1[0].b.latitude).split(".")[1].length <= 4, JSON.stringify(l1));
-  check("une épingle sur le point", await dansCarte((c) => c.shadowRoot.querySelectorAll(".igor-mur-point").length === 1));
+  check("une épingle sur le point", await dansCarte((c) => c.map.getContainer().querySelectorAll(".igor-mur-point").length === 1));
   await capture(page, "A-point.png");
   const avantTrajets = s.trajets.length;
   await toucher(page, (r) => [...r.querySelectorAll(".feuille .actions button")].find((b) => b.textContent === "Itinéraire jusqu'ici"));

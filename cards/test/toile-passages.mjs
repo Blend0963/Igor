@@ -36,8 +36,7 @@ const ouvrir = async (passages) => { const m = await ouvrirMur(browser, { passag
   // Le coin du réveil, loin de l'heure : la carte entière.
   check("le réveil touché dans son coin : la carte entière s'enfonce", (await appui(".carte.reveil"))[0].join() === "carte objet reveil");
   await page.mouse.up(); await page.waitForTimeout(700);
-  check("et il se déplie", await dansToile(page, (r) => !r.querySelector(".pan.accueil .panneau-reveil").hidden));
-  check("déplié, l'en-tête seul s'enfonce, pas tout le réglage", (await dansToile(page, (r) => r.querySelector(".pan.accueil .reveil .tete").dataset.appui)) === undefined);
+  check("et sa page s'ouvre", await dansToile(page, (r) => r.querySelector(".ecrans").dataset.ecran === "reveil"));
   await context.close();
 }
 {
@@ -50,4 +49,4 @@ const ouvrir = async (passages) => { const m = await ouvrirMur(browser, { passag
   }
 }
 await browser.close();
-bilan();
+process.exit(bilan() ? 1 : 0);

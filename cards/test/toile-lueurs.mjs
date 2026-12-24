@@ -1,5 +1,5 @@
 // Essai des lueurs du fond du mur (croquis 177) : « pas d'information, pas de lueur ».
-// En haut, les lampes allumées (ambre, trois paliers) ; en bas, ce qui tourne (violet : un média en lecture ; sinon
+// En haut, les lampes allumées (leur couleur, trois paliers) ; en bas, ce qui tourne (violet : un média en lecture ; sinon
 // sarcelle : un ventilateur) ; rouge en haut et en bas tant qu'une alerte dure (alarme déclenchée, fumée, fuite).
 // D'abord la règle (fonction pure, sans navigateur), puis la page : des calques dont seule l'opacité change, en fondu.
 //   node cards/test/toile-lueurs.mjs     (captures lueurs-*.png dans cards/test/sortie/, ou dans $CAPTURES)
@@ -10,7 +10,7 @@ import { playwright, check, bilan, ouvrirMur, dansToile, attendre, SORTIE, ETATS
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src");
 const source = readFileSync(path.join(SRC, "wall/toile/toile-lueurs.js"), "utf8");
-const L = new Function(source + "\nreturn { lueurs: toileLueurs, perime: TOILE_LUEURS_PERIME_MS, css: TOILE_LUEURS_CSS };")();
+const L = new Function(source + "\nreturn { lueurs: toileLueurs, perime: TOILE_LUEURS_PERIME_MS, css: TOILE_LUEURS_CSS, fond: toileLueursFond };")();
 const e = (id, state, attributes = {}) => ({ entity_id: id, state, attributes });
 const lampes = (n) => Array.from({ length: n }, (_, i) => e("light.l" + i, "on"));
 const dit = (etats, plus = {}) => L.lueurs({ etats, age: 0, mode: "veille", ...plus });
@@ -21,8 +21,7 @@ check("tout éteint, silencieux : aucune lueur", vaut(dit([e("light.a", "off"), 
 check("aucun état du tout : aucune lueur", vaut(dit([]), "", 0, ""));
 check("1 lampe : ambre en haut, palier 1", vaut(dit(lampes(1)), "ambre", 1, ""));
 check("2 lampes : palier 2", vaut(dit(lampes(2)), "ambre", 2, ""));
-check("4 lampes : palier 2", vaut(dit(lampes(4)), "ambre", 2, ""));
-check("5 lampes : palier 3", vaut(dit(lampes(5)), "ambre", 3, ""));
+check("3 lampes : palier 3 (la force du croquis 193 : 0,35 + 0,3 par lampe)", vaut(dit(lampes(3)), "ambre", 3, ""));
 check("30 lampes : palier 3, pas davantage", vaut(dit(lampes(30)), "ambre", 3, ""));
 check("une lampe indisponible ou éteinte ne compte pas", vaut(dit([e("light.a", "unavailable"), e("light.b", "off"), e("light.c", "unknown")]), "", 0, ""));
 check("un interrupteur allumé n'est pas une lampe", vaut(dit([e("switch.prise", "on"), e("input_boolean.x", "on")]), "", 0, ""));
@@ -68,7 +67,10 @@ check("l'alerte reste rouge, sans couleur de lampe", dit([bleue, e("alarm_contro
 // ----- la feuille : des fondus d'opacité seulement -----
 const css = L.css;
 check("seule l'opacité est animée (jamais un fond)", (css.match(/transition: [a-z-]+/g) || []).every((t) => t === "transition: opacity" || t === "transition: none") && !/@keyframes|animation:/.test(css));
-check("2 s pour tout, 0,6 s pour l'arrivée d'une alerte", /transition: opacity 2s/.test(css) && /transition: opacity 0?\.6s/.test(css));
+check("la force du croquis 193 : 0,65, 0,95 puis 1, sur 640 px", /force='1'\][^}]*opacity: \.65/.test(css) && /force='2'\][^}]*opacity: \.95/.test(css) && /\.haut \{ top: 0; height: 640px/.test(css));
+check("une lampe : l'ellipse du croquis, à 0,42", L.fond(["1,2,3"]) === "radial-gradient(90% 100% at 50% 0%, rgba(1,2,3,.42), transparent 72%)");
+check("la réponse d'Igor est rouge, le réveil ambre, l'Explorer bleu ; l'alerte et le verrou passent devant", dit(lampes(1), { mode: "toile" }).page === "reponse" && dit([], { ecran: "reveil" }).page === "reveil" && dit(lampes(1), { ecran: "explorer" }).page === "explorer" && dit([], {}).page === "" && dit([e("alarm_control_panel.m", "triggered")], { mode: "toile" }).page === "" && dit([], { mode: "verrou", ecran: "reveil" }).page === "" && dit([], { reco: true, ecran: "reveil" }).page === "");
+check("1,6 s pour tout, 0,6 s pour l'arrivée d'une alerte", /transition: opacity 1\.6s/.test(css) && /transition: opacity 0?\.6s/.test(css));
 check("aucun flou", !/backdrop-filter|filter:/.test(css));
 check("prefers-reduced-motion est respecté", /prefers-reduced-motion: reduce/.test(css));
 
@@ -85,7 +87,7 @@ const pose = (page, ms) => page.waitForTimeout(ms);
   site.states = etats([]);
   await attendre(page, () => document.querySelector("igor-toile")?.shadowRoot?.querySelector(".lueurs"));
   const calques = await dansToile(page, `(r) => { const b = r.querySelector(".lueurs"), s = getComputedStyle(b); return { n: b.querySelectorAll("i").length, premier: r.firstElementChild.nextElementSibling === b || r.children[1] === b, pe: s.pointerEvents, z: s.zIndex, fond: getComputedStyle(r.host).backgroundImage }; }`);
-  check("six calques (deux pour les lampes, rouge ; violet, sarcelle, rouge), derrière tout, qui ne prennent aucun toucher", calques.n === 6 && calques.pe === "none" && calques.z === "-1");
+  check("neuf calques (deux pour les lampes, la réponse, le réveil, l'Explorer, rouge ; violet, sarcelle, rouge), derrière tout, qui ne prennent aucun toucher", calques.n === 9 && calques.pe === "none" && calques.z === "-1");
   check("le fond du mur n'a plus de halo fixe (la matière unie)", calques.fond === "none");
   await pose(page, 1500);
   let o = await op(page);
@@ -97,11 +99,11 @@ const pose = (page, ms) => page.waitForTimeout(ms);
   await attendre(page, () => document.querySelector("igor-toile").dataset.lueurHaut === "ambre", 9000);
   await pose(page, 300);
   o = await op(page);
-  check("la lueur ambre monte en fondu (ni à zéro ni à sa force 300 ms après)", o["haut ambre"] > 0 && o["haut ambre"] < 0.5 && (await cible(page)) === "ambre/2/");
+  check("la lueur ambre monte en fondu (ni à zéro ni à sa force 300 ms après)", o["haut ambre"] > 0 && o["haut ambre"] < 0.8 && (await cible(page)) === "ambre/2/");
   await pose(page, 2200);
   o = await op(page);
   const palier2 = o["haut ambre"];
-  check("puis tient son palier (2 lampes : moyen), le bas reste nu", palier2 > 0.5 && palier2 < 0.9 && o["bas violet"] === 0 && o["bas sarcelle"] === 0 && o["haut rouge"] === 0);
+  check("puis tient son palier (2 lampes : 0,95), le bas reste nu", Math.abs(palier2 - .95) < .001 && o["bas violet"] === 0 && o["bas sarcelle"] === 0 && o["haut rouge"] === 0);
   await page.screenshot({ path: path.join(DOSSIER, "lueurs-2-lumieres.png") });
 
   // La musique s'ajoute en bas.
@@ -144,12 +146,12 @@ const pose = (page, ms) => page.waitForTimeout(ms);
   check("pendant l'alerte, ni ambre ni violet", o["haut ambre"] === 0 && o["bas violet"] === 0 && o["bas sarcelle"] === 0);
   await page.screenshot({ path: path.join(DOSSIER, "lueurs-4-alerte.png") });
 
-  // L'alerte finie : 2 s pour partir.
+  // L'alerte finie : 1,6 s pour partir.
   site.states = etats([e("light.salon", "on"), e("light.cuisine", "on"), e("media_player.salon", "playing")]);
   await attendre(page, () => document.querySelector("igor-toile").dataset.lueurHaut === "ambre", 9000);
   await pose(page, 900);
   o = await op(page);
-  check("l'alerte part en 2 s (encore visible à 0,9 s)", o["haut rouge"] > 0 && o["haut rouge"] < 1);
+  check("l'alerte part en 1,6 s (encore visible à 0,9 s)", o["haut rouge"] > 0 && o["haut rouge"] < 1);
   await pose(page, 1600);
 
   // Hors connexion : la maison ne répond plus ; passé le délai, les lueurs s'éteignent en fondu.
@@ -182,11 +184,26 @@ const pose = (page, ms) => page.waitForTimeout(ms);
 }
 // Au chargement, la maison déjà allumée : la lueur part de zéro et monte (jamais affichée d'un coup).
 {
-  const { page, context } = await ouvrirMur(browser, { states: etats([e("light.salon", "on"), e("light.a", "on"), e("light.b", "on"), e("light.c", "on"), e("light.d", "on"), e("fan.salon", "on")]) });
+  // Le départ de chaque fondu, noté quand il naît (une mesure à la montre dépend de la charge de la machine).
+  const departs = () => {
+    window.__departs = {};
+    const creer = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function (o) {
+      const r = creer.call(this, o);
+      if (this.localName === "igor-toile") r.addEventListener("transitionrun", (ev) => {
+        const i = ev.target, n = i.className.replace(" montre", "");
+        if (ev.propertyName !== "opacity" || !i.closest(".lueurs") || window.__departs[n]) return;
+        const t = i.getAnimations().find((x) => x.transitionProperty === "opacity"), k = t && t.effect.getKeyframes();
+        window.__departs[n] = k && { de: +k[0].opacity, a: +k[k.length - 1].opacity, ms: t.effect.getTiming().duration };
+      });
+      return r;
+    };
+  };
+  const { page, context } = await ouvrirMur(browser, { init: departs, states: etats([e("light.salon", "on"), e("light.a", "on"), e("light.b", "on"), e("light.c", "on"), e("light.d", "on"), e("fan.salon", "on")]) });
   await attendre(page, () => document.querySelector("igor-toile")?.dataset.lueurHaut === "ambre", 9000);
-  await pose(page, 250);
-  const o = await op(page);
-  check("au chargement : la lueur monte depuis zéro", o["haut ambre"] > 0 && o["haut ambre"] < 0.6 && o["bas sarcelle"] > 0 && o["bas sarcelle"] < 0.6);
+  await attendre(page, () => window.__departs["haut ambre"] && window.__departs["bas sarcelle"], 3000);
+  const o = await page.evaluate(() => window.__departs), monte = (x) => !!x && x.de === 0 && x.a > 0.5 && x.ms >= 400;
+  check("au chargement : la lueur monte depuis zéro", monte(o["haut ambre"]) && monte(o["bas sarcelle"]), JSON.stringify(o));
   await pose(page, 2300);
   const o2 = await op(page);
   check("5 lampes : le palier fort ; ventilateur seul : sarcelle", o2["haut ambre"] === 1 && o2["bas sarcelle"] === 1 && o2["bas violet"] === 0);
@@ -203,7 +220,7 @@ const pose = (page, ms) => page.waitForTimeout(ms);
   await attendre(page, () => document.querySelector("igor-toile").shadowRoot.querySelectorAll(".lueurs .ambre")[1].classList.contains("montre"), 9000);
   await pose(page, 700);
   const c = await deux();
-  check("ambre → bleu : les deux calques se croisent", c.every((x) => x.o > 0.02 && x.o < 0.4) && c[1].f.includes(", 185, "));
+  check("ambre → bleu : les deux calques se croisent", c.every((x) => x.o > 0.02 && x.o < 0.63) && c[1].f.includes(", 185, "));
   await pose(page, 1700);
   site.states = etats([bleue, chaude, e("light.v", "on", { rgb_color: [255, 0, 80] })]);
   await attendre(page, () => document.querySelector("igor-toile").shadowRoot.querySelectorAll(".lueurs .ambre")[0].classList.contains("montre"), 9000);
@@ -229,7 +246,12 @@ const pose = (page, ms) => page.waitForTimeout(ms);
   await attendre(page, () => document.querySelector("igor-toile")?.mode === "toile", 9000);
   await page.waitForTimeout(400);
   const vue = await dansToile(page, `(r) => { const v = r.querySelector(".vue"), c = getComputedStyle(v); return !v.hidden && c.backgroundColor === "rgba(0, 0, 0, 0)" && c.backgroundImage === "none"; }`);
-  check("une réponse d'Igor laisse voir la lueur des lampes", vue && await page.evaluate(() => document.querySelector("igor-toile").dataset.lueurHaut) === "ambre");
+  await page.waitForTimeout(2000);
+  const o = await op(page);
+  check("une réponse d'Igor : la lueur est la sienne, rouge, rien d'opaque ne la couvre (croquis 193)", vue && Math.abs(o["haut reponse"] - .75) < .001 && o["haut ambre"] === 0);
+  site.states = etats([e("light.salon", "on"), e("alarm_control_panel.maison", "triggered")]);
+  await attendre(page, () => document.querySelector("igor-toile").dataset.lueurHaut === "rouge", 9000); await page.waitForTimeout(1900);
+  check("une alerte passe devant la lueur de la réponse", (await op(page))["haut rouge"] === 1 && (await op(page))["haut reponse"] === 0);
   await context.close();
 }
 await browser.close();

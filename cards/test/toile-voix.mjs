@@ -98,4 +98,4 @@ check("sans `voix` : la zone se ferme à la durée estimée", estimee && Date.no
 check("aucune erreur de la page", !site.erreurs, JSON.stringify(site.erreurs));
 await page.close();
 await browser.close();
-bilan();
+process.exit(bilan() ? 1 : 0);

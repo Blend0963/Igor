@@ -1,42 +1,45 @@
   // ----- « Tout » : les onglets du mur (conception « le mur complet », lot L4) -----
   // Un bouton « Tout » de la barre ouvre la grille des onglets (contrat-onglets : maison, homelab, explorer,
-  // musique, meteo, agenda, notes, rappels, fils, memoire, sante, sport, couts, reglages, pages, bourse). Chaque onglet
+  // musique, meteo, agenda, notes, rappels, fils, memoire, sante, sport, couts, reglages, pages, bourse, son, reveil, minuteur). Chaque onglet
   // s'ouvre en grande fenêtre au-dessus de la barre : les pages du propriétaire sont celles du site, servies par
   // la porte du mur (/site/app/mur/onglets/<page>, clé présente seulement : le serveur refuse sinon) dans un
   // cadre de 720 px agrandi (mise en page du téléphone, cibles plus grandes) ; Maison, Explorer, Musique, Pages
-  // et Homelab ouvrent l'écran du mur ; Météo, sa météo détaillée (toile-meteo.js).
+  // et Homelab ouvrent l'écran du mur ; Météo, sa météo détaillée (toile-meteo.js) ; Sport, sa page (toile-sport.js),
+  // et les pages à lire (toile-lecture.js) : Agenda, Notes, Rappels, Conversations, Mémoire, Santé, Coûts, Journaux, Réglages. Elles ont
+  // leur page au mur (croquis 193), d'où l'on ouvre celle du site (choix.complet), et « Fermer » en revient.
   // API : window.igorMur.ouvrirOnglet(id), window.igorMur.enregistrerOnglet(id, fn) (Homelab, fourni par L2),
   // l'événement « igor-mur-onglet » (detail.id), la pièce `onglet` (donnees.onglet). Un id inconnu : rien ;
   // verrou ou alarme : rien.
   // Les pictogrammes des onglets : ceux de la famille au trait (toile-traits.js).
   var ONGLETS_ICONES = { maison: "maison", homelab: "serveur", explorer: "boussole", musique: "note", meteo: "nuage", agenda: "agenda", notes: "notes", rappels: "cloche",
-    fils: "bulle", memoire: "couches", sante: "coeur", sport: "chrono", journaux: "journal", couts: "depenses", reglages: "reglages", pages: "pages", tout: "grille", maj: "arrivee", bourse: "courbe" };
+    fils: "bulle", memoire: "couches", sante: "coeur", sport: "chrono", journaux: "journal", telephone: "telephone", couts: "depenses", reglages: "reglages", pages: "pages", tout: "grille", maj: "arrivee", bourse: "courbe", son: "son", reveil: "reveil", minuteur: "sablier" };
   // 0.94.0 : l'écran « Mises à jour » (toile-maj.js) n'est pas une tuile de la grille : sa ligne vient en bas de « Tout ».
   var ONGLET_MAJ = ["maj", "Mises à jour", null];
-  // [id, libellé, page du site ou null (écran du mur)], dans l'ordre de la grille.
+  // [id, libellé, page du site ou null (écran du mur)], dans l'ordre de la grille du croquis 193.
   var ONGLETS_MUR = [
-    ["maison", "Maison", null], ["homelab", "Homelab", null], ["explorer", "Explorer", null],
-    ["musique", "Musique", null], ["meteo", "Météo", null], ["agenda", "Agenda", "agenda"],
-    ["notes", "Notes", "notes"], ["rappels", "Rappels", "rappels"], ["fils", "Fils", "fils"],
-    ["memoire", "Mémoire", "memoire"], ["sante", "Santé", "sante"], ["sport", "Sport", "sport"],
-    ["couts", "Coûts", "couts"], ["journaux", "Journaux", "journaux"], ["reglages", "Réglages", "reglages"], ["pages", "Pages", null],
-    ["bourse", "Bourse", null]
+    ["maison", "Maison", null], ["son", "Son", null], ["musique", "Musique", null],
+    ["meteo", "Météo", null], ["explorer", "Explorer", null], ["bourse", "Bourse", null],
+    ["agenda", "Agenda", "agenda"], ["reveil", "Réveil", null], ["minuteur", "Minuteur", null],
+    ["sport", "Sport", "sport"], ["sante", "Santé", "sante"], ["homelab", "Machines", null],
+    ["notes", "Notes", "notes"], ["rappels", "Rappels", "rappels"], ["fils", "Conversations", "fils"],
+    ["memoire", "Mémoire", "memoire"], ["telephone", "Téléphone", null], ["couts", "Coûts", "couts"],
+    ["journaux", "Journaux", "journaux"], ["pages", "Pages", null], ["reglages", "Réglages", "reglages"]
   ];
+  // Les pages « autour d'un objet » (croquis 193, toile-objet.js) : elles ont leur propre titre et leur lueur.
+  var ONGLETS_OBJET = { meteo: 1, bourse: 1, minuteur: 1, sport: 1 };
+  function ongletNatif(id) { return !!(ONGLETS_OBJET[id] || LECTURE_PAGES[id]); }
   var ONGLETS_ZOOM = 1.5;
   var TOILE_ONGLETS_CSS = [
     // 0.94.1 : la grille et les onglets descendent jusqu'en bas, sous la barre qui flotte : le fondu de l'écran de
     // dessous ne se voit plus autour de la barre.
-    // La grille « Tout » du croquis 134 : un écran au-dessus des autres (jusqu'à la barre), son titre et sa croix,
-    // des tuiles hautes avec le pictogramme dans une pastille carrée.
-    // La langue du croquis 175 (non dessinée) : le titre fin de la Maison, des tuiles comme les raccourcis de l'accueil
-    // (un pictogramme au trait au-dessus du mot), la croix dans un rond en relief, les marges de 48 px.
-    ".grille-tout { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 140; background: var(--t-fond); padding: 40px 48px calc(var(--barre-h) + 24px); display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: auto; grid-auto-rows: minmax(150px, 236px); align-content: start; gap: 20px; overflow-y: auto; " + mouvementEntree("m-panneau") + " }",
-    ".grille-tout[hidden] { display: none; }",
-    ".grille-tout .g-tete { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; min-height: 92px; padding: 0; }",
-    ".grille-tout .g-tete h2 { flex: 1; " + TOILE_TITRE + " }",
-    ".grille-tout .g-tete button { width: 80px; height: 80px; border-radius: 50%; display: grid; place-items: center; font-size: 34px; padding: 0; " + MATIERE.rond + " color: var(--t-dim); }",
-    ".grille-tout .tuile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; min-height: 150px; padding: 12px 8px; font: 500 29px/36px var(--t-font); min-width: 0; " + MATIERE.tuile + " color: var(--t-fg); }",
-    ".grille-tout .tuile .pic { display: grid; place-items: center; color: var(--t-dim); font-size: 62px; flex: none; }",
+    // La grille « Tout » du croquis 193 : le titre des pages, des tuiles de 178 px, le pictogramme au-dessus du mot.
+    ".grille-tout { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 140; background: var(--t-fond); padding: 52px 48px calc(var(--barre-h) + 24px); display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: auto; grid-auto-rows: 178px; align-content: start; gap: 20px; overflow-y: auto; " + mouvementEntree("m-panneau") + " }",
+    ".grille-tout[hidden], .grille-tout .tuile[hidden] { display: none; }",
+    ".grille-tout .g-tete { grid-column: 1 / -1; height: 108px; display: flex; align-items: flex-start; } .grille-tout .g-tete h2 { margin: 0; font: 300 58px/80px var(--t-font); color: var(--t-fg); }",
+    ".grille-tout .tuile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 0; font: 400 26px/32px var(--t-font); min-width: 0; " + MATIERE.tuile + " color: #d8d2c8; }",
+    ".grille-tout .tuile .pic { display: grid; place-items: center; color: #b8b2a7; font-size: 46px; flex: none; }",
+    // La lueur des lampes (toile-lueurs.js) derrière la grille et les pages qui n'ont pas la leur : ces écrans couvrent celle du fond.
+    ".grille-tout::before, .onglet-mur::before, .ecrans .tiroir::before, .pages-b2::before, .page-mur::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 640px; z-index: -1; pointer-events: none; background: var(--lueur-lampes, none); opacity: var(--lueur-lampes-o, 0); } .onglet-mur:has(.lueur-page)::before { display: none; }",
     ".onglet-mur { position: absolute; left: 0; right: 0; top: 0; bottom: 0; padding-bottom: var(--barre-h); box-sizing: border-box; z-index: 115; background: var(--t-fond); display: flex; flex-direction: column; " + mouvementEntree("m-page") + " }",
     ".onglet-mur[hidden] { display: none; }",
     ".onglet-mur { overflow: hidden; } .onglet-mur .o-tete { flex: none; display: flex; align-items: center; gap: 18px; min-height: 128px; padding: 28px 48px 20px; }",
@@ -44,6 +47,9 @@
     ".onglet-mur .o-tete button { flex: none; min-height: 80px; min-width: 80px; padding: 0 30px; border-radius: 40px; font-size: 26px; font-weight: 500; " + MATIERE.pilule + " }",
     // Le corps défile entre la tête et la barre : il s'efface en haut et en bas (plus précis que la règle commune).
     "div.onglet-mur > .o-corps { " + toileFonduDeux("28px", "64px") + " }",
+    // Les mises à jour : toute la page défile, titre compris. Un fondu sous un titre fixe y coupait net la lueur et les cartes.
+    ".onglet-mur.defile { display: block; padding-bottom: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; } div.onglet-mur.defile > .o-corps { min-height: calc(100% - 128px); overflow: visible; -webkit-mask-image: none; mask-image: none; }",
+    ".onglet-mur.defile::after { " + TOILE_FONDU_BANDE + " display: block; height: calc(var(--barre-h) + 64px); margin-top: calc(-1 * (var(--barre-h) + 64px)); -webkit-mask-image: linear-gradient(to bottom, transparent, #000 64px); mask-image: linear-gradient(to bottom, transparent, #000 64px); pointer-events: none; }",
     // Un bandeau de panne posé seul dans le cadre garde les marges de l'écran (rien ne touche les bords, rien sous le fondu).
     ".onglet-mur > .o-corps > .panne { margin: 36px 48px 0; }",
     ".onglet-mur .o-corps { position: relative; flex: 1; min-height: 0; overflow: hidden; }",
@@ -73,11 +79,11 @@
     var fermerB = el("button", "o-fermer", tete, "Fermer"); fermerB.type = "button";
     var corps = el("div", "o-corps", ecran);
     var courant = null;
+    // Ce qui referme la page ouverte (un dessin 3D rend sa mémoire), et où mène « Fermer » quand ce n'est pas l'accueil.
+    var quitter = null, retour = null;
+    function partir() { var f = quitter; quitter = retour = null; if (f) f(); }
     var gTete = el("div", "g-tete", grille);
     el("h2", "", gTete, "Tout");
-    var gFermer = el("button", "g-fermer", gTete); gFermer.type = "button"; toileTrait("croix", gFermer);
-    gFermer.setAttribute("aria-label", "Fermer");
-    gFermer.addEventListener("click", function () { fermerGrille(); });
     ONGLETS_MUR.forEach(function (o) {
       var b = el("button", "tuile", grille); b.type = "button";
       b.setAttribute("data-onglet", o[0]);
@@ -105,14 +111,18 @@
     function fermerGrille() { grille.hidden = true; bouton(false); }
     function fermerEcran() {
       if (toile.clavier && !toile.clavier.hidden && toile.clavier.champ && !toile.r.contains(toile.clavier.champ)) toile.clavier.fermer();
+      partir();
       corps.replaceChildren();
       ecran.hidden = true; courant = null;
     }
-    fermerB.addEventListener("click", function () { fermerEcran(); mouvementRetour(r); });
+    fermerB.addEventListener("click", function () { var o = retour; if (o) { ouvrir(o[0], o[1]); return; } fermerEcran(); mouvementRetour(r); });
     function basculerGrille() {
       if (ferme()) return;
       if (!grille.hidden) { fermerGrille(); return; }
       toile.fermerTout();
+      // Le son ne se propose que si ce mur y a droit.
+      grille.querySelector("[data-onglet=son]").hidden = !(toile.son && toile.son.permis());
+      grille.querySelector("[data-onglet=telephone]").hidden = !(toile.telephone && !toile.telephone.bouton.hidden);
       grille.hidden = false; bouton(true);
       lireNombreMaj();
     }
@@ -148,11 +158,13 @@
         tete.style.marginTop = -Math.min(Math.max(0, st) * ONGLETS_ZOOM, h) + "px";
       }, { capture: true, passive: true });
     }
-    function montrerEcran(o) {
+    function montrerEcran(o, duSite) {
       tete.style.marginTop = "";
       toile.fermerTout();
-      fermerGrille();
-      corps.replaceChildren();
+      fermerGrille(); partir();
+      corps.replaceChildren(); corps.scrollTop = 0;
+      ecran.classList.toggle("objet", !duSite && ongletNatif(o[0]));
+      ecran.classList.toggle("defile", o[0] === "maj"); ecran.scrollTop = 0;
       titre.textContent = o[1];
       courant = o[0];
       ecran.hidden = false;
@@ -162,27 +174,35 @@
       if (!o || ferme()) return false;
       // Un autre onglet passe devant l'écran Homelab (L2) : on le ferme plutôt que de le laisser dessous.
       if (o[0] !== "homelab" && window.IgorToileHomelab && window.IgorToileHomelab.fermer) window.IgorToileHomelab.fermer();
+      if (o[0] === "sport" && !(choix && choix.complet)) { montrerEcran(o); quitter = toileSportPage(corps, toile, choix); return true; }
+      if (LECTURE_PAGES[o[0]] && !(choix && choix.complet)) { montrerEcran(o); quitter = toileLecture(corps, toile, o[0]); return true; }
       if (o[2]) {
-        montrerEcran(o);
+        montrerEcran(o, true);
         var cadre = el("iframe", "", corps);
         cadre.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-modals allow-downloads");
         cadre.setAttribute("title", o[1]);
         cadre.setAttribute("referrerpolicy", "no-referrer");
         cadre.addEventListener("load", function () { brancherClavier(cadre); suivreDefilement(cadre); });
-        cadre.src = toile.base + "/onglets/" + o[2];
+        // La page Sport du site s'ouvre sur la séance que l'on regardait ; « Fermer » y ramène.
+        var seance = o[0] === "sport" && typeof choix.seance === "string" && /^[a-z0-9_-]{1,80}$/.test(choix.seance) ? choix.seance : null;
+        if (ongletNatif(o[0])) retour = [o[0], seance ? { seance: seance } : null];
+        cadre.src = toile.base + "/onglets/" + o[2] + (seance ? "#seance=" + seance : lectureLien(o[0], choix));
         return true;
       }
       if (o[0] === "meteo") { montrerEcran(o); toileMeteoDetail(corps, toile); return true; }
       if (o[0] === "maj") { montrerEcran(o); toileMajDessiner(corps, toile); return true; }
+      if (o[0] === "minuteur") { montrerEcran(o); toileMinuteurPage(corps); return true; }
       if (o[0] === "bourse") { montrerEcran(o); toileBourseDessiner(corps, toile, choix); return true; }
       fermerEcran(); fermerGrille();
-      if (o[0] === "maison" || o[0] === "explorer") { toile.accueil(); toile.veille.aller(o[0]); return true; }
+      if (o[0] === "telephone") { if (!toile.telephone || toile.telephone.bouton.hidden) return false; toile.telephone.ouvrir(); return true; }
+      if (o[0] === "son" && !(toile.son && toile.son.permis())) { toile.accueil(); return false; }
+      if (o[0] === "maison" || o[0] === "explorer" || o[0] === "son" || o[0] === "reveil") { toile.accueil(); toile.veille.aller(o[0]); return true; }
       if (o[0] === "musique" && window.IgorToileMusique && window.IgorToileMusique.ouvrir) { toile.fermerTout(); window.IgorToileMusique.ouvrir(); return true; }
       if (o[0] === "pages" && window.IgorToileB2 && window.IgorToileB2.ouvrirPages) { toile.fermerTout(); window.IgorToileB2.ouvrirPages(); return true; }
       if (o[0] === "homelab") {
         toile.fermerTout();
         if (typeof enregistres.homelab === "function") { try { enregistres.homelab(); return true; } catch (e) { igorFault(null, e); } }
-        // L'écran Homelab du mur (toile-homelab.js, L2) : Machines, Réseau, DNS, Monde, Bavards.
+        // L'écran Homelab du mur (toile-homelab.js, L2) : la page Machines, puis Serveur, DNS, Monde, Bavards.
         if (window.IgorToileHomelab && window.IgorToileHomelab.ouvrir) { try { window.IgorToileHomelab.ouvrir(); return true; } catch (e) { igorFault(null, e); } }
         // Repli : la pièce native « home lab » en grande fenêtre.
         toile.ouvrirFenetre({ type: "homelab", sorte: "native", titre: "Home lab" }, null, null, { plein: true });

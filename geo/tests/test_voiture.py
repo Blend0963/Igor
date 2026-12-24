@@ -317,16 +317,19 @@ def test_fuel_unreachable_says_so(data_dir):
 def test_parked_car_level_and_moving(data_dir):
     g = geo_with(data_dir, FakeHttp())
 
+    # L'heure de l'essai, pas celle du chargement du fichier : sur une machine chargée, l'écart dépassait 40 s.
+    maintenant = int(time.time() * 1000)
+
     async def go():
         c = await client_for(g)
         try:
             assert (await c.get("/geo/car/parked", headers=H("carte"))).status == 403
             b = await (await c.get("/geo/car/parked", headers=H("tout"))).json()
             assert b == {"ok": False, "tracker": None}
-            g.set_position("autoradio", {"device": "x", "lat": 48.9, "lon": 2.3, "at": NOW_MS - 30000, "speed": 12.0})
+            g.set_position("autoradio", {"device": "x", "lat": 48.9, "lon": 2.3, "at": maintenant - 30000, "speed": 12.0})
             b = await (await c.get("/geo/car/parked", headers=H("tout"))).json()
             assert b["ok"] and b["moving"] is True and 25 <= b["age_s"] <= 40 and b["since"].startswith("20")
-            g.set_position("autoradio", {"device": "x", "lat": 48.9, "lon": 2.3, "at": NOW_MS - 3600000, "speed": 12.0})
+            g.set_position("autoradio", {"device": "x", "lat": 48.9, "lon": 2.3, "at": maintenant - 3600000, "speed": 12.0})
             b = await (await c.get("/geo/car/parked", headers=H("tout"))).json()
             assert b["moving"] is False
         finally:

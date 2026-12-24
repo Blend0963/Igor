@@ -1,8 +1,9 @@
   // ----- la Musique du mur, au doigt (réparation du 13 décembre 2026) -----
   // Jusqu'ici la musique ne s'ouvrait que par une phrase dite à Igor. Un écran « Musique », posé comme le Bureau
   // et les Pages (toile-b2.js, jamais sur la barre du bas), s'ouvre du doigt depuis : le mini-lecteur de l'accueil
-  // (ou le raccourci « Musique » quand rien ne joue), la pièce musique (« Ouvrir la musique ») et le panneau du son.
-  // Il montre : ce qui joue (pochette, commandes, volume) et l'enceinte visée ; un champ « Chercher un titre, un
+  // (ou le raccourci « Musique » quand rien ne joue), la pièce musique (« Ouvrir la musique ») et la page Son.
+  // Il montre (croquis 193) : la pochette et son disque, le titre, l'avancement (glisser place dans le morceau), cinq
+  // commandes, la suite ; plus bas, l'enceinte visée, le volume, jouer aussi sur ; un champ « Chercher un titre, un
   // artiste, une radio » (GET /toile/musique/chercher, au clavier du mur ; une tuile touchée joue, « + File » ou un
   // appui long l'ajoute à la file) ; la bibliothèque (les onglets de la pièce `bibliotheque`) ; les enceintes.
   // Pas de favori sur un résultat : le site ne sait mettre en favori que le morceau qui joue.
@@ -41,7 +42,14 @@
     ".musique-b2 .tuile-m .anneau::after { content: ''; width: 34%; aspect-ratio: 1; border-radius: 50%; border: 6px solid rgba(255,255,255,0.25); border-top-color: var(--t-red); animation: tourne 0.9s linear infinite; }",
     "@keyframes tourne { to { transform: rotate(360deg); } }",
     "@media (prefers-reduced-motion: reduce) { .musique-b2 .tuile-m .anneau::after { animation: none; border-right-color: var(--t-red); } }",
-    ".panneau-son .bas .musique { margin-left: auto; }"
+    // La page (croquis 193) : la pochette et son disque, le titre, l'avancement, cinq gros boutons.
+    ".ecran-b2.musique-b2 > .entete, .ecran-b2.musique-b2 > .bas:empty { display: none; } .ecran-b2.musique-b2 > .corps { padding: 0; display: block; } .ecran-b2.musique-b2 .ob .bloc { padding: 24px 30px; } .ecran-b2.musique-b2 .ob .bloc > .t { font-size: 18px; } .ecran-b2.musique-b2 .ob .piece-b2 { min-height: 0; }",
+    ".musique-b2 .pochette-m { position: absolute; left: 190px; top: 190px; width: 700px; height: 680px; } .musique-b2 .pochette-m .pd { position: absolute; left: 0; top: 20px; width: 620px; height: 620px; border-radius: 34px; z-index: 1; overflow: hidden; background: radial-gradient(60% 55% at 72% 24%,#ffcf8a,transparent 62%),radial-gradient(70% 70% at 18% 84%,#4a2f8f,transparent 70%),linear-gradient(160deg,#c2556e,#40275f); box-shadow: 0 50px 90px rgba(0,0,0,.6),0 0 140px rgba(160,100,220,.28); } .musique-b2 .pochette-m .pd img { width: 100%; height: 100%; object-fit: cover; display: block; }",
+    ".musique-b2 .pochette-m .disc { position: absolute; right: -30px; top: 60px; width: 540px; height: 540px; border-radius: 50%; background: radial-gradient(circle,#c2556e 0 13%,#0c0c0c 13.4% 15%,transparent 15%),conic-gradient(from 20deg,rgba(255,255,255,.16),transparent 12%,transparent 38%,rgba(255,255,255,.13) 48%,transparent 60%,transparent 88%,rgba(255,255,255,.16)),repeating-radial-gradient(circle,#0f0f0f 0 5px,#262626 6px 8px); box-shadow: 0 30px 60px rgba(0,0,0,.5); }",
+    ".musique-b2 .titre-m { position: absolute; left: 48px; right: 48px; top: 900px; text-align: center; } .musique-b2 .ob-titre { font: 300 58px/70px var(--t-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .musique-b2 .titre-m .dim { font-size: 28px; line-height: 34px; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".musique-b2 .avance { padding: 0 20px; } .musique-b2 .avance .cur { margin-top: 14px; } .musique-b2 .alerte-m:empty { display: none; } .musique-b2 .avance.sans { visibility: hidden; height: 0; margin: 0 0 -20px; } .musique-b2 .avance .temps { display: flex; justify-content: space-between; font-size: 23px; margin-top: 14px; color: #a29c92; }",
+    ".musique-b2 .cmd-m { display: flex; align-items: center; justify-content: center; gap: 34px; margin: 4px 0; } .musique-b2 .rd { width: 104px; height: 104px; min-width: 0; padding: 0; border-radius: 50%; display: grid; place-items: center; " + MATIERE.rond + " } .musique-b2 .rd svg.i-t { width: 42px; height: 42px; } .musique-b2 .rd.on { color: rgb(183,156,240); } .musique-b2 .rd.gd { width: 144px; height: 144px; color: #17111f; background: linear-gradient(145deg,#d3bff5,#9f7fe0); } .musique-b2 .rd.gd svg.i-t { width: 62px; height: 62px; }",
+    ".musique-b2 .volume-m .cur { margin: 14px 0 12px; } .musique-b2 .volume-m > h3 { display: flex; justify-content: space-between; } .musique-b2 .volume-m > h3 b { font-size: 24px; color: #c9c3b8; letter-spacing: 0; }"
   ].join("\n");
   var TOILE_MUSIQUE_GENRES = [["titres", "Titres"], ["albums", "Albums"], ["artistes", "Artistes"], ["playlists", "Playlists"], ["radios", "Radios"]];
 
@@ -74,40 +82,99 @@
       var e = o.nouvelEcran("musique", "Musique", "musique-b2");
       var ecran = e.ecran;
       var ici = function () { return b2.ouvert() === "musique" && ecran.isConnected; };
-      var dire = o.etat(e.corps);
-      var alerte = el("div", "", e.corps);
-      // Ce qui joue, et l'enceinte visée.
-      var joue = el("div", "bloc", e.corps);
-      el("div", "t", joue, "Ce qui joue");
-      var enceintes = el("div", "puces-b2", joue); enceintes.hidden = true;
-      var lecteur = null, groupe = null;
+      var page = toileObjet(e.corps, "Musique", 1070, "120,70,150"), dit = "", ditErr = false, enceinte = "";
+      // La tête dit l'enceinte ; un refus ou une panne passe devant, jusqu'à la relecture suivante qui aboutit.
+      function dire(t, err) { dit = t || ""; ditErr = !!err; page.etat.textContent = dit || enceinte; page.etat.classList.toggle("err", ditErr); }
+      var alerte = el("div", "alerte-m", page.bas);
+      // ----- ce qui joue -----
+      var pm = el("div", "pochette-m", page.haut), pd = el("div", "pd", pm); el("div", "disc", pm);
+      var tm = el("div", "titre-m", page.haut), titre = el("div", "ob-titre", tm), sous = el("div", "dim", tm);
+      var etat = null, vuA = 0, vuPoch = "", vise = null;
+      function ou() { return !etat || typeof etat.position !== "number" ? null : Math.min(etat.duree || Infinity, etat.position + (etat.etat === "lecture" ? (Date.now() - vuA) / 1000 : 0)); }
+      function duree(s) { s = Math.floor(s); return Math.floor(s / 60) + ":" + pad(s % 60); }
+      function commander(c, valeur) {
+        var corps = { commande: c };
+        if (vise) corps.lecteur = vise;
+        if (valeur != null) corps.valeur = valeur;
+        o.poster("/toile/musique/commande", corps).then(function (r) { if (!ici()) return; if (r && r.etat) { dire(""); recevoir(r.etat); } if (/^(suivant|precedent)$/.test(c)) setTimeout(lire, 1200); }, function (err) { if (ici()) { dire(pourquoi(err), true); avancer(); } });
+      }
+      var av = el("div", "avance", page.bas);
+      var barre = toileCurseur(av, "Où en est le morceau", OBJET_VIOLET, {
+        sur: function (v) { t0.textContent = duree(v * etat.duree); },
+        fin: function (v) { commander("position", Math.round(v * etat.duree)); },
+        rendu: function () { avancer(); }
+      });
+      var temps = el("div", "temps num", av), t0 = el("span", "", temps), t1 = el("span", "", temps);
+      function avancer() {
+        var p = ou(), la = p != null && etat.duree > 0 && (etat.etat === "lecture" || etat.etat === "pause");
+        av.classList.toggle("sans", !la);
+        if (!la || barre.tient()) return;
+        barre.poser(p / etat.duree); t0.textContent = duree(p); t1.textContent = duree(etat.duree);
+      }
+      var cmd = el("div", "cmd-m", page.bas), ronds = {};
+      [["aleatoire"], ["precedent", "Précédent"], ["basculer"], ["suivant", "Suivant"], ["repetition"]].forEach(function (x) {
+        var b = o.bouton(cmd, "", function () { commander(x[0]); }, "rd" + (x[0] === "basculer" ? " gd" : ""));
+        ronds[x[0]] = b; if (x[1]) { toileTrait(x[0], b); b.setAttribute("aria-label", x[1]); }
+      });
+      function rond(n, icone, label, on) {
+        var b = ronds[n];
+        if (b.dataset.icone !== icone) { b.replaceChildren(); toileTrait(icone, b); b.dataset.icone = icone; }
+        b.setAttribute("aria-label", label); b.classList.toggle("on", !!on); if (n !== "basculer") b.setAttribute("aria-pressed", on ? "true" : "false");
+      }
+      var suite = toileObjetCarte(page.bas, "À suivre", "suite-m");
+      var bloc = function (t, cls) { var x = el("div", "bloc" + (cls ? " " + cls : ""), page.suite); el("div", "t", x, t); return x; };
+      var ench = bloc("Où l'écouter"), enceintes = el("div", "puces-b2", ench);
+      var vol = toileObjetCarte(page.suite, "Volume de la musique", "volume-m"), volTx = el("b", "num", vol.firstChild);
+      var volume = toileCurseur(vol, "Volume de la musique", OBJET_VIOLET, {
+        sur: function (v) { volTx.textContent = Math.round(v * 100) + " %"; },
+        fin: function (v) { commander("volume", Math.round(v * 100)); },
+        rendu: function () { recevoir(etat); }
+      });
+      var zoneGroupe = el("div", "", page.suite), vuGroupe = "";
+      zoneGroupe.hidden = true;
+      function recevoir(x) {
+        etat = x || {}; vuA = Date.now();
+        var joue = etat.etat === "lecture" || etat.etat === "pause";
+        titre.textContent = joue ? piecesTexte(etat.titre || "Sans titre", 120) : etat.etat === "indisponible" ? "Enceinte indisponible" : "Rien ne joue";
+        sous.textContent = joue ? [piecesTexte(etat.artiste || "", 80), piecesTexte(etat.album || "", 80)].filter(Boolean).join(" · ") : "";
+        enceinte = etat.nom ? piecesNomLecteur(etat.nom) : ""; if (!dit) dire("");
+        // Sans pochette : les couleurs du croquis, rien d'écrit dessus.
+        var url = joue && etat.pochette ? base() + "/pochette?lecteur=" + encodeURIComponent(etat.lecteur || vise || "") + "&v=" + encodeURIComponent(etat.pochette) : "";
+        if (url !== vuPoch) { vuPoch = url; pd.replaceChildren(); if (url) { var i = el("img", "", pd); i.alt = ""; i.src = url; i.addEventListener("error", function () { i.remove(); }); } }
+        var lit = etat.etat === "lecture", rep = etat.repetition;
+        rond("basculer", lit ? "pause" : "lecture", lit ? "Pause" : "Lecture");
+        rond("aleatoire", "aleatoire", etat.aleatoire ? "Aléatoire : allumé" : "Aléatoire : éteint", etat.aleatoire);
+        rond("repetition", rep === "one" ? "repetitionUn" : "repetition", rep === "one" ? "Boucle : ce titre" : rep === "all" ? "Boucle : toute la file" : "Boucle : éteinte", rep === "one" || rep === "all");
+        vol.hidden = typeof etat.volume !== "number";
+        if (!vol.hidden && !volume.tient()) { volume.poser(etat.volume / 100); volTx.textContent = Math.round(etat.volume) + " %"; }
+        avancer();
+      }
       function lire() {
         o.demander("/toile/musique" + (cible ? "?lecteur=" + encodeURIComponent(cible) : "")).then(function (j) {
           if (!ici()) return;
           toilePanneOter(alerte); dire("");
           var tous = Array.isArray(j.lecteurs) ? j.lecteurs.slice(0, 12) : [];
-          var vise = cible || j.lecteur;
+          vise = cible || j.lecteur || null;
+          recevoir(j.etat);
           enceintes.replaceChildren();
-          enceintes.hidden = tous.length < 2;
+          ench.hidden = tous.length < 2;
           tous.forEach(function (x) {
             var b = o.bouton(enceintes, piecesNomLecteur(x.nom), function () { cible = x.lecteur; lire(); }, x.lecteur === vise ? "on" : "");
             b.setAttribute("aria-pressed", x.lecteur === vise ? "true" : "false");
           });
-          if (lecteur) lecteur.remove();
-          lecteur = fabriquerPiece({ type: "musique", sorte: "native", donnees: { dire: dire, lecteur: vise, etat: j.etat && j.etat.etat, detail: j.etat, suivants: (j.file && j.file.suivants) || [], dansMusique: true } }, null, toile.contexte());
-          lecteur.classList.add("piece-b2");
-          joue.appendChild(lecteur);
-          // Les enceintes à jouer ensemble (la pièce `enceintes`), quand il y en a plusieurs.
-          if (groupe) groupe.remove();
-          groupe = null;
-          if (tous.length > 1) {
-            var chef = tous.filter(function (x) { return x.lecteur === vise; });
-            groupe = el("div", "bloc", null);
-            el("div", "t", groupe, "Jouer aussi sur");
-            var pg = fabriquerPiece({ type: "enceintes", sorte: "native", donnees: { lecteurs: chef.concat(tous.filter(function (x) { return x.lecteur !== vise; })) } }, null, toile.contexte());
-            pg.classList.add("piece-b2");
-            groupe.appendChild(pg);
-            e.corps.appendChild(groupe);
+          while (suite.children[1]) suite.children[1].remove();
+          var apres = ((j.file && j.file.suivants) || []).filter(function (x) { return x && x.nom; }).slice(0, 6);
+          suite.hidden = !apres.length;
+          apres.forEach(function (x) { toileObjetLigne(suite, { titre: piecesTexte(x.nom, 80), sous: piecesTexte(x.artiste || "", 60), valeur: x.duree > 0 ? duree(x.duree) : null }); });
+          // Les enceintes à jouer ensemble (la pièce `enceintes`), quand il y en a plusieurs ; refaite seulement si elles changent.
+          var liste = tous.filter(function (x) { return x.lecteur === vise; }).concat(tous.filter(function (x) { return x.lecteur !== vise; })), cle = JSON.stringify(liste);
+          if (cle !== vuGroupe) {
+            vuGroupe = cle; zoneGroupe.replaceChildren(); zoneGroupe.hidden = tous.length < 2;
+            if (tous.length > 1) {
+              var groupe = el("div", "bloc", zoneGroupe); el("div", "t", groupe, "Jouer aussi sur");
+              var pg = fabriquerPiece({ type: "enceintes", sorte: "native", donnees: { lecteurs: liste } }, null, toile.contexte());
+              pg.classList.add("piece-b2"); groupe.appendChild(pg);
+            }
           }
         }, function (s) {
           if (!ici()) return;
@@ -115,9 +182,10 @@
           else toilePanne(alerte, lire, "La musique ne répond pas");
         });
       }
+      suite.hidden = ench.hidden = vol.hidden = true; av.classList.add("sans");
+      var secondes = 0, tic = setInterval(function () { if (!ecran.isConnected) { clearInterval(tic); return; } avancer(); if (++secondes % 5 === 0 && !document.hidden) lire(); }, 1000);
       // Chercher.
-      var cherche = el("div", "bloc", e.corps);
-      el("div", "t", cherche, "Chercher un titre, un artiste, une radio");
+      var cherche = bloc("Chercher un titre, un artiste, une radio");
       o.saisie(cherche, "Chercher un titre, un artiste, une radio", "Chercher", function (v) { chercher(v); });
       var ditCherche = o.etat(cherche);
       var resultats = el("div", "resultats", cherche);
@@ -171,12 +239,10 @@
         });
       }
       // La bibliothèque (ses onglets chargent seuls).
-      var biblio = el("div", "bloc", e.corps);
-      el("div", "t", biblio, "Bibliothèque");
+      var biblio = bloc("Bibliothèque");
       var pb = fabriquerPiece({ type: "bibliotheque", sorte: "native", donnees: {} }, null, toile.contexte());
       pb.classList.add("piece-b2");
       biblio.appendChild(pb);
-      o.bouton(e.bas, "Fermer", function () { b2.fermer(); mouvementRetour(toile.r); }, "fort");
       lire();
     }
 
@@ -238,15 +304,6 @@
         lire();
         return n;
       });
-    }
-    // Le panneau du son : « Musique » y mène aussi.
-    if (toile.son && toile.son.panneau) {
-      var basSon = toile.son.panneau.querySelector(".bas");
-      if (basSon) {
-        var bm = el("button", "musique", null, "Musique"); bm.type = "button";
-        basSon.insertBefore(bm, basSon.lastChild);
-        bm.addEventListener("click", ouvrir);
-      }
     }
     var api = { ouvrir: ouvrir };
     window.IgorToileMusique = api;

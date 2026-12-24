@@ -28,4 +28,4 @@ check("frontière j/k après « bon » : « j » (bonjour)", K.clavierChoisir([{
 check("le doigt bien dedans, l'autre loin : la touche touchée", K.clavierChoisir([{ k: "q", d: 0 }, { k: "s", d: 9 }], "") === "q");
 check("trois suggestions au plus, la correction d'abord", (() => { const s = K.clavierSuggestionsListe("commenr", []); return s.length >= 1 && s.length <= 3 && s[0] === "comment"; })());
 check("suggestions d'un début de mot : « bonj » → « bonjour »", K.clavierSuggestionsListe("bonj", []).indexOf("bonjour") >= 0);
-bilan();
+process.exit(bilan() ? 1 : 0);

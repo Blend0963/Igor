@@ -32,12 +32,11 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   check("« Tout éteindre » passe par un jeton ⚡", site.agirs.length === 1 && site.agirs[0][0].jeton === ACCUEIL.allumes.jeton);
   // Minuteurs multiples.
   await toucher(page, (r) => r.querySelector(".bas .minuteur"));
-  await toucher(page, (r) => [...r.querySelectorAll(".panneau-min .durees button")][1]);
-  await toucher(page, (r) => [...r.querySelectorAll(".panneau-min .durees button")][2]);
-  check("deux minuteurs tournent", (await dansToile(page, (r) => r.querySelectorAll(".panneau-min .m").length)) === 2);
+  for (const k of [0, 1]) { await toucher(page, (r, n) => r.querySelectorAll(".onglet-mur .prets .pil")[n], k); await toucher(page, (r) => r.querySelector(".onglet-mur .go")); }
+  check("deux minuteurs tournent", (await dansToile(page, (r) => r.querySelectorAll(".onglet-mur .en-cours .li").length)) === 2);
   await capture(page, "ecrans-minuteurs.png");
   await accueil(page);
-  check("Accueil (panneau Minuteur ouvert) : fermé", await dansToile(page, (r) => r.querySelector(".panneau-min").hidden));
+  check("Accueil (page Minuteur ouverte) : fermée", await dansToile(page, (r) => r.querySelector(".onglet-mur").hidden));
   check("les minuteurs restent affichés à l'accueil", (await dansToile(page, (r) => r.querySelectorAll(".minuteurs-cours .carte.minut").length)) === 2);
   // Rappel : le champ prérempli.
   await toucher(page, (r) => r.querySelector(".bas .rappel"));
@@ -111,17 +110,33 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   check("raccourci « Récents » : les Récents", (await ecran(page)) === "recents");
   check("Récents : les compositions de la semaine", (await dansToile(page, (r) => r.querySelectorAll(".tiroir .rec").length)) === 2);
   await capture(page, "ecrans-recents.png");
-  await toucher(page, (r) => r.querySelectorAll(".tiroir .rec")[1].querySelector("button"));
+  // L'appui long épingle (ou désépingle) sans rien ouvrir : sur une ligne, sur la grande carte.
+  const tenir = async (sel) => {
+    const b = await dansToile(page, (r, s) => { const x = r.querySelector(s).getBoundingClientRect(); return [x.left + x.width * 0.4, x.top + x.height / 2]; }, sel);
+    await page.mouse.move(b[0], b[1]); await page.mouse.down(); await page.waitForTimeout(750); await page.mouse.up(); await page.waitForTimeout(400);
+    return dansToile(page, (r) => r.querySelector(".tiroir .rec").textContent);
+  };
+  const grande = await dansToile(page, (r) => r.querySelector(".tiroir .rec").dataset.id);
+  const vues = [await tenir(".tiroir .li.rec"), await tenir(".tiroir .li.rec"), await tenir(".tiroir .rec .le-rang"), await tenir(".tiroir .rec .le-rang")];
+  check("Récents : un appui long épingle et désépingle, la ligne comme la grande carte", site.gestesRecents.map(([q, b]) => q + b.id.slice(-1) + b.oui).join() === "epingle2true,epingle2false,epingle1false,epingle1true" && grande.endsWith("1") && vues.every((t) => t.includes("La météo de la semaine")), JSON.stringify([site.gestesRecents, vues]));
+  site.gestesRecents.length = 0;
+  await toucher(page, (r) => r.querySelectorAll(".tiroir .rec")[1]);
+  await page.waitForTimeout(200);
+  await toucher(page, (r) => r.querySelector(".tiroir .rec button"));
   await page.waitForTimeout(300);
   check("Rouvrir : la toile montre le plan, sans demander à Igor", (await mode(page)) === "toile" && site.rouverts.length === 1 && site.demandes.length === 0);
   check("le plan rouvert est dessiné", (await dansToile(page, (r) => r.querySelector(".phrase").textContent)) === "Les prochains bus.");
   await accueil(page);
   await aller(page, "recents");
   await page.waitForTimeout(500);
-  await toucher(page, (r) => [...r.querySelectorAll(".tiroir .rec")[1].querySelectorAll("button")].find((b) => b.textContent === "Épingler"));
+  await toucher(page, (r) => r.querySelectorAll(".tiroir .rec")[1]);
+  await page.waitForTimeout(200);
+  await toucher(page, (r) => [...r.querySelectorAll(".tiroir .rec button")].find((b) => b.textContent === "Épingler"));
   await page.waitForTimeout(300);
   check("Épingler : vers l'accueil", site.gestesRecents.some(([q, b]) => q === "epingle" && b.oui === true));
-  await toucher(page, (r) => [...r.querySelectorAll(".tiroir .rec")[0].querySelectorAll("button")].find((b) => b.textContent === "Refaire avec Igor"));
+  await toucher(page, (r) => [...r.querySelectorAll(".tiroir .li.rec")].find((l) => l.textContent.includes("La météo de la semaine")));
+  await page.waitForTimeout(200);
+  await toucher(page, (r) => [...r.querySelectorAll(".tiroir .rec button")].find((b) => b.textContent === "Refaire"));
   await page.waitForTimeout(300);
   check("Refaire avec Igor : la même question, un nouveau tour", site.demandes.length === 1 && site.demandes[0].question === "La météo de la semaine");
 
@@ -131,7 +146,7 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
     "la Maison": async () => { await accueil(page); await toucher(page, (r) => [...r.querySelectorAll(".barre button")].find((b) => b.textContent.trim() === "Maison")); },
     "l'Explorer, clavier ouvert": async () => { await accueil(page); await aller(page, "explorer"); await toucher(page, (r) => r.querySelector(".cherche textarea")); },
     "les Récents": async () => { await accueil(page); await aller(page, "recents"); },
-    "le panneau Minuteur": async () => { await accueil(page); await toucher(page, (r) => r.querySelector(".bas .minuteur")); },
+    "la page Minuteur": async () => { await accueil(page); await toucher(page, (r) => r.querySelector(".bas .minuteur")); },
     "la demande, clavier ouvert (sa croix d'abord)": async () => { await toucher(page, (r) => r.querySelector(".barre .demande")); },
   };
   for (const [nom, aller] of Object.entries(etats)) {
@@ -139,7 +154,7 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
     await page.waitForTimeout(200);
     await accueil(page);
     await page.waitForTimeout(350);
-    const ok = (await mode(page)) === "veille" && (await ecran(page)) === "accueil" && (await dansToile(page, (r) => r.querySelector("igor-clavier").hidden && !r.querySelector(".demander").offsetParent && r.querySelector(".panneau-min").hidden && !r.querySelector(".tiroir").classList.contains("ouvert")));
+    const ok = (await mode(page)) === "veille" && (await ecran(page)) === "accueil" && (await dansToile(page, (r) => r.querySelector("igor-clavier").hidden && !r.querySelector(".demander").offsetParent && r.querySelector(".onglet-mur").hidden && !r.querySelector(".tiroir").classList.contains("ouvert")));
     check("Accueil depuis " + nom + " : l'accueil, d'un seul toucher", ok);
   }
   check("aucune erreur dans la page", !site.erreurs);

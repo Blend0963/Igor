@@ -1,5 +1,5 @@
 // Essai de « Tout » (lot L4, 13 décembre 2026) sur la vraie page du mur (1080 × 1920) : la barre tient sur la
-// largeur (Son et Éteindre compris), le bouton « Tout » ouvre la grille des 17 onglets (cibles ≥ 56 px), une page
+// largeur (Son et Éteindre compris), le bouton « Tout » ouvre la grille des 20 onglets (cibles ≥ 56 px), une page
 // du site s'ouvre en grande fenêtre au-dessus de la barre (servie comme le ferait le site : mêmes adresses
 // réécrites, la feuille du mur), la météo détaillée se dessine, window.igorMur.ouvrirOnglet et l'événement
 // « igor-mur-onglet » marchent, un onglet inconnu ne fait rien, le verrou ferme tout, et la pièce `onglet`
@@ -80,6 +80,8 @@ async function ouvrir(opts = {}) {
 
 {
   const { page, site, context, s } = await ouvrir();
+  // Le bouton Son attend la première lecture de /son.
+  await attendre(page, () => { const b = document.querySelector("igor-toile").shadowRoot.querySelector(".barre .son"); return !!b && !b.hidden; });
   // La barre : tout tient, Son et Éteindre compris, chaque bouton ≥ 56 px.
   const barre = await dansToile(page, (r) => {
     const b = r.querySelector(".barre").getBoundingClientRect();
@@ -99,10 +101,10 @@ async function ouvrir(opts = {}) {
     const g = r.querySelector(".grille-tout");
     if (!g || g.hidden) return null;
     const barre = r.querySelector(".barre").getBoundingClientRect();
-    return { ids: [...g.querySelectorAll(".tuile")].map((t) => t.dataset.onglet), tailles: [...g.querySelectorAll(".tuile")].map((t) => { const q = t.getBoundingClientRect(); return [q.width, q.height]; }), svg: [...g.querySelectorAll(".tuile")].every((t) => t.querySelector("svg path").getAttribute("d").length > 10), bas: Math.max(...[...g.querySelectorAll(".tuile")].map((t) => t.getBoundingClientRect().bottom)), haut: barre.top, droite: g.getBoundingClientRect().right };
+    return { ids: [...g.querySelectorAll(".tuile")].map((t) => t.dataset.onglet), tailles: [...g.querySelectorAll(".tuile:not([hidden])")].map((t) => { const q = t.getBoundingClientRect(); return [q.width, q.height]; }), svg: [...g.querySelectorAll(".tuile")].every((t) => t.querySelector("svg path").getAttribute("d").length > 10), bas: Math.max(...[...g.querySelectorAll(".tuile")].map((t) => t.getBoundingClientRect().bottom)), haut: barre.top, droite: g.getBoundingClientRect().right };
   });
   check("« Tout » ouvre la grille", !!grille);
-  check("la grille a les 17 onglets du contrat, dans l'ordre", grille && grille.ids.join(",") === "maison,homelab,explorer,musique,meteo,agenda,notes,rappels,fils,memoire,sante,sport,couts,journaux,reglages,pages,bourse");
+  check("la grille a les 21 onglets, dans l'ordre", grille && grille.ids.join(",") === "maison,son,musique,meteo,explorer,bourse,agenda,reveil,minuteur,sport,sante,homelab,notes,rappels,fils,memoire,telephone,couts,journaux,pages,reglages");
   check("chaque tuile a son pictogramme et fait au moins 56 px", grille && grille.svg && grille.tailles.every(([w, h]) => w >= 56 && h >= 56));
   check("les tuiles de la grille sont au-dessus de la barre, dans l'écran", grille && grille.bas <= grille.haut && grille.droite <= 1080);
   await page.waitForTimeout(500);
@@ -113,8 +115,10 @@ async function ouvrir(opts = {}) {
   // Une page du site : Notes.
   await toucher(page, (r) => r.querySelector(".barre .tout"));
   await toucher(page, (r) => r.querySelector('.grille-tout [data-onglet="notes"]'));
+  check("Notes : d'abord la page du mur", await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".onglet-mur .lecture-notes .le-tout")));
+  await toucher(page, (r) => r.querySelector(".lecture-notes .le-tout"));
   const cadre = await dansToile(page, (r) => { const e = r.querySelector(".onglet-mur"); const f = e && r.querySelector(".onglet-mur iframe"); return e && !e.hidden && f ? { src: f.getAttribute("src"), sandbox: f.getAttribute("sandbox"), titre: r.querySelector(".o-titre").textContent, bas: f.getBoundingClientRect().bottom, fond: e.getBoundingClientRect().bottom, barre: r.querySelector(".barre").getBoundingClientRect().top, grille: r.querySelector(".grille-tout").hidden } : null; });
-  check("Notes s'ouvre en grande fenêtre, par la porte du mur", cadre && cadre.src === "/site/app/mur/onglets/notes" && cadre.titre === "Notes");
+  check("« Toutes les notes » ouvre celle du site en grande fenêtre, par la porte du mur", cadre && cadre.src === "/site/app/mur/onglets/notes" && cadre.titre === "Notes");
   check("la page s'arrête au-dessus de la barre, son fond descend jusqu'en bas, la grille est fermée", cadre && cadre.bas <= cadre.barre + 1 && cadre.fond >= 1919 && cadre.grille);
   check("le cadre est sous sandbox (pas de navigation du haut, pas de fenêtres)", cadre && !/allow-top-navigation|allow-popups/.test(cadre.sandbox));
   const frame = await (async () => { for (let i = 0; i < 40; i++) { const x = page.frames().find((fr) => fr.url().endsWith("/onglets/notes")); if (x) return x; await page.waitForTimeout(100); } return null; })();
@@ -133,42 +137,42 @@ async function ouvrir(opts = {}) {
     check("un champ de la page ouvre le clavier du mur (inputmode none)", champ === "none" && clavier);
   }
   await toucher(page, (r) => r.querySelector(".onglet-mur .o-fermer"));
-  check("« Fermer » ferme la page", await dansToile(page, (r) => r.querySelector(".onglet-mur").hidden && !r.querySelector(".onglet-mur iframe")));
+  check("« Fermer » ferme la page du site et revient à celle du mur", await attendre(page, () => { const r = document.querySelector("igor-toile").shadowRoot; return !r.querySelector(".onglet-mur iframe") && !!r.querySelector(".onglet-mur .lecture-notes"); }));
 
   // La météo détaillée.
   await page.evaluate(() => window.igorMur.ouvrirOnglet("meteo"));
-  const meteo = await (async () => { for (let i = 0; i < 40; i++) { const m = await dansToile(page, (r) => { const w = r.querySelector(".onglet-mur .meteo-mur"); return w ? { texte: w.textContent, h3: [...w.querySelectorAll("h3")].map((h) => h.textContent), phrase: w.querySelector(".m-phrase").textContent, minis: w.querySelectorAll(".m-mini").length, debord: w.scrollWidth > w.clientWidth + 1 } : null; }); if (m) return m; await page.waitForTimeout(100); } return null; })();
+  const meteo = await (async () => { for (let i = 0; i < 40; i++) { const m = await dansToile(page, (r) => { const w = r.querySelector(".onglet-mur .meteo-mur"); return w ? { texte: w.textContent, h3: [...w.querySelectorAll("h3")].map((h) => h.textContent), phrase: w.querySelector(".m-phrase").textContent, minis: w.querySelectorAll(".m-mini").length, jours: w.querySelectorAll(".m-jour").length, debord: w.scrollWidth > w.clientWidth + 1 } : null; }); if (m) return m; await page.waitForTimeout(100); } return null; })();
   check("window.igorMur.ouvrirOnglet(\"meteo\") ouvre la météo détaillée (par /moi/meteo?lieu=maison)", !!meteo && s.moi.includes("GET /moi/meteo"));
-  check("les sections de l'écran Météo d'Android", meteo && ["Pluie, deux heures", "Prochaines heures", "10 jours", "Qualité de l'air", "Pollens"].every((h) => meteo.h3.includes(h)) && meteo.minis >= 5);
+  check("les sections de l'écran Météo d'Android", meteo && ["Dans les deux heures", "Prochaines heures", "Les prochains jours", "Qualité de l'air", "Pollens"].every((h) => meteo.h3.includes(h)) && meteo.minis >= 5 && meteo.jours === 10);
   check("la phrase dit la pluie à venir (« Pluie dans 45 min. »)", meteo && meteo.phrase === "Pluie dans 45 min.");
   check("la vigilance jaune, ses risques, sa source", meteo && /Vigilance jaune · vent violent/.test(meteo.texte) && /Météo-France/.test(meteo.texte));
   check("l'air (Moyen · 3/6, à cause de pm10) et les pollens (Bouleau faible ; le reste rien)", meteo && /Moyen · 3\/6/.test(meteo.texte) && /pm10/.test(meteo.texte) && /Bouleau/.test(meteo.texte) && /Graminées, Ambroisie : rien aujourd'hui/.test(meteo.texte));
   check("rien ne déborde en largeur", meteo && !meteo.debord);
-  check("en-tête : la carte de l'accueil (température, ciel, vent, ressenti), sans dessin de ciel ni heures en double", await dansToile(page, (r) => { const w = r.querySelector(".onglet-mur .meteo-mur"), c = w.querySelector(".meteo-c"); return !!c && !!c.querySelector(".m-t") && !!c.querySelector(".m-haut > svg.i-t") && /ressenti/.test(c.textContent) && !c.querySelector(".m-hs") && !w.querySelector(".baie, .ms, .m-hero"); }));
+  check("en-tête (croquis 193) : la température, le ciel et la course du soleil, le ressenti plus bas, sans dessin de ciel", await dansToile(page, (r) => { const w = r.querySelector(".onglet-mur .meteo-mur"); return w.querySelector(".ob-deg").textContent === "6°" && !!w.querySelector(".ob-ciel > svg.i-t") && !!w.querySelector(".course") && /Ressenti/.test(w.querySelector(".m-minis").textContent) && !w.querySelector(".baie, .ms, .m-hero"); }));
   await page.waitForTimeout(500);
   await capture(page, "meteo.png"); copier("meteo.png");
 
   // L'événement, un id inconnu, les onglets natifs.
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("igor-mur-onglet", { detail: { id: "rappels" } })));
-  check("l'événement « igor-mur-onglet » ouvre l'onglet (Rappels)", await attendre(page, () => { const r = document.querySelector("igor-toile").shadowRoot; const f = r.querySelector(".onglet-mur iframe"); return !!f && f.getAttribute("src").endsWith("/onglets/rappels"); }));
+  check("l'événement « igor-mur-onglet » ouvre l'onglet (Rappels)", await attendre(page, () => { const r = document.querySelector("igor-toile").shadowRoot; return !!r.querySelector(".onglet-mur .lecture-rappels"); }));
   const inconnu = await page.evaluate(() => [window.igorMur.ouvrirOnglet("nimporte"), window.igorMur.ouvrirOnglet("../devices"), window.igorMur.ouvrirOnglet(null)]);
-  check("un onglet inconnu ne fait rien (la page ouverte reste)", inconnu.every((x) => x === false) && await dansToile(page, (r) => r.querySelector(".onglet-mur iframe").getAttribute("src").endsWith("/rappels")));
+  check("un onglet inconnu ne fait rien (la page ouverte reste)", inconnu.every((x) => x === false) && await dansToile(page, (r) => !!r.querySelector(".onglet-mur .lecture-rappels")));
   // L'onglet Bourse (croquis 137), ouvert comme le ferait la voix : CAC 40, un mois, en bougies.
   await page.evaluate(() => window.igorMur.ouvrirOnglet("bourse", { valeur: "CAC 40", periode: "mois", graphique: "bougies" }));
-  await attendre(page, () => { const b = document.querySelector("igor-toile").shadowRoot.querySelector(".bourse-mur"); return !!b && b.querySelectorAll(".b-grand rect").length > 0; });
+  await attendre(page, () => { const b = document.querySelector("igor-toile").shadowRoot.querySelector(".bourse-mur"); return !!b && b.querySelectorAll(".courbe rect").length > 0; });
   const bourse = await page.evaluate(() => {
     const r = document.querySelector("igor-toile").shadowRoot, b = r.querySelector(".bourse-mur");
-    return b && { unite: (b.querySelector(".b-etat") || {}).textContent || "", lignes: b.querySelectorAll(".b-ligne").length, bougies: b.querySelectorAll(".b-grand rect").length, choisi: (b.querySelector(".b-puces .choisi") || {}).textContent, note: !!b.querySelector(".b-note") };
+    return b && { unite: (b.querySelector(".b-genre") || {}).textContent || "", lignes: b.querySelectorAll(".b-ligne").length, bougies: b.querySelectorAll(".courbe rect").length, choisi: (b.querySelector(".seg .choisi") || {}).textContent, note: !!b.querySelector(".b-note") };
   });
-  check("l'onglet Bourse : 4 valeurs, CAC 40 en bougies sur un mois, la note de Yahoo", !!bourse && bourse.lignes === 4 && bourse.bougies === 22 && bourse.choisi === "1 mois" && bourse.note && s.bourse.length > 0);
+  check("l'onglet Bourse : 4 valeurs, CAC 40 en bougies sur un mois, la note de Yahoo", !!bourse && bourse.lignes === 4 && bourse.bougies === 22 && bourse.choisi === "Mois" && bourse.note && s.bourse.length > 0);
   check("en bougies, le mur dit ce que vaut une bougie (1 jour sur un mois)", !!bourse && bourse.unite.includes("une bougie = 1 jour"));
   await capture(page, "bourse.png"); copier("bourse.png");
   // « Mes valeurs » (croquis 138) : les favoris, la recherche sans symbole, les plus suivies ; chaque geste s'écrit.
-  const periodes = await dansToile(page, (r) => [...r.querySelectorAll(".bourse-mur .b-puces button")].map((b) => b.textContent).join(","));
-  check("les sept périodes, de 24 h à 5 ans", periodes.startsWith("24 h,3 jours,1 semaine,1 mois,6 mois,1 an,5 ans"));
-  await page.evaluate(() => [...document.querySelector("igor-toile").shadowRoot.querySelectorAll(".bourse-mur .b-puces button")].find((b) => b.textContent === "Mes valeurs").click());
+  const periodes = await dansToile(page, (r) => [...r.querySelectorAll(".bourse-mur .seg button")].map((b) => b.textContent).join(","));
+  check("les sept périodes, du jour à 5 ans", periodes.startsWith("Jour,3 jours,Semaine,Mois,6 mois,Année,5 ans"));
+  await page.evaluate(() => document.querySelector("igor-toile").shadowRoot.querySelector(".bourse-mur .b-suivre").click());
   const mes = await dansToile(page, (r) => ({ favs: r.querySelectorAll(".b-mes .b-fav").length, suivis: [...r.querySelectorAll(".b-mes .b-suivis button")].map((b) => b.textContent + (b.disabled ? "!" : "")).join(",") }));
-  check("Mes valeurs : 4 favoris, les plus suivies (celles déjà suivies grisées)", mes.favs === 4 && mes.suivis === "CAC 40!,Nasdaq,MSCI World");
+  check("« Suivre » : 4 favoris, les plus suivies (celles déjà suivies grisées)", mes.favs === 4 && mes.suivis === "CAC 40!,Nasdaq,MSCI World");
   await page.evaluate(() => { const c = document.querySelector("igor-toile").shadowRoot.querySelector(".b-mes .b-cherche"); c.value = "air"; c.dispatchEvent(new Event("valider")); });
   check("la recherche par nom donne les résultats avec place et type", await attendre(page, () => document.querySelector("igor-toile").shadowRoot.querySelectorAll(".b-mes .b-res").length === 2));
   await capture(page, "bourse-mes-valeurs.png"); copier("bourse-mes-valeurs.png");
@@ -185,19 +189,38 @@ async function ouvrir(opts = {}) {
 
   // La pièce `onglet` (contrat : donnees.onglet).
   site.etat = { mode: "toile", version: 9, plan: { v: 1, phrase: "Voici vos notes.", pieces: [{ id: "pONGLETAAAA", type: "onglet", sorte: "native", ref: {}, donnees: { onglet: "notes" } }], suite: [], niveau: 1, raison: "outil" } };
-  check("la pièce `onglet` ouvre son onglet (Notes)", await attendre(page, () => { const r = document.querySelector("igor-toile").shadowRoot; const f = r.querySelector(".onglet-mur iframe"); return !!f && f.getAttribute("src").endsWith("/onglets/notes"); }, 6000));
+  check("la pièce `onglet` ouvre son onglet (Notes)", await attendre(page, () => { const r = document.querySelector("igor-toile").shadowRoot; return !r.querySelector(".onglet-mur").hidden && !!r.querySelector(".onglet-mur .lecture-notes"); }, 6000));
   const types = await page.evaluate(() => window.IgorPieces.types());
   check("le mur annonce le type de pièce `onglet` (X-Igor-Pieces)", types.includes("onglet"));
 
   // Clé retirée : tout se ferme, rien ne s'ouvre.
   s.verrouille = true;
   site.etat = { mode: "verrou", version: 10 };
-  check("clé retirée : la page de l'onglet se ferme", await attendre(page, () => { const r = document.querySelector("igor-toile").shadowRoot; return document.querySelector("igor-toile").dataset.mode === "verrou" && r.querySelector(".onglet-mur").hidden && !r.querySelector(".onglet-mur iframe"); }, 6000));
+  check("clé retirée : la page de l'onglet se ferme", await attendre(page, () => { const r = document.querySelector("igor-toile").shadowRoot; return document.querySelector("igor-toile").dataset.mode === "verrou" && r.querySelector(".onglet-mur").hidden && !r.querySelector(".onglet-mur iframe, .onglet-mur .lecture"); }, 6000));
   const avant = s.onglets.length;
   const ouvre = await page.evaluate(() => [window.igorMur.ouvrirOnglet("notes"), window.igorMur.ouvrirOnglet("meteo")]);
   await page.waitForTimeout(300);
   check("clé retirée : ouvrirOnglet ne fait rien (aucune page demandée)", ouvre.every((x) => x === false) && s.onglets.length === avant && await dansToile(page, (r) => r.querySelector(".onglet-mur").hidden && r.querySelector(".grille-tout").hidden));
   check("aucune erreur de la page", !site.erreurs);
+  await context.close();
+}
+
+// Les mises à jour : une longue liste défile avec son titre ; aucune bande ne coupe la lueur ni les cartes sous un titre fixe.
+{
+  const lignes = Array.from({ length: 20 }, (_, i) => ({ id: "m" + i, genre: i < 10 ? "module" : "conteneur", nom: "Module " + i, de: "1.0", a: "1.1", etat: "dispo" }));
+  const { page, site, context } = await ouvrirMur(browser, { routes: (p) => (p === "/toile/maj" ? [200, { lignes, total: lignes.length }] : undefined) });
+  await page.waitForTimeout(800);
+  await page.evaluate(() => window.igorMur.ouvrirOnglet("maj"));
+  await attendre(page, () => document.querySelector("igor-toile").shadowRoot.querySelectorAll(".maj-mur .m-ligne").length === 20, 3000);
+  const m = await dansToile(page, (r) => {
+    const e = r.querySelector(".onglet-mur"), c = e.querySelector(".o-corps"), t = e.querySelector(".o-titre"), haut = () => Math.round(t.getBoundingClientRect().top), a = haut(), s = [...e.querySelectorAll("*"), e].find((x) => x.scrollHeight > x.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(x).overflowY));
+    s.scrollTop = 260; const b = haut(); s.scrollTop = 99999;
+    const l = [...e.querySelectorAll(".m-groupe")].pop().getBoundingClientRect(), z = { decale: a - b, masque: getComputedStyle(c).maskImage, fin: l.bottom, barre: r.querySelector(".barre").getBoundingClientRect().top };
+    s.scrollTop = 0; return z;
+  });
+  check("mises à jour : le titre défile avec la liste, sans fondu sous lui, et la fin passe au-dessus de la barre", m.decale === 260 && m.masque === "none" && m.fin < m.barre, JSON.stringify(m));
+  await page.evaluate(() => window.igorMur.ouvrirOnglet("meteo"));
+  check("un autre onglet reprend sa mise en page", await dansToile(page, (r) => !r.querySelector(".onglet-mur").classList.contains("defile")) && !site.erreurs);
   await context.close();
 }
 

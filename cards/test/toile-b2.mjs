@@ -153,13 +153,13 @@ const appel = (site, m, p) => site.appels.filter((a) => a[0] === m && a[1] === p
   await page.evaluate(() => window.IgorToileB2.ouvrirPages());
   await page.waitForTimeout(600);
   check("Pages : épinglées, récentes, pages de la maison", /Recettes de saison/.test(await ecr()) && /Un article/.test(await ecr()) && /Supervision/.test(await ecr()));
-  await toucher(page, (r) => [...r.querySelectorAll(".ecran-b2 .liste-b2 button")].find((b) => b.textContent.startsWith("Supervision")));
+  await toucher(page, (r) => [...r.querySelectorAll(".ecran-b2 .pg-tuiles button")].find((b) => b.textContent.endsWith("Supervision")));
   await page.waitForTimeout(300);
   check("page de la maison : POST /toile/pages/ouvrir {id}, jamais son adresse", appel(s, "POST", "/toile/pages/ouvrir").some((a) => a[2].id === "x1" && !a[2].url));
   await page.waitForTimeout(400);
   await capture(page, "toile-b2-pages.png");
   // 0.94.0 : plus de lecteur dans le mur. Une page touchée part à l'ordinateur ; le lecteur et ses boutons n'existent plus.
-  await toucher(page, (r) => [...r.querySelectorAll(".ecran-b2 .liste-b2 button")].find((b) => b.textContent.startsWith("Un article")));
+  await toucher(page, (r) => [...r.querySelectorAll(".ecran-b2 .li, .ecran-b2 .pg")].find((b) => b.textContent.includes("Un article")));
   await page.waitForTimeout(500);
   check("une page touchée : POST /toile/pages/ouvrir {url}, elle part à l'ordinateur", appel(s, "POST", "/toile/pages/ouvrir").some((a) => a[2].url === "https://exemple.test/article"));
   check("plus de lecteur : ni écran de lecture, ni Lire, ni Résumer dans le mur", !(await dansToile(page, (r) => !!r.querySelector(".lecture-b2")))
@@ -181,8 +181,8 @@ const appel = (site, m, p) => site.appels.filter((a) => a[0] === m && a[1] === p
   const joue = await attendre(page, () => { const c = [...document.querySelector("igor-toile").shadowRoot.querySelectorAll(".panneau-son .col")].find((x) => x.querySelector(".nom").textContent === "Musique"); return c && !c.classList.contains("eteinte") && /^\d+$/.test(c.querySelector(".val").textContent); }, 4000);
   check("Son : la rangée « Musique » porte le volume de ce qui joue", joue);
   await capture(page, "toile-b2-son.png");
-  await toucher(page, (r) => r.querySelector(".panneau-son .bas .musique"));
-  check("Son : « Musique » ouvre le lecteur, avec le titre et toutes ses commandes", await attendre(page, () => { const e = document.querySelector("igor-toile").shadowRoot.querySelector(".ecran-b2 igor-piece-b2"); return !!e && /So What/.test(e.shadowRoot.textContent) && [...e.shadowRoot.querySelectorAll("button")].some((b) => /Précédent/i.test(b.getAttribute("aria-label") || b.textContent)); }, 5000));
+  await toucher(page, (r) => r.querySelector(".panneau-son .g3 .musique"));
+  check("Son : « Musique » ouvre le lecteur, avec le titre et toutes ses commandes", await attendre(page, () => { const e = document.querySelector("igor-toile").shadowRoot.querySelector(".ecran-b2.musique-b2"); return !!e && /So What/.test(e.textContent) && [...e.querySelectorAll("button")].some((b) => /Précédent/i.test(b.getAttribute("aria-label") || b.textContent)); }, 5000));
   check("aucune erreur de la page", !site.erreurs);
   await context.close();
 }
