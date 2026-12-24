@@ -1,7 +1,8 @@
 /**
  * L'onglet « Bourse » du mur (croquis 137, puis 138) : mur clé présente seulement (la garde de ecrans.ts).
  *
- *   GET /toile/bourse → { valeurs: [{ nom, symbole, cours, devise, variation_pct, ouvert, mini: number[] ≤ 48 }],
+ *   GET /toile/bourse → { valeurs: [{ nom, symbole, cours, devise, variation_pct, ouvert, mini: number[] ≤ 48,
+ *                         valeur_du? (un fonds : le jour de sa valeur) }],
  *                         introuvables: [nom], favoris: [valeur gardée], graphique: "courbe" | "bougies",
  *                         periodes: [[clé, libellé]], plus_suivis: [nom], note }
  *   GET /toile/bourse/serie?nom=&periode=jour|3jours|semaine|mois|6mois|an|5ans → la série (sources/bourse-serie.ts)
@@ -22,7 +23,7 @@ export const VALEURS_MAX = 8;
 export const MINI_MAX = 48;
 // La courbe du portefeuille lit une série par ligne (huit au plus) à chaque période ; les séries sont gardées par le cœur.
 export const LECTURES_PAR_MINUTE = 90;
-export const NOTE_BOURSE = "Cours indicatifs de Yahoo Finance, parfois différés. Pas un conseil.";
+export const NOTE_BOURSE = "Cours indicatifs de Yahoo Finance, parfois différés ; fonds non cotés : Boursorama. Pas un conseil.";
 const PAR_DEFAUT = ["CAC 40", "S&P 500", "bitcoin"];
 
 export interface DepsBourseMur {
@@ -39,7 +40,7 @@ export interface DepsBourseMur {
 }
 
 type Lecteur = (nom: string, periode: string) => Promise<SerieBourse | { erreur: string }>;
-export type LigneListe = { nom: string; symbole: string; cours: number; devise: string; variation_pct: number | null; ouvert: boolean; mini: number[] };
+export type LigneListe = { nom: string; symbole: string; cours: number; devise: string; variation_pct: number | null; ouvert: boolean; mini: number[]; valeur_du?: string };
 
 /** La liste des favoris avec leur cours du jour et leur petite courbe (mur et application). */
 export async function lireListeBourse(lire: Lecteur): Promise<{ favoris: string[]; valeurs: LigneListe[]; introuvables: string[] }> {
@@ -47,7 +48,7 @@ export async function lireListeBourse(lire: Lecteur): Promise<{ favoris: string[
   const lus = await Promise.all(favoris.map(async (nom) => ({ nom, r: await lire(nom, "jour").catch(() => ({ erreur: "x" })) })));
   const valeurs = lus.flatMap(({ r }) => ("erreur" in r ? [] : [{
     nom: r.nom, symbole: r.symbole, cours: r.cours, devise: r.devise, variation_pct: r.variation_pct, ouvert: r.ouvert,
-    mini: echantillon(r.points.map((p) => p.c)),
+    mini: echantillon(r.points.map((p) => p.c)), ...(r.valeur_du ? { valeur_du: r.valeur_du } : {}),
   }]));
   return { favoris, valeurs, introuvables: lus.filter(({ r }) => "erreur" in r).map(({ nom }) => nom) };
 }

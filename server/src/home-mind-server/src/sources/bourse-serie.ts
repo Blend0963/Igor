@@ -11,7 +11,8 @@
  * Variation : contre la clôture de la veille pour « jour », contre la première clôture de la période sinon.
  * Rien d'autre qu'un nom borné et des nombres ne sort. Des cours indicatifs, jamais un conseil.
  */
-import { chercherSymbole, HOTE, json, lireParDefaut, symboleDe, type DepsBourse } from "./bourse.js";
+import { chercherSymbole, HOTE, jourDe, json, lireParDefaut, parIsin, symboleDe, type DepsBourse } from "./bourse.js";
+import type { Fonds } from "./bourse-fonds.js";
 
 export const PERIODES_BOURSE = {
   jour: { range: "1d", interval: "5m" },
@@ -37,6 +38,8 @@ export interface PointBourse { t: number; o: number; h: number; l: number; c: nu
 export interface SerieBourse {
   nom: string; symbole: string; devise: string; cours: number; variation_pct: number | null; ouvert: boolean;
   periode: PeriodeBourse; points: PointBourse[];
+  /** Un fonds sans cotation : le jour de sa dernière valeur publiée (AAAA-MM-JJ). */
+  valeur_du?: string;
 }
 
 const nombre = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
@@ -100,6 +103,21 @@ export function troisDernieresSeances(points: PointBourse[]): PointBourse[] {
   return points.filter((p) => Math.floor(p.t / 86_400_000) >= depuis);
 }
 
+const JOUR_MS = 86_400_000;
+const DUREES: Readonly<Record<PeriodeBourse, number>> = { jour: JOUR_MS, "3jours": 3 * JOUR_MS, semaine: 7 * JOUR_MS, mois: 30 * JOUR_MS, "6mois": 182 * JOUR_MS, an: 365 * JOUR_MS, "5ans": 1826 * JOUR_MS };
+/**
+ * La série d'un fonds : sa dernière valeur vaut depuis le jour où elle est arrêtée, à plat jusqu'à maintenant ; rien n'est
+ * dessiné avant. Sa variation est nulle sur une période qu'elle couvre entière, inconnue (null) sinon.
+ */
+export function serieFonds(f: Fonds, periode: PeriodeBourse, now: number): SerieBourse {
+  const debut = now - DUREES[periode], couvre = f.date <= debut;
+  const point = (t: number): PointBourse => ({ t, o: f.cours, h: f.cours, l: f.cours, c: f.cours });
+  return {
+    nom: f.nom, symbole: f.isin, devise: f.devise, cours: f.cours, variation_pct: couvre ? 0 : null, ouvert: false, periode,
+    points: [point(couvre ? debut : f.date), point(now)], valeur_du: jourDe(f.date),
+  };
+}
+
 /** La série d'un nom (table, symbole direct, sinon recherche), ou une erreur en français. Ne lève jamais. */
 export async function serieBourse(entree: unknown, periode: unknown, d: DepsBourse = {}): Promise<SerieBourse | { erreur: string }> {
   if (typeof entree !== "string" || !entree.trim() || entree.length > 80) return { erreur: "nom invalide" };
@@ -107,7 +125,9 @@ export async function serieBourse(entree: unknown, periode: unknown, d: DepsBour
   const nom = entree.trim();
   const now = (d.maintenant ?? Date.now)();
   try {
-    const direct = symboleDe(nom);
+    const code = await parIsin(nom, d);
+    if (code && "fonds" in code) return serieFonds(code.fonds, periode, now);
+    const direct = code ? { symbole: code.symbole, nom: undefined } : symboleDe(nom);
     let symbole = direct?.symbole;
     let serie = symbole ? await serieDe(symbole, periode, d, now) : undefined;
     if (!serie && (!direct || !direct.nom)) {
