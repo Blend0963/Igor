@@ -1,14 +1,15 @@
-/** Le plan de la maison lu par un téléphone appairé (GET /site/app/toile/plan) : la maquette de l'application. */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+/** Le plan de la maison par un téléphone appairé (/site/app/toile/plan) : la maquette de l'application, et « Placer ». */
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parseRoles } from "./roles.js";
 import { bench, type Bench } from "./app-test-kit.js";
-import { FICHIER_PLAN, memoirePlan } from "./mur/plan.js";
+import { ECRITURES_PAR_MINUTE, FICHIER_PLAN, memoirePlan } from "./mur/plan.js";
 
 const ROLES = parseRoles({ roles: [
-  { name: "telephone", device: true, admin: true, talk: true, read: ["*"], call: [{ services: ["*"], entities: ["*"] }], dashboards: ["igor-admin"], home: "/igor-admin" },
+  { name: "telephone", device: true, admin: true, phone: "tout", talk: true, read: ["*"], call: [{ services: ["*"], entities: ["*"] }], dashboards: ["igor-admin"], home: "/igor-admin" },
+  { name: "tablette", device: true, admin: true, read: ["*"], dashboards: ["igor-admin"], home: "/igor-admin" },
   { name: "muet", device: true, read: ["light.salon"], dashboards: ["igor-admin"] },
   { name: "autoradio", device: true, vehicle: true, talk: true, read: ["sensor.*"], dashboards: ["igor-voiture"] },
   { name: "sans-maison", device: true, read: ["*"], dashboards: [] },
@@ -21,11 +22,14 @@ const PLAN = {
 
 describe("le plan de la maison sur le téléphone", () => {
   let dossier: string, b: Bench;
-  beforeEach(async () => { dossier = mkdtempSync(path.join(tmpdir(), "plan-app-")); b = await bench(ROLES, { plan: memoirePlan(dossier) }); });
+  beforeEach(async () => { dossier = mkdtempSync(path.join(tmpdir(), "plan-app-")); b = await bench(ROLES, {
+    plan: memoirePlan(dossier), proprietaire: () => "proprietaire",
+    placables: async (lisible) => [{ entite: "light.salon", nom: "Plafonnier", domaine: "light" }, { entite: "light.cave", nom: "Cave", domaine: "light" }].filter((a) => lisible(a.entite)),
+  }); });
   afterEach(() => { b.close(); rmSync(dossier, { recursive: true, force: true }); });
   const deposer = () => writeFileSync(path.join(dossier, FICHIER_PLAN), JSON.stringify(PLAN));
 
-  it("rend le plan et la place des appareils, en lecture seule, sans cache", async () => {
+  it("rend le plan et la place des appareils, sans cache", async () => {
     deposer();
     const r = await (await b.device("telephone"))("GET", "/toile/plan");
     expect(r.status).toBe(200);
@@ -33,7 +37,7 @@ describe("le plan de la maison sur le téléphone", () => {
     const corps = await r.json() as Record<string, unknown>;
     expect(corps.plan).toEqual(PLAN);
     expect(corps.rev).toMatch(/^[0-9a-f]{16}$/);
-    expect(corps.modifiable).toBe(false);
+    expect(corps.modifiable).toBe(true);
   });
   it("ne montre que les appareils que le rôle lit, et la voix d'Igor qu'à qui lui parle", async () => {
     deposer();
@@ -52,9 +56,57 @@ describe("le plan de la maison sur le téléphone", () => {
     expect((await (await b.device("sans-maison"))("GET", "/toile/plan")).status).toBe(403);
     expect((await (await b.device("telephone", "Banc", null))("GET", "/toile/plan")).status).toBe(403);
   });
-  it("sans signature, rien ; et rien ne s'écrit par cette porte", async () => {
+  it("sans signature, rien", async () => {
     deposer();
     expect((await fetch(`${b.origin}/site/app/toile/plan`)).status).toBeGreaterThanOrEqual(400);
-    expect((await (await b.device("telephone"))("PUT", "/toile/plan", { rev: "x", emplacements: {}, meubles: [] })).status).toBe(404);
+    expect((await fetch(`${b.origin}/site/app/toile/plan`, { method: "PUT", body: "{}" })).status).toBeGreaterThanOrEqual(400);
+  });
+
+  // ----- « Placer » (croquis 208) -----
+  const lu = () => JSON.parse(readFileSync(path.join(dossier, FICHIER_PLAN), "utf8")) as typeof PLAN;
+  const revision = async (tel: Awaited<ReturnType<Bench["device"]>>) => (await (await tel("GET", "/toile/plan")).json() as { rev: string }).rev;
+  const MEUBLES = [[[410, 320, 470, 620]]];
+  const corps = (rev: string) => ({ rev, emplacements: { "light.salon": { x: 520.04, y: 410, z: 90 }, "igor.voix": { x: 300, y: 300, z: 100 } }, meubles: MEUBLES });
+
+  it("« Placer » enregistre la place des appareils et des meubles, et rien d'autre", async () => {
+    deposer();
+    const tel = await b.device("telephone"), avant = await revision(tel);
+    const r = await tel("PUT", "/toile/plan", corps(avant));
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ ok: true, rev: await revision(tel) });
+    expect(lu()).toEqual({ ...PLAN, meubles: [{ nom: "Canapé", boites: [[410, 320, 470, 620, 0, 74, 1]] }], emplacements: { "light.salon": { x: 520, y: 410, z: 90 }, "igor.voix": { x: 300, y: 300, z: 100 } } });
+    // Le plan d'avant ne s'écrase pas : 409.
+    expect((await tel("PUT", "/toile/plan", corps(avant))).status).toBe(409);
+  });
+  it("seul le téléphone du propriétaire d'Igor modifie ; les autres lisent sans pouvoir placer", async () => {
+    deposer();
+    for (const [role, personne] of [["telephone", "Camille"], ["tablette", "proprietaire"], ["muet", "proprietaire"]] as const) {
+      const d = await b.device(role, "Banc", personne);
+      const vu = await (await d("GET", "/toile/plan")).json() as { rev: string; modifiable: boolean };
+      expect(vu.modifiable).toBe(false);
+      expect((await d("PUT", "/toile/plan", corps(vu.rev))).status).toBe(403);
+      expect((await d("GET", "/toile/plan/appareils")).status).toBe(403);
+    }
+    expect((await (await b.device("autoradio"))("PUT", "/toile/plan", corps("x"))).status).toBe(403);
+    expect(lu()).toEqual(PLAN);
+  });
+  it("refuse un corps abîmé, un point hors du plan, et trop d'écritures", async () => {
+    deposer();
+    const tel = await b.device("telephone"), rev = await revision(tel);
+    expect((await tel("PUT", "/toile/plan", { ...corps(rev), murs: [] })).status).toBe(400);
+    expect((await tel("PUT", "/toile/plan", { ...corps(rev), meubles: [] })).status).toBe(400);
+    expect((await tel("PUT", "/toile/plan", { ...corps(rev), emplacements: { "light.salon": { x: 3000, y: 1, z: 1 } } })).status).toBe(400);
+    expect((await tel("PUT", "/toile/plan", { ...corps(rev), emplacements: { "lock.porte": { x: 500, y: 500, z: 1 } } })).status).toBe(400);
+    expect(lu()).toEqual(PLAN);
+    let r = rev;
+    for (let i = 0; i < ECRITURES_PAR_MINUTE; i++) r = (await (await tel("PUT", "/toile/plan", { ...corps(r), emplacements: { "light.salon": { x: 500 + i, y: 400, z: 90 } } })).json() as { rev: string }).rev;
+    expect((await tel("PUT", "/toile/plan", corps(r))).status).toBe(429);
+    b.advance(61_000);
+    expect((await tel("PUT", "/toile/plan", corps(r))).status).toBe(200);
+  });
+  it("dit ce qui se place, avec la voix d'Igor", async () => {
+    deposer();
+    const r = await (await b.device("telephone"))("GET", "/toile/plan/appareils");
+    expect(await r.json()).toEqual({ appareils: [{ entite: "light.salon", nom: "Plafonnier", domaine: "light" }, { entite: "light.cave", nom: "Cave", domaine: "light" }, { entite: "igor.voix", nom: "Voix d'Igor", domaine: "igor" }] });
   });
 });

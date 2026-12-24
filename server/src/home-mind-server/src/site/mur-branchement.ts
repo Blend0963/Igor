@@ -48,7 +48,7 @@ import type { EtatHa } from "../pieces/resolveurs.js";
 import { depuisComposition, pourLeRole } from "./toile-pieces.js";
 import type { GeoRelay } from "./geo-relay.js";
 import { memoirePerso } from "./mur/maison-perso.js";
-import { memoirePlan } from "./mur/plan.js";
+import { memoirePlan, seulementPlacables, type Placable } from "./mur/plan.js";
 import { createEcransMurRouter, type RendezVous } from "./mur/ecrans.js";
 import { RecentsMur, fichierRecents } from "./mur/recents.js";
 import { Transitions } from "./mur/transitions.js";
@@ -59,7 +59,7 @@ import { JETONS } from "../pieces/actions.js";
 import { chargerReseau } from "./mur/reseau.js";
 import { SourcePassages, brancherPiecePassages } from "./mur/passages.js";
 import { serviceConfirme } from "./mur/service-confirme.js";
-import type { PieceHa, RegistreHa } from "./mur/maison.js";
+import { vueMaison, type PieceHa, type RegistreHa } from "./mur/maison.js";
 import type { B2 } from "./b2-branchement.js";
 import { createOngletsMurRouter, estProprietaireDIgor, moiDuMur } from "./mur/onglets.js";
 import { createHomelabRouter } from "./mur/homelab.js";
@@ -107,6 +107,8 @@ const RELIRE_TABLEAUX_MS = 60_000;
 const TRANSITIONS_MS = 30_000;
 
 export interface BranchementMur {
+  /** Ce qui se pose sur la maquette (« Placer », croquis 208), parmi ce que l'appareil qui demande peut lire. */
+  placables: (lisible: (id: string) => boolean) => Promise<Placable[]>;
   /** La toile, pour la voix (api/routes.ts) : publie la réponse d'une demande dite dans la maison. */
   voix: (question: string, reponse: string, composition?: Composition) => void;
   /** Les pièces d'une demande dite (api/routes.ts les pose sur le tour), ou undefined : clé retirée, pas de mur. */
@@ -333,12 +335,13 @@ export function brancherMur(o: {
   noterTransitions();
   const minuterieTransitions = setInterval(noterTransitions, TRANSITIONS_MS);
   minuterieTransitions.unref?.();
+  const persoMaison = memoirePerso(o.dataDir);
   const routeurEcrans = ecrans
     ? createEcransMurRouter({
         transitions,
         memoire,
         reglagesMoments: lecteurReglagesMoments(o.dataDir),
-        perso: memoirePerso(o.dataDir),
+        perso: persoMaison,
         plan: memoirePlan(o.dataDir),
         invite: () => maisonEcoute.invite.actif(),
         alarme: () => alarmeActive(deps),
@@ -462,6 +465,11 @@ export function brancherMur(o: {
       },
     });
   return {
+    // Les mêmes appareils, sous les mêmes noms, que « Placer » au mur.
+    placables: async (lisible) => (ecrans
+      ? seulementPlacables(vueMaison(await ecrans.etats(), ecrans.pieces(), lisible, ecrans.registre?.(), { perso: persoMaison.lire(), modifier: false }).pieces.flatMap((x) => x.appareils))
+          .map(({ entite, nom, domaine }) => ({ entite, nom, domaine }))
+      : []),
     voix: (question, reponse, composition) => {
       if (!roleMur || etatCle(o.readState) !== "on") return;
       const mur = appareilDuMur(o.devices.list(), roleMur.name);

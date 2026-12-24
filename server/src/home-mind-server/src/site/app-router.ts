@@ -55,7 +55,8 @@ export interface TourMaison {
 import { questionLourde } from "./mur/lourdes.js";
 import { demandeDeLAppareil } from "../pieces/portes.js";
 import type { DemandePieces } from "../pieces/demande.js";
-import { planVu, VOIX_IGOR, type MemoirePlan } from "./mur/plan.js";
+import { estProprietaireDIgor } from "./mur/onglets.js";
+import { ecrivainPlan, PLAN_CORPS_MAX, planVu, VOIX_IGOR, type MemoirePlan, type Placable } from "./mur/plan.js";
 import { recevoirFavoris } from "./mur/favoris-transports.js";
 import type { Composition } from "../pieces/schema.js";
 import { demandeDeSilence } from "../llm/silence.js";
@@ -229,8 +230,12 @@ export interface AppOptions {
   montre?: MontreOptions;
   /** L'état d'une entité de Home Assistant (la clé du mur, key-gate.ts) ; absent : clé « inconnu », un rôle `key_locked` est verrouillé. */
   readState?: LireEtat;
-  /** Le plan de la maison (mur/plan.ts), lu seulement ; sans lui, l'application ne montre pas de maquette. */
+  /** Le plan de la maison (mur/plan.ts) ; sans lui, l'application ne montre pas de maquette. */
   plan?: MemoirePlan;
+  /** Le propriétaire d'Igor (réglage `proprietaire`) : son téléphone seul déplace ce qui est sur la maquette. */
+  proprietaire?: () => string | undefined;
+  /** Les appareils de la Maison qui se posent sur la maquette, tels que le mur les nomme, parmi ceux qui sont lisibles. */
+  placables?: (lisible: (id: string) => boolean) => Promise<Placable[]>;
   now?: () => number;
   log?: (line: string) => void;
 }
@@ -369,6 +374,7 @@ export function createAppRouter(options: AppOptions): Router {
   router.use("/guidage", raw({ type: () => true, limit: GUIDAGE_MAX_OCTETS }));
   // Une photo de sortie (3 Mo) avant la limite de la montre (4 Mo).
   router.use(CHEMIN_PHOTO, raw({ type: () => true, limit: PHOTO_MAX_OCTETS }));
+  router.use("/toile/plan", raw({ type: () => true, limit: PLAN_CORPS_MAX }));
   router.use("/montre", raw({ type: () => true, limit: MONTRE_MAX_BODY }));
   router.use(raw({ type: () => true, limit: BODY_LIMIT }));
   const bytes = (req: Request): Buffer => (Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
@@ -490,16 +496,41 @@ export function createAppRouter(options: AppOptions): Router {
     }
   });
 
-  // Le plan de la maison pour la maquette de l'application : lu seulement (les places se règlent au mur). Il décrit un
-  // logement : jamais à la voiture, à un rôle sans tableau de la maison, ni à un appareil dont personne ne répond.
+  // Le plan de la maison pour la maquette de l'application, et « Placer » (croquis 208). Il décrit un logement : jamais à la
+  // voiture, à un rôle sans tableau de la maison, ni à un appareil dont personne ne répond. Le modifier : le téléphone du
+  // propriétaire d'Igor, et lui seul (l'alarme et le mode invité ferment le mur, que tout le monde touche, pas ce téléphone).
+  const voitLePlan = (req: Signed): boolean => !!req.device!.owner && !req.role!.vehicle && req.role!.dashboards.length > 0;
+  const placeLePlan = (req: Signed): boolean => voitLePlan(req) && req.role!.phone === "tout" && estProprietaireDIgor(req.device!.owner, options.proprietaire?.());
+  const lisibleOuVoix = async (role: Role): Promise<(id: string) => boolean> => {
+    const reach = await reachOf(role);
+    return (id) => (id === VOIX_IGOR.entite ? role.talk : reach.mayRead(id));
+  };
+  const ecrirePlan = options.plan ? ecrivainPlan(options.plan, now) : undefined;
   router.get("/toile/plan", async (req: Signed, res: Response) => {
     res.setHeader("Cache-Control", "no-store");
-    const role = req.role!;
-    if (!req.device!.owner || role.vehicle || role.dashboards.length === 0) return void res.status(403).json({ error: "not allowed" });
+    if (!voitLePlan(req)) return void res.status(403).json({ error: "not allowed" });
     const lu = options.plan?.lire();
     if (!lu) return void res.json({ plan: null, modifiable: false });
-    const reach = await reachOf(role);
-    res.json({ plan: planVu(lu.plan, (id) => (id === VOIX_IGOR.entite ? role.talk : reach.mayRead(id))), rev: lu.rev, modifiable: false });
+    res.json({ plan: planVu(lu.plan, await lisibleOuVoix(req.role!)), rev: lu.rev, modifiable: placeLePlan(req) });
+  });
+  router.get("/toile/plan/appareils", async (req: Signed, res: Response) => {
+    res.setHeader("Cache-Control", "no-store");
+    if (!placeLePlan(req)) return void res.status(403).json({ error: "not allowed" });
+    try {
+      const lisible = await lisibleOuVoix(req.role!);
+      const { entite, nom } = VOIX_IGOR;
+      res.json({ appareils: [...((await options.placables?.(lisible)) ?? []), ...(lisible(entite) ? [{ entite, nom, domaine: VOIX_IGOR.domaine }] : [])] });
+    } catch {
+      res.status(502).json({ error: "home assistant unavailable" });
+    }
+  });
+  router.put("/toile/plan", async (req: Signed, res: Response) => {
+    res.setHeader("Cache-Control", "no-store");
+    if (!placeLePlan(req)) return void res.status(403).json({ error: "not allowed" });
+    if (!ecrirePlan) return void res.status(404).json({ error: "pas de plan" });
+    const r = await ecrirePlan(req.device!.id, object(req), () => lisibleOuVoix(req.role!));
+    if (r.status === 200) log(`Site app: ${req.device!.id}: plan enregistré (${r.places} appareils placés)`);
+    res.status(r.status).json(r.corps);
   });
 
   router.post("/service", async (req: Signed, res: Response) => {

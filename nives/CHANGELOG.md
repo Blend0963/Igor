@@ -1,3 +1,8 @@
+## 0.108.0 — « Placer » depuis le téléphone
+
+- **Déplacer vos lampes, vos appareils et vos meubles depuis le téléphone** : la prochaine version de l'application a l'écran « Placer » du mur (page Maison, en haut à droite). Ce que vous enregistrez arrive sur la maquette du mur dans la minute, sans rien relancer.
+- **Réservé à votre téléphone** : seul celui du propriétaire d'Igor peut modifier le plan ; les murs, la cuisine et la salle de bain ne bougent pas. Si le plan a changé au mur entre-temps, le téléphone le dit au lieu de l'écraser.
+
 ## 0.107.1 — Le relief pour Igor Sport, et les fonds dans la Bourse
 
 - **La montagne d'Igor Sport** : le téléphone appairé peut lire le vrai relief (altitudes publiques) pour dessiner le bloc de montagne de la prochaine version de l'application. Il ne donne qu'un numéro de carreau : ni votre tracé, ni votre séance, ni votre position.
