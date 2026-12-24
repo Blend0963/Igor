@@ -8,7 +8,7 @@
  *   PUT /toile/plan  { rev, emplacements, meubles } : l'écran « Placer ». Seulement la place des appareils et des
  *                    meubles : les murs, les hauteurs, les noms et les meubles `fixe` ne changent que par le fichier.
  *
- * L'application lit le même plan par sa propre porte, signée : GET /site/app/toile/plan (app-router.ts), sans écriture.
+ * L'application a les mêmes trois routes par sa propre porte, signée : /site/app/toile/plan (app-router.ts, croquis 208).
  *
  * Écrire : le propriétaire d'Igor, clé en place ; jamais verrouillé, en alarme ni en mode invité (403). `rev` est
  * l'empreinte du fichier lu : un plan remplacé entre-temps n'est pas écrasé (409). Le fichier est relu quand il change,
@@ -28,6 +28,8 @@ export const PLACABLES = ["light", "switch", "fan", "cover", "media_player", "cl
 /** La voix d'Igor : une pastille du mur, pas une entité de la maison. Elle se pose et se retire, et ne commande rien. */
 export const VOIX_IGOR = { entite: "igor.voix", nom: "Voix d'Igor", domaine: "igor", etat: "on" } as const;
 const TAILLE_MAX = 256 * 1024;
+/** Le plus grand corps d'une écriture. */
+export const PLAN_CORPS_MAX = 64 * 1024;
 
 const n = z.number().min(-50).max(4000);
 const rect = z.tuple([n, n, n, n]).refine(([x0, y0, x1, y1]) => x1 > x0 && y1 > y0);
@@ -113,6 +115,54 @@ export const planVu = (p: PlanMaison, lisible: (id: string) => boolean): PlanMai
 const corpsEcriture = z.strictObject({ rev: z.string().max(64), emplacements, meubles: z.array(z.array(rect).max(20)).max(60) });
 const rond = (v: number): number => Math.round(v * 10) / 10;
 
+/** Un appareil qui se pose sur la maquette. */
+export interface Placable { entite: string; nom: string; domaine: string }
+
+/** Parmi les appareils de la Maison, ceux qui se posent, une seule fois chacun. */
+export function seulementPlacables<T extends { entite: string; domaine: string }>(l: readonly T[]): T[] {
+  const vus = new Set<string>();
+  return l.filter((a) => (PLACABLES as readonly string[]).includes(a.domaine) && !vus.has(a.entite) && vus.add(a.entite));
+}
+
+export interface ReponsePlan { status: number; corps: { ok: true; rev: string } | { error: string }; places?: number }
+
+/**
+ * L'écriture de « Placer », la même pour le mur et le téléphone (le droit d'écrire se vérifie avant, chacun à sa porte) :
+ * [qui] : l'appareil, pour la limite par minute ; [lisible] : ce qu'il lit. Ce qu'il ne lit pas garde sa place.
+ */
+export function ecrivainPlan(memoire: MemoirePlan, now: () => number = Date.now) {
+  const ecritures = new Map<string, number[]>();
+  const non = (status: number, error: string): ReponsePlan => ({ status, corps: { error } });
+  return async (qui: string, demande: unknown, lisible: () => Promise<(id: string) => boolean>): Promise<ReponsePlan> => {
+    const t = now(), recentes = (ecritures.get(qui) ?? []).filter((x) => t - x < 60_000);
+    if (recentes.length >= ECRITURES_PAR_MINUTE) return non(429, "trop de demandes");
+    const corps = corpsEcriture.safeParse(demande);
+    if (!corps.success) return non(400, "bad request");
+    let voit: (id: string) => boolean;
+    try { voit = await lisible(); } catch { return non(502, "maison injoignable"); }
+    const lu = memoire.lire();
+    if (!lu) return non(404, "pas de plan");
+    if (corps.data.rev !== lu.rev) return non(409, "le plan a changé");
+    const m = corps.data.meubles;
+    if (m.length !== lu.plan.meubles.length || lu.plan.meubles.some((x, i) => x.boites.length !== m[i].length)) return non(400, "bad request");
+    const neuf = validerPlan({
+      ...lu.plan,
+      meubles: lu.plan.meubles.map((x, i) => (x.fixe ? x : { ...x, boites: x.boites.map((b, k) => [...m[i][k].map(rond), ...b.slice(4)]) })),
+      emplacements: {
+        ...Object.fromEntries(Object.entries(lu.plan.emplacements).filter(([id]) => !voit(id))),
+        ...Object.fromEntries(Object.entries(corps.data.emplacements).filter(([id]) => voit(id)).map(([id, e]) => [id, { x: rond(e.x), y: rond(e.y), z: rond(e.z) }])),
+      },
+    });
+    if (!neuf) return non(400, "bad request");
+    recentes.push(t); ecritures.set(qui, recentes);
+    try {
+      return { status: 200, corps: { ok: true, rev: memoire.ecrire(neuf) }, places: Object.keys(neuf.emplacements).length };
+    } catch {
+      return non(500, "écriture impossible");
+    }
+  };
+}
+
 export interface DepsPlan {
   garde: (req: Request, res: Response) => { role: Role; appareil: string } | undefined;
   /** Ce que ce rôle lit : une entité illisible n'est ni montrée, ni déplacée. */
@@ -128,8 +178,7 @@ export interface DepsPlan {
 }
 
 export function monterPlan(router: Router, d: DepsPlan): void {
-  const now = d.now ?? Date.now;
-  const ecritures = new Map<string, number[]>();
+  const ecrire = ecrivainPlan(d.memoire, d.now);
   const permis = (res: Response, appareil: string): boolean =>
     res.locals.murVerrouille !== true && d.alarme?.() !== true && d.invite?.() !== true && d.proprietaireDIgor?.(appareil) === true;
 
@@ -157,47 +206,20 @@ export function monterPlan(router: Router, d: DepsPlan): void {
     const g = d.garde(req, res);
     if (!g) return;
     try {
-      const vus = new Set<string>();
-      const appareils = ((await d.appareils?.(g)) ?? []).filter((a) => (PLACABLES as readonly string[]).includes(a.domaine) && !vus.has(a.entite) && vus.add(a.entite));
-      res.json({ appareils: [...appareils, VOIX_IGOR] });
+      res.json({ appareils: [...seulementPlacables((await d.appareils?.(g)) ?? []), VOIX_IGOR] });
     } catch {
       res.status(502).json({ error: "maison injoignable" });
     }
   });
 
-  router.put("/toile/plan", express.json({ limit: "64kb" }), async (req: Request, res: Response) => {
+  router.put("/toile/plan", express.json({ limit: PLAN_CORPS_MAX }), async (req: Request, res: Response) => {
     res.setHeader("Cache-Control", "no-store");
     const g = d.garde(req, res);
     if (!g) return;
     if (!permis(res, g.appareil)) { res.status(403).json({ error: "réservé au propriétaire d'Igor" }); return; }
     if (req.headers["x-igor-site"] !== "1") { res.status(400).json({ error: "bad request" }); return; }
-    const t = now(), recentes = (ecritures.get(g.appareil) ?? []).filter((x) => t - x < 60_000);
-    if (recentes.length >= ECRITURES_PAR_MINUTE) { res.status(429).json({ error: "trop de demandes" }); return; }
-    const corps = corpsEcriture.safeParse(req.body);
-    if (!corps.success) { res.status(400).json({ error: "bad request" }); return; }
-    let lisible: (id: string) => boolean;
-    try { lisible = await lisibleOuVoix(g.role); } catch { res.status(502).json({ error: "maison injoignable" }); return; }
-    const lu = d.memoire.lire();
-    if (!lu) { res.status(404).json({ error: "pas de plan" }); return; }
-    if (corps.data.rev !== lu.rev) { res.status(409).json({ error: "le plan a changé" }); return; }
-    const m = corps.data.meubles;
-    if (m.length !== lu.plan.meubles.length || lu.plan.meubles.some((x, i) => x.boites.length !== m[i].length)) { res.status(400).json({ error: "bad request" }); return; }
-    const neuf = validerPlan({
-      ...lu.plan,
-      meubles: lu.plan.meubles.map((x, i) => (x.fixe ? x : { ...x, boites: x.boites.map((b, k) => [...m[i][k].map(rond), ...b.slice(4)]) })),
-      emplacements: {
-        ...Object.fromEntries(Object.entries(lu.plan.emplacements).filter(([id]) => !lisible(id))),
-        ...Object.fromEntries(Object.entries(corps.data.emplacements).filter(([id]) => lisible(id)).map(([id, e]) => [id, { x: rond(e.x), y: rond(e.y), z: rond(e.z) }])),
-      },
-    });
-    if (!neuf) { res.status(400).json({ error: "bad request" }); return; }
-    recentes.push(t); ecritures.set(g.appareil, recentes);
-    try {
-      const rev = d.memoire.ecrire(neuf);
-      d.log?.(`[mur] ${g.appareil}: plan enregistré (${Object.keys(neuf.emplacements).length} appareils placés)`);
-      res.json({ ok: true, rev });
-    } catch {
-      res.status(500).json({ error: "écriture impossible" });
-    }
+    const r = await ecrire(g.appareil, req.body, () => lisibleOuVoix(g.role));
+    if (r.status === 200) d.log?.(`[mur] ${g.appareil}: plan enregistré (${r.places} appareils placés)`);
+    res.status(r.status).json(r.corps);
   });
 }

@@ -850,6 +850,8 @@ if (siteRolesFile && siteProxies.length) {
       app.use("/site/app", createAppRouter({
         readState: etats.lire,
         plan: memoirePlan(dataDir),
+        proprietaire: () => coeur.proprietaire(),
+        placables: async (lisible) => (await mur?.placables(lisible)) ?? [],
         coeur: (router, bodyOf, lecteurs, reachOf) => coeur.monter(router, "app", { ha: siteHa, arreter, bodyOf, lecteurs, reachOf }),
         ...(igorAutoradio ? { autoradio: igorAutoradio } : {}),
         roles, trustedProxies: siteProxies, devices, ha: siteHa, ask: siteAsk, host: sitePublicHost, messages: deviceMessages, phone: phoneBridge,
