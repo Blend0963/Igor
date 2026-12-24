@@ -18,6 +18,7 @@
 - **« Pages » et « Récents »** suivent le même dessin : vos pages gardées en vignettes, et la dernière composition d'Igor en grand ; touchez-en une autre pour la mettre à sa place.
 - **Notifications et Téléphone en pages entières** : la dernière notification en grand, avec son image si elle en a une, puis les autres jour par jour ; pour le téléphone, le clavier, « Appeler », vos contacts et vos appels récents sur une seule page. Un appel qui arrive reste affiché par-dessus tout.
 - **« Tout »** : tous les écrans du mur, dans un ordre plus logique ; Son, Réveil, Minuteur et Téléphone y sont aussi.
+- **La maquette sur le téléphone** : le site donne maintenant le plan à l'application, en lecture seule, avec la nouvelle version Android. L'autoradio ne le reçoit pas.
 - **À savoir** : le plan de la maison est un fichier privé, à déposer une fois sur la machine d'Igor. Sans lui, le mur le dit et tout le reste marche.
 
 ## 0.106.0 — Une voix qui finit ses phrases, et un mur qui répond à ce qu'on touche
