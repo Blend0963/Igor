@@ -30,8 +30,8 @@ export const GEO_MIN_SECRET = 32;
 export const GEO_MAX_BODY = 2 * 1024 * 1024;
 const TIMEOUT_MS = 20_000;
 const CALL_TIMEOUT_MS = 60_000;
-/** What may take longer than 20 s: the services, and the Sorties (Overpass reads routes with their geometry). */
-const LONG_PATHS = ["/geo/call/", "/geo/sorties", "/geo/sortie/"];
+/** What may take longer than 20 s: the services, the Sorties (Overpass reads routes with their geometry) and the loops drawn by BRouter. */
+const LONG_PATHS = ["/geo/call/", "/geo/sorties", "/geo/sortie/", "/geo/boucles"];
 /** The most a question of the site's own (internal) may answer. */
 export const INTERNAL_MAX_ANSWER = 64 * 1024;
 /** What of the asker's request igor-geo is given. */

@@ -93,6 +93,9 @@ def allowed(url: str, extra_host: str | None = None) -> bool:
     local = overpass_local()
     if local is not None and url in (local, overpass_local_timestamp(local)):
         return True
+    brouter = brouter_local()
+    if brouter is not None and url == brouter + "/brouter":
+        return True
     h = _host(url)
     return h is not None and (h[1] in FIXED_HOSTS or _wiki(h[1]) or (extra_host is not None and h[1] == extra_host.lower()))
 
@@ -120,9 +123,9 @@ def _nom_local(hote: str) -> bool:
     return "." not in hote or hote.endswith((".lan", ".local", ".internal", ".home.arpa"))
 
 
-def overpass_local() -> str | None:
-    """L'adresse de l'Overpass de la maison, ou None (absente, ou refusée par la règle ci-dessus)."""
-    v = os.environ.get("OVERPASS_LOCAL", "").strip()
+def _adresse_maison(reglage: str, chemins: tuple[str, ...]) -> str | None:
+    """L'adresse d'un service de la maison lue dans l'environnement, ou None (absente, ou refusée par la règle ci-dessus)."""
+    v = os.environ.get(reglage, "").strip()
     if not v or len(v) > 200:
         return None
     try:
@@ -131,7 +134,7 @@ def overpass_local() -> str | None:
     except ValueError:
         return None
     hote = (u.hostname or "").lower()
-    if u.username is not None or u.password is not None or u.path != "/api/interpreter" or u.query or u.fragment:
+    if u.username is not None or u.password is not None or u.path not in chemins or u.query or u.fragment:
         return None
     if port is not None and not 1 <= port <= 65535:
         return None
@@ -140,6 +143,17 @@ def overpass_local() -> str | None:
     if u.scheme == "https" and (_ip_privee(hote) or _nom_local(hote)):
         return v
     return None
+
+
+def overpass_local() -> str | None:
+    """L'adresse de l'Overpass de la maison, ou None."""
+    return _adresse_maison("OVERPASS_LOCAL", ("/api/interpreter",))
+
+
+def brouter_local() -> str | None:
+    """L'adresse du BRouter de la maison (« Créer un parcours »), sans / final, ou None : même règle qu'Overpass."""
+    v = _adresse_maison("BROUTER_LOCAL", ("", "/"))
+    return v.rstrip("/") if v else None
 
 
 def overpass_local_timestamp(local: str | None = None) -> str | None:

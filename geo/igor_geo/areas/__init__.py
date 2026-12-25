@@ -12,6 +12,7 @@ from . import meteo_passee  # noqa: F401 — la météo d'une sortie de la montr
 from . import prevision  # noqa: F401 — la prévision pour la montre (Igor Connect M2)
 from . import meteo_complete, lieux_meteo  # noqa: F401 — la météo complète et la recherche de lieux (météo et widgets)
 from . import sorties  # noqa: F401 — les Sorties par lieu et par sport (croquis 145 D)
+from . import boucles  # noqa: F401 — créer un parcours (croquis 212)
 from . import sport  # noqa: F401 — Igor Sport : pistes, sommets, logos des marques (croquis 148)
 from . import sport_tuiles  # noqa: F401 — les tuiles d'Igor Sport fabriquées chaque nuit (croquis 156)
 from . import le_long  # noqa: F401 — le long du trajet et l'état d'Overpass (croquis 157)

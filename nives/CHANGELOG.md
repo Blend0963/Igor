@@ -1,3 +1,10 @@
+## 0.109.0 — Igor Sport : créer un parcours
+
+- **Un parcours à la demande** : dans la prochaine version de l'application, donnez une distance, une montée et un terrain (goudron, chemins, sentiers) ; Igor dessine jusqu'à trois boucles qui partent d'où vous êtes et y reviennent.
+- **Chez vous seulement** : le calcul se fait sur votre propre machine, avec les cartes libres d'OpenStreetMap. Votre position ne part vers aucun service extérieur.
+- **Ce qui se sait et ce qui se devine** : quand OpenStreetMap ne dit pas le revêtement, Igor le déduit du genre de chemin, et affiche la part vraiment connue.
+- **À installer une fois** : ces boucles demandent le calculateur BRouter à côté d'igor-geo (réglage `BROUTER_LOCAL`). Sans lui, tout le reste marche comme avant.
+
 ## 0.108.0 — « Placer » depuis le téléphone
 
 - **Déplacer vos lampes, vos appareils et vos meubles depuis le téléphone** : la prochaine version de l'application a l'écran « Placer » du mur (page Maison, en haut à droite). Ce que vous enregistrez arrive sur la maquette du mur dans la minute, sans rien relancer.
