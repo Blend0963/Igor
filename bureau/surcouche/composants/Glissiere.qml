@@ -40,7 +40,7 @@ Item {
         text: Math.round(glissiere._montree * 100) + " %"
         color: Theme.doux
         font.family: Theme.chiffres
-        font.pixelSize: 12.5
+        font.pixelSize: 12
         font.weight: Font.Medium
     }
     MouseArea {

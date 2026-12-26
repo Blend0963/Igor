@@ -1,0 +1,277 @@
+import QtQuick
+import qs
+import qs.composants
+import qs.services
+
+// Le volet d'Igor, sous l'œil : lui parler, la pièce, le téléphone, cette machine, les notifications gardées.
+// Tout texte venu d'Igor ou d'une notification est affiché tel quel, en texte brut.
+Panneau {
+    id: volet
+    readonly property bool conversation: Igor.fil.count > 0
+
+    onOuvertChanged: {
+        if (!ouvert) return;
+        Reseau.rafraichir();
+        if (Bureau.amorce !== "") { var t = Bureau.amorce; Bureau.amorce = ""; Igor.demander(t); }
+        (conversation ? reponse : question).prendre();
+    }
+    onConversationChanged: if (ouvert) (conversation ? reponse : question).prendre()
+
+    function depuis(ms) {
+        if (ms === null || ms === undefined) return "";
+        var s = Math.max(0, Math.round((Igor.maintenant - ms) / 1000));
+        if (s < 90) return "à l'instant";
+        if (s < 3600) return "il y a " + Math.round(s / 60) + " min";
+        if (s < 86400) return "il y a " + Math.round(s / 3600) + " h";
+        return "il y a " + Math.round(s / 86400) + " j";
+    }
+    readonly property var sonneries: ({ normal: "sonnerie", vibreur: "vibreur", silencieux: "silencieux" })
+
+    // ----- l'en-tête -----
+    Item {
+        id: tete
+        width: parent.width; height: 38
+        Oeil { id: oeil; x: 2; anchors.verticalCenter: parent.verticalCenter; taille: 22; pense: Igor.occupe; couleur: Igor.present && !Igor.relie ? Theme.doux : Theme.rouge }
+        Texte { anchors.left: oeil.right; anchors.leftMargin: 12; anchors.verticalCenter: parent.verticalCenter; text: "Igor"; font.pixelSize: 26; font.weight: Font.Light }
+        Row {
+            visible: Igor.present
+            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+            spacing: 12
+            Texte { text: "Concentration"; color: Theme.doux; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+            Interrupteur { allume: Igor.concentration; onBascule: Igor.concentrer(!Igor.concentration); anchors.verticalCenter: parent.verticalCenter }
+        }
+    }
+
+    // ----- l'accueil -----
+    Flickable {
+        id: accueil
+        anchors.top: tete.bottom; anchors.topMargin: 12
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left; anchors.right: parent.right
+        anchors.leftMargin: -volet.bord; anchors.rightMargin: -volet.bord      // la place des reliefs
+        contentHeight: colonne.height + 8
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        opacity: volet.conversation ? 0 : 1
+        visible: opacity > 0.001
+        Behavior on opacity { NumberAnimation { duration: Theme.moyen; easing.type: Theme.courbe } }
+
+        Column {
+            id: colonne
+            x: volet.bord
+            width: accueil.width - 2 * volet.bord
+            spacing: 16
+
+            Champ {
+                id: question
+                width: parent.width
+                invite: Igor.present ? "Demandez à Igor…" : "Igor n'est pas là"
+                actif: Igor.present
+                onValide: t => { vider(); Igor.demander(t); }
+            }
+            Texte {
+                visible: !Igor.present
+                width: parent.width
+                wrapMode: Text.WordWrap
+                color: Theme.doux; font.pixelSize: 13
+                text: "Le service d'Igor ne tourne pas sur cette machine. Le reste du bureau marche sans lui."
+            }
+            Texte {
+                visible: Igor.present && !Igor.relie
+                width: parent.width
+                wrapMode: Text.WordWrap
+                color: Theme.doux; font.pixelSize: 13
+                text: Igor.present ? Igor.etat.ligne || "" : ""
+            }
+
+            // la pièce
+            Etiquette { visible: Igor.piece !== null; text: Igor.piece ? "La pièce · " + Igor.piece.nom : ""; topPadding: 4; x: 2 }
+            Row {
+                visible: Igor.piece !== null
+                width: parent.width
+                spacing: 12
+                readonly property real pas: (width - 24) / 3
+                Tuile { width: parent.pas; inerte: true; icone: "lampe"; nom: "Lampe"; allumee: Igor.piece ? Igor.piece.lampe.allumee : false; detail: Igor.piece ? (Igor.piece.lampe.allumee ? Igor.piece.lampe.niveau + " %" : "éteinte") : "" }
+                Tuile { width: parent.pas; inerte: true; icone: "enceinte"; nom: "Son"; detail: Igor.piece ? Igor.piece.son : "" }
+                Tuile { width: parent.pas; inerte: true; icone: "volet"; nom: "Volet"; detail: Igor.piece ? Igor.piece.volet : "" }
+            }
+
+            // le téléphone
+            Etiquette { visible: Igor.telephone !== null; text: "Téléphone"; topPadding: 4; x: 2 }
+            Carte {
+                visible: Igor.telephone !== null
+                width: parent.width
+                ecart: 4
+                Ligne {
+                    width: parent.width
+                    filet: false
+                    point: Igor.telephone && Igor.telephone.joignable ? "vert" : "eteint"
+                    titre: !Igor.telephone ? "" : Igor.telephone.sonne ? "Il sonne" : Igor.telephone.joignable ? "Joignable" : "Injoignable"
+                    detail: {
+                        var t = Igor.telephone;
+                        if (!t) return "";
+                        var morceaux = [];
+                        if (t.vuA !== null) morceaux.push("vu " + volet.depuis(t.vuA));
+                        if (t.sonnerie && volet.sonneries[t.sonnerie]) morceaux.push(volet.sonneries[t.sonnerie]);
+                        if (t.attente) morceaux.push("sonnera à son retour");
+                        return morceaux.join(" · ");
+                    }
+                    droite: Igor.telephone && Igor.telephone.batterie !== null ? Igor.telephone.batterie + " %" + (Igor.telephone.enCharge ? " ↑" : "") : ""
+                }
+                Row {
+                    spacing: 8
+                    Bouton {
+                        texte: Igor.telephone && Igor.telephone.sonne ? "Arrêter la sonnerie" : "Faire sonner"
+                        ton: Igor.telephone && Igor.telephone.sonne ? "or" : ""
+                        actif: !Igor.sonnerieEnCours
+                        onActive: Igor.telephone && Igor.telephone.sonne ? Igor.silence() : Igor.sonner()
+                    }
+                }
+                Texte { visible: Igor.avis !== ""; width: parent.width; wrapMode: Text.WordWrap; text: Igor.avis; color: Theme.ambreClair; font.pixelSize: 13; topPadding: 6 }
+            }
+
+            // cette machine
+            Etiquette { visible: machine.visible; text: "Cette machine"; topPadding: 4; x: 2 }
+            Carte {
+                id: machine
+                readonly property bool disque: Igor.machine !== null && Igor.machine.disqueTotal > 0 && Igor.machine.disqueLibre !== null
+                readonly property real plein: disque ? 1 - Igor.machine.disqueLibre / Igor.machine.disqueTotal : 0
+                visible: Energie.batterie || disque
+                width: parent.width
+                ecart: 8
+                Row {
+                    width: parent.width
+                    spacing: 24
+                    Column {
+                        visible: Energie.batterie
+                        width: machine.disque ? (parent.width - 24) / 2 : parent.width
+                        Texte { text: "Batterie · " + Energie.pourcent + " %" + (Energie.enCharge ? " · en charge" : ""); color: Theme.doux; font.pixelSize: 13 }
+                        Item { width: 1; height: 7 }
+                        Jauge { width: parent.width; part: Energie.pourcent / 100 }
+                    }
+                    Column {
+                        visible: machine.disque
+                        width: Energie.batterie ? (parent.width - 24) / 2 : parent.width
+                        Texte { text: "Disque · " + Math.round(machine.plein * 100) + " %"; color: Theme.doux; font.pixelSize: 13 }
+                        Item { width: 1; height: 7 }
+                        Jauge { width: parent.width; part: machine.plein }
+                    }
+                }
+                Ligne {
+                    visible: Igor.machine !== null && Igor.machine.majs !== null
+                    width: parent.width
+                    filet: false
+                    titre: !Igor.machine || Igor.machine.majs === null ? "" : Igor.machine.majs === 0 ? "Système à jour" : Igor.machine.majs === 1 ? "1 mise à jour attend" : Igor.machine.majs + " mises à jour attendent"
+                    detail: Igor.machine && Igor.machine.instantane !== null ? "dernier instantané " + volet.depuis(Igor.machine.instantane) : ""
+                    point: Igor.machine && Igor.machine.majs > 0 ? "ambre" : "vert"
+                }
+            }
+
+            // les notifications gardées
+            Item {
+                visible: Notifs.toutes.length > 0
+                width: parent.width; height: 22
+                Etiquette { text: "Notifications"; x: 2; anchors.bottom: parent.bottom }
+                Texte {
+                    anchors.right: parent.right; anchors.rightMargin: 2; anchors.bottom: parent.bottom
+                    text: "Tout effacer"; font.pixelSize: 13
+                    color: zoneEffacer.containsMouse ? Theme.texte : Theme.doux
+                    MouseArea { id: zoneEffacer; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true; onClicked: Notifs.toutFermer() }
+                }
+            }
+            Carte {
+                visible: Notifs.toutes.length > 0
+                width: parent.width
+                bordV: 6
+                Repeater {
+                    model: Notifs.toutes
+                    Ligne {
+                        required property var modelData
+                        required property int index
+                        width: parent.width
+                        filet: index > 0
+                        titre: modelData.summary || modelData.body || modelData.appName
+                        detail: modelData.summary ? (modelData.appName || "") : ""
+                    }
+                }
+            }
+        }
+    }
+
+    // ----- la conversation -----
+    Item {
+        id: echange
+        anchors.top: tete.bottom; anchors.topMargin: 12
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left; anchors.right: parent.right
+        opacity: volet.conversation ? 1 : 0
+        visible: opacity > 0.001
+        Behavior on opacity { NumberAnimation { duration: Theme.moyen; easing.type: Theme.courbe } }
+
+        Item {
+            id: revenir
+            width: rangRevenir.width; height: rangRevenir.height
+            opacity: Igor.occupe ? 0.4 : zoneRevenir.containsMouse ? 1 : 0.75
+            Row {
+                id: rangRevenir
+                spacing: 6
+                Icone { nom: "retour"; taille: 16; couleur: Theme.doux; anchors.verticalCenter: parent.verticalCenter }
+                Texte { text: "Revenir au volet"; color: Theme.doux; font.pixelSize: 13 }
+            }
+            MouseArea { id: zoneRevenir; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true; onClicked: Igor.oublier() }
+        }
+        ListView {
+            id: fil
+            anchors.top: revenir.bottom; anchors.topMargin: 10
+            anchors.bottom: reponse.top; anchors.bottomMargin: 16
+            width: parent.width
+            clip: true
+            spacing: 14
+            verticalLayoutDirection: ListView.BottomToTop
+            boundsBehavior: Flickable.StopAtBounds
+            model: Igor.fil
+            // le plus récent en bas : la liste est lue à l'envers
+            delegate: Item {
+                id: bulle
+                required property int index
+                readonly property var message: Igor.fil.get(Igor.fil.count - 1 - index)
+                readonly property bool moi: message ? message.moi : false
+                readonly property string texte: message ? message.texte : ""
+                width: fil.width
+                height: moi ? dit.height : Math.max(22, recu.height)
+
+                // ce que l'on a demandé : une bulle en gorge, à droite
+                Item {
+                    id: dit
+                    visible: bulle.moi
+                    anchors.right: parent.right
+                    width: Math.min(texteDit.implicitWidth + 32, bulle.width * 0.86)
+                    height: texteDit.height + 22
+                    Matiere { anchors.fill: parent; genre: "creux"; rayon: 20 }
+                    Texte { id: texteDit; x: 16; y: 11; width: parent.width - 32; text: bulle.moi ? bulle.texte : ""; wrapMode: Text.Wrap; elide: Text.ElideNone; font.pixelSize: 14 }
+                }
+                // ce qu'Igor répond : l'œil et le texte, brut
+                Oeil { visible: !bulle.moi; y: 2; taille: 18; pense: Igor.occupe && bulle.index === 0 }
+                Texte {
+                    id: recu
+                    visible: !bulle.moi
+                    x: 32
+                    width: parent.width - 32
+                    text: bulle.moi ? "" : (bulle.texte === "" ? "…" : bulle.texte)
+                    wrapMode: Text.Wrap; elide: Text.ElideNone
+                    font.pixelSize: 14
+                    lineHeight: 1.3
+                    color: message && message.erreur ? Theme.ambreClair : Theme.texte
+                }
+            }
+        }
+        Champ {
+            id: reponse
+            anchors.bottom: parent.bottom
+            width: parent.width
+            invite: Igor.occupe ? "Igor répond…" : "Répondre…"
+            actif: !Igor.occupe && Igor.present
+            onValide: t => { vider(); Igor.demander(t); }
+        }
+    }
+}

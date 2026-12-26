@@ -51,7 +51,16 @@ Item {
             if (g !== "creux" && matiere.relief !== "aucun") {
                 ctx.fillStyle = g === "or" ? "#c98f33" : "#2c2c2c";
                 if (matiere.relief === "panneau") {
-                    ombre(ctx, 0, 30, 80, "rgba(0,0,0,0.8)"); rond(ctx, m, m, w, h, r); ctx.fill();
+                    // La grande ombre d'un panneau : des anneaux de plus en plus pâles, peints à la main (un flou
+                    // de cette taille coûterait trop cher sans carte graphique).
+                    var pas = 3, tours = 30;
+                    ctx.lineWidth = pas + 0.6;
+                    for (var i = 0; i < tours; i++) {
+                        var reste = 1 - i / tours;
+                        ctx.strokeStyle = "rgba(0,0,0," + (0.42 * reste * reste).toFixed(3) + ")";
+                        var e0 = i * pas + pas / 2 - 4;
+                        rond(ctx, m - e0, m - e0 + 22, w + 2 * e0, h + 2 * e0, r + e0); ctx.stroke();
+                    }
                 } else {
                     var fort = matiere.relief === "fort";
                     ombre(ctx, (fort ? 8 : 5) * force, (fort ? 8 : 5) * force, (fort ? 18 : 12) * force, "rgba(0,0,0," + (0.52 * force) + ")");

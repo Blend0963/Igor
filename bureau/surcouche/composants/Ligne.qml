@@ -30,13 +30,13 @@ Item {
         anchors.rightMargin: 10
         anchors.verticalCenter: parent.verticalCenter
         Texte { width: parent.width; text: ligne.titre; font.weight: Font.Medium }
-        Texte { width: parent.width; text: ligne.detail; color: Theme.doux; font.pixelSize: 13.5; visible: text !== "" }
+        Texte { width: parent.width; text: ligne.detail; color: Theme.doux; font.pixelSize: 13; visible: text !== "" }
     }
     Row {
         id: fin
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         spacing: 8
-        Texte { visible: ligne.droite !== ""; text: ligne.droite; color: Theme.doux; font.pixelSize: 13.5; anchors.verticalCenter: parent.verticalCenter }
+        Texte { visible: ligne.droite !== ""; text: ligne.droite; color: Theme.doux; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
     }
 }

@@ -43,8 +43,8 @@ Item {
         width: tuile.width - x - 10
         y: tuile.enLigne ? (tuile.height - height) / 2 : tuile.height - height - 9
         spacing: tuile.enLigne ? 1 : 0
-        Texte { width: parent.width; text: tuile.nom; font.pixelSize: 14.5; font.weight: Font.Medium; color: tuile.allumee ? Theme.ambreClair : Theme.texte }
-        Texte { width: parent.width; text: tuile.detail; font.pixelSize: tuile.enLigne ? 12.5 : 13; color: tuile.allumee && !tuile.enLigne ? Theme.ambreClair : Theme.doux; visible: text !== "" }
+        Texte { width: parent.width; text: tuile.nom; font.pixelSize: 14; font.weight: Font.Medium; color: tuile.allumee ? Theme.ambreClair : Theme.texte }
+        Texte { width: parent.width; text: tuile.detail; font.pixelSize: tuile.enLigne ? 12 : 13; color: tuile.allumee && !tuile.enLigne ? Theme.ambreClair : Theme.doux; visible: text !== "" }
     }
     MouseArea { id: zone; anchors.fill: parent; hoverEnabled: true; onClicked: if (!tuile.inerte) tuile.active() }
 }

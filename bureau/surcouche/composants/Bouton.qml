@@ -36,7 +36,7 @@ Item {
         anchors.centerIn: parent
         width: Math.min(implicitWidth, bouton.width - 12)
         text: bouton.texte
-        font.pixelSize: bouton.plein ? 12.5 : 13.5
+        font.pixelSize: bouton.plein ? 12 : 13
         font.weight: Font.Medium
         color: bouton.ton === "or" ? Theme.surAmbre : bouton.ton === "rouge" ? Theme.rougeClair : Theme.texte
     }
