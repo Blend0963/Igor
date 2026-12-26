@@ -160,10 +160,11 @@ class Geo:
 
     def _exporte_reglages(self) -> None:
         """Les réglages lus hors de Geo (relais.overpass_local, sans `geo` sous la main) passent par l'environnement
-        du processus : `OVERPASS_LOCAL` de geo.env (carte Igor Sport, 20 décembre 2026). Absent : rien ne change."""
-        v = self._env.get("OVERPASS_LOCAL")
-        if v is not None:
-            os.environ["OVERPASS_LOCAL"] = v
+        du processus : `OVERPASS_LOCAL` (carte Igor Sport) et `BROUTER_LOCAL` (créer un parcours) de geo.env. Absent : rien ne change."""
+        for nom in ("OVERPASS_LOCAL", "BROUTER_LOCAL"):
+            v = self._env.get(nom)
+            if v is not None:
+                os.environ[nom] = v
 
     def reload_env(self) -> None:
         """Relit geo.env à chaud (les adresses lisent les clés par opt() à chaque demande).
