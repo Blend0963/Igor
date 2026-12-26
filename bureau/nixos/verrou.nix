@@ -105,6 +105,10 @@ let
       # « loginctl lock-session » (Super + L, le service d'Igor, la veille) arrive ici : une seule serrure.
       lock_cmd = ${pkgs.procps}/bin/pidof hyprlock || ${hyprlock} --config /etc/igor/hyprlock.conf
       # Le capot qui se ferme, la veille : l'écran est verrouillé avant que la machine ne s'endorme.
+      # « inhibit_sleep = 3 » : hypridle retient la mise en veille jusqu'à ce que Hyprland annonce l'écran
+      # verrouillé (lu dans le code de hypridle 0.1.8, la version empaquetée). C'est une retenue, pas un blocage :
+      # logind attend au plus « InhibitDelayMaxSec » (10 secondes ici), puis endort la machine quoi qu'il arrive.
+      inhibit_sleep = 3
       before_sleep_cmd = ${loginctl} lock-session
       after_sleep_cmd = ${hyprctl} dispatch 'hl.dsp.dpms({action = "on"})'
     }
@@ -133,6 +137,9 @@ in
     # Allume hyprlock, sa porte PAM, et hypridle (qui démarre avec la session graphique).
     programs.hyprlock.enable = true;
     services.hypridle.enable = true;
+
+    # Le temps laissé à l'écran de verrouillage pour apparaître avant la veille (5 secondes par défaut).
+    services.logind.settings.Login.InhibitDelayMaxSec = lib.mkDefault 10;
 
     environment.etc."igor/hyprlock.conf".text = hyprlockConf;
     environment.etc."igor/hypridle.conf".text = hypridleConf;

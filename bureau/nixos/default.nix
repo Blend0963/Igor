@@ -152,10 +152,28 @@ in
         default = 51820;
         description = ''
           La marque de pare-feu (`FwMark`) que WireGuard pose sur ses propres paquets : c'est par elle que le
-          coupe-circuit les reconnaît, sans connaître l'adresse du point d'accès. 51820 est celle que wg-quick
+          coupe-circuit les reconnaît, sans que la configuration connaisse l'adresse du point d'accès. 51820 est celle que wg-quick
           choisit quand tout le trafic passe par le tunnel ; écrivez `FwMark = 51820` dans votre fichier pour
           en être sûr.
         '';
+      };
+
+      pointAccesEpingle = mkOption {
+        type = types.bool;
+        default = true;
+        description = ''
+          La marque ne suffit pas : un paquet marqué ne sort que vers le point d'accès du tunnel (adresse et
+          port), relevé sur le tunnel à chaque montée. Un autre tunnel WireGuard portant la même marque ne
+          sort donc pas ailleurs. Si l'adresse de la maison change souvent pendant que le tunnel est monté,
+          `false` revient à la marque seule.
+        '';
+      };
+
+      commandes = mkOption {
+        internal = true;
+        type = types.attrsOf types.package;
+        default = { };
+        description = "Les petites commandes du tunnel (pour les essais).";
       };
 
       reseauLocal = mkOption {
@@ -182,8 +200,8 @@ in
         type = types.bool;
         default = true;
         description = ''
-          Le lecteur d'empreinte déverrouille l'écran et remplace le mot de passe pour sudo et polkit.
-          L'ouverture de session, elle, demande toujours le mot de passe.
+          Le lecteur d'empreinte déverrouille l'écran et confirme une demande d'administrateur faite à l'écran
+          (polkit). `sudo` et l'ouverture de session demandent toujours le mot de passe.
         '';
       };
 

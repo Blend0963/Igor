@@ -232,15 +232,16 @@ let
     hl.bind("SUPER + L", lancer(${q "${loginctl} lock-session"}))
 
     ---------------------------------------------------------------- la rangée du haut du Framework 13
-    -- Ces touches marchent aussi écran verrouillé (« locked »). Elles pilotent la machine ;
-    -- le son de la pièce se règle dans le volet d'Igor.
+    -- Ces touches marchent aussi écran verrouillé (« locked »), sauf celle du micro : écran verrouillé, personne
+    -- ne doit pouvoir rouvrir un micro que vous aviez coupé. Elles pilotent la machine ; le son de la pièce se
+    -- règle dans le volet d'Igor.
     -- Le son et la luminosité passent par la surcouche, pour que son indicateur apparaisse ; si elle manque ou
     -- ne répond pas, « igor-surcouche » fait le réglage lui-même (wpctl, brightnessctl).
     local tenue = { locked = true, repeating = true }
     hl.bind("XF86AudioMute",         lancer(${surcouche "muet"}), { locked = true })
     hl.bind("XF86AudioLowerVolume",  lancer(${surcouche "sonMoins"}), tenue)
     hl.bind("XF86AudioRaiseVolume",  lancer(${surcouche "sonPlus"}), tenue)
-    hl.bind("XF86AudioMicMute",      lancer(${q "${wpctl} set-mute @DEFAULT_AUDIO_SOURCE@ toggle"}), { locked = true })
+    hl.bind("XF86AudioMicMute",      lancer(${q "${wpctl} set-mute @DEFAULT_AUDIO_SOURCE@ toggle"}))
     hl.bind("XF86AudioPrev",         lancer(${q "${lecteur} previous"}), { locked = true })
     hl.bind("XF86AudioPlay",         lancer(${q "${lecteur} play-pause"}), { locked = true })
     hl.bind("XF86AudioPause",        lancer(${q "${lecteur} play-pause"}), { locked = true })

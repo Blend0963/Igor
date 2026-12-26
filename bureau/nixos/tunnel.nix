@@ -16,7 +16,15 @@
 #     (voir essai-coupe-circuit.sh) : elles laissent passer et refusent ce qui est prévu. Elles n'ont pas
 #     été essayées avec un vrai tunnel WireGuard, ni sur le portable.
 #   - Le coupe-circuit protège contre une fuite par accident (tunnel tombé, Wi-Fi qui change). Il ne
-#     protège pas d'un programme lancé en root, qui peut poser la même marque ou changer les règles.
+#     protège pas d'un programme lancé en root, qui peut changer les règles.
+#   - La marque ne suffit pas à sortir : un paquet marqué ne passe que vers le point d'accès du tunnel
+#     (adresse et port), relevé sur le tunnel lui-même à chaque montée (« wg show maison endpoints »).
+#     Un autre tunnel WireGuard, fabriqué par exemple dans NetworkManager avec la même marque, ne sort donc
+#     pas ailleurs. Revers : si l'adresse de la maison change pendant que le tunnel est monté, il faut le
+#     relancer (« sudo systemctl restart wg-quick-maison »). Ce relevé n'a été essayé qu'avec un faux « wg » ;
+#     « igor.tunnel.pointAccesEpingle = false » revient à la marque seule.
+#   - Ce qui traverse le portable (machine virtuelle, conteneur, partage de connexion) ne sort que par le
+#     tunnel ; pendant « igor-portail », seul le portable lui-même sort à découvert.
 #   - L'obtention d'une adresse (DHCP) et la découverte des voisins (IPv6) sortent hors du tunnel : sans
 #     elles, pas de réseau du tout. Le nom du portable peut donc être vu du réseau local.
 #   - Pendant « igor-portail », tous les programmes du portable (pas seulement le navigateur) peuvent
@@ -38,6 +46,14 @@ let
       flags timeout
     }
 
+    # Le point d'accès du tunnel (adresse et port), relevé à chaque montée : la seule destination d'un paquet marqué.
+    set acces4 {
+      type ipv4_addr . inet_service
+    }
+    set acces6 {
+      type ipv6_addr . inet_service
+    }
+
     chain sortie {
       type filter hook output priority filter; policy drop;
 
@@ -45,8 +61,14 @@ let
       oifname "lo" accept
       # Tout ce qui entre dans le tunnel.
       oifname "${nom}" accept
-      # Les paquets chiffrés de WireGuard lui-même, reconnus à leur marque : c'est la seule sortie vers Internet.
-      meta mark ${toString cfg.marque} accept
+      # Les paquets chiffrés de WireGuard lui-même : c'est la seule sortie vers Internet. Ils sont reconnus à
+      # leur marque${if cfg.pointAccesEpingle then " ET à leur destination (le point d'accès relevé sur le tunnel) : la marque seule ne suffit pas" else ""}.
+      ${if cfg.pointAccesEpingle then ''
+        meta mark ${toString cfg.marque} ip daddr . udp dport @acces4 accept
+        meta mark ${toString cfg.marque} ip6 daddr . udp dport @acces6 accept
+      '' else ''
+        meta mark ${toString cfg.marque} meta l4proto udp accept
+      ''}
       # Obtenir une adresse sur le réseau où l'on se trouve (DHCP, DHCPv6, voisins IPv6).
       udp sport 68 udp dport 67 accept
       udp sport 546 udp dport 547 accept
@@ -62,6 +84,52 @@ let
       # Tout le reste est refusé tout de suite (un programme le sait aussitôt, au lieu d'attendre).
       counter reject with icmpx type admin-prohibited
     }
+
+    # Ce qui traverse le portable (machine virtuelle, conteneur, partage de connexion) : par le tunnel, ou pas du tout.
+    chain transit {
+      type filter hook forward priority filter; policy drop;
+
+      # Vers le tunnel.
+      oifname "${nom}" accept
+      # Les réponses qui en reviennent, pour une connexion sortie par lui.
+      iifname "${nom}" ct state established,related accept
+      counter reject with icmpx type admin-prohibited
+    }
+  '';
+
+  # igor-point-acces : relève le point d'accès du tunnel et le donne au coupe-circuit (lancé en root quand le
+  # tunnel monte et quand les règles sont rechargées ; à la main : « sudo igor-point-acces »). Tunnel absent :
+  # les deux listes restent vides, rien de marqué ne sort.
+  # La première moitié lit sur son entrée les lignes de « wg show … endpoints » (« clé, point d'accès ») : seules
+  # une adresse et un port de bonne forme entrent dans les règles. C'est elle que essai-coupe-circuit.sh essaie.
+  remplir = pkgs.writeShellScriptBin "igor-point-acces-remplir" ''
+    export PATH=${lib.makeBinPath [ pkgs.nftables pkgs.gnugrep ]}:$PATH
+    nft flush set inet ${table} acces4 || exit 0
+    nft flush set inet ${table} acces6 || exit 0
+    while read -r _ point; do
+      port="''${point##*:}"
+      adresse="''${point%:*}"
+      printf '%s' "$port" | grep -Eqx '[0-9]{1,5}' || continue
+      case "$adresse" in
+        \[*\])
+          adresse="''${adresse#[}"; adresse="''${adresse%]}"; adresse="''${adresse%%\%*}"
+          printf '%s' "$adresse" | grep -Eqx '[0-9A-Fa-f:.]{2,45}' || continue
+          nft add element inet ${table} acces6 "{ $adresse . $port }" || true ;;
+        *)
+          printf '%s' "$adresse" | grep -Eqx '([0-9]{1,3}\.){3}[0-9]{1,3}' || continue
+          nft add element inet ${table} acces4 "{ $adresse . $port }" || true ;;
+      esac
+    done
+    exit 0
+  '';
+  pointAcces = pkgs.writeShellScriptBin "igor-point-acces" ''
+    ${pkgs.nftables}/bin/nft list table inet ${table} > /dev/null 2>&1 || exit 0
+    if [ "''${1:-}" = vider ]; then
+      ${remplir}/bin/igor-point-acces-remplir < /dev/null
+    else
+      ${pkgs.wireguard-tools}/bin/wg show ${nom} endpoints 2> /dev/null | ${remplir}/bin/igor-point-acces-remplir
+    fi
+    exit 0
   '';
 
   # igor-portail-ouvrir : lancé en root par l'unité ci-dessous.
@@ -129,6 +197,33 @@ in
         serviceConfig.Restart = "on-failure";
         serviceConfig.RestartSec = 20;
       };
+    }
+
+    # Sans le coupe-circuit, pas de réseau : si « nftables.service » échoue, NetworkManager ne démarre pas
+    # (et s'arrête avec lui). Mieux vaut un portable sans réseau qu'un portable à découvert sans le savoir.
+    (lib.mkIf (cfg.coupeCircuit && config.networking.networkmanager.enable) {
+      systemd.services.NetworkManager = {
+        requires = [ "nftables.service" ];
+        after = [ "nftables.service" ];
+      };
+    })
+
+    (lib.mkIf (cfg.coupeCircuit && cfg.pointAccesEpingle) {
+      # Le point d'accès est relevé quand le tunnel monte, oublié quand il descend, et relevé de nouveau quand
+      # les règles sont rechargées (une reconstruction du système les remet à neuf, listes vides).
+      systemd.services."wg-quick-${nom}".serviceConfig = {
+        ExecStartPost = [ "${pointAcces}/bin/igor-point-acces" ];
+        ExecStopPost = [ "${pointAcces}/bin/igor-point-acces vider" ];
+      };
+      environment.systemPackages = [ pointAcces ];
+      igor.tunnel.commandes = { inherit pointAcces remplir; };
+      systemd.services.nftables.serviceConfig = {
+        ExecStartPost = lib.mkAfter [ "${pointAcces}/bin/igor-point-acces" ];
+        ExecReload = lib.mkAfter [ "${pointAcces}/bin/igor-point-acces" ];
+      };
+    })
+
+    {
 
       # Le filtre « chemin de retour » strict du pare-feu jette les réponses qui reviennent par le tunnel.
       networking.firewall.checkReversePath = "loose";

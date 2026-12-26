@@ -1,8 +1,16 @@
 # Le service d'Igor : une unité de la session de l'utilisateur (jamais root), enfermée autant que possible.
 #
-# Il n'écrit que dans deux dossiers : ~/.config/igor (la clé de l'appareil, l'appairage, les réglages) et
-# $XDG_RUNTIME_DIR/igor (le fichier d'état et la prise locale). Tout le reste est en lecture seule pour lui.
+# Du dossier personnel, il ne voit qu'un dossier : ~/.config/igor (la clé de l'appareil, l'appairage, les réglages).
+# Le reste du dossier personnel n'existe pas pour lui (documents, clés SSH, profil du navigateur…) : la recherche de
+# fichiers du lanceur est faite par la surcouche, pas par lui. Il écrit aussi dans $XDG_RUNTIME_DIR/igor (le fichier
+# d'état, la prise locale, l'enregistrement de la voix), qui n'est pas dans le dossier personnel.
 # Il doit quand même pouvoir appeler loginctl, notify-send, iw et pactl : d'où ce qui reste ouvert, noté ligne à ligne.
+#
+# CE N'EST PAS UN CONFINEMENT contre un service compromis : il garde le bus de la session (D-Bus), la prise de
+# Hyprland et celle de PipeWire dans $XDG_RUNTIME_DIR, par lesquels un programme hostile peut faire beaucoup. Ces
+# réglages réduisent ce qu'une erreur du service peut lire ou abîmer, rien de plus. À contrôler sur la machine :
+#   systemd-analyze --user security igor-bureau
+# NON ESSAYÉ sur une vraie machine (les réglages sont évalués par Nix, pas lancés par systemd).
 { config, lib, pkgs, ... }:
 
 let
@@ -40,8 +48,8 @@ let
   durci = {
     # --- le système de fichiers ---
     ProtectSystem = "strict"; # tout le système en lecture seule…
-    ProtectHome = "read-only"; # … le dossier personnel aussi…
-    ReadWritePaths = [ "%h/.config/igor" ]; # … sauf le dossier d'Igor (et $XDG_RUNTIME_DIR/igor, plus bas)
+    ProtectHome = "tmpfs"; # … le dossier personnel est remplacé par un dossier vide…
+    BindPaths = [ "%h/.config/igor" ]; # … où seul le dossier d'Igor est remis (et $XDG_RUNTIME_DIR/igor, plus bas, hors de lui)
     PrivateTmp = true;
     # --- le noyau ---
     ProtectKernelTunables = true;
@@ -98,6 +106,9 @@ in
         NoNewPrivileges = true;
         UMask = "0077";
         Nice = 5;
+        # Le dossier de configuration est toujours ~/.config/igor, celui que l'unité d'avant a préparé et que
+        # l'enfermement laisse voir, quel que soit le XDG_CONFIG_HOME de la session.
+        Environment = [ "XDG_CONFIG_HOME=%h/.config" ];
         # $XDG_RUNTIME_DIR/igor, créé en 700 au démarrage et effacé à l'arrêt.
         RuntimeDirectory = "igor";
         RuntimeDirectoryMode = "0700";

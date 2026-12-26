@@ -128,7 +128,11 @@ def test_le_texte_est_nettoye_et_borne():
     assert len(texte_propre("x" * 5000, 1000)) == 1000
     c = commande_notification("", "<b>gras</b> & <a href=\"file:///etc/passwd\">lien</a>")
     assert c[3] == "Igor"
-    assert "<" not in c[4] and "&lt;b&gt;gras&lt;/b&gt; &amp; " in c[4]      # aucun balisage venu du réseau n'est interprété
+    # Aucun balisage venu du réseau n'est interprété, et rien n'est « échappé » : la surcouche affiche du texte brut,
+    # elle montrerait « &lt; » tel quel. Les trois signes du balisage deviennent des signes voisins, sans effet.
+    assert c[4] == "‹b›gras‹/b› ＆ ‹a href=\"file:///etc/passwd\"›lien‹/a›"
+    assert not set("<>&") & set(c[4]) and "&lt;" not in c[4] and "&amp;" not in c[4]
+    assert not set("<>&") & set(commande_notification("<i>titre</i> & co", "x")[3])
 
 
 class FauxProcessus:
@@ -167,3 +171,37 @@ def test_une_commande_absente_rend_faux_sans_lever():
         raise FileNotFoundError(args[0])
     a = Actions(lancer=absent, env={})
     assert a.notifier("a", "b") is False and a.verrouiller() is False
+
+
+# --- le verrouillage à distance ne dit « fait » que si l'écran est vraiment verrouillé ---
+
+def test_verrouiller_reussit_quand_la_session_se_verrouille():
+    p, etats = FauxProcessus(), iter([False, False, True])
+    a = Actions(lancer=p, env={"XDG_SESSION_ID": "4"}, verrouille=lambda: next(etats), dormir=lambda s: None)
+    assert a.verrouiller() is True
+    assert p.appels[0][0] == ["loginctl", "lock-session", "4"]
+
+
+def test_verrouiller_echoue_si_rien_n_a_verrouille():
+    """hypridle arrêté : « loginctl lock-session » finit bien, mais personne ne lance l'écran de verrouillage."""
+    p, pauses = FauxProcessus(), []
+    a = Actions(lancer=p, env={"XDG_SESSION_ID": "4"}, verrouille=lambda: False, dormir=pauses.append)
+    assert a.verrouiller() is False
+    assert 3 <= sum(pauses) <= 6          # il a attendu quelques secondes, pas davantage
+
+
+def test_verrouiller_echoue_si_l_etat_de_la_session_est_illisible():
+    def illisible():
+        raise OSError("loginctl absent")
+    a = Actions(lancer=FauxProcessus(), env={"XDG_SESSION_ID": "4"}, verrouille=illisible, dormir=lambda s: None)
+    assert a.verrouiller() is False
+
+
+def test_un_verrouillage_qui_n_a_pas_eu_lieu_est_dit_au_journal_et_a_l_ecran():
+    o, site, actions, journal, _ = monter(echec=True)
+    actions.notifier = lambda titre, texte: actions.notes.append((titre, texte)) or True
+    o.traiter(*ordre("verrouiller"))
+    o.traiter(*ordre("verrouiller", id="o2"))
+    assert "n'a pas eu lieu" in journal.tout()
+    assert len(actions.notes) == 1 and "verrouill" in actions.notes[0][1]      # dit à l'écran, une fois par minute au plus
+    assert site.recus == [["o1"], ["o2"]]
