@@ -2,7 +2,7 @@
 
 Pour un Framework 13 (AMD 7040), juste après l'installateur graphique de NixOS. Comptez une heure, dont beaucoup de téléchargement.
 
-> **Ce qui est essayé, et ce qui ne l'est pas.** Toute la configuration a été *évaluée* par Nix (elle est cohérente, chaque option existe). La configuration de Hyprland a été vérifiée par Hyprland lui-même (`--verify-config`), les règles du coupe-circuit ont été chargées dans un vrai noyau, dans un réseau isolé, et la surcouche (barre, volet, réglages rapides) a tourné sur un banc sans écran, avec des données fictives. **Rien n'a tourné sur un vrai portable** : ni l'écran, ni le flou, ni le verrouillage, ni l'empreinte, ni le tunnel, ni le son, ni la luminosité. Suivez la partie « À vérifier » à la fin, et lisez la partie « Revenir en arrière » **avant** de commencer.
+> **Ce qui est essayé, et ce qui ne l'est pas.** Toute la configuration a été *évaluée* par Nix (elle est cohérente, chaque option existe). La configuration de Hyprland a été vérifiée par Hyprland lui-même (`--verify-config`), les règles du coupe-circuit ont été chargées dans un vrai noyau, dans un réseau isolé, et la surcouche (barre, volet, réglages rapides) a tourné sur un banc sans écran, avec des données fictives. La cloison du navigateur isolé a été essayée avec une sonde à la place du navigateur ; la machine jetable a été construite et démarrée une fois, en émulation lente (sans KVM), jusqu'au fichier ouvert en lecture seule : ni son réseau coupé ni sa fenêtre sous Hyprland n'ont été regardés ; USBGuard n'a été qu'évalué (il n'y a pas d'USB sur le banc). **Rien n'a tourné sur un vrai portable** : ni l'écran, ni le flou, ni le verrouillage, ni l'empreinte, ni le tunnel, ni le son, ni la luminosité. Suivez la partie « À vérifier » à la fin, et lisez la partie « Revenir en arrière » **avant** de commencer.
 
 Quelques mots de NixOS, pour s'y retrouver :
 
@@ -105,11 +105,13 @@ Si la barre n'apparaît pas, le bureau marche quand même (terminal, verrouillag
 
 Par la suite, après chaque changement de `igor.nix` : la même commande `sudo nixos-rebuild switch --flake /etc/nixos#portable`. Pour mettre à jour NixOS et Igor : `cd /etc/nixos && sudo nix flake update`, puis la même commande.
 
+> **Ce que fait une mise à jour.** `nix flake update` prend le dernier état de la **branche principale du dépôt d'Igor** (et de NixOS), et `sudo nixos-rebuild switch` l'installe **avec les droits d'administrateur** : tout ce qui est entré dans cette branche tourne alors en root sur le portable. Ne mettez à jour qu'après avoir lu ce qui a changé (le journal des changements, ou `git log` du dépôt), jamais par habitude. Entre deux mises à jour, rien ne change : le fichier `flake.lock` fige la version exacte. Pour ne suivre qu'une version précise, remplacez dans `flake.nix` l'adresse du dépôt par la même suivie de `?ref=` et du nom d'une étiquette, ou de `?rev=` et d'un numéro de commit.
+
 ## 5. Appairer le portable avec Igor
 
 Appairer, c'est présenter ce portable à Igor, une fois. Le tunnel doit être monté (étape 4), puisque le site d'Igor est dans la maison.
 
-1. Sur le site d'Igor (depuis le portable ou un autre appareil), dans **Appareils**, créez un code pour un appareil au rôle **bureau**. Le code ne sert qu'une fois, pendant dix minutes.
+1. Sur le site d'Igor (depuis le portable ou un autre appareil), dans **Appareils**, créez un code pour un appareil au rôle de ce PC (voir « Le rôle du PC » juste après). Le code ne sert qu'une fois, pendant dix minutes. Un appareil ne s'appaire **que depuis le site** : ni le portable ni Igor ne peuvent créer ce code.
 2. Dans un terminal du portable (Super + Entrée) :
 
    ```sh
@@ -131,6 +133,23 @@ Appairer, c'est présenter ce portable à Igor, une fois. Le tunnel doit être m
 
 La clé de ce portable est créée sur place, dans `~/.config/igor/`, et n'en sort jamais : ne la copiez nulle part. Pour recommencer l'appairage, supprimez l'appareil sur le site, puis refaites ces étapes.
 
+### Le rôle du PC
+
+Le rôle dit ce que ce PC a le droit de demander à Igor. Il se crée sur le site d'Igor (Appareils, rôles), avant l'appairage. Deux choix.
+
+**Le PC administrateur** : il fait tout ce que fait le téléphone (vos fils de discussion, Igor Code compris, toute la maison, la voix).
+
+```json
+{ "name": "pc", "device": true, "bureau": true, "admin": true, "talk": true, "notify": true,
+  "read": ["*"], "call": [{ "services": ["*"], "entities": ["*"], "bare": true }] }
+```
+
+- Ce que cela donne : le volet écrit dans **les mêmes fils que le téléphone** (on commence sur l'un, on continue sur l'autre), la liste et la recherche de vos fils, les fils d'Igor Code, la maison entière dans le lanceur et le volet.
+- Ce que cela expose : **la clé de ce PC vaut alors celle du téléphone**. Un PC volé et ouvert, ou un programme malveillant dans votre session, peut lire tous vos fils, commander toute la maison et faire travailler Igor Code. Le disque chiffré, le verrouillage et la suppression de l'appareil sur le site (qui coupe tout, tout de suite) sont vos protections.
+- Ce que cela ne change pas : les ordres que le PC accepte **du** site restent les trois mêmes (verrouiller, concentration, notification), jamais de déverrouillage, jamais de commande libre. Et le PC n'exécute rien de ce qu'un fil contient : Igor Code travaille sur le serveur d'Igor, le volet n'affiche que du texte.
+
+**Le PC borné** : sans `"admin": true`, et avec `read` et `call` réduits aux appareils que vous nommez (une pièce, par exemple). Le volet garde la pièce, le téléphone, la concentration ; les fils de discussion répondent « Cette machine n'a pas le droit de faire cela ». C'est le bon choix pour un portable qui voyage beaucoup ou qui est prêté.
+
 ## 6. Activer l'empreinte
 
 ```sh
@@ -139,7 +158,7 @@ fprintd-enroll                          # posez le doigt plusieurs fois sur le b
 fprintd-verify                          # pour contrôler
 ```
 
-Ensuite le doigt déverrouille l'écran et confirme `sudo` et les demandes d'administrateur. L'ouverture de session au démarrage demande toujours le mot de passe. Pour effacer : `fprintd-delete VOTRE-COMPTE`.
+Ensuite le doigt déverrouille l'écran et confirme une demande d'administrateur **faite à l'écran** (la fenêtre de l'agent). `sudo` dans un terminal demande toujours le mot de passe : un programme de votre session pourrait sinon lancer `sudo` au moment où vous posez le doigt pour autre chose. L'ouverture de session au démarrage demande toujours le mot de passe elle aussi. Pour effacer : `fprintd-delete VOTRE-COMPTE`.
 
 ## 7. Le portail d'un Wi-Fi public (hôtel, train)
 
@@ -151,6 +170,50 @@ igor-portail fin    # pour refermer plus tôt
 ```
 
 Pendant ces deux minutes, **tous** les programmes du portable peuvent sortir hors du tunnel par ces ports, pas seulement le navigateur : fermez ce qui n'a pas à parler. Tout se referme seul, et le tunnel remonte.
+
+## 8. Les appareils USB (USBGuard)
+
+Avec `usbguard.enable = true;` dans `igor.portable`, un appareil USB branché **après le démarrage** ne fait rien tant qu'il n'est pas autorisé : une clé trouvée ou un câble piégé qui se fait passer pour un clavier reste inerte.
+
+- **Ce qui est branché quand le portable démarre est accepté.** Vous ne pouvez donc pas vous enfermer dehors : en cas de doute, redémarrez avec votre clavier branché.
+- **Les règles sont un fichier de ce portable**, `/var/lib/usbguard/rules.conf`. Elles décrivent vos appareils (marque, numéro de série) : elles ne vont dans aucun dépôt ni dans `igor.nix`. Au **premier démarrage**, ce fichier est écrit tout seul avec ce qui est branché à ce moment-là (y compris les appareils internes : lecteur d'empreinte, caméra, Bluetooth). **Débranchez donc avant la première construction tout ce que vous ne voulez pas accepter pour toujours.** Ensuite, ce fichier n'est plus jamais modifié sans vous.
+- **Écran verrouillé, rien de nouveau n'est accepté** : rien n'est jamais accepté sans un geste de vous, et ce geste est impossible écran verrouillé. Seuls les appareils déjà nommés dans vos règles sont acceptés à tout moment (c'est ce qui permet de rebrancher votre clavier habituel).
+
+Quand un appareil est bloqué, une notification le dit : « Appareil USB bloqué », son nom, et ce qu'il prétend être (un « stockage » qui se présente aussi comme « clavier ou souris » est suspect). **Autoriser cette fois** l'accepte jusqu'à ce qu'il soit débranché ; **Ignorer** le laisse bloqué. Ce bouton est un geste local : ni le site ni Igor ne peuvent autoriser un appareil, et ils n'apprennent rien de ce que vous branchez.
+
+```sh
+usbguard list-devices                  # tous les appareils, avec leur numéro ; « block » : bloqué
+usbguard allow-device 12               # autoriser le numéro 12 cette fois (jusqu'au débranchement)
+sudo usbguard allow-device -p 12       # l'autoriser pour toujours (une règle est ajoutée au fichier)
+sudo usbguard list-rules               # vos règles, numérotées
+sudo usbguard remove-rule 7            # retirer la règle 7
+```
+
+Pour refaire les règles à partir de ce qui est branché maintenant (après avoir débranché le superflu) :
+
+```sh
+sudo sh -c 'umask 077; usbguard generate-policy > /var/lib/usbguard/rules.conf'
+sudo systemctl restart usbguard
+```
+
+**Si un clavier externe est bloqué** : le clavier du portable marche toujours (`usbguard allow-device` dans un terminal). Sans clavier utilisable : redémarrez avec le clavier branché, il sera accepté. Si rien n'y fait, revenez à la version précédente au démarrage (« Revenir en arrière »), ou écrivez `usbguard.enable = false;`.
+
+Ce que cela ne fait pas : USBGuard ne reconnaît pas un appareil avec certitude (une marque et un numéro de série s'imitent) ; il ne protège pas de ce qui est branché avant le démarrage ; et un programme de votre session peut, comme vous, autoriser un appareil bloqué (`igor.portable.usbguard.autoriserALEcran = false;` retire ce droit, et le bouton avec : seul `sudo usbguard` autorise alors).
+
+## 9. Les cloisons : le navigateur isolé et la machine jetable
+
+Deux outils pour séparer ce qui est sensible ou douteux du reste. Ce sont des gestes à vous : ni Igor ni le site ne les lancent. **Ce n'est pas Qubes** : lisez ce que chacun ne protège pas.
+
+**Le navigateur isolé** (`navigateurIsole.enable = true;`) : dans le lanceur, « Navigateur isolé », ou `igor-navigateur-banque`. Un navigateur à part, pour la banque ou les impôts : son propre profil (aucune extension, aucun mot de passe, aucun historique partagé avec le navigateur de tous les jours), enfermé dans une cloison d'où il ne voit ni votre dossier personnel, ni vos clés SSH et GPG, ni la configuration et la prise d'Igor. Ses fichiers sont dans `~/.local/share/igor/navigateur-isole/` : `profil/`, et `Téléchargements/`, le seul endroit où il peut déposer un fichier (et le seul où vous pouvez lui en donner un). Votre navigateur ordinaire ne change pas.
+
+- Il protège : vos fichiers et vos clés d'une page ou d'une extension malveillante dans ce navigateur ; votre session bancaire de ce qui traîne dans le navigateur de tous les jours.
+- Il ne protège pas : du reste du portable (un programme malveillant dans votre session lit son dossier comme vous) ; d'une faille du noyau ; de l'écran et du presse-papiers, qui sont partagés (ce que vous copiez ailleurs, il peut le lire). Il n'a ni son ni micro. Il sort par le même réseau que le reste (le tunnel).
+
+**La machine jetable** (`machineJetable.enable = true;`) : `igor-jetable facture.pdf`, ou « Ouvrir dans une machine jetable » sur un fichier. Une petite machine virtuelle s'ouvre dans une fenêtre, avec **une copie** du fichier, en lecture seule ; à la fermeture, tout ce qui s'y est passé est perdu. Pas de réseau, pas de disque, aucun accès à votre dossier personnel, et rien n'en revient vers le portable (ni fichier, ni presse-papiers). `igor-jetable --reseau` lui donne le réseau, pour cette fois seulement ; `igor-jetable` seul ouvre une machine vide.
+
+- Elle protège : le portable d'un fichier piégé (un PDF, une image, une archive) : ce qu'il déclenche reste dans la machine, sans réseau pour appeler dehors, et disparaît.
+- Elle ne protège pas : d'une faille de la machine virtuelle elle-même (QEMU, KVM), rare mais qui donnerait votre session ; avec `--reseau`, la machine joint Internet et aussi ce qui écoute sur le portable. Elle lit les logiciels du portable (le dossier `/nix/store`, où il n'y a aucun fichier personnel) : elle sait donc ce qui est installé.
+- La première construction télécharge environ 1,2 Go. Elle prend 2 Go de mémoire (`igor.portable.machineJetable.memoire`). Pour lire d'autres formats : `igor.portable.machineJetable.paquets = pkgs: [ pkgs.libreoffice ];`.
 
 ## Revenir en arrière
 
@@ -189,25 +252,48 @@ Le coupe-circuit ne laisse rien sortir hors du tunnel. Si le fichier WireGuard e
 4. **S'en passer durablement** : dans `/etc/nixos/igor.nix`, écrivez `coupeCircuit = false;` dans `igor.tunnel`, puis reconstruisez (`sudo nixos-rebuild switch --flake /etc/nixos#portable`). Si la reconstruction réclame le réseau, faites d'abord le point 3.
 5. **Si rien de cela ne marche** : revenez à la version précédente au démarrage (ci-dessus).
 
+### Ce que le coupe-circuit laisse passer, exactement
+
+- Les paquets de WireGuard, reconnus par leur marque **et** par leur destination : ils ne sortent que vers le point d'accès du tunnel de la maison (adresse et port), relevé sur le tunnel à chaque montée. Sans cela, n'importe quel autre tunnel WireGuard créé dans NetworkManager avec la même marque sortirait à découvert. Votre compte reste dans le groupe `networkmanager` (pour choisir un Wi-Fi) : l'en retirer ne fermerait pas ce trou, puisqu'une session ouverte peut créer ses propres connexions sans lui ; c'est donc la règle du pare-feu qui a été resserrée. Si l'adresse de la maison change pendant que le tunnel est monté, relancez-le (`sudo systemctl restart wg-quick-maison`, ou `sudo igor-point-acces`). `igor.tunnel.pointAccesEpingle = false;` revient à la marque seule.
+- Rien ne **traverse** le portable hors du tunnel : un partage de connexion ou une machine virtuelle ne sort que par le tunnel, sinon pas du tout.
+- NetworkManager ne démarre qu'une fois le coupe-circuit chargé : si le pare-feu ne se charge pas, il n'y a pas de réseau plutôt qu'un réseau à découvert.
+
+### Le service d'Igor n'est pas une prison
+
+Le service d'Igor tourne sous votre compte, avec quelques barrières : il ne voit de votre dossier personnel que `~/.config/igor`, et le système lui est en lecture seule. **Ce n'est pas un confinement** : c'est un service de votre session, il parle à votre bureau, et une faille dans ce service reste une faille dans votre session. Pour voir ce que systemd en dit sur votre machine :
+
+```sh
+systemd-analyze --user security igor-bureau
+```
+
+### Le verrouillage avant la veille
+
+Le portable attend que l'écran soit verrouillé avant de s'endormir, dix secondes au plus : si le verrouillage ne répond pas dans ce délai, la veille a lieu quand même (c'est un délai, pas une garantie). Un verrouillage demandé depuis le site n'est dit réussi que si l'écran s'est vraiment verrouillé ; sinon une notification le dit sur le portable, et le site continue de voir la session ouverte.
+
 ### Les autres pannes
 
 - **La barre n'apparaît pas** : `igor-surcouche` dans un terminal la relance et dit ce qui ne va pas. Les touches de son et de luminosité marchent sans elle. Pour s'en passer : `igor.bureau.surcouche = null;` dans `igor.nix` (un lanceur et des notifications de secours prennent la place).
 - **Un terminal sans bureau** : Ctrl + Alt + F2, connectez-vous ; Ctrl + Alt + F1 pour revenir.
 - **Le service d'Igor ne démarre pas** : `journalctl --user -u igor-bureau -e`. Si c'est l'enfermement qui gêne, `igor.bureau.durcissement = false;` le temps de comprendre. Le bureau, le verrouillage et le tunnel n'en dépendent pas.
 - **L'empreinte bloque** : le mot de passe marche toujours ; `igor.portable.empreinte = false;` la coupe.
+- **Un appareil USB ne marche pas** : il est sans doute bloqué, voir l'étape 8.
+- **Le tunnel ne remonte pas après un changement d'adresse de la maison** : le coupe-circuit ne laisse sortir WireGuard que vers l'adresse relevée à la montée du tunnel. `sudo systemctl restart wg-quick-maison` la relève à nouveau.
 
 ## À vérifier sur le portable, dans l'ordre
 
 1. L'accueil s'affiche, le mot de passe ouvre Hyprland. S'il existe un fichier `igor-hyprland-erreurs.txt` dans `$XDG_RUNTIME_DIR`, un réglage a été refusé : notez-le.
 2. Super + L verrouille ; le mot de passe déverrouille ; le capot fermé verrouille puis met en veille.
-3. `sudo true` dans un terminal : la demande apparaît ; une application qui demande les droits d'administrateur fait apparaître la fenêtre de l'agent.
+3. `sudo true` dans un terminal : le **mot de passe** est demandé (jamais le doigt) ; une application qui demande les droits d'administrateur fait apparaître la fenêtre de l'agent (mot de passe ou doigt).
 4. Les touches du haut : son et luminosité (un indicateur doit apparaître en bas de l'écran, et le réglage doit vraiment changer), lecture, capture (F11), touche du Framework (F12). Tenez une touche de son appuyée : le réglage doit suivre sans retard gênant. Tenez F12 (ou Super + I) et parlez : le témoin « Igor écoute » doit rester tant que la touche est tenue, et la phrase comprise s'afficher au relâchement ; un simple appui doit ouvrir le volet. Écran verrouillé, F12 ne doit rien faire.
 5. La surcouche : la barre, le volet (Super + V), les réglages rapides (Super + R), le lanceur (Super seul : il doit trouver une application, un appareil de la maison, un fichier), les tuiles de la pièce dans le volet, une notification (`notify-send Essai`). Le flou derrière les panneaux ; les animations en passant d'une fenêtre à l'autre et d'un bureau à l'autre. La tuile « Lumière de nuit » doit réchauffer l'écran, puis le rendre normal.
 6. Les bureaux 1 à 9 (Super + les touches du haut, sans Maj), Super + ? (sinon Super + F1), trois doigts.
-7. Le tunnel : `sudo wg show` (une poignée de main récente). Coupez le tunnel (`sudo systemctl stop wg-quick-maison`) : plus rien ne doit sortir (`curl -m 5 https://example.org` échoue). Relancez-le.
+7. Le tunnel : `sudo wg show` (une poignée de main récente), et `sudo nft list set inet igor_coupe_circuit acces4` (ou `acces6`) doit montrer l'adresse et le port de la maison. Coupez le tunnel (`sudo systemctl stop wg-quick-maison`) : plus rien ne doit sortir (`curl -m 5 https://example.org` échoue). Relancez-le. Changez de Wi-Fi, mettez en veille et réveillez : le tunnel doit remonter seul.
 8. `igor-portail` sur un Wi-Fi à page d'accueil.
 9. `systemctl --user status igor-bureau`, `igor etat`, puis les points de « À vérifier sur la machine » du `README.md`.
-10. L'empreinte, puis la mise en veille et le réveil (plusieurs fois).
+10. L'empreinte, puis la mise en veille et le réveil (plusieurs fois) : au réveil, l'écran doit être **déjà** verrouillé, sans qu'on voie le bureau. Écran verrouillé, la touche du micro ne doit rien faire.
+11. Les fils : écrivez à Igor dans le volet, et retrouvez le fil sur le téléphone ; continuez-le depuis le téléphone, rouvrez-le dans le volet (« Vos fils »). « Arrêter » pendant une longue réponse. Le lanceur doit trouver un fil par un mot de son titre.
+12. USBGuard : `sudo usbguard list-rules` montre vos appareils ; branchez une clé inconnue : la notification apparaît, la clé ne se monte pas ; « Autoriser cette fois » la rend utilisable. **Mettez en veille et réveillez** : l'empreinte, la caméra, le Bluetooth et le clavier doivent toujours marcher (sinon : `usbguard list-devices`, et l'étape 8). Verrouillez, branchez la clé : elle reste bloquée.
+13. Les cloisons : `igor-navigateur-banque` ouvre un navigateur neuf ; dans sa fenêtre « Ouvrir un fichier », votre dossier personnel ne doit pas apparaître ; un téléchargement arrive dans `~/.local/share/igor/navigateur-isole/Téléchargements`. `igor-jetable un-fichier.pdf` ouvre la machine avec le fichier ; dedans, pas de réseau ; refermez, rouvrez : rien n'est resté.
 
 ## Une autre machine qu'un Framework 13 (AMD 7040)
 
