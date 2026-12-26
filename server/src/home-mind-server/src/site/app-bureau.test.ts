@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseRoles } from "./roles.js";
 import { bench, type Bench } from "./app-test-kit.js";
-import { ATTENTE_MS, Bureau, ETAT_PERIME_MS, siteBureauRoutes } from "./app-bureau.js";
+import { ATTENTE_MS, Bureau, CONCENTRATION_MAX_MS, ETAT_PERIME_MS, siteBureauRoutes } from "./app-bureau.js";
 import type { Outgoing } from "./device-messages.js";
 
 const ROLES = parseRoles({ roles: [
@@ -293,10 +293,13 @@ describe("le PC, appareil d'Igor (rôle bureau)", () => {
     expect((await json(await pc("GET", "/bureau/concentration"))).body).toEqual({ active: true, jusqua });
     b.advance(60_000);
     expect((await json(await pc("GET", "/bureau/concentration"))).body).toEqual({ active: false, jusqua: null });
-    // Sans durée : jusqu'à l'arrêt.
-    expect((await json(await pc("POST", "/bureau/concentration", { active: true }))).body).toEqual({ active: true, jusqua: null });
+    // Sans durée : jusqu'à l'arrêt, 12 h au plus (`jusqua` dit ce plafond).
+    const sansDuree = (await json(await pc("POST", "/bureau/concentration", { active: true }))).body;
+    expect(sansDuree.active).toBe(true);
+    const plafond = sansDuree.jusqua as number;
     b.advance(10 * 3_600_000);
-    expect((await json(await pc("GET", "/bureau/concentration"))).body).toEqual({ active: true, jusqua: null });
+    expect(plafond).toBeGreaterThanOrEqual(jusqua + CONCENTRATION_MAX_MS);
+    expect((await json(await pc("GET", "/bureau/concentration"))).body).toEqual({ active: true, jusqua: plafond });
     expect((await json(await pc("POST", "/bureau/concentration", { active: false }))).body).toEqual({ active: false, jusqua: null });
     expect(f.recus.at(-1)).toMatchObject({ event: "ordre", data: { kind: "concentration", value: { active: false, jusqua: null } } });
     for (const mauvais of [{}, { active: true, duree: 90 }, { active: true, duree: "60" }, { active: true, extra: 1 }]) expect((await pc("POST", "/bureau/concentration", mauvais)).status).toBe(400);
@@ -311,7 +314,8 @@ describe("le PC, appareil d'Igor (rôle bureau)", () => {
     const telAutre = await b.device("telephone", "Tel", "rose");
     const f = flux(b, pc.id), ft = flux(b, tel.id), fa = flux(b, telAutre.id);
     await pc("POST", "/bureau/concentration", { active: true, duree: 120 });
-    const messages = (recus: Outgoing[]) => recus.filter((o) => o.event === "message").map((o) => o.data.title);
+    // « Concentration activée depuis le PC », dit au téléphone à l'activation, n'est pas compté ici.
+    const messages = (recus: Outgoing[]) => recus.filter((o) => o.event === "message" && o.data.text !== "Concentration activée depuis le PC").map((o) => o.data.title);
     b.messages.notify("all", "Colis", "Un colis est arrivé", { sorte: "colis" });
     b.messages.notify("all", "Conseil", "Pensez à aérer", { sorte: "conseil" });
     expect(messages(f.recus)).toEqual([]);

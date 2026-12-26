@@ -30,7 +30,9 @@ describe("le droit « bureau » d'un rôle", () => {
     expect(() => parseRoles({ roles: [{ ...ROLE, admin: true }] })).toThrow(/bureau/);
     expect(() => parseRoles({ roles: [{ ...ROLE, admin: true, phone: "tout" }] })).toThrow(/bureau/);
     expect(() => parseRoles({ roles: [{ ...ROLE, phone: "tout" }] })).toThrow();
-    expect(() => parseRoles({ roles: [{ ...ROLE, talk: true, notify: true, phone: "telecommande" }] })).not.toThrow();
+    expect(() => parseRoles({ roles: [{ ...ROLE, talk: true, notify: true }] })).not.toThrow();
+    // Ni télécommande du téléphone non plus : le rôle ne se cumule avec aucun autre droit (app-bureau-durcissement.test.ts).
+    expect(() => parseRoles({ roles: [{ ...ROLE, talk: true, notify: true, phone: "telecommande" }] })).toThrow(/bureau cannot go with/);
   });
   it("le rôle d'une clé retirée ne peut pas être un bureau", () => {
     expect(() => parseRoles({ roles: [{ name: "mur", device: true, wall: true, key_locked: "bureau" }, ROLE] })).toThrow(/locked role/);

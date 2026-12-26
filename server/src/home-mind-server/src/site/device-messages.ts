@@ -40,6 +40,11 @@ export const POSITION_FRESH = 10 * 60_000;
 export const POSITION_EVERY = 5_000;
 export const STATE_EVERY = 2_000;
 export const QUEUE_MAX = 200;
+/**
+ * Les ordres en file en même temps, par appareil, comptés à part des notifications : un ordre ne chasse jamais
+ * une notification de la file (une rafale de « silence » ou de « sonner » viderait sinon ce qui attend le téléphone).
+ */
+export const ORDRES_MAX = 20;
 /** Les ordres dont on attend l'accusé en même temps (au-delà, `ordreSuivi` ne fait rien). */
 export const ACCUSES_MAX = 100;
 export const TITLE_MAX = 80;
@@ -393,7 +398,14 @@ export class DeviceMessages {
       const entry: Entry = { id: randomUUID(), event, at, data: { ...data, at } };
       const queue = this.queues.get(d.id) ?? [];
       queue.push(entry);
-      this.queues.set(d.id, queue.slice(-QUEUE_MAX));
+      // Chacun son plafond : le plus ancien de la même sorte part, jamais une notification pour un ordre.
+      const plafond = event === "ordre" ? ORDRES_MAX : QUEUE_MAX;
+      while (queue.filter((e) => e.event === event).length > plafond) {
+        const [parti] = queue.splice(queue.findIndex((e) => e.event === event), 1);
+        // Une note gardée (concentration) que d'autres chassent est rendue tout de suite plutôt que perdue.
+        if (this.retenus.delete(parti.id)) this.push(d.id, { event: parti.event, data: { id: parti.id, ...parti.data } });
+      }
+      this.queues.set(d.id, queue);
       // Gardée (concentration) : en file comme les autres, mais ni poussée ni rendue à l'ouverture avant `rendre()`.
       if (gardes?.has(d.id)) this.retenus.set(entry.id, d.id);
       else this.push(d.id, { event, data: { id: entry.id, ...entry.data } });
@@ -459,6 +471,24 @@ export class DeviceMessages {
       this.retenus.delete(id);
       const entry = this.queues.get(deviceId)?.find((e) => e.id === id);
       if (!entry || this.now() - entry.at >= ttlOf(entry)) continue;
+      this.push(deviceId, { event: entry.event, data: { id: entry.id, ...entry.data } });
+      n++;
+    }
+    return n;
+  }
+
+  /**
+   * Rend ce qui est gardé depuis `ageMs` ou plus, quel que soit l'appareil : une concentration relancée sans fin ne
+   * laisse jamais une note périmer dans la file (24 h) sans avoir été montrée. Le nombre rendu.
+   */
+  rendreAnciens(ageMs: number): number {
+    const t = this.now();
+    let n = 0;
+    for (const [id, deviceId] of [...this.retenus]) {
+      const entry = this.queues.get(deviceId)?.find((e) => e.id === id);
+      if (entry && t - entry.at < ageMs && t >= entry.at) continue;
+      this.retenus.delete(id);
+      if (!entry || t - entry.at >= ttlOf(entry)) continue;
       this.push(deviceId, { event: entry.event, data: { id: entry.id, ...entry.data } });
       n++;
     }

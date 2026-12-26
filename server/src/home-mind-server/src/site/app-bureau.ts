@@ -7,18 +7,27 @@
  *   GET  /bureau/telephone            { joignable, position: {lat, lon, accuracy, at} | null, batterie, enCharge,
  *                                       sonnerie: "normal" | "vibreur" | "silencieux" | null, vuA, sonne, attente }
  *   POST /bureau/telephone/position   {} → { etat: "fraiche" | "ancienne" | "hors_ligne", position | null }
- *                                       (action `position` demandée au téléphone, 25 s ; au plus une fois par 5 s)
+ *                                       (action `position` demandée au téléphone, 25 s ; au plus une fois par 5 s
+ *                                       et 60 par heure, 429 au-delà ; un téléphone dont le rôle n'a pas
+ *                                       `sendPosition` n'est jamais interrogé : « ancienne », position null)
  *   POST /bureau/telephone/sonner     {} → { etat: "sonne" | "injoignable" } (accusé attendu 8 s ; sans accusé,
- *                                       l'ordre est retiré de la file : aucune sonnerie tardive) ; 429 au-delà de 10 par minute
- *   POST /bureau/telephone/silence    {} → { ok: true } (ordre `silence` ; une sonnerie encore en file est retirée)
+ *                                       l'ordre est retiré de la file : aucune sonnerie tardive) ; 429 au-delà de
+ *                                       10 par minute ou de 30 par heure
+ *   POST /bureau/telephone/silence    {} → { ok: true } (ordre `silence`, un seul en file ; une sonnerie encore en
+ *                                       file est retirée) ; 429 au-delà de 10 par minute
  *   POST /bureau/telephone/attente    { active } → { attente } : « sonner dès qu'il revient », 24 h, une par
- *                                       propriétaire, exécutée à l'ouverture du flux d'un téléphone du propriétaire, puis effacée
+ *                                       propriétaire, exécutée à l'ouverture du flux d'un téléphone du propriétaire, puis
+ *                                       effacée ; 429 au-delà de 10 par minute ou de 30 par heure
  *   POST /bureau/etat                 { presence, maison, batterie?, enCharge?, visio, piece?, machine? } strict
- *                                       → { ok: true } ; 429 sous 2 s ; périmé après 180 s sans nouvelles
- *   GET|POST /bureau/concentration    { active, duree?: 60 | 120 } → { active, jusqua }
+ *                                       → { ok: true } ; 429 sous 2 s ; périmé après 180 s sans nouvelles ; `piece` :
+ *                                       lettres, chiffres, espaces, tirets et apostrophes seulement (400 sinon)
+ *   GET|POST /bureau/concentration    { active, duree?: 60 | 120 } → { active, jusqua } ; sans durée : 12 h au plus
+ *                                       (`jusqua` est alors l'heure de ce plafond, jamais null) ; 429 au-delà de 4
+ *                                       activations par minute ou de 12 par heure (l'arrêt passe toujours)
  *
  * Sur la porte du navigateur (`siteBureauRoutes`, identité du portail, `X-Igor-Site: 1` pour les écritures) : les
- * mêmes gestes « téléphone », pour la personne connectée.
+ * mêmes gestes « téléphone », et `GET|POST /bureau/concentration`, pour la personne connectée : l'arrêt de la
+ * concentration existe ainsi hors du PC.
  *
  * Les règles :
  *  - le téléphone visé est TOUJOURS `phoneOf(propriétaire du demandeur)` : jamais « le dernier téléphone vu »,
@@ -27,6 +36,10 @@
  *    (venues de l'API avec la sorte `colis`, `message` ou `conseil`) vers les appareils du même propriétaire
  *    sont gardées, puis rendues à la fin. Tout le reste part tout de suite : alarme, ouverture, sonnette, alerte,
  *    les notes sans sorte, les rappels, la veille de la maison (`notifyRoles`) et `notifierMaison` ;
+ *  - une clé de PC volée ne tient pas la concentration en cachette ni sans fin : 12 h au plus par activation ; finie
+ *    d'elle-même dès que la personne n'a plus de PC actif (retrait compris) ; aucune note gardée plus de 12 h, même
+ *    relancée (rendue avant de périmer) ; à l'activation depuis le PC, les téléphones de la personne reçoivent
+ *    « Concentration activée depuis le PC » (redit au bout d'une heure si elle est tenue par des relances) ;
  *  - rien ici ne modifie la machine : le seul ordre qui l'atteint hors de la concentration est `verrouiller` ;
  *  - le journal nomme l'appareil et le geste, jamais une position, une pièce ni un texte.
  *
@@ -57,7 +70,23 @@ export const POSITION_TOUTES_LES_MS = 5_000;
 /** La sonnerie du téléphone dure 2 minutes : au-delà, `sonne` retombe. */
 export const SONNERIE_MS = 120_000;
 export const SONNER_PAR_MINUTE = 10;
+export const SONNER_PAR_HEURE = 30;
+export const SILENCE_PAR_MINUTE = 10;
+export const ATTENTE_PAR_MINUTE = 10;
+export const ATTENTE_PAR_HEURE = 30;
+export const POSITION_PAR_HEURE = 60;
+export const CONCENTRATION_PAR_MINUTE = 4;
+export const CONCENTRATION_PAR_HEURE = 12;
+/** Une concentration « jusqu'à l'arrêt » ne dure pas plus, et aucune note n'est gardée plus longtemps. */
+export const CONCENTRATION_MAX_MS = 12 * 3_600_000;
+/** « Concentration activée depuis le PC » n'est pas redit aux téléphones avant, tant qu'elle reste active. */
+export const CONCENTRATION_REDITE_MS = 3_600_000;
 export const PIECE_MAX = 40;
+/**
+ * La pièce arrive au modèle (outil `pc_etat`) : un nom de pièce et rien d'autre. Lettres (accents compris),
+ * chiffres, espaces, tirets et apostrophes ; ni ponctuation, ni saut de ligne, ni caractère invisible.
+ */
+export const PIECE = /^[\p{L}\p{M}\p{N} '’-]*$/u;
 /** Les seules sortes de notification gardées pendant la concentration : ce qui est sûrement ordinaire. */
 export const SORTES_ORDINAIRES: readonly SorteIgor[] = ["colis", "message", "conseil"];
 
@@ -68,7 +97,7 @@ const etatSchema = z.object({
   batterie: z.number().finite().min(0).max(100).optional(),
   enCharge: z.boolean().optional(),
   visio: z.boolean(),
-  piece: z.string().refine((v) => Array.from(v).length <= PIECE_MAX).optional(),
+  piece: z.string().refine((v) => Array.from(v).length <= PIECE_MAX && PIECE.test(v)).optional(),
   machine: z.object({ disqueLibre: nombre.nullable(), disqueTotal: nombre.nullable(), majs: z.number().int().min(0).max(100_000).nullable(), instantane: nombre.nullable() }).strict().optional(),
 }).strict();
 const attenteSchema = z.object({ active: z.boolean() }).strict();
@@ -107,7 +136,10 @@ export class Bureau {
   private sonneries = new Map<string, number>();
   private fraiches = new Map<string, PositionTelephone>();
   private demandes = new Map<string, { a: number; reponse: Promise<ReponsePosition> }>();
-  private sonnes = new Map<string, number[]>();
+  /** Les quotas, par geste et par propriétaire : les heures des gestes de la dernière heure. */
+  private gestes = new Map<string, number[]>();
+  /** Par propriétaire : quand ses téléphones ont été prévenus de la concentration pour la dernière fois. */
+  private prevenus = new Map<string, number>();
   private minuterie: ReturnType<typeof setInterval> | undefined;
   private readonly now: () => number;
   private readonly log: (line: string) => void;
@@ -117,7 +149,11 @@ export class Bureau {
     this.log = o.log ?? ((line) => console.log(line));
     this.lire();
     o.messages.onStreams((deviceId, open) => { if (open) this.fluxOuvert(deviceId); });
-    o.messages.onForget((deviceId) => { this.etats.delete(deviceId); this.sonneries.delete(deviceId); this.fraiches.delete(deviceId); this.demandes.delete(deviceId); });
+    o.messages.onForget((deviceId) => {
+      this.etats.delete(deviceId); this.sonneries.delete(deviceId); this.fraiches.delete(deviceId); this.demandes.delete(deviceId);
+      // Un PC retiré : la concentration de qui n'a plus de PC finit tout de suite (ses notes sont rendues).
+      this.tic();
+    });
     o.messages.retenirSi((device, note) => this.garde(device, note.sorte));
   }
 
@@ -133,9 +169,30 @@ export class Bureau {
     this.minuterie = undefined;
   }
 
-  /** Finit les concentrations dont l'heure est passée (et rend leurs messages). */
+  /**
+   * Finit les concentrations dont l'heure est passée ou dont la personne n'a plus de PC actif (et rend leurs
+   * messages) ; rend aussi toute note gardée depuis 12 h, même si la concentration a été relancée entre-temps.
+   */
   tic(): void {
     for (const owner of [...this.concentrations.keys()]) this.concentration(owner);
+    const rendus = this.o.messages.rendreAnciens(CONCENTRATION_MAX_MS);
+    if (rendus) this.log(`[bureau] concentration : ${rendus} message(s) gardé(s) depuis 12 h, rendu(s)`);
+    const t = this.now();
+    for (const [cle, heures] of this.gestes) if (!heures.some((a) => t - a < 3_600_000 && t >= a)) this.gestes.delete(cle);
+    for (const [owner, a] of this.prevenus) if (!this.concentrations.has(owner) && (t - a >= CONCENTRATION_REDITE_MS || t < a)) this.prevenus.delete(owner);
+  }
+
+  /** Un geste de plus pour cette personne, s'il reste dans ses plafonds (par minute, par heure) ; faux sinon, et rien n'est compté. */
+  private permis(geste: string, owner: string, parMinute: number, parHeure: number): boolean {
+    const cle = `${geste}\n${owner}`;
+    const t = this.now();
+    const heure = (this.gestes.get(cle) ?? []).filter((a) => t - a < 3_600_000 && t >= a);
+    if (heure.length >= parHeure || heure.filter((a) => t - a < 60_000).length >= parMinute) {
+      this.gestes.set(cle, heure);
+      return false;
+    }
+    this.gestes.set(cle, [...heure, t]);
+    return true;
   }
 
   private roleDe(device: Device): Role | undefined {
@@ -158,6 +215,12 @@ export class Bureau {
   /** Le téléphone de cette personne, ou rien : jamais celui d'un autre. */
   private tel(owner: string | undefined): { id: string } | undefined {
     return owner ? this.o.phone.phoneOf(owner) : undefined;
+  }
+
+  /** Vrai : le rôle de ce téléphone envoie sa position (`sendPosition`). Sinon, on ne la demande ni ne la rend jamais. */
+  private donnePosition(telId: string): boolean {
+    const d = this.actifs().find((x) => x.id === telId);
+    return !!d && this.roleDe(d)?.sendPosition === true;
   }
 
   // ── Le téléphone ────────────────────────────────────────────────────────────────────────────────
@@ -189,7 +252,7 @@ export class Bureau {
     const fin = this.sonneries.get(tel.id);
     return {
       joignable: this.o.phone.joignable(tel.id),
-      position: this.dernierePosition(tel.id),
+      position: this.donnePosition(tel.id) ? this.dernierePosition(tel.id) : null,
       batterie: etat.battery ?? null,
       enCharge: etat.charging ?? null,
       sonnerie: etat.ringer ?? null,
@@ -199,13 +262,18 @@ export class Bureau {
     };
   }
 
-  /** Une position fraîche demandée au téléphone ; undefined sans téléphone. */
-  position(owner: string | undefined): Promise<ReponsePosition> | undefined {
+  /**
+   * Une position fraîche demandée au téléphone ; undefined sans téléphone, « trop » au-delà de 60 demandes par
+   * heure. Un téléphone dont le rôle n'envoie pas sa position n'est pas interrogé : « ancienne », sans position.
+   */
+  position(owner: string | undefined): Promise<ReponsePosition> | "trop" | undefined {
     const tel = this.tel(owner);
-    if (!tel) return undefined;
+    if (!owner || !tel) return undefined;
+    if (!this.donnePosition(tel.id)) return Promise.resolve({ etat: "ancienne", position: null });
     const avant = this.demandes.get(tel.id);
     const t = this.now();
     if (avant && t - avant.a < POSITION_TOUTES_LES_MS && t >= avant.a) return avant.reponse;
+    if (!this.permis("position", owner, POSITION_PAR_HEURE, POSITION_PAR_HEURE)) return "trop";
     const reponse = this.demanderPosition(tel.id);
     this.demandes.set(tel.id, { a: t, reponse });
     return reponse;
@@ -236,32 +304,32 @@ export class Bureau {
     return "injoignable";
   }
 
-  /** Fait sonner le téléphone de cette personne ; undefined sans téléphone, « trop » au-delà de 10 par minute. */
+  /** Fait sonner le téléphone de cette personne ; undefined sans téléphone, « trop » au-delà de 10 par minute ou de 30 par heure. */
   async sonner(owner: string | undefined): Promise<"sonne" | "injoignable" | "trop" | undefined> {
     const tel = this.tel(owner);
     if (!owner || !tel) return undefined;
-    const t = this.now();
-    const recents = (this.sonnes.get(owner) ?? []).filter((a) => t - a < 60_000 && t >= a);
-    if (recents.length >= SONNER_PAR_MINUTE) return "trop";
-    this.sonnes.set(owner, [...recents, t]);
+    if (!this.permis("sonner", owner, SONNER_PAR_MINUTE, SONNER_PAR_HEURE)) return "trop";
     const etat = await this.sonnerSur(tel.id);
     if (etat === "sonne" && this.attentes.delete(owner)) this.ecrire();
     return etat;
   }
 
-  /** Arrête la sonnerie ; faux sans téléphone. */
-  silence(owner: string | undefined): boolean {
+  /** Arrête la sonnerie ; faux sans téléphone, « trop » au-delà de 10 par minute. Un seul « silence » en file par téléphone. */
+  silence(owner: string | undefined): boolean | "trop" {
     const tel = this.tel(owner);
-    if (!tel) return false;
+    if (!owner || !tel) return false;
+    if (!this.permis("silence", owner, SILENCE_PAR_MINUTE, SILENCE_PAR_MINUTE * 60)) return "trop";
     this.o.messages.retirerOrdres(tel.id, "sonner");
+    this.o.messages.retirerOrdres(tel.id, "silence");
     this.o.messages.order(tel.id, { kind: "silence", value: null });
     this.sonneries.delete(tel.id);
     return true;
   }
 
-  /** Pose ou retire « sonner dès qu'il revient » ; undefined sans téléphone. */
-  regleAttente(owner: string | undefined, active: boolean): boolean | undefined {
+  /** Pose ou retire « sonner dès qu'il revient » ; undefined sans téléphone, « trop » au-delà de 10 par minute ou de 30 par heure. */
+  regleAttente(owner: string | undefined, active: boolean): boolean | "trop" | undefined {
     if (!owner || !this.tel(owner)) return undefined;
+    if (!this.permis("attente", owner, ATTENTE_PAR_MINUTE, ATTENTE_PAR_HEURE)) return "trop";
     if (active) this.attentes.set(owner, this.now() + ATTENTE_MS);
     else this.attentes.delete(owner);
     this.ecrire();
@@ -314,21 +382,48 @@ export class Bureau {
 
   // ── La concentration ────────────────────────────────────────────────────────────────────────────
 
-  /** La concentration de cette personne ; une durée passée la finit ici (messages rendus, PC prévenus). */
+  /**
+   * La concentration de cette personne. Elle finit ici (messages rendus, PC prévenus) quand son heure est passée,
+   * ou dès que la personne n'a plus de PC actif : une clé retirée ne laisse rien derrière elle.
+   */
   concentration(owner: string | undefined): Concentration {
     const c = owner ? this.concentrations.get(owner) : undefined;
     if (!owner || !c) return { active: false, jusqua: null };
-    if (c.jusqua !== null && this.now() >= c.jusqua) return this.finir(owner);
+    if (c.jusqua === null || this.now() >= c.jusqua || !this.aUnPc(owner)) return this.finir(owner);
     return { ...c };
   }
 
-  regleConcentration(owner: string, active: boolean, duree?: 60 | 120): Concentration {
+  /**
+   * Met ou arrête la concentration. Sans durée : 12 h au plus (`jusqua` dit ce plafond). « trop » au-delà de 4
+   * activations par minute ou de 12 par heure ; l'arrêt passe toujours. Sans PC actif, rien n'est mis.
+   * `depuisLePc` : les téléphones de la personne sont prévenus (pas quand elle le fait elle-même au navigateur).
+   */
+  regleConcentration(owner: string, active: boolean, duree?: 60 | 120, depuisLePc = true): Concentration | "trop" {
     if (!active) return this.finir(owner);
-    const c: Concentration = { active: true, jusqua: duree ? this.now() + duree * 60_000 : null };
+    if (!this.aUnPc(owner)) return this.finir(owner);
+    if (!this.permis("concentration", owner, CONCENTRATION_PAR_MINUTE, CONCENTRATION_PAR_HEURE)) return "trop";
+    const t = this.now();
+    const dejaActive = this.concentration(owner).active;
+    const c: Concentration = { active: true, jusqua: t + (duree ? duree * 60_000 : CONCENTRATION_MAX_MS) };
     this.concentrations.set(owner, c);
     this.direAuxPc(owner, c);
-    this.log(`[bureau] concentration mise (${duree ? `${duree} min` : "jusqu'à l'arrêt"})`);
+    this.log(`[bureau] concentration mise (${duree ? `${duree} min` : "12 h au plus"})`);
+    const dit = this.prevenus.get(owner);
+    if (depuisLePc && (!dejaActive || dit === undefined || t - dit >= CONCENTRATION_REDITE_MS || t < dit)) {
+      this.prevenus.set(owner, t);
+      this.prevenirTelephones(owner);
+    }
     return { ...c };
+  }
+
+  /** Une notification discrète aux téléphones d'Igor de cette personne : jamais gardée, jamais vers un autre. */
+  private prevenirTelephones(owner: string): void {
+    let n = 0;
+    for (const d of this.actifs()) {
+      if (d.owner !== owner || this.roleDe(d)?.phone !== "tout") continue;
+      n += this.o.messages.notify(d.id, "Igor", "Concentration activée depuis le PC") ?? 0;
+    }
+    if (n) this.log(`[bureau] concentration : ${n} téléphone(s) prévenu(s)`);
   }
 
   private finir(owner: string): Concentration {
@@ -383,6 +478,7 @@ export class Bureau {
 // ── Les routes ────────────────────────────────────────────────────────────────────────────────────
 
 const AUCUN = { error: "aucun_telephone" };
+const TROP = { error: "too many requests" };
 
 /** Les gestes « téléphone », communs aux deux portes : `qui` rend le propriétaire, `corps` le corps lu. */
 function gestesTelephone(router: Router, bureau: Bureau, p: {
@@ -409,6 +505,7 @@ function gestesTelephone(router: Router, bureau: Bureau, p: {
     if (!p.permis(req, res, true) || !vide(req, res)) return;
     const demande = bureau.position(p.qui(req));
     if (!demande) { res.status(404).json(AUCUN); return; }
+    if (demande === "trop") { res.status(429).json(TROP); return; }
     const r = await demande;
     p.dit(req, `position ${r.etat}`);
     res.json(r);
@@ -418,14 +515,16 @@ function gestesTelephone(router: Router, bureau: Bureau, p: {
     if (!p.permis(req, res, true) || !vide(req, res)) return;
     const etat = await bureau.sonner(p.qui(req));
     if (!etat) { res.status(404).json(AUCUN); return; }
-    if (etat === "trop") { res.status(429).json({ error: "too many requests" }); return; }
+    if (etat === "trop") { res.status(429).json(TROP); return; }
     p.dit(req, `sonner ${etat}`);
     res.json({ etat });
   });
 
   router.post("/bureau/telephone/silence", (req: Request, res: Response) => {
     if (!p.permis(req, res, true) || !vide(req, res)) return;
-    if (!bureau.silence(p.qui(req))) { res.status(404).json(AUCUN); return; }
+    const fait = bureau.silence(p.qui(req));
+    if (!fait) { res.status(404).json(AUCUN); return; }
+    if (fait === "trop") { res.status(429).json(TROP); return; }
     p.dit(req, "silence");
     res.json({ ok: true });
   });
@@ -436,6 +535,7 @@ function gestesTelephone(router: Router, bureau: Bureau, p: {
     if (!parsed.success) { res.status(400).json({ error: "bad request" }); return; }
     const attente = bureau.regleAttente(p.qui(req), parsed.data.active);
     if (attente === undefined) { res.status(404).json(AUCUN); return; }
+    if (attente === "trop") { res.status(429).json(TROP); return; }
     p.dit(req, `attente ${attente ? "posée" : "retirée"}`);
     res.json({ attente });
   });
@@ -485,7 +585,9 @@ export function appBureauRoutes(router: Router, options: AppBureauOptions): void
     if (!parsed.success) { res.status(400).json({ error: "bad request" }); return; }
     // La concentration est celle d'une personne : un PC dont personne ne répond n'en a pas.
     if (!device.owner) { res.status(403).json({ error: "not allowed" }); return; }
-    res.json(bureau.regleConcentration(device.owner, parsed.data.active, parsed.data.duree));
+    const c = bureau.regleConcentration(device.owner, parsed.data.active, parsed.data.duree);
+    if (c === "trop") { res.status(429).json(TROP); return; }
+    res.json(c);
   });
 }
 
@@ -496,13 +598,30 @@ export interface SiteBureauOptions {
 
 /**
  * La porte du navigateur (site/router.ts), une fois l'identité du portail posée (`req.who`) : les gestes
- * « téléphone » pour la personne connectée, sur SON téléphone. Les écritures exigent `X-Igor-Site: 1`.
+ * « téléphone » pour la personne connectée, sur SON téléphone, et SA concentration (lue, arrêtée, mise) : le moyen
+ * de l'arrêter hors du PC. Les écritures exigent `X-Igor-Site: 1`.
  */
 export function siteBureauRoutes(router: Router, options: SiteBureauOptions): void {
   const bureau = options.bureau;
   if (!bureau) return;
   const qui = (req: Request) => (req as Request & { who?: Identity }).who?.user;
   router.use("/bureau/telephone", json({ limit: "1kb" }));
+  router.use("/bureau/concentration", json({ limit: "1kb" }));
+  router.get("/bureau/concentration", (req: Request, res: Response) => {
+    res.json(bureau.concentration(qui(req)));
+  });
+  router.post("/bureau/concentration", (req: Request, res: Response) => {
+    if (req.headers["x-igor-site"] !== "1") { res.status(400).json({ error: "missing X-Igor-Site" }); return; }
+    const parsed = concentrationSchema.safeParse(req.body);
+    if (!parsed.success) { res.status(400).json({ error: "bad request" }); return; }
+    const owner = qui(req);
+    if (!owner) { res.status(403).json({ error: "not allowed" }); return; }
+    // La personne le fait elle-même, connectée au portail : ses téléphones n'ont pas à en être prévenus.
+    const c = bureau.regleConcentration(owner, parsed.data.active, parsed.data.duree, false);
+    if (c === "trop") { res.status(429).json(TROP); return; }
+    options.log(`[site] ${owner}: concentration ${c.active ? "mise" : "arrêtée"}`);
+    res.json(c);
+  });
   gestesTelephone(router, bureau, {
     qui,
     corps: (req) => req.body as unknown,
