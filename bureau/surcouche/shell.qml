@@ -14,6 +14,10 @@ ShellRoot {
             readonly property int rang: Quickshell.screens.indexOf(modelData)
             Barre { screen: parEcran.modelData; rang: parEcran.rang }
             Calque { screen: parEcran.modelData; rang: parEcran.rang }
+            LazyLoader {
+                active: parEcran.rang === 0
+                Indicateur { screen: parEcran.modelData }
+            }
         }
     }
 }

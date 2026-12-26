@@ -42,6 +42,7 @@ Item {
         onPaint: {
             var ctx = getContext("2d");
             ctx.reset();
+            ctx.clearRect(0, 0, toile.width, toile.height);
             var m = matiere._marge, w = matiere.width, h = matiere.height, r = matiere.rayon, g = matiere.genre;
             if (w <= 0 || h <= 0) return;
             var force = 1 - 0.7 * matiere.enfonce;
@@ -54,6 +55,7 @@ Item {
                     // La grande ombre d'un panneau : des anneaux de plus en plus pâles, peints à la main (un flou
                     // de cette taille coûterait trop cher sans carte graphique).
                     var pas = 3, tours = 30;
+                    ctx.fillStyle = "rgba(0,0,0,0.42)"; rond(ctx, m + 4, m + 4 + 22, w - 8, h - 8, r); ctx.fill();
                     ctx.lineWidth = pas + 0.6;
                     for (var i = 0; i < tours; i++) {
                         var reste = 1 - i / tours;
