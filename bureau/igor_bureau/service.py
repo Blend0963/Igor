@@ -14,6 +14,7 @@ import time
 from .capteurs import Releve
 from .client import Refuse, Silence, SiteErreur
 from .etat import concentration_propre, contenu_fichier, corps_etat, position_propre, reponse_position_propre, telephone_propre
+from .fils import ERREUR_MAX, FILS_MAX, evenement_propre, fil_propre, id_fil_valide, recherche_propre, resumes_propres
 from .maison import RESULTATS_MAX, action_propre, question_propre, reponse_piece_propre, tuile_propre, tuiles_propres, une_ligne
 from .ordres import Ordres
 from .texte import texte_net
@@ -49,7 +50,7 @@ def code_erreur(e: Exception) -> str:
 
 
 class Bureau:
-    def __init__(self, site, releveur, reglages, fichier, actions, log=None, horloge=time.monotonic, enregistrement=None):
+    def __init__(self, site, releveur, reglages, fichier, actions, log=None, horloge=time.monotonic, enregistrement=None, session=None):
         self._site = site
         self._releveur = releveur
         self._reglages = reglages
@@ -71,6 +72,7 @@ class Bureau:
         self._ecrit_a = None
         self._enregistrement = enregistrement      # le seul fichier de voix que le service accepte de lire (voix.py)
         self._une_voix = threading.Lock()
+        self._session = session                    # l'état de la session relu À L'INSTANT (actif, verrouille, veille), ou rien
         self.ordres = Ordres(site, actions, self._poser_concentration, log=self._log)
 
     # --- le lien avec le site -----------------------------------------------
@@ -259,7 +261,9 @@ class Bureau:
             commande = requete.get("commande") if isinstance(requete, dict) else None
             faire = {"etat": self._c_etat, "parler": self._c_parler, "telephone": self._c_telephone, "sonner": self._c_sonner,
                      "silence": self._c_silence, "attente": self._c_attente, "concentration": self._c_concentration,
-                     "piece": self._c_piece, "maison": self._c_maison, "maison_action": self._c_maison_action, "voix": self._c_voix}.get(commande if isinstance(commande, str) else "")
+                     "piece": self._c_piece, "maison": self._c_maison, "maison_action": self._c_maison_action, "voix": self._c_voix,
+                     "fils": self._c_fils, "fil": self._c_fil, "fil_nouveau": self._c_fil_nouveau, "fil_message": self._c_fil_message,
+                     "fil_arreter": self._c_fil_arreter, "session": self._c_session}.get(commande if isinstance(commande, str) else "")
             if faire is None:
                 return {"ok": False, "erreur": "commande_inconnue"}
             return faire(requete, ecrire)
@@ -371,7 +375,8 @@ class Bureau:
         try:
             with self._verrou:
                 presence = self._releve.presence
-            if presence in ("verrouille", "veille"):
+            # Le relevé a jusqu'à 5 secondes : l'état de la session est aussi relu à l'instant.
+            if presence in ("verrouille", "veille") or self._session_maintenant() in ("verrouille", "veille"):
                 e.effacer()         # rien ne part au site écran verrouillé
                 return {"ok": False, "erreur": "pas_le_droit"}
             try:
@@ -392,6 +397,92 @@ class Bureau:
         finally:
             e.effacer()
             self._une_voix.release()
+
+
+    # --- l'état de la session, à l'instant ---------------------------------------
+
+    def _session_maintenant(self):
+        """`actif`, `verrouille`, `veille`, ou None si on ne peut pas le savoir (jamais une exception)."""
+        if self._session is None:
+            return None
+        try:
+            presence = self._session()
+        except Exception:  # noqa: BLE001 - loginctl absent, aucune session graphique…
+            return None
+        return presence if presence in ("actif", "verrouille", "veille") else None
+
+    def _c_session(self, requete, ecrire) -> dict:
+        """Pour la surcouche, avant d'ouvrir le micro : elle ne l'ouvre que sur « actif »."""
+        return {"ok": True, "presence": self._session_maintenant()}
+
+    # --- les fils de discussion (les routes du téléphone ; fils.py réduit tout à du texte) -----
+    # Rien de ce qui vient d'un fil n'est exécuté ici : Igor Code tourne côté serveur, le volet n'affiche que du texte.
+
+    def _fils(self, appeler):
+        """Comme `_maison` : un refus reste celui de cette demande ; un fil disparu se dit « introuvable »."""
+        try:
+            return appeler()
+        except (SiteErreur, Silence) as e:
+            code = "introuvable" if isinstance(e, SiteErreur) and e.statut == 404 else code_erreur(e)
+            if code in ("hors_ligne", "refuse"):
+                self._noter_erreur(e)
+            raise _Dit(code) from None
+
+    def _c_fils(self, requete, ecrire) -> dict:
+        try:
+            q = recherche_propre(requete.get("q"))
+        except ValueError:
+            return {"ok": False, "erreur": "requete_invalide"}
+        try:
+            reponse = self._fils(lambda: self._site.fils(q, FILS_MAX))
+        except _Dit as e:
+            return {"ok": False, "erreur": e.code}
+        return {"ok": True, "fils": resumes_propres(reponse.get("fils") if isinstance(reponse, dict) else None)}
+
+    def _c_fil(self, requete, ecrire) -> dict:
+        if not id_fil_valide(requete.get("id")):
+            return {"ok": False, "erreur": "requete_invalide"}
+        try:
+            fil = fil_propre(self._fils(lambda: self._site.fil(requete["id"])))
+        except _Dit as e:
+            return {"ok": False, "erreur": e.code}
+        if fil is None or fil["id"] != requete["id"]:
+            return {"ok": False, "erreur": "igor_indisponible"}
+        return {"ok": True, "fil": fil}
+
+    def _c_fil_nouveau(self, requete, ecrire) -> dict:
+        try:
+            return {"ok": True, "id": self._fils(self._site.fil_nouveau)}
+        except _Dit as e:
+            return {"ok": False, "erreur": e.code}
+
+    def _c_fil_arreter(self, requete, ecrire) -> dict:
+        if not id_fil_valide(requete.get("id")):
+            return {"ok": False, "erreur": "requete_invalide"}
+        try:
+            self._fils(lambda: self._site.fil_arreter(requete["id"]))
+        except _Dit as e:
+            return {"ok": False, "erreur": e.code}
+        return {"ok": True}
+
+    def _c_fil_message(self, requete, ecrire) -> dict:
+        texte = requete.get("texte")
+        if not id_fil_valide(requete.get("id")) or not isinstance(texte, str) or not texte.strip() or len(texte) > TEXTE_MAX:
+            return {"ok": False, "erreur": "requete_invalide"}
+
+        def au_fil(evenement):
+            propre = evenement_propre(evenement)
+            # Le volet refermé (la prise ne prend plus rien) : on cesse d'écouter ; Igor finit et range sa réponse.
+            return True if propre is None else ecrire(propre) is not False
+
+        try:
+            fin = self._fils(lambda: self._site.fil_message(requete["id"], texte.strip(), au_fil))
+        except _Dit as e:
+            return {"ok": False, "erreur": e.code}
+        if "erreur" in fin:
+            # Ce qu'Igor dit lui-même (« Igor n'a pas pu répondre », « réservé au propriétaire ») : montré tel quel, en texte.
+            return {"ok": False, "erreur": "igor_a_refuse", "message": une_ligne(fin.get("erreur"), ERREUR_MAX)}
+        return {"ok": True, "reponse": texte_net(fin.get("texte"), 4 * 8000), "interrompu": fin.get("interrompu") is True}
 
 
 class _Dit(Exception):

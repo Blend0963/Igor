@@ -100,8 +100,12 @@ def service(creer_site, sortie, env) -> int:
     reglages = config.lire_reglages(dossier)
     site = creer_site(hote)
     site.cle, site.device_id = cle, device_id
-    bureau = Bureau(site, Releveur(CapteursReels(reglages, env=env), log=_journal), reglages, FichierEtat(execution / "etat.json"), Actions(env=env), log=_journal,
-                    enregistrement=Enregistrement(execution / NOM_VOIX))
+    capteurs = CapteursReels(reglages, env=env)
+    # L'état réel de la session, relu au moment même : pour ne pas dire « verrouillé » quand rien n'a verrouillé, et
+    # pour refuser la voix écran verrouillé sans attendre le prochain relevé.
+    actions = Actions(env=env, verrouille=lambda: capteurs.session() == "verrouille")
+    bureau = Bureau(site, Releveur(capteurs, log=_journal), reglages, FichierEtat(execution / "etat.json"), actions, log=_journal,
+                    enregistrement=Enregistrement(execution / NOM_VOIX), session=capteurs.session)
     prise = Prise(str(execution / "prise"), bureau.commander, log=_journal)
     arret = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):

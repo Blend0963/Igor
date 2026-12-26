@@ -20,12 +20,25 @@ dernière porte toujours `ok` (vrai ou faux, avec `erreur`), puis la connexion s
     {"commande":"voix"}                                   -> {"ok":true,"texte":"…"}   le service lit le seul fichier voix.wav de ce
                                                              dossier, l'envoie au site et le supprime toujours ("" : rien compris)
     {"commande":"voix","annuler":true}                    -> {"ok":true,"texte":""}    le fichier est supprimé, rien ne part
+    {"commande":"session"}                                -> {"ok":true,"presence":"actif|verrouille|veille"|null}   relu à l'instant
+    {"commande":"fils","q":"…"}                           -> {"ok":true,"fils":[Résumé]}   (50 au plus ; q absent : les plus récents)
+    {"commande":"fil","id":"<uuid>"}                      -> {"ok":true,"fil":{"id","titre","code":bool,"enCours":bool,"partiel","avant":n,
+                                                             "messages":[{"moi":bool,"texte","a":ms|null,"etapes":[{"outil","resume"}]}]}}   (30 derniers)
+    {"commande":"fil_nouveau"}                            -> {"ok":true,"id":"<uuid>"}
+    {"commande":"fil_message","id":"<uuid>","texte":"…"}  -> {"texte":"morceau"} | {"etape":{"outil","resume"}} | {"etat":"…"} | {"titre":"…"} …
+                                                             puis {"ok":true,"reponse":"…","interrompu":bool}
+                                                             ou {"ok":false,"erreur":"igor_a_refuse","message":"…"} (ce qu'Igor dit lui-même)
+    {"commande":"fil_arreter","id":"<uuid>"}              -> {"ok":true}
+
+Résumé : {"id","titre","maj":ms|null,"enCours":bool,"extrait","epingle":bool,"code":bool,"messages":n}, et rien d'autre (fils.py).
+Les fils sont ceux du téléphone du même propriétaire (mêmes routes du site). Le PC n'y envoie que du texte et n'exécute
+jamais rien de ce qu'un fil contient.
 
 Tuile : {"id","type":"lampe|volet|prise|son|thermo","nom","piece"|null,"actif":bool,"valeur":nombre|null,"texte","commandable":bool},
 et rien d'autre (maison.py).
 
 Erreurs : `{"ok":false,"erreur":code}`, code parmi commande_inconnue, requete_invalide, aucun_telephone, hors_ligne,
-refuse, pas_le_droit, trop_de_demandes, igor_indisponible, occupe, aucun_enregistrement, erreur.
+refuse, pas_le_droit, trop_de_demandes, igor_indisponible, occupe, aucun_enregistrement, introuvable, igor_a_refuse, erreur.
 """
 import json
 import os

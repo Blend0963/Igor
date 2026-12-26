@@ -360,6 +360,16 @@ def test_voix_refusee_ecran_verrouille_et_le_fichier_est_supprime(session):
     assert not b.son.exists() and not [a for a in b.site.appels if a[0] == "voix"]
 
 
+@pytest.mark.parametrize("session", ["verrouille", "veille"])
+def test_voix_refusee_si_l_ecran_vient_de_se_verrouiller(session):
+    """Le relevé (toutes les 5 s) dit encore « actif », mais la session, relue à l'instant, est verrouillée."""
+    b = Banc()
+    b.bureau._session = lambda: session
+    b.poser_son()
+    assert b.commander(commande="voix") == {"ok": False, "erreur": "pas_le_droit"}
+    assert not b.son.exists() and not [a for a in b.site.appels if a[0] == "voix"]
+
+
 def test_voix_ne_lit_aucun_chemin_donne_par_la_requete():
     b = Banc()
     ailleurs = b.dossier.parent / "ailleurs.wav"

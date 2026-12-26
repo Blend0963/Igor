@@ -64,6 +64,10 @@ class FauxSite:
         self.reponse_chercher = {"resultats": [dict(tuile)]}
         self.reponse_action = {"ok": True, "tuile": dict(tuile)}
         self.reponse_voix = {"texte": "allume la lampe"}
+        self.reponse_fils = {"fils": []}
+        self.reponse_fil = {}
+        self.flux_fil = []
+        self.fin_fil = {"texte": "Bien reçu.", "interrompu": False}
 
     def maintenant_ms(self):
         return self.maintenant
@@ -135,6 +139,28 @@ class FauxSite:
     def voix(self, son):
         self._geste("voix", son)
         return self.reponse_voix
+
+    def fils(self, q="", n=50):
+        self._geste("fils", q, n)
+        return self.reponse_fils
+
+    def fil(self, identifiant):
+        self._geste("fil", identifiant)
+        return self.reponse_fil
+
+    def fil_nouveau(self):
+        self._geste("fil_nouveau")
+        return "3f2b8c1e-7a4d-4e9b-9c1f-0a1b2c3d4e5f"
+
+    def fil_arreter(self, identifiant):
+        self._geste("fil_arreter", identifiant)
+
+    def fil_message(self, identifiant, texte, au_fil):
+        self._geste("fil_message", identifiant, texte)
+        for e in self.flux_fil:
+            if au_fil(e) is False:
+                raise SiteErreur(0, None, "écoute abandonnée")
+        return dict(self.fin_fil)
 
     def parler(self, texte, au_fil):
         self._geste("parler", texte)
