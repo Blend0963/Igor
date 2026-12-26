@@ -1,5 +1,5 @@
 """Les faux des essais : capteurs simulés, faux site (au niveau du client), fausses actions."""
-from igor_bureau.capteurs import Batterie, Machine
+from igor_bureau.capteurs import Batterie, Generation, Machine
 from igor_bureau.client import SiteErreur
 
 T = 1_700_000_000_000  # l'heure du faux site, en millisecondes
@@ -14,7 +14,7 @@ class FauxCapteurs:
             "batterie": Batterie(80, False),
             "visio": False,
             "wifi": "maison",
-            "machine": Machine(disque_libre=50_000_000_000, disque_total=200_000_000_000, majs=3, instantane=T - 3_600_000),
+            "machine": Machine(disque_libre=50_000_000_000, disque_total=200_000_000_000, generation=Generation(142, T - 3_600_000), generations=12),
         }
         self.valeurs.update(valeurs)
         self.appels = {nom: 0 for nom in self.valeurs}

@@ -156,10 +156,14 @@ def _dire_etat(e: dict) -> list:
         details = []
         if _nombre(m.get("disqueLibre")):
             details.append(f"{round(m['disqueLibre'] / 1e9)} Go libres")
-        if _nombre(m.get("majs")):
-            details.append(f"{m['majs']} mise(s) à jour en attente")
-        if _nombre(m.get("instantane")) and _nombre(e.get("maj")):
-            details.append(f"dernier instantané {_il_y_a(m['instantane'], e['maj'])}")
+        g = m.get("generation")
+        if isinstance(g, dict) and _nombre(g.get("numero")):
+            version = f"version {round(g['numero'])} du système"
+            if _nombre(g.get("date")) and _nombre(e.get("maj")):
+                version += f" ({_il_y_a(g['date'], e['maj'])})"
+            if _nombre(m.get("generations")):
+                version += f", {round(m['generations'])} gardée" + ("s" if m["generations"] > 1 else "")
+            details.append(version)
         if details:
             lignes.append("Machine : " + ", ".join(details) + ".")
     t = e.get("telephone")

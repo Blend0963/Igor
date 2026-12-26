@@ -14,7 +14,9 @@ ni position, ni nom de réseau, ni pièce, ni texte de notification. Sa forme (v
      "telephone": {"joignable": bool, "batterie": 0..100 | null, "enCharge": bool | null,
                    "sonnerie": "normal" | "vibreur" | "silencieux" | null, "vuA": ms | null,
                    "sonne": bool, "attente": bool} | null,
-     "machine": {"disqueLibre": octets | null, "disqueTotal": octets | null, "majs": n | null, "instantane": ms | null} | null,
+     "machine": {"disqueLibre": octets | null, "disqueTotal": octets | null,
+                 "generation": {"numero": n, "date": ms | null} | null,     la version du système en service (NixOS)
+                 "generations": n | null} | null,                           le nombre de versions gardées
      "ligne": "Igor est là"}                  une ligne toute faite pour l'écran verrouillé
 """
 import json
@@ -56,7 +58,9 @@ def corps_etat(releve: Releve, reglages: Reglages, sans_machine: bool = False) -
         corps["piece"] = reglages.piece
     m = releve.machine
     if m is not None and not sans_machine and m.disque_libre is not None and m.disque_total is not None:
-        corps["machine"] = {"disqueLibre": m.disque_libre, "disqueTotal": m.disque_total, "majs": m.majs, "instantane": m.instantane}
+        # Le schéma du site (strict) attend ces quatre champs. Sous NixOS il n'y a ni « mises à jour en attente »
+        # ni instantané : ils partent nuls. La version du système, elle, reste sur le PC (fichier d'état).
+        corps["machine"] = {"disqueLibre": m.disque_libre, "disqueTotal": m.disque_total, "majs": None, "instantane": None}
     return corps
 
 
@@ -130,8 +134,16 @@ def ligne(lien: str, concentration: dict, heure=_heure) -> str:
     return texte
 
 
+def machine_propre(m) -> dict | None:
+    """La machine telle que l'écrit le fichier d'état. `majs` (mises à jour en attente, d'avant NixOS) n'y est plus."""
+    if m is None:
+        return None
+    g = m.generation
+    return {"disqueLibre": m.disque_libre, "disqueTotal": m.disque_total,
+            "generation": {"numero": g.numero, "date": g.date} if g else None, "generations": m.generations}
+
+
 def contenu_fichier(releve: Releve, reglages: Reglages, lien: str, concentration: dict, telephone, maintenant_ms: int) -> dict:
-    m = releve.machine
     return {
         "version": VERSION,
         "maj": maintenant_ms,
@@ -143,7 +155,7 @@ def contenu_fichier(releve: Releve, reglages: Reglages, lien: str, concentration
         "visio": releve.visio,
         "concentration": concentration_propre(concentration),
         "telephone": telephone_propre(telephone),
-        "machine": {"disqueLibre": m.disque_libre, "disqueTotal": m.disque_total, "majs": m.majs, "instantane": m.instantane} if m else None,
+        "machine": machine_propre(releve.machine),
         "ligne": ligne(lien, concentration_propre(concentration)),
     }
 

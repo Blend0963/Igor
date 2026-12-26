@@ -63,7 +63,8 @@ def test_reglages_lus(tmp_path):
     (tmp_path / "bureau.toml").write_text('wifi_maison = ["Maison", "Maison-5G"]\npiece = "bureau"\ninstantanes = "/.snapshots"\nprocessus_verrou = ["hyprlock"]\n')
     r = config.lire_reglages(tmp_path)
     assert r.wifi_maison == ("Maison", "Maison-5G") and r.piece == "bureau"
-    assert r.instantanes == "/.snapshots" and r.processus_verrou == ("hyprlock",)
+    assert r.processus_verrou == ("hyprlock",)       # « instantanes », réglage d'avant NixOS, est ignoré sans erreur
+    assert not hasattr(r, "instantanes")
 
 
 @pytest.mark.parametrize("contenu", [None, "ceci n'est pas du toml [", 'wifi_maison = "Maison"\npiece = 3\ninstantanes = "relatif"\nprocessus_verrou = [1]\n', f'piece = "{"x" * 41}"\n'])
@@ -72,7 +73,7 @@ def test_reglages_absents_ou_faux_valent_les_valeurs_par_defaut(tmp_path, conten
         (tmp_path / "bureau.toml").write_text(contenu)
     r = config.lire_reglages(tmp_path)
     assert r == config.Reglages()
-    assert r.wifi_maison == () and r.piece is None and r.instantanes is None and r.processus_verrou == ()
+    assert r.wifi_maison == () and r.piece is None and r.processus_verrou == ()
 
 
 def test_modele_de_reglages_pose_en_600_sans_ecraser(tmp_path):

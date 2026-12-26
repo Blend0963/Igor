@@ -34,9 +34,6 @@ MODELE = """\
 # La pièce où se trouve ce PC quand il est à la maison (40 caractères au plus).
 # piece = "bureau"
 
-# Le dossier des instantanés du disque (pour « dernier instantané »), s'il est lisible par vous.
-# instantanes = "/.snapshots"
-
 # Les programmes dont la présence veut dire « écran verrouillé », si logind ne le dit pas seul.
 # processus_verrou = ["hyprlock"]
 """
@@ -50,7 +47,6 @@ class ErreurConfig(Exception):
 class Reglages:
     wifi_maison: tuple = ()
     piece: str | None = None
-    instantanes: str | None = None
     processus_verrou: tuple = ()
 
 
@@ -126,11 +122,10 @@ def lire_reglages(dossier) -> Reglages:
         v = tomllib.loads((Path(dossier) / REGLAGES).read_text())
     except (OSError, ValueError):
         return Reglages()
-    piece, instantanes = v.get("piece"), v.get("instantanes")
+    piece = v.get("piece")
     return Reglages(
         wifi_maison=_noms(v.get("wifi_maison"), SSID_MAX) or (),
         piece=piece.strip() if isinstance(piece, str) and PIECE.match(piece.strip()) else None,
-        instantanes=instantanes if isinstance(instantanes, str) and instantanes.startswith("/") else None,
         processus_verrou=_noms(v.get("processus_verrou"), 15) or (),
     )
 

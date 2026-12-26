@@ -1,31 +1,35 @@
-"""Les capteurs réels, pour Arch Linux (et tout Linux avec systemd).
+"""Les capteurs réels, pour NixOS (et, sauf la version du système, tout Linux avec systemd).
 
 ATTENTION : CE MODULE N'A PAS PU ÊTRE ESSAYÉ SUR UNE VRAIE MACHINE. Seules ses fonctions pures le sont (lecture de
-fichiers dans un faux /sys et un faux /proc, analyse de sorties de commandes recopiées de leur documentation). À
-vérifier sur le portable, capteur par capteur (voir bureau/README.md, « Ce qui reste à vérifier sur la machine »).
+fichiers dans un faux /sys, un faux /proc et de faux profils de Nix, analyse de sorties de commandes recopiées de leur
+documentation). À vérifier sur le portable, capteur par capteur (voir bureau/README.md, « À vérifier sur la machine »).
 
 Rien ici ne dépend de Hyprland. Les commandes sont lancées par listes d'arguments, sans interpréteur, avec un délai ;
 aucune ne reçoit de texte venu du réseau. Une commande absente ou en erreur lève : `Releveur` en fait une valeur manquante.
 
-| Capteur  | Source                                                                              | Paquet Arch      |
-|----------|-------------------------------------------------------------------------------------|------------------|
-| session  | `loginctl show-session` (LockedHint, IdleHint) ; au besoin un processus de verrou   | systemd          |
-| batterie | /sys/class/power_supply (ce que lit UPower)                                         | (noyau)          |
-| visio    | caméra : un /dev/video* ouvert (vu dans /proc) ; micro : `pactl list source-outputs`| libpulse         |
-| wifi     | `iw dev` (le nom du réseau)                                                         | iw               |
-| machine  | disque : statvfs ; mises à jour : `checkupdates` ; instantané : le dossier réglé     | pacman-contrib   |
+| Capteur  | Source                                                                               | Fourni par        |
+|----------|--------------------------------------------------------------------------------------|-------------------|
+| session  | `loginctl show-session` (LockedHint, IdleHint) ; au besoin un processus de verrou    | systemd           |
+| batterie | /sys/class/power_supply (ce que lit UPower)                                          | (noyau)           |
+| visio    | caméra : un /dev/video* ouvert (vu dans /proc) ; micro : `pactl list source-outputs` | pulseaudio (pactl)|
+| wifi     | `iw dev` (le nom du réseau)                                                          | iw                |
+| machine  | disque : statvfs ; version du système : les liens de /nix/var/nix/profiles           | (fichiers)        |
+
+La version du système se lit sans privilège et sans commande : `system` est un lien vers `system-<n>-link` (la
+version en service), et chaque `system-<n>-link` est une version gardée. Rien n'y est jamais écrit ni suivi au-delà
+du nom du lien : ce que contient une version ne nous regarde pas.
 """
 import os
 import re
 import shutil
 import subprocess
-import time
 
-from .capteurs import Batterie, Machine
+from .capteurs import Batterie, Generation, Machine
 from .config import Reglages
 
 SESSION_ID = re.compile(r"^[A-Za-z0-9_]{1,32}$")
-MAJS_TOUTES_LES_S = 3600
+PROFILS_NIX = "/nix/var/nix/profiles"
+LIEN_GENERATION = re.compile(r"^system-([0-9]{1,9})-link$")
 
 
 class Echec(Exception):
@@ -130,36 +134,42 @@ def processus_present(racine_proc: str, noms: tuple) -> bool:
     return any(_lire_fichier(os.path.join(racine_proc, pid, "comm")) in noms for pid in pids)
 
 
-def dernier_instantane(dossier: str | None) -> int | None:
-    """L'heure (ms) de l'entrée la plus récente du dossier des instantanés ; None s'il est absent, vide ou illisible."""
-    if not dossier:
-        return None
+def lire_generations(dossier: str = PROFILS_NIX) -> tuple:
+    """(la version du système en service, le nombre de versions gardées), lus dans les profils de Nix.
+    Dossier absent ou illisible (une autre distribution) : (None, None). Lien `system` absent ou de forme
+    inattendue : pas de version en service, mais le compte reste."""
     try:
-        heures = [e.stat(follow_symlinks=False).st_mtime for e in os.scandir(dossier)]
+        noms = os.listdir(dossier)
     except OSError:
-        return None
-    return int(max(heures) * 1000) if heures else None
-
-
-def compter_majs(sortie: str) -> int:
-    """`checkupdates` : une ligne par paquet à mettre à jour."""
-    return sum(1 for ligne in sortie.splitlines() if ligne.strip())
+        return None, None
+    gardees = sum(1 for nom in noms if LIEN_GENERATION.match(nom))
+    try:
+        cible = LIEN_GENERATION.match(os.readlink(os.path.join(dossier, "system")))
+    except OSError:
+        cible = None
+    if cible is None:
+        return None, gardees
+    try:
+        # L'heure du lien lui-même (posé quand la version a été mise en place), pas celle de ce qu'il montre.
+        date = int(os.lstat(os.path.join(dossier, cible.group(0))).st_mtime * 1000)
+    except OSError:
+        date = None
+    return Generation(int(cible.group(1)), date), gardees
 
 
 # --- l'assemblage (NON essayé sur une vraie machine) --------------------------
 
 class CapteursReels:
     def __init__(self, reglages: Reglages, lancer=_lancer, racine_sys: str = "/sys", racine_proc: str = "/proc", env=os.environ,
-                 disque=shutil.disk_usage, horloge=time.monotonic, uid: int | None = None):
+                 disque=shutil.disk_usage, uid: int | None = None, profils: str = PROFILS_NIX):
         self._reglages = reglages
         self._lancer = lancer
         self._sys = racine_sys
         self._proc = racine_proc
         self._env = env
         self._disque = disque
-        self._horloge = horloge
         self._uid = os.getuid() if uid is None else uid
-        self._majs = None           # (heure, nombre ou None)
+        self._profils = profils
 
     def _session_id(self) -> str:
         """La session graphique : celle de l'environnement si elle a une forme sage, sinon celle que logind
@@ -197,22 +207,10 @@ class CapteursReels:
     def wifi(self) -> str | None:
         return ssid_de_iw(self._lancer(["iw", "dev"]))
 
-    def _compter_majs(self) -> int | None:
-        maintenant = self._horloge()
-        if self._majs is not None and maintenant - self._majs[0] < MAJS_TOUTES_LES_S:
-            return self._majs[1]
-        try:
-            nombre = compter_majs(self._lancer(["checkupdates"], delai=120))
-        except Echec as e:
-            nombre = 0 if e.code == 2 else None      # 2 : rien à mettre à jour
-        except Exception:  # noqa: BLE001 - checkupdates absent, réseau coupé : inconnu
-            nombre = None
-        self._majs = (maintenant, nombre)
-        return nombre
-
     def machine(self) -> Machine | None:
         try:
             total, _, libre = self._disque("/")
         except OSError:
             total = libre = None
-        return Machine(disque_libre=libre, disque_total=total, majs=self._compter_majs(), instantane=dernier_instantane(self._reglages.instantanes))
+        generation, gardees = lire_generations(self._profils)
+        return Machine(disque_libre=libre, disque_total=total, generation=generation, generations=gardees)
