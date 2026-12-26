@@ -1,0 +1,161 @@
+# Le tunnel de la maison (WireGuard, par wg-quick) et son coupe-circuit (nftables).
+#
+# Ce que le dépôt ne connaît pas : l'adresse du point d'accès, son port, les clés. Tout cela est dans le
+# fichier que vous déposez (igor.tunnel.fichier). Le coupe-circuit reconnaît les paquets de WireGuard à leur
+# marque de pare-feu (« fwmark »), celle que wg-quick pose lui-même : il n'a donc besoin d'aucune adresse.
+#
+# Dans votre fichier wg-quick, pour que tout marche :
+#   - « AllowedIPs = 0.0.0.0/0, ::/0 » (tout passe par le tunnel) ;
+#   - « DNS = … » (le DNS de la maison : wg-quick l'impose tant que le tunnel est monté) ;
+#   - « FwMark = 51820 » (la marque, dite explicitement) ;
+#   - « Endpoint = » une adresse en chiffres plutôt qu'un nom : un nom ne peut pas être résolu tant que le
+#     coupe-circuit est fermé (il faudrait alors « igor-portail » à chaque démarrage hors de la maison).
+#
+# LES LIMITES, franchement :
+#   - Les règles ont été chargées dans un vrai noyau, dans un réseau isolé avec de fausses interfaces
+#     (voir essai-coupe-circuit.sh) : elles laissent passer et refusent ce qui est prévu. Elles n'ont pas
+#     été essayées avec un vrai tunnel WireGuard, ni sur le portable.
+#   - Le coupe-circuit protège contre une fuite par accident (tunnel tombé, Wi-Fi qui change). Il ne
+#     protège pas d'un programme lancé en root, qui peut poser la même marque ou changer les règles.
+#   - L'obtention d'une adresse (DHCP) et la découverte des voisins (IPv6) sortent hors du tunnel : sans
+#     elles, pas de réseau du tout. Le nom du portable peut donc être vu du réseau local.
+#   - Pendant « igor-portail », tous les programmes du portable (pas seulement le navigateur) peuvent
+#     sortir à découvert par le DNS et les ports du web, pendant deux minutes.
+{ config, lib, pkgs, ... }:
+
+let
+  cfg = config.igor.tunnel;
+  nom = "maison"; # le nom de l'interface du tunnel
+  unite = "wg-quick-${nom}.service";
+  table = "igor_coupe_circuit";
+  nft = "${pkgs.nftables}/bin/nft";
+  ports = lib.concatMapStringsSep ", " toString cfg.portsPortail;
+
+  regles = ''
+    # Les interfaces ouvertes par « igor-portail » ; chaque entrée s'efface seule (le noyau tient le compte).
+    set portail {
+      type ifname
+      flags timeout
+    }
+
+    chain sortie {
+      type filter hook output priority filter; policy drop;
+
+      # La machine se parle à elle-même.
+      oifname "lo" accept
+      # Tout ce qui entre dans le tunnel.
+      oifname "${nom}" accept
+      # Les paquets chiffrés de WireGuard lui-même, reconnus à leur marque : c'est la seule sortie vers Internet.
+      meta mark ${toString cfg.marque} accept
+      # Obtenir une adresse sur le réseau où l'on se trouve (DHCP, DHCPv6, voisins IPv6).
+      udp sport 68 udp dport 67 accept
+      udp sport 546 udp dport 547 accept
+      icmpv6 type { nd-router-solicit, nd-neighbor-solicit, nd-neighbor-advert } accept
+      ${lib.optionalString (cfg.reseauLocal != [ ]) ''
+        # Le réseau local strictement nécessaire (igor.tunnel.reseauLocal).
+        ip daddr { ${lib.concatStringsSep ", " cfg.reseauLocal} } accept
+      ''}
+      # Le portail d'un Wi-Fi public, pendant « igor-portail » seulement : DNS et pages web.
+      oifname @portail meta l4proto { tcp, udp } th dport 53 accept
+      oifname @portail tcp dport { ${ports} } accept
+
+      # Tout le reste est refusé tout de suite (un programme le sait aussitôt, au lieu d'attendre).
+      counter reject with icmpx type admin-prohibited
+    }
+  '';
+
+  # igor-portail-ouvrir : lancé en root par l'unité ci-dessous.
+  ouvrir = pkgs.writeShellScript "igor-portail-ouvrir" ''
+    set -u
+    # Le tunnel descend : le DNS redevient celui du Wi-Fi, sans quoi la page du portail ne s'ouvre pas.
+    systemctl stop ${unite} || true
+    # On ouvre les seules interfaces matérielles (Wi-Fi, Ethernet), pour 130 secondes au plus.
+    for chemin in /sys/class/net/*; do
+      [ -e "$chemin/device" ] || continue
+      ${nft} add element inet ${table} portail "{ \"$(basename "$chemin")\" timeout 130s }" || true
+    done
+    sleep 120
+  '';
+
+  # igor-portail-fermer : quoi qu'il arrive à la commande d'avant.
+  fermer = pkgs.writeShellScript "igor-portail-fermer" ''
+    # Le tunnel remonte pendant que la porte est encore entrouverte (utile si son point d'accès est un nom)…
+    timeout 20 systemctl start ${unite} || true
+    # … puis on referme.
+    ${nft} flush set inet ${table} portail || true
+  '';
+
+  portail = pkgs.writeShellScriptBin "igor-portail" ''
+    case "''${1:-}" in
+      fin)
+        exec systemctl stop igor-portail.service ;;
+      "")
+        echo "Pendant 2 minutes, le tunnel est descendu et le coupe-circuit laisse passer le DNS et le web,"
+        echo "pour ouvrir la page d'accueil du Wi-Fi. Tout le portable est alors à découvert sur ces ports."
+        echo "Ensuite tout se referme seul et le tunnel remonte. Pour refermer avant : igor-portail fin"
+        # Le mot de passe administrateur (ou l'empreinte) est demandé par polkit.
+        exec systemctl start --no-block igor-portail.service ;;
+      *)
+        echo "Usage : igor-portail        ouvre pour 2 minutes" >&2
+        echo "        igor-portail fin    referme tout de suite" >&2
+        exit 2 ;;
+    esac
+  '';
+in
+{
+  config = lib.mkIf cfg.enable (lib.mkMerge [
+    {
+      assertions = [
+        {
+          assertion = !(lib.hasPrefix "/nix/store" cfg.fichier);
+          message = "igor.tunnel.fichier ne doit pas être dans /nix/store : ce dossier est lisible de tous.";
+        }
+      ];
+
+      # --- Le tunnel, monté au démarrage ---
+      networking.wg-quick.interfaces.${nom} = {
+        configFile = cfg.fichier;
+        autostart = true;
+      };
+
+      systemd.services."wg-quick-${nom}" = {
+        # Monter le tunnel n'a pas besoin que le réseau soit déjà là (WireGuard attend son heure) : on
+        # n'attend donc pas « réseau en ligne », qui échoue sur un portable démarré sans Wi-Fi.
+        requires = lib.mkForce [ ];
+        after = lib.mkForce [ "network.target" "nftables.service" ];
+        # Sans le fichier, on ne s'acharne pas ; avec, on réessaie tant que le tunnel n'est pas monté.
+        unitConfig.ConditionPathExists = cfg.fichier;
+        unitConfig.StartLimitIntervalSec = 0;
+        serviceConfig.Restart = "on-failure";
+        serviceConfig.RestartSec = 20;
+      };
+
+      # Le filtre « chemin de retour » strict du pare-feu jette les réponses qui reviennent par le tunnel.
+      networking.firewall.checkReversePath = "loose";
+    }
+
+    (lib.mkIf cfg.coupeCircuit {
+      # --- Le coupe-circuit : une table nftables à part, chargée au démarrage avant le réseau ---
+      networking.nftables.enable = true;
+      networking.nftables.tables.${table} = {
+        family = "inet";
+        content = regles;
+      };
+
+      # --- igor-portail : desserrer deux minutes pour la page d'accueil d'un Wi-Fi ---
+      environment.systemPackages = [ portail ];
+      systemd.services.igor-portail = {
+        description = "Ouvre le coupe-circuit deux minutes (portail d'un Wi-Fi), puis le referme";
+        path = [ pkgs.coreutils config.systemd.package ];
+        serviceConfig = {
+          Type = "simple";
+          ExecStart = "${ouvrir}";
+          ExecStopPost = "${fermer}";
+          # Filet de sécurité : jamais plus de trois minutes, quoi qu'il arrive.
+          RuntimeMaxSec = 180;
+          TimeoutStopSec = 40;
+        };
+      };
+    })
+  ]);
+}

@@ -1,0 +1,192 @@
+# Igor sur NixOS : le point d'entrée du module.
+#
+# La règle de fond : Igor habille, il ne remplace pas ce qui protège. Le verrouillage (hyprlock), la veille
+# (hypridle), le mot de passe administrateur (polkit), l'ouverture de session (greetd), le tunnel (WireGuard)
+# et le coupe-circuit (nftables) sont ceux du système. Si le service d'Igor s'arrête, tout cela continue.
+#
+# Ce fichier ne fait que déclarer les options ; chaque morceau est dans son propre fichier.
+{ lib, pkgs, ... }:
+
+let
+  inherit (lib) mkOption mkEnableOption types;
+in
+{
+  imports = [
+    ./bureau.nix # Hyprland, l'accueil, le son, le réseau, les polices, les outils
+    ./hyprland.nix # la configuration de Hyprland (clavier, raccourcis, touches, gestes)
+    ./verrou.nix # hyprlock et hypridle
+    ./service.nix # le service d'Igor, dans la session
+    ./portable.nix # empreinte, micrologiciel, énergie, veille, limite de charge
+    ./tunnel.nix # le tunnel de la maison et son coupe-circuit
+  ];
+
+  options.igor = {
+    bureau = {
+      enable = mkEnableOption "le bureau d'Igor (Hyprland, verrouillage, service d'Igor)";
+
+      utilisateur = mkOption {
+        type = types.str;
+        example = "moi";
+        description = "Le nom de votre compte sur ce portable (celui créé par l'installateur).";
+      };
+
+      piece = mkOption {
+        type = types.nullOr (types.strMatching ".{1,40}");
+        default = null;
+        example = "Bureau";
+        description = "La pièce où se trouve le portable quand il est à la maison (40 caractères au plus).";
+      };
+
+      wifiMaison = mkOption {
+        type = types.listOf (types.strMatching ".{1,32}");
+        default = [ ];
+        example = [ "NomDuWifi" "NomDuWifi-5G" ];
+        description = ''
+          Les noms des réseaux Wi-Fi de la maison. « À la maison » se décide par eux, pas par le tunnel.
+          Liste vide : le portable n'est jamais dit « à la maison ». Ces noms ne quittent pas le portable.
+        '';
+      };
+
+      clavier = {
+        disposition = mkOption {
+          type = types.str;
+          default = "fr";
+          example = "us";
+          description = "La disposition du clavier (code XKB : « fr », « us », « ch », « be »…).";
+        };
+        variante = mkOption {
+          type = types.str;
+          default = "";
+          example = "bepo";
+          description = "La variante de la disposition (vide : la variante ordinaire).";
+        };
+      };
+
+      terminal = mkOption {
+        type = types.package;
+        default = pkgs.foot;
+        defaultText = lib.literalExpression "pkgs.foot";
+        description = "Le terminal ouvert par Super + Entrée.";
+      };
+
+      fichiers = mkOption {
+        type = types.package;
+        default = pkgs.nautilus;
+        defaultText = lib.literalExpression "pkgs.nautilus";
+        description = "Le gestionnaire de fichiers ouvert par Super + E.";
+      };
+
+      surcouche = mkOption {
+        type = types.nullOr types.path;
+        # Le dossier bureau/surcouche/ de ce dépôt, dès qu'il contient un « shell.qml ».
+        default = if builtins.pathExists ../surcouche/shell.qml then ../surcouche else null;
+        defaultText = lib.literalMD "le dossier `bureau/surcouche/` du dépôt s'il contient `shell.qml`, sinon `null`";
+        description = ''
+          Le dossier de la surcouche Quickshell (barre, lanceur, volet, notifications).
+          `null` : pas de surcouche ; un lanceur et des notifications de secours la remplacent.
+        '';
+      };
+
+      animations = mkOption {
+        type = types.bool;
+        default = true;
+        description = "Les animations de Hyprland (fenêtres, bureaux, volets). `false` les coupe toutes.";
+      };
+
+      durcissement = mkOption {
+        type = types.bool;
+        default = true;
+        description = ''
+          Enferme le service d'Igor (système en lecture seule, deux dossiers seulement en écriture).
+          À mettre à `false` seulement si le service ne démarre pas sur votre machine, le temps de comprendre.
+        '';
+      };
+
+      veille = {
+        verrouillage = mkOption {
+          type = types.ints.positive;
+          default = 300;
+          description = "Secondes sans activité avant le verrouillage de l'écran.";
+        };
+        suspension = mkOption {
+          type = types.nullOr types.ints.positive;
+          default = 900;
+          description = "Secondes sans activité avant la mise en veille (`null` : jamais toute seule).";
+        };
+      };
+    };
+
+    tunnel = {
+      enable = mkEnableOption "le tunnel WireGuard de la maison, monté au démarrage";
+
+      fichier = mkOption {
+        type = types.strMatching "/.+";
+        default = "/etc/igor/maison.conf";
+        description = ''
+          Le chemin du fichier wg-quick que vous déposez vous-même (propriétaire root, droits 600).
+          Il contient une clé : jamais dans un dépôt, jamais dans /nix/store.
+          C'est une chaîne et non un chemin Nix, exprès : Nix ne le copie pas.
+        '';
+      };
+
+      coupeCircuit = mkOption {
+        type = types.bool;
+        default = true;
+        description = ''
+          Rien ne sort du portable hors du tunnel (sauf WireGuard lui-même et l'obtention d'une adresse).
+          Si le tunnel tombe, il n'y a plus de réseau plutôt qu'un réseau à découvert.
+        '';
+      };
+
+      marque = mkOption {
+        type = types.ints.between 1 2147483647;
+        default = 51820;
+        description = ''
+          La marque de pare-feu (`FwMark`) que WireGuard pose sur ses propres paquets : c'est par elle que le
+          coupe-circuit les reconnaît, sans connaître l'adresse du point d'accès. 51820 est celle que wg-quick
+          choisit quand tout le trafic passe par le tunnel ; écrivez `FwMark = 51820` dans votre fichier pour
+          en être sûr.
+        '';
+      };
+
+      reseauLocal = mkOption {
+        type = types.listOf types.str;
+        default = [ ];
+        example = [ "192.0.2.10" ];
+        description = ''
+          Adresses ou plages du réseau local à joindre hors du tunnel (une imprimante, par exemple).
+          Vide par défaut : moins il y en a, mieux le coupe-circuit protège. IPv4 seulement.
+        '';
+      };
+
+      portsPortail = mkOption {
+        type = types.listOf types.port;
+        default = [ 80 443 8080 8443 ];
+        description = "Les ports TCP ouverts pendant les deux minutes de `igor-portail` (en plus du DNS).";
+      };
+    };
+
+    portable = {
+      enable = mkEnableOption "les réglages du portable (empreinte, micrologiciel, énergie, veille)";
+
+      empreinte = mkOption {
+        type = types.bool;
+        default = true;
+        description = ''
+          Le lecteur d'empreinte déverrouille l'écran et remplace le mot de passe pour sudo et polkit.
+          L'ouverture de session, elle, demande toujours le mot de passe.
+        '';
+      };
+
+      limiteCharge = mkOption {
+        type = types.nullOr (types.ints.between 40 100);
+        default = null;
+        example = 80;
+        description = ''
+          Limite de charge de la batterie, en pour cent, redemandée à chaque démarrage (Framework seulement).
+          `null` : on n'y touche pas. Le réglage le plus sûr reste celui du BIOS du Framework.
+        '';
+      };
+    };
+  };
+}

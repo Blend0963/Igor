@@ -1,0 +1,92 @@
+# Le bureau : Hyprland et ses compagnons, l'ouverture de session, le son, le réseau, les polices, les outils.
+# Rien ici n'est écrit par Igor : ce sont les briques du système, simplement allumées et réglées.
+{ config, lib, pkgs, ... }:
+
+let
+  cfg = config.igor.bureau;
+  outils = import ./outils.nix { inherit lib pkgs cfg; };
+
+  # Ce que l'accueil lance une fois le mot de passe accepté : Hyprland, avec la configuration d'Igor.
+  # (« /etc/profile » d'abord : l'accueil ne passe pas par un terminal, et sans cela le PATH est incomplet.)
+  session = pkgs.writeShellScript "igor-session" ''
+    [ -r /etc/profile ] && . /etc/profile
+    exec ${config.programs.hyprland.package}/bin/start-hyprland -- --config /etc/igor/hyprland.lua
+  '';
+in
+{
+  options.igor.bureau.outils = lib.mkOption {
+    internal = true;
+    type = lib.types.attrsOf lib.types.package;
+    description = "Les petites commandes du bureau, partagées entre les fichiers du module.";
+  };
+
+  config = lib.mkIf cfg.enable {
+    assertions = [
+      {
+        assertion = config.users.users.${cfg.utilisateur}.isNormalUser;
+        message = "igor.bureau.utilisateur = \"${cfg.utilisateur}\" : ce compte n'existe pas (il doit être déclaré dans users.users, comme le fait l'installateur).";
+      }
+    ];
+
+    igor.bureau.outils = outils;
+
+    # --- Hyprland, son portail (partage d'écran, choix de fichiers) et l'agent du mot de passe ---
+    programs.hyprland.enable = true;
+    xdg.portal.enable = true;
+    security.polkit.enable = true;
+    # L'agent polkit de Hyprland : son unité est fournie par le paquet, Hyprland la démarre (voir hyprland.nix).
+    systemd.packages = [ pkgs.hyprpolkitagent ];
+
+    # --- L'ouverture de session : greetd, avec l'accueil tuigreet (sobre, en mode texte) ---
+    services.greetd = {
+      enable = true;
+      useTextGreeter = true;
+      settings.default_session.command =
+        "${lib.getExe pkgs.tuigreet} --time --remember --asterisks --greeting Igor --cmd ${session}";
+    };
+
+    # --- Le son : PipeWire (et pactl pour le service d'Igor) ---
+    services.pipewire = {
+      enable = true;
+      alsa.enable = true;
+      pulse.enable = true;
+      wireplumber.enable = true;
+    };
+    security.rtkit.enable = true;
+
+    # --- Le réseau et le Bluetooth ---
+    networking.networkmanager.enable = true;
+    hardware.bluetooth.enable = true;
+    hardware.bluetooth.powerOnBoot = lib.mkDefault true;
+    # Le compte du bureau règle le Wi-Fi sans mot de passe administrateur.
+    users.users.${cfg.utilisateur}.extraGroups = [ "networkmanager" "video" ];
+
+    # --- Les polices d'Igor ---
+    fonts.packages = [ pkgs.barlow pkgs.rubik pkgs.noto-fonts pkgs.noto-fonts-color-emoji ];
+    fonts.fontconfig.defaultFonts.sansSerif = lib.mkDefault [ "Rubik" "Noto Sans" ];
+
+    # --- Les outils du bureau ---
+    environment.systemPackages =
+      (with pkgs; [
+        grim slurp # capture d'écran
+        wl-clipboard cliphist # presse-papiers et son historique
+        brightnessctl # luminosité de l'écran et du clavier
+        playerctl # lecture, suivant, précédent
+        libnotify # notify-send
+        quickshell # la surcouche (présent même sans elle, pour l'essayer à la main)
+        fuzzel mako # lanceur et notifications de secours, tant que la surcouche n'est pas là
+        networkmanagerapplet # nm-connection-editor, pour un réseau compliqué
+      ])
+      ++ [ cfg.terminal cfg.fichiers ]
+      ++ lib.attrValues outils;
+
+    # Les applications Electron et Chromium en Wayland natif.
+    environment.sessionVariables.NIXOS_OZONE_WL = "1";
+
+    # Les « flakes » restent allumés (c'est par eux que cette configuration est construite).
+    nix.settings.experimental-features = [ "nix-command" "flakes" ];
+
+    # Pare-feu fermé en entrée : aucun port ouvert, le service d'Igor n'en ouvre aucun.
+    networking.firewall.enable = true;
+  };
+}

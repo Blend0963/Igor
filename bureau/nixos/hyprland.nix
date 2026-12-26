@@ -1,0 +1,233 @@
+# La configuration de Hyprland, fournie par le module (pas de home-manager).
+#
+# Depuis Hyprland 0.5x la configuration s'écrit en Lua. Le fichier produit ici est posé dans
+# /etc/igor/hyprland.lua et passé à Hyprland par « --config » (voir bureau.nix). À la fin, il charge
+# ~/.config/hypr/perso.lua s'il existe : c'est là que l'utilisateur ajoute ses propres réglages.
+#
+# Chaque réglage dont l'écriture exacte n'a pas pu être essayée sur une vraie machine est enveloppé
+# (« sur ») : s'il est refusé, les autres restent, et une notification le dit à l'ouverture du bureau.
+{ config, lib, pkgs, ... }:
+
+let
+  cfg = config.igor.bureau;
+  o = cfg.outils;
+
+  # Une chaîne Nix écrite comme une chaîne Lua.
+  q = builtins.toJSON;
+
+  surcouche = geste: q "${o.surcouche}/bin/igor-surcouche ${geste}";
+  wpctl = "${pkgs.wireplumber}/bin/wpctl";
+  lumiere = lib.getExe pkgs.brightnessctl;
+  lecteur = lib.getExe pkgs.playerctl;
+  systemctl = "${config.systemd.package}/bin/systemctl";
+  loginctl = "${config.systemd.package}/bin/loginctl";
+
+  texte = ''
+    -- Fichier fabriqué par le module NixOS d'Igor : ne pas le modifier ici (il serait écrasé).
+    -- Vos réglages personnels vont dans ~/.config/hypr/perso.lua.
+
+    local rates = {}
+    -- Essaie un réglage ; s'il est refusé, on le note et on continue.
+    local function sur(nom, reglage)
+      local ok, erreur = pcall(reglage)
+      if not ok then rates[#rates + 1] = nom .. " : " .. tostring(erreur) end
+    end
+    local function lancer(commande) return hl.dsp.exec_cmd(commande) end
+
+    ---------------------------------------------------------------- écran
+    hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
+
+    ---------------------------------------------------------------- clavier, pavé tactile
+    hl.config({
+      input = {
+        kb_layout  = ${q cfg.clavier.disposition},
+        kb_variant = ${q cfg.clavier.variante},
+        follow_mouse = 1,
+        touchpad = {
+          natural_scroll = true,
+          tap_to_click = true,
+          clickfinger_behavior = true,
+          disable_while_typing = true,
+        },
+      },
+    })
+
+    -- Trois doigts glissés de côté : changer de bureau.
+    sur("geste à trois doigts", function()
+      hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
+    end)
+
+    ---------------------------------------------------------------- apparence (sobre ; la matière d'Igor est dans la surcouche)
+    sur("apparence", function()
+      hl.config({
+        general = {
+          gaps_in = 5,
+          gaps_out = 12,
+          border_size = 1,
+          col = { active_border = "rgba(ece7de55)", inactive_border = "rgba(ffffff14)" },
+          layout = "dwindle",
+        },
+        decoration = {
+          rounding = 14,
+          blur = { enabled = true, size = 8, passes = 3 },
+          shadow = { enabled = true, range = 18, render_power = 3 },
+        },
+        misc = {
+          disable_hyprland_logo = true,
+          disable_splash_rendering = true,
+          force_default_wallpaper = 0,
+        },
+        ecosystem = { no_update_news = true, no_donation_nag = true },
+      })
+    end)
+
+    -- Le flou derrière la surcouche : ses calques s'appellent « igor-… » (barre, volet, lanceur, notifications).
+    sur("flou de la surcouche", function()
+      hl.layer_rule({ name = "igor-flou", match = { namespace = "^igor-.*$" }, blur = true, ignore_alpha = 0.2 })
+    end)
+
+    ---------------------------------------------------------------- ce qui démarre avec le bureau
+    hl.on("hyprland.start", function()
+      -- Donne l'écran à la session systemd, puis ouvre « graphical-session » : hypridle (verrouillage et
+      -- veille) et l'agent polkit (mot de passe administrateur) en dépendent.
+      hl.exec_cmd(${q "${pkgs.dbus}/bin/dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP HYPRLAND_INSTANCE_SIGNATURE && ${systemctl} --user start hyprland-session.target hypridle.service hyprpolkitagent.service"})
+      -- L'historique du presse-papiers.
+      hl.exec_cmd(${q "${pkgs.wl-clipboard}/bin/wl-paste --watch ${lib.getExe pkgs.cliphist} store"})
+      -- La surcouche d'Igor (ou, sans elle, les notifications de secours).
+      hl.exec_cmd(${surcouche "lancer"})
+      -- Le service d'Igor : il démarre déjà avec la session ; ceci ne fait que s'en assurer.
+      hl.exec_cmd(${q "${systemctl} --user start igor-bureau.service"})
+      if #rates > 0 then
+        local dossier = os.getenv("XDG_RUNTIME_DIR") or "/tmp"
+        local f = io.open(dossier .. "/igor-hyprland-erreurs.txt", "w")
+        if f then f:write(table.concat(rates, "\n") .. "\n"); f:close() end
+        hl.exec_cmd(${q "${pkgs.libnotify}/bin/notify-send --app-name=Igor 'Hyprland' 'Des réglages ont été refusés : voir igor-hyprland-erreurs.txt dans '\"$XDG_RUNTIME_DIR\""})
+      end
+    end)
+
+    ---------------------------------------------------------------- animations
+    -- Douces et courtes (150 à 300 ms), rien de clinquant. Les vitesses sont en dixièmes de seconde.
+    -- « igor.bureau.animations = false » coupe tout.
+    hl.config({ animations = { enabled = ${if cfg.animations then "true" else "false"} } })
+    ${lib.optionalString cfg.animations ''
+    sur("animations", function()
+      hl.curve("igorDoux",   { type = "bezier", points = { {0.22, 1},   {0.36, 1} } })   -- arrive vite, se pose doucement
+      hl.curve("igorSortie", { type = "bezier", points = { {0.4, 0},    {1, 1}    } })   -- part sans traîner
+      hl.curve("igorEgal",   { type = "bezier", points = { {0.4, 0.1},  {0.3, 1}  } })   -- déplacements
+
+      -- Ouverture et fermeture d'une fenêtre : un léger zoom et un fondu.
+      hl.animation({ leaf = "windowsIn",   enabled = true, speed = 2.4, bezier = "igorDoux",   style = "popin 92%" })
+      hl.animation({ leaf = "windowsOut",  enabled = true, speed = 1.6, bezier = "igorSortie", style = "popin 94%" })
+      hl.animation({ leaf = "windowsMove", enabled = true, speed = 2.6, bezier = "igorEgal" })
+      hl.animation({ leaf = "fadeIn",      enabled = true, speed = 2,   bezier = "igorDoux" })
+      hl.animation({ leaf = "fadeOut",     enabled = true, speed = 1.5, bezier = "igorSortie" })
+      -- D'une fenêtre à l'autre : la bordure active et l'atténuation des autres passent en fondu.
+      hl.animation({ leaf = "border",      enabled = true, speed = 2.5, bezier = "igorDoux" })
+      hl.animation({ leaf = "fadeDim",     enabled = true, speed = 2.5, bezier = "igorDoux" })
+      hl.animation({ leaf = "fadeSwitch",  enabled = true, speed = 2,   bezier = "igorDoux" })
+      -- D'un bureau à l'autre : un glissement de côté (le geste à trois doigts suit le doigt).
+      hl.animation({ leaf = "workspaces",  enabled = true, speed = 3,   bezier = "igorEgal", style = "slide" })
+      -- La barre, les volets, le lanceur : glissement à l'arrivée, fondu au départ.
+      hl.animation({ leaf = "layersIn",      enabled = true, speed = 2.2, bezier = "igorDoux",   style = "slide" })
+      hl.animation({ leaf = "layersOut",     enabled = true, speed = 1.5, bezier = "igorSortie", style = "fade" })
+      hl.animation({ leaf = "fadeLayersIn",  enabled = true, speed = 1.8, bezier = "igorDoux" })
+      hl.animation({ leaf = "fadeLayersOut", enabled = true, speed = 1.5, bezier = "igorSortie" })
+    end)
+    -- Les fenêtres qui n'ont pas la main sont très légèrement assombries.
+    sur("atténuation des fenêtres inactives", function()
+      hl.config({ decoration = { dim_inactive = true, dim_strength = 0.06 } })
+    end)
+    ''}
+    -- À la fermeture du bureau, on referme la session graphique de systemd.
+    sur("fermeture", function()
+      hl.on("hyprland.shutdown", function()
+        os.execute(${q "${systemctl} --user stop hyprland-session.target"})
+      end)
+    end)
+
+    ---------------------------------------------------------------- raccourcis : Igor
+    hl.bind("SUPER + I", lancer(${surcouche "parler"}))
+    hl.bind("SUPER + V", lancer(${surcouche "volet"}))
+    hl.bind("SUPER + C", lancer(${surcouche "concentration"}))
+    hl.bind("SUPER + T", lancer(${surcouche "telephone"}))
+    hl.bind("SUPER + R", lancer(${surcouche "reglages"}))
+    hl.bind("SUPER + F1", lancer(${surcouche "aide"}))
+    sur("Super + ? (aide)", function()
+      hl.bind("SUPER + SHIFT + question", lancer(${surcouche "aide"}))
+    end)
+    -- Super seul, au relâchement : le lanceur.
+    sur("Super seul (lanceur)", function()
+      hl.bind("SUPER + Super_L", lancer(${surcouche "lanceur"}), { release = true })
+    end)
+
+    ---------------------------------------------------------------- raccourcis : fenêtres
+    for _, cote in ipairs({ "left", "right", "up", "down" }) do
+      hl.bind("SUPER + " .. cote, hl.dsp.focus({ direction = cote }))
+      sur("déplacer la fenêtre (" .. cote .. ")", function()
+        hl.bind("SUPER + SHIFT + " .. cote, hl.dsp.window.move({ direction = cote }))
+      end)
+    end
+    -- Bureaux 1 à 9. Par numéro de touche (code:10 à code:18) : la rangée du haut marche alors sans Maj,
+    -- quelle que soit la disposition (sur un clavier français, ces touches donnent & é " ' …).
+    for i = 1, 9 do
+      local ok = pcall(function()
+        hl.bind("SUPER + code:" .. (9 + i), hl.dsp.focus({ workspace = i }))
+        hl.bind("SUPER + SHIFT + code:" .. (9 + i), hl.dsp.window.move({ workspace = i }))
+      end)
+      if not ok then
+        sur("bureau " .. i, function()
+          hl.bind("SUPER + " .. i, hl.dsp.focus({ workspace = i }))
+          hl.bind("SUPER + SHIFT + " .. i, hl.dsp.window.move({ workspace = i }))
+        end)
+      end
+    end
+    sur("plein écran", function() hl.bind("SUPER + F", hl.dsp.window.fullscreen()) end)
+    hl.bind("SUPER + Q", hl.dsp.window.close())
+    hl.bind("SUPER + mouse:272", hl.dsp.window.drag(),   { mouse = true })
+    hl.bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })
+
+    ---------------------------------------------------------------- raccourcis : système
+    hl.bind("SUPER + Return", lancer(${q (lib.getExe cfg.terminal)}))
+    hl.bind("SUPER + E", lancer(${q (lib.getExe cfg.fichiers)}))
+    hl.bind("Print", lancer(${q "${o.capture}/bin/igor-capture zone"}))
+    hl.bind("SHIFT + Print", lancer(${q "${o.capture}/bin/igor-capture ecran"}))
+    hl.bind("SUPER + SHIFT + V", lancer(${q "${o.pressePapiers}/bin/igor-presse-papiers"}))
+    -- Verrouiller : on le demande à logind ; c'est hypridle qui lance hyprlock (voir verrou.nix).
+    hl.bind("SUPER + L", lancer(${q "${loginctl} lock-session"}))
+
+    ---------------------------------------------------------------- la rangée du haut du Framework 13
+    -- Ces touches marchent aussi écran verrouillé (« locked »). Elles pilotent la machine ;
+    -- le son de la pièce se règle dans le volet d'Igor.
+    local tenue = { locked = true, repeating = true }
+    hl.bind("XF86AudioMute",         lancer(${q "${wpctl} set-mute @DEFAULT_AUDIO_SINK@ toggle"}), { locked = true })
+    hl.bind("XF86AudioLowerVolume",  lancer(${q "${wpctl} set-volume @DEFAULT_AUDIO_SINK@ 5%-"}), tenue)
+    hl.bind("XF86AudioRaiseVolume",  lancer(${q "${wpctl} set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"}), tenue)
+    hl.bind("XF86AudioMicMute",      lancer(${q "${wpctl} set-mute @DEFAULT_AUDIO_SOURCE@ toggle"}), { locked = true })
+    hl.bind("XF86AudioPrev",         lancer(${q "${lecteur} previous"}), { locked = true })
+    hl.bind("XF86AudioPlay",         lancer(${q "${lecteur} play-pause"}), { locked = true })
+    hl.bind("XF86AudioPause",        lancer(${q "${lecteur} play-pause"}), { locked = true })
+    hl.bind("XF86AudioNext",         lancer(${q "${lecteur} next"}), { locked = true })
+    hl.bind("XF86MonBrightnessDown", lancer(${q "${lumiere} -e4 -n2 set 5%-"}), tenue)
+    hl.bind("XF86MonBrightnessUp",   lancer(${q "${lumiere} -e4 -n2 set 5%+"}), tenue)
+    -- F9 (écran externe) envoie Super + P ; F12 (la touche du Framework) envoie XF86AudioMedia : parler à Igor.
+    hl.bind("SUPER + P", lancer(${surcouche "ecran"}))
+    sur("F12 (parler à Igor)", function() hl.bind("XF86AudioMedia", lancer(${surcouche "parler"})) end)
+    -- F10 (mode avion) est traité par le noyau ; F11 envoie « Impr » (capture, plus haut) ;
+    -- Fn + Espace (clavier éclairé) est traité par le portable lui-même.
+
+    ---------------------------------------------------------------- vos réglages
+    local perso = (os.getenv("HOME") or "") .. "/.config/hypr/perso.lua"
+    local f = io.open(perso, "r")
+    if f then
+      f:close()
+      sur("perso.lua", function() dofile(perso) end)
+    end
+  '';
+in
+{
+  config = lib.mkIf cfg.enable {
+    environment.etc."igor/hyprland.lua".text = texte;
+    # « hyprland-session.target » (fourni par Hyprland) : la porte de la session graphique de systemd.
+    systemd.packages = [ config.programs.hyprland.package ];
+  };
+}
