@@ -25,6 +25,9 @@
  *                                       (`jusqua` est alors l'heure de ce plafond, jamais null) ; 429 au-delà de 4
  *                                       activations par minute ou de 12 par heure (l'arrêt passe toujours)
  *
+ * La pièce, la recherche dans la maison et l'action (`/bureau/piece`, `/bureau/maison/…`) : app-bureau-maison.ts ;
+ * la transcription de la voix (`/bureau/voix`) : app-bureau-voix.ts. Même refus de rôle, posé ici.
+ *
  * Sur la porte du navigateur (`siteBureauRoutes`, identité du portail, `X-Igor-Site: 1` pour les écritures) : les
  * mêmes gestes « téléphone », et `GET|POST /bureau/concentration`, pour la personne connectée : l'arrêt de la
  * concentration existe ainsi hors du PC.
@@ -182,8 +185,11 @@ export class Bureau {
     for (const [owner, a] of this.prevenus) if (!this.concentrations.has(owner) && (t - a >= CONCENTRATION_REDITE_MS || t < a)) this.prevenus.delete(owner);
   }
 
-  /** Un geste de plus pour cette personne, s'il reste dans ses plafonds (par minute, par heure) ; faux sinon, et rien n'est compté. */
-  private permis(geste: string, owner: string, parMinute: number, parHeure: number): boolean {
+  /**
+   * Un geste de plus pour cette personne, s'il reste dans ses plafonds (par minute, par heure) ; faux sinon, et rien
+   * n'est compté. Sert aussi aux quotas par PC de la maison et de la voix (app-bureau-maison.ts, app-bureau-voix.ts).
+   */
+  permis(geste: string, owner: string, parMinute: number, parHeure: number): boolean {
     const cle = `${geste}\n${owner}`;
     const t = this.now();
     const heure = (this.gestes.get(cle) ?? []).filter((a) => t - a < 3_600_000 && t >= a);
@@ -359,6 +365,11 @@ export class Bureau {
     const nette = piece === undefined ? "" : cleanText(piece, PIECE_MAX, false);
     this.etats.set(device.id, { etat: { ...reste, ...(nette ? { piece: nette } : {}) }, recuA: t });
     return "ok";
+  }
+
+  /** La pièce que CE PC a déclarée dans son dernier état, ou rien. */
+  pieceDe(deviceId: string): string | undefined {
+    return this.etats.get(deviceId)?.etat.piece;
   }
 
   /** L'état gardé des PC de cette personne (aucun de ceux d'un autre). */

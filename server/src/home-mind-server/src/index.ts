@@ -712,7 +712,7 @@ if (siteRolesFile && siteProxies.length) {
       const { memoirePlan } = await import("./site/mur/plan.js");
       // What no device turn touches. A list half understood protects nothing: then no device talks to Igor.
       const { parseProtected } = await import("./llm/device-turn.js");
-      const { deviceAskRequest } = await import("./llm/device-ask.js");
+      const { deviceAskRequest, tourDuRole } = await import("./llm/device-ask.js");
       const guarded = parseProtected(process.env.DEVICE_PROTECTED_ENTITIES);
       if (guarded.rejected.length) console.error(`Site: DEVICE_PROTECTED_ENTITIES has entries that are not entity ids (${guarded.rejected.join(" | ")}): devices cannot talk to Igor until it is repaired`);
       else console.log(`Site: no device turn touches ${[...guarded.entities].join(", ") || "(nothing listed in DEVICE_PROTECTED_ENTITIES)"}`);
@@ -720,21 +720,20 @@ if (siteRolesFile && siteProxies.length) {
         // La consigne de l'utilisateur, selon le style du tour (dit : commune + voix ; écrit : commune + fils).
         // L7 : la voix du téléphone personnel connaît ce qui vient d'être dit à la maison (llm/contexte-oral.ts).
         const roleDuTour = roles.find((x) => x.device && x.name === devices.list().find((d) => d.id === deviceId)?.role);
-        // Un autoradio, ou le téléphone de la personne : les outils de la voiture passent par son téléphone (llm/voiture-outils.ts).
-        const voiture = roleDuTour?.vehicle === true || roleDuTour?.phone === "tout";
+        // Ce que le rôle donne au tour (llm/device-ask.ts `tourDuRole`) : les outils de la voiture (un autoradio, ou l'appareil
+        // personnel de la personne ; ils passent par son téléphone, llm/voiture-outils.ts), la porte, le nom des coûts.
+        const duRole = tourDuRole(roleDuTour);
         const oral = spoken && sante ? await (await import("./llm/contexte-oral.js")).contexteOral(conversations, owner).catch(() => undefined) : undefined;
         const r = await llm.chat(deviceAskRequest({
-          owner, deviceId, text, reach, images, spoken, sante, son, pieces, voiture, discussion: roleDuTour?.oreille === true,
+          owner, deviceId, text, reach, images, spoken, sante, son, pieces, ...duRole.demande,
           // Le délai, et l'arrêt (Stop au mur, un mot d'arrêt : site/maison/arret.ts).
           signal: extra?.signal ? AbortSignal.any([AbortSignal.timeout(90_000), extra.signal]) : AbortSignal.timeout(90_000), ...(oral && !extra?.invite && !extra?.commune ? { contexteOral: oral } : {}),
           ...(extra?.invite ? { invite: true, ...(extra.conversationId ? { conversationId: extra.conversationId } : {}) } : {}),
           ...(extra?.commune ? { commune: true } : {}),
           // C7 : la porte du tour, pour l'origine des faits (memory/origine.ts).
-          ...(roleDuTour?.oreille === true ? { porte: "voix" as const } : roleDuTour?.vehicle === true ? { porte: "autoradio" as const } : roleDuTour?.phone === "tout" ? { porte: "telephone" as const } : {}),
           prompts: { commune: config.customPrompt, voix: config.customPromptVoice, fil: config.customPromptThread },
         }), auFil ? { onChunk: auFil } : undefined);
-        const role = roles.find((x) => x.device && x.name === devices.list().find((d) => d.id === deviceId)?.role);
-        coeur.compterTour(role?.vehicle ? "autoradio" : "telephone", owner, r.usage);
+        coeur.compterTour(duRole.couts, owner, r.usage);
         return { answer: r.response, actions: r.actions, ...(r.composition ? { composition: r.composition } : {}), ...(r.modele ? { modele: r.modele } : {}), ...(r.repli ? { repli: true } : {}), ...(r.aiguille ? { aiguille: true } : {}) };
       };
       // Le mur (plan du 12 décembre 2026, site/mur-branchement.ts) : sa porte avant celle des applications.

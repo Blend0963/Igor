@@ -75,7 +75,7 @@ export interface ChatRequest {
    * C7 : la porte du tour (la voix de la maison, le téléphone, l'autoradio), pour l'origine des faits appris
    * (memory/origine.ts) : dans la conversation commune, l'identifiant ne la dit plus.
    */
-  porte?: "voix" | "telephone" | "autoradio";
+  porte?: "voix" | "telephone" | "autoradio" | "pc";
   ecouteMusique?: boolean;
   /**
    * The person whose phone may guide the car (llm/voiture-outils.ts): set by askFromDevice for a head unit

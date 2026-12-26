@@ -24,10 +24,11 @@ function make() {
 const genres = (o: Outgoing[]) => o.map((x) => x.data.kind);
 
 describe("le droit « bureau » d'un rôle", () => {
-  it("faux par défaut ; pour un rôle d'appareil, ni administrateur ni téléphone d'Igor", () => {
+  it("faux par défaut ; pour un rôle d'appareil, jamais téléphone d'Igor", () => {
     expect(ROLES.map((r) => r.bureau)).toEqual([false, true, false]);
     expect(() => parseRoles({ roles: [{ ...ROLE, device: false, users: ["alex"] }] })).toThrow(/bureau/);
-    expect(() => parseRoles({ roles: [{ ...ROLE, admin: true }] })).toThrow(/bureau/);
+    // Depuis le 26 décembre 2026, un PC peut être administrateur comme le téléphone (site/pc-administrateur.test.ts).
+    expect(() => parseRoles({ roles: [{ ...ROLE, admin: true }] })).not.toThrow();
     expect(() => parseRoles({ roles: [{ ...ROLE, admin: true, phone: "tout" }] })).toThrow(/bureau/);
     expect(() => parseRoles({ roles: [{ ...ROLE, phone: "tout" }] })).toThrow();
     expect(() => parseRoles({ roles: [{ ...ROLE, talk: true, notify: true }] })).not.toThrow();

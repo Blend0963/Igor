@@ -99,8 +99,9 @@ export function droitNotes(req: Request, res: Response, porte: PorteCoeur, propr
     return { personne, qui: personne, depuis: "le site", role: r.role };
   }
   const d = r.device;
-  // Le PC (rôle `bureau`) parle à Igor (`talk`) sans ouvrir les notes : sa clé, volée, ne doit rien donner de privé.
-  if (!d || !r.role || !d.owner || !(r.role.admin || r.role.talk) || r.role.bureau) {
+  // Le PC sans `admin` (rôle `bureau`) parle à Igor (`talk`) sans ouvrir les notes : sa clé, volée, ne doit rien donner
+  // de privé. Le PC administrateur les ouvre comme le téléphone.
+  if (!d || !r.role || !d.owner || !(r.role.admin || r.role.talk) || (r.role.bureau && !r.role.admin)) {
     log(`[${prefixe}] ${d?.id ?? "?"} (${r.role?.name ?? "?"}): REFUSED the ${prefixe} (no owner or no right)`);
     res.status(403).json({ error: "not allowed" });
     return undefined;

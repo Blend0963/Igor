@@ -1,6 +1,7 @@
 import type { ChatRequest } from "./interface.js";
 import type { DemandePieces } from "../pieces/demande.js";
 import type { DeviceReach } from "./device-turn.js";
+import { appareilPersonnel, type Role } from "../site/roles.js";
 
 /**
  * Le tour d'Igor demandé par un appareil signé (`POST /site/app/igor/ask`, site/app-router.ts) :
@@ -55,8 +56,8 @@ export function deviceAskRequest(a: {
   conversationId?: string;
   /** C7 : un tour dit du propriétaire : la conversation commune `mado-user:<propriétaire>`, et il apprend. */
   commune?: boolean;
-  /** C7 : la porte du tour (la voix de la maison, le téléphone, l'autoradio) : l'origine des faits appris. */
-  porte?: "voix" | "telephone" | "autoradio";
+  /** C7 : la porte du tour (la voix de la maison, le téléphone, l'autoradio, le PC administrateur) : l'origine des faits appris. */
+  porte?: "voix" | "telephone" | "autoradio" | "pc";
 }): ChatRequest {
   const spoken = a.spoken === true;
   // Un invité n'a rien de personnel : ni santé, ni notes, ni le mur d'ailleurs, ni la voiture, ni le contexte oral.
@@ -92,5 +93,22 @@ export function deviceAskRequest(a: {
     ...(a.invite ? { invite: true } : {}),
     ...(a.commune && !a.invite ? { memoireCommune: true } : {}),
     ...(a.porte ? { porte: a.porte } : {}),
+  };
+}
+
+/**
+ * Ce que le rôle de l'appareil donne à son tour « parler » (index.ts, `askFromDevice`) : les outils de la voiture (un
+ * autoradio, ou l'appareil personnel de la personne : son téléphone, son PC administrateur), le mode discussion de
+ * l'oreille, la porte des faits appris, et le nom sous lequel le tour est compté sur la page Coûts.
+ */
+export function tourDuRole(role: Pick<Role, "device" | "admin" | "phone" | "bureau" | "vehicle" | "oreille"> | undefined): {
+  demande: { voiture: boolean; discussion: boolean; porte?: "voix" | "telephone" | "autoradio" | "pc" };
+  couts: "telephone" | "autoradio" | "pc";
+} {
+  const pc = !!role && role.bureau && appareilPersonnel(role);
+  const porte = role?.oreille === true ? "voix" as const : role?.vehicle === true ? "autoradio" as const : pc ? "pc" as const : role?.phone === "tout" ? "telephone" as const : undefined;
+  return {
+    demande: { voiture: role?.vehicle === true || appareilPersonnel(role), discussion: role?.oreille === true, ...(porte ? { porte } : {}) },
+    couts: role?.vehicle ? "autoradio" : pc ? "pc" : "telephone",
   };
 }
