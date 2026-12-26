@@ -22,12 +22,9 @@ Singleton {
     readonly property double maintenant: Theme.demo ? 0 : _horloge
 
     property double _horloge: Date.now()
-    property bool occupe: false            // une question est en cours
     property bool sonnerieEnCours: false
     property string avis: ""               // la dernière erreur à dire, en clair
-
-    // Le fil de la conversation : { moi: bool, texte: string, erreur: bool }
-    readonly property ListModel fil: ListModel {}
+    // La conversation (les fils de discussion) est dans Fils.qml.
 
     readonly property var phrases: ({
         hors_ligne: "Igor est hors ligne.",
@@ -40,6 +37,8 @@ Singleton {
         aucun_enregistrement: "Le micro n'a rien enregistré.",
         injoignable: "Le téléphone est injoignable.",
         requete_invalide: "Igor n'a pas compris la demande.",
+        introuvable: "Ce fil n'existe plus.",
+        igor_a_refuse: "Igor n'a pas pu répondre.",
         commande_inconnue: "Igor ne connaît pas cette commande.",
         erreur: "Quelque chose n'a pas marché."
     })
@@ -83,6 +82,7 @@ Singleton {
             property var surLigne
             property var surFin
             property bool fini: false
+            property int delai: 150000
             path: igor.dossier + "/prise"
             parser: SplitParser { onRead: ligne => prise.recu(ligne) }
             onConnectedChanged: {
@@ -104,43 +104,22 @@ Singleton {
                 connected = false;
                 destroy();
             }
-            property Timer garde: Timer { interval: 150000; running: true; onTriggered: prise.finir({ ok: false, erreur: "igor_indisponible" }) }
+            // Abandonner : plus aucune réponse n'est rendue à celui qui a demandé (une recherche remplacée par une autre).
+            function abandonner() {
+                if (fini) return;
+                fini = true;
+                connected = false;
+                destroy();
+            }
+            property Timer garde: Timer { interval: prise.delai; running: true; onTriggered: prise.finir({ ok: false, erreur: "igor_indisponible" }) }
             Component.onCompleted: connected = true
         }
     }
-    function demande(requete, surLigne, surFin) {
-        if (Theme.demo) { if (surFin) surFin({ ok: true }); return; }
-        fabrique.createObject(igor, { requete: requete, surLigne: surLigne, surFin: surFin });
-    }
-
-    // ----- parler -----
-    function demander(texte) {
-        texte = String(texte).trim().slice(0, 2000);
-        if (texte === "" || occupe) return;
-        occupe = true;
-        fil.append({ moi: true, texte: texte, erreur: false });
-        fil.append({ moi: false, texte: "", erreur: false });
-        var rang = fil.count - 1;
-        if (Theme.demo) { faux.reste = Demo.reponse; faux.rang = rang; faux.start(); return; }
-        demande({ commande: "parler", texte: texte },
-            function (o) { if (typeof o.texte === "string") fil.setProperty(rang, "texte", fil.get(rang).texte + o.texte); },
-            function (o) {
-                occupe = false;
-                if (o.ok) { if (typeof o.reponse === "string" && o.reponse !== "") fil.setProperty(rang, "texte", o.reponse); }
-                else { fil.setProperty(rang, "texte", phrase(o.erreur)); fil.setProperty(rang, "erreur", true); }
-            });
-    }
-    function oublier() { if (!occupe) fil.clear(); }
-    Timer {
-        id: faux
-        property string reste: ""
-        property int rang: 0
-        interval: 40; repeat: true
-        onTriggered: {
-            igor.fil.setProperty(rang, "texte", igor.fil.get(rang).texte + reste.slice(0, 6));
-            reste = reste.slice(6);
-            if (reste === "") { stop(); igor.occupe = false; }
-        }
+    // Rend la demande en cours (ou null) : `abandonner()` dessus la fait taire. `delai` : au bout de combien de
+    // millisecondes on cesse d'attendre (150 s ; plus long pour la réponse d'un fil).
+    function demande(requete, surLigne, surFin, delai) {
+        if (Theme.demo) { if (surFin) surFin({ ok: true }); return null; }
+        return fabrique.createObject(igor, { requete: requete, surLigne: surLigne, surFin: surFin, delai: delai > 0 ? delai : 150000 });
     }
 
     // ----- le téléphone, la concentration -----
@@ -172,12 +151,5 @@ Singleton {
             else if (etat && o.concentration && typeof o.concentration === "object")
                 _retouche("concentration", { active: o.concentration.active === true, jusqua: typeof o.concentration.jusqua === "number" ? o.concentration.jusqua : null });
         });
-    }
-
-    Component.onCompleted: {
-        if (Theme.demo && Bureau.demande === "conversation") {
-            fil.append({ moi: true, texte: Demo.question, erreur: false });
-            fil.append({ moi: false, texte: Demo.reponse, erreur: false });
-        }
     }
 }

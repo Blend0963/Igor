@@ -124,17 +124,21 @@ Singleton {
     Timer { id: pose; interval: 450; onTriggered: maison.envoyerReglage() }
     Timer { id: relire; interval: 2500; onTriggered: maison.rafraichir() }
 
-    // ----- chercher (le lanceur) : à partir de 2 caractères, après un court silence du clavier -----
+    // ----- chercher (le lanceur) : à partir de 2 caractères, 0,3 seconde après la dernière touche -----
+    // Le site compte ces demandes (60 par minute) : une seule à la fois, celle d'avant est abandonnée ; et s'il dit
+    // « trop de demandes », la section garde son dernier résultat, puis la question est reposée un peu plus tard.
     property var resultats: []
     property string pour: ""               // la question à laquelle `resultats` répond
     property string _attendue: ""
     property int _tour: 0
+    property var _enCours: null
     function trouverResultat(id) { for (var i = 0; i < resultats.length; i++) if (resultats[i].id === id) return resultats[i]; return null; }
     function chercher(q) {
         q = String(q).trim().slice(0, 60);
         if (q === pour && _attendue === "") return;
         _tour++;                           // toute réponse encore en route est périmée
-        attente.stop(); _attendue = "";
+        attente.stop(); encore.stop(); _attendue = "";
+        if (_enCours) { _enCours.abandonner(); _enCours = null; }
         if (q.length < 2 || (!Theme.demo && !Igor.relie)) { resultats = []; pour = ""; return; }
         if (Theme.demo) { resultats = Demo.maison.filter(t => Applis.net(t.nom).indexOf(Applis.net(q)) >= 0); pour = q; return; }
         _attendue = q;
@@ -146,11 +150,16 @@ Singleton {
         onTriggered: {
             var q = maison._attendue, tour = maison._tour;
             maison._attendue = "";
-            Igor.demande({ commande: "maison", q: q }, null, function (o) {
+            maison._enCours = Igor.demande({ commande: "maison", q: q }, null, function (o) {
                 if (tour !== maison._tour) return;
-                maison.resultats = o.ok ? maison.liste(o.resultats, 8) : [];      // un refus : la section s'efface
+                maison._enCours = null;
+                if (o.ok) maison.resultats = maison.liste(o.resultats, 8);
+                else if (o.erreur === "trop_de_demandes") { maison._attendue = q; encore.restart(); }     // le dernier résultat reste
+                else maison.resultats = [];                                                              // un refus : la section s'efface
                 maison.pour = q;
             });
         }
     }
+    // Après « trop de demandes » : la même question, reposée une fois le quota retombé (si elle est toujours voulue).
+    Timer { id: encore; interval: 5000; onTriggered: if (maison._attendue !== "") attente.restart() }
 }

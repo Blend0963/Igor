@@ -6,6 +6,8 @@
 #   … banc.sh tout        # toutes les captures, dans banc/captures/
 #
 # panneau : barre (rien d'ouvert), volet, conversation, rapide, indicateur, lanceur, notifs, aide ;
+#           volet-fil : un fil de discussion pendant qu'Igor répond ; volet-fils : la liste des fils ;
+#           lanceur-fils : le lanceur qui propose aussi les fils ;
 #           voix : le volet pendant qu'Igor écoute (témoin de micro dans la barre, œil ouvert) ;
 #           reglage : le volet avec la glissière de la lampe ;
 #           volet-petit : le volet sur un écran de 1280×720, où son contenu dépasse (indice de défilement).
@@ -15,7 +17,7 @@ ici="$(cd "$(dirname "$0")" && pwd)"
 surcouche="$(dirname "$ici")"
 
 if [ "${1:-}" = "tout" ]; then
-    for p in barre volet volet-petit conversation rapide indicateur lanceur notifs aide voix reglage; do
+    for p in barre volet volet-petit conversation volet-fil volet-fils rapide indicateur lanceur lanceur-fils notifs aide voix reglage; do
         bash "$0" "$p" "$ici/captures/$p.png" || exit 1
     done
     exit 0

@@ -28,8 +28,21 @@ Singleton {
     readonly property string titreFenetre: "igor.nix"
     readonly property string heure: "21:14 • sam. 26 déc."
     readonly property var espaces: [false, true, false, false]
-    readonly property string question: "Il y a des mises à jour ?"
-    readonly property string reponse: "Oui : trois paquets attendent, dont le pilote graphique. Rien ne presse ; je peux vous le rappeler ce soir, quand la machine sera branchée."
+    // Un fil de discussion (le même que sur le téléphone), une question en cours, et la liste des fils.
+    readonly property var fil: ({ id: "00000000-0000-4000-8000-000000000001", titre: "La lampe du bureau", code: false, enCours: false, partiel: "", avant: 0, messages: [
+        { moi: true, texte: "Baisse la lampe du bureau.", etapes: [] },
+        { moi: false, texte: "C'est fait : la lampe du bureau est à 40 %.", etapes: [{ outil: "Maison", resume: "lampe du bureau à 40 %" }] }
+    ] })
+    readonly property string question: "Quel temps fera-t-il demain matin ?"
+    readonly property string reponse: "Demain matin, du soleil et 4° au lever du jour. Le vent se lève vers midi, puis la pluie arrive en fin d'après-midi."
+    readonly property string etape: "Météo · prévisions de demain"
+    readonly property string etatIgor: "Igor écrit sa réponse…"
+    readonly property var fils: [
+        { id: "00000000-0000-4000-8000-000000000001", titre: "La lampe du bureau", extrait: "C'est fait : la lampe du bureau est à 40 %.", maj: -120000, enCours: false, epingle: false, code: false },
+        { id: "00000000-0000-4000-8000-000000000002", titre: "Le bureau à ranger", extrait: "Voici la liste, par ordre d'urgence.", maj: -5400000, enCours: false, epingle: true, code: false },
+        { id: "00000000-0000-4000-8000-000000000003", titre: "Les vacances d'été", extrait: "Trois semaines en août, donc.", maj: -90000000, enCours: false, epingle: false, code: false },
+        { id: "00000000-0000-4000-8000-000000000004", titre: "Le plan du jardin", extrait: "Les tomates au sud, les fraises le long du mur.", maj: -260000000, enCours: false, epingle: false, code: false }
+    ]
     readonly property string versionQuand: "aujourd'hui 21:10"
     readonly property var applis: [
         { name: "Bureau à distance", genericName: "application", picto: "ecran" },

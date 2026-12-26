@@ -9,7 +9,9 @@ import qs
 //
 // Le micro n'est ouvert QUE d'ici, par `debut()`, que seuls appellent un geste local (`voixDebut`, lié à une touche
 // tenue) et le bouton micro du volet. Rien de ce qui vient du site, d'Igor ou d'une notification n'y mène. Il ne
-// s'ouvre pas si l'écran est verrouillé (et Hyprland ne passe pas ces touches écran verrouillé), ni sans Igor.
+// s'ouvre pas si l'écran est verrouillé (et Hyprland ne passe pas ces touches écran verrouillé), ni sans Igor :
+// à chaque geste, l'état de la session est redemandé au service À L'INSTANT (commande `session` de la prise), et
+// le micro ne s'ouvre que s'il répond « actif ». Le fichier d'état, vieux de quelques secondes, ne suffit pas.
 // `pw-record` est lancé par des arguments fixes : mono, 16 kHz, 16 bits, 30 s au plus (il s'arrête seul à
 // 480 000 échantillons, et une minuterie le coupe aussi), vers le seul fichier `voix.wav` du dossier d'Igor, créé
 // en 600 (« umask 177 », texte constant : aucun texte venu d'ailleurs n'entre dans cette commande).
@@ -22,7 +24,7 @@ Singleton {
     readonly property bool ecoute: etat === "ecoute"
     readonly property bool visible_: etat === "ecoute" || etat === "envoi" || avis !== ""
     // Possible : Igor est relié, la session est ouverte (pas verrouillée, pas en veille), aucune question en cours.
-    readonly property bool possible: Theme.demo || (Igor.relie && Igor.etat.presence === "actif" && !Igor.occupe && Igor.dossier !== "/igor")
+    readonly property bool possible: Theme.demo || (Igor.relie && Igor.etat.presence === "actif" && !Fils.occupe && !Fils.charge && Igor.dossier !== "/igor")
     readonly property string fichier: Igor.dossier + "/voix.wav"
     readonly property int dureeMax: 30000
     readonly property int appuiCourt: 300      // en dessous : un simple appui, le micro ne s'ouvre pas
@@ -37,11 +39,29 @@ Singleton {
         avis = "";
         if (Theme.demo) { etat = "ecoute"; return; }
         etat = "attente";
+        _session = ""; _echu = false;
+        var tour = ++_tour;
+        Igor.demande({ commande: "session" }, null, function (o) {
+            if (tour !== voix._tour) return;
+            voix._session = o.ok && o.presence === "actif" ? "actif" : "non";
+            if (voix._echu) voix.ouvrir();
+        }, 3000);
         avant.restart();
+    }
+    property string _session: ""           // "" : pas encore de réponse ; "actif" ; "non" (verrouillé, en veille, inconnu)
+    property bool _echu: false             // les 0,3 seconde sont passées
+    property int _tour: 0
+    // Le micro s'ouvre : la touche est toujours tenue, et le service vient de dire la session ouverte.
+    function ouvrir() {
+        if (etat !== "attente" || _session === "") return;
+        if (_session !== "actif" || !possible) { etat = ""; if (_session !== "actif") dire("Écran verrouillé : le micro reste fermé."); return; }
+        etat = "ecoute";
+        duree.restart();
+        enregistreur.running = true;
     }
     // Le geste local « touche relâchée ».
     function fin() {
-        if (etat === "attente") { avant.stop(); etat = ""; Bureau.ouvrir("volet"); return; }      // un simple appui : écrire
+        if (etat === "attente") { avant.stop(); _tour++; etat = ""; if (!_echu) Bureau.ouvrir("volet"); return; }      // un simple appui : écrire
         if (etat !== "ecoute") return;
         if (Theme.demo) { etat = ""; return; }
         etat = "envoi";
@@ -56,9 +76,8 @@ Singleton {
         interval: voix.appuiCourt
         onTriggered: {
             if (voix.etat !== "attente" || !voix.possible) { voix.etat = ""; return; }
-            voix.etat = "ecoute";
-            duree.restart();
-            enregistreur.running = true;
+            voix._echu = true;
+            voix.ouvrir();          // si le service n'a pas encore répondu, c'est sa réponse qui ouvrira (ou non)
         }
     }
     Timer { id: duree; interval: voix.dureeMax; onTriggered: voix.fin() }
@@ -87,7 +106,7 @@ Singleton {
             var texte = typeof o.texte === "string" ? o.texte.trim().slice(0, 500) : "";
             if (texte === "") { dire("Je n'ai rien entendu."); return; }
             Bureau.ouvrir("volet");
-            Igor.demander(texte);          // une question ordinaire : affichée, puis la réponse d'Igor
+            Fils.demander(texte);          // une question ordinaire : affichée, puis la réponse d'Igor
         });
     }
 }

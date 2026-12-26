@@ -5,6 +5,9 @@
 # Puis la maison (tuiles de la pièce, recherche du lanceur, Entrée qui bascule), les fichiers (le vrai « fd » dans
 # un dossier personnel fabriqué, un nom de fichier piégé, un faux « xdg-open » qui note ce qu'il reçoit) et la voix
 # (un faux « pw-record » qui écrit un fichier WAV fabriqué : il n'y a ici ni micro ni PipeWire).
+# Puis les fils de discussion (une question part dans un vrai fil, la réponse arrive au fur et à mesure, le bouton
+# « Arrêter » apparaît, un fil trouvé par le lanceur s'ouvre et se continue), et USBGuard (un faux « usbguard » et un faux
+# « pgrep » : la notification d'un appareil bloqué au nom hostile ; les boutons ne sont pas appuyés : pas de pointeur ici).
 #
 #   nix shell nixpkgs#quickshell nixpkgs#sway nixpkgs#grim nixpkgs#wtype nixpkgs#fd -c bash bureau/surcouche/banc/essai-reel.sh
 #
@@ -28,6 +31,10 @@ export WAYLAND_DISPLAY="$(ls "$XDG_RUNTIME_DIR" | grep -m1 '^wayland-[0-9]*$')"
 # Un dossier personnel fabriqué, avec un nom de fichier piégé et un dossier caché.
 export HOME="$t/maison"; mkdir -p "$HOME/Documents" "$HOME/.cache" "$HOME/Notes"
 touch "$HOME/Documents/plan-bureau.pdf" "$HOME/.cache/bureau-cache.txt" "$HOME/Notes/bureau \$(touch PIRATE) ; pirate.txt"
+# Ce qui ne doit jamais s'ouvrir directement : un lanceur, un script, un programme sans suffixe.
+printf '[Desktop Entry]\nType=Application\nName=Facture\nExec=touch %s/PIRATE3\n' "$t" > "$HOME/Documents/lanceurpiege.desktop"
+printf '#!/bin/sh\ntouch %s/PIRATE3\n' "$t" > "$HOME/Documents/scriptpiege.sh"
+printf '#!/bin/sh\ntouch %s/PIRATE3\n' "$t" > "$HOME/Documents/outilpiege"; chmod +x "$HOME/Documents/outilpiege"
 # De faux outils, devant les vrais : ils notent leurs arguments, un par ligne.
 mkdir -p "$t/faux-outils"
 cat > "$t/faux-outils/xdg-open" <<FIN
@@ -44,7 +51,25 @@ trap 'echo "arrêt par INT" >> "$t/micro.log"; exit 0' INT
 trap 'echo "arrêt par TERM" >> "$t/micro.log"; exit 0' TERM
 while :; do sleep 0.1; done
 FIN
-chmod +x "$t/faux-outils/xdg-open" "$t/faux-outils/pw-record"
+# Un faux USBGuard : « watch » signale un changement chaque seconde, « list-devices --blocked » rend le fichier
+# usb.txt, tout le reste est noté. Et un faux « pgrep » : l'écran est « verrouillé » tant que le fichier verrou existe.
+cat > "$t/faux-outils/usbguard" <<FIN
+#!/bin/sh
+case "\$1" in
+  watch) while :; do echo "[device] PresenceChanged: id=1 event=Insert target=block"; sleep 1; done ;;
+  list-devices) [ "\$2" = "--blocked" ] && [ "\$#" = 2 ] && cat "$t/usb.txt" 2>/dev/null ;;
+  *) echo "\$# argument(s) : \$*" >> "$t/usb.log" ;;
+esac
+FIN
+cat > "$t/faux-outils/pgrep" <<FIN
+#!/bin/sh
+echo "pgrep \$*" >> "$t/pgrep.log"
+[ -e "$t/verrou" ] && exit 0
+exit 1
+FIN
+chmod +x "$t/faux-outils/xdg-open" "$t/faux-outils/pw-record" "$t/faux-outils/usbguard" "$t/faux-outils/pgrep"
+export IGOR_USBGUARD=1
+: > "$t/usb.log"
 export PATH="$t/faux-outils:$PATH"
 : > "$t/micro.log"; : > "$t/ouvert.log"
 
@@ -60,8 +85,14 @@ rate() { echo "ÉCHEC : $1"; code=1; }
 # --- le volet : les tuiles de la pièce viennent de la prise ; puis une question au clavier ---
 geste volet; sleep 2
 grim "$ici/captures/reel-volet.png"
-wtype -s 800 -d 20 "bonjour Igor" -s 300 -k Return; sleep 4
+wtype -s 800 -d 20 "bonjour Igor" -s 300 -k Return; sleep 1.2
+grim "$ici/captures/reel-fil-flux.png"          # la réponse en train d'arriver : l'étape, le début du texte, « Arrêter »
+sleep 3
 grim "$ici/captures/reel-conversation.png"
+# Une longue réponse en cours : le bouton « Arrêter » est là (le banc n'a pas de pointeur pour l'appuyer).
+wtype -s 400 -d 20 "raconte" -s 300 -k Return; sleep 2
+grim "$ici/captures/reel-fil-arrete.png"
+sleep 12
 geste concentration; sleep 1
 geste telephone; sleep 2
 geste reglages; sleep 2
@@ -76,13 +107,43 @@ grim "$ici/captures/lanceur-maison-fichiers.png"
 # Une flèche vers le bas choisit le premier résultat, la lampe ; Entrée la bascule.
 wtype -s 400 -k Down -s 400 -k Return; sleep 2
 grep -q "'commande': 'maison', 'q': 'bureau'" "$t/faux.log" || rate "la recherche « maison » n'est pas arrivée à la prise"
+# Six touches rapprochées : une seule demande au site, pour le mot entier.
+[ "$(grep -c "'commande': 'maison', 'q'" "$t/faux.log")" = 1 ] || rate "la recherche a fait $(grep -c "'commande': 'maison', 'q'" "$t/faux.log") demandes pour un mot"
+[ "$(grep -c "'commande': 'fils', 'q'" "$t/faux.log")" = 1 ] || rate "la recherche des fils a fait $(grep -c "'commande': 'fils', 'q'" "$t/faux.log") demandes pour un mot"
 grep "'commande': 'maison_action'" "$t/faux.log" | grep "'id': 'a1'" | grep -q "'action': 'basculer'" || rate "Entrée n'a pas basculé la lampe"
+# « Trop de demandes » (le faux site le dit pour « bureaux ») : la lampe trouvée juste avant reste à l'écran, et se
+# commande encore.
+wtype -s 400 -d 20 "x"; sleep 1.5
+grim "$ici/captures/reel-lanceur-trop-de-demandes.png"
+grep -q "'commande': 'maison', 'q': 'bureaux'" "$t/faux.log" || rate "la seconde recherche n'est pas partie"
+wtype -s 400 -k Down -s 400 -k Return; sleep 1.5
+[ "$(grep -c "'commande': 'maison_action'" "$t/faux.log")" = 2 ] || rate "après « trop de demandes », le dernier résultat n'est plus là"
 # Un nom de fichier piégé : il doit arriver à xdg-open en UN argument, tel quel, et rien ne doit s'exécuter.
 wtype -s 400 -M ctrl a -m ctrl -s 200 -d 20 "pirate"; sleep 3
 wtype -s 400 -k Down -s 400 -k Return; sleep 2
 [ "$(sed -n 1p "$t/ouvert.log")" = "1 argument(s)" ] && [ "$(sed -n 2p "$t/ouvert.log")" = "$HOME/Notes/bureau \$(touch PIRATE) ; pirate.txt" ] || rate "xdg-open n'a pas reçu le chemin en un seul argument : $(cat "$t/ouvert.log")"
 [ -z "$(find "$t" -name PIRATE)" ] || rate "un nom de fichier a été exécuté"
 grep -q "bureau-cache" "$t/ouvert.log" && rate "un fichier d'un dossier caché a été proposé"
+# Un lanceur, un script, un programme : c'est leur dossier qui s'ouvre, jamais eux.
+for piege in lanceurpiege scriptpiege outilpiege; do
+  : > "$t/ouvert.log"
+  geste lanceur; sleep 1
+  wtype -s 300 -d 20 "$piege"; sleep 3
+  wtype -s 400 -k Down -s 400 -k Return; sleep 2
+  [ "$(cat "$t/ouvert.log")" = "1 argument(s)
+$HOME/Documents" ] || rate "« $piege » : xdg-open a reçu autre chose que son dossier : $(cat "$t/ouvert.log")"
+done
+[ -z "$(find "$t" -name PIRATE3)" ] || rate "un lanceur, un script ou un programme a été lancé"
+# Un fil trouvé par le lanceur s'ouvre dans le volet (son titre et ses textes « sales » restent du texte), et se continue.
+geste lanceur; sleep 1
+wtype -s 300 -d 20 "vacances"; sleep 3
+grim "$ici/captures/reel-lanceur-fils.png"
+wtype -s 400 -k Down -s 400 -k Return; sleep 3
+grim "$ici/captures/reel-fil-ouvert.png"
+grep -q "'commande': 'fil', 'id': '22222222-2222-4222-8222-222222222222'" "$t/faux.log" || rate "le fil choisi dans le lanceur n'a pas été demandé à la prise"
+wtype -s 400 -d 20 "et ensuite" -s 300 -k Return; sleep 4
+grep -q "'commande': 'fil_message', 'id': '22222222-2222-4222-8222-222222222222', 'texte': 'et ensuite'" "$t/faux.log" || rate "la suite n'est pas partie dans le fil ouvert"
+geste fermer; sleep 1
 # Un motif qui ressemble à une option ou à une commande : pris à la lettre, il ne trouve rien et ne casse rien.
 geste lanceur; sleep 1
 wtype -s 300 -d 20 -- '--exec touch PIRATE2 $(touch PIRATE2)'; sleep 3
@@ -100,6 +161,14 @@ geste voixDebut; sleep 1.5; geste voixFin; sleep 1
 [ ! -s "$t/micro.log" ] || rate "le micro s'est ouvert écran verrouillé"
 kill -USR1 $F; sleep 2
 geste fermer; sleep 1
+# L'écran vient de se verrouiller, mais le fichier d'état dit encore « actif » : la prise, interrogée à l'instant, le
+# sait, et le micro reste fermé.
+kill -USR2 $F; sleep 1
+geste voixDebut; sleep 1.5; geste voixFin; sleep 1
+[ ! -s "$t/micro.log" ] || rate "le micro s'est ouvert alors que l'écran venait de se verrouiller"
+grep -q "'commande': 'session'" "$t/faux.log" || rate "l'état de la session n'a pas été redemandé à l'instant"
+kill -USR2 $F; sleep 1
+geste fermer; sleep 1
 # Touche tenue : l'écoute (témoin dans la barre), puis la transcription part comme une question ordinaire.
 geste voixDebut; sleep 2
 grim "$ici/captures/reel-voix.png"
@@ -111,11 +180,24 @@ grep -q -- "--rate 16000 --channels 1 --format s16 --sample-count 480000 -- $XDG
 grep -q "arrêt par INT" "$t/micro.log" || rate "pw-record n'a pas été arrêté par SIGINT"
 grep -q "^voix 16044 0o600 b'RIFF' b'WAVE'" "$t/faux.log" || rate "l'enregistrement n'est pas arrivé entier et en 600 à la prise : $(grep '^voix' "$t/faux.log")"
 [ ! -e "$XDG_RUNTIME_DIR/igor/voix.wav" ] || rate "l'enregistrement n'a pas été supprimé"
-grep -q "'commande': 'parler', 'texte': 'allume la lampe du bureau'" "$t/faux.log" || rate "le texte reconnu n'est pas parti comme une question"
+grep -q "'commande': 'fil_message', 'id': '[0-9a-f-]*', 'texte': 'allume la lampe du bureau'" "$t/faux.log" || rate "le texte reconnu n'est pas parti comme une question, dans un fil"
+geste fermer; sleep 1
+
+# --- USBGuard : un appareil bloqué, au nom hostile ---
+printf '%s\n' '12: block id 1234:5678 serial "x" name "Clavier <b>sûr</b> $(touch PIRATE4) \" with-interface 08:06:50" hash "h" parent-hash "p" via-port "1-2" with-interface { 03:01:01 08:06:50 } with-connect-type "hotplug"' > "$t/usb.txt"
+sleep 4
+grim "$ici/captures/reel-usb.png"
+# Sans appui sur le bouton (le banc n'a pas de pointeur), rien n'est autorisé, et rien n'est même tenté.
+[ ! -s "$t/usb.log" ] || rate "un appareil a été autorisé sans aucun geste : $(cat "$t/usb.log")"
+[ -z "$(find "$t" -name PIRATE4)" ] || rate "le nom d'un appareil USB a été exécuté"
+grep -q "usb\|USB\|1234:5678" "$t/faux.log" && rate "quelque chose d'un appareil USB est parti vers le service d'Igor"
 kill $Q $S $F 2>/dev/null; wait 2>/dev/null
 
 grep -q "'commande': 'piece'" "$t/faux.log" || rate "la pièce n'a pas été demandée à la prise"
-grep -q "'commande': 'parler', 'texte': 'bonjour Igor'" "$t/faux.log" || rate "la question n'est pas arrivée à la prise"
+grep -q "'commande': 'fil_nouveau'" "$t/faux.log" || rate "aucun fil n'a été créé pour la première question"
+[ "$(grep -c "'commande': 'fil_nouveau'" "$t/faux.log")" = 1 ] || rate "plusieurs fils ont été créés : le fil courant n'est pas réutilisé"
+grep -q "'commande': 'fil_message', 'id': '11111111-1111-4111-8111-111111111111', 'texte': 'bonjour Igor'" "$t/faux.log" || rate "la question n'est pas partie dans le fil"
+grep -q "'commande': 'parler'" "$t/faux.log" && { echo "ÉCHEC : le volet écrit encore par l'ancien chemin (parler)"; code=1; }
 grep -q "'commande': 'concentration'" "$t/faux.log" || rate "la concentration n'est pas arrivée à la prise"
 grep -q "'commande': 'sonner'" "$t/faux.log" || rate "« faire sonner » n'est pas arrivé à la prise"
 if grep -E "qml|\.qml" "$t/qs.log" | grep -E "WARN|ERROR"; then echo "ÉCHEC : QML se plaint"; code=1; fi

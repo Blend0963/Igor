@@ -10,10 +10,12 @@ Singleton {
     readonly property var toutes: Theme.demo ? demoToutes : (reel.item ? reel.item.toutes : [])
     property var surgies: []
     readonly property bool actif: Theme.demo || reel.item !== null
+    readonly property bool usb: Usb.actif       // (ce qui fait vivre le guet des appareils USB bloqués)
 
     function surgir(n) { if (surgies.indexOf(n) < 0) surgies = surgies.concat([n]); }
     function retirer(n) { surgies = surgies.filter(x => x !== n); }
     function fermer(n) { retirer(n); if (Theme.demo) demoToutes = demoToutes.filter(x => x !== n); else n.dismiss(); }
+    // (Une notification locale, comme celle d'un appareil USB bloqué, a la même forme et son propre `dismiss`.)
     function toutFermer() { var liste = toutes.slice(); for (var i = 0; i < liste.length; i++) fermer(liste[i]); }
 
     // ----- démonstration -----
@@ -27,10 +29,11 @@ Singleton {
     ]
     Component.onCompleted: {
         if (Theme.demo && Quickshell.env("IGOR_OUVRIR") === "notifs")
+            // Seulement ce qui existe : une notification d'une application, une d'Igor, un appareil USB bloqué.
             surgies = [
-                faux("Téléphone · message", "telephone", "", "« J'arrive dans 10 minutes. »", ["Répondre d'ici", "Ignorer"], false),
-                faux("Presse-papiers du téléphone", "pages", "", "Un code à 6 chiffres vient d'être copié sur le téléphone.", ["Coller ici"], true),
-                faux("Le téléphone s'éloigne", "cadenas", "", "Je verrouille cette machine dans 30 secondes.", ["Annuler", "Verrouiller tout de suite"], false)
+                faux("Messagerie", "", "Nouveau message", "« J'arrive dans 10 minutes. »", ["Ouvrir"], false),
+                faux("Igor", "bulle", "", "La machine à laver a terminé.", [], false),
+                faux("USB", "cadenas", "Appareil USB bloqué : Clé de 32 Go", "Il se présente comme : stockage. Il reste bloqué tant que vous ne l'autorisez pas.", ["Autoriser cette fois", "Ignorer"], false)
             ];
     }
 

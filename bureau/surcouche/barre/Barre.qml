@@ -42,7 +42,7 @@ PanelWindow {
                 opacity: Igor.present ? 1 : 0.45
                 scale: zoneOeil.pressed ? 0.9 : zoneOeil.containsMouse ? 1.08 : 1
                 Behavior on scale { NumberAnimation { duration: Theme.court; easing.type: Theme.courbe } }
-                Oeil { taille: 20; pense: Igor.occupe; ecoute: Voix.ecoute; couleur: Igor.present && !Igor.relie ? Theme.doux : Theme.rouge }
+                Oeil { taille: 20; pense: Fils.occupe; ecoute: Voix.ecoute; couleur: Igor.present && !Igor.relie ? Theme.doux : Theme.rouge }
                 MouseArea { id: zoneOeil; anchors.fill: parent; anchors.margins: -8; hoverEnabled: true; onClicked: fenetre.basculer("volet") }
             }
             // Le témoin de micro : visible tant qu'Igor écoute (et le temps de dire ce qu'il en a fait). Un appui arrête.

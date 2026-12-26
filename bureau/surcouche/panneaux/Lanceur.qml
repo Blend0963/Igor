@@ -4,8 +4,8 @@ import qs
 import qs.composants
 import qs.services
 
-// Le lanceur : on tape, on choisit une application, un appareil de la maison, un fichier, ou l'on pose la question
-// à Igor (Tab). Les applications et « Demander à Igor » sont là tout de suite ; la maison (par la prise du service
+// Le lanceur : on tape, on choisit une application, un appareil de la maison, un fichier, un fil de discussion, ou
+// l'on pose la question à Igor (Tab). Les applications et « Demander à Igor » sont là tout de suite ; la maison (par la prise du service
 // d'Igor) et les fichiers (recherche locale) arrivent un instant après, à partir de 2 caractères.
 // Le choix suit la ligne, pas son rang : une section qui arrive ou s'efface ne déplace jamais ce qu'Entrée va faire,
 // et rien de la maison n'est choisi sans les flèches ou la souris (Entrée ne bascule pas un appareil par surprise).
@@ -23,7 +23,8 @@ Panneau {
     // La maison et les fichiers ne sont montrés que s'ils répondent au texte tel qu'il est écrit maintenant.
     readonly property var maison: actif && texte.length >= 2 && Maison.pour === texte.slice(0, 60) ? Maison.resultats : []
     readonly property var fichiers: actif && texte.length >= 2 && Fichiers.pour === texte.slice(0, 100) ? Fichiers.resultats : []
-    onTexteChanged: { cle = ""; if (actif) { Maison.chercher(texte); Fichiers.chercher(texte); } }
+    readonly property var fils: actif && texte.length >= 2 && Fils.pour === texte.slice(0, 200) ? Fils.resultats : []
+    onTexteChanged: { cle = ""; if (actif) { Maison.chercher(texte); Fichiers.chercher(texte); Fils.chercher(texte); } }
 
     // Les lignes, dans l'ordre de l'écran : { genre: "titre" | "appli" | "maison" | "fichier" | "igor", cle, … }
     readonly property var lignes: {
@@ -34,6 +35,8 @@ Panneau {
         for (i = 0; i < maison.length; i++) l.push({ genre: "maison", cle: "m:" + maison[i].id, objet: maison[i] });
         if (fichiers.length > 0) l.push({ genre: "titre", cle: "", titre: "Fichiers" });
         for (i = 0; i < fichiers.length; i++) l.push({ genre: "fichier", cle: "f:" + i + ":" + fichiers[i].chemin, objet: fichiers[i] });
+        if (fils.length > 0) l.push({ genre: "titre", cle: "", titre: "Fils" });
+        for (i = 0; i < fils.length; i++) l.push({ genre: "fil", cle: "t:" + fils[i].id, objet: fils[i] });
         if (igor) { l.push({ genre: "titre", cle: "", titre: "Igor" }); l.push({ genre: "igor", cle: "igor", objet: null }); }
         return l;
     }
@@ -52,11 +55,11 @@ Panneau {
     }
 
     onOuvertChanged: {
-        if (!ouvert) { Maison.chercher(""); Fichiers.chercher(""); return; }
-        saisie.text = Theme.demo && Bureau.demande === "lanceur" ? "bureau" : Bureau.amorce;
+        if (!ouvert) { Maison.chercher(""); Fichiers.chercher(""); Fils.chercher(""); return; }
+        saisie.text = Theme.demo && (Bureau.demande === "lanceur" || Bureau.demande === "lanceur-fils") ? "bureau" : Bureau.amorce;
         Bureau.amorce = "";
         cle = "";
-        Maison.chercher(texte); Fichiers.chercher(texte);
+        Maison.chercher(texte); Fichiers.chercher(texte); Fils.chercher(texte);
         saisie.forceActiveFocus();
     }
     function demanderIgor() { if (!igor) return; Bureau.amorce = texte; Bureau.ouvrir("volet"); }
@@ -67,6 +70,7 @@ Panneau {
             if (l.genre === "appli") { Bureau.fermer(); Applis.lancer(l.objet); }
             else if (l.genre === "maison") Maison.basculer(l.objet.id);        // le lanceur reste : on voit le résultat
             else if (l.genre === "fichier") { Fichiers.ouvrir(l.objet.chemin); Bureau.fermer(); }      // avant de fermer : fermer oublie les résultats
+            else if (l.genre === "fil") { Bureau.ouvrir("volet"); Fils.ouvrir(l.objet.id); }      // le fil s'ouvre dans le volet
             else demanderIgor();
             return;
         }
@@ -141,12 +145,13 @@ Panneau {
                             visible: !rangee.titre
                             anchors.fill: parent
                             choisi: rangee.choisi
-                            titre: rangee.titre ? "" : rangee.modelData.genre === "igor" ? "Demander à Igor : « " + lanceur.texte + " »" : rangee.modelData.genre === "appli" ? rangee.o.name : rangee.o.nom
+                            titre: rangee.titre ? "" : rangee.modelData.genre === "igor" ? "Demander à Igor : « " + lanceur.texte + " »" : rangee.modelData.genre === "appli" ? rangee.o.name : rangee.modelData.genre === "fil" ? rangee.o.titre : rangee.o.nom
                             detail: {
                                 var g = rangee.modelData.genre;
                                 if (g === "appli") return rangee.o.genericName || rangee.o.comment || "application";
                                 if (g === "maison") return lanceur.detailMaison(rangee.o, rangee.choisi);
                                 if (g === "fichier") return rangee.o.dossier;
+                                if (g === "fil") return rangee.o.extrait;
                                 return "";
                             }
                             picto: {
@@ -154,7 +159,7 @@ Panneau {
                                 if (g === "appli") return rangee.o.picto || "";
                                 if (g === "maison") return Maison.pictos[rangee.o.type] || "";
                                 if (g === "fichier") return rangee.o.estDossier ? "pages" : "notes";
-                                return g === "igor" ? "bulle" : "";
+                                return g === "igor" || g === "fil" ? "bulle" : "";
                             }
                             image: rangee.modelData.genre !== "appli" || rangee.o.picto || !rangee.o.icon ? "" : Quickshell.iconPath(rangee.o.icon, true)
                             allume: rangee.modelData.genre === "maison" && rangee.o.actif

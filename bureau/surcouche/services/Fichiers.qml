@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs
+import "ouvrir.js" as Ouvrir
 
 // La recherche de fichiers du lanceur : par nom, dans le dossier personnel, hors dossiers cachés. Rien ne passe par
 // le réseau ni par Igor. L'outil (`fd`) est lancé par une liste d'arguments fixe, sans interpréteur de commandes ;
@@ -10,6 +11,8 @@ import qs
 // être lu ni comme une option, ni comme une expression, ni comme une commande. Huit résultats au plus ; la
 // recherche précédente est arrêtée dès qu'une autre commence, et toute recherche est coupée après 4 secondes.
 // Ouvrir : `xdg-open` avec le chemin en argument unique, et seulement un chemin que cette recherche a rendu.
+// Jamais un lanceur (`.desktop`), un script ni un fichier exécutable : pour ceux-là, c'est le dossier qui les contient
+// qui s'ouvre (un fichier téléchargé ne doit pas pouvoir se lancer d'un appui sur Entrée).
 Singleton {
     id: fichiers
 
@@ -87,6 +90,6 @@ Singleton {
     function ouvrir(chemin) {
         if (Theme.demo || maison === "") return;
         for (var i = 0; i < resultats.length; i++)
-            if (resultats[i].chemin === chemin && chemin.indexOf(maison + "/") === 0) { Quickshell.execDetached(["xdg-open", chemin]); return; }
+            if (resultats[i].chemin === chemin && chemin.indexOf(maison + "/") === 0) { Quickshell.execDetached(Ouvrir.commande(resultats[i])); return; }
     }
 }

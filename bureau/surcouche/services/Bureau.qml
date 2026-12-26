@@ -30,7 +30,8 @@ Singleton {
     // Mode démonstration : IGOR_OUVRIR choisit ce qui est ouvert au lancement (pour les captures).
     readonly property string demande: Theme.demo ? (Quickshell.env("IGOR_OUVRIR") || "") : ""
     Component.onCompleted: {
-        if (demande === "conversation" || demande === "voix" || demande === "reglage") ouvrir("volet");
+        if (["conversation", "voix", "reglage", "volet-fil", "volet-fils"].indexOf(demande) >= 0) ouvrir("volet");
+        else if (demande === "lanceur-fils") ouvrir("lanceur");
         else if (demande === "indicateur") { indicVisible = true; }
         else ouvrir(demande);
     }

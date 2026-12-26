@@ -3,24 +3,30 @@ import qs
 import qs.composants
 import qs.services
 
-// Le volet d'Igor, sous l'œil : lui parler, la pièce, le téléphone, cette machine, les notifications gardées.
-// Tout texte venu d'Igor ou d'une notification est affiché tel quel, en texte brut.
+// Le volet d'Igor, sous l'œil : lui parler (dans un fil de discussion, le même que sur le téléphone), vos fils,
+// la pièce, le téléphone, cette machine, les notifications gardées.
+// Tout texte venu d'Igor, d'un fil ou d'une notification est affiché tel quel, en texte brut (composant Texte).
 Panneau {
     id: volet
-    readonly property bool conversation: Igor.fil.count > 0
+    readonly property bool conversation: Fils.vue !== ""      // un fil ou la liste des fils : toute la hauteur
+    readonly property bool enFil: Fils.vue === "fil"
+    readonly property bool enListe: Fils.vue === "liste"
     readonly property real hauteurVoulue: tete.height + 12 + colonne.height + 2 * bord + 8
 
     onOuvertChanged: {
         if (!ouvert) return;
         Reseau.rafraichir();
         Maison.rafraichir();
-        if (Bureau.amorce !== "") { var t = Bureau.amorce; Bureau.amorce = ""; Igor.demander(t); }
-        (conversation ? reponse : question).prendre();
+        if (Bureau.amorce !== "") { var t = Bureau.amorce; Bureau.amorce = ""; Fils.demander(t); }
+        champVoulu().prendre();
     }
-    onConversationChanged: if (ouvert) (conversation ? reponse : question).prendre()
+    function champVoulu() { return enFil ? reponse : enListe ? recherche : question; }
+    readonly property string vue: Fils.vue
+    onVueChanged: { if (enListe) recherche.vider(); if (ouvert) champVoulu().prendre(); }
 
     function depuis(ms) {
         if (ms === null || ms === undefined) return "";
+        // En démonstration, les heures sont des écarts (négatifs) par rapport à « maintenant ».
         var s = Math.max(0, Math.round((Igor.maintenant - ms) / 1000));
         if (s < 90) return "à l'instant";
         if (s < 3600) return "il y a " + Math.round(s / 60) + " min";
@@ -33,7 +39,7 @@ Panneau {
     Item {
         id: tete
         width: parent.width; height: 38
-        Oeil { id: oeil; x: 2; anchors.verticalCenter: parent.verticalCenter; taille: 22; pense: Igor.occupe; ecoute: Voix.ecoute; couleur: Igor.present && !Igor.relie ? Theme.doux : Theme.rouge }
+        Oeil { id: oeil; x: 2; anchors.verticalCenter: parent.verticalCenter; taille: 22; pense: Fils.occupe; ecoute: Voix.ecoute; couleur: Igor.present && !Igor.relie ? Theme.doux : Theme.rouge }
         Texte { anchors.left: oeil.right; anchors.leftMargin: 12; anchors.verticalCenter: parent.verticalCenter; text: "Igor"; font.pixelSize: 26; font.weight: Font.Light }
         Row {
             visible: Igor.present
@@ -71,9 +77,18 @@ Panneau {
                 actif: Igor.present
                 micro: Voix.possible || Voix.etat !== ""
                 ecoute: Voix.ecoute
-                onValide: t => { vider(); Igor.demander(t); }
+                onValide: t => { vider(); Fils.demander(t); }
                 onVoixDebut: Voix.debut()
                 onVoixFin: { Voix.fin(); prendre(); }
+            }
+            // Les fils de discussion : reprendre celui en cours, ou les voir tous (les mêmes que sur le téléphone).
+            Row {
+                visible: Igor.relie
+                x: 4
+                spacing: 18
+                Lien { visible: Fils.messages.count > 0; texte: "Reprendre le fil"; onActive: Fils.montrer() }
+                Lien { texte: "Vos fils"; onActive: Fils.voirListe() }
+                Lien { visible: Fils.messages.count > 0; texte: "Nouveau fil"; onActive: Fils.nouveau() }
             }
             Texte {
                 visible: !Igor.present
@@ -280,45 +295,71 @@ Panneau {
         }
     }
 
-    // ----- la conversation -----
+    // ----- un fil de discussion -----
     Item {
         id: echange
         anchors.top: tete.bottom; anchors.topMargin: 12
         anchors.bottom: parent.bottom
         anchors.left: parent.left; anchors.right: parent.right
-        opacity: volet.conversation ? 1 : 0
+        opacity: volet.enFil ? 1 : 0
         visible: opacity > 0.001
         Behavior on opacity { NumberAnimation { duration: Theme.moyen; easing.type: Theme.courbe } }
 
         Item {
-            id: revenir
-            width: rangRevenir.width; height: rangRevenir.height
-            opacity: Igor.occupe ? 0.4 : zoneRevenir.containsMouse ? 1 : 0.75
+            id: enTete
+            width: parent.width; height: 20
+            Lien { icone: "retour"; texte: "Le volet"; onActive: Fils.revenir() }
             Row {
-                id: rangRevenir
-                spacing: 6
-                Icone { nom: "retour"; taille: 16; couleur: Theme.doux; anchors.verticalCenter: parent.verticalCenter }
-                Texte { text: "Revenir au volet"; color: Theme.doux; font.pixelSize: 13 }
+                anchors.right: parent.right
+                spacing: 18
+                Lien { texte: "Vos fils"; inerte: Fils.occupe; onActive: Fils.voirListe() }
+                Lien { texte: "Nouveau fil"; inerte: Fils.occupe || Fils.charge; onActive: Fils.nouveau() }
             }
-            MouseArea { id: zoneRevenir; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true; onClicked: Igor.oublier() }
+        }
+        Column {
+            id: surLeFil
+            anchors.top: enTete.bottom; anchors.topMargin: 12
+            width: parent.width
+            spacing: 4
+            Texte { visible: Fils.titre !== ""; width: parent.width; text: Fils.titre; font.pixelSize: 16; font.weight: Font.Medium }
+            Texte {
+                visible: Fils.code
+                width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                color: Theme.muet; font.pixelSize: 12
+                text: "Fil d'Igor Code : il travaille sur son serveur. Rien ne s'exécute sur cette machine."
+            }
+            Texte {
+                visible: Fils.avant > 0
+                width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                color: Theme.muet; font.pixelSize: 12
+                text: Fils.avant + (Fils.avant > 1 ? " messages plus anciens sont" : " message plus ancien est") + " à lire sur le téléphone ou le site."
+            }
+            Texte {
+                visible: Fils.messages.count === 0 && !Fils.charge
+                width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                color: Theme.doux; font.pixelSize: 13
+                text: "Un nouveau fil. Vous le retrouverez sur le téléphone."
+            }
         }
         ListView {
             id: fil
-            anchors.top: revenir.bottom; anchors.topMargin: 10
-            anchors.bottom: reponse.top; anchors.bottomMargin: 16
+            anchors.top: surLeFil.bottom; anchors.topMargin: 10
+            anchors.bottom: pied.top; anchors.bottomMargin: 12
             width: parent.width
             clip: true
             spacing: 14
             verticalLayoutDirection: ListView.BottomToTop
             boundsBehavior: Flickable.StopAtBounds
-            model: Igor.fil
+            model: Fils.messages
             // le plus récent en bas : la liste est lue à l'envers
             delegate: Item {
                 id: bulle
                 required property int index
-                readonly property var message: Igor.fil.get(Igor.fil.count - 1 - index)
+                readonly property var message: Fils.messages.get(Fils.messages.count - 1 - index)
                 readonly property bool moi: message ? message.moi : false
                 readonly property string texte: message ? message.texte : ""
+                readonly property string etapes: message ? message.etapes : ""
+                readonly property bool enCours: Fils.occupe && index === 0
                 width: fil.width
                 height: moi ? dit.height : Math.max(22, recu.height)
 
@@ -332,32 +373,163 @@ Panneau {
                     Matiere { anchors.fill: parent; genre: "creux"; rayon: 20 }
                     Texte { id: texteDit; x: 16; y: 11; width: parent.width - 32; text: bulle.moi ? bulle.texte : ""; wrapMode: Text.Wrap; elide: Text.ElideNone; font.pixelSize: 14 }
                 }
-                // ce qu'Igor répond : l'œil et le texte, brut
-                Oeil { visible: !bulle.moi; y: 2; taille: 18; pense: Igor.occupe && bulle.index === 0 }
-                Texte {
+                // ce qu'Igor répond : l'œil, les étapes (ce qu'il a fait), puis le texte, brut
+                Oeil { visible: !bulle.moi; y: 2; taille: 18; pense: bulle.enCours }
+                Column {
                     id: recu
                     visible: !bulle.moi
                     x: 32
                     width: parent.width - 32
-                    text: bulle.moi ? "" : (bulle.texte === "" ? "…" : bulle.texte)
-                    wrapMode: Text.Wrap; elide: Text.ElideNone
-                    font.pixelSize: 14
-                    lineHeight: 1.3
-                    color: message && message.erreur ? Theme.ambreClair : Theme.texte
+                    spacing: 6
+                    Texte {
+                        visible: bulle.etapes !== ""
+                        width: parent.width
+                        text: bulle.etapes
+                        wrapMode: Text.Wrap; elide: Text.ElideNone
+                        color: Theme.muet; font.pixelSize: 12; lineHeight: 1.25
+                    }
+                    Texte {
+                        width: parent.width
+                        visible: !(bulle.moi || (bulle.texte === "" && bulle.etapes !== "" && !bulle.enCours))
+                        text: bulle.moi ? "" : (bulle.texte === "" ? "…" : bulle.texte)
+                        wrapMode: Text.Wrap; elide: Text.ElideNone
+                        font.pixelSize: 14
+                        lineHeight: 1.3
+                        color: bulle.message && bulle.message.erreur ? Theme.ambreClair : Theme.texte
+                    }
                 }
             }
         }
-        Champ {
-            id: reponse
+        Column {
+            id: pied
             anchors.bottom: parent.bottom
             width: parent.width
-            invite: Voix.ecoute ? "Igor écoute…" : Igor.occupe ? "Igor répond…" : "Répondre…"
-            actif: !Igor.occupe && Igor.present
-            micro: Voix.possible || Voix.etat !== ""
-            ecoute: Voix.ecoute
-            onValide: t => { vider(); Igor.demander(t); }
-            onVoixDebut: Voix.debut()
-            onVoixFin: { Voix.fin(); prendre(); }
+            spacing: 10
+            Texte { visible: Fils.avis !== "" && volet.enFil; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: Fils.avis; color: Theme.ambreClair; font.pixelSize: 13; x: 2 }
+            // pendant qu'Igor répond : ce qu'il fait, et le bouton pour l'arrêter
+            Item {
+                visible: Fils.occupe
+                width: parent.width; height: 32
+                Texte {
+                    x: 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - arret.width - 14
+                    text: Fils.etat !== "" ? Fils.etat : "Igor répond…"
+                    color: Theme.doux; font.pixelSize: 13
+                }
+                Bouton { id: arret; anchors.right: parent.right; texte: "Arrêter"; ton: "rouge"; onActive: Fils.arreter() }
+            }
+            Champ {
+                id: reponse
+                width: parent.width
+                invite: Voix.ecoute ? "Igor écoute…" : Fils.charge ? "Un instant…" : Fils.occupe ? "Igor répond…" : Fils.messages.count === 0 ? "Écrivez à Igor…" : "Répondre…"
+                actif: !Fils.occupe && !Fils.charge && Igor.present
+                micro: Voix.possible || Voix.etat !== ""
+                ecoute: Voix.ecoute
+                onValide: t => { vider(); Fils.demander(t); }
+                onVoixDebut: Voix.debut()
+                onVoixFin: { Voix.fin(); prendre(); }
+            }
         }
+    }
+
+    // ----- vos fils : les plus récents, ou ceux qui répondent à la recherche -----
+    Item {
+        id: liste
+        anchors.top: tete.bottom; anchors.topMargin: 12
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left; anchors.right: parent.right
+        opacity: volet.enListe ? 1 : 0
+        visible: opacity > 0.001
+        Behavior on opacity { NumberAnimation { duration: Theme.moyen; easing.type: Theme.courbe } }
+
+        Item {
+            id: enTeteListe
+            width: parent.width; height: 20
+            Lien { icone: "retour"; texte: "Le volet"; onActive: Fils.revenir() }
+            Lien { anchors.right: parent.right; texte: "Nouveau fil"; onActive: Fils.nouveau() }
+        }
+        Champ {
+            id: recherche
+            anchors.top: enTeteListe.bottom; anchors.topMargin: 12
+            width: parent.width
+            invite: "Chercher dans vos fils…"
+            icone: "chevron"
+            actif: Igor.present
+            onTexteChanged: if (volet.enListe) Fils.lister(texte)
+            onValide: t => { if (Fils.liste.length > 0) Fils.ouvrir(Fils.liste[0].id); }
+        }
+        Etiquette {
+            id: titreListe
+            anchors.top: recherche.bottom; anchors.topMargin: 16
+            x: 2
+            text: recherche.vide ? "Vos fils" : "Trouvés"
+        }
+        Texte {
+            anchors.top: titreListe.bottom; anchors.topMargin: 12
+            visible: Fils.liste.length === 0
+            width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
+            color: Theme.doux; font.pixelSize: 13; x: 2
+            text: Fils.avis !== "" ? Fils.avis : !Theme.demo && !Fils.listeDemandee ? "Un instant…" : recherche.vide ? "Aucun fil pour l'instant. Écrivez à Igor : le premier message en ouvre un." : "Aucun fil ne répond à cette recherche."
+        }
+        ListView {
+            anchors.top: titreListe.bottom; anchors.topMargin: 8
+            anchors.bottom: parent.bottom
+            width: parent.width
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            model: Fils.liste
+            delegate: Item {
+                id: rangFil
+                required property var modelData
+                required property int index
+                width: ListView.view.width
+                height: 58
+                Rectangle { anchors.fill: parent; radius: 16; color: "white"; opacity: zoneFil.containsMouse ? 0.06 : 0; Behavior on opacity { NumberAnimation { duration: Theme.court } } }
+                Rectangle { visible: rangFil.index > 0; x: 12; width: parent.width - 24; height: 1; color: Theme.ligne }
+                Texte {
+                    id: quand
+                    width: Math.ceil(implicitWidth) + 1
+                    x: Math.round(parent.width - width - 12)
+                    y: 11
+                    horizontalAlignment: Text.AlignRight
+                    elide: Text.ElideNone
+                    text: rangFil.modelData.enCours ? "en cours" : volet.depuis(rangFil.modelData.maj)
+                    color: rangFil.modelData.enCours ? Theme.ambreClair : Theme.muet
+                    font.pixelSize: 12
+                }
+                Texte {
+                    x: 12; y: 9
+                    width: parent.width - 24 - quand.width - 10
+                    text: (rangFil.modelData.epingle ? "• " : "") + rangFil.modelData.titre
+                    font.weight: Font.Medium
+                }
+                Texte {
+                    x: 12; y: 31
+                    width: parent.width - 24
+                    text: rangFil.modelData.code ? "Igor Code" + (rangFil.modelData.extrait !== "" ? " · " + rangFil.modelData.extrait : "") : rangFil.modelData.extrait
+                    color: Theme.doux; font.pixelSize: 13
+                }
+                MouseArea { id: zoneFil; anchors.fill: parent; hoverEnabled: true; onClicked: Fils.ouvrir(rangFil.modelData.id) }
+            }
+        }
+    }
+
+    // Un petit lien en texte (« Vos fils », « Nouveau fil »), avec un pictogramme éventuel.
+    component Lien: Item {
+        id: lien
+        property string texte: ""
+        property string icone: ""
+        property bool inerte: false
+        signal active()
+        width: rangLien.width; height: rangLien.height
+        opacity: inerte ? 0.4 : zoneLien.containsMouse ? 1 : 0.75
+        Row {
+            id: rangLien
+            spacing: 6
+            Icone { visible: lien.icone !== ""; nom: lien.icone; taille: 16; couleur: Theme.doux; anchors.verticalCenter: parent.verticalCenter }
+            Texte { text: lien.texte; color: Theme.doux; font.pixelSize: 13 }
+        }
+        MouseArea { id: zoneLien; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true; enabled: !lien.inerte; onClicked: lien.active() }
     }
 }

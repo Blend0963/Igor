@@ -12,7 +12,7 @@ Elle **habille, elle ne protège rien** : l'écran de verrouillage reste celui d
 | `Theme.qml` | les jetons (couleurs, polices, mesures) et **la** durée des animations |
 | `Commandes.qml` | les gestes reçus de l'extérieur (`quickshell ipc call igor <geste>`) |
 | `composants/` | la matière (`Matiere`, peinte sans nuanceur), pictogrammes, pastille, tuile, glissière, interrupteur, bouton, ligne, carte, segments, champ, panneau |
-| `services/` | des objets simples derrière lesquels se cachent les sources : `Igor` (fichier d'état et prise), `Maison` (tuiles de la pièce, recherche, actions), `Fichiers` (recherche locale), `Voix` (le micro, sur un geste), `Audio`, `Energie`, `Reseau`, `Ecran`, `Session`, `Lecteur`, `Notifs`, `Applis`, `Systeme`, `Horloge`, `Bureau` (quel panneau est ouvert), `Demo` |
+| `services/` | des objets simples derrière lesquels se cachent les sources : `Igor` (fichier d'état et prise), `Fils` (les fils de discussion : le courant, la réponse qui arrive, la liste), `Usb` (appareil USB bloqué, règles pures dans `usb.js`), `Maison` (tuiles de la pièce, recherche, actions), `Fichiers` (recherche locale), `Voix` (le micro, sur un geste), `Audio`, `Energie`, `Reseau`, `Ecran`, `Session`, `Lecteur`, `Notifs`, `Applis`, `Systeme`, `Horloge`, `Bureau` (quel panneau est ouvert), `Demo` |
 | `services/reel/` | les vraies sources (services natifs de Quickshell, commandes) : chargées seulement hors démonstration |
 | `barre/` | la barre ; `EspacesHyprland.qml` est **le seul fichier qui parle à Hyprland** |
 | `panneaux/` | le calque et ses panneaux (volet, réglages rapides, lanceur, touches), les notifications, l'indicateur |
@@ -31,7 +31,7 @@ quickshell -p … ipc call igor volet                # les gestes : parler, vole
 | Variable | Effet |
 |---|---|
 | `IGOR_DEMO=1` | mode démonstration : toutes les sources sont remplacées par les données fictives du croquis |
-| `IGOR_OUVRIR=volet\|conversation\|rapide\|indicateur\|lanceur\|notifs\|aide\|voix\|reglage` | en démonstration seulement : ce qui est ouvert au lancement |
+| `IGOR_OUVRIR=volet\|conversation\|volet-fil\|volet-fils\|lanceur-fils\|rapide\|indicateur\|lanceur\|notifs\|aide\|voix\|reglage` | en démonstration seulement : ce qui est ouvert au lancement |
 | `IGOR_SANS_ANIMATION=1` | aucune animation |
 
 Les calques s'appellent `igor-barre`, `igor-panneaux`, `igor-notifications`, `igor-indicateur` : le module NixOS demande à Hyprland son flou pour chacun, par son nom (`nixos/hyprland.nix`). Un nouveau calque doit y être ajouté.
@@ -57,7 +57,7 @@ nix shell nixpkgs#quickshell nixpkgs#sway nixpkgs#grim -c bash bureau/surcouche/
 nix shell nixpkgs#quickshell nixpkgs#sway nixpkgs#grim nixpkgs#wtype nixpkgs#fd -c bash bureau/surcouche/banc/essai-reel.sh
 ```
 
-Le second lance la surcouche **sans** démonstration devant un faux service d'Igor (`banc/fauxigor.py`) : lecture du fichier d'état, question tapée au clavier, réponse reçue en flux par la prise, concentration, « faire sonner » ; puis les tuiles de la pièce, la recherche « maison » du lanceur et Entrée qui bascule, la recherche de fichiers avec le vrai `fd` (un nom de fichier piégé doit arriver à un faux `xdg-open` en un seul argument, un texte tapé qui ressemble à une option ne doit rien exécuter), et la voix avec un faux `pw-record` qui écrit un fichier WAV fabriqué (simple appui sans micro, refus écran verrouillé, arguments exacts, arrêt par SIGINT, fichier en 600 puis supprimé, texte reconnu parti comme une question).
+Le second lance la surcouche **sans** démonstration devant un faux service d'Igor (`banc/fauxigor.py`) : lecture du fichier d'état, question tapée au clavier, réponse reçue en flux par la prise, concentration, « faire sonner » ; puis les tuiles de la pièce, la recherche « maison » du lanceur et Entrée qui bascule, la recherche de fichiers avec le vrai `fd` (un nom de fichier piégé doit arriver à un faux `xdg-open` en un seul argument, un texte tapé qui ressemble à une option ne doit rien exécuter), et la voix avec un faux `pw-record` qui écrit un fichier WAV fabriqué (simple appui sans micro, refus écran verrouillé, arguments exacts, arrêt par SIGINT, fichier en 600 puis supprimé, texte reconnu parti comme une question) ; puis les fils (la question part dans un vrai fil, créé une seule fois ; la réponse arrive en flux ; un fil trouvé par le lanceur s'ouvre et se continue), « trop de demandes » qui laisse le dernier résultat, un lanceur, un script et un programme dont seul le dossier s'ouvre, l'écran verrouillé à l'instant (la prise le sait avant le fichier d'état), et USBGuard avec un faux `usbguard` (notification d'un appareil au nom hostile, rien d'autorisé sans geste).
 
 ## Ce qui est essayé, ce qui ne l'est pas
 
@@ -66,6 +66,9 @@ Le second lance la surcouche **sans** démonstration devant un faux service d'Ig
 **Pas essayé** (à voir sur le portable) :
 
 - **le micro** : il n'y a ici ni micro ni PipeWire. L'enregistrement réel par `pw-record` (ses options, son arrêt propre par SIGINT, l'en-tête du fichier), la touche tenue puis relâchée dans Hyprland (en particulier Super relâché avant I : l'écoute s'arrêterait alors seule à 30 secondes, ou d'un appui sur le témoin) et la qualité de la transcription sont à voir sur le portable ;
+- **les fils contre le vrai site** : le banc ne parle qu'à un faux service ; le flux réel (longues réponses, Igor Code, fil repris depuis le téléphone pendant qu'il répond), le rôle administrateur et ses refus sont à voir sur le portable ;
+- **les boutons « Arrêter » et « Autoriser cette fois »** : le banc n'a pas de pointeur ; leur règle est essayée à part (la commande fixe et le numéro dans `bureau/tests`, l'arrêt d'un fil dans les essais du service), pas l'appui lui-même, ni le refus écran verrouillé ;
+- **USBGuard pour de bon** : le vrai démon, ses droits pour votre compte (`usbguard watch`, `list-devices`, `allow-device` sans `sudo`), la forme exacte de ses lignes, le réveil après la veille ; l'écran de verrouillage reconnu par `pgrep` ;
 - la maison contre le vrai site (droits du rôle, pièce reconnue), la glissière au doigt (aucun pointeur sur le banc : seule la démonstration `reglage.png` la montre), `xdg-open` avec de vraies applications ;
 - le flou derrière les panneaux, et Hyprland tout entier : les espaces de travail réels, l'écran qui a le clavier ;
 - les vrais services : volume et sortie (PipeWire), batterie et profils d'énergie, Wi-Fi, Bluetooth, mode avion, MPRIS, les vraies notifications et leurs actions ;
