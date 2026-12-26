@@ -23,6 +23,8 @@ import type { Bureau } from "./app-bureau.js";
 /** 2 Mo : environ 60 s en PCM 16 bits mono 16 kHz. */
 export const VOIX_MAX_OCTETS = 2 * 1024 * 1024;
 export const VOIX_PAR_MINUTE = 20;
+/** Un vrai plafond à l'heure (deux par minute en moyenne) : la transcription peut être payante, une clé peut être volée. */
+export const VOIX_PAR_HEURE = 120;
 export const VOIX_TEXTE_MAX = 500;
 /** Au-delà, la transcription est tenue pour en panne (le service a déjà ses propres délais). */
 export const VOIX_DELAI_MS = 45_000;
@@ -80,7 +82,7 @@ export function appBureauVoixRoutes(router: Router, options: AppBureauVoixOption
     const mime = String(req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
     const audio = options.bytesOf(req);
     if (mime !== "audio/wav" || audio.length > VOIX_MAX_OCTETS || !wavValide(audio)) { res.status(400).json({ error: "bad request" }); return; }
-    if (!bureau.permis("voix", device.id, VOIX_PAR_MINUTE, VOIX_PAR_MINUTE * 60)) { res.status(429).json({ error: "too many requests" }); return; }
+    if (!bureau.permis("voix", device.id, VOIX_PAR_MINUTE, VOIX_PAR_HEURE)) { res.status(429).json({ error: "too many requests" }); return; }
     let minuterie: ReturnType<typeof setTimeout> | undefined;
     try {
       const tard = new Promise<never>((_, rejette) => { minuterie = setTimeout(() => rejette(new Error("délai")), options.delaiMs ?? VOIX_DELAI_MS); });

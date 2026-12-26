@@ -101,9 +101,10 @@ export interface Personne {
   /** Le rôle de la personne a `son` (llm/son-outil.ts) ; le propriétaire d'Igor l'a toujours. */
   son?: boolean;
   /**
-   * La demande vient d'un appareil qui n'est pas administrateur (le PC, rôle `bureau`) : ses tours sont des tours
-   * d'appareil (`ChatRequest.fromDevice`, llm/device-turn.ts), bornés à ce que son rôle atteint. Il voit et continue
-   * les fils de son propriétaire ; Igor Code, le son du propriétaire, les notes et la santé ne passent pas par lui.
+   * La demande vient d'un appareil qui n'est pas administrateur : ses tours sont des tours d'appareil
+   * (`ChatRequest.fromDevice`, llm/device-turn.ts), bornés à ce que son rôle atteint ; ni Igor Code, ni le son du
+   * propriétaire, ni les notes, ni la santé. Plus aucune porte ne la pose depuis que les fils sont fermés au PC borné
+   * (fils-routes.ts) : la borne reste ici pour que, si une porte en rouvrait un jour, le tour ne soit jamais entier.
    */
   portee?: DeviceReach;
 }

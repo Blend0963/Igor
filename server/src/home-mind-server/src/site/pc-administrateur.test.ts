@@ -116,8 +116,8 @@ describe("un PC administrateur et le téléphone administrateur du même propri�
       proprietaire: () => "alex", log: () => {},
     });
     b = await bench(ROLES, {
-      coeur: (router, _corps, _lecteurs, reachOf) => {
-        mountFils(router, fils, "app", () => {}, () => "alex", reachOf);
+      coeur: (router) => {
+        mountFils(router, fils, "app", () => {}, () => "alex");
         mountNotes(router, { store: () => notes, proprietaire: () => "alex", log: () => {} }, "app");
       },
       ha: {
@@ -173,14 +173,37 @@ describe("un PC administrateur et le téléphone administrateur du même propri�
     expect((await borne("GET", "/notes")).status).toBe(403);
   });
 
-  it("le carnet de la montre se lit du PC administrateur, mais il n'envoie pas les mesures de la montre", async () => {
+  it("le carnet de la montre : le PC administrateur le lit, mais n'envoie, ne modifie ni n'efface rien ; le PC borné n'y entre pas", async () => {
     // La porte franchie, la route répond (503 sans carnet réglé) ; refusée, 403.
     expect((await tel("GET", "/montre/resume")).status).not.toBe(403);
     expect((await pc("GET", "/montre/resume")).status).toBe((await tel("GET", "/montre/resume")).status);
+    expect((await pc("GET", "/montre/seances")).status).not.toBe(403);
     expect((await borne("GET", "/montre/resume")).status).toBe(403);
-    expect((await tel("POST", "/montre/jour", {})).status).not.toBe(403);
-    for (const [methode, chemin] of [["POST", "/montre/jour"], ["POST", "/montre/nuit"], ["POST", "/montre/seance"], ["POST", "/montre/etat"], ["PUT", "/montre/fit/abc"], ["PUT", "/montre/brut/abc"], ["PUT", "/montre/seance/abc/photo/p1"]]) {
-      expect((await pc(methode, chemin, {})).status, `${methode} ${chemin}`).toBe(403);
+    // Tout ce qui n'est pas une lecture reste au téléphone : les envois de la montre, les réglages, et surtout les
+    // effacements (une séance, une photo, tout le carnet).
+    const ecritures: Array<[string, string, unknown]> = [
+      ["POST", "/montre/jour", {}], ["POST", "/montre/nuit", {}], ["POST", "/montre/seance", {}], ["POST", "/montre/etat", {}],
+      ["PUT", "/montre/fit/abc", {}], ["PUT", "/montre/brut/abc", {}], ["PUT", "/montre/seance/abc/photo/p1", {}],
+      ["POST", "/montre/effacer-tout", { confirmer: true }], ["DELETE", "/montre/seance/abc", undefined], ["DELETE", "/montre/seance/abc/photo/p1", undefined],
+      ["POST", "/montre/reglages", {}], ["POST", "/montre/seance/abc/nom", { nom: "Pris" }], ["POST", "/montre/seance/abc/materiel", { materiel: null }],
+      ["POST", "/montre/fantome", {}], ["POST", "/montre/set-prevu", {}], ["POST", "/montre/seance/abc/equipement", {}],
+    ];
+    for (const [methode, chemin, corps] of ecritures) {
+      expect((await tel(methode, chemin, corps)).status, `téléphone ${methode} ${chemin}`).not.toBe(403);
+      expect((await pc(methode, chemin, corps)).status, `PC ${methode} ${chemin}`).toBe(403);
+      expect((await borne(methode, chemin, corps)).status, `PC borné ${methode} ${chemin}`).toBe(403);
+    }
+  });
+
+  it("aucun « tout effacer » de données personnelles n'est ouvert au PC : montre, trajets, moments, musique reconnue", async () => {
+    const gestes: Array<[string, string, unknown]> = [
+      ["POST", "/montre/effacer-tout", { confirmer: true }], ["DELETE", "/voiture/trajets/t-1", undefined], ["POST", "/voiture/trajets", {}],
+      ["POST", "/musique/reconnues/effacer-tout", { confirmer: true }], ["POST", "/moment", {}], ["DELETE", "/guidage/trace", undefined],
+    ];
+    for (const [methode, chemin, corps] of gestes) {
+      for (const [nom, appareil] of [["PC", pc], ["PC borné", borne]] as const) {
+        expect([403, 404], `${nom} ${methode} ${chemin}`).toContain((await appareil(methode, chemin, corps)).status);
+      }
     }
   });
 
@@ -227,15 +250,15 @@ describe("un PC administrateur et le téléphone administrateur du même propri�
     const id = (await json(await tel("POST", "/fils", { memoire: "partagee" }))).id as string;
     await evenements(await tel("POST", `/fils/${id}/message`, { texte: "Du téléphone" }));
     await evenements(await pc("POST", `/fils/${id}/message`, { texte: "Du PC" }));
-    await evenements(await borne("POST", `/fils/${id}/message`, { texte: "Du PC borné" }));
-    const [duTel, duPc, duBorne] = modele.demandes;
+    // Le PC borné n'entre pas dans les fils (site/fils-bureau.test.ts).
+    expect((await borne("POST", `/fils/${id}/message`, { texte: "Du PC borné" })).status).toBe(403);
+    expect(modele.demandes).toHaveLength(2);
+    const [duTel, duPc] = modele.demandes;
     const sans = ({ message: _m, signal: _s, situation: _c, ...reste }: ChatRequest) => reste;
     expect(sans(duPc)).toEqual(sans(duTel));
     expect(duPc.fromDevice).toBeUndefined();
     expect(duPc.notesPour).toBe("alex");
     expect(duPc.santePour).toBe("alex");
-    expect(duBorne.fromDevice).toBeDefined();
-    expect(duBorne.notesPour).toBeUndefined();
   });
 
   it("Igor Code s'ouvre et se continue depuis le PC administrateur comme depuis le téléphone ; jamais depuis le PC borné", async () => {
@@ -252,9 +275,9 @@ describe("un PC administrateur et le téléphone administrateur du même propri�
     expect(sans(duPc)).toEqual(sans(duTel));
     expect(duPc.deviceId).toBeUndefined();
     expect(JSON.stringify(sans(duPc))).not.toContain(pc.id);
-    // Le PC borné : ni création, ni envoi ; le fil reste lisible.
+    // Le PC borné : ni création, ni envoi, ni lecture.
     expect((await borne("POST", "/fils", { mode: "code" })).status).toBe(403);
-    expect((await borne("GET", `/fils/${id}`)).status).toBe(200);
+    expect((await borne("GET", `/fils/${id}`)).status).toBe(403);
     expect((await borne("POST", `/fils/${id}/message`, { texte: "ls" })).status).toBe(403);
     expect(modele.demandes).toHaveLength(2);
   });

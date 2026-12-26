@@ -443,7 +443,7 @@ export class Coeur {
       mountApisIgor(router, apis, { proprietaire: () => this.proprietaire(), log: this.log });
     }
     mountHaLinkSiteRoutes(router, { link: this.haLink, getSetting: this.getSetting, porte, log: this.log });
-    mountFils(router, this.fils, porte, this.log, () => this.proprietaire(), porte === "app" ? opts.reachOf : undefined);
+    mountFils(router, this.fils, porte, this.log, () => this.proprietaire());
     if (this.memoireDeps) mountMemoire(router, this.memoireDeps, porte);
     if (this.rappelsDeps) mountRappels(router, this.rappelsDeps, porte);
     if (this.coutsDeps) mountCouts(router, this.coutsDeps, porte);

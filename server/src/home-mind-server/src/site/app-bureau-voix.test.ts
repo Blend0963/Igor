@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { parseRoles } from "./roles.js";
 import { bench, type Bench } from "./app-test-kit.js";
-import { VOIX_MAX_OCTETS, VOIX_PAR_MINUTE, wavValide } from "./app-bureau-voix.js";
+import { VOIX_MAX_OCTETS, VOIX_PAR_HEURE, VOIX_PAR_MINUTE, wavValide } from "./app-bureau-voix.js";
 
 const ROLES = parseRoles({ roles: [
   { name: "telephone", device: true, admin: true, read: ["*"], phone: "tout", talk: true },
@@ -117,6 +117,20 @@ describe("le PC : la voix (transcription seulement)", () => {
     expect(recus).toHaveLength(VOIX_PAR_MINUTE);
     b.advance(61_000);
     expect((await pc("POST", "/bureau/voix", wav(320), "audio/wav")).status).toBe(200);
+  });
+
+  it("un vrai plafond à l'heure (429 au-delà) : une clé volée ne fait pas transcrire sans fin", async () => {
+    const pc = await b.device("bureau", "PC", "alice");
+    expect(VOIX_PAR_HEURE).toBeLessThanOrEqual(VOIX_PAR_MINUTE * 6);
+    let passes = 0;
+    // Sous le plafond par minute, pendant un peu moins d'une heure.
+    for (let minute = 0; minute < 50 && passes <= VOIX_PAR_HEURE; minute++) {
+      for (let i = 0; i < VOIX_PAR_MINUTE - 1; i++) if ((await pc("POST", "/bureau/voix", wav(320), "audio/wav")).status === 200) passes++;
+      b.advance(61_000);
+    }
+    expect(passes).toBe(VOIX_PAR_HEURE);
+    expect((await pc("POST", "/bureau/voix", wav(320), "audio/wav")).status).toBe(429);
+    expect(recus).toHaveLength(VOIX_PAR_HEURE);
   });
 
   it("le service de transcription en panne : 503, sans détail ; le journal ne porte jamais le texte", async () => {

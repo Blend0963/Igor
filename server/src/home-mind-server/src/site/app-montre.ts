@@ -91,6 +91,9 @@
  *
  * ── Gestes (les deux portes ; le navigateur exige X-Igor-Site: 1) ────────────────────────────────
  *
+ *   Par la porte des applications, tout ce qui n'est pas une lecture (GET) est au TÉLÉPHONE seulement : le PC
+ *   administrateur lit le carnet, il n'y écrit et n'y efface rien (403).
+ *
  *   POST   /montre/reglages        un changement strict (null retire un champ facultatif) → les réglages obtenus
  *   POST   /montre/seance/:id/nom  {nom?: texte | null, categorie?: <CATEGORIES> | null} (zod strict, un champ au moins ;
  *                                  null rend la valeur par défaut) → {"ok":true, nom, categorie} | 404 « introuvable »
@@ -414,12 +417,8 @@ function lectures(router: Router, p: Porte, personne: (req: Request, res: Respon
   });
 }
 
-/** Ce que seul le téléphone envoie, parce que la montre lui est reliée : mesures, fichiers, état, photos d'une sortie. */
-const ENVOIS_MONTRE: ReadonlyArray<readonly [string, RegExp]> = [
-  ["POST", /^\/(jour|nuit|seance|etat)\/?$/],
-  ["PUT", /^\/(fit|brut)\/[^/]+\/?$/],
-  ["PUT", /^\/seance\/[^/]+\/photo\/[^/]+\/?$/],
-];
+/** Ce qu'un appareil personnel qui n'est pas le téléphone (le PC administrateur) peut faire du carnet : le lire. */
+const LECTURES: ReadonlySet<string> = new Set(["GET", "HEAD"]);
 
 /** La porte du téléphone (signée) : app-router.ts l'appelle avec ses propres `bodyOf` / `bytesOf`. */
 export function appMontreRoutes(router: Router, p: Porte & { bodyOf: (req: Request) => unknown; bytesOf: (req: Request) => Buffer }): void {
@@ -428,11 +427,12 @@ export function appMontreRoutes(router: Router, p: Porte & { bodyOf: (req: Reque
   const ecrireBrut = quota(BRUTS_PAR_MINUTE, now);
   const nom = (req: Request) => `« ${(req as Signee).device?.name ?? "?"} »`;
   // Le droit, avant toute route de la montre : l'appareil personnel d'un propriétaire qui a répondu (roles.ts
-  // `appareilPersonnel`). Le téléphone « tout » fait tout ; le PC administrateur lit le carnet et fait les gestes de la
-  // personne (réglages, nom, suppression), mais n'envoie jamais ce qui vient de la montre (ENVOIS_MONTRE).
+  // `appareilPersonnel`). Le téléphone « tout » fait tout. Le PC administrateur LIT le carnet, et rien d'autre : ni les
+  // envois de la montre, ni les réglages, ni aucun effacement (une séance, une photo, « tout effacer »). La règle est
+  // la méthode, pas une liste de chemins : une route d'écriture ajoutée demain reste fermée au PC sans qu'on y pense.
   router.use("/montre", (req: Request, res: Response, next: NextFunction) => {
     const d = (req as Signee).device, role = (req as Signee).role;
-    const admis = !!role && (role.phone === "tout" || (appareilPersonnel(role) && !ENVOIS_MONTRE.some(([m, chemin]) => m === req.method && chemin.test(req.path))));
+    const admis = !!role && (role.phone === "tout" || (appareilPersonnel(role) && LECTURES.has(req.method)));
     if (!d || !role || !admis || !d.owner) {
       p.log(`[montre] ${nom(req)} (${role?.name ?? "?"}) : REFUSÉ`);
       return void erreur(res, 403, "not allowed");

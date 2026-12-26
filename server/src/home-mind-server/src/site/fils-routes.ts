@@ -19,10 +19,10 @@
  * `talk` pour écrire, et `X-Igor-Site: 1` sur toute écriture.
  * Porte « app » (site/app-router.ts, requête signée) : un appareil dont le rôle
  * est `admin`, et que quelqu'un a confirmé ; la personne est ce propriétaire.
- * Le PC (rôle `bureau`, décision du 26 décembre 2026) entre aussi, pour son
- * propriétaire : les mêmes fils que son téléphone, les mêmes routes. Son tour
- * reste celui d'un appareil (`Personne.portee` : la portée de son rôle, relue à
- * chaque requête) ; sans portée calculable, il n'entre pas.
+ * Le PC administrateur (rôle `bureau` ET `admin`) entre donc comme le téléphone.
+ * Le PC borné (rôle `bureau` sans `admin`) n'entre PAS : ni liste, ni lecture,
+ * ni export, ni suppression, ni message (403). Relecture de sécurité du
+ * 26 décembre 2026 : une clé de PC borné volée ne doit ouvrir aucun fil.
  * Le corps y est lu tel que le routeur l'a gardé (octets bruts, signés).
  */
 import { json, type NextFunction, type Request, type Response, type Router } from "express";
@@ -32,7 +32,6 @@ import { Fils, FilsErreur, type Personne } from "./fils.js";
 import { appareilPersonnel, canCall, canRead } from "./roles.js";
 import type { Device } from "./devices.js";
 import type { DemandePieces } from "../pieces/demande.js";
-import type { DeviceReach } from "../llm/device-turn.js";
 import { demandeDeLAppareil, demandeDuSite } from "../pieces/portes.js";
 
 /** Ce qu'aucun bouton ne lance (router.ts NEVER) : la porte des fils n'est ouverte qu'aux appareils administrateurs. */
@@ -45,11 +44,7 @@ const HEARTBEAT_MS = 15_000;
 type Porte = "site" | "app";
 type Asked = Request & { who?: Identity; role?: Role; device?: { id: string; owner?: string }; personne?: Personne };
 
-/**
- * `reachOf` (porte « app » seulement) : la portée d'un rôle d'appareil, celle de `/states`, `/service` et `/igor/ask`
- * (site/app-router.ts `deviceReach`). Sans elle, un PC n'entre pas dans les fils.
- */
-export function mountFils(router: Router, fils: Fils, porte: Porte, log: (line: string) => void = (l) => console.log(l), proprietaire?: () => string | undefined, reachOf?: (role: Role) => Promise<DeviceReach>): void {
+export function mountFils(router: Router, fils: Fils, porte: Porte, log: (line: string) => void = (l) => console.log(l), proprietaire?: () => string | undefined): void {
   if (porte === "site") router.use("/fils", json({ limit: FILS_MAX_BODY }));
 
   const bodyOf = (req: Request): Record<string, unknown> => {
@@ -67,7 +62,7 @@ export function mountFils(router: Router, fils: Fils, porte: Porte, log: (line: 
   };
 
   // Qui demande, et ce qu'il peut : établi une fois pour toutes les routes des fils.
-  router.use("/fils", async (req: Asked, res: Response, next: NextFunction) => {
+  router.use("/fils", (req: Asked, res: Response, next: NextFunction) => {
     const role = req.role;
     if (porte === "site") {
       if (!req.who || !role || role.device || !role.pages.includes("fils")) return void res.status(403).json({ error: "votre rôle n'ouvre pas les fils" });
@@ -75,24 +70,11 @@ export function mountFils(router: Router, fils: Fils, porte: Porte, log: (line: 
       req.personne = { user: req.who.user, parler: role.talk, sante: true, notes: true, son: role.son };
     } else {
       const owner = req.device?.owner;
-      // Le PC sans `admin` : ni administrateur ni téléphone, mais les fils de son propriétaire lui sont ouverts, avec sa
-      // portée. Le PC administrateur passe plus bas, comme le téléphone (tour entier, Igor Code compris).
-      const pc = !!role && role.device && role.bureau && !role.admin;
-      if (!role || !(role.admin || (pc && reachOf)) || !owner) {
-        log(`[fils] appareil ${req.device?.id ?? "?"} : refusé (ni administrateur ni PC, ou sans propriétaire)`);
+      // Un appareil administrateur dont quelqu'un répond, et lui seul : le PC borné (`bureau` sans `admin`) reste dehors
+      // pour TOUTES les routes des fils, lecture comprise. Le PC administrateur passe, comme le téléphone.
+      if (!role || !role.admin || !owner) {
+        log(`[fils] appareil ${req.device?.id ?? "?"} : refusé (pas administrateur, ou sans propriétaire)`);
         return void res.status(403).json({ error: "not allowed" });
-      }
-      if (pc) {
-        // Ni carnet de la montre, ni notes, ni son : ce que la relecture de sécurité a fermé au PC le reste dans un fil.
-        let portee: DeviceReach;
-        try {
-          portee = await reachOf!(role);
-        } catch {
-          log(`[fils] appareil ${req.device?.id ?? "?"} : refusé (portée du rôle illisible)`);
-          return void res.status(403).json({ error: "not allowed" });
-        }
-        req.personne = { user: owner, parler: role.talk, sante: false, notes: false, son: false, portee };
-        return next();
       }
       // Le carnet de la montre : seulement depuis l'appareil personnel de la personne (son téléphone `phone: "tout"`, son PC administrateur), jamais le mur par la porte des applications. (Par la porte « site », le mur du propriétaire d'Igor passe aussi par /moi : site/mur/onglets.ts.)
       req.personne = { user: owner, parler: role.talk, sante: appareilPersonnel(role), notes: appareilPersonnel(role), son: role.son };
@@ -112,8 +94,6 @@ export function mountFils(router: Router, fils: Fils, porte: Porte, log: (line: 
     const role = req.role;
     const d = req.device as Device | undefined;
     if (!d || !d.owner) return undefined;
-    // Le PC : les pièces lisent et proposent ce que son rôle atteint, rien de plus.
-    if (req.personne?.portee) return demandeDeLAppareil({ entete, device: d, role, reach: req.personne.portee });
     return demandeDeLAppareil({ entete, device: d, role, reach: { mayCall: (s, ids) => !JAMAIS.test(s) && canCall(role, s, ids), mayRead: (e) => canRead(role, e) } });
   };
 

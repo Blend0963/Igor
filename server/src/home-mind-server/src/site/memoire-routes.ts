@@ -12,6 +12,8 @@
  *   POST   /memoire/effacement              → { jeton, nombre, expire }
  *   POST   /memoire/effacement/confirmer    { jeton, mot: "EFFACER" } → { efface }
  *   GET    /memoire/export                  le JSON des faits, en pièce jointe
+ *
+ * Les deux routes d'effacement répondent 403 à un rôle `bureau` (le PC, administrateur compris).
  */
 import { json, type NextFunction, type Request, type Response, type Router } from "express";
 import { corpsDe, demandeur, ID_ADRESSE, proprietaireSeul, type Demandeur, type PorteCoeur } from "./coeur-acces.js";
@@ -34,6 +36,19 @@ export function mountMemoire(router: Router, d: MemoireDeps, porte: PorteCoeur):
   const proprio = (req: Request, res: Response): Demandeur | undefined => {
     const qui = demandeur(req, res, porte, log);
     if (!qui || !proprietaireSeul(qui, d.proprietaire(), res, log)) return undefined;
+    return qui;
+  };
+  /**
+   * « Tout effacer » ne s'ouvre pas depuis un PC, même administrateur (relecture de sécurité du 26 décembre 2026) :
+   * sa clé est un fichier de la session, pas le coffre d'un téléphone. Il reste au site et au téléphone.
+   */
+  const proprioHorsPc = (req: Request, res: Response): Demandeur | undefined => {
+    const qui = proprio(req, res);
+    if (qui?.role.bureau) {
+      log(`[memoire] ${qui.qui}: REFUSED (tout effacer : pas depuis un PC)`);
+      res.status(403).json({ error: "not allowed" });
+      return undefined;
+    }
     return qui;
   };
   const rendre = <T>(res: Response, r: Resultat<T>) => (r.ok ? res.json(r.valeur) : res.status(r.status).json({ error: r.error }));
@@ -87,7 +102,7 @@ export function mountMemoire(router: Router, d: MemoireDeps, porte: PorteCoeur):
   });
 
   router.post("/memoire/effacement", async (req, res) => {
-    const qui = proprio(req, res);
+    const qui = proprioHorsPc(req, res);
     if (!qui) return;
     try {
       res.json(await memoire.demanderEffacement(qui.personne));
@@ -97,7 +112,7 @@ export function mountMemoire(router: Router, d: MemoireDeps, porte: PorteCoeur):
   });
 
   router.post("/memoire/effacement/confirmer", async (req, res) => {
-    const qui = proprio(req, res);
+    const qui = proprioHorsPc(req, res);
     const b = qui && corps(req, res);
     if (!qui || !b) return;
     try {
