@@ -8,31 +8,43 @@ Le service qui fait du PC un appareil d'Igor, et la commande `igor` du terminal.
 
 Igor habille, il ne remplace pas ce qui protège : si ce service s'arrête, le bureau, le verrouillage et le VPN continuent. Il ne déverrouille jamais rien, n'exécute aucune commande venue du réseau, ne modifie pas la machine et n'ouvre aucun port.
 
-> **Ce qui est essayé.** Tout le service est essayé ici par des essais automatiques, avec un faux site et des capteurs simulés. **La lecture des vrais capteurs, `notify-send` et `loginctl lock-session` n'ont pas pu être essayés sur une vraie machine** : voir « À vérifier sur la machine » plus bas. Le site, lui, est écrit en parallèle : le premier vrai essai de bout en bout se fera sur le portable.
+> **Ce qui est essayé.** Tout le service est essayé ici par des essais automatiques, avec un faux site et des capteurs simulés. **La lecture des vrais capteurs, `notify-send` et `loginctl lock-session` n'ont pas pu être essayés sur une vraie machine** : voir « À vérifier sur la machine » plus bas. Le module NixOS, lui, est évalué mais n'a tourné sur aucun portable (voir `nixos/INSTALLER.md`). Le site, lui, est écrit en parallèle : le premier vrai essai de bout en bout se fera sur le portable.
 
-## Installer (Arch Linux)
+## Installer (NixOS)
 
-Le script d'installation complet viendra avec le lot 2. En attendant, à la main, **avec votre compte, jamais en root** :
+Le portable visé est un Framework 13 (AMD 7040) sous NixOS, avec le bureau Hyprland. Tout est décrit par un module NixOS : le pas à pas est dans [`nixos/INSTALLER.md`](nixos/INSTALLER.md), et il n'y a qu'un petit fichier à écrire ([`nixos/EXEMPLE-configuration.nix`](nixos/EXEMPLE-configuration.nix)).
+
+| Fichier | Rôle |
+|---|---|
+| `flake.nix`, `flake.lock` | le paquet `igor-bureau`, le module `nixosModules.default`, une machine fictive pour vérifier que tout s'évalue |
+| `nixos/default.nix` | les options : `igor.bureau`, `igor.tunnel`, `igor.portable` |
+| `nixos/bureau.nix` | Hyprland, l'accueil (greetd et tuigreet), PipeWire, NetworkManager, Bluetooth, polices, outils |
+| `nixos/hyprland.nix` | la configuration de Hyprland : clavier, raccourcis, touches du Framework, gestes, animations |
+| `nixos/verrou.nix` | hyprlock (habillé sobrement, avec la ligne d'Igor) et hypridle |
+| `nixos/service.nix` | le service d'Igor, unité de session enfermée |
+| `nixos/portable.nix` | empreinte, micrologiciel, profils d'énergie, veille, limite de charge |
+| `nixos/tunnel.nix` | le tunnel WireGuard, le coupe-circuit, `igor-portail` |
+| `nixos/outils.nix` | les petites commandes : `igor-surcouche`, `igor-capture`, `igor-presse-papiers`, `igor-ligne-verrou` |
+| `nixos/essai-coupe-circuit.sh` | l'essai des règles du coupe-circuit, dans un réseau isolé |
+
+Le module fournit les outils dont le service a besoin (`notify-send`, `iw`, `pactl`, `loginctl`) ; un outil qui manque n'arrête jamais le service, la valeur manque, c'est tout. **Le nombre de mises à jour en attente manque sous NixOS** : le service le demande à `checkupdates`, qui n'existe que sous Arch ; l'équivalent pour NixOS (la version du système en service, sa date, les versions gardées) reste à écrire.
+
+Vérifier depuis le dépôt, sans rien construire du système :
 
 ```sh
-sudo pacman -S --needed python python-cryptography libnotify iw libpulse pacman-contrib
-python -m venv --system-site-packages ~/.local/share/igor-bureau/venv
-~/.local/share/igor-bureau/venv/bin/pip install --no-deps /chemin/vers/Igor/bureau
-mkdir -p ~/.local/bin ~/.config/systemd/user
-ln -sf ~/.local/share/igor-bureau/venv/bin/igor ~/.local/share/igor-bureau/venv/bin/igor-bureau ~/.local/bin/
-cp /chemin/vers/Igor/bureau/igor-bureau.service ~/.config/systemd/user/
-systemctl --user daemon-reload
+cd bureau
+nix flake check --no-build
+nix eval .#nixosConfigurations.exemple.config.system.build.toplevel.drvPath
+nix eval --raw '.#nixosConfigurations.exemple.config.environment.etc."igor/hyprland.lua".text'   # ce que lira Hyprland
 ```
 
-| Paquet | Pour quoi | Sans lui |
-|---|---|---|
-| `python`, `python-cryptography` | le service | rien ne marche |
-| `libnotify` (`notify-send`) et un service de notifications | montrer les notifications d'Igor | elles ne s'affichent pas |
-| `iw` | savoir si l'on est sur le Wi-Fi de la maison | le PC n'est jamais dit « à la maison » |
-| `libpulse` (`pactl`, avec PipeWire) | savoir si le micro sert | seule la caméra dit « en visio » |
-| `pacman-contrib` (`checkupdates`) | compter les mises à jour en attente | le nombre manque |
+### La surcouche (Quickshell)
 
-Un outil qui manque n'arrête jamais le service : la valeur manque, c'est tout.
+Le dossier `bureau/surcouche/` peut être vide ou absent : le bureau marche sans (un lanceur et des notifications de secours prennent la place). Dès qu'il contient un `shell.qml`, le module le lance au démarrage du bureau (`igor-surcouche`), et les raccourcis d'Igor lui parlent par `quickshell ipc call igor <geste>`, avec les gestes `parler`, `volet`, `lanceur`, `concentration`, `telephone`, `reglages`, `aide`, `ecran`. Pour que le flou de Hyprland passe derrière elle, ses calques doivent porter un nom qui commence par `igor-`.
+
+### Sur une autre distribution
+
+Sans NixOS, à la main, **avec votre compte, jamais en root** : Python 3.11 ou plus et `cryptography`, puis `pip install --no-deps` de ce dossier dans un environnement virtuel, et l'unité `igor-bureau.service` de ce dossier dans `~/.config/systemd/user/`. Rien d'autre du bureau (verrouillage, tunnel) n'est alors installé.
 
 ## Appairer
 
@@ -56,7 +68,9 @@ La clé de l'appareil est créée sur le PC et n'en sort jamais. Elle est rangé
 
 ## Régler
 
-Dans `~/.config/igor/bureau.toml` (créé à l'appairage, tout en commentaires) :
+Sous NixOS, la pièce et les Wi-Fi de la maison se règlent dans votre fichier `igor.nix` (`igor.bureau.piece`, `igor.bureau.wifiMaison`) : le module écrit `~/.config/igor/bureau.toml` pour vous à chaque démarrage du service. Si vous écrivez ce fichier vous-même (sans sa première ligne « Écrit par le module NixOS »), c'est le vôtre qui compte.
+
+Ailleurs, dans `~/.config/igor/bureau.toml` (créé à l'appairage, tout en commentaires) :
 
 ```toml
 wifi_maison = ["NomDuWifi", "NomDuWifi-5G"]   # les réseaux Wi-Fi de la maison
@@ -69,8 +83,9 @@ processus_verrou = ["hyprlock"]               # si logind ne dit pas seul que l'
 
 ## Lancer
 
+Sous NixOS le service démarre seul avec votre session. Ailleurs : `systemctl --user enable --now igor-bureau`.
+
 ```sh
-systemctl --user enable --now igor-bureau
 systemctl --user status igor-bureau
 journalctl --user -u igor-bureau -f      # le journal : jamais de position, de texte ni de nom de réseau
 ```
@@ -143,6 +158,7 @@ Ces points n'ont pas pu être essayés ici. À regarder un par un sur le portabl
 5. **Notifications** : une notification d'essai envoyée depuis le site doit s'afficher, sans balisage interprété.
 6. **Instantanés** : le dossier doit vous être lisible, sinon la date manque.
 7. **Batterie** : `batterie` et `enCharge` doivent suivre le chargeur.
+8. **Sous NixOS, le service enfermé** : les points 1 à 5 doivent marcher avec `igor.bureau.durcissement = true` (le réglage par défaut). Si l'un d'eux ne marche qu'avec `false`, notez lequel : c'est une ligne de `nixos/service.nix` à desserrer.
 
 ## Essais
 
