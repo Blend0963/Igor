@@ -11,9 +11,11 @@ import json
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Iterator
 
+from .maison import action_propre, question_propre
 from .signature import Cle, entetes
 from .sse import Lecteur
 
@@ -32,6 +34,8 @@ LIGNE_TOUR_MAX = 256 * 1024     # une ligne d'un tour « parler » (la dernière
 TOUR_MAX = 512 * 1024           # un tour « parler » en entier
 TOUR_DUREE_S = 180              # et sa durée (le cœur s'arrête à 90 s)
 MORCEAU = 4096
+VOIX_MAX = 2 * 1024 * 1024      # un enregistrement de la voix (≈ 60 s en 16 kHz mono 16 bits)
+DELAI_VOIX_S = 45               # l'envoi du son et sa transcription
 
 
 class SiteErreur(Exception):
@@ -150,21 +154,21 @@ class Site:
 
     # --- demandes ---------------------------------------------------------
 
-    def _requete(self, methode: str, chemin: str, corps: bytes, signe: bool):
+    def _requete(self, methode: str, chemin: str, corps: bytes, signe: bool, genre: str = "application/json"):
         h = {"Accept": "application/json", "User-Agent": "igor-bureau"}
         if corps:
-            h["Content-Type"] = "application/json"
+            h["Content-Type"] = genre
         if signe:
             if not self.cle or not self.device_id:
                 raise SiteErreur(0, None, "appareil non appairé")
             h.update(entetes(self.cle, self.device_id, methode, self.hote, chemin, self.maintenant_ms(), corps))
         return urllib.request.Request(f"https://{self.hote}{chemin}", data=corps if methode != "GET" else None, headers=h, method=methode)
 
-    def _ouvrir_signe(self, methode: str, chemin: str, corps: bytes, timeout: float):
+    def _ouvrir_signe(self, methode: str, chemin: str, corps: bytes, timeout: float, genre: str = "application/json"):
         """Ouvre la demande ; une seule nouvelle tentative si l'horloge est fausse. Rend la réponse ouverte."""
         for essai in (0, 1):
             try:
-                return self._bonne(self._ouvrir(self._requete(methode, chemin, corps, True), timeout=timeout))
+                return self._bonne(self._ouvrir(self._requete(methode, chemin, corps, True, genre), timeout=timeout))
             except urllib.error.HTTPError as e:
                 contenu = _json_borne(e)
                 if e.code == 401 and contenu.get("error") == "clock" and essai == 0 and isinstance(contenu.get("serverTime"), (int, float)):
@@ -191,9 +195,9 @@ class Site:
             raise SiteErreur(statut if isinstance(statut, int) else 0, None, "réponse inattendue du site")
         return r
 
-    def _appel(self, methode: str, chemin: str, corps: bytes = b"", delai: float = DELAI_S) -> dict:
+    def _appel(self, methode: str, chemin: str, corps: bytes = b"", delai: float = DELAI_S, genre: str = "application/json") -> dict:
         try:
-            with self._ouvrir_signe(methode, chemin, corps, delai) as r:
+            with self._ouvrir_signe(methode, chemin, corps, delai, genre) as r:
                 octets = _lire_corps(r)
         except Silence as e:
             raise SiteErreur(0, None, "le site ne répond pas") from e
@@ -284,6 +288,27 @@ class Site:
                 raise ValueError("la durée est de 60 ou de 120 minutes")
             corps["duree"] = duree
         return self._appel("POST", "/site/app/bureau/concentration", _corps(corps))
+
+    # --- la maison et la voix (contrat « fichiers, maison, voix ») ----------
+    # Ce que ces routes rendent est encore brut : c'est le service qui le réduit (maison.py) avant la prise.
+
+    def piece(self) -> dict:
+        """Les appareils de la pièce déclarée par ce PC : `{piece, tuiles}` (6 tuiles au plus)."""
+        return self._appel("GET", "/site/app/bureau/piece")
+
+    def maison_chercher(self, q: str) -> dict:
+        """Une recherche dans la maison, parmi ce que le rôle peut lire : `{resultats}` (8 au plus)."""
+        return self._appel("GET", "/site/app/bureau/maison/chercher?q=" + urllib.parse.quote(question_propre(q), safe=""))
+
+    def maison_action(self, identifiant: str, action: str, valeur=None) -> dict:
+        """`basculer`, ou `regler` avec une valeur de 0 à 100 (lampes et volets) : `{ok, tuile}`."""
+        return self._appel("POST", "/site/app/bureau/maison/action", _corps(action_propre(identifiant, action, valeur)))
+
+    def voix(self, son: bytes) -> dict:
+        """Un enregistrement WAV (16 kHz, mono, 16 bits), 2 Mo au plus, à transcrire : `{texte}`."""
+        if not isinstance(son, (bytes, bytearray)) or not son or len(son) > VOIX_MAX:
+            raise ValueError("l'enregistrement est vide ou trop gros")
+        return self._appel("POST", "/site/app/bureau/voix", bytes(son), DELAI_VOIX_S, "audio/wav")
 
     # --- parler à Igor au clavier : la route du téléphone -----------------
 

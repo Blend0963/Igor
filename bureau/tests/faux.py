@@ -58,7 +58,12 @@ class FauxSite:
         self.conc = {"active": False, "jusqua": None}
         self.reponse_sonner = {"etat": "sonne"}
         self.morceaux = ["Bon", "jour."]
-        self.erreur = None            # levée par tous les gestes « téléphone », « concentration » et « parler »
+        self.erreur = None            # levée par tous les gestes « téléphone », « concentration », « parler », maison et voix
+        tuile = {"id": "lampe-1", "type": "lampe", "nom": "Lampe du bureau", "piece": "Bureau", "actif": True, "valeur": 40, "texte": "40 %", "commandable": True}
+        self.reponse_piece = {"piece": "Bureau", "tuiles": [dict(tuile)]}
+        self.reponse_chercher = {"resultats": [dict(tuile)]}
+        self.reponse_action = {"ok": True, "tuile": dict(tuile)}
+        self.reponse_voix = {"texte": "allume la lampe"}
 
     def maintenant_ms(self):
         return self.maintenant
@@ -114,6 +119,22 @@ class FauxSite:
         self._geste("regler_concentration", active, duree)
         self.conc = {"active": active, "jusqua": (T + duree * 60_000) if (active and duree) else None}
         return dict(self.conc)
+
+    def piece(self):
+        self._geste("piece")
+        return self.reponse_piece
+
+    def maison_chercher(self, q):
+        self._geste("maison_chercher", q)
+        return self.reponse_chercher
+
+    def maison_action(self, identifiant, action, valeur=None):
+        self._geste("maison_action", identifiant, action, valeur)
+        return self.reponse_action
+
+    def voix(self, son):
+        self._geste("voix", son)
+        return self.reponse_voix
 
     def parler(self, texte, au_fil):
         self._geste("parler", texte)

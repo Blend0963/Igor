@@ -15,6 +15,7 @@ from .etat import FichierEtat
 from .prise import Prise
 from .service import Bureau
 from .signature import Cle
+from .voix import NOM as NOM_VOIX, Enregistrement
 
 ATTENTE_CONFIRMATION_S = 600
 PAUSE_CONFIRMATION_S = 3
@@ -99,11 +100,13 @@ def service(creer_site, sortie, env) -> int:
     reglages = config.lire_reglages(dossier)
     site = creer_site(hote)
     site.cle, site.device_id = cle, device_id
-    bureau = Bureau(site, Releveur(CapteursReels(reglages, env=env), log=_journal), reglages, FichierEtat(execution / "etat.json"), Actions(env=env), log=_journal)
+    bureau = Bureau(site, Releveur(CapteursReels(reglages, env=env), log=_journal), reglages, FichierEtat(execution / "etat.json"), Actions(env=env), log=_journal,
+                    enregistrement=Enregistrement(execution / NOM_VOIX))
     prise = Prise(str(execution / "prise"), bureau.commander, log=_journal)
     arret = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: arret.set())
+    Enregistrement(execution / NOM_VOIX).effacer()       # un enregistrement resté d'une session d'avant
     prise.ouvrir()
     _journal(f"igor-bureau {__version__} : service lancé" + ("" if reglages.wifi_maison else " (aucun Wi-Fi de la maison réglé : ce PC ne sera jamais dit « à la maison »)"))
     threading.Thread(target=bureau.boucle_etat, args=(arret,), daemon=True, name="igor-etat").start()
