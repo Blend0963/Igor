@@ -1,0 +1,147 @@
+"""La prise locale : un socket Unix du seul utilisateur (600, dans `$XDG_RUNTIME_DIR/igor/`, dossier en 700).
+
+Protocole : le client envoie UNE ligne JSON (`{"commande": "..."}`), le service répond par des lignes JSON ; la
+dernière porte toujours `ok` (vrai ou faux, avec `erreur`), puis la connexion se ferme. Aucun port n'est ouvert.
+
+    {"commande":"etat"}                                   -> {"ok":true,"etat":{…le fichier d'état…}}
+    {"commande":"parler","texte":"…"}                     -> {"texte":"morceau"}… puis {"ok":true,"reponse":"…"}
+    {"commande":"telephone"}                              -> {"ok":true,"telephone":{…la réponse du site, position comprise…}}
+    {"commande":"telephone","position":true}              -> {"ok":true,"position":{"etat":"fraiche|ancienne|hors_ligne","position":{…}|null}}
+    {"commande":"sonner"}                                 -> {"ok":true,"etat":"sonne|injoignable"}
+    {"commande":"silence"}                                -> {"ok":true}
+    {"commande":"attente","active":true|false}            -> {"ok":true,"attente":bool}
+    {"commande":"concentration"}                          -> {"ok":true,"concentration":{"active":bool,"jusqua":ms|null}}
+    {"commande":"concentration","active":true,"duree":60} -> idem (`duree` : 60 ou 120, absente : jusqu'à l'arrêt)
+    {"commande":"concentration","active":false}           -> idem
+
+Erreurs : `{"ok":false,"erreur":code}`, code parmi commande_inconnue, requete_invalide, aucun_telephone, hors_ligne,
+refuse, pas_le_droit, trop_de_demandes, igor_indisponible, occupe, erreur.
+"""
+import json
+import os
+import socket
+import stat
+import struct
+import threading
+
+from .config import preparer_dossier
+
+LIGNE_MAX = 16 * 1024
+CLIENTS_MAX = 8
+DELAI_LECTURE_S = 5
+
+
+class Prise:
+    def __init__(self, chemin: str, commander, log=None):
+        self.chemin = chemin
+        self._commander = commander
+        self._log = log or (lambda ligne: None)
+        self._serveur = None
+        self._ferme = False
+        self._places = threading.BoundedSemaphore(CLIENTS_MAX)
+
+    def ouvrir(self) -> None:
+        preparer_dossier(os.path.dirname(self.chemin))
+        try:
+            st = os.lstat(self.chemin)
+            if not stat.S_ISSOCK(st.st_mode):
+                raise OSError(f"{self.chemin} existe et n'est pas une prise")
+            os.unlink(self.chemin)      # la prise d'un service précédent
+        except FileNotFoundError:
+            pass
+        ancien = os.umask(0o177)       # la prise naît en 600 : jamais ouverte aux autres, même un instant
+        try:
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            s.bind(self.chemin)
+        finally:
+            os.umask(ancien)
+        os.chmod(self.chemin, 0o600)
+        s.listen(CLIENTS_MAX)
+        self._serveur = s
+        threading.Thread(target=self._accepter, daemon=True, name="igor-prise").start()
+
+    def _accepter(self) -> None:
+        while not self._ferme:
+            try:
+                c, _ = self._serveur.accept()
+            except OSError:
+                return
+            if not self._places.acquire(blocking=False):
+                self._repondre(c, {"ok": False, "erreur": "occupe"})
+                c.close()
+                continue
+            threading.Thread(target=self._servir, args=(c,), daemon=True).start()
+
+    @staticmethod
+    def _meme_utilisateur(c: socket.socket) -> bool:
+        """Ceinture et bretelles : en plus des droits 600, le client doit être le même utilisateur."""
+        try:
+            _, uid, _ = struct.unpack("3i", c.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")))
+        except (OSError, AttributeError, struct.error):
+            return False
+        return uid == os.getuid()
+
+    @staticmethod
+    def _repondre(c: socket.socket, objet: dict) -> bool:
+        try:
+            c.sendall((json.dumps(objet, ensure_ascii=False, separators=(",", ":")) + "\n").encode())
+            return True
+        except OSError:
+            return False
+
+    def _servir(self, c: socket.socket) -> None:
+        try:
+            if not self._meme_utilisateur(c):
+                return
+            c.settimeout(DELAI_LECTURE_S)
+            lecture = c.makefile("rb")
+            brut = lecture.readline(LIGNE_MAX + 1)
+            if len(brut) > LIGNE_MAX:
+                # Trop long : le reste de la ligne est lu et jeté (borné), pour que le client reçoive le refus.
+                reste, lu = brut, len(brut)
+                while reste and not reste.endswith(b"\n") and lu < 64 * LIGNE_MAX:
+                    reste = lecture.readline(LIGNE_MAX)
+                    lu += len(reste)
+            c.settimeout(None)
+            if not brut.strip():
+                if brut:
+                    self._repondre(c, {"ok": False, "erreur": "requete_invalide"})
+                return
+            requete = None
+            if len(brut) <= LIGNE_MAX and brut.endswith(b"\n"):
+                try:
+                    requete = json.loads(brut.decode("utf-8"))
+                except ValueError:
+                    requete = None
+            if not isinstance(requete, dict):
+                self._repondre(c, {"ok": False, "erreur": "requete_invalide"})
+                return
+            self._repondre(c, self._commander(requete, lambda objet: self._repondre(c, objet)))
+        except OSError:
+            pass
+        except Exception as e:  # noqa: BLE001 - un client ne fait jamais tomber la prise
+            self._log(f"prise : erreur inattendue ({type(e).__name__})")
+        finally:
+            self._places.release()
+            # Fermeture franche : le client doit voir la fin, même si un objet garde encore la connexion en mémoire.
+            try:
+                c.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            try:
+                c.close()
+            except OSError:
+                pass
+
+    def fermer(self) -> None:
+        self._ferme = True
+        if self._serveur:
+            try:
+                self._serveur.close()
+            except OSError:
+                pass
+        try:
+            if stat.S_ISSOCK(os.lstat(self.chemin).st_mode):
+                os.unlink(self.chemin)
+        except OSError:
+            pass

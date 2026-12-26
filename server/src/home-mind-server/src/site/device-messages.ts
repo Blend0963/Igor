@@ -104,6 +104,13 @@ const orderSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("luminosite"), value: z.number().int().min(0).max(100) }).strict(),
   z.object({ kind: z.literal("accueil"), value: none }).strict(),
   z.object({ kind: z.literal("sonner"), value: none }).strict(),
+  // « Retrouver mon téléphone » (site/app-bureau.ts) : arrête la sonnerie. Un ordre à part : une ancienne
+  // application l'ignore au lieu de sonner. Pas dans ORDER_KINDS : jamais par l'API externe.
+  z.object({ kind: z.literal("silence"), value: none }).strict(),
+  // Le PC (rôle `bureau`) : verrouiller la session, le début et la fin de la concentration. Ne partent qu'aux
+  // appareils `bureau` (`order()` les retient pour tout autre) ; pas dans ORDER_KINDS.
+  z.object({ kind: z.literal("verrouiller"), value: none }).strict(),
+  z.object({ kind: z.literal("concentration"), value: z.object({ active: z.boolean(), jusqua: z.number().finite().min(0).nullable() }).strict() }).strict(),
   z.object({ kind: z.literal("ouvrir"), value: z.string().regex(PAGE) }).strict(),
   // Shown by the phone in a notification, with « Ouvrir » or « Copier ».
   z.object({ kind: z.literal("lien"), value: z.string().max(2000).refine(isHttpsLink) }).strict(),
@@ -135,6 +142,11 @@ export type Order = z.infer<typeof orderSchema>;
 export const ORDER_KINDS = ["ecran", "luminosite", "accueil", "sonner", "ouvrir", "lien", "texte", "obd", "rentrer", "deezer", "destination"] as const;
 /** Les ordres que seul le site envoie lui-même, à une personne précise : jamais par `order()` ni par l'API. */
 export const ORDRES_PERSONNELS: ReadonlySet<string> = new Set(["rentrer", "deezer", "destination"]);
+/** Les ordres du PC : seulement aux appareils dont le rôle a `bureau`. */
+export const ORDRES_BUREAU: ReadonlySet<string> = new Set(["verrouiller", "concentration"]);
+/** Le mode de sonnerie qu'un téléphone dit de lui (`POST /site/app/etat`, champ `ringer`). */
+export const SONNERIES = ["normal", "vibreur", "silencieux"] as const;
+export type Sonnerie = (typeof SONNERIES)[number];
 
 /** An order of the closed list, or undefined. */
 export function parseOrder(value: unknown): Order | undefined {
@@ -167,12 +179,13 @@ const stateSchema = z.object({
   battery: finite(0, 100).optional(),
   charging: z.boolean().optional(),
   screen: z.enum(["on", "off"]).optional(),
+  ringer: z.enum(SONNERIES).optional(),
   /** What a phone of Igor announces it does / tells (site/phone-bridge.ts): unknown names are dropped. */
   capacites: z.array(z.string().max(40)).max(40).transform((l) => [...new Set(l)].filter((c): c is Capacite => (CAPACITES as readonly string[]).includes(c))).optional(),
   declencheurs: z.array(z.string().max(40)).max(40).transform((l) => [...new Set(l)].filter((c): c is Declencheur => (DECLENCHEURS as readonly string[]).includes(c))).optional(),
 }).strict();
 
-export interface ReportedState { battery?: number; charging?: boolean; screen?: "on" | "off"; capacites?: Capacite[]; declencheurs?: Declencheur[]; at: number }
+export interface ReportedState { battery?: number; charging?: boolean; screen?: "on" | "off"; ringer?: Sonnerie; capacites?: Capacite[]; declencheurs?: Declencheur[]; at: number }
 
 /** One event for a device's stream. */
 export interface Outgoing { event: "message" | "ordre" | "position" | "action" | "telephone" | "guidage" | "voiture" | "igor" | "autoradio" | "moment" | "cle_degradee" | "reconnues"; data: Record<string, unknown> }
@@ -192,6 +205,9 @@ export interface DeviceMessagesOptions {
   now?: () => number;
   log?: (line: string) => void;
 }
+
+/** Ce que la retenue sait d'une notification : sa sorte quand l'API l'a donnée. Rien d'autre (ni titre, ni texte). */
+export interface NoteRetenable { sorte?: SorteIgor }
 
 export type Posted = "ok" | "not allowed" | "too soon" | "bad request";
 
@@ -215,6 +231,9 @@ export class DeviceMessages {
   private notified: Array<(devices: Device[], note: NoteIgor) => void> = [];
   private toutesNotes: Array<(devices: Device[], note: NotePartie) => void> = [];
   private forgotten: Array<(deviceId: string) => void> = [];
+  /** La concentration (site/app-bureau.ts) : qui dit si une notification est gardée, et celles qui le sont (par identifiant). */
+  private retenue: ((device: Device, note: NoteRetenable) => boolean) | undefined;
+  private retenus = new Map<string, string>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private readonly now: () => number;
   private readonly log: (line: string) => void;
@@ -269,10 +288,12 @@ export class DeviceMessages {
       if (left.length) this.queues.set(id, left);
       else this.queues.delete(id);
     }
+    for (const [id, deviceId] of this.retenus) if (!this.queues.get(deviceId)?.some((e) => e.id === id)) this.retenus.delete(id);
   }
 
   private drop(deviceId: string): void {
     this.queues.delete(deviceId);
+    for (const [id, d] of this.retenus) if (d === deviceId) this.retenus.delete(id);
     this.positionsOf.delete(deviceId);
     this.states.delete(deviceId);
     this.stateTimes.delete(deviceId);
@@ -365,7 +386,7 @@ export class DeviceMessages {
     return active.filter((d) => d.role === to || this.roleOf(d)?.key_locked === to);
   }
 
-  private enqueue(devices: Device[], event: "message" | "ordre", data: Record<string, unknown>): string[] {
+  private enqueue(devices: Device[], event: "message" | "ordre", data: Record<string, unknown>, gardes?: ReadonlySet<string>): string[] {
     const at = this.now();
     const ids: string[] = [];
     for (const d of devices) {
@@ -373,7 +394,9 @@ export class DeviceMessages {
       const queue = this.queues.get(d.id) ?? [];
       queue.push(entry);
       this.queues.set(d.id, queue.slice(-QUEUE_MAX));
-      this.push(d.id, { event, data: { id: entry.id, ...entry.data } });
+      // Gardée (concentration) : en file comme les autres, mais ni poussée ni rendue à l'ouverture avant `rendre()`.
+      if (gardes?.has(d.id)) this.retenus.set(entry.id, d.id);
+      else this.push(d.id, { event, data: { id: entry.id, ...entry.data } });
       ids.push(entry.id);
     }
     this.save();
@@ -390,6 +413,7 @@ export class DeviceMessages {
     const checked = parseOrder(order);
     const device = this.activeDevice(deviceId);
     if (!checked || !device || ORDRES_PERSONNELS.has(checked.kind) || this.accuses.size >= ACCUSES_MAX) return undefined;
+    if (ORDRES_BUREAU.has(checked.kind) && !this.roleOf(device)?.bureau) return undefined;
     const [id] = this.enqueue([device], "ordre", { kind: checked.kind, value: checked.value });
     const resultat = new Promise<"accuse" | "sans_accuse">((resolve) => {
       const fin = setTimeout(() => { this.accuses.delete(id); resolve("sans_accuse"); }, delaiMs);
@@ -397,6 +421,62 @@ export class DeviceMessages {
       this.accuses.set(id, { device: deviceId, fait: () => { clearTimeout(fin); this.accuses.delete(id); resolve("accuse"); } });
     });
     return { id, resultat };
+  }
+
+  /**
+   * Retire de la file d'un appareil ses ordres de cette sorte encore en attente (un seul avec `id`) : un « sonner »
+   * resté sans accusé ne doit pas sonner à la reconnexion. Rend le nombre d'ordres retirés.
+   */
+  retirerOrdres(deviceId: string, kind: Order["kind"], id?: string): number {
+    const queue = this.queues.get(deviceId);
+    if (!queue) return 0;
+    const left = queue.filter((e) => !(e.event === "ordre" && e.data.kind === kind && (id === undefined || e.id === id)));
+    const removed = queue.length - left.length;
+    if (!removed) return 0;
+    if (left.length) this.queues.set(deviceId, left);
+    else this.queues.delete(deviceId);
+    this.save();
+    return removed;
+  }
+
+  /**
+   * La concentration (site/app-bureau.ts) : `garde` dit, pour chaque appareil d'une notification venue de l'API
+   * (`notify` avec `extra`), si elle attend. Elle reste en file (24 h, écrite comme les autres) sans être poussée
+   * ni donnée à l'ouverture, jusqu'à `rendre()`. Seul `notify()` avec une sorte demande : ni `notifyRoles`, ni
+   * `notifierMaison`, ni les notes du site sans sorte ne sont jamais gardées. Les marques ne vivent qu'en
+   * mémoire : après un redémarrage, tout ce qui attendait est donné à l'ouverture du flux.
+   */
+  retenirSi(garde: ((device: Device, note: NoteRetenable) => boolean) | undefined): void {
+    this.retenue = garde;
+  }
+
+  /** Rend ce qui était gardé pour ces appareils : poussé aux flux ouverts, donné à l'ouverture sinon. Le nombre rendu. */
+  rendre(deviceIds: readonly string[]): number {
+    const pour = new Set(deviceIds);
+    let n = 0;
+    for (const [id, deviceId] of [...this.retenus]) {
+      if (!pour.has(deviceId)) continue;
+      this.retenus.delete(id);
+      const entry = this.queues.get(deviceId)?.find((e) => e.id === id);
+      if (!entry || this.now() - entry.at >= ttlOf(entry)) continue;
+      this.push(deviceId, { event: entry.event, data: { id: entry.id, ...entry.data } });
+      n++;
+    }
+    return n;
+  }
+
+  private gardesParmi(devices: Device[], note: NoteRetenable): Set<string> | undefined {
+    const garde = this.retenue;
+    if (!garde) return undefined;
+    const out = new Set<string>();
+    for (const d of devices) {
+      try {
+        if (garde(d, note)) out.add(d.id);
+      } catch {
+        // Une retenue qui échoue ne garde rien : la notification part.
+      }
+    }
+    return out.size ? out : undefined;
   }
 
   /**
@@ -447,7 +527,7 @@ export class DeviceMessages {
     // `ouvre` : la note ou l'événement que toucher la notification ouvre ; une forme inexacte ne part pas.
     const dest = ouvreValide(ouvre);
     const message = { kind: "notification", title: cleanText(title, TITLE_MAX, false) || "Igor", text: cleanText(text, TEXT_MAX, true), ...(dest ? { ouvre: dest } : {}) };
-    if (devices.length) this.enqueue(devices, "message", message);
+    if (devices.length) this.enqueue(devices, "message", message, extra?.sorte ? this.gardesParmi(devices, { sorte: extra.sorte }) : undefined);
     this.tellEvery(devices, { title: message.title, text: message.text, ...(dest ? { ouvre: dest } : {}), deLApi: !!extra });
     if (extra) this.tellNotified(devices, title, text, extra);
     return devices.length;
@@ -473,7 +553,9 @@ export class DeviceMessages {
     // « rentrer » vise une personne, pas un rôle ni un appareil : seulement par `rentrer()`.
     if (ORDRES_PERSONNELS.has(checked.kind)) return 0;
     // « obd » n'a de sens que pour la voiture : jamais dans la file d'un téléphone ou d'une tablette.
-    const devices = checked.kind === "obd" ? named.filter((d) => this.options.roles.some((r) => r.device && r.vehicle && r.name === d.role)) : named;
+    // « verrouiller » et « concentration » : seulement pour un PC (rôle `bureau`).
+    const devices = checked.kind === "obd" ? named.filter((d) => this.options.roles.some((r) => r.device && r.vehicle && r.name === d.role))
+      : ORDRES_BUREAU.has(checked.kind) ? named.filter((d) => !!this.roleOf(d)?.bureau) : named;
     if (devices.length) this.enqueue(devices, "ordre", { kind: checked.kind, value: checked.value });
     return devices.length;
   }
@@ -577,7 +659,7 @@ export class DeviceMessages {
     this.sweep();
     const device = this.activeDevice(deviceId);
     if (!device) return [];
-    const out: Outgoing[] = (this.queues.get(deviceId) ?? []).map((e) => ({ event: e.event, data: { id: e.id, ...e.data } }));
+    const out: Outgoing[] = (this.queues.get(deviceId) ?? []).filter((e) => !this.retenus.has(e.id)).map((e) => ({ event: e.event, data: { id: e.id, ...e.data } }));
     const now = this.now();
     for (const sender of this.sendersTo(device)) {
       const p = this.positionsOf.get(sender.id);
@@ -670,7 +752,7 @@ export class DeviceMessages {
   }
 
   /** What the owner's page shows of a device: its state, and when its position came (never the position). */
-  reported(deviceId: string): { battery?: number; charging?: boolean; screen?: "on" | "off"; capacites?: Capacite[]; declencheurs?: Declencheur[]; stateAt?: number; positionAt?: number } {
+  reported(deviceId: string): { battery?: number; charging?: boolean; screen?: "on" | "off"; ringer?: Sonnerie; capacites?: Capacite[]; declencheurs?: Declencheur[]; stateAt?: number; positionAt?: number } {
     if (!this.activeDevice(deviceId)) return {};
     const s = this.states.get(deviceId);
     const p = this.positionsOf.get(deviceId);
@@ -679,6 +761,7 @@ export class DeviceMessages {
       if (s.battery !== undefined) out.battery = s.battery;
       if (s.charging !== undefined) out.charging = s.charging;
       if (s.screen !== undefined) out.screen = s.screen;
+      if (s.ringer !== undefined) out.ringer = s.ringer;
       if (s.capacites !== undefined) out.capacites = [...s.capacites];
       if (s.declencheurs !== undefined) out.declencheurs = [...s.declencheurs];
       out.stateAt = s.at;

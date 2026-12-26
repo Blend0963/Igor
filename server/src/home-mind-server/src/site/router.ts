@@ -31,6 +31,7 @@ import { answerPhrase, type Phrase, type PhraseQuota } from "../llm/phrase.js";
 import { siteLieuRoutes } from "./app-lieu.js";
 import type { PhraseLieu } from "../llm/phrase-lieu.js";
 import { siteMontreRoutes, type MontreOptions } from "./app-montre.js";
+import { siteBureauRoutes, type Bureau } from "./app-bureau.js";
 import express from "express";
 
 export interface SiteState {
@@ -106,6 +107,8 @@ export interface SiteOptions {
   montre?: MontreOptions;
   /** « Réglages d'Igor › Le mur » (site/reglages-mur-routes.ts) : la mémoire du mur, quand il est branché. */
   reglagesMur?: Pick<ReglagesMurDeps, "memoire" | "proprietaire" | "compteur">;
+  /** « Retrouver mon téléphone » pour la personne connectée (site/app-bureau.ts) : /bureau/telephone… */
+  bureau?: Bureau;
   log?: (line: string) => void;
 }
 
@@ -448,6 +451,7 @@ export function siteApiRoutes(options: SiteOptions, base = "/site/api"): Router 
 
   options.coeur?.(router);
   siteMontreRoutes(router, { montre: options.montre, log });
+  siteBureauRoutes(router, { bureau: options.bureau, log });
   deviceAdminRoutes(router, options.devices, options.roles, log, options.messages);
   // « Réglages d'Igor » : le même droit que la page « Appareils » (site/settings-keys.ts).
   if (options.reglagesMur) router.use("/reglages/mur", reglagesMurRouter({ ...options.reglagesMur, log }));

@@ -41,7 +41,7 @@ describe("the closed list of actions", () => {
     expect(Object.keys(ACTIONS).sort()).toEqual([
       "agenda_creer", "agenda_lire", "appel_en_cours", "appel_raccrocher", "appel_repondre", "appeler", "appels_journal", "application_ouvrir",
       "contacts_chercher", "etat", "lampe", "medias", "medias_etat", "message_lu", "message_repondre", "minuteur", "notification_repondre", "notifications_lire", "notifications_vider",
-      "reveil_prochain", "reveil_regler", "sms_envoyer", "sms_lire", "son_regler", "trajet_aller", "trajet_arreter", "trajet_carte", "trajet_choisir", "trajet_etape", "trajet_etapes", "trajet_ouvrir",
+      "position", "reveil_prochain", "reveil_regler", "sms_envoyer", "sms_lire", "son_regler", "trajet_aller", "trajet_arreter", "trajet_carte", "trajet_choisir", "trajet_etape", "trajet_etapes", "trajet_ouvrir",
     ]);
     expect([...REMOTE_ACTIONS].sort()).toEqual([
       "appel_en_cours", "appel_raccrocher", "appel_repondre", "appeler", "appels_journal", "contacts_chercher", "medias", "medias_etat",

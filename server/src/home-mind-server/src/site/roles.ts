@@ -113,6 +113,12 @@ const roleSchema = z.object({
    */
   son: z.boolean().default(false),
   /**
+   * Le PC (site/app-bureau.ts) : un appareil de ce rôle lit et fait sonner le téléphone de SON propriétaire,
+   * envoie l'état du bureau, tient la concentration et reçoit les ordres « verrouiller » et « concentration ».
+   * Jamais administrateur ni téléphone d'Igor : une clé volée sur le PC ne donne ni les appareils, ni les mises à jour.
+   */
+  bureau: z.boolean().default(false),
+  /**
    * Le rôle donné à la place de celui-ci quand la clé (`binary_sensor.igor_cle`) n'est pas
    * exactement « on » (site/key-gate.ts) : un rôle d'appareil, ni administrateur, ni lui-même.
    */
@@ -131,6 +137,7 @@ const roleSchema = z.object({
   if (role.vehicle && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": vehicle is for device roles only` });
   if (role.disarm && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": disarm is for device roles only` });
   if (role.oreille && (!role.device || !role.talk || role.admin || role.wall)) ctx.addIssue({ code: "custom", message: `role "${role.name}": oreille is for a device role that talks, neither admin nor wall` });
+  if (role.bureau && (!role.device || role.admin || role.phone === "tout")) ctx.addIssue({ code: "custom", message: `role "${role.name}": bureau is for a device role, neither admin nor phone « tout »` });
   if (role.wall && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": wall is for device roles only` });
   if (role.key_locked !== undefined && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": key_locked is for device roles only` });
   if (role.wall && role.key_locked === undefined) ctx.addIssue({ code: "custom", message: `role "${role.name}": a wall role needs key_locked (the role it becomes without the key)` });
@@ -164,7 +171,7 @@ export function parseRoles(json: unknown): Role[] {
     if (role.key_locked !== undefined) {
       // Le rôle verrouillé ne fait rien : ni mur, ni parole, ni commande, ni son, ni second verrou.
       const ferme = roles.find((r) => r.name === role.key_locked)!;
-      if (ferme.wall || ferme.talk || ferme.call.length || ferme.key_locked !== undefined || ferme.phone !== "none" || ferme.vehicle || ferme.geo !== "none" || ferme.son)
+      if (ferme.wall || ferme.talk || ferme.call.length || ferme.key_locked !== undefined || ferme.phone !== "none" || ferme.vehicle || ferme.geo !== "none" || ferme.son || ferme.bureau)
         throw new Error(`role "${role.name}": its locked role "${ferme.name}" must not be a wall, talk, call services, set the sound, phone, drive nor see the map`);
     }
     for (const rule of role.call) if (!rule.bare && !rule.entities.length) throw new Error(`role "${role.name}" has a call rule with neither entities nor bare`);

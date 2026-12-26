@@ -1,0 +1,148 @@
+"""Les faux des essais : capteurs simulés, faux site (au niveau du client), fausses actions."""
+from igor_bureau.capteurs import Batterie, Machine
+from igor_bureau.client import SiteErreur
+
+T = 1_700_000_000_000  # l'heure du faux site, en millisecondes
+
+
+class FauxCapteurs:
+    """Chaque capteur rend la valeur posée ; une exception posée est levée (capteur en panne)."""
+
+    def __init__(self, **valeurs):
+        self.valeurs = {
+            "session": "actif",
+            "batterie": Batterie(80, False),
+            "visio": False,
+            "wifi": "maison",
+            "machine": Machine(disque_libre=50_000_000_000, disque_total=200_000_000_000, majs=3, instantane=T - 3_600_000),
+        }
+        self.valeurs.update(valeurs)
+        self.appels = {nom: 0 for nom in self.valeurs}
+
+    def _lire(self, nom):
+        self.appels[nom] += 1
+        v = self.valeurs[nom]
+        if isinstance(v, Exception):
+            raise v
+        return v
+
+    def session(self):
+        return self._lire("session")
+
+    def batterie(self):
+        return self._lire("batterie")
+
+    def visio(self):
+        return self._lire("visio")
+
+    def wifi(self):
+        return self._lire("wifi")
+
+    def machine(self):
+        return self._lire("machine")
+
+
+class FauxSite:
+    """Le client du site, simulé : note les appels, rend ce qui est prévu."""
+    hote = "igor.exemple.fr"
+
+    def __init__(self, scenarios=None, maintenant=T):
+        self.maintenant = maintenant
+        self.scenarios = list(scenarios or [])
+        self.recus = []
+        self.etats = []
+        self.appels = []
+        self.erreur_etat = None       # une exception, ou une fonction (corps) -> exception ou None
+        self.tel = {"joignable": True, "position": {"lat": 48.0, "lon": 2.0, "accuracy": 12, "at": T}, "batterie": 64,
+                    "enCharge": False, "sonnerie": "vibreur", "vuA": T - 5000, "sonne": False, "attente": False}
+        self.conc = {"active": False, "jusqua": None}
+        self.reponse_sonner = {"etat": "sonne"}
+        self.morceaux = ["Bon", "jour."]
+        self.erreur = None            # levée par tous les gestes « téléphone », « concentration » et « parler »
+
+    def maintenant_ms(self):
+        return self.maintenant
+
+    def recu(self, ids):
+        self.recus.append(list(ids))
+
+    def evenements(self):
+        s = self.scenarios.pop(0)
+        for e in s.get("evenements", []):
+            yield e
+        if s.get("fin"):
+            raise s["fin"]
+
+    def envoyer_etat(self, corps):
+        e = self.erreur_etat(corps) if callable(self.erreur_etat) else self.erreur_etat
+        if e:
+            raise e
+        self.etats.append(dict(corps))
+
+    def _geste(self, nom, *args):
+        self.appels.append((nom, *args))
+        if self.erreur:
+            raise self.erreur
+
+    def telephone(self):
+        self._geste("telephone")
+        if self.tel is None:
+            raise SiteErreur(404, {"error": "aucun_telephone"})
+        return dict(self.tel)
+
+    def position(self):
+        self._geste("position")
+        return {"etat": "fraiche", "position": {"lat": 48.5, "lon": 2.5, "accuracy": 8, "at": T}}
+
+    def sonner(self):
+        self._geste("sonner")
+        return dict(self.reponse_sonner)
+
+    def silence(self):
+        self._geste("silence")
+        return {"ok": True}
+
+    def attente(self, active):
+        self._geste("attente", active)
+        return {"attente": active}
+
+    def concentration(self):
+        self._geste("concentration")
+        return dict(self.conc)
+
+    def regler_concentration(self, active, duree=None):
+        self._geste("regler_concentration", active, duree)
+        self.conc = {"active": active, "jusqua": (T + duree * 60_000) if (active and duree) else None}
+        return dict(self.conc)
+
+    def parler(self, texte, au_fil):
+        self._geste("parler", texte)
+        for m in self.morceaux:
+            au_fil(m)
+        return "".join(self.morceaux)
+
+
+class FaussesActions:
+    def __init__(self, echec=False):
+        self.verrous = 0
+        self.notes = []
+        self.echec = echec
+
+    def verrouiller(self):
+        self.verrous += 1
+        return not self.echec
+
+    def notifier(self, titre, texte):
+        self.notes.append((titre, texte))
+        return not self.echec
+
+
+class Journal:
+    def __init__(self):
+        self.lignes = []
+
+    def __call__(self, ligne):
+        self.lignes.append(ligne)
+
+    def tout(self):
+        return "\n".join(self.lignes)

@@ -25,6 +25,7 @@ import { isSanteOutil, outilsSante } from "./sante-outils.js";
 import { isNotesOutil, NOTES_LECTURES, outilsNotes } from "./notes-outils.js";
 import { isAgendaOutil, outilsAgenda } from "./agenda-outils.js";
 import { isMontreRentrer, outilsMontreRentrer } from "./montre-rentrer-outil.js";
+import { isOutilPc, outilsPc } from "./pc-outils.js";
 import { isAutoradioDeezer, outilsAutoradioDeezer } from "./autoradio-deezer-outil.js";
 import { isMusiquesReconnues, outilsMusiquesReconnues } from "./musiques-reconnues-outil.js";
 import { listFromEnv, mistralKey } from "./mistral-platform.js";
@@ -590,7 +591,7 @@ export class OpenAIChatEngine implements IChatEngine {
     // The phone's tools: those its announced capacities allow, none without a phone (llm/phone-tools.ts).
     const allTools = withPhoneTools(
       // « C'est quoi cette chanson ? », comprise par l'IA : seulement au tour d'un appareil qui écoute.
-      [...openAIToolsFor(promptMode, turnPolicy), ...toOpenAITools(outilsMusique(turnPolicy)), ...toOpenAITools(outilsSante(turnPolicy)), ...toOpenAITools(outilsNotes(turnPolicy)), ...toOpenAITools(outilsAgenda(turnPolicy)), ...toOpenAITools(outilsMontreRentrer(turnPolicy)), ...toOpenAITools(outilsAutoradioDeezer(turnPolicy)), ...toOpenAITools(outilsMusiquesReconnues(turnPolicy)), ...toOpenAITools(outilsSon(turnPolicy)), ...toOpenAITools(outilsDiscussion(turnPolicy)), ...toOpenAITools(outilsMur(request, turnPolicy)), ...(compositeur ? toOpenAITools(outilsPieces(request, turnPolicy)) : [])],
+      [...openAIToolsFor(promptMode, turnPolicy), ...toOpenAITools(outilsMusique(turnPolicy)), ...toOpenAITools(outilsSante(turnPolicy)), ...toOpenAITools(outilsNotes(turnPolicy)), ...toOpenAITools(outilsAgenda(turnPolicy)), ...toOpenAITools(outilsMontreRentrer(turnPolicy)), ...toOpenAITools(outilsPc(turnPolicy, notesPour)), ...toOpenAITools(outilsAutoradioDeezer(turnPolicy)), ...toOpenAITools(outilsMusiquesReconnues(turnPolicy)), ...toOpenAITools(outilsSon(turnPolicy)), ...toOpenAITools(outilsDiscussion(turnPolicy)), ...toOpenAITools(outilsMur(request, turnPolicy)), ...(compositeur ? toOpenAITools(outilsPieces(request, turnPolicy)) : [])],
       filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy),
       (t) => (t.type === "function" ? t.function.name : ""),
       toOpenAITools
@@ -1235,7 +1236,7 @@ export class OpenAIChatEngine implements IChatEngine {
     // A device's turn writes no memory: what a stolen phone says must not steer a later turn. Sauf un tour dit du
     // propriétaire dans la mémoire commune (C7, llm/device-ask.ts) ; jamais un tour d'invité.
     // Nor a turn that used the phone: what was read there is never learned (llm/phone-tools.ts).
-    if (!interrupted && !localDown && scope.facts && (!request.fromDevice || request.memoireCommune === true) && request.invite !== true && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact" || isSanteOutil(t) || isNotesOutil(t) || isAgendaOutil(t) || isMontreRentrer(t) || isAutoradioDeezer(t) || isMusiquesReconnues(t))) {
+    if (!interrupted && !localDown && scope.facts && (!request.fromDevice || request.memoireCommune === true) && request.invite !== true && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact" || isSanteOutil(t) || isNotesOutil(t) || isAgendaOutil(t) || isMontreRentrer(t) || isOutilPc(t) || isAutoradioDeezer(t) || isMusiquesReconnues(t))) {
       extractAndStoreFacts(
         this.memory,
         local?.extractor ?? this.extractor,

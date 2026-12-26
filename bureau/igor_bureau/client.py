@@ -1,0 +1,225 @@
+"""Le client du site d'Igor pour le PC : appairage, demandes signées, connexion permanente (SSE).
+
+Repris de `ear/igor_mur/client.py` (copie minimale), avec les routes du rôle `bureau` (plan du lot 1, « Le contrat »)
+et le tour écrit du téléphone (`POST /site/app/igor/ask`). Tout passe en HTTPS, sans exception.
+"""
+import json
+import re
+import time
+import urllib.error
+import urllib.request
+from typing import Iterator
+
+from .signature import Cle, entetes
+from .sse import Lecteur
+
+SILENCE_S = 45  # le site écrit un commentaire toutes les 25 s
+HOTE = re.compile(r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$")
+DEVICE_ID = re.compile(r"^[0-9a-f]{24}$")
+PAQUET_RECU = 100
+DELAI_S = 20
+DELAI_TOUR_S = 100      # un tour d'Igor peut durer 90 s côté cœur
+DELAI_POSITION_S = 35   # le site attend le téléphone 25 s
+TEXTE_MAX = 2000        # la borne du site pour un tour écrit
+DUREES = (60, 120)      # la concentration, en minutes
+
+
+class SiteErreur(Exception):
+    def __init__(self, statut=0, corps=None, message=""):
+        super().__init__(message or f"réponse {statut}")
+        self.statut = statut
+        self.corps = corps or {}
+
+
+class Refuse(SiteErreur):
+    """401 « refused » : appareil inconnu, retiré, ou pas encore confirmé par le propriétaire."""
+
+
+class CodeFaux(SiteErreur):
+    """403 à l'appairage : le code est faux ou périmé."""
+
+
+class TropDEssais(SiteErreur):
+    """429 : trop d'essais ; il faut attendre."""
+
+
+class Silence(Exception):
+    """Rien reçu du site pendant 45 s : la connexion est à refaire."""
+
+
+def hote_valide(hote: str) -> str:
+    hote = (hote or "").strip().lower()
+    if not HOTE.match(hote) or ".." in hote:
+        raise ValueError("l'adresse du site ne doit contenir que des lettres, des chiffres, des points et des tirets")
+    return hote
+
+
+def _json(octets: bytes) -> dict:
+    try:
+        v = json.loads(octets.decode() or "{}")
+    except ValueError:
+        return {}
+    return v if isinstance(v, dict) else {}
+
+
+def _corps(objet: dict) -> bytes:
+    return json.dumps(objet, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+class Site:
+    def __init__(self, hote: str, ouvrir=urllib.request.urlopen, now=time.time, cle: Cle = None, device_id: str = None):
+        self.hote = hote_valide(hote)
+        self._ouvrir = ouvrir
+        self._now = now
+        self.cle = cle
+        self.device_id = device_id
+        self.decalage_ms = 0  # heure du site moins heure d'ici
+
+    def maintenant_ms(self) -> int:
+        """L'heure du site, en millisecondes."""
+        return int(self._now() * 1000) + self.decalage_ms
+
+    # --- demandes ---------------------------------------------------------
+
+    def _requete(self, methode: str, chemin: str, corps: bytes, signe: bool):
+        h = {"Accept": "application/json", "User-Agent": "igor-bureau"}
+        if corps:
+            h["Content-Type"] = "application/json"
+        if signe:
+            if not self.cle or not self.device_id:
+                raise SiteErreur(0, None, "appareil non appairé")
+            h.update(entetes(self.cle, self.device_id, methode, self.hote, chemin, self.maintenant_ms(), corps))
+        return urllib.request.Request(f"https://{self.hote}{chemin}", data=corps if methode != "GET" else None, headers=h, method=methode)
+
+    def _ouvrir_signe(self, methode: str, chemin: str, corps: bytes, timeout: float):
+        """Ouvre la demande ; une seule nouvelle tentative si l'horloge est fausse. Rend la réponse ouverte."""
+        for essai in (0, 1):
+            try:
+                return self._ouvrir(self._requete(methode, chemin, corps, True), timeout=timeout)
+            except urllib.error.HTTPError as e:
+                contenu = _json(e.read())
+                if e.code == 401 and contenu.get("error") == "clock" and essai == 0 and isinstance(contenu.get("serverTime"), (int, float)):
+                    self.decalage_ms = int(contenu["serverTime"]) - int(self._now() * 1000)
+                    continue
+                if e.code == 401 and contenu.get("error") == "refused":
+                    raise Refuse(e.code, contenu)
+                raise SiteErreur(e.code, contenu)
+            except (TimeoutError, urllib.error.URLError, OSError) as e:
+                if isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError):
+                    raise Silence() from e
+                # Le type de l'erreur seulement : son texte peut porter une adresse.
+                raise SiteErreur(0, None, f"site injoignable ({type(e).__name__})") from e
+
+    def _appel(self, methode: str, chemin: str, corps: bytes = b"", delai: float = DELAI_S) -> dict:
+        try:
+            with self._ouvrir_signe(methode, chemin, corps, delai) as r:
+                return _json(r.read())
+        except Silence as e:
+            raise SiteErreur(0, None, "le site ne répond pas") from e
+
+    # --- l'appareil -------------------------------------------------------
+
+    def appairer(self, code: str, cle: Cle) -> str:
+        """Appairage non signé : le code est la preuve. Rend l'identifiant de l'appareil."""
+        code = re.sub(r"[^A-Z0-9]", "", (code or "").upper())
+        if len(code) != 9:
+            raise ValueError("le code a 9 caractères (lettres et chiffres)")
+        corps = _corps({"code": code, "publicKey": cle.publique_b64()})
+        try:
+            with self._ouvrir(self._requete("POST", "/site/app/pair", corps, False), timeout=DELAI_S) as r:
+                contenu = _json(r.read())
+        except urllib.error.HTTPError as e:
+            if e.code == 403:
+                raise CodeFaux(403, _json(e.read()), "code faux ou périmé")
+            if e.code == 429:
+                raise TropDEssais(429, _json(e.read()), "trop d'essais")
+            raise SiteErreur(e.code, _json(e.read()))
+        except (OSError, urllib.error.URLError) as e:
+            raise SiteErreur(0, None, f"site injoignable ({type(e).__name__})") from e
+        identifiant = contenu.get("deviceId")
+        if not isinstance(identifiant, str) or not DEVICE_ID.match(identifiant):
+            raise SiteErreur(200, contenu, "identifiant d'appareil invalide")
+        self.cle, self.device_id = cle, identifiant
+        return identifiant
+
+    def moi(self) -> dict:
+        return self._appel("GET", "/site/app/me")
+
+    def recu(self, ids: list) -> None:
+        for i in range(0, len(ids), PAQUET_RECU):
+            self._appel("POST", "/site/app/recu", _corps({"ids": list(ids[i:i + PAQUET_RECU])}))
+
+    def evenements(self) -> Iterator[tuple]:
+        """La connexion permanente. Lève `Silence` après 45 s sans rien recevoir (maintien en vie compris)."""
+        lecteur = Lecteur()
+        with self._ouvrir_signe("GET", "/site/app/evenements", b"", SILENCE_S) as r:
+            try:
+                for brut in r:
+                    yield from lecteur.lignes(brut.decode("utf-8", "replace"))
+            except (TimeoutError, OSError) as e:
+                if isinstance(e, TimeoutError) or "timed out" in str(e):
+                    raise Silence() from e
+                raise SiteErreur(0, None, f"connexion coupée ({type(e).__name__})") from e
+
+    # --- le rôle `bureau` (le contrat du lot 1) ---------------------------
+
+    def envoyer_etat(self, etat: dict) -> None:
+        """L'état du bureau, tel que `etat.corps_etat` l'a construit."""
+        self._appel("POST", "/site/app/bureau/etat", _corps(etat))
+
+    def telephone(self) -> dict:
+        """Le téléphone du même propriétaire : joignable, position, batterie, sonnerie… (404 `aucun_telephone` sinon)."""
+        return self._appel("GET", "/site/app/bureau/telephone")
+
+    def position(self) -> dict:
+        """Demande une position fraîche : `{etat: fraiche|ancienne|hors_ligne, position|null}`."""
+        return self._appel("POST", "/site/app/bureau/telephone/position", b"{}", DELAI_POSITION_S)
+
+    def sonner(self) -> dict:
+        """`{etat: sonne|injoignable}`."""
+        return self._appel("POST", "/site/app/bureau/telephone/sonner", b"{}")
+
+    def silence(self) -> dict:
+        return self._appel("POST", "/site/app/bureau/telephone/silence", b"{}")
+
+    def attente(self, active: bool) -> dict:
+        """« Sonner dès qu'il revient » (24 h) : `{attente}`."""
+        return self._appel("POST", "/site/app/bureau/telephone/attente", _corps({"active": bool(active)}))
+
+    def concentration(self) -> dict:
+        """`{active, jusqua}`."""
+        return self._appel("GET", "/site/app/bureau/concentration")
+
+    def regler_concentration(self, active: bool, duree=None) -> dict:
+        """`duree` : 60 ou 120 minutes ; absente, jusqu'à l'arrêt."""
+        corps = {"active": bool(active)}
+        if duree is not None:
+            if isinstance(duree, bool) or duree not in DUREES or not isinstance(duree, int):
+                raise ValueError("la durée est de 60 ou de 120 minutes")
+            corps["duree"] = duree
+        return self._appel("POST", "/site/app/bureau/concentration", _corps(corps))
+
+    # --- parler à Igor au clavier : la route du téléphone -----------------
+
+    def parler(self, texte: str, au_fil) -> str:
+        """Un tour ÉCRIT (pas de `voix`), en flux : `au_fil(morceau)` au fil de l'écriture ; rend la réponse entière.
+        Un site qui répond d'un bloc est lu aussi."""
+        if not isinstance(texte, str) or not texte.strip() or len(texte) > TEXTE_MAX:
+            raise ValueError("le texte est vide ou trop long")
+        try:
+            with self._ouvrir_signe("POST", "/site/app/igor/ask", _corps({"text": texte.strip(), "flux": True}), DELAI_TOUR_S) as r:
+                for brute in r:
+                    ligne = _json(brute.strip()) if brute.strip() else {}
+                    if isinstance(ligne.get("texte"), str):
+                        au_fil(ligne["texte"])
+                    elif isinstance(ligne.get("fin"), dict) and isinstance(ligne["fin"].get("answer"), str):
+                        return ligne["fin"]["answer"]
+                    elif isinstance(ligne.get("answer"), str):
+                        return ligne["answer"]
+                    elif "erreur" in ligne:
+                        raise SiteErreur(502, None, "Igor n'a pas pu répondre")
+        except Silence as e:
+            raise SiteErreur(0, None, "le site ne répond pas") from e
+        except (TimeoutError, OSError) as e:
+            raise SiteErreur(0, None, f"connexion coupée ({type(e).__name__})") from e
+        raise SiteErreur(502, None, "réponse coupée avant la fin")

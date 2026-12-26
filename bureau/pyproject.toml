@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "igor-bureau"
+version = "0.1.0"
+description = "Igor sur le PC : le service de session, la commande igor et l'appairage"
+requires-python = ">=3.11"
+dependencies = ["cryptography>=41"]
+
+[project.optional-dependencies]
+essais = ["pytest>=7"]
+
+[project.scripts]
+igor = "igor_bureau.cli:main"
+igor-bureau = "igor_bureau.__main__:main"
+
+[tool.setuptools]
+packages = ["igor_bureau"]

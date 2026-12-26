@@ -1,0 +1,41 @@
+"""Garde-fous lus dans le code du paquet : pas d'interpréteur de commandes, pas de port ouvert, pas d'adresse en dur."""
+import re
+from pathlib import Path
+
+PAQUET = Path(__file__).resolve().parents[1] / "igor_bureau"
+SOURCES = {p.name: p.read_text() for p in PAQUET.glob("*.py")}
+
+
+def test_le_paquet_est_la():
+    assert {"service.py", "ordres.py", "actions.py", "prise.py", "client.py", "capteurs_reels.py"} <= set(SOURCES)
+
+
+def test_aucun_interpreteur_de_commandes():
+    for nom, texte in SOURCES.items():
+        code = "\n".join(l.split("#", 1)[0] for l in texte.splitlines())
+        assert not re.search(r"shell\s*=\s*True|os\.system|os\.popen|\bpopen\(|\beval\(|\bexec\(|pty\.spawn|[\"'](?:ba|z|da)?sh[\"']\s*,\s*[\"']-c", code), nom
+
+
+def test_les_commandes_du_systeme_ne_partent_que_de_deux_modules():
+    avec = {nom for nom, texte in SOURCES.items() if re.search(r"^\s*(import subprocess|from subprocess)", texte, re.M)}
+    assert avec <= {"actions.py", "capteurs_reels.py"}
+
+
+def test_aucun_port_ouvert_seule_la_prise_unix_ecoute():
+    for nom, texte in SOURCES.items():
+        assert "AF_INET" not in texte and "http.server" not in texte and "socketserver" not in texte, nom
+        if ".listen(" in texte or ".bind(" in texte:
+            assert nom == "prise.py" and "AF_UNIX" in texte
+
+
+def test_tout_passe_en_https_et_aucune_adresse_en_dur():
+    for nom, texte in SOURCES.items():
+        assert "http://" not in texte, nom
+        assert not re.search(r"\b(?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b", texte), nom
+        for adresse in re.findall(r"https://[A-Za-z0-9][^\s\"'{}]*", texte):
+            raise AssertionError(f"{nom} : adresse en dur {adresse}")
+
+
+def test_les_ordres_traites_forment_une_liste_fermee():
+    from igor_bureau import ordres
+    assert ordres.ORDRES == ("verrouiller", "concentration")
