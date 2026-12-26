@@ -13,7 +13,7 @@
 import Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
 
-export const PORTES = ["assist", "voix", "site", "telephone", "autoradio"] as const;
+export const PORTES = ["assist", "voix", "site", "telephone", "autoradio", "pc"] as const;
 export type Porte = (typeof PORTES)[number];
 /** La phrase d'origine gardée : 500 caractères au plus. */
 export const PHRASE_MAX = 500;

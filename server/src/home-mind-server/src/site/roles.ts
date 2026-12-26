@@ -115,10 +115,12 @@ const roleSchema = z.object({
   /**
    * Le PC (site/app-bureau.ts) : un appareil de ce rôle lit et fait sonner le téléphone de SON propriétaire,
    * envoie l'état du bureau, tient la concentration et reçoit les ordres « verrouiller » et « concentration ».
-   * Jamais administrateur ni téléphone d'Igor : une clé volée sur le PC ne donne ni les appareils, ni les mises à jour.
-   * Il ne se cumule avec aucun autre droit d'appareil (`cumulBureau`) : ni alarme, ni voiture, ni mur, ni oreille,
-   * ni téléphone ou télécommande, ni vues, ni éditeur, ni son, ni carte, ni positions ; et ce qu'il lit et commande
-   * dans la maison reste nommé (jamais « * », ni serrure, alarme, personne, traceur ou caméra).
+   * Jamais téléphone d'Igor, ni voiture, mur, oreille, vues ou position (`cumulBureau`) : ce sont les droits d'autres machines.
+   * SANS `admin` : borné. Il ne se cumule avec aucun autre droit d'appareil (ni alarme, ni éditeur, ni son, ni carte) et
+   * ce qu'il lit et commande dans la maison reste nommé (jamais « * », ni serrure, alarme, personne, traceur ou caméra).
+   * AVEC `admin` (décision du 26 décembre 2026 : « le PC devient administrateur comme le téléphone ») : il lit, parle et
+   * commande la maison comme le téléphone administrateur de son propriétaire (`appareilPersonnel`) ; les ordres que le
+   * site lui envoie ne changent pas.
    */
   bureau: z.boolean().default(false),
   /**
@@ -140,7 +142,7 @@ const roleSchema = z.object({
   if (role.vehicle && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": vehicle is for device roles only` });
   if (role.disarm && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": disarm is for device roles only` });
   if (role.oreille && (!role.device || !role.talk || role.admin || role.wall)) ctx.addIssue({ code: "custom", message: `role "${role.name}": oreille is for a device role that talks, neither admin nor wall` });
-  if (role.bureau && (!role.device || role.admin || role.phone === "tout")) ctx.addIssue({ code: "custom", message: `role "${role.name}": bureau is for a device role, neither admin nor phone « tout »` });
+  if (role.bureau && (!role.device || role.phone === "tout")) ctx.addIssue({ code: "custom", message: `role "${role.name}": bureau is for a device role, never phone « tout »` });
   if (role.bureau) for (const quoi of cumulBureau(role)) ctx.addIssue({ code: "custom", message: `role "${role.name}": bureau cannot go with ${quoi} (the PC's key gives the PC's gestures and nothing else)` });
   if (role.wall && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": wall is for device roles only` });
   if (role.key_locked !== undefined && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": key_locked is for device roles only` });
@@ -155,24 +157,39 @@ export const BUREAU_JAMAIS: readonly string[] = ["lock", "alarm_control_panel", 
 /**
  * Ce qu'un rôle `bureau` ne peut pas porter en plus (relecture de sécurité du lot 1) : chaque droit de plus est un
  * pouvoir de plus pour une clé volée sur le PC. Rend les noms de ce qui est de trop, pour un refus au chargement.
+ * Toujours refusés, administrateur ou non : les droits propres à une autre machine (voiture, mur, oreille, téléphone ou
+ * télécommande, vues, positions). Refusés seulement SANS `admin` : ce qui élargit la maison (alarme, éditeur, son,
+ * carte, « * », serrure, alarme, personne, traceur, caméra) ; un PC administrateur les porte comme le téléphone.
  */
-function cumulBureau(role: { disarm: boolean; vehicle: boolean; wall?: boolean; oreille: boolean; phone: string; views?: string[]; edit: string[]; son: boolean; geo: string; positions: string[]; sendPosition: boolean; read: string[]; call: { services: string[]; entities: string[] }[] }): string[] {
+function cumulBureau(role: { admin: boolean; disarm: boolean; vehicle: boolean; wall?: boolean; oreille: boolean; phone: string; views?: string[]; edit: string[]; son: boolean; geo: string; positions: string[]; sendPosition: boolean; read: string[]; call: { services: string[]; entities: string[] }[] }): string[] {
   const trop: string[] = [];
-  if (role.disarm) trop.push("disarm");
   if (role.vehicle) trop.push("vehicle");
   if (role.wall) trop.push("wall");
   if (role.oreille) trop.push("oreille");
   if (role.phone !== "none") trop.push(`phone « ${role.phone} »`);
   if (role.views) trop.push("views");
+  if (role.positions.length) trop.push("positions");
+  if (role.sendPosition) trop.push("sendPosition");
+  if (role.admin) return trop;
+  if (role.disarm) trop.push("disarm");
   if (role.edit.length) trop.push("edit");
   if (role.son) trop.push("son");
   if (role.geo !== "none") trop.push(`geo « ${role.geo} »`);
-  if (role.positions.length) trop.push("positions");
-  if (role.sendPosition) trop.push("sendPosition");
   const large = (p: string) => p === "*" || BUREAU_JAMAIS.includes(p.slice(0, p.indexOf(".")));
   if (role.read.some(large)) trop.push("read « * » or a lock, an alarm, a person, a tracker or a camera");
   if (role.call.some((rule) => rule.services.some(large) || rule.entities.some(large))) trop.push("call « * » or a lock, an alarm, a person, a tracker or a camera");
   return trop;
+}
+
+/**
+ * L'appareil personnel de son propriétaire : son téléphone d'Igor (`phone: "tout"`, donc `admin`) ou son PC
+ * administrateur (`bureau` ET `admin`). Lui seul parle dans la mémoire commune et y apprend, lit les notes, l'agenda et
+ * le carnet de la montre dans un tour, et retrouve les lieux de la personne sur la carte. Jamais un mur, une tablette,
+ * une voiture, ni un PC sans `admin`. Ce n'est PAS « un téléphone » : ce qui tient à la machine (actions du téléphone,
+ * position, guidage, envois de la montre) reste sur `phone: "tout"`.
+ */
+export function appareilPersonnel(role: Pick<Role, "device" | "admin" | "phone" | "bureau"> | undefined): boolean {
+  return !!role && role.device && role.admin && (role.phone === "tout" || role.bureau);
 }
 
 const fileSchema = z.object({ roles: z.array(roleSchema) });

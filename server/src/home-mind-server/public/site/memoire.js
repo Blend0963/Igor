@@ -13,7 +13,7 @@
   var CAT_DE = {}; CAT.forEach(function (c) { CAT_DE[c[0]] = c; });
   var PORTES = [
     ["site", "Fil du site", "forum-outline"], ["voix", "Voix de la maison", "microphone-outline"], ["telephone", "Téléphone", "cellphone"],
-    ["autoradio", "Autoradio", "car"], ["main", "Ajouté à la main", "pencil-outline"], ["assist", "Home Assistant", "home-outline"],
+    ["autoradio", "Autoradio", "car"], ["pc", "PC", "laptop"], ["main", "Ajouté à la main", "pencil-outline"], ["assist", "Home Assistant", "home-outline"],
   ];
   var PORTE_DE = {}; PORTES.forEach(function (p) { PORTE_DE[p[0]] = p; });
   var PAR_CATEGORIE = 6;

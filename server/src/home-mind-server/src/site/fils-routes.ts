@@ -29,7 +29,7 @@ import { json, type NextFunction, type Request, type Response, type Router } fro
 import type { Role } from "./roles.js";
 import type { Identity } from "./roles.js";
 import { Fils, FilsErreur, type Personne } from "./fils.js";
-import { canCall, canRead } from "./roles.js";
+import { appareilPersonnel, canCall, canRead } from "./roles.js";
 import type { Device } from "./devices.js";
 import type { DemandePieces } from "../pieces/demande.js";
 import type { DeviceReach } from "../llm/device-turn.js";
@@ -75,7 +75,8 @@ export function mountFils(router: Router, fils: Fils, porte: Porte, log: (line: 
       req.personne = { user: req.who.user, parler: role.talk, sante: true, notes: true, son: role.son };
     } else {
       const owner = req.device?.owner;
-      // Le PC : ni administrateur ni téléphone, mais les fils de son propriétaire lui sont ouverts, avec sa portée.
+      // Le PC sans `admin` : ni administrateur ni téléphone, mais les fils de son propriétaire lui sont ouverts, avec sa
+      // portée. Le PC administrateur passe plus bas, comme le téléphone (tour entier, Igor Code compris).
       const pc = !!role && role.device && role.bureau && !role.admin;
       if (!role || !(role.admin || (pc && reachOf)) || !owner) {
         log(`[fils] appareil ${req.device?.id ?? "?"} : refusé (ni administrateur ni PC, ou sans propriétaire)`);
@@ -93,8 +94,8 @@ export function mountFils(router: Router, fils: Fils, porte: Porte, log: (line: 
         req.personne = { user: owner, parler: role.talk, sante: false, notes: false, son: false, portee };
         return next();
       }
-      // Le carnet de la montre : seulement depuis le téléphone de la personne (`phone: "tout"`), jamais le mur par la porte des applications. (Par la porte « site », le mur du propriétaire d'Igor passe aussi par /moi : site/mur/onglets.ts.)
-      req.personne = { user: owner, parler: role.talk, sante: role.phone === "tout", notes: role.phone === "tout", son: role.son };
+      // Le carnet de la montre : seulement depuis l'appareil personnel de la personne (son téléphone `phone: "tout"`, son PC administrateur), jamais le mur par la porte des applications. (Par la porte « site », le mur du propriétaire d'Igor passe aussi par /moi : site/mur/onglets.ts.)
+      req.personne = { user: owner, parler: role.talk, sante: appareilPersonnel(role), notes: appareilPersonnel(role), son: role.son };
     }
     next();
   });
