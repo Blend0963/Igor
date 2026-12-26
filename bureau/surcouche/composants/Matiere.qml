@@ -34,43 +34,50 @@ Item {
             ctx.lineTo(x, y + r); ctx.arcTo(x, y, x + r, y, r);
             ctx.closePath();
         }
-        function ombre(ctx, dx, dy, flou, couleur) {
-            ctx.shadowOffsetX = dx; ctx.shadowOffsetY = dy; ctx.shadowBlur = flou; ctx.shadowColor = couleur;
+        // Une ombre floue peinte à la main : un cœur plein puis des anneaux de plus en plus pâles. Le flou du
+        // canevas coûterait plusieurs secondes à l'ouverture d'un panneau ; ceci ne coûte presque rien.
+        //   dedans : l'ombre est celle d'un bord, portée vers l'intérieur (gorge).
+        function halo(ctx, x, y, w, h, r, dx, dy, flou, rvb, alpha, dedans) {
+            var pas = 1.5, demi = flou / 2;
+            ctx.lineWidth = pas + 0.5;
+            if (dedans) {
+                ctx.strokeStyle = "rgba(" + rvb + "," + alpha.toFixed(3) + ")";
+                ctx.lineWidth = 16;
+                rond(ctx, x + dx - demi - 8, y + dy - demi - 8, w + 2 * demi + 16, h + 2 * demi + 16, r + demi + 8); ctx.stroke();
+                ctx.lineWidth = pas + 0.5;
+            } else {
+                ctx.fillStyle = "rgba(" + rvb + "," + alpha.toFixed(3) + ")";
+                rond(ctx, x + dx + demi, y + dy + demi, w - 2 * demi, h - 2 * demi, r - demi); ctx.fill();
+            }
+            for (var e = -demi; e < demi; e += pas) {
+                var t = (e + demi) / flou;                      // 0 au cœur de l'ombre, 1 à sa lisière
+                var a = alpha * (1 - t * t * (3 - 2 * t));
+                if (a < 0.004) continue;
+                ctx.strokeStyle = "rgba(" + rvb + "," + a.toFixed(3) + ")";
+                if (dedans) rond(ctx, x + dx + e, y + dy + e, w - 2 * e, h - 2 * e, r - e);
+                else rond(ctx, x + dx - e, y + dy - e, w + 2 * e, h + 2 * e, r + e);
+                ctx.stroke();
+            }
         }
-        function sansOmbre(ctx) { ombre(ctx, 0, 0, 0, "transparent"); }
 
         onPaint: {
             var ctx = getContext("2d");
             ctx.reset();
             ctx.clearRect(0, 0, toile.width, toile.height);
-            var m = matiere._marge, w = matiere.width, h = matiere.height, r = matiere.rayon, g = matiere.genre;
+            var m = matiere._marge, w = matiere.width, h = matiere.height, r = Math.min(matiere.rayon, matiere.width / 2, matiere.height / 2), g = matiere.genre;
             if (w <= 0 || h <= 0) return;
             var force = 1 - 0.7 * matiere.enfonce;
             var d;
 
             // ----- les ombres portées -----
             if (g !== "creux" && matiere.relief !== "aucun") {
-                ctx.fillStyle = g === "or" ? "#c98f33" : "#2c2c2c";
                 if (matiere.relief === "panneau") {
-                    // La grande ombre d'un panneau : des anneaux de plus en plus pâles, peints à la main (un flou
-                    // de cette taille coûterait trop cher sans carte graphique).
-                    var pas = 3, tours = 30;
-                    ctx.fillStyle = "rgba(0,0,0,0.42)"; rond(ctx, m + 4, m + 4 + 22, w - 8, h - 8, r); ctx.fill();
-                    ctx.lineWidth = pas + 0.6;
-                    for (var i = 0; i < tours; i++) {
-                        var reste = 1 - i / tours;
-                        ctx.strokeStyle = "rgba(0,0,0," + (0.42 * reste * reste).toFixed(3) + ")";
-                        var e0 = i * pas + pas / 2 - 4;
-                        rond(ctx, m - e0, m - e0 + 22, w + 2 * e0, h + 2 * e0, r + e0); ctx.stroke();
-                    }
+                    halo(ctx, m, m, w, h, r, 0, 22, 84, "0,0,0", 0.42, false);
                 } else {
                     var fort = matiere.relief === "fort";
-                    ombre(ctx, (fort ? 8 : 5) * force, (fort ? 8 : 5) * force, (fort ? 18 : 12) * force, "rgba(0,0,0," + (0.52 * force) + ")");
-                    rond(ctx, m, m, w, h, r); ctx.fill();
-                    ombre(ctx, (fort ? -6 : -4) * force, (fort ? -6 : -4) * force, (fort ? 16 : 10) * force, "rgba(255,255,255," + (0.055 * force) + ")");
-                    rond(ctx, m, m, w, h, r); ctx.fill();
+                    halo(ctx, m, m, w, h, r, (fort ? 8 : 5) * force, (fort ? 8 : 5) * force, (fort ? 18 : 12) * force + 6, "0,0,0", 0.36 * force, false);
+                    halo(ctx, m, m, w, h, r, (fort ? -6 : -4) * force, (fort ? -6 : -4) * force, (fort ? 16 : 10) * force + 4, "255,255,255", 0.05 * force, false);
                 }
-                sansOmbre(ctx);
                 // on efface sous la surface : les matières translucides ne doivent pas montrer leur propre ombre
                 ctx.globalCompositeOperation = "destination-out";
                 ctx.fillStyle = "#000"; rond(ctx, m, m, w, h, r); ctx.fill();
@@ -91,15 +98,9 @@ Item {
                 ctx.fillStyle = "#171717"; ctx.fill();
                 ctx.save();
                 rond(ctx, m, m, w, h, r); ctx.clip();
-                var e = 14;
-                ctx.lineWidth = 2 * e;
-                ctx.strokeStyle = "#000";
-                ombre(ctx, 5, 5, 12, "rgba(0,0,0,0.52)");
-                rond(ctx, m - e, m - e, w + 2 * e, h + 2 * e, r + e); ctx.stroke();
-                ombre(ctx, -4, -4, 10, "rgba(255,255,255,0.055)");
-                rond(ctx, m - e, m - e, w + 2 * e, h + 2 * e, r + e); ctx.stroke();
+                halo(ctx, m, m, w, h, r, 5, 5, 12, "0,0,0", 0.52, true);
+                halo(ctx, m, m, w, h, r, -4, -4, 10, "255,255,255", 0.055, true);
                 ctx.restore();
-                sansOmbre(ctx);
             } else if (g === "verre" || g === "notif") {
                 d = ctx.createLinearGradient(0, m, 0, m + h);
                 d.addColorStop(0, g === "notif" ? "rgba(58,58,58,0.86)" : "rgba(54,54,54,0.84)");

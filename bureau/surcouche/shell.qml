@@ -6,6 +6,7 @@ import qs.panneaux
 // La surcouche du bureau d'Igor. Elle habille, elle ne protège rien : l'écran de verrouillage et les demandes de
 // mot de passe restent ceux du système. Sans le service d'Igor, tout le reste marche.
 ShellRoot {
+    Commandes {}
     Variants {
         model: Quickshell.screens
         Scope {
@@ -17,6 +18,10 @@ ShellRoot {
             LazyLoader {
                 active: parEcran.rang === 0
                 Indicateur { screen: parEcran.modelData }
+            }
+            LazyLoader {
+                active: parEcran.rang === 0
+                Notifications { screen: parEcran.modelData }
             }
         }
     }

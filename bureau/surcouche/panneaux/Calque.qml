@@ -20,7 +20,8 @@ PanelWindow {
     visible: voulu !== "" || volet.visible || rapide.visible || lanceur.visible || aide.visible || voile.opacity > 0.001
     WlrLayershell.namespace: "igor-panneaux"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: voulu !== "" ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    // La fenêtre n'existe que le temps d'un panneau : elle prend le clavier tant qu'elle est là, pas plus.
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
     Rectangle {
         id: voile
@@ -42,7 +43,8 @@ PanelWindow {
             anchors.right: parent.right; anchors.rightMargin: Theme.marge
             y: Theme.sousBarre
             width: 400
-            height: parent.height - Theme.sousBarre - Theme.marge
+            // à la hauteur de son contenu, jusqu'au bas de l'écran ; toute la hauteur pour une conversation
+            height: Math.min(parent.height - Theme.sousBarre - Theme.marge, conversation ? 100000 : hauteurVoulue)
         }
         Rapide {
             id: rapide

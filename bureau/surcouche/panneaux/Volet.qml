@@ -8,10 +8,12 @@ import qs.services
 Panneau {
     id: volet
     readonly property bool conversation: Igor.fil.count > 0
+    readonly property real hauteurVoulue: tete.height + 12 + colonne.height + 2 * bord + 4
 
     onOuvertChanged: {
         if (!ouvert) return;
         Reseau.rafraichir();
+        Systeme.rafraichir();
         if (Bureau.amorce !== "") { var t = Bureau.amorce; Bureau.amorce = ""; Igor.demander(t); }
         (conversation ? reponse : question).prendre();
     }
@@ -134,12 +136,13 @@ Panneau {
             Etiquette { visible: machine.visible; text: "Cette machine"; topPadding: 4; x: 2 }
             Carte {
                 id: machine
-                readonly property bool disque: Igor.machine !== null && Igor.machine.disqueTotal > 0 && Igor.machine.disqueLibre !== null
+                readonly property bool disque: Igor.machine !== null && typeof Igor.machine.disqueTotal === "number" && Igor.machine.disqueTotal > 0 && typeof Igor.machine.disqueLibre === "number"
                 readonly property real plein: disque ? 1 - Igor.machine.disqueLibre / Igor.machine.disqueTotal : 0
-                visible: Energie.batterie || disque
+                visible: Energie.batterie || disque || Systeme.versions.length > 0
                 width: parent.width
                 ecart: 8
                 Row {
+                    visible: Energie.batterie || machine.disque
                     width: parent.width
                     spacing: 24
                     Column {
@@ -157,13 +160,35 @@ Panneau {
                         Jauge { width: parent.width; part: machine.plein }
                     }
                 }
+                // Les versions du système : celle qui tourne, et celles où l'on peut revenir au démarrage.
+                Repeater {
+                    model: Systeme.versions
+                    Ligne {
+                        required property var modelData
+                        required property int index
+                        width: parent.width
+                        filet: index > 0
+                        titre: "Version " + modelData.numero
+                        detail: modelData.quand
+                        droite: modelData.numero === Systeme.courante ? "" : "au démarrage"
+                        Etiquette { visible: modelData.numero === Systeme.courante; text: "En service"; color: Theme.vertClair; font.pixelSize: 11; font.letterSpacing: 1.5; anchors.verticalCenter: parent.verticalCenter }
+                    }
+                }
+                Texte {
+                    visible: Systeme.versions.length > 1
+                    width: parent.width
+                    wrapMode: Text.WordWrap; elide: Text.ElideNone
+                    color: Theme.muet; font.pixelSize: 12
+                    text: "Pour revenir en arrière : au démarrage, choisir une version gardée."
+                }
+                // Ailleurs que sous NixOS, le service peut dire les mises à jour en attente.
                 Ligne {
-                    visible: Igor.machine !== null && Igor.machine.majs !== null
+                    visible: Igor.machine !== null && typeof Igor.machine.majs === "number" && Systeme.versions.length === 0
                     width: parent.width
                     filet: false
-                    titre: !Igor.machine || Igor.machine.majs === null ? "" : Igor.machine.majs === 0 ? "Système à jour" : Igor.machine.majs === 1 ? "1 mise à jour attend" : Igor.machine.majs + " mises à jour attendent"
-                    detail: Igor.machine && Igor.machine.instantane !== null ? "dernier instantané " + volet.depuis(Igor.machine.instantane) : ""
-                    point: Igor.machine && Igor.machine.majs > 0 ? "ambre" : "vert"
+                    titre: !visible ? "" : Igor.machine.majs === 0 ? "Système à jour" : Igor.machine.majs === 1 ? "1 mise à jour attend" : Igor.machine.majs + " mises à jour attendent"
+                    detail: visible && typeof Igor.machine.instantane === "number" ? "dernier instantané " + volet.depuis(Igor.machine.instantane) : ""
+                    point: visible && Igor.machine.majs > 0 ? "ambre" : "vert"
                 }
             }
 
