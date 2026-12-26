@@ -126,6 +126,8 @@ Appairer, c'est présenter ce portable à Igor, une fois. Le tunnel doit être m
    ```
 
    `igor etat` doit répondre « Igor est là », et le volet (Super + V) permet alors de lui écrire.
+5. **La maison et la voix** demandent des droits au rôle de ce PC, à donner sur le site d'Igor (Appareils) : le droit de parler (`talk`) pour la voix, et pour chaque appareil de la maison le droit de le lire (`read`) ou de le commander (`call`). Sans eux, le volet répond « Cette machine n'a pas le droit de faire cela » et le reste marche. Les tuiles de la pièce n'apparaissent que si `piece`, dans `igor.nix`, est **exactement** le nom d'une zone de Home Assistant (majuscules et accents compris).
+6. **Le micro** ne s'ouvre que lorsque vous tenez la touche d'Igor (F12) ou Super + I, 30 secondes au plus, avec un témoin rouge dans la barre ; jamais écran verrouillé, jamais sur un ordre d'Igor. L'enregistrement part au site d'Igor pour être transcrit, puis il est supprimé du portable.
 
 La clé de ce portable est créée sur place, dans `~/.config/igor/`, et n'en sort jamais : ne la copiez nulle part. Pour recommencer l'appairage, supprimez l'appareil sur le site, puis refaites ces étapes.
 
@@ -199,8 +201,8 @@ Le coupe-circuit ne laisse rien sortir hors du tunnel. Si le fichier WireGuard e
 1. L'accueil s'affiche, le mot de passe ouvre Hyprland. S'il existe un fichier `igor-hyprland-erreurs.txt` dans `$XDG_RUNTIME_DIR`, un réglage a été refusé : notez-le.
 2. Super + L verrouille ; le mot de passe déverrouille ; le capot fermé verrouille puis met en veille.
 3. `sudo true` dans un terminal : la demande apparaît ; une application qui demande les droits d'administrateur fait apparaître la fenêtre de l'agent.
-4. Les touches du haut : son et luminosité (un indicateur doit apparaître en bas de l'écran, et le réglage doit vraiment changer), lecture, capture (F11), touche du Framework (F12). Tenez une touche de son appuyée : le réglage doit suivre sans retard gênant.
-5. La surcouche : la barre, le volet (Super + V), les réglages rapides (Super + R), le lanceur (Super seul), une notification (`notify-send Essai`). Le flou derrière les panneaux ; les animations en passant d'une fenêtre à l'autre et d'un bureau à l'autre. La tuile « Lumière de nuit » doit réchauffer l'écran, puis le rendre normal.
+4. Les touches du haut : son et luminosité (un indicateur doit apparaître en bas de l'écran, et le réglage doit vraiment changer), lecture, capture (F11), touche du Framework (F12). Tenez une touche de son appuyée : le réglage doit suivre sans retard gênant. Tenez F12 (ou Super + I) et parlez : le témoin « Igor écoute » doit rester tant que la touche est tenue, et la phrase comprise s'afficher au relâchement ; un simple appui doit ouvrir le volet. Écran verrouillé, F12 ne doit rien faire.
+5. La surcouche : la barre, le volet (Super + V), les réglages rapides (Super + R), le lanceur (Super seul : il doit trouver une application, un appareil de la maison, un fichier), les tuiles de la pièce dans le volet, une notification (`notify-send Essai`). Le flou derrière les panneaux ; les animations en passant d'une fenêtre à l'autre et d'un bureau à l'autre. La tuile « Lumière de nuit » doit réchauffer l'écran, puis le rendre normal.
 6. Les bureaux 1 à 9 (Super + les touches du haut, sans Maj), Super + ? (sinon Super + F1), trois doigts.
 7. Le tunnel : `sudo wg show` (une poignée de main récente). Coupez le tunnel (`sudo systemctl stop wg-quick-maison`) : plus rien ne doit sortir (`curl -m 5 https://example.org` échoue). Relancez-le.
 8. `igor-portail` sur un Wi-Fi à page d'accueil.

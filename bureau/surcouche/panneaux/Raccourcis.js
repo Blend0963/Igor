@@ -3,7 +3,8 @@
 // eux-mêmes sont posés dans la configuration de Hyprland (module NixOS), qui doit dire la même chose.
 var colonnes = [
     { titre: "Igor", lignes: [
-        ["Demander à Igor", ["Super", "I"]],
+        ["Écrire à Igor", ["Super", "I"]],
+        ["Lui parler", ["tenir", "Super", "I"]],
         ["Le volet d'Igor", ["Super", "V"]],
         ["Le lanceur", ["Super"]],
         ["Concentration", ["Super", "C"]],
@@ -31,5 +32,5 @@ var colonnes = [
 var rangee = [
     ["F1", "muet"], ["F2", "son −"], ["F3", "son +"], ["F4", "précédent"], ["F5", "lecture"], ["F6", "suivant"],
     ["F7", "écran −"], ["F8", "écran +"], ["F9", "écran externe"], ["F10", "mode avion"], ["F11", "capture"],
-    ["F12", "Igor"], ["Fn + Esp", "clavier éclairé"]
+    ["F12", "Igor (tenir : parler)"], ["Fn + Esp", "clavier éclairé"]
 ];

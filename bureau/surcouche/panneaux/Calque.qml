@@ -59,6 +59,7 @@ PanelWindow {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 150
             width: 680
+            hauteurMax: parent.height - 150 - 58 - 2 * bord - 4 - 40
         }
         Aide {
             id: aide

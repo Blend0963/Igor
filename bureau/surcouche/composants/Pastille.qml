@@ -1,7 +1,7 @@
 import QtQuick
 import qs
 
-// Une pastille de la barre : un pictogramme et quelques mots. ton : "" (doux), "ambre", "vert", "clair".
+// Une pastille de la barre : un pictogramme et quelques mots. ton : "" (doux), "ambre", "vert", "clair", "rouge".
 Item {
     id: pastille
     property string icone: ""
@@ -9,7 +9,7 @@ Item {
     property string ton: ""
     signal active()
 
-    readonly property color _couleur: ton === "ambre" ? Theme.ambreClair : ton === "vert" ? Theme.vertClair : ton === "clair" ? Theme.texte : Theme.doux
+    readonly property color _couleur: ton === "rouge" ? Theme.rougeClair : ton === "ambre" ? Theme.ambreClair : ton === "vert" ? Theme.vertClair : ton === "clair" ? Theme.texte : Theme.doux
     height: 30
     width: rang.width + 22
     opacity: zone.pressed ? 0.7 : 1
@@ -18,10 +18,10 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: 15
-        visible: pastille.ton === "ambre" || zone.containsMouse
-        color: pastille.ton === "ambre" ? Qt.rgba(226 / 255, 169 / 255, 74 / 255, 0.14) : Qt.rgba(1, 1, 1, 0.05)
-        border.width: pastille.ton === "ambre" ? 1 : 0
-        border.color: Qt.rgba(226 / 255, 169 / 255, 74 / 255, 0.35)
+        visible: pastille.ton === "ambre" || pastille.ton === "rouge" || zone.containsMouse
+        color: pastille.ton === "ambre" ? Qt.rgba(226 / 255, 169 / 255, 74 / 255, 0.14) : pastille.ton === "rouge" ? Qt.rgba(229 / 255, 50 / 255, 59 / 255, 0.16) : Qt.rgba(1, 1, 1, 0.05)
+        border.width: pastille.ton === "ambre" || pastille.ton === "rouge" ? 1 : 0
+        border.color: pastille.ton === "rouge" ? Qt.rgba(229 / 255, 50 / 255, 59 / 255, 0.5) : Qt.rgba(226 / 255, 169 / 255, 74 / 255, 0.35)
         antialiasing: true
     }
     Row {

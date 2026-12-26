@@ -24,7 +24,7 @@ let
       (builtins.filter builtins.isList (builtins.split "function ([A-Za-z]+)\\(\\)" (builtins.readFile commandes)));
   # Ceux que la commande « igor-surcouche » laisse passer (voir outils.nix) ; « lancer » démarre la surcouche.
   gestesPermis = [ "parler" "volet" "lanceur" "concentration" "telephone" "reglages" "aide" "ecran" "fermer"
-                   "sonPlus" "sonMoins" "muet" "lumierePlus" "lumiereMoins" ];
+                   "sonPlus" "sonMoins" "muet" "lumierePlus" "lumiereMoins" "voixDebut" "voixFin" ];
   surcouche = geste:
     assert lib.assertMsg (geste == "lancer" || lib.elem geste gestesPermis)
       "Hyprland : le geste « ${geste} » n'est pas dans la liste de igor-surcouche (nixos/outils.nix).";
@@ -171,7 +171,18 @@ let
     end)
 
     ---------------------------------------------------------------- raccourcis : Igor
-    hl.bind("SUPER + I", lancer(${surcouche "parler"}))
+    -- Parler à Igor : touche tenue, il écoute (30 s au plus, témoin de micro dans la barre) ; relâchée, la question
+    -- part. Un simple appui ouvre le volet pour écrire. Ces raccourcis n'ont PAS « locked » : écran verrouillé,
+    -- Hyprland ne les passe pas, le micro ne peut pas s'ouvrir. Si la touche est relâchée après Super, Hyprland
+    -- peut ne pas voir le relâchement : l'écoute s'arrête alors seule (30 s) ou d'un appui sur le témoin.
+    local parle = false
+    sur("Super + I tenu (parler à Igor)", function()
+      -- Le relâchement d'abord : s'il était refusé, l'appui ne serait pas lié non plus (jamais d'écoute sans fin).
+      hl.bind("SUPER + I", lancer(${surcouche "voixFin"}), { release = true })
+      hl.bind("SUPER + I", lancer(${surcouche "voixDebut"}))
+      parle = true
+    end)
+    if not parle then hl.bind("SUPER + I", lancer(${surcouche "parler"})) end
     hl.bind("SUPER + V", lancer(${surcouche "volet"}))
     hl.bind("SUPER + C", lancer(${surcouche "concentration"}))
     hl.bind("SUPER + T", lancer(${surcouche "telephone"}))
@@ -238,7 +249,12 @@ let
     hl.bind("XF86MonBrightnessUp",   lancer(${surcouche "lumierePlus"}), tenue)
     -- F9 (écran externe) envoie Super + P ; F12 (la touche du Framework) envoie XF86AudioMedia : parler à Igor.
     hl.bind("SUPER + P", lancer(${surcouche "ecran"}))
-    sur("F12 (parler à Igor)", function() hl.bind("XF86AudioMedia", lancer(${surcouche "parler"})) end)
+    -- Tenue : il écoute ; relâchée : la question part ; un simple appui : le volet, pour écrire. Pas de « locked ».
+    sur("F12 (parler à Igor)", function()
+      -- Le relâchement d'abord : s'il était refusé, l'appui ne serait pas lié non plus (jamais d'écoute sans fin).
+      hl.bind("XF86AudioMedia", lancer(${surcouche "voixFin"}), { release = true })
+      hl.bind("XF86AudioMedia", lancer(${surcouche "voixDebut"}))
+    end)
     -- F10 (mode avion) est traité par le noyau ; F11 envoie « Impr » (capture, plus haut) ;
     -- Fn + Espace (clavier éclairé) est traité par le portable lui-même.
 

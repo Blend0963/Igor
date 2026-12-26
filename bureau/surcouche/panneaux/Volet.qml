@@ -13,6 +13,7 @@ Panneau {
     onOuvertChanged: {
         if (!ouvert) return;
         Reseau.rafraichir();
+        Maison.rafraichir();
         if (Bureau.amorce !== "") { var t = Bureau.amorce; Bureau.amorce = ""; Igor.demander(t); }
         (conversation ? reponse : question).prendre();
     }
@@ -32,7 +33,7 @@ Panneau {
     Item {
         id: tete
         width: parent.width; height: 38
-        Oeil { id: oeil; x: 2; anchors.verticalCenter: parent.verticalCenter; taille: 22; pense: Igor.occupe; couleur: Igor.present && !Igor.relie ? Theme.doux : Theme.rouge }
+        Oeil { id: oeil; x: 2; anchors.verticalCenter: parent.verticalCenter; taille: 22; pense: Igor.occupe; ecoute: Voix.ecoute; couleur: Igor.present && !Igor.relie ? Theme.doux : Theme.rouge }
         Texte { anchors.left: oeil.right; anchors.leftMargin: 12; anchors.verticalCenter: parent.verticalCenter; text: "Igor"; font.pixelSize: 26; font.weight: Font.Light }
         Row {
             visible: Igor.present
@@ -66,9 +67,13 @@ Panneau {
             Champ {
                 id: question
                 width: parent.width
-                invite: Igor.present ? "Demandez à Igor…" : "Igor n'est pas là"
+                invite: Voix.ecoute ? "Igor écoute…" : Igor.present ? "Demandez à Igor…" : "Igor n'est pas là"
                 actif: Igor.present
+                micro: Voix.possible || Voix.etat !== ""
+                ecoute: Voix.ecoute
                 onValide: t => { vider(); Igor.demander(t); }
+                onVoixDebut: Voix.debut()
+                onVoixFin: { Voix.fin(); prendre(); }
             }
             Texte {
                 visible: !Igor.present
@@ -85,17 +90,56 @@ Panneau {
                 text: Igor.present ? Igor.etat.ligne || "" : ""
             }
 
-            // la pièce
-            Etiquette { visible: Igor.piece !== null; text: Igor.piece ? "La pièce · " + Igor.piece.nom : ""; topPadding: 4; x: 2 }
-            Row {
-                visible: Igor.piece !== null
+            // la pièce : un appui bascule ; pour une lampe ou un volet, la glissière vient dessous
+            // (un appui maintenu ou un clic droit la montre sans rien basculer)
+            Etiquette { visible: Maison.grille.length > 0; text: "La pièce" + (Maison.nom !== "" ? " · " + Maison.nom : ""); topPadding: 4; x: 2 }
+            Grid {
+                id: piece
+                visible: Maison.grille.length > 0
                 width: parent.width
+                columns: 3
                 spacing: 12
                 readonly property real pas: (width - 24) / 3
-                Tuile { width: parent.pas; inerte: true; icone: "lampe"; nom: "Lampe"; allumee: Igor.piece ? Igor.piece.lampe.allumee : false; detail: Igor.piece ? (Igor.piece.lampe.allumee ? Igor.piece.lampe.niveau + " %" : "éteinte") : "" }
-                Tuile { width: parent.pas; inerte: true; icone: "enceinte"; nom: "Son"; detail: Igor.piece ? Igor.piece.son : "" }
-                Tuile { width: parent.pas; inerte: true; icone: "volet"; nom: "Volet"; detail: Igor.piece ? Igor.piece.volet : "" }
+                readonly property bool longs: Maison.grille.some(t => t.nom.length > 11)
+                Repeater {
+                    model: Maison.grille
+                    Tuile {
+                        required property var modelData
+                        width: piece.pas
+                        grande: piece.longs
+                        icone: Maison.pictos[modelData.type] || ""
+                        nom: modelData.nom
+                        detail: modelData.texte
+                        allumee: modelData.actif
+                        inerte: !modelData.commandable
+                        attend: Maison.occupee === modelData.id
+                        choisie: Maison.reglee === modelData.id
+                        onActive: { Maison.basculer(modelData.id); if (Maison.reglable(modelData)) Maison.reglee = modelData.id; }
+                        onAppuiLong: if (Maison.reglable(modelData)) Maison.reglee = Maison.reglee === modelData.id ? "" : modelData.id
+                    }
+                }
             }
+            Item {
+                id: reglage
+                readonly property var tuile: Maison.reglee === "" ? null : Maison.trouver(Maison.reglee)
+                visible: Maison.grille.length > 0 && Maison.reglable(tuile)
+                width: parent.width; height: 34
+                Texte {
+                    id: nomRegle
+                    x: 4; width: 104
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: reglage.tuile ? reglage.tuile.nom : ""
+                    color: Theme.doux; font.pixelSize: 13
+                }
+                Glissiere {
+                    anchors.left: nomRegle.right; anchors.leftMargin: 10
+                    anchors.right: parent.right; anchors.rightMargin: 2
+                    icone: reglage.tuile ? (Maison.pictos[reglage.tuile.type] || "") : ""
+                    valeur: reglage.tuile && reglage.tuile.valeur !== null ? reglage.tuile.valeur / 100 : 0
+                    onRegle: v => { if (reglage.tuile) Maison.regler(reglage.tuile.id, v * 100); }
+                }
+            }
+            Texte { visible: Maison.avis !== "" && Maison.grille.length > 0; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: Maison.avis; color: Theme.ambreClair; font.pixelSize: 13; x: 2 }
 
             // le téléphone
             Etiquette { visible: Igor.telephone !== null; text: "Téléphone"; topPadding: 4; x: 2 }
@@ -307,9 +351,13 @@ Panneau {
             id: reponse
             anchors.bottom: parent.bottom
             width: parent.width
-            invite: Igor.occupe ? "Igor répond…" : "Répondre…"
+            invite: Voix.ecoute ? "Igor écoute…" : Igor.occupe ? "Igor répond…" : "Répondre…"
             actif: !Igor.occupe && Igor.present
+            micro: Voix.possible || Voix.etat !== ""
+            ecoute: Voix.ecoute
             onValide: t => { vider(); Igor.demander(t); }
+            onVoixDebut: Voix.debut()
+            onVoixFin: { Voix.fin(); prendre(); }
         }
     }
 }

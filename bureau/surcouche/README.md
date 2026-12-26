@@ -12,7 +12,7 @@ Elle **habille, elle ne protège rien** : l'écran de verrouillage reste celui d
 | `Theme.qml` | les jetons (couleurs, polices, mesures) et **la** durée des animations |
 | `Commandes.qml` | les gestes reçus de l'extérieur (`quickshell ipc call igor <geste>`) |
 | `composants/` | la matière (`Matiere`, peinte sans nuanceur), pictogrammes, pastille, tuile, glissière, interrupteur, bouton, ligne, carte, segments, champ, panneau |
-| `services/` | des objets simples derrière lesquels se cachent les sources : `Igor` (fichier d'état et prise), `Audio`, `Energie`, `Reseau`, `Ecran`, `Session`, `Lecteur`, `Notifs`, `Applis`, `Systeme`, `Horloge`, `Bureau` (quel panneau est ouvert), `Demo` |
+| `services/` | des objets simples derrière lesquels se cachent les sources : `Igor` (fichier d'état et prise), `Maison` (tuiles de la pièce, recherche, actions), `Fichiers` (recherche locale), `Voix` (le micro, sur un geste), `Audio`, `Energie`, `Reseau`, `Ecran`, `Session`, `Lecteur`, `Notifs`, `Applis`, `Systeme`, `Horloge`, `Bureau` (quel panneau est ouvert), `Demo` |
 | `services/reel/` | les vraies sources (services natifs de Quickshell, commandes) : chargées seulement hors démonstration |
 | `barre/` | la barre ; `EspacesHyprland.qml` est **le seul fichier qui parle à Hyprland** |
 | `panneaux/` | le calque et ses panneaux (volet, réglages rapides, lanceur, touches), les notifications, l'indicateur |
@@ -24,18 +24,29 @@ Elle **habille, elle ne protège rien** : l'écran de verrouillage reste celui d
 quickshell -p /chemin/vers/bureau/surcouche        # ou QS_CONFIG_PATH=… quickshell (c'est ce que fait « igor-surcouche »)
 quickshell -p … ipc call igor volet                # les gestes : parler, volet, lanceur, concentration, telephone,
                                                    # reglages, aide, ecran, fermer ; sonPlus, sonMoins, muet,
-                                                   # lumierePlus, lumiereMoins (ceux-ci montrent l'indicateur)
+                                                   # lumierePlus, lumiereMoins (ceux-ci montrent l'indicateur) ;
+                                                   # voixDebut, voixFin (touche d'Igor enfoncée, puis relâchée)
 ```
 
 | Variable | Effet |
 |---|---|
 | `IGOR_DEMO=1` | mode démonstration : toutes les sources sont remplacées par les données fictives du croquis |
-| `IGOR_OUVRIR=volet\|conversation\|rapide\|indicateur\|lanceur\|notifs\|aide` | en démonstration seulement : ce qui est ouvert au lancement |
+| `IGOR_OUVRIR=volet\|conversation\|rapide\|indicateur\|lanceur\|notifs\|aide\|voix\|reglage` | en démonstration seulement : ce qui est ouvert au lancement |
 | `IGOR_SANS_ANIMATION=1` | aucune animation |
 
 Les calques s'appellent `igor-barre`, `igor-panneaux`, `igor-notifications`, `igor-indicateur` : le module NixOS demande à Hyprland son flou pour chacun, par son nom (`nixos/hyprland.nix`). Un nouveau calque doit y être ajouté.
 
-Polices attendues : **Barlow** et **Rubik**. Outils appelés, tous par liste d'arguments fixe ; chacun peut manquer, sa partie s'efface : `brightnessctl` (luminosité de l'écran et du clavier), `nmcli` (savoir si le tunnel est monté, lecture seule), `systemctl --user … hyprsunset.service` (lumière de nuit, si ce service existe), `loginctl lock-session`, `systemctl suspend|reboot|poweroff`. Sous NixOS, le module met ces outils sur le chemin de la surcouche (commande `igor-surcouche`) et fournit `hyprsunset.service`. Le reste passe par les services natifs de Quickshell : PipeWire, UPower et profils d'énergie, réseau (NetworkManager), Bluetooth, MPRIS, notifications, entrées de bureau, fenêtres (titre), Hyprland (espaces de travail).
+Polices attendues : **Barlow** et **Rubik**. Outils appelés, tous par liste d'arguments fixe ; chacun peut manquer, sa partie s'efface : `brightnessctl` (luminosité de l'écran et du clavier), `nmcli` (savoir si le tunnel est monté, lecture seule), `systemctl --user … hyprsunset.service` (lumière de nuit, si ce service existe), `loginctl lock-session`, `systemctl suspend|reboot|poweroff`, `fd` (chercher un fichier), `xdg-open` (l'ouvrir), `pw-record` (la voix, lancé par `sh -c` avec un texte constant qui ne fait que poser `umask 177`). Sous NixOS, le module met ces outils sur le chemin de la surcouche (commande `igor-surcouche`) et fournit `hyprsunset.service`. Le reste passe par les services natifs de Quickshell : PipeWire, UPower et profils d'énergie, réseau (NetworkManager), Bluetooth, MPRIS, notifications, entrées de bureau, fenêtres (titre), Hyprland (espaces de travail).
+
+## La maison, les fichiers, la voix
+
+**La maison.** Les tuiles « la pièce » du volet et les pastilles de la barre (lampe, température) viennent de la prise du service (`piece`), jamais du fichier d'état. Un appui sur une tuile bascule l'appareil ; pour une lampe ou un volet dont le site donne une valeur, la glissière vient sous la rangée (un appui maintenu ou un clic droit la montre sans rien basculer) et ne part qu'une fois le doigt posé. Après une action, la tuile montre l'état attendu, puis la pièce est redemandée. La pièce n'est demandée qu'à l'ouverture du volet et toutes les 30 secondes pour la barre, jamais plus d'une fois par 10 secondes. Le lanceur cherche dans toute la maison à partir de 2 caractères, 0,3 seconde après la dernière touche. Si le site refuse ou est absent, tuiles et section s'effacent. L'identifiant d'une tuile est opaque : il n'est jamais montré, seulement renvoyé.
+
+**Les fichiers.** Section « Fichiers » du lanceur, à partir de 2 caractères, 0,25 seconde après la dernière touche : `fd --fixed-strings --ignore-case --max-results 8 --one-file-system --color never --print0 -- <texte> <dossier personnel>`. Le texte tapé est un seul argument, pris à la lettre, après `--` ; aucun interpréteur de commandes. `fd` ne descend pas dans les dossiers cachés et respecte les fichiers `.gitignore` et `.ignore` (un fichier ignoré par Git n'est pas proposé). La recherche précédente est arrêtée dès qu'une autre commence, et toute recherche est coupée après 4 secondes. Entrée ouvre par `xdg-open <chemin>`, le chemin en argument unique, et seulement un chemin que la recherche vient de rendre. Rien ne passe par le réseau ni par Igor.
+
+**La voix.** Touche tenue (gestes `voixDebut` puis `voixFin`, ou le bouton micro du champ du volet quand il est vide) : après 0,3 seconde, `pw-record --rate 16000 --channels 1 --format s16 --sample-count 480000 -- $XDG_RUNTIME_DIR/igor/voix.wav` (mono, 16 kHz, 16 bits, 30 secondes au plus : il s'arrête seul, et une minuterie l'arrête aussi), fichier créé en 600. Au relâchement il reçoit SIGINT, on attend sa fin (2 secondes au plus), puis la commande `voix` part à la prise ; le texte reconnu est posé dans le volet comme une question ordinaire. Un simple appui n'ouvre pas le micro : il ouvre le volet, pour écrire. Tant qu'Igor écoute, un témoin rouge « Igor écoute » est dans la barre, à côté de l'œil (un appui dessus arrête), et l'œil s'ouvre. Le micro ne s'ouvre que d'un geste local : rien de ce qui vient du site, d'Igor ou d'une notification n'appelle ce code. Il ne s'ouvre ni sans Igor relié, ni si le service dit l'écran verrouillé ; dans Hyprland, ces raccourcis ne valent pas écran verrouillé.
+
+**Le choix dans le lanceur** suit la ligne et non son rang : la maison et les fichiers arrivent après les applications, et leur arrivée ne déplace jamais ce qu'Entrée va faire. Rien de la maison n'est choisi sans les flèches ou la souris.
 
 ## Le banc d'essai
 
@@ -43,17 +54,19 @@ Un compositeur sans écran (sway), rendu logiciel, la surcouche en démonstratio
 
 ```sh
 nix shell nixpkgs#quickshell nixpkgs#sway nixpkgs#grim -c bash bureau/surcouche/banc/banc.sh tout     # ou : volet, volet-petit, rapide…
-nix shell nixpkgs#quickshell nixpkgs#sway nixpkgs#grim nixpkgs#wtype -c bash bureau/surcouche/banc/essai-reel.sh
+nix shell nixpkgs#quickshell nixpkgs#sway nixpkgs#grim nixpkgs#wtype nixpkgs#fd -c bash bureau/surcouche/banc/essai-reel.sh
 ```
 
-Le second lance la surcouche **sans** démonstration devant un faux service d'Igor (`banc/fauxigor.py`) : lecture du fichier d'état, question tapée au clavier, réponse reçue en flux par la prise, concentration, « faire sonner ».
+Le second lance la surcouche **sans** démonstration devant un faux service d'Igor (`banc/fauxigor.py`) : lecture du fichier d'état, question tapée au clavier, réponse reçue en flux par la prise, concentration, « faire sonner » ; puis les tuiles de la pièce, la recherche « maison » du lanceur et Entrée qui bascule, la recherche de fichiers avec le vrai `fd` (un nom de fichier piégé doit arriver à un faux `xdg-open` en un seul argument, un texte tapé qui ressemble à une option ne doit rien exécuter), et la voix avec un faux `pw-record` qui écrit un fichier WAV fabriqué (simple appui sans micro, refus écran verrouillé, arguments exacts, arrêt par SIGINT, fichier en 600 puis supprimé, texte reconnu parti comme une question).
 
 ## Ce qui est essayé, ce qui ne l'est pas
 
-**Essayé ici** (banc, rendu logiciel) : tous les panneaux en démonstration (captures dans `banc/captures/`) ; le volet sur un petit écran, où son contenu dépasse (`volet-petit` : un fondu en bas et une barre fine à droite disent qu'il reste à lire) ; la commande `igor-surcouche` du module et chaque geste des raccourcis (`nixos/essai-surcouche.sh`) ; le chemin réel d'Igor contre un faux service ; l'effacement propre quand PipeWire, UPower, NetworkManager, BlueZ, `brightnessctl` et `nmcli` manquent ; le lanceur avec de vraies entrées de bureau ; les gestes ; la frappe au clavier.
+**Essayé ici** (banc, rendu logiciel) : tous les panneaux en démonstration (captures dans `banc/captures/`) ; la maison, les fichiers et l'enchaînement de la voix contre un faux service et de faux outils (`lanceur-maison-fichiers.png`, `reel-volet.png`, `reel-voix.png`, `reel-voix-question.png`) ; le volet sur un petit écran, où son contenu dépasse (`volet-petit` : un fondu en bas et une barre fine à droite disent qu'il reste à lire) ; la commande `igor-surcouche` du module et chaque geste des raccourcis (`nixos/essai-surcouche.sh`) ; le chemin réel d'Igor contre un faux service ; l'effacement propre quand PipeWire, UPower, NetworkManager, BlueZ, `brightnessctl` et `nmcli` manquent ; le lanceur avec de vraies entrées de bureau ; les gestes ; la frappe au clavier.
 
 **Pas essayé** (à voir sur le portable) :
 
+- **le micro** : il n'y a ici ni micro ni PipeWire. L'enregistrement réel par `pw-record` (ses options, son arrêt propre par SIGINT, l'en-tête du fichier), la touche tenue puis relâchée dans Hyprland (en particulier Super relâché avant I : l'écoute s'arrêterait alors seule à 30 secondes, ou d'un appui sur le témoin) et la qualité de la transcription sont à voir sur le portable ;
+- la maison contre le vrai site (droits du rôle, pièce reconnue), la glissière au doigt (aucun pointeur sur le banc : seule la démonstration `reglage.png` la montre), `xdg-open` avec de vraies applications ;
 - le flou derrière les panneaux, et Hyprland tout entier : les espaces de travail réels, l'écran qui a le clavier ;
 - les vrais services : volume et sortie (PipeWire), batterie et profils d'énergie, Wi-Fi, Bluetooth, mode avion, MPRIS, les vraies notifications et leurs actions ;
 - `brightnessctl`, la lumière de nuit, le tunnel vu par `nmcli`, la limite de charge lue dans `/sys`, la version du système lue par le service ;
@@ -63,12 +76,12 @@ Le second lance la surcouche **sans** démonstration devant un faux service d'Ig
 
 ## Ce qui s'écarte du croquis, et pourquoi
 
-- **La pièce** (lampe, son, volet, température) n'apparaît qu'en démonstration : le fichier d'état du service ne la contient pas encore.
+- **La pièce** : les tuiles sont celles que le site rend (leur nom entier, sur deux lignes s'il est long), six au plus ; le thermomètre est dans la barre, pas dans la rangée. La glissière n'est pas sur le croquis : elle ne vient qu'après un appui sur une lampe ou un volet.
 - **Le téléphone** dit « joignable » et « vu il y a… », pas la distance : la position ne sort que par la prise, à la demande. Pas de « envoyer le presse-papiers » (aucune commande n'existe).
 - **La version du système** en service et le nombre de versions gardées sont montrés, sans la liste ni bouton « Revenir » : revenir en arrière se fait au démarrage ; la surcouche ne lance rien qui demande les droits de l'administrateur. Ces deux valeurs viennent du fichier d'état du service d'Igor (`machine.generation`, `machine.generations`) : la surcouche ne lit pas `/nix/var` elle-même, et sans le service la ligne s'efface.
 - **Le tunnel** est un témoin, pas un interrupteur. **L'écran externe** aussi (sa page viendra).
 - **Le micrologiciel** n'est pas montré : interroger `fwupd` est lent et demande le réseau. **Caméra et micro** : ce que le service d'Igor en voit (en service ou au repos), pas la position des interrupteurs matériels.
-- **Le lanceur** cherche les applications et propose de demander à Igor ; pas de résultats « maison » ni « fichiers » (pas de source simple et sûre aujourd'hui).
-- **Le bouton rond du champ** envoie le texte : la voix n'est pas branchée ici.
+- **Le lanceur** : les applications d'abord, puis la maison, les fichiers, Igor (le croquis met la maison en tête et la choisit d'office). C'est voulu : la maison arrive un instant après la frappe, et Entrée ne doit pas basculer un appareil apparu sous le doigt. Pas d'« ambiances » (le contrat n'en a pas), pas de date de modification des fichiers.
+- **Le bouton rond du champ** est un micro quand le champ est vide (appui maintenu), une flèche d'envoi dès qu'il y a du texte. La réponse d'Igor n'est pas lue à voix haute.
 - **L'indicateur de luminosité** ne suit que les changements faits par la surcouche (gestes `lumierePlus`, `lumiereMoins`, glissière) : le noyau ne prévient pas quand un autre programme règle l'écran. Celui du volume suit tout.
 - Les notifications sont gardées dans le volet jusqu'à « Tout effacer » ; pendant la concentration, seules les urgentes surgissent.

@@ -6,7 +6,7 @@ import qs.composants
 import qs.services
 
 // La barre : l'œil, les espaces de travail, le titre de la fenêtre ; l'heure au centre ; à droite le tunnel,
-// la pièce, le son, le téléphone, la température, la batterie. Ce qui n'a pas de source s'efface.
+// la pièce, le son, le téléphone, la température, la batterie. Le témoin de micro vient juste après l'œil. Ce qui n'a pas de source s'efface.
 PanelWindow {
     id: fenetre
     property int rang: 0
@@ -42,8 +42,17 @@ PanelWindow {
                 opacity: Igor.present ? 1 : 0.45
                 scale: zoneOeil.pressed ? 0.9 : zoneOeil.containsMouse ? 1.08 : 1
                 Behavior on scale { NumberAnimation { duration: Theme.court; easing.type: Theme.courbe } }
-                Oeil { taille: 20; pense: Igor.occupe; couleur: Igor.present && !Igor.relie ? Theme.doux : Theme.rouge }
+                Oeil { taille: 20; pense: Igor.occupe; ecoute: Voix.ecoute; couleur: Igor.present && !Igor.relie ? Theme.doux : Theme.rouge }
                 MouseArea { id: zoneOeil; anchors.fill: parent; anchors.margins: -8; hoverEnabled: true; onClicked: fenetre.basculer("volet") }
+            }
+            // Le témoin de micro : visible tant qu'Igor écoute (et le temps de dire ce qu'il en a fait). Un appui arrête.
+            Pastille {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: Voix.visible_
+                icone: "micro"
+                texte: Voix.ecoute ? "Igor écoute" : Voix.etat === "envoi" ? "Un instant…" : Voix.avis
+                ton: Voix.ecoute ? "rouge" : ""
+                onActive: Voix.fin()
             }
             Loader {
                 anchors.verticalCenter: parent.verticalCenter
@@ -75,10 +84,15 @@ PanelWindow {
             spacing: 6
             Pastille { visible: Reseau.tunnel >= 0; icone: "cadenas"; texte: Reseau.tunnel === 1 ? "Maison" : "Hors tunnel"; ton: Reseau.tunnel === 1 ? "vert" : ""; onActive: fenetre.basculer("rapide") }
             Pastille {
-                visible: Igor.piece !== null
+                visible: Maison.lampe !== null
                 icone: "lampe"
-                texte: Igor.piece ? Igor.piece.nom + (Igor.piece.lampe.allumee ? " " + Igor.piece.lampe.niveau + " %" : "") : ""
-                ton: Igor.piece && Igor.piece.lampe.allumee ? "ambre" : ""
+                texte: {
+                    var l = Maison.lampe;
+                    if (!l) return "";
+                    var nom = (Maison.nom !== "" ? Maison.nom : l.nom).slice(0, 18);
+                    return nom + (l.actif && l.valeur !== null ? " " + Math.round(l.valeur) + " %" : "");
+                }
+                ton: Maison.lampe && Maison.lampe.actif ? "ambre" : ""
                 onActive: fenetre.basculer("volet")
             }
             Pastille { visible: Lecteur.present; icone: "enceinte"; texte: Lecteur.texte; onActive: Lecteur.basculer() }
@@ -89,7 +103,7 @@ PanelWindow {
                 ton: Igor.telephone && Igor.telephone.sonne ? "ambre" : ""
                 onActive: fenetre.basculer("volet")
             }
-            Pastille { visible: Igor.piece !== null && Igor.piece.temperature !== undefined; icone: "thermo"; texte: Igor.piece ? Igor.piece.temperature + "°" : ""; onActive: fenetre.basculer("volet") }
+            Pastille { visible: Maison.thermo !== null && Maison.thermo.valeur !== null; icone: "thermo"; texte: Maison.thermo && Maison.thermo.valeur !== null ? Math.round(Maison.thermo.valeur) + "°" : ""; onActive: fenetre.basculer("volet") }
             Pastille {
                 icone: Energie.batterie ? "" : "marche"
                 texte: Energie.batterie ? Energie.pourcent + " %" : "Réglages"

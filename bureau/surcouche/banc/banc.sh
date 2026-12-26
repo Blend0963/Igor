@@ -6,6 +6,8 @@
 #   … banc.sh tout        # toutes les captures, dans banc/captures/
 #
 # panneau : barre (rien d'ouvert), volet, conversation, rapide, indicateur, lanceur, notifs, aide ;
+#           voix : le volet pendant qu'Igor écoute (témoin de micro dans la barre, œil ouvert) ;
+#           reglage : le volet avec la glissière de la lampe ;
 #           volet-petit : le volet sur un écran de 1280×720, où son contenu dépasse (indice de défilement).
 # IGOR_BANC_ECRAN=1280x720 change la taille de l'écran pour n'importe quel panneau.
 set -u
@@ -13,7 +15,7 @@ ici="$(cd "$(dirname "$0")" && pwd)"
 surcouche="$(dirname "$ici")"
 
 if [ "${1:-}" = "tout" ]; then
-    for p in barre volet volet-petit conversation rapide indicateur lanceur notifs aide; do
+    for p in barre volet volet-petit conversation rapide indicateur lanceur notifs aide voix reglage; do
         bash "$0" "$p" "$ici/captures/$p.png" || exit 1
     done
     exit 0

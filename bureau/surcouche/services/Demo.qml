@@ -11,7 +11,20 @@ Singleton {
         machine: { disqueLibre: 195000000000, disqueTotal: 500000000000, generation: { numero: 43, date: null }, generations: 3 },
         ligne: "Igor est là"
     })
-    readonly property var piece: ({ nom: "Bureau", lampe: { allumee: true, niveau: 40 }, son: "en pause", volet: "fermé", temperature: 4 })
+    // La pièce, en tuiles comme le site les rend (contrat « fichiers, maison, voix »).
+    readonly property var piece: ({ nom: "Bureau", tuiles: [
+        { id: "demo-lampe", type: "lampe", nom: "Lampe", piece: "Bureau", actif: true, valeur: 40, texte: "40 %", commandable: true },
+        { id: "demo-son", type: "son", nom: "Son", piece: "Bureau", actif: false, valeur: null, texte: "en pause", commandable: true },
+        { id: "demo-volet", type: "volet", nom: "Volet", piece: "Bureau", actif: false, valeur: 0, texte: "fermé", commandable: true },
+        { id: "demo-thermo", type: "thermo", nom: "Dehors", piece: "", actif: false, valeur: 4, texte: "4°", commandable: false }
+    ] })
+    // Ce que le lanceur trouve dans la maison et dans les fichiers.
+    readonly property var maison: [
+        { id: "demo-lampe", type: "lampe", nom: "Lampe du bureau", piece: "Bureau", actif: true, valeur: 40, texte: "40 %", commandable: true }
+    ]
+    readonly property var fichiers: [
+        { chemin: "", nom: "plan-bureau.pdf", dossier: "Documents", estDossier: false }
+    ]
     readonly property string titreFenetre: "igor.nix"
     readonly property string heure: "21:14 • sam. 26 déc."
     readonly property var espaces: [false, true, false, false]

@@ -4,31 +4,79 @@ import qs
 import qs.composants
 import qs.services
 
-// Le lanceur : on tape, on choisit une application, ou l'on pose la question à Igor (Tab).
+// Le lanceur : on tape, on choisit une application, un appareil de la maison, un fichier, ou l'on pose la question
+// à Igor (Tab). Les applications et « Demander à Igor » sont là tout de suite ; la maison (par la prise du service
+// d'Igor) et les fichiers (recherche locale) arrivent un instant après, à partir de 2 caractères.
+// Le choix suit la ligne, pas son rang : une section qui arrive ou s'efface ne déplace jamais ce qu'Entrée va faire,
+// et rien de la maison n'est choisi sans les flèches ou la souris (Entrée ne bascule pas un appareil par surprise).
 Panneau {
     id: lanceur
     rayon: 30
     bord: 16
     height: colonne.height + 2 * bord
+    property real hauteurMax: 700          // la place sous le champ, donnée par le calque
 
     readonly property string texte: saisie.text.trim()
-    readonly property var applis: ouvert || visible ? Applis.chercher(texte, 6) : []
+    readonly property bool actif: ouvert || visible
+    readonly property var applis: actif ? Applis.chercher(texte, 5) : []
     readonly property bool igor: Igor.present && texte !== ""
-    readonly property int total: applis.length + (igor ? 1 : 0)
-    property int choisi: 0
-    onTexteChanged: choisi = 0
+    // La maison et les fichiers ne sont montrés que s'ils répondent au texte tel qu'il est écrit maintenant.
+    readonly property var maison: actif && texte.length >= 2 && Maison.pour === texte.slice(0, 60) ? Maison.resultats : []
+    readonly property var fichiers: actif && texte.length >= 2 && Fichiers.pour === texte.slice(0, 100) ? Fichiers.resultats : []
+    onTexteChanged: { cle = ""; if (actif) { Maison.chercher(texte); Fichiers.chercher(texte); } }
+
+    // Les lignes, dans l'ordre de l'écran : { genre: "titre" | "appli" | "maison" | "fichier" | "igor", cle, … }
+    readonly property var lignes: {
+        var l = [], i;
+        if (applis.length > 0) l.push({ genre: "titre", cle: "", titre: "Applications" });
+        for (i = 0; i < applis.length; i++) l.push({ genre: "appli", cle: "a:" + i + ":" + applis[i].name, objet: applis[i] });
+        if (maison.length > 0) l.push({ genre: "titre", cle: "", titre: "Maison" });
+        for (i = 0; i < maison.length; i++) l.push({ genre: "maison", cle: "m:" + maison[i].id, objet: maison[i] });
+        if (fichiers.length > 0) l.push({ genre: "titre", cle: "", titre: "Fichiers" });
+        for (i = 0; i < fichiers.length; i++) l.push({ genre: "fichier", cle: "f:" + i + ":" + fichiers[i].chemin, objet: fichiers[i] });
+        if (igor) { l.push({ genre: "titre", cle: "", titre: "Igor" }); l.push({ genre: "igor", cle: "igor", objet: null }); }
+        return l;
+    }
+    readonly property var choix: lignes.filter(l => l.genre !== "titre")
+    property string cle: ""                // la ligne choisie ; "" : la première application, sinon « Demander à Igor »
+    readonly property string cleParDefaut: applis.length > 0 ? "a:0:" + applis[0].name : igor ? "igor" : ""
+    readonly property string choisie: {
+        for (var i = 0; i < choix.length; i++) if (choix[i].cle === cle) return cle;
+        return cleParDefaut;
+    }
+    function pas(sens) {
+        if (choix.length === 0) return;
+        var rang = -1;
+        for (var i = 0; i < choix.length; i++) if (choix[i].cle === choisie) rang = i;
+        cle = choix[rang < 0 ? (sens > 0 ? 0 : choix.length - 1) : (rang + sens + choix.length) % choix.length].cle;
+    }
 
     onOuvertChanged: {
-        if (!ouvert) return;
+        if (!ouvert) { Maison.chercher(""); Fichiers.chercher(""); return; }
         saisie.text = Theme.demo && Bureau.demande === "lanceur" ? "bureau" : Bureau.amorce;
         Bureau.amorce = "";
-        choisi = 0;
+        cle = "";
+        Maison.chercher(texte); Fichiers.chercher(texte);
         saisie.forceActiveFocus();
     }
     function demanderIgor() { if (!igor) return; Bureau.amorce = texte; Bureau.ouvrir("volet"); }
-    function valider(rang) {
-        if (rang < applis.length) { var a = applis[rang]; Bureau.fermer(); Applis.lancer(a); }
-        else demanderIgor();
+    function valider(laCle) {
+        for (var i = 0; i < choix.length; i++) {
+            if (choix[i].cle !== laCle) continue;
+            var l = choix[i];
+            if (l.genre === "appli") { Bureau.fermer(); Applis.lancer(l.objet); }
+            else if (l.genre === "maison") Maison.basculer(l.objet.id);        // le lanceur reste : on voit le résultat
+            else if (l.genre === "fichier") { Fichiers.ouvrir(l.objet.chemin); Bureau.fermer(); }      // avant de fermer : fermer oublie les résultats
+            else demanderIgor();
+            return;
+        }
+    }
+    function detailMaison(t, choisi) {
+        var morceaux = [];
+        if (t.texte !== "") morceaux.push(t.texte);
+        if (t.piece !== "") morceaux.push(t.piece);
+        if (choisi && t.commandable) morceaux.push("Entrée pour " + (t.type === "volet" ? "basculer" : t.actif ? "éteindre" : "allumer"));
+        return morceaux.join(" · ");
     }
 
     Column {
@@ -56,45 +104,70 @@ Panneau {
                 renderType: Text.NativeRendering
                 selectionColor: Theme.muet; selectedTextColor: Theme.texte
                 maximumLength: 2000
-                onAccepted: if (lanceur.total > 0) lanceur.valider(lanceur.choisi)
-                Keys.onDownPressed: if (lanceur.total > 0) lanceur.choisi = (lanceur.choisi + 1) % lanceur.total
-                Keys.onUpPressed: if (lanceur.total > 0) lanceur.choisi = (lanceur.choisi + lanceur.total - 1) % lanceur.total
+                onAccepted: if (lanceur.choisie !== "") lanceur.valider(lanceur.choisie)
+                Keys.onDownPressed: lanceur.pas(1)
+                Keys.onUpPressed: lanceur.pas(-1)
                 Keys.onTabPressed: lanceur.demanderIgor()
             }
         }
 
-        Item { visible: lanceur.applis.length > 0; width: 1; height: 38; Etiquette { x: 14; y: 16; text: "Applications"; font.pixelSize: 11 } }
-        Repeater {
-            model: lanceur.applis
-            Resultat {
-                required property var modelData
-                required property int index
-                width: colonne.width
-                choisi: lanceur.choisi === index
-                titre: modelData.name
-                detail: modelData.genericName || modelData.comment || "application"
-                picto: modelData.picto || ""
-                image: modelData.picto || !modelData.icon ? "" : Quickshell.iconPath(modelData.icon, true)
-                touche: choisi ? "Entrée" : ""
-                onSurvol: lanceur.choisi = index
-                onActive: lanceur.valider(index)
+        Flickable {
+            id: liste
+            width: parent.width
+            height: Math.min(contentHeight, Math.max(100, lanceur.hauteurMax))
+            contentHeight: rangees.height
+            clip: contentHeight > height
+            boundsBehavior: Flickable.StopAtBounds
+            function montrer(item) {
+                if (item.y < contentY) contentY = Math.max(0, item.y - 38);
+                else if (item.y + item.height > contentY + height) contentY = item.y + item.height - height;
+            }
+            Column {
+                id: rangees
+                width: liste.width
+                Repeater {
+                    model: lanceur.lignes
+                    Item {
+                        id: rangee
+                        required property var modelData
+                        readonly property bool titre: modelData.genre === "titre"
+                        readonly property bool choisi: !titre && lanceur.choisie === modelData.cle
+                        readonly property var o: modelData.objet
+                        width: rangees.width
+                        height: titre ? 38 : 50
+                        onChoisiChanged: if (choisi) liste.montrer(rangee)
+                        Etiquette { visible: rangee.titre; x: 14; y: 16; text: rangee.titre ? rangee.modelData.titre : ""; font.pixelSize: 11 }
+                        Resultat {
+                            visible: !rangee.titre
+                            anchors.fill: parent
+                            choisi: rangee.choisi
+                            titre: rangee.titre ? "" : rangee.modelData.genre === "igor" ? "Demander à Igor : « " + lanceur.texte + " »" : rangee.modelData.genre === "appli" ? rangee.o.name : rangee.o.nom
+                            detail: {
+                                var g = rangee.modelData.genre;
+                                if (g === "appli") return rangee.o.genericName || rangee.o.comment || "application";
+                                if (g === "maison") return lanceur.detailMaison(rangee.o, rangee.choisi);
+                                if (g === "fichier") return rangee.o.dossier;
+                                return "";
+                            }
+                            picto: {
+                                var g = rangee.modelData.genre;
+                                if (g === "appli") return rangee.o.picto || "";
+                                if (g === "maison") return Maison.pictos[rangee.o.type] || "";
+                                if (g === "fichier") return rangee.o.estDossier ? "pages" : "notes";
+                                return g === "igor" ? "bulle" : "";
+                            }
+                            image: rangee.modelData.genre !== "appli" || rangee.o.picto || !rangee.o.icon ? "" : Quickshell.iconPath(rangee.o.icon, true)
+                            allume: rangee.modelData.genre === "maison" && rangee.o.actif
+                            touche: rangee.modelData.genre === "igor" ? "Tab" : rangee.choisi ? "Entrée" : ""
+                            onSurvol: lanceur.cle = rangee.modelData.cle
+                            onActive: lanceur.valider(rangee.modelData.cle)
+                        }
+                    }
+                }
             }
         }
-
-        Item { visible: lanceur.igor; width: 1; height: 38; Etiquette { x: 14; y: 16; text: "Igor"; font.pixelSize: 11 } }
-        Resultat {
-            visible: lanceur.igor
-            width: colonne.width
-            choisi: lanceur.choisi === lanceur.applis.length
-            titre: "Demander à Igor : « " + lanceur.texte + " »"
-            detail: ""
-            picto: "bulle"
-            touche: "Tab"
-            onSurvol: lanceur.choisi = lanceur.applis.length
-            onActive: lanceur.demanderIgor()
-        }
         Item {
-            visible: lanceur.total === 0
+            visible: lanceur.choix.length === 0
             width: parent.width; height: 50
             Texte { x: 14; anchors.verticalCenter: parent.verticalCenter; color: Theme.doux; text: "Rien de ce nom." }
         }
@@ -109,6 +182,7 @@ Panneau {
         property string picto: ""
         property string image: ""
         property string touche: ""
+        property bool allume: false
         signal active()
         signal survol()
         height: 50
@@ -123,7 +197,7 @@ Panneau {
             x: 14; anchors.verticalCenter: parent.verticalCenter
             width: 32; height: 32
             Matiere { anchors.fill: parent; genre: "bosse"; rayon: 10 }
-            Icone { anchors.centerIn: parent; taille: 16; nom: resultat.image === "" ? (resultat.picto || "grille") : ""; couleur: Theme.doux }
+            Icone { anchors.centerIn: parent; taille: 16; nom: resultat.image === "" ? (resultat.picto || "grille") : ""; couleur: resultat.allume ? Theme.ambreClair : Theme.doux }
             Image { anchors.centerIn: parent; width: 20; height: 20; sourceSize: Qt.size(40, 40); visible: resultat.image !== ""; source: resultat.image; asynchronous: true }
         }
         Row {

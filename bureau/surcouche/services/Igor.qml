@@ -17,8 +17,8 @@ Singleton {
     readonly property var telephone: present && etat.telephone ? etat.telephone : null
     readonly property var machine: present && etat.machine ? etat.machine : null
     readonly property bool concentration: present && etat.concentration && etat.concentration.active === true
-    // La pièce (lampe, son, volet, température) n'est pas dans le fichier d'état : seulement en démonstration.
-    readonly property var piece: Theme.demo ? Demo.piece : null
+    // La pièce (lampe, son, volet, température) n'est pas dans le fichier d'état : elle se demande à la prise
+    // (voir Maison.qml).
     readonly property double maintenant: Theme.demo ? 0 : _horloge
 
     property double _horloge: Date.now()
@@ -37,6 +37,7 @@ Singleton {
         igor_indisponible: "Le service d'Igor ne répond pas.",
         occupe: "Igor est occupé : réessayez dans un instant.",
         aucun_telephone: "Aucun téléphone n'est relié à Igor.",
+        aucun_enregistrement: "Le micro n'a rien enregistré.",
         injoignable: "Le téléphone est injoignable.",
         requete_invalide: "Igor n'a pas compris la demande.",
         commande_inconnue: "Igor ne connaît pas cette commande.",

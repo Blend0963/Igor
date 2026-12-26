@@ -48,7 +48,7 @@ nix shell nixpkgs#hyprland nixpkgs#sway -c bash nixos/essai-surcouche.sh        
 Le dossier `bureau/surcouche/` est le bureau visible : la barre, le volet d'Igor, les réglages rapides, le lanceur, les notifications. Le module le copie dans le magasin Nix (sans son banc d'essai) et fournit la commande **`igor-surcouche`** :
 
 - `igor-surcouche` (sans rien) lance Quickshell sur ce dossier ; Hyprland l'appelle au démarrage du bureau. Les outils que la surcouche appelle sont mis sur son chemin (`quickshell`, `brightnessctl`, `nmcli`, `systemctl`, `loginctl`) ; la batterie, les profils d'énergie, le réseau et le Bluetooth lui parviennent par les services du système, que le module allume ; les polices Barlow et Rubik sont installées.
-- `igor-surcouche <geste>` lui demande un geste, c'est-à-dire `quickshell ipc call igor <geste>`. Les gestes : `parler`, `volet`, `lanceur`, `concentration`, `telephone`, `reglages`, `aide`, `ecran`, `fermer`, et pour les touches `sonPlus`, `sonMoins`, `muet`, `lumierePlus`, `lumiereMoins`. La commande n'accepte que ces mots.
+- `igor-surcouche <geste>` lui demande un geste, c'est-à-dire `quickshell ipc call igor <geste>`. Les gestes : `parler`, `volet`, `lanceur`, `concentration`, `telephone`, `reglages`, `aide`, `ecran`, `fermer`, pour les touches `sonPlus`, `sonMoins`, `muet`, `lumierePlus`, `lumiereMoins`, et pour la voix `voixDebut` et `voixFin` (la touche d'Igor enfoncée, puis relâchée). La commande n'accepte que ces mots.
 
 Les raccourcis de Hyprland n'appellent que cette commande. **À la construction, le module vérifie que chaque geste demandé par un raccourci existe dans la surcouche** (il lit `surcouche/Commandes.qml`) : sinon la construction s'arrête avec un message. Les touches de son et de luminosité passent par la surcouche pour que son indicateur apparaisse ; **si elle ne répond pas, la commande règle le son ou l'écran elle-même** (`wpctl`, `brightnessctl`).
 
@@ -142,7 +142,7 @@ Deux choses dans `$XDG_RUNTIME_DIR/igor/` (dossier en 700) ; elles disparaissent
 - Toute valeur inconnue vaut `null` ; `telephone` et `machine` peuvent être `null` en entier.
 - `machine.generation` est la version du système en service sous NixOS (son numéro, et l'heure de sa mise en place, qui peut manquer) ; `machine.generations` est le nombre de versions gardées, celles où l'on peut revenir au démarrage. Ailleurs que sous NixOS, les deux valent `null`. L'ancien champ `machine.majs` (mises à jour en attente) n'est plus écrit : qui lit ce fichier doit accepter son absence. La surcouche lit ces deux champs ici ; elle ne lit pas `/nix/var` elle-même.
 - `ligne` est une phrase toute faite pour l'écran verrouillé (le lien avec Igor et la concentration, rien d'autre).
-- Rien de privé : ni position, ni nom de Wi-Fi, ni pièce, ni texte de notification.
+- Rien de privé : ni position, ni nom de Wi-Fi, ni pièce, ni texte de notification. **La pièce et ses appareils n'y entrent pas** (choix fait avec la maison, lot « fichiers, maison, voix ») : la surcouche les demande à la prise (`piece`), toutes les 30 secondes pour la barre et à l'ouverture du volet. Le format du fichier ne change donc pas (version 1).
 - Un `maj` vieux de plus de deux minutes veut dire que le service ne tourne plus.
 
 **`prise`** (socket Unix, 600) : on envoie une ligne JSON, on reçoit des lignes JSON ; la dernière porte toujours `ok`, puis la connexion se ferme.
@@ -159,8 +159,18 @@ Deux choses dans `$XDG_RUNTIME_DIR/igor/` (dossier en 700) ; elles disparaissent
 | `{"commande":"concentration"}` | `{"ok":true,"concentration":{"active":false,"jusqua":null}}` |
 | `{"commande":"concentration","active":true,"duree":60}` | idem (`duree` : 60 ou 120 ; absente : jusqu'à l'arrêt, 12 h au plus) |
 | `{"commande":"concentration","active":false}` | idem |
+| `{"commande":"piece"}` | `{"ok":true,"piece":"…"\|null,"tuiles":[Tuile]}` (6 tuiles au plus ; aucune si la pièce réglée n'est pas reconnue) |
+| `{"commande":"maison","q":"…"}` | `{"ok":true,"resultats":[Tuile]}` (8 au plus ; `q` : 1 à 60 caractères) |
+| `{"commande":"maison_action","id":"…","action":"basculer"}` | `{"ok":true,"tuile":Tuile\|null}` (l'état attendu, pas un état relu) |
+| `{"commande":"maison_action","id":"…","action":"regler","valeur":40}` | idem (`valeur` : 0 à 100 ; lampes et volets) |
+| `{"commande":"voix"}` | `{"ok":true,"texte":"…"}` (`""` : rien compris, ou aucun son) |
+| `{"commande":"voix","annuler":true}` | `{"ok":true,"texte":""}` : l'enregistrement est supprimé, rien ne part |
 
-Erreur : `{"ok":false,"erreur":"…"}` avec `commande_inconnue`, `requete_invalide`, `aucun_telephone`, `hors_ligne`, `refuse`, `pas_le_droit`, `trop_de_demandes`, `igor_indisponible`, `occupe` ou `erreur`. Une requête fait 16 Ko au plus, un texte 2 000 caractères.
+`Tuile` : `{"id","type","nom","piece","actif","valeur","texte","commandable"}` et rien d'autre. `type` vaut `lampe`, `volet`, `prise`, `son` ou `thermo` (liste fermée : une serrure, une alarme ou une caméra que le site rendrait est écartée) ; `id` est opaque (80 caractères au plus), il n'est ni lu ni montré, seulement renvoyé pour une action ; `nom` (60), `piece` (40) et `texte` (40) sont nettoyés et tiennent sur une ligne ; `valeur` va de 0 à 100 (des degrés pour `thermo`) ou vaut `null`. Tout autre champ rendu par le site est jeté.
+
+**La voix.** `voix` ne lit qu'un fichier : `voix.wav` dans ce dossier, que la surcouche vient d'écrire (touche tenue). Aucun chemin ne vient de la requête ni du site. Le fichier doit être ordinaire (ni lien, ni tube, ni dossier), à l'utilisateur, à un seul nom, de 2 Mo au plus, et commencer comme un fichier WAV ; les tailles de son en-tête sont recalculées d'après sa longueur réelle avant l'envoi. Il est **toujours supprimé** : envoyé ou non, site joignable ou non. Écran verrouillé ou en veille, rien ne part (`pas_le_droit`). Une seule transcription à la fois (`occupe`). Le texte reconnu (500 caractères au plus, nettoyé) n'est ni gardé ni journalisé ; le service n'ouvre jamais le micro lui-même.
+
+Erreur : `{"ok":false,"erreur":"…"}` avec `commande_inconnue`, `requete_invalide`, `aucun_telephone`, `hors_ligne`, `refuse`, `pas_le_droit`, `trop_de_demandes`, `igor_indisponible`, `occupe`, `aucun_enregistrement` ou `erreur`. Pour la maison et la voix, `pas_le_droit` veut dire que le rôle de ce PC n'a pas ce droit sur le site (lire ou commander cet appareil, parler) : le PC reste « relié ». Une requête fait 16 Ko au plus, un texte 2 000 caractères.
 
 La position du téléphone n'est donnée que par la prise, à celui qui la demande ; elle n'est jamais écrite dans `etat.json` ni dans le journal.
 
@@ -175,7 +185,9 @@ Ces points n'ont pas pu être essayés ici. À regarder un par un sur le portabl
 5. **Notifications** : une notification d'essai envoyée depuis le site doit s'afficher, sans balisage interprété.
 6. **Version du système** : `igor etat` doit dire « version N du système » avec le même numéro que `readlink /nix/var/nix/profiles/system`, et le volet doit la montrer « en service ». Après un `nixos-rebuild switch`, le numéro change dans la minute.
 7. **Batterie** : `batterie` et `enCharge` doivent suivre le chargeur.
-8. **Sous NixOS, le service enfermé** : les points 1 à 6 doivent marcher avec `igor.bureau.durcissement = true` (le réglage par défaut). Si l'un d'eux ne marche qu'avec `false`, notez lequel : c'est une ligne de `nixos/service.nix` à desserrer.
+8. **Sous NixOS, le service enfermé** : les points 1 à 6, 9 et 10 doivent marcher avec `igor.bureau.durcissement = true` (le réglage par défaut). Si l'un d'eux ne marche qu'avec `false`, notez lequel : c'est une ligne de `nixos/service.nix` à desserrer.
+9. **La maison** : le volet doit montrer les appareils de la pièce réglée (`piece`), un appui doit basculer, la glissière régler une lampe et un volet ; le lanceur doit trouver un appareil d'une autre pièce. Sans le droit sur le site : la tuile répond « Cette machine n'a pas le droit de faire cela ».
+10. **La voix** : tenez la touche d'Igor (F12) ou Super + I, parlez, relâchez. Le témoin de micro doit rester visible tant que la touche est tenue ; la phrase comprise doit s'afficher dans le volet, puis la réponse. `ls $XDG_RUNTIME_DIR/igor/` ne doit plus montrer `voix.wav` après coup. Écran verrouillé, la touche ne doit rien faire. Pendant l'écoute, `visio` peut passer à `true` (un programme enregistre le son) : c'est attendu.
 
 ## Essais
 

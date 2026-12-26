@@ -2,13 +2,20 @@ import QtQuick
 import qs
 
 // Le champ de saisie en gorge, avec son bouton rond à droite. Le texte saisi reste du texte brut.
+// Avec `micro`, le bouton devient un micro tant que le champ est vide : appui maintenu = `voixDebut`, relâché =
+// `voixFin` (c'est le volet qui décide quoi en faire).
 Item {
     id: champ
     property alias texte: saisie.text
     property string invite: ""
     property string icone: "envoi"
     property bool actif: true
+    property bool micro: false
+    property bool ecoute: false
+    readonly property bool vide: saisie.text.trim() === ""
     signal valide(string texte)
+    signal voixDebut()
+    signal voixFin()
     function prendre() { saisie.forceActiveFocus(); }
     function vider() { saisie.text = ""; }
     height: 52
@@ -45,7 +52,20 @@ Item {
         scale: zone.pressed ? 0.94 : 1
         Behavior on scale { NumberAnimation { duration: Theme.court } }
         Matiere { anchors.fill: parent; genre: "bosse"; rayon: 19; enfonce: zone.pressed ? 1 : 0 }
-        Icone { anchors.centerIn: parent; nom: champ.icone; taille: 18; couleur: saisie.text.trim() !== "" ? Theme.texte : Theme.doux }
-        MouseArea { id: zone; anchors.fill: parent; onClicked: if (saisie.text.trim() !== "") champ.valide(saisie.text.trim()); else champ.prendre() }
+        Rectangle { anchors.fill: parent; radius: 19; color: Theme.rouge; opacity: champ.ecoute ? 0.22 : 0; Behavior on opacity { NumberAnimation { duration: Theme.court } } }
+        Icone {
+            anchors.centerIn: parent; taille: 18
+            nom: champ.micro && champ.vide ? "micro" : champ.icone
+            couleur: champ.ecoute ? Theme.rougeClair : !champ.vide || champ.micro ? Theme.texte : Theme.doux
+        }
+        MouseArea {
+            id: zone
+            property bool parle: false
+            anchors.fill: parent
+            onPressed: if (champ.micro && champ.vide) { parle = true; champ.voixDebut(); }
+            onReleased: if (parle) { parle = false; champ.voixFin(); }
+            onCanceled: if (parle) { parle = false; champ.voixFin(); }
+            onClicked: if (!champ.vide) champ.valide(saisie.text.trim()); else if (!champ.micro) champ.prendre()
+        }
     }
 }

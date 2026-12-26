@@ -6,8 +6,8 @@
 #      (sway, rendu logiciel), puis chacun des gestes que les raccourcis demandent doit être accepté.
 # À lancer depuis bureau/ :
 #   nix shell nixpkgs#hyprland nixpkgs#sway -c bash nixos/essai-surcouche.sh
-# Ce que cet essai ne dit pas : le flou, les touches elles-mêmes, le son et la luminosité réels (il n'y a ici ni
-# PipeWire ni rétroéclairage), la lumière de nuit.
+# Ce que cet essai ne dit pas : le flou, les touches elles-mêmes (dont « tenue puis relâchée » pour la voix), le son,
+# le micro et la luminosité réels (il n'y a ici ni PipeWire ni rétroéclairage), la lumière de nuit.
 set -u
 cd "$(dirname "$0")/.."
 machine="path:$PWD#nixosConfigurations.exemple.config"
@@ -61,6 +61,19 @@ for g in $gestes; do
     sleep 0.3
 done
 echo "gestes des raccourcis acceptés par la surcouche : $n sur $(echo "$gestes" | wc -w) ($(echo $gestes))"
+for g in voixDebut voixFin; do
+    echo " $(echo $gestes) " | grep -q " $g " || { echo "ÉCHEC : aucun raccourci ne demande « $g »"; code=1; }
+done
+# La voix : aucun de ses raccourcis ne doit valoir écran verrouillé (« locked »), et sans le service d'Igor (c'est
+# le cas ici) le geste ne doit ni ouvrir le micro ni laisser un enregistrement.
+if grep -E 'igor-surcouche voix(Debut|Fin)' "$t/hyprland.lua" | grep -q 'locked'; then echo "ÉCHEC : un raccourci de la voix vaut écran verrouillé"; code=1; fi
+"$commande" voixDebut; sleep 1; "$commande" voixFin; sleep 0.5
+if [ -e "$XDG_RUNTIME_DIR/igor/voix.wav" ] || pgrep -f "pw-record .*$XDG_RUNTIME_DIR/igor/voix.wav" > /dev/null; then echo "ÉCHEC : le micro s'est ouvert sans Igor"; code=1; fi
+# Les outils que la surcouche appelle par leur nom sont sur le chemin que la commande lui donne.
+chemin="$(grep -o "PATH='[^']*'" "$commande" | head -n 1 | cut -d"'" -f2)"
+for outil in fd xdg-open pw-record sh brightnessctl nmcli; do
+    PATH="$chemin" command -v "$outil" > /dev/null || { echo "ÉCHEC : « $outil » n'est pas sur le chemin de la surcouche"; code=1; }
+done
 "$commande" volet; [ $? -eq 0 ] || { echo "ÉCHEC : igor-surcouche volet"; code=1; }
 kill $Q $S 2>/dev/null; wait $Q $S 2>/dev/null
 [ "$n" -gt 0 ] || code=1

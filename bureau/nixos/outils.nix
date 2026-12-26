@@ -19,6 +19,10 @@ let
     pkgs.brightnessctl # luminosité de l'écran et du clavier
     pkgs.networkmanager # nmcli : savoir si le tunnel est monté (lecture seule)
     systemd # systemctl --user … hyprsunset.service, loginctl lock-session, systemctl suspend|reboot|poweroff
+    pkgs.fd # le lanceur : chercher un fichier par son nom dans le dossier personnel (motif littéral, après « -- »)
+    pkgs.xdg-utils # xdg-open : ouvrir le fichier choisi avec l'application par défaut
+    pkgs.bash # sh : seulement pour poser « umask 177 » devant pw-record (texte constant, voir services/Voix.qml)
+    pkgs.pipewire # pw-record : la voix (touche tenue), mono 16 kHz, 30 s au plus, vers $XDG_RUNTIME_DIR/igor/voix.wav
   ];
   wpctl = "${pkgs.wireplumber}/bin/wpctl";
   lumiere = lib.getExe pkgs.brightnessctl;
@@ -27,7 +31,8 @@ in
   # igor-surcouche            lance la surcouche Quickshell (au démarrage du bureau)
   # igor-surcouche <geste>    lui demande un geste, c'est-à-dire « quickshell ipc call igor <geste> » :
   #                           parler, volet, lanceur, concentration, telephone, reglages, aide, ecran, fermer,
-  #                           sonPlus, sonMoins, muet, lumierePlus, lumiereMoins
+  #                           sonPlus, sonMoins, muet, lumierePlus, lumiereMoins,
+  #                           voixDebut, voixFin (la touche d'Igor enfoncée, puis relâchée)
   # Un geste n'est jamais qu'un mot de cette liste : rien d'autre n'est transmis.
   # Sans surcouche, ou si elle ne répond pas : le son et la luminosité se règlent quand même (directement),
   # le lanceur et les notifications de secours prennent la place.
@@ -44,7 +49,7 @@ in
         lumierePlus) exec ${lumiere} -e4 -n2 set 5%+ ;;
         lumiereMoins) exec ${lumiere} -e4 -n2 set 5%- ;;
         lanceur) exec ${lib.getExe pkgs.fuzzel} ;;
-        fermer) exit 0 ;;
+        fermer | voixFin) exit 0 ;;
         *) exec ${pkgs.libnotify}/bin/notify-send --app-name=Igor "Igor" "La surcouche du bureau ne répond pas." ;;
       esac
     }
@@ -57,7 +62,7 @@ in
           exec ${lib.getExe pkgs.quickshell}
         fi
         exec ${lib.getExe pkgs.mako} ;;
-      parler|volet|lanceur|concentration|telephone|reglages|aide|ecran|fermer|sonPlus|sonMoins|muet|lumierePlus|lumiereMoins)
+      parler|volet|lanceur|concentration|telephone|reglages|aide|ecran|fermer|sonPlus|sonMoins|muet|lumierePlus|lumiereMoins|voixDebut|voixFin)
         if [ -n "$dossier" ] && [ -f "$dossier/shell.qml" ]; then
           QS_CONFIG_PATH="$dossier" ${lib.getExe pkgs.quickshell} ipc call igor "$geste" >/dev/null 2>&1 && exit 0
         fi
