@@ -12,6 +12,8 @@ import os
 import re
 import subprocess
 
+from .texte import texte_net
+
 TITRE_MAX = 80
 TEXTE_MAX = 1000
 SESSION_ID = re.compile(r"^[A-Za-z0-9_]{1,32}$")
@@ -19,14 +21,12 @@ DELAI_S = 5
 
 
 def texte_propre(valeur: str, maxi: int, lignes: bool = False) -> str:
-    """Du texte seul : aucun caractère de contrôle, les retours à la ligne gardés seulement où on le demande."""
-    propre = []
-    for c in valeur.replace("\r\n", "\n").replace("\r", "\n").replace("\t", " "):
-        if c == "\n":
-            propre.append("\n" if lignes else " ")
-        elif ord(c) >= 32 and not 127 <= ord(c) < 160:
-            propre.append(c)
-    return "".join(propre).strip()[:maxi]
+    """Du texte seul : aucun caractère de contrôle ni marque de direction (texte.py), les retours à la ligne gardés
+    seulement où on le demande."""
+    propre = texte_net(valeur.replace("\r\n", "\n").replace("\r", "\n").replace("\t", " "))
+    if not lignes:
+        propre = propre.replace("\n", " ")
+    return propre.strip()[:maxi]
 
 
 def _sans_balisage(texte: str) -> str:

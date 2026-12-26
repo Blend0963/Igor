@@ -7,16 +7,18 @@
     igor sonner                       le faire sonner, même en silencieux
     igor silence                      arrêter la sonnerie
     igor attente [non]                le faire sonner dès qu'il revient (24 h) ; « non » annule
-    igor concentration [60|120|fin]   Igor garde ses messages : 1 h, 2 h, ou jusqu'à « fin »
+    igor concentration [60|120|fin]   Igor garde ses messages : 1 h, 2 h, ou jusqu'à « fin » (12 h au plus)
     igor concentration etat           où en est la concentration
 """
 import json
+import math
 import os
 import socket
 import sys
 import time
 
 from .config import ErreurConfig, dossier_execution
+from .texte import texte_net
 
 DELAI_S = 130      # un tour d'Igor peut durer 100 s
 USAGE = __doc__.split("\n\n", 1)[1].rstrip()
@@ -77,7 +79,10 @@ def demander_prise(chemin: str, requete: dict):
 
 
 def _heure(ms) -> str:
-    return time.strftime("%H:%M", time.localtime(ms / 1000))
+    try:
+        return time.strftime("%H:%M", time.localtime(ms / 1000))
+    except (OverflowError, OSError, ValueError):
+        return "une heure inconnue"
 
 
 def _il_y_a(ms, maintenant_ms) -> str:
@@ -96,7 +101,7 @@ def _maj(texte: str) -> str:
 
 
 def _nombre(v) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and abs(v) < 1e15
 
 
 def _dire_position(position, maintenant_ms) -> str:
@@ -170,6 +175,16 @@ def main(argv=None, env=os.environ, sortie=print, demander=demander_prise, ecrir
         def ecrire(morceau):
             sys.stdout.write(morceau)
             sys.stdout.flush()
+    # Tout ce qui s'écrit dans le terminal passe par le nettoyage (texte.py) : une réponse d'Igor, donc du texte venu
+    # du réseau, ne peut porter ni séquence d'échappement (OSC 52 compris) ni marque de direction.
+    sortie_brute, ecrire_brut = sortie, ecrire
+
+    def sortie(ligne):
+        sortie_brute(texte_net(ligne))
+
+    def ecrire(morceau):
+        ecrire_brut(texte_net(morceau))
+
     requete = analyser(list(sys.argv[1:] if argv is None else argv))
     if requete is None:
         sortie(USAGE)

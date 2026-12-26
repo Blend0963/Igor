@@ -11,7 +11,7 @@ dernière porte toujours `ok` (vrai ou faux, avec `erreur`), puis la connexion s
     {"commande":"silence"}                                -> {"ok":true}
     {"commande":"attente","active":true|false}            -> {"ok":true,"attente":bool}
     {"commande":"concentration"}                          -> {"ok":true,"concentration":{"active":bool,"jusqua":ms|null}}
-    {"commande":"concentration","active":true,"duree":60} -> idem (`duree` : 60 ou 120, absente : jusqu'à l'arrêt)
+    {"commande":"concentration","active":true,"duree":60} -> idem (`duree` : 60 ou 120, absente : jusqu'à l'arrêt, 12 h au plus)
     {"commande":"concentration","active":false}           -> idem
 
 Erreurs : `{"ok":false,"erreur":code}`, code parmi commande_inconnue, requete_invalide, aucun_telephone, hors_ligne,

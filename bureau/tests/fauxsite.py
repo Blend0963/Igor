@@ -11,9 +11,26 @@ class Reponse:
         self._corps = json.dumps(corps).encode() if corps is not None else b""
         self._lignes = lignes
         self._erreur_apres = erreur_apres
+        self._reste, self._tampon = None, b""
 
     def read(self, *a):
-        return self._corps
+        return self._corps[:a[0]] if a and a[0] is not None and a[0] >= 0 else self._corps
+
+    def read1(self, n=-1):
+        """Comme une vraie réponse lue en flux : le morceau suivant, `n` octets au plus."""
+        if not self._tampon:
+            if self._reste is None:
+                self._reste = [l if isinstance(l, bytes) else l.encode() for l in (self._lignes or [])]
+            if not self._reste:
+                if self._erreur_apres is not None:
+                    raise self._erreur_apres
+                return b""
+            self._tampon = self._reste.pop(0)
+        morceau, self._tampon = (self._tampon, b"") if n is None or n < 0 else (self._tampon[:n], self._tampon[n:])
+        return morceau
+
+    def close(self):
+        pass
 
     def __iter__(self):
         for i, ligne in enumerate(self._lignes or []):

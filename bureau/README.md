@@ -40,10 +40,10 @@ Un outil qui manque n'arrête jamais le service : la valeur manque, c'est tout.
 2. Sur le PC :
 
    ```sh
-   igor-bureau appairer LE-CODE
+   igor-bureau appairer
    ```
 
-   L'adresse du site vous est demandée (ou `--site adresse.du.site`). Elle n'est écrite nulle part ailleurs que chez vous.
+   Le code vous est demandé au clavier, sans s'afficher : il ne paraît ainsi ni dans l'historique des commandes, ni dans la liste des processus. (On peut aussi l'écrire à la suite, `igor-bureau appairer LE-CODE` : il ne sert qu'une fois et dix minutes.) L'adresse du site vous est demandée aussi (ou `--site adresse.du.site`). Elle n'est écrite nulle part ailleurs que chez vous.
 3. Le PC affiche une **empreinte**. Vérifiez qu'elle est la même dans Appareils, puis confirmez l'appareil.
 
 La clé de l'appareil est créée sur le PC et n'en sort jamais. Elle est rangée dans `~/.config/igor/` (dossier lisible de vous seul), avec :
@@ -85,7 +85,7 @@ igor telephone position                # lui demander une position fraîche (25 
 igor sonner                            # le faire sonner, même en silencieux
 igor silence                           # arrêter la sonnerie
 igor attente                           # le faire sonner dès qu'il revient (24 h) ; « igor attente non » annule
-igor concentration                     # Igor garde ses messages jusqu'à « igor concentration fin »
+igor concentration                     # Igor garde ses messages jusqu'à « igor concentration fin » (12 h au plus)
 igor concentration 60                  # … pendant 1 h (ou 120 : 2 h)
 igor concentration etat
 ```
@@ -125,7 +125,7 @@ Deux choses dans `$XDG_RUNTIME_DIR/igor/` (dossier en 700) ; elles disparaissent
 | `{"commande":"silence"}` | `{"ok":true}` |
 | `{"commande":"attente","active":true}` | `{"ok":true,"attente":true}` |
 | `{"commande":"concentration"}` | `{"ok":true,"concentration":{"active":false,"jusqua":null}}` |
-| `{"commande":"concentration","active":true,"duree":60}` | idem (`duree` : 60 ou 120 ; absente : jusqu'à l'arrêt) |
+| `{"commande":"concentration","active":true,"duree":60}` | idem (`duree` : 60 ou 120 ; absente : jusqu'à l'arrêt, 12 h au plus) |
 | `{"commande":"concentration","active":false}` | idem |
 
 Erreur : `{"ok":false,"erreur":"…"}` avec `commande_inconnue`, `requete_invalide`, `aucun_telephone`, `hors_ligne`, `refuse`, `pas_le_droit`, `trop_de_demandes`, `igor_indisponible`, `occupe` ou `erreur`. Une requête fait 16 Ko au plus, un texte 2 000 caractères.

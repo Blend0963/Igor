@@ -2,6 +2,10 @@
 
 Repris de `ear/igor_mur/client.py` (copie minimale), avec les routes du rôle `bureau` (plan du lot 1, « Le contrat »)
 et le tour écrit du téléphone (`POST /site/app/igor/ask`). Tout passe en HTTPS, sans exception.
+
+Le site n'est pas cru sur parole : aucune redirection n'est suivie (une réponse 3xx est une erreur : les en-têtes
+signés ne partent jamais vers une autre adresse), un corps ne dépasse pas 64 Kio, une ligne de flux et une réponse
+« parler » sont bornées en taille et en durée. Au-delà : `SiteErreur`, et rien n'est gardé.
 """
 import json
 import re
@@ -22,6 +26,12 @@ DELAI_TOUR_S = 100      # un tour d'Igor peut durer 90 s côté cœur
 DELAI_POSITION_S = 35   # le site attend le téléphone 25 s
 TEXTE_MAX = 2000        # la borne du site pour un tour écrit
 DUREES = (60, 120)      # la concentration, en minutes
+CORPS_MAX = 64 * 1024           # le corps d'une réponse ordinaire (ou d'une erreur)
+LIGNE_FLUX_MAX = 16 * 1024      # une ligne de la connexion permanente (une notification fait 1 000 caractères au plus)
+LIGNE_TOUR_MAX = 256 * 1024     # une ligne d'un tour « parler » (la dernière porte la réponse entière)
+TOUR_MAX = 512 * 1024           # un tour « parler » en entier
+TOUR_DUREE_S = 180              # et sa durée (le cœur s'arrête à 90 s)
+MORCEAU = 4096
 
 
 class SiteErreur(Exception):
@@ -47,6 +57,21 @@ class Silence(Exception):
     """Rien reçu du site pendant 45 s : la connexion est à refaire."""
 
 
+class _SansRedirection(urllib.request.HTTPRedirectHandler):
+    """Aucune redirection n'est suivie : `urllib` lève alors l'erreur HTTP de la réponse 3xx elle-même."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OUVREUR = urllib.request.build_opener(_SansRedirection)
+
+
+def ouvrir_sans_redirection(requete, timeout=None):
+    """Le seul ouvreur du service : un site compromis ne fait faire au PC aucune demande vers une autre adresse."""
+    return _OUVREUR.open(requete, timeout=timeout)
+
+
 def hote_valide(hote: str) -> str:
     hote = (hote or "").strip().lower()
     if not HOTE.match(hote) or ".." in hote:
@@ -62,15 +87,59 @@ def _json(octets: bytes) -> dict:
     return v if isinstance(v, dict) else {}
 
 
+def _lire_corps(r) -> bytes | None:
+    """Le corps d'une réponse, 64 Kio au plus ; None s'il est plus gros (le reste n'est pas lu)."""
+    octets = r.read(CORPS_MAX + 1)
+    return None if len(octets) > CORPS_MAX else octets
+
+
+def _json_borne(r) -> dict:
+    """Le corps d'une réponse d'erreur : trop gros ou illisible, il vaut `{}`."""
+    try:
+        octets = _lire_corps(r)
+    except (OSError, ValueError):
+        return {}
+    return _json(octets) if octets is not None else {}
+
+
+def _lignes(r, ligne_max: int, total_max: int | None = None, echeance: float | None = None, horloge=time.monotonic) -> Iterator[bytes]:
+    """Les lignes d'une réponse en flux, lues par petits morceaux : une ligne plus longue que `ligne_max`, un total
+    au-delà de `total_max` ou une lecture qui dépasse `echeance` lèvent `SiteErreur` au lieu d'emplir la mémoire."""
+    tampon, total = b"", 0
+    while True:
+        if echeance is not None and horloge() > echeance:
+            raise SiteErreur(0, None, "réponse trop longue à venir")
+        morceau = r.read1(MORCEAU)
+        if not morceau:
+            if tampon:
+                yield tampon
+            return
+        total += len(morceau)
+        if total_max is not None and total > total_max:
+            raise SiteErreur(0, None, "réponse trop grosse")
+        tampon += morceau
+        while True:
+            fin = tampon.find(b"\n")
+            if fin < 0:
+                break
+            if fin >= ligne_max:
+                raise SiteErreur(0, None, "ligne trop longue")
+            yield tampon[:fin + 1]
+            tampon = tampon[fin + 1:]
+        if len(tampon) > ligne_max:
+            raise SiteErreur(0, None, "ligne trop longue")
+
+
 def _corps(objet: dict) -> bytes:
     return json.dumps(objet, separators=(",", ":"), ensure_ascii=False).encode()
 
 
 class Site:
-    def __init__(self, hote: str, ouvrir=urllib.request.urlopen, now=time.time, cle: Cle = None, device_id: str = None):
+    def __init__(self, hote: str, ouvrir=ouvrir_sans_redirection, now=time.time, cle: Cle = None, device_id: str = None, horloge=time.monotonic):
         self.hote = hote_valide(hote)
         self._ouvrir = ouvrir
         self._now = now
+        self._horloge = horloge
         self.cle = cle
         self.device_id = device_id
         self.decalage_ms = 0  # heure du site moins heure d'ici
@@ -95,9 +164,9 @@ class Site:
         """Ouvre la demande ; une seule nouvelle tentative si l'horloge est fausse. Rend la réponse ouverte."""
         for essai in (0, 1):
             try:
-                return self._ouvrir(self._requete(methode, chemin, corps, True), timeout=timeout)
+                return self._bonne(self._ouvrir(self._requete(methode, chemin, corps, True), timeout=timeout))
             except urllib.error.HTTPError as e:
-                contenu = _json(e.read())
+                contenu = _json_borne(e)
                 if e.code == 401 and contenu.get("error") == "clock" and essai == 0 and isinstance(contenu.get("serverTime"), (int, float)):
                     self.decalage_ms = int(contenu["serverTime"]) - int(self._now() * 1000)
                     continue
@@ -110,12 +179,29 @@ class Site:
                 # Le type de l'erreur seulement : son texte peut porter une adresse.
                 raise SiteErreur(0, None, f"site injoignable ({type(e).__name__})") from e
 
+    @staticmethod
+    def _bonne(r):
+        """Seule une réponse 2xx est lue : une redirection (ou tout autre statut) est une erreur, jamais suivie."""
+        statut = getattr(r, "status", 200)
+        if not isinstance(statut, int) or not 200 <= statut < 300:
+            try:
+                r.close()
+            except (OSError, AttributeError):
+                pass
+            raise SiteErreur(statut if isinstance(statut, int) else 0, None, "réponse inattendue du site")
+        return r
+
     def _appel(self, methode: str, chemin: str, corps: bytes = b"", delai: float = DELAI_S) -> dict:
         try:
             with self._ouvrir_signe(methode, chemin, corps, delai) as r:
-                return _json(r.read())
+                octets = _lire_corps(r)
         except Silence as e:
             raise SiteErreur(0, None, "le site ne répond pas") from e
+        except (TimeoutError, OSError) as e:
+            raise SiteErreur(0, None, f"connexion coupée ({type(e).__name__})") from e
+        if octets is None:
+            raise SiteErreur(0, None, "réponse trop grosse")
+        return _json(octets)
 
     # --- l'appareil -------------------------------------------------------
 
@@ -126,14 +212,14 @@ class Site:
             raise ValueError("le code a 9 caractères (lettres et chiffres)")
         corps = _corps({"code": code, "publicKey": cle.publique_b64()})
         try:
-            with self._ouvrir(self._requete("POST", "/site/app/pair", corps, False), timeout=DELAI_S) as r:
-                contenu = _json(r.read())
+            with self._bonne(self._ouvrir(self._requete("POST", "/site/app/pair", corps, False), timeout=DELAI_S)) as r:
+                contenu = _json_borne(r)
         except urllib.error.HTTPError as e:
             if e.code == 403:
-                raise CodeFaux(403, _json(e.read()), "code faux ou périmé")
+                raise CodeFaux(403, _json_borne(e), "code faux ou périmé")
             if e.code == 429:
-                raise TropDEssais(429, _json(e.read()), "trop d'essais")
-            raise SiteErreur(e.code, _json(e.read()))
+                raise TropDEssais(429, _json_borne(e), "trop d'essais")
+            raise SiteErreur(e.code, _json_borne(e))
         except (OSError, urllib.error.URLError) as e:
             raise SiteErreur(0, None, f"site injoignable ({type(e).__name__})") from e
         identifiant = contenu.get("deviceId")
@@ -154,7 +240,7 @@ class Site:
         lecteur = Lecteur()
         with self._ouvrir_signe("GET", "/site/app/evenements", b"", SILENCE_S) as r:
             try:
-                for brut in r:
+                for brut in _lignes(r, LIGNE_FLUX_MAX):
                     yield from lecteur.lignes(brut.decode("utf-8", "replace"))
             except (TimeoutError, OSError) as e:
                 if isinstance(e, TimeoutError) or "timed out" in str(e):
@@ -191,7 +277,7 @@ class Site:
         return self._appel("GET", "/site/app/bureau/concentration")
 
     def regler_concentration(self, active: bool, duree=None) -> dict:
-        """`duree` : 60 ou 120 minutes ; absente, jusqu'à l'arrêt."""
+        """`duree` : 60 ou 120 minutes ; absente, jusqu'à l'arrêt (le site la finit au bout de 12 h)."""
         corps = {"active": bool(active)}
         if duree is not None:
             if isinstance(duree, bool) or duree not in DUREES or not isinstance(duree, int):
@@ -203,12 +289,13 @@ class Site:
 
     def parler(self, texte: str, au_fil) -> str:
         """Un tour ÉCRIT (pas de `voix`), en flux : `au_fil(morceau)` au fil de l'écriture ; rend la réponse entière.
-        Un site qui répond d'un bloc est lu aussi."""
+        Un site qui répond d'un bloc est lu aussi. La réponse est bornée : 512 Kio et 3 minutes en tout."""
         if not isinstance(texte, str) or not texte.strip() or len(texte) > TEXTE_MAX:
             raise ValueError("le texte est vide ou trop long")
         try:
             with self._ouvrir_signe("POST", "/site/app/igor/ask", _corps({"text": texte.strip(), "flux": True}), DELAI_TOUR_S) as r:
-                for brute in r:
+                echeance = self._horloge() + TOUR_DUREE_S
+                for brute in _lignes(r, LIGNE_TOUR_MAX, TOUR_MAX, echeance, self._horloge):
                     ligne = _json(brute.strip()) if brute.strip() else {}
                     if isinstance(ligne.get("texte"), str):
                         au_fil(ligne["texte"])

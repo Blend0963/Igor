@@ -14,6 +14,10 @@ RestartSec=10
 NoNewPrivileges=yes
 UMask=0077
 Nice=5
+# Un site compromis ne peut pas faire enfler le service : les réponses sont bornées dans le code, et ici la mémoire.
+MemoryHigh=128M
+MemoryMax=256M
+TasksMax=64
 
 [Install]
 WantedBy=default.target

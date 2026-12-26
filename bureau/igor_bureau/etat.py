@@ -18,6 +18,7 @@ ni position, ni nom de réseau, ni pièce, ni texte de notification. Sa forme (v
      "ligne": "Igor est là"}                  une ligne toute faite pour l'écran verrouillé
 """
 import json
+import math
 import os
 import time
 from pathlib import Path
@@ -27,6 +28,8 @@ from .config import Reglages, ecrire_prive, preparer_dossier
 
 VERSION = 1
 SONNERIES = ("normal", "vibreur", "silencieux")
+HEURE_MAX = 4_102_444_800_000     # 1er janvier 2100, en ms : au-delà, une heure venue du réseau est aberrante
+ETATS_POSITION = ("fraiche", "ancienne", "hors_ligne")
 LIENS = {"relie": "Igor est là", "hors_ligne": "Igor est hors ligne", "refuse": "Igor ne reconnaît pas ce PC"}
 
 
@@ -57,10 +60,33 @@ def corps_etat(releve: Releve, reglages: Reglages, sans_machine: bool = False) -
     return corps
 
 
-def _nombre(v, maxi=None):
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0 or (maxi is not None and v > maxi):
+def _nombre(v, maxi=HEURE_MAX):
+    """Un entier positif borné, ou None : ni booléen, ni infini, ni « pas un nombre » (le JSON de Python les lit)."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0 or v > maxi:
         return None
     return int(v)
+
+
+def _reel(v, mini: float, maxi: float):
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not mini <= v <= maxi:
+        return None
+    return v
+
+
+def position_propre(p) -> dict | None:
+    """Une position rendue par le site : quatre nombres, rien d'autre (aucun texte ne passe)."""
+    if not isinstance(p, dict):
+        return None
+    lat, lon = _reel(p.get("lat"), -90, 90), _reel(p.get("lon"), -180, 180)
+    if lat is None or lon is None:
+        return None
+    return {"lat": lat, "lon": lon, "accuracy": _reel(p.get("accuracy"), 0, 1e7), "at": _nombre(p.get("at"))}
+
+
+def reponse_position_propre(r) -> dict:
+    """La réponse à « position fraîche », réduite à ce qu'elle doit contenir."""
+    r = r if isinstance(r, dict) else {}
+    return {"etat": r.get("etat") if r.get("etat") in ETATS_POSITION else None, "position": position_propre(r.get("position"))}
 
 
 def telephone_propre(tel) -> dict | None:
@@ -82,20 +108,25 @@ def concentration_propre(valeur) -> dict:
     """`{active, jusqua}` de forme sûre ; toute autre forme : pas de concentration."""
     if not isinstance(valeur, dict) or valeur.get("active") is not True:
         return {"active": False, "jusqua": None}
-    return {"active": True, "jusqua": _nombre(valeur.get("jusqua"))}
+    return {"active": True, "jusqua": _nombre(valeur.get("jusqua")) or None}
 
 
 def _heure(ms: int) -> str:
-    return time.strftime("%H:%M", time.localtime(ms / 1000))
+    try:
+        return time.strftime("%H:%M", time.localtime(ms / 1000))
+    except (OverflowError, OSError, ValueError, TypeError):
+        return ""
 
 
 def ligne(lien: str, concentration: dict, heure=_heure) -> str:
     """La ligne de l'écran verrouillé : le lien avec Igor et la concentration, rien d'autre."""
     texte = LIENS.get(lien, LIENS["hors_ligne"])
-    if concentration.get("active"):
+    concentration = concentration_propre(concentration)
+    if concentration["active"]:
         texte += " · concentration"
-        if concentration.get("jusqua"):
-            texte += f" jusqu'à {heure(concentration['jusqua'])}"
+        dite = heure(concentration["jusqua"]) if concentration["jusqua"] else ""
+        if dite:
+            texte += f" jusqu'à {dite}"
     return texte
 
 

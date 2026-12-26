@@ -6,6 +6,7 @@
   démarrer : jamais de repli vers un dossier partagé comme /tmp.
 """
 import json
+import re
 import os
 import stat
 import tomllib
@@ -18,6 +19,8 @@ APPAREIL = "appareil.json"
 REGLAGES = "bureau.toml"
 CLE = "cle.pem"
 PIECE_MAX = 40      # la borne du site
+# La règle du site (il refuse le reste) : lettres (accents compris), chiffres, espaces, tirets et apostrophes.
+PIECE = re.compile(r"^[^\W_](?:[^\W_]|[ '’-]){0,39}$")
 SSID_MAX = 32
 
 MODELE = """\
@@ -126,7 +129,7 @@ def lire_reglages(dossier) -> Reglages:
     piece, instantanes = v.get("piece"), v.get("instantanes")
     return Reglages(
         wifi_maison=_noms(v.get("wifi_maison"), SSID_MAX) or (),
-        piece=piece.strip() if isinstance(piece, str) and 0 < len(piece.strip()) <= PIECE_MAX else None,
+        piece=piece.strip() if isinstance(piece, str) and PIECE.match(piece.strip()) else None,
         instantanes=instantanes if isinstance(instantanes, str) and instantanes.startswith("/") else None,
         processus_verrou=_noms(v.get("processus_verrou"), 15) or (),
     )

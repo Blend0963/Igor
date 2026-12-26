@@ -13,8 +13,9 @@ import time
 
 from .capteurs import Releve
 from .client import Refuse, Silence, SiteErreur
-from .etat import concentration_propre, contenu_fichier, corps_etat
+from .etat import concentration_propre, contenu_fichier, corps_etat, position_propre, reponse_position_propre, telephone_propre
 from .ordres import Ordres
+from .texte import texte_net
 
 TIC_S = 5                  # un relevé des capteurs toutes les 5 s
 ENVOI_TOUTES_LES_S = 60
@@ -103,6 +104,10 @@ class Bureau:
                 self._sonder_si_besoin()
             except Exception as e:  # noqa: BLE001
                 self._log(f"service : relecture en erreur ({type(e).__name__})")
+        try:
+            self.ordres.tic()
+        except Exception as e:  # noqa: BLE001
+            self._log(f"service : notifications en attente non montrées ({type(e).__name__})")
         try:
             self._finir_concentration()
             self._ecrire_fichier()
@@ -261,18 +266,20 @@ class Bureau:
         texte = requete.get("texte")
         if not isinstance(texte, str) or not texte.strip() or len(texte) > TEXTE_MAX:
             return {"ok": False, "erreur": "requete_invalide"}
-        reponse = self._site.parler(texte, lambda morceau: ecrire({"texte": morceau}))
-        return {"ok": True, "reponse": reponse}
+        # Le texte vient du réseau : nettoyé ici (texte.py) avant la prise, et encore une fois par la commande.
+        reponse = self._site.parler(texte, lambda morceau: ecrire({"texte": texte_net(morceau)}))
+        return {"ok": True, "reponse": texte_net(reponse)}
 
     def _c_telephone(self, requete, ecrire) -> dict:
         if requete.get("position") is True:
-            return {"ok": True, "position": self._site.position()}
+            return {"ok": True, "position": reponse_position_propre(self._site.position())}
         telephone = self._site.telephone()
         with self._verrou:
             self._telephone = telephone
         self._ecrire_fichier()
         # La position ne va qu'à celui qui la demande sur la prise (l'utilisateur) : ni au fichier, ni au journal.
-        return {"ok": True, "telephone": telephone}
+        # Et seulement les champs connus, de la bonne forme : rien d'autre de ce que le site rend ne passe la prise.
+        return {"ok": True, "telephone": {**telephone_propre(telephone), "position": position_propre(telephone.get("position"))}}
 
     def _c_sonner(self, requete, ecrire) -> dict:
         etat = self._site.sonner().get("etat")

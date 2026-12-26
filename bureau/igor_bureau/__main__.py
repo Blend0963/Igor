@@ -1,5 +1,6 @@
-"""igor-bureau appairer [--site ADRESSE] CODE | service | version"""
+"""igor-bureau appairer [--site ADRESSE] [CODE] | service | version"""
 import argparse
+import getpass
 import os
 import signal
 import sys
@@ -33,13 +34,16 @@ def _hote_saisi(texte: str) -> str:
     return hote_valide(texte)
 
 
-def appairer(args, creer_site, dormir, sortie, monotone, saisir, env) -> int:
+def appairer(args, creer_site, dormir, sortie, monotone, saisir, env, saisir_code=getpass.getpass) -> int:
     dossier = config.dossier_config(env)
     try:
         hote = _hote_saisi(args.site if args.site else saisir("Adresse du site d'Igor (sans https://) : "))
         site = creer_site(hote)
+        # Sans code en argument, il est demandé sans écho : il ne paraît ni dans la liste des processus, ni dans
+        # l'historique de l'interpréteur de commandes.
+        code = args.code if args.code else saisir_code("Code d'appairage : ")
         cle = Cle.creer()             # la clé naît ici et ne quitte jamais cette machine
-        site.appairer(args.code, cle)
+        site.appairer(code, cle)
     except CodeFaux:
         sortie("Le code est faux ou périmé. Demandez-en un nouveau dans Appareils, sur le site d'Igor.")
         return 1
@@ -113,12 +117,13 @@ def service(creer_site, sortie, env) -> int:
     return 0
 
 
-def main(argv=None, creer_site=Site, dormir=time.sleep, sortie=print, monotone=time.monotonic, saisir=input, env=os.environ, uid=None) -> int:
+def main(argv=None, creer_site=Site, dormir=time.sleep, sortie=print, monotone=time.monotonic, saisir=input, env=os.environ, uid=None,
+         saisir_code=getpass.getpass) -> int:
     p = argparse.ArgumentParser(prog="igor-bureau", description="Igor sur le PC : le service de session et son appairage")
     sub = p.add_subparsers(dest="commande", required=True)
     a = sub.add_parser("appairer", help="appaire ce PC au site d'Igor avec le code donné dans Appareils")
     a.add_argument("--site", help="adresse du site d'Igor, sans https:// (demandée si absente)")
-    a.add_argument("code")
+    a.add_argument("code", nargs="?", help="le code ; absent, il est demandé au clavier sans s'afficher")
     sub.add_parser("service", help="le service de session (lancé par systemd --user)")
     sub.add_parser("version", help="affiche la version")
     args = p.parse_args(argv)
@@ -129,7 +134,7 @@ def main(argv=None, creer_site=Site, dormir=time.sleep, sortie=print, monotone=t
         sortie("Ne lancez pas igor-bureau en root : c'est un service de votre session, avec votre clé.")
         return 1
     if args.commande == "appairer":
-        return appairer(args, creer_site, dormir, sortie, monotone, saisir, env)
+        return appairer(args, creer_site, dormir, sortie, monotone, saisir, env, saisir_code)
     return service(creer_site, sortie, env)
 
 

@@ -4,6 +4,7 @@ Liste FERMÉE : les ordres `verrouiller` et `concentration`, et les notification
 message, tout autre événement est ignoré. Rien de ce qui vient du réseau n'est exécuté ni passé à un interpréteur ;
 il n'existe aucun ordre de déverrouillage ni de commande libre. Le journal ne reçoit jamais le texte d'une notification.
 """
+import time
 from collections import deque
 
 from .client import Silence, SiteErreur
@@ -13,6 +14,8 @@ FRAIS_PASSE_MS = 120_000      # un ordre plus vieux est ignoré (le site ne le g
 FRAIS_FUTUR_MS = 300_000
 NOTE_PASSE_MS = 86_400_000    # une notification attend 24 h au plus
 DEJA_VUS = 500
+NOTES_PAR_MINUTE = 6          # le frein local : un site compromis ne couvre pas l'écran de notifications
+NOTES_EN_ATTENTE = 50         # celles qui dépassent attendent leur tour (la fin d'une concentration en rend plusieurs)
 
 
 def _nombre(v) -> bool:
@@ -20,12 +23,15 @@ def _nombre(v) -> bool:
 
 
 class Ordres:
-    def __init__(self, site, actions, concentration, log=None):
+    def __init__(self, site, actions, concentration, log=None, horloge=time.monotonic):
         self._site = site
         self._actions = actions
         self._concentration = concentration     # (active, jusqua) -> None
         self._log = log or (lambda ligne: None)
         self._vus = deque(maxlen=DEJA_VUS)
+        self._horloge = horloge
+        self._montrees = deque(maxlen=NOTES_PAR_MINUTE)     # les heures des dernières notifications montrées
+        self._attente = deque()                             # (titre, texte, heure du site) : pas encore montrées
 
     def _frais(self, at, passe_ms: int) -> bool:
         if not _nombre(at):
@@ -74,4 +80,21 @@ class Ordres:
                 or not self._frais(data.get("at"), NOTE_PASSE_MS)):
             self._log("ordres : un message ignoré")
             return
-        self._log("ordres : une notification montrée" if self._actions.notifier(titre, texte) else "ordres : une notification n'a pas pu être montrée")
+        if len(self._attente) >= NOTES_EN_ATTENTE:
+            self._attente.popleft()
+            self._log("ordres : trop de notifications en attente, la plus ancienne est abandonnée")
+        self._attente.append((titre, texte, data.get("at")))
+        self.tic()
+
+    def _place(self) -> bool:
+        maintenant = self._horloge()
+        return len(self._montrees) < NOTES_PAR_MINUTE or maintenant - self._montrees[0] >= 60 or maintenant < self._montrees[0]
+
+    def tic(self) -> None:
+        """Montre les notifications en attente, 6 par minute au plus, dans l'ordre ; appelé aussi par le service."""
+        while self._attente and self._place():
+            titre, texte, at = self._attente.popleft()
+            if not self._frais(at, NOTE_PASSE_MS):
+                continue
+            self._montrees.append(self._horloge())
+            self._log("ordres : une notification montrée" if self._actions.notifier(titre, texte) else "ordres : une notification n'a pas pu être montrée")
