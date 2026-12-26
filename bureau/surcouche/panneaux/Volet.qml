@@ -118,7 +118,7 @@ Panneau {
                         if (t.attente) morceaux.push("sonnera à son retour");
                         return morceaux.join(" · ");
                     }
-                    droite: Igor.telephone && Igor.telephone.batterie !== null ? Igor.telephone.batterie + " %" + (Igor.telephone.enCharge ? " ↑" : "") : ""
+                    droite: Igor.telephone && Igor.telephone.batterie !== null ? Igor.telephone.batterie + " %" + (Igor.telephone.enCharge ? ", en charge" : "") : ""
                 }
                 Row {
                     spacing: 8

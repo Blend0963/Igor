@@ -92,8 +92,8 @@ PanelWindow {
             Pastille { visible: Igor.piece !== null && Igor.piece.temperature !== undefined; icone: "thermo"; texte: Igor.piece ? Igor.piece.temperature + "°" : ""; onActive: fenetre.basculer("volet") }
             Pastille {
                 icone: Energie.batterie ? "" : "marche"
-                texte: Energie.batterie ? Energie.pourcent + " %" + (Energie.enCharge ? " ↑" : "") : "Réglages"
-                ton: Energie.batterie && Energie.pourcent <= 15 && !Energie.enCharge ? "ambre" : "clair"
+                texte: Energie.batterie ? Energie.pourcent + " %" : "Réglages"
+                ton: Energie.batterie && Energie.enCharge ? "vert" : Energie.batterie && Energie.pourcent <= 15 ? "ambre" : "clair"
                 onActive: fenetre.basculer("rapide")
             }
         }
