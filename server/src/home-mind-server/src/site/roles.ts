@@ -150,7 +150,7 @@ const roleSchema = z.object({
 });
 
 /** Ce qu'un rôle `bureau` ne lit ni ne commande jamais, même nommé : ce qui ouvre la maison ou dit où sont les gens. */
-const BUREAU_JAMAIS = ["lock", "alarm_control_panel", "person", "device_tracker", "camera"];
+export const BUREAU_JAMAIS: readonly string[] = ["lock", "alarm_control_panel", "person", "device_tracker", "camera"];
 
 /**
  * Ce qu'un rôle `bureau` ne peut pas porter en plus (relecture de sécurité du lot 1) : chaque droit de plus est un

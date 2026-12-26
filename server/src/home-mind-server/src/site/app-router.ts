@@ -115,6 +115,8 @@ import type { DicteesDirectes } from "../stt/direct.js";
 import { clientBehindProxy, signedHeadersPresent, verifySigned, type Signed } from "./app-signature.js";
 import { etatCle, roleEffectif, type LireEtat } from "./key-gate.js";
 import { appBureauRoutes, type Bureau } from "./app-bureau.js";
+import { appBureauMaisonRoutes } from "./app-bureau-maison.js";
+import { appBureauVoixRoutes, VOIX_MAX_OCTETS } from "./app-bureau-voix.js";
 
 export interface AppOptions {
   roles: readonly Role[];
@@ -349,6 +351,8 @@ export function createAppRouter(options: AppOptions): Router {
   // A recording to transcribe is the one larger body (8 MB); read first, it is not read again below.
   // The phone's answers (/reponse) have their own limit, 64 KB: a list of notifications or messages.
   // La dictée en direct (morceaux de PCM, 64 Ko) d'abord : sa limite passe avant celle d'un enregistrement entier.
+  // La voix du PC (site/app-bureau-voix.ts) : un WAV de 2 Mo au plus, refusé au-delà avant d'être lu.
+  router.use("/bureau/voix", raw({ type: () => true, limit: VOIX_MAX_OCTETS }));
   router.use("/igor/stt/direct", raw({ type: () => true, limit: STT_DIRECT_MAX_BODY }));
   router.use("/igor/stt", raw({ type: () => true, limit: VOICE_LIMIT }));
   router.use("/geo", raw({ type: () => true, limit: GEO_MAX_BODY }));
@@ -1094,6 +1098,9 @@ export function createAppRouter(options: AppOptions): Router {
 
   appPhoneRoutes(router, { phone: options.phone, bodyOf: (req) => object(req), log, now });
   appBureauRoutes(router, { bureau: options.bureau, bodyOf: (req) => object(req), log });
+  // La maison et la voix du PC : après le refus de rôle posé par appBureauRoutes.
+  appBureauMaisonRoutes(router, { bureau: options.bureau, ha: options.ha, ask: options.ask, reach: reachOf, protegees: options.protectedEntities, bodyOf: (req) => object(req), log, now });
+  appBureauVoixRoutes(router, { bureau: options.bureau, transcribe: options.transcribe, bytesOf: bytes, log });
   appGuidageRoutes(router, { guidage, ...(traces ? { traces, leLong: leLongAutoradio } : {}), bodyOf: (req) => object(req), log });
   // Le cœur avant /reglages/cles : /reglages/coeur, /reglages/ha, puis les fils, la mémoire, les rappels, les coûts.
   // Les lecteurs que montrent les vues du rôle (site/shown.ts), jamais une entité protégée : une lecture ratée n'en montre aucun.

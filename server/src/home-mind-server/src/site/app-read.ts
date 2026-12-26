@@ -130,9 +130,46 @@ function entityList(raw: unknown): string[] | undefined {
   return [...new Set(list as string[])];
 }
 
-interface Registry {
+export interface Registry {
   areas: { id: string; nom: string }[];
   entities: Map<string, { piece?: string; nom?: string; icone?: string; appareil?: string; appareil_nom?: string }>;
+}
+
+/** Le registre de Home Assistant (zones, appareils, entités), tel quel : chaque porte le coupe à ce que son rôle lit. */
+export async function lireRegistre(ask: HaAsk): Promise<Registry> {
+  const [areas, devices, display] = await ask([{ type: "config/area_registry/list" }, { type: "config/device_registry/list" }, { type: "config/entity_registry/list_for_display" }]);
+  const str = (v: unknown): string | undefined => (typeof v === "string" && v ? v : undefined);
+  const deviceInfo = new Map<string, { nom?: string; area?: string }>();
+  for (const d of Array.isArray(devices) ? (devices as Record<string, unknown>[]) : []) {
+    const id = str(d?.id);
+    if (id) deviceInfo.set(id, { nom: str(d.name_by_user) ?? str(d.name), area: str(d.area_id) });
+  }
+  // The short form (no administrator needed); the long one when Home Assistant does not know it.
+  let rows: { id?: string; device?: string; area?: string; name?: string; icon?: string }[];
+  const short = display && typeof display === "object" ? (display as { entities?: unknown }).entities : undefined;
+  if (Array.isArray(short)) {
+    rows = (short as Record<string, unknown>[]).map((e) => ({ id: str(e?.ei), device: str(e?.di), area: str(e?.ai), name: str(e?.en), icon: str(e?.ic) }));
+  } else {
+    const [long] = await ask([{ type: "config/entity_registry/list" }]);
+    if (!Array.isArray(long)) throw new Error("registry not read");
+    rows = (long as Record<string, unknown>[])
+      .filter((e) => !e?.disabled_by)
+      .map((e) => ({ id: str(e?.entity_id), device: str(e?.device_id), area: str(e?.area_id), name: str(e?.name) ?? str(e?.original_name), icon: str(e?.icon) }));
+  }
+  const entities: Registry["entities"] = new Map();
+  for (const r of rows) {
+    if (!r.id || !ID.test(r.id)) continue;
+    const dev = r.device ? deviceInfo.get(r.device) : undefined;
+    const piece = r.area ?? dev?.area;
+    entities.set(r.id, {
+      ...(piece ? { piece } : {}), ...(r.name ? { nom: r.name } : {}), ...(r.icon ? { icone: r.icon } : {}),
+      ...(r.device ? { appareil: r.device } : {}), ...(dev?.nom ? { appareil_nom: dev.nom } : {}),
+    });
+  }
+  const pieces = (Array.isArray(areas) ? (areas as Record<string, unknown>[]) : [])
+    .map((a) => ({ id: str(a?.area_id), nom: str(a?.name) }))
+    .filter((a): a is { id: string; nom: string } => !!a.id && !!a.nom);
+  return { areas: pieces, entities };
 }
 
 export function appReadRoutes(router: Router, options: AppReadOptions): void {
@@ -341,41 +378,6 @@ export function appReadRoutes(router: Router, options: AppReadOptions): void {
 
   // The registries, read once a minute for every device; each answer is cut to what its role reads.
   let registry: { at: number; value: Promise<Registry> } | undefined;
-  const readRegistry = async (ask: HaAsk): Promise<Registry> => {
-    const [areas, devices, display] = await ask([{ type: "config/area_registry/list" }, { type: "config/device_registry/list" }, { type: "config/entity_registry/list_for_display" }]);
-    const str = (v: unknown): string | undefined => (typeof v === "string" && v ? v : undefined);
-    const deviceInfo = new Map<string, { nom?: string; area?: string }>();
-    for (const d of Array.isArray(devices) ? (devices as Record<string, unknown>[]) : []) {
-      const id = str(d?.id);
-      if (id) deviceInfo.set(id, { nom: str(d.name_by_user) ?? str(d.name), area: str(d.area_id) });
-    }
-    // The short form (no administrator needed); the long one when Home Assistant does not know it.
-    let rows: { id?: string; device?: string; area?: string; name?: string; icon?: string }[];
-    const short = display && typeof display === "object" ? (display as { entities?: unknown }).entities : undefined;
-    if (Array.isArray(short)) {
-      rows = (short as Record<string, unknown>[]).map((e) => ({ id: str(e?.ei), device: str(e?.di), area: str(e?.ai), name: str(e?.en), icon: str(e?.ic) }));
-    } else {
-      const [long] = await ask([{ type: "config/entity_registry/list" }]);
-      if (!Array.isArray(long)) throw new Error("registry not read");
-      rows = (long as Record<string, unknown>[])
-        .filter((e) => !e?.disabled_by)
-        .map((e) => ({ id: str(e?.entity_id), device: str(e?.device_id), area: str(e?.area_id), name: str(e?.name) ?? str(e?.original_name), icon: str(e?.icon) }));
-    }
-    const entities: Registry["entities"] = new Map();
-    for (const r of rows) {
-      if (!r.id || !ID.test(r.id)) continue;
-      const dev = r.device ? deviceInfo.get(r.device) : undefined;
-      const piece = r.area ?? dev?.area;
-      entities.set(r.id, {
-        ...(piece ? { piece } : {}), ...(r.name ? { nom: r.name } : {}), ...(r.icon ? { icone: r.icon } : {}),
-        ...(r.device ? { appareil: r.device } : {}), ...(dev?.nom ? { appareil_nom: dev.nom } : {}),
-      });
-    }
-    const pieces = (Array.isArray(areas) ? (areas as Record<string, unknown>[]) : [])
-      .map((a) => ({ id: str(a?.area_id), nom: str(a?.name) }))
-      .filter((a): a is { id: string; nom: string } => !!a.id && !!a.nom);
-    return { areas: pieces, entities };
-  };
 
   router.get("/registre", async (req: Signed, res: Response) => {
     if (!options.ask) {
@@ -384,7 +386,7 @@ export function appReadRoutes(router: Router, options: AppReadOptions): void {
     }
     const t = now();
     if (!registry || t - registry.at >= REGISTRY_TTL_MS) {
-      const value = readRegistry(options.ask);
+      const value = lireRegistre(options.ask);
       registry = { at: t, value };
       // A failed reading is not kept: the next request asks again.
       value.catch(() => { if (registry?.value === value) registry = undefined; });
