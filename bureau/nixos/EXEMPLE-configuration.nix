@@ -25,6 +25,9 @@
     enable = true;
     empreinte = true;
     # limiteCharge = 80;                  # sinon, réglez-la dans le BIOS du Framework (le plus sûr)
+    usbguard.enable = true; # un appareil USB branché après le démarrage est bloqué tant que vous ne l'autorisez pas
+    navigateurIsole.enable = true; # « igor-navigateur-banque » : un navigateur enfermé, sans accès à vos fichiers
+    machineJetable.enable = true; # « igor-jetable fichier » : une machine sans réseau où rien ne survit
   };
 
   # Vos applications.

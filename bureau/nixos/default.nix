@@ -18,6 +18,8 @@ in
     ./service.nix # le service d'Igor, dans la session
     ./portable.nix # empreinte, micrologiciel, énergie, veille, limite de charge
     ./tunnel.nix # le tunnel de la maison et son coupe-circuit
+    ./usb.nix # USBGuard : les appareils USB branchés après le démarrage
+    ./cloisons.nix # le navigateur isolé et la machine jetable
   ];
 
   options.igor = {

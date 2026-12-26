@@ -1,5 +1,5 @@
 # Les petites commandes du bureau. Chacune fait une seule chose et se lit en entier.
-{ lib, pkgs, cfg, systemd }:
+{ lib, pkgs, cfg, systemd, usbguard ? null }:
 
 let
   # La surcouche copiée dans le magasin Nix, sans son banc d'essai ni ses notices (ou rien du tout).
@@ -23,6 +23,9 @@ let
     pkgs.xdg-utils # xdg-open : ouvrir le fichier choisi avec l'application par défaut
     pkgs.bash # sh : seulement pour poser « umask 177 » devant pw-record (texte constant, voir services/Voix.qml)
     pkgs.pipewire # pw-record : la voix (touche tenue), mono 16 kHz, 30 s au plus, vers $XDG_RUNTIME_DIR/igor/voix.wav
+  ] ++ lib.optionals (usbguard != null) [
+    usbguard # usbguard watch | list-devices --blocked | allow-device <numéro> (voir services/Usb.qml)
+    pkgs.procps # pgrep : l'écran est-il verrouillé, au moment d'autoriser un appareil USB
   ];
   wpctl = "${pkgs.wireplumber}/bin/wpctl";
   lumiere = lib.getExe pkgs.brightnessctl;
@@ -59,6 +62,7 @@ in
         if [ -n "$dossier" ] && [ -f "$dossier/shell.qml" ]; then
           export PATH='${lib.makeBinPath appeles}'":$PATH"
           export QS_CONFIG_PATH="$dossier"
+          ${if usbguard != null then "export IGOR_USBGUARD=1" else "unset IGOR_USBGUARD"}
           exec ${lib.getExe pkgs.quickshell}
         fi
         exec ${lib.getExe pkgs.mako} ;;

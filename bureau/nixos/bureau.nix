@@ -4,7 +4,12 @@
 
 let
   cfg = config.igor.bureau;
-  outils = import ./outils.nix { inherit lib pkgs cfg; systemd = config.systemd.package; };
+  outils = import ./outils.nix {
+    inherit lib pkgs cfg;
+    systemd = config.systemd.package;
+    # USBGuard : la surcouche n'annonce les appareils bloqués que si le portable l'a, et vous laisse autoriser.
+    usbguard = if config.igor.portable.usbguard.enable && config.igor.portable.usbguard.autoriserALEcran then config.igor.portable.usbguard.paquet else null;
+  };
 
   # Ce que l'accueil lance une fois le mot de passe accepté : Hyprland, avec la configuration d'Igor.
   # (« /etc/profile » d'abord : l'accueil ne passe pas par un terminal, et sans cela le PATH est incomplet.)
