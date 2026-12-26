@@ -93,6 +93,15 @@ in
         description = "Les animations de Hyprland (fenêtres, bureaux, volets). `false` les coupe toutes.";
       };
 
+      nuit.temperature = mkOption {
+        type = types.ints.between 1000 6500;
+        default = 4000;
+        description = ''
+          La couleur de l'écran quand la lumière de nuit est allumée, en kelvins (6500 : aucune correction ;
+          plus bas : plus orangé).
+        '';
+      };
+
       durcissement = mkOption {
         type = types.bool;
         default = true;

@@ -1,3 +1,19 @@
+## 0.111.0 — Igor sur NixOS : le bureau du portable
+
+- **Un seul fichier à ajouter à votre configuration** : sur un portable sous NixOS, `igor.nix` (le nom de votre compte, la pièce, vos Wi-Fi) suffit à décrire tout le bureau d'Igor. Le pas à pas, écrit pour qui débute sur NixOS, est dans `bureau/nixos/INSTALLER.md`.
+- **La barre** : l'œil d'Igor, vos bureaux, l'heure, la maison, la musique, le téléphone, la batterie.
+- **Le volet d'Igor** (Super + V) : lui écrire et lire sa réponse au fil de l'eau, le téléphone (le faire sonner), la batterie et le disque, la version du système en service, les notifications gardées. Quand tout ne tient pas à l'écran, un fondu en bas et une barre fine montrent qu'il reste à lire.
+- **Les réglages rapides** (Super + R) : Wi-Fi, Bluetooth, mode avion, son, luminosité de l'écran et du clavier, lumière de nuit, profils d'énergie, verrouiller, veille, éteindre.
+- **Le lanceur** (la touche Super seule) : vos applications, ou une question posée à Igor.
+- **Les notifications** : elles surgissent en haut de l'écran, puis attendent dans le volet. Pendant la concentration, seules les urgentes surgissent.
+- **Les animations** : douces et courtes, à l'ouverture d'une fenêtre, en passant d'une fenêtre à l'autre, d'un bureau à l'autre (trois doigts), et pour chaque panneau. `animations = false` les coupe.
+- **Les touches du portable** : son et luminosité font apparaître un indicateur ; elles marchent aussi sans la surcouche.
+- **Le tunnel permanent et son coupe-circuit** : le tunnel WireGuard de la maison monte au démarrage, et rien ne sort du portable en dehors de lui. Son fichier, c'est vous qui le déposez à la main : il ne va dans aucun dépôt. `igor-portail` ouvre deux minutes pour la page d'accueil d'un Wi-Fi public, et le guide dit comment lever le coupe-circuit s'il vous enferme.
+- **Le verrouillage reste celui du système** : l'écran de verrouillage, la veille, l'empreinte et le mot de passe administrateur sont ceux de NixOS. Igor n'y ajoute qu'une ligne de texte ; s'il s'arrête, tout cela continue.
+- **Revenir en arrière** : chaque changement crée une version du système, et l'on peut redémarrer sur la précédente. `igor etat` et le volet disent laquelle est en service et combien sont gardées (cela remplace « mises à jour en attente », qui n'a pas de sens sous NixOS).
+- **Ce qui est essayé** : la configuration est évaluée par NixOS, vérifiée par Hyprland, la surcouche tourne sur un banc sans écran avec des données fictives, le coupe-circuit dans un réseau isolé, le service par ses essais automatiques.
+- **Ce qui reste à vérifier sur la vraie machine** : rien n'a encore tourné sur un portable. À regarder en premier : l'ouverture du bureau, le flou et les animations, les touches de son et de luminosité, la lumière de nuit, le verrouillage et l'empreinte, la veille, le tunnel et son coupe-circuit, l'appairage. La liste complète est à la fin du guide d'installation.
+
 ## 0.110.0 — Igor sur le PC, et retrouver le téléphone
 
 - **Le PC devient un appareil d'Igor** : un nouveau rôle « bureau » pour un ordinateur. Un petit service (dossier `bureau/`) dit à Igor si vous êtes devant, la batterie, l'état du disque, et vous donne la commande `igor` dans le terminal : `igor "allume le bureau"`, `igor telephone`, `igor sonner`.

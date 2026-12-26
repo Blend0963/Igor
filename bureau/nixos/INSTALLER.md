@@ -2,7 +2,13 @@
 
 Pour un Framework 13 (AMD 7040), juste après l'installateur graphique de NixOS. Comptez une heure, dont beaucoup de téléchargement.
 
-> **Ce qui est essayé, et ce qui ne l'est pas.** Toute la configuration a été *évaluée* par Nix (elle est cohérente, chaque option existe). La configuration de Hyprland a été vérifiée par Hyprland lui-même (`--verify-config`), les règles du coupe-circuit ont été chargées dans un vrai noyau, dans un réseau isolé. **Rien n'a tourné sur un vrai portable** : ni l'écran, ni le verrouillage, ni l'empreinte, ni le tunnel. Suivez la partie « À vérifier » à la fin, et gardez en tête la partie « Revenir en arrière ».
+> **Ce qui est essayé, et ce qui ne l'est pas.** Toute la configuration a été *évaluée* par Nix (elle est cohérente, chaque option existe). La configuration de Hyprland a été vérifiée par Hyprland lui-même (`--verify-config`), les règles du coupe-circuit ont été chargées dans un vrai noyau, dans un réseau isolé, et la surcouche (barre, volet, réglages rapides) a tourné sur un banc sans écran, avec des données fictives. **Rien n'a tourné sur un vrai portable** : ni l'écran, ni le flou, ni le verrouillage, ni l'empreinte, ni le tunnel, ni le son, ni la luminosité. Suivez la partie « À vérifier » à la fin, et lisez la partie « Revenir en arrière » **avant** de commencer.
+
+Quelques mots de NixOS, pour s'y retrouver :
+
+- Tout le système est décrit par des fichiers dans `/etc/nixos`. On ne « installe » pas un programme : on l'écrit dans ces fichiers, puis on **reconstruit** (`sudo nixos-rebuild switch …`).
+- Chaque reconstruction crée une nouvelle **version du système** (NixOS dit « génération »). Les anciennes sont gardées : au démarrage, on peut choisir celle d'avant. C'est le filet de sécurité de toute cette installation.
+- Les commandes ci-dessous se tapent dans un terminal, telles quelles. `sudo` demande votre mot de passe.
 
 ## 0. Avant de commencer
 
@@ -45,6 +51,10 @@ Dans `igor.nix`, changez : `utilisateur` (le nom de votre compte), `piece`, `wif
 
 ## 3. Déposer le fichier WireGuard
 
+Le tunnel relie le portable à la maison, où qu'il soit. Son fichier contient une clé secrète : **c'est vous qui le déposez, à la main, à un seul endroit du portable.** Il ne va dans aucun dépôt, ni dans `/etc/nixos`, ni dans un message. La configuration d'Igor ne contient que son chemin.
+
+Branchez la clé USB qui le porte, repérez son chemin (`lsblk` montre les disques ; un fichier copié dans votre dossier personnel fait aussi l'affaire), puis :
+
 ```sh
 sudo install -d -m 700 /etc/igor
 sudo install -m 600 /chemin/vers/votre-fichier.conf /etc/igor/maison.conf
@@ -60,7 +70,13 @@ Vérifiez quatre lignes (ajoutez celles qui manquent) :
 | `AllowedIPs = 0.0.0.0/0, ::/0` | `[Peer]` | tout passe par le tunnel |
 | `Endpoint = 203.0.113.7:51820` (exemple) | `[Peer]` | de préférence **une adresse en chiffres** : un nom ne peut pas être résolu tant que le coupe-circuit est fermé |
 
-Ne mettez jamais ce fichier dans `/etc/nixos` : ce dossier-là est recopié dans un endroit lisible de tous.
+Ne mettez jamais ce fichier dans `/etc/nixos` : ce dossier-là est recopié dans un endroit lisible de tous. Une fois le fichier en place, effacez la copie de la clé USB ou de votre dossier personnel.
+
+Contrôlez qu'il n'est lisible que de l'administrateur (la ligne doit commencer par `-rw-------` et dire `root root`) :
+
+```sh
+sudo ls -l /etc/igor/maison.conf
+```
 
 **Sans ce fichier, ou s'il est faux, le portable n'aura plus de réseau du tout** après l'étape suivante : c'est le rôle du coupe-circuit. Voir « Revenir en arrière ».
 
@@ -71,16 +87,47 @@ sudo nixos-rebuild switch --flake /etc/nixos#portable
 sudo reboot
 ```
 
-La première fois, c'est long. Au redémarrage, l'accueil demande votre mot de passe, puis le bureau s'ouvre. Tant que la surcouche d'Igor n'est pas livrée, le bureau est nu : **Super + Entrée** ouvre un terminal, **Super** seul ouvre un lanceur de secours, **Super + L** verrouille, **Super + Q** ferme la fenêtre.
+La première fois, c'est long. Si la commande s'arrête sur une erreur, rien n'a changé sur le portable : lisez les dernières lignes (elles disent quelle valeur de `igor.nix` ne va pas), corrigez, relancez.
+
+Au redémarrage, l'accueil demande votre mot de passe, puis le bureau s'ouvre : la barre en haut, avec l'œil d'Igor à gauche.
+
+| Touches | Effet |
+|---|---|
+| **Super** (la touche du logo), seule | le lanceur d'applications |
+| **Super + Entrée** | un terminal |
+| **Super + V** | le volet d'Igor |
+| **Super + R** | les réglages rapides (Wi-Fi, Bluetooth, son, luminosité, lumière de nuit, énergie) |
+| **Super + ?** ou **Super + F1** | toutes les touches |
+| **Super + L** | verrouiller |
+| **Super + Q** | fermer la fenêtre |
+
+Si la barre n'apparaît pas, le bureau marche quand même (terminal, verrouillage, fenêtres) : voir « Revenir en arrière ».
 
 Par la suite, après chaque changement de `igor.nix` : la même commande `sudo nixos-rebuild switch --flake /etc/nixos#portable`. Pour mettre à jour NixOS et Igor : `cd /etc/nixos && sudo nix flake update`, puis la même commande.
 
 ## 5. Appairer le portable avec Igor
 
-1. Sur le site d'Igor, dans **Appareils**, créez un code pour un appareil au rôle **bureau**.
-2. Dans un terminal du portable : `igor-bureau appairer LE-CODE` (l'adresse du site vous est demandée).
-3. Comparez l'empreinte affichée avec celle du site, confirmez l'appareil, puis : `systemctl --user restart igor-bureau`.
-4. `igor etat` doit répondre.
+Appairer, c'est présenter ce portable à Igor, une fois. Le tunnel doit être monté (étape 4), puisque le site d'Igor est dans la maison.
+
+1. Sur le site d'Igor (depuis le portable ou un autre appareil), dans **Appareils**, créez un code pour un appareil au rôle **bureau**. Le code ne sert qu'une fois, pendant dix minutes.
+2. Dans un terminal du portable (Super + Entrée) :
+
+   ```sh
+   igor-bureau appairer
+   ```
+
+   La commande demande **le code** (il ne s'affiche pas pendant que vous le tapez : c'est voulu), puis **l'adresse du site d'Igor**. Ni l'un ni l'autre ne s'écrit dans vos fichiers `/etc/nixos`.
+3. Le portable affiche une **empreinte** (une suite de lettres et de chiffres). Comparez-la avec celle que montre le site dans Appareils : si elles sont identiques, confirmez l'appareil sur le site. Si elles diffèrent, ne confirmez pas.
+4. Relancez le service, puis vérifiez :
+
+   ```sh
+   systemctl --user restart igor-bureau
+   igor etat
+   ```
+
+   `igor etat` doit répondre « Igor est là », et le volet (Super + V) permet alors de lui écrire.
+
+La clé de ce portable est créée sur place, dans `~/.config/igor/`, et n'en sort jamais : ne la copiez nulle part. Pour recommencer l'appairage, supprimez l'appareil sur le site, puis refaites ces étapes.
 
 ## 6. Activer l'empreinte
 
@@ -107,9 +154,43 @@ Pendant ces deux minutes, **tous** les programmes du portable peuvent sortir hor
 
 NixOS garde les versions d'avant. Rien de ce qui suit n'efface vos fichiers.
 
-- **Le bureau ne s'ouvre pas, ou l'écran reste noir** : redémarrez ; au tout début, maintenez **Espace** pour afficher le menu, et choisissez la ligne d'avant (« Generation … »). Une fois revenu : `sudo nixos-rebuild switch --rollback` pour la garder.
+### Revenir à la version précédente, au démarrage
+
+C'est la sortie de secours pour tout ce qui empêche d'utiliser le portable (écran noir, bureau qui ne s'ouvre pas, clavier mal réglé).
+
+1. Redémarrez le portable (au besoin, tenez le bouton d'allumage dix secondes, puis rallumez).
+2. Dès l'allumage, **tapotez la touche Espace** jusqu'à voir un menu : une liste de lignes « NixOS … Generation N », la plus récente en haut.
+3. Avec les flèches, choisissez **la ligne juste en dessous** (la version d'avant), puis Entrée. Le portable démarre comme avant votre dernier changement.
+4. Ce choix ne vaut que pour ce démarrage. Pour le garder, une fois la session ouverte :
+
+   ```sh
+   sudo nixos-rebuild switch --rollback
+   ```
+
+5. Corrigez ensuite `igor.nix` tranquillement, puis reconstruisez (étape 4).
+
+Le volet d'Igor (« Cette machine ») et `igor etat` disent quelle version est en service et combien sont gardées. Pour voir la liste : `nixos-rebuild list-generations`.
+
+### La sortie de secours du coupe-circuit
+
+Le coupe-circuit ne laisse rien sortir hors du tunnel. Si le fichier WireGuard est faux ou absent, **il n'y a donc plus de réseau du tout** : c'est voulu, mais il faut savoir en sortir. Du moins fort au plus fort :
+
+1. **Corriger le tunnel** : `sudo nano /etc/igor/maison.conf`, puis `sudo systemctl restart wg-quick-maison`. Vérifiez : `sudo wg show` doit montrer une « latest handshake » récente.
+2. **Un Wi-Fi à page d'accueil** (hôtel, train) : `igor-portail` ouvre le web deux minutes (voir étape 7).
+3. **Lever le coupe-circuit jusqu'au prochain redémarrage** :
+
+   ```sh
+   sudo nft delete table inet igor_coupe_circuit
+   ```
+
+   Le réseau sort alors **à découvert**, sans le tunnel. Au redémarrage suivant (ou à la prochaine reconstruction), le coupe-circuit revient.
+4. **S'en passer durablement** : dans `/etc/nixos/igor.nix`, écrivez `coupeCircuit = false;` dans `igor.tunnel`, puis reconstruisez (`sudo nixos-rebuild switch --flake /etc/nixos#portable`). Si la reconstruction réclame le réseau, faites d'abord le point 3.
+5. **Si rien de cela ne marche** : revenez à la version précédente au démarrage (ci-dessus).
+
+### Les autres pannes
+
+- **La barre n'apparaît pas** : `igor-surcouche` dans un terminal la relance et dit ce qui ne va pas. Les touches de son et de luminosité marchent sans elle. Pour s'en passer : `igor.bureau.surcouche = null;` dans `igor.nix` (un lanceur et des notifications de secours prennent la place).
 - **Un terminal sans bureau** : Ctrl + Alt + F2, connectez-vous ; Ctrl + Alt + F1 pour revenir.
-- **Plus de réseau à cause du coupe-circuit** (fichier WireGuard faux ou absent) : corrigez `/etc/igor/maison.conf`, puis `sudo systemctl restart wg-quick-maison`. Pour lever le coupe-circuit jusqu'au prochain redémarrage : `sudo nft delete table inet igor_coupe_circuit`. Pour s'en passer durablement : `coupeCircuit = false;` dans `igor.nix`.
 - **Le service d'Igor ne démarre pas** : `journalctl --user -u igor-bureau -e`. Si c'est l'enfermement qui gêne, `igor.bureau.durcissement = false;` le temps de comprendre. Le bureau, le verrouillage et le tunnel n'en dépendent pas.
 - **L'empreinte bloque** : le mot de passe marche toujours ; `igor.portable.empreinte = false;` la coupe.
 
@@ -118,12 +199,13 @@ NixOS garde les versions d'avant. Rien de ce qui suit n'efface vos fichiers.
 1. L'accueil s'affiche, le mot de passe ouvre Hyprland. S'il existe un fichier `igor-hyprland-erreurs.txt` dans `$XDG_RUNTIME_DIR`, un réglage a été refusé : notez-le.
 2. Super + L verrouille ; le mot de passe déverrouille ; le capot fermé verrouille puis met en veille.
 3. `sudo true` dans un terminal : la demande apparaît ; une application qui demande les droits d'administrateur fait apparaître la fenêtre de l'agent.
-4. Les touches du haut : son, luminosité, lecture, capture (F11), touche du Framework (F12).
-5. Les bureaux 1 à 9 (Super + les touches du haut, sans Maj), Super + ? (sinon Super + F1), trois doigts.
-6. Le tunnel : `sudo wg show` (une poignée de main récente). Coupez le tunnel (`sudo systemctl stop wg-quick-maison`) : plus rien ne doit sortir (`curl -m 5 https://example.org` échoue). Relancez-le.
-7. `igor-portail` sur un Wi-Fi à page d'accueil.
-8. `systemctl --user status igor-bureau`, `igor etat`, puis les points de « À vérifier sur la machine » du `README.md`.
-9. L'empreinte, puis la mise en veille et le réveil (plusieurs fois).
+4. Les touches du haut : son et luminosité (un indicateur doit apparaître en bas de l'écran, et le réglage doit vraiment changer), lecture, capture (F11), touche du Framework (F12). Tenez une touche de son appuyée : le réglage doit suivre sans retard gênant.
+5. La surcouche : la barre, le volet (Super + V), les réglages rapides (Super + R), le lanceur (Super seul), une notification (`notify-send Essai`). Le flou derrière les panneaux ; les animations en passant d'une fenêtre à l'autre et d'un bureau à l'autre. La tuile « Lumière de nuit » doit réchauffer l'écran, puis le rendre normal.
+6. Les bureaux 1 à 9 (Super + les touches du haut, sans Maj), Super + ? (sinon Super + F1), trois doigts.
+7. Le tunnel : `sudo wg show` (une poignée de main récente). Coupez le tunnel (`sudo systemctl stop wg-quick-maison`) : plus rien ne doit sortir (`curl -m 5 https://example.org` échoue). Relancez-le.
+8. `igor-portail` sur un Wi-Fi à page d'accueil.
+9. `systemctl --user status igor-bureau`, `igor etat`, puis les points de « À vérifier sur la machine » du `README.md`.
+10. L'empreinte, puis la mise en veille et le réveil (plusieurs fois).
 
 ## Une autre machine qu'un Framework 13 (AMD 7040)
 

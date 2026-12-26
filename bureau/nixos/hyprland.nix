@@ -15,9 +15,23 @@ let
   # Une chaîne Nix écrite comme une chaîne Lua.
   q = builtins.toJSON;
 
-  surcouche = geste: q "${o.surcouche}/bin/igor-surcouche ${geste}";
+  # Les gestes que la surcouche sait faire : les fonctions de son « Commandes.qml », lues ici pour qu'un
+  # raccourci ne puisse pas demander un geste qui n'existe pas (l'évaluation s'arrête avec un message clair).
+  commandes = if cfg.surcouche == null then null else cfg.surcouche + "/Commandes.qml";
+  gestesConnus =
+    if commandes == null || !builtins.pathExists commandes then null
+    else map (m: builtins.elemAt m 0)
+      (builtins.filter builtins.isList (builtins.split "function ([A-Za-z]+)\\(\\)" (builtins.readFile commandes)));
+  # Ceux que la commande « igor-surcouche » laisse passer (voir outils.nix) ; « lancer » démarre la surcouche.
+  gestesPermis = [ "parler" "volet" "lanceur" "concentration" "telephone" "reglages" "aide" "ecran" "fermer"
+                   "sonPlus" "sonMoins" "muet" "lumierePlus" "lumiereMoins" ];
+  surcouche = geste:
+    assert lib.assertMsg (geste == "lancer" || lib.elem geste gestesPermis)
+      "Hyprland : le geste « ${geste} » n'est pas dans la liste de igor-surcouche (nixos/outils.nix).";
+    assert lib.assertMsg (geste == "lancer" || gestesConnus == null || lib.elem geste gestesConnus)
+      "Hyprland : un raccourci demande le geste « ${geste} », que la surcouche ne connaît pas (voir Commandes.qml).";
+    q "${o.surcouche}/bin/igor-surcouche ${geste}";
   wpctl = "${pkgs.wireplumber}/bin/wpctl";
-  lumiere = lib.getExe pkgs.brightnessctl;
   lecteur = lib.getExe pkgs.playerctl;
   systemctl = "${config.systemd.package}/bin/systemctl";
   loginctl = "${config.systemd.package}/bin/loginctl";
@@ -81,10 +95,21 @@ let
       })
     end)
 
-    -- Le flou derrière la surcouche : ses calques s'appellent « igor-… » (barre, volet, lanceur, notifications).
-    sur("flou de la surcouche", function()
-      hl.layer_rule({ name = "igor-flou", match = { namespace = "^igor-.*$" }, blur = true, ignore_alpha = 0.2 })
-    end)
+    -- Le flou derrière la surcouche, calque par calque (les noms sont ceux que la surcouche donne aux siens).
+    -- « ignore_alpha » : pas de flou sous ce qui est presque transparent. La matière des panneaux est opaque à
+    -- plus de 80 % et leurs ombres à 52 % au plus : à 0.6, le verre est flouté, pas son ombre.
+    for _, calque in ipairs({ "igor-barre", "igor-panneaux", "igor-notifications", "igor-indicateur" }) do
+      sur("flou de la surcouche (" .. calque .. ")", function()
+        hl.layer_rule({ name = calque .. "-flou", match = { namespace = "^" .. calque .. "$" }, blur = true, ignore_alpha = 0.6 })
+      end)
+    end
+    -- Les panneaux, l'indicateur et les notifications s'animent eux-mêmes (glissement et fondu de la surcouche) :
+    -- Hyprland n'y ajoute pas son propre glissement. La barre, elle, garde l'animation de Hyprland.
+    for _, calque in ipairs({ "igor-panneaux", "igor-notifications", "igor-indicateur" }) do
+      sur("animation de la surcouche (" .. calque .. ")", function()
+        hl.layer_rule({ name = calque .. "-anim", match = { namespace = "^" .. calque .. "$" }, no_anim = true })
+      end)
+    end
 
     ---------------------------------------------------------------- ce qui démarre avec le bureau
     hl.on("hyprland.start", function()
@@ -198,17 +223,19 @@ let
     ---------------------------------------------------------------- la rangée du haut du Framework 13
     -- Ces touches marchent aussi écran verrouillé (« locked »). Elles pilotent la machine ;
     -- le son de la pièce se règle dans le volet d'Igor.
+    -- Le son et la luminosité passent par la surcouche, pour que son indicateur apparaisse ; si elle manque ou
+    -- ne répond pas, « igor-surcouche » fait le réglage lui-même (wpctl, brightnessctl).
     local tenue = { locked = true, repeating = true }
-    hl.bind("XF86AudioMute",         lancer(${q "${wpctl} set-mute @DEFAULT_AUDIO_SINK@ toggle"}), { locked = true })
-    hl.bind("XF86AudioLowerVolume",  lancer(${q "${wpctl} set-volume @DEFAULT_AUDIO_SINK@ 5%-"}), tenue)
-    hl.bind("XF86AudioRaiseVolume",  lancer(${q "${wpctl} set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"}), tenue)
+    hl.bind("XF86AudioMute",         lancer(${surcouche "muet"}), { locked = true })
+    hl.bind("XF86AudioLowerVolume",  lancer(${surcouche "sonMoins"}), tenue)
+    hl.bind("XF86AudioRaiseVolume",  lancer(${surcouche "sonPlus"}), tenue)
     hl.bind("XF86AudioMicMute",      lancer(${q "${wpctl} set-mute @DEFAULT_AUDIO_SOURCE@ toggle"}), { locked = true })
     hl.bind("XF86AudioPrev",         lancer(${q "${lecteur} previous"}), { locked = true })
     hl.bind("XF86AudioPlay",         lancer(${q "${lecteur} play-pause"}), { locked = true })
     hl.bind("XF86AudioPause",        lancer(${q "${lecteur} play-pause"}), { locked = true })
     hl.bind("XF86AudioNext",         lancer(${q "${lecteur} next"}), { locked = true })
-    hl.bind("XF86MonBrightnessDown", lancer(${q "${lumiere} -e4 -n2 set 5%-"}), tenue)
-    hl.bind("XF86MonBrightnessUp",   lancer(${q "${lumiere} -e4 -n2 set 5%+"}), tenue)
+    hl.bind("XF86MonBrightnessDown", lancer(${surcouche "lumiereMoins"}), tenue)
+    hl.bind("XF86MonBrightnessUp",   lancer(${surcouche "lumierePlus"}), tenue)
     -- F9 (écran externe) envoie Super + P ; F12 (la touche du Framework) envoie XF86AudioMedia : parler à Igor.
     hl.bind("SUPER + P", lancer(${surcouche "ecran"}))
     sur("F12 (parler à Igor)", function() hl.bind("XF86AudioMedia", lancer(${surcouche "parler"})) end)

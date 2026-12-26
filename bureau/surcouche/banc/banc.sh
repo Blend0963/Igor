@@ -5,18 +5,23 @@
 #   nix shell nixpkgs#quickshell nixpkgs#sway nixpkgs#grim -c bash bureau/surcouche/banc/banc.sh [panneau] [fichier.png]
 #   … banc.sh tout        # toutes les captures, dans banc/captures/
 #
-# panneau : barre (rien d'ouvert), volet, conversation, rapide, indicateur, lanceur, notifs, aide.
+# panneau : barre (rien d'ouvert), volet, conversation, rapide, indicateur, lanceur, notifs, aide ;
+#           volet-petit : le volet sur un écran de 1280×720, où son contenu dépasse (indice de défilement).
+# IGOR_BANC_ECRAN=1280x720 change la taille de l'écran pour n'importe quel panneau.
 set -u
 ici="$(cd "$(dirname "$0")" && pwd)"
 surcouche="$(dirname "$ici")"
 
 if [ "${1:-}" = "tout" ]; then
-    for p in barre volet conversation rapide indicateur lanceur notifs aide; do
+    for p in barre volet volet-petit conversation rapide indicateur lanceur notifs aide; do
         bash "$0" "$p" "$ici/captures/$p.png" || exit 1
     done
     exit 0
 fi
 panneau="${1:-barre}"; [ "$panneau" = "barre" ] && ouvrir="" || ouvrir="$panneau"
+ecran="${IGOR_BANC_ECRAN:-1440x900}"
+[ "$panneau" = "volet-petit" ] && { ouvrir="volet"; ecran="1280x720"; }
+case "$ecran" in *[!0-9x]*|"") echo "IGOR_BANC_ECRAN : une taille comme 1280x720" >&2; exit 2 ;; esac
 sortie="${2:-$ici/captures/$panneau.png}"
 
 for outil in quickshell sway grim nix; do
@@ -39,7 +44,7 @@ export FONTCONFIG_FILE="$travail/fonts.conf"
 export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
 export LC_ALL=C.UTF-8 QT_QUICK_BACKEND=software QT_QPA_PLATFORM=wayland
 unset HYPRLAND_INSTANCE_SIGNATURE
-printf 'output HEADLESS-1 resolution 1440x900\noutput * bg #141416 solid_color\n' > "$travail/sway.conf"
+printf 'output HEADLESS-1 resolution %s\noutput * bg #141416 solid_color\n' "$ecran" > "$travail/sway.conf"
 sway -c "$travail/sway.conf" > "$travail/sway.log" 2>&1 & S=$!
 sleep 4
 export WAYLAND_DISPLAY="$(ls "$XDG_RUNTIME_DIR" | grep -m1 '^wayland-[0-9]*$')"

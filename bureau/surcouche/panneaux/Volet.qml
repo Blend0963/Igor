@@ -8,12 +8,11 @@ import qs.services
 Panneau {
     id: volet
     readonly property bool conversation: Igor.fil.count > 0
-    readonly property real hauteurVoulue: tete.height + 12 + colonne.height + 2 * bord + 4
+    readonly property real hauteurVoulue: tete.height + 12 + colonne.height + 2 * bord + 8
 
     onOuvertChanged: {
         if (!ouvert) return;
         Reseau.rafraichir();
-        Systeme.rafraichir();
         if (Bureau.amorce !== "") { var t = Bureau.amorce; Bureau.amorce = ""; Igor.demander(t); }
         (conversation ? reponse : question).prendre();
     }
@@ -138,7 +137,7 @@ Panneau {
                 id: machine
                 readonly property bool disque: Igor.machine !== null && typeof Igor.machine.disqueTotal === "number" && Igor.machine.disqueTotal > 0 && typeof Igor.machine.disqueLibre === "number"
                 readonly property real plein: disque ? 1 - Igor.machine.disqueLibre / Igor.machine.disqueTotal : 0
-                visible: Energie.batterie || disque || Systeme.versions.length > 0
+                visible: Energie.batterie || disque || Systeme.courante >= 0
                 width: parent.width
                 ecart: 8
                 Row {
@@ -160,35 +159,21 @@ Panneau {
                         Jauge { width: parent.width; part: machine.plein }
                     }
                 }
-                // Les versions du système : celle qui tourne, et celles où l'on peut revenir au démarrage.
-                Repeater {
-                    model: Systeme.versions
-                    Ligne {
-                        required property var modelData
-                        required property int index
-                        width: parent.width
-                        filet: index > 0
-                        titre: "Version " + modelData.numero
-                        detail: modelData.quand
-                        droite: modelData.numero === Systeme.courante ? "" : "au démarrage"
-                        Etiquette { visible: modelData.numero === Systeme.courante; text: "En service"; color: Theme.vertClair; font.pixelSize: 11; font.letterSpacing: 1.5; anchors.verticalCenter: parent.verticalCenter }
-                    }
+                // La version du système qui tourne, et combien sont gardées (on y revient au démarrage).
+                Ligne {
+                    visible: Systeme.courante >= 0
+                    width: parent.width
+                    filet: false
+                    titre: "Version " + Systeme.courante + " du système"
+                    detail: Systeme.quand === "" ? "" : "mise en place " + Systeme.quand
+                    Etiquette { text: "En service"; color: Theme.vertClair; font.pixelSize: 11; font.letterSpacing: 1.5; anchors.verticalCenter: parent.verticalCenter }
                 }
                 Texte {
-                    visible: Systeme.versions.length > 1
+                    visible: Systeme.courante >= 0 && Systeme.gardees > 1
                     width: parent.width
                     wrapMode: Text.WordWrap; elide: Text.ElideNone
                     color: Theme.muet; font.pixelSize: 12
-                    text: "Pour revenir en arrière : au démarrage, choisir une version gardée."
-                }
-                // Ailleurs que sous NixOS, le service peut dire les mises à jour en attente.
-                Ligne {
-                    visible: Igor.machine !== null && typeof Igor.machine.majs === "number" && Systeme.versions.length === 0
-                    width: parent.width
-                    filet: false
-                    titre: !visible ? "" : Igor.machine.majs === 0 ? "Système à jour" : Igor.machine.majs === 1 ? "1 mise à jour attend" : Igor.machine.majs + " mises à jour attendent"
-                    detail: visible && typeof Igor.machine.instantane === "number" ? "dernier instantané " + volet.depuis(Igor.machine.instantane) : ""
-                    point: visible && Igor.machine.majs > 0 ? "ambre" : "vert"
+                    text: Systeme.gardees + " versions gardées. Pour revenir en arrière : au démarrage, choisir une version d'avant."
                 }
             }
 
@@ -220,6 +205,34 @@ Panneau {
                     }
                 }
             }
+        }
+    }
+
+    // ----- l'indice de défilement : quand le contenu dépasse l'écran, un fondu en bas tant qu'il reste à lire,
+    // et une barre fine à droite qui dit où l'on en est. Ni l'un ni l'autre ne prend les clics.
+    Item {
+        id: indice
+        readonly property real cache: Math.max(0, accueil.contentHeight - accueil.height)      // ce qui ne tient pas
+        readonly property bool utile: cache > 1 && !volet.conversation
+        anchors.fill: accueil
+        visible: accueil.visible && utile
+        Rectangle {
+            anchors.bottom: parent.bottom
+            x: volet.bord - 4; width: parent.width - 2 * volet.bord + 8
+            height: 44
+            opacity: accueil.contentY < indice.cache - 4 ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.moyen; easing.type: Theme.courbe } }
+            gradient: Gradient {
+                GradientStop { position: 0; color: Qt.rgba(Theme.fond.r, Theme.fond.g, Theme.fond.b, 0) }
+                GradientStop { position: 1; color: Qt.rgba(Theme.fond.r, Theme.fond.g, Theme.fond.b, 0.96) }
+            }
+        }
+        Rectangle {
+            x: parent.width - 9; width: 3; radius: 1.5
+            height: Math.max(28, parent.height * parent.height / Math.max(1, accueil.contentHeight))
+            y: indice.cache > 0 ? (parent.height - height) * Math.min(1, Math.max(0, accueil.contentY / indice.cache)) : 0
+            color: Theme.doux
+            opacity: 0.55
         }
     }
 

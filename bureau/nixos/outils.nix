@@ -1,31 +1,70 @@
 # Les petites commandes du bureau. Chacune fait une seule chose et se lit en entier.
-{ lib, pkgs, cfg }:
+{ lib, pkgs, cfg, systemd }:
 
 let
-  # Le dossier de la surcouche, copié tel quel dans le magasin Nix (ou rien du tout).
-  surcouche = if cfg.surcouche == null then "" else "${cfg.surcouche}";
+  # La surcouche copiée dans le magasin Nix, sans son banc d'essai ni ses notices (ou rien du tout).
+  qml =
+    if cfg.surcouche == null then null
+    else builtins.path {
+      path = cfg.surcouche;
+      name = "igor-surcouche-qml";
+      filter = chemin: type:
+        let nom = baseNameOf chemin; in !(type == "directory" && nom == "banc") && !(lib.hasSuffix ".md" nom);
+    };
+
+  # Ce que la surcouche appelle par son nom (toujours par liste d'arguments fixe) : chacun est mis sur son PATH.
+  # Le reste passe par D-Bus (PipeWire, UPower, profils d'énergie, NetworkManager, BlueZ), allumés par bureau.nix.
+  appeles = [
+    pkgs.quickshell
+    pkgs.brightnessctl # luminosité de l'écran et du clavier
+    pkgs.networkmanager # nmcli : savoir si le tunnel est monté (lecture seule)
+    systemd # systemctl --user … hyprsunset.service, loginctl lock-session, systemctl suspend|reboot|poweroff
+  ];
+  wpctl = "${pkgs.wireplumber}/bin/wpctl";
+  lumiere = lib.getExe pkgs.brightnessctl;
 in
 {
   # igor-surcouche            lance la surcouche Quickshell (au démarrage du bureau)
-  # igor-surcouche <geste>    lui demande un geste : parler, volet, lanceur, concentration, telephone,
-  #                           reglages, aide, ecran
-  # Sans surcouche, le bureau reste utilisable : notifications et lanceur de secours.
+  # igor-surcouche <geste>    lui demande un geste, c'est-à-dire « quickshell ipc call igor <geste> » :
+  #                           parler, volet, lanceur, concentration, telephone, reglages, aide, ecran, fermer,
+  #                           sonPlus, sonMoins, muet, lumierePlus, lumiereMoins
+  # Un geste n'est jamais qu'un mot de cette liste : rien d'autre n'est transmis.
+  # Sans surcouche, ou si elle ne répond pas : le son et la luminosité se règlent quand même (directement),
+  # le lanceur et les notifications de secours prennent la place.
   surcouche = pkgs.writeShellScriptBin "igor-surcouche" ''
-    dossier='${surcouche}'
+    dossier='${if qml == null then "" else qml}'
     geste="''${1:-lancer}"
 
-    if [ -n "$dossier" ] && [ -f "$dossier/shell.qml" ]; then
-      export QS_CONFIG_PATH="$dossier"
-      if [ "$geste" = lancer ]; then
-        exec ${lib.getExe pkgs.quickshell}
-      fi
-      exec ${lib.getExe pkgs.quickshell} ipc call igor "$geste"
-    fi
+    # Sans la surcouche : ce que la touche doit faire quand même.
+    repli() {
+      case "$geste" in
+        sonPlus) exec ${wpctl} set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+ ;;
+        sonMoins) exec ${wpctl} set-volume @DEFAULT_AUDIO_SINK@ 5%- ;;
+        muet) exec ${wpctl} set-mute @DEFAULT_AUDIO_SINK@ toggle ;;
+        lumierePlus) exec ${lumiere} -e4 -n2 set 5%+ ;;
+        lumiereMoins) exec ${lumiere} -e4 -n2 set 5%- ;;
+        lanceur) exec ${lib.getExe pkgs.fuzzel} ;;
+        fermer) exit 0 ;;
+        *) exec ${pkgs.libnotify}/bin/notify-send --app-name=Igor "Igor" "La surcouche du bureau ne répond pas." ;;
+      esac
+    }
 
     case "$geste" in
-      lancer) exec ${lib.getExe pkgs.mako} ;;
-      lanceur) exec ${lib.getExe pkgs.fuzzel} ;;
-      *) exec ${pkgs.libnotify}/bin/notify-send --app-name=Igor "Igor" "La surcouche du bureau n'est pas encore installée." ;;
+      lancer)
+        if [ -n "$dossier" ] && [ -f "$dossier/shell.qml" ]; then
+          export PATH='${lib.makeBinPath appeles}'":$PATH"
+          export QS_CONFIG_PATH="$dossier"
+          exec ${lib.getExe pkgs.quickshell}
+        fi
+        exec ${lib.getExe pkgs.mako} ;;
+      parler|volet|lanceur|concentration|telephone|reglages|aide|ecran|fermer|sonPlus|sonMoins|muet|lumierePlus|lumiereMoins)
+        if [ -n "$dossier" ] && [ -f "$dossier/shell.qml" ]; then
+          QS_CONFIG_PATH="$dossier" ${lib.getExe pkgs.quickshell} ipc call igor "$geste" >/dev/null 2>&1 && exit 0
+        fi
+        repli ;;
+      *)
+        echo "igor-surcouche : geste inconnu « $geste »" >&2
+        exit 2 ;;
     esac
   '';
 

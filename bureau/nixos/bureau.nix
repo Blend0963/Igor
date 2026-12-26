@@ -4,7 +4,7 @@
 
 let
   cfg = config.igor.bureau;
-  outils = import ./outils.nix { inherit lib pkgs cfg; };
+  outils = import ./outils.nix { inherit lib pkgs cfg; systemd = config.systemd.package; };
 
   # Ce que l'accueil lance une fois le mot de passe accepté : Hyprland, avec la configuration d'Igor.
   # (« /etc/profile » d'abord : l'accueil ne passe pas par un terminal, et sans cela le PATH est incomplet.)
@@ -61,7 +61,29 @@ in
     # Le compte du bureau règle le Wi-Fi sans mot de passe administrateur.
     users.users.${cfg.utilisateur}.extraGroups = [ "networkmanager" "video" ];
 
-    # --- Les polices d'Igor ---
+    # --- Ce que la surcouche lit par D-Bus : la batterie et les profils d'énergie (igor.portable les allume aussi) ---
+    services.upower.enable = lib.mkIf (cfg.surcouche != null) (lib.mkDefault true);
+    services.power-profiles-daemon.enable = lib.mkIf (cfg.surcouche != null) (lib.mkDefault true);
+
+    # --- La lumière de nuit : hyprsunset, en unité de la session. Elle ne démarre pas seule : c'est la tuile
+    # « Lumière de nuit » de la surcouche qui la démarre et l'arrête (systemctl --user start|stop hyprsunset.service).
+    # L'arrêter rend à l'écran ses couleurs. À la main : la même commande.
+    systemd.user.services.hyprsunset = {
+      description = "Lumière de nuit (hyprsunset)";
+      unitConfig.ConditionUser = cfg.utilisateur;
+      # Avec le bureau seulement : elle s'arrête avec lui.
+      partOf = [ "hyprland-session.target" ];
+      after = [ "hyprland-session.target" ];
+      unitConfig.ConditionEnvironment = "WAYLAND_DISPLAY";
+      serviceConfig = {
+        ExecStart = "${lib.getExe pkgs.hyprsunset} --temperature ${toString cfg.nuit.temperature}";
+        Restart = "on-failure";
+        RestartSec = 2;
+        NoNewPrivileges = true;
+      };
+    };
+
+    # --- Les polices d'Igor (Barlow et Rubik : celles de la surcouche et de l'écran de verrouillage) ---
     fonts.packages = [ pkgs.barlow pkgs.rubik pkgs.noto-fonts pkgs.noto-fonts-color-emoji ];
     fonts.fontconfig.defaultFonts.sansSerif = lib.mkDefault [ "Rubik" "Noto Sans" ];
 

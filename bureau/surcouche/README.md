@@ -33,16 +33,16 @@ quickshell -p … ipc call igor volet                # les gestes : parler, vole
 | `IGOR_OUVRIR=volet\|conversation\|rapide\|indicateur\|lanceur\|notifs\|aide` | en démonstration seulement : ce qui est ouvert au lancement |
 | `IGOR_SANS_ANIMATION=1` | aucune animation |
 
-Les calques s'appellent `igor-barre`, `igor-panneaux`, `igor-notifications`, `igor-indicateur` : Hyprland peut leur appliquer son flou par une règle sur `^igor-`.
+Les calques s'appellent `igor-barre`, `igor-panneaux`, `igor-notifications`, `igor-indicateur` : le module NixOS demande à Hyprland son flou pour chacun, par son nom (`nixos/hyprland.nix`). Un nouveau calque doit y être ajouté.
 
-Polices attendues : **Barlow** et **Rubik**. Outils appelés, tous par liste d'arguments fixe ; chacun peut manquer, sa partie s'efface : `brightnessctl` (luminosité de l'écran et du clavier), `nmcli` (savoir si le tunnel est monté, lecture seule), `systemctl --user … hyprsunset.service` (lumière de nuit, si ce service existe), `loginctl lock-session`, `systemctl suspend|reboot|poweroff`, `find` et `readlink` (lire les versions du système sous NixOS). Le reste passe par les services natifs de Quickshell : PipeWire, UPower et profils d'énergie, réseau (NetworkManager), Bluetooth, MPRIS, notifications, entrées de bureau, fenêtres (titre), Hyprland (espaces de travail).
+Polices attendues : **Barlow** et **Rubik**. Outils appelés, tous par liste d'arguments fixe ; chacun peut manquer, sa partie s'efface : `brightnessctl` (luminosité de l'écran et du clavier), `nmcli` (savoir si le tunnel est monté, lecture seule), `systemctl --user … hyprsunset.service` (lumière de nuit, si ce service existe), `loginctl lock-session`, `systemctl suspend|reboot|poweroff`. Sous NixOS, le module met ces outils sur le chemin de la surcouche (commande `igor-surcouche`) et fournit `hyprsunset.service`. Le reste passe par les services natifs de Quickshell : PipeWire, UPower et profils d'énergie, réseau (NetworkManager), Bluetooth, MPRIS, notifications, entrées de bureau, fenêtres (titre), Hyprland (espaces de travail).
 
 ## Le banc d'essai
 
 Un compositeur sans écran (sway), rendu logiciel, la surcouche en démonstration, une capture ; le journal de Quickshell doit rester sans avertissement.
 
 ```sh
-nix shell nixpkgs#quickshell nixpkgs#sway nixpkgs#grim -c bash bureau/surcouche/banc/banc.sh tout     # ou : volet, rapide…
+nix shell nixpkgs#quickshell nixpkgs#sway nixpkgs#grim -c bash bureau/surcouche/banc/banc.sh tout     # ou : volet, volet-petit, rapide…
 nix shell nixpkgs#quickshell nixpkgs#sway nixpkgs#grim nixpkgs#wtype -c bash bureau/surcouche/banc/essai-reel.sh
 ```
 
@@ -50,13 +50,14 @@ Le second lance la surcouche **sans** démonstration devant un faux service d'Ig
 
 ## Ce qui est essayé, ce qui ne l'est pas
 
-**Essayé ici** (banc, rendu logiciel) : tous les panneaux en démonstration (captures dans `banc/captures/`) ; le chemin réel d'Igor contre un faux service ; l'effacement propre quand PipeWire, UPower, NetworkManager, BlueZ, `brightnessctl` et `nmcli` manquent ; le lanceur avec de vraies entrées de bureau ; les gestes ; la frappe au clavier.
+**Essayé ici** (banc, rendu logiciel) : tous les panneaux en démonstration (captures dans `banc/captures/`) ; le volet sur un petit écran, où son contenu dépasse (`volet-petit` : un fondu en bas et une barre fine à droite disent qu'il reste à lire) ; la commande `igor-surcouche` du module et chaque geste des raccourcis (`nixos/essai-surcouche.sh`) ; le chemin réel d'Igor contre un faux service ; l'effacement propre quand PipeWire, UPower, NetworkManager, BlueZ, `brightnessctl` et `nmcli` manquent ; le lanceur avec de vraies entrées de bureau ; les gestes ; la frappe au clavier.
 
 **Pas essayé** (à voir sur le portable) :
 
 - le flou derrière les panneaux, et Hyprland tout entier : les espaces de travail réels, l'écran qui a le clavier ;
 - les vrais services : volume et sortie (PipeWire), batterie et profils d'énergie, Wi-Fi, Bluetooth, mode avion, MPRIS, les vraies notifications et leurs actions ;
-- `brightnessctl`, la lumière de nuit, le tunnel vu par `nmcli`, la limite de charge lue dans `/sys`, les versions du système ;
+- `brightnessctl`, la lumière de nuit, le tunnel vu par `nmcli`, la limite de charge lue dans `/sys`, la version du système lue par le service ;
+- les touches de son et de luminosité passées par la surcouche (une commande par appui : à juger touche tenue) ;
 - verrouiller, veille, redémarrer, éteindre ;
 - le rendu sur un écran à forte densité et avec une carte graphique.
 
@@ -64,7 +65,7 @@ Le second lance la surcouche **sans** démonstration devant un faux service d'Ig
 
 - **La pièce** (lampe, son, volet, température) n'apparaît qu'en démonstration : le fichier d'état du service ne la contient pas encore.
 - **Le téléphone** dit « joignable » et « vu il y a… », pas la distance : la position ne sort que par la prise, à la demande. Pas de « envoyer le presse-papiers » (aucune commande n'existe).
-- **Les versions du système** sont montrées, sans bouton « Revenir » : revenir en arrière se fait au démarrage ; la surcouche ne lance rien qui demande les droits de l'administrateur.
+- **La version du système** en service et le nombre de versions gardées sont montrés, sans la liste ni bouton « Revenir » : revenir en arrière se fait au démarrage ; la surcouche ne lance rien qui demande les droits de l'administrateur. Ces deux valeurs viennent du fichier d'état du service d'Igor (`machine.generation`, `machine.generations`) : la surcouche ne lit pas `/nix/var` elle-même, et sans le service la ligne s'efface.
 - **Le tunnel** est un témoin, pas un interrupteur. **L'écran externe** aussi (sa page viendra).
 - **Le micrologiciel** n'est pas montré : interroger `fwupd` est lent et demande le réseau. **Caméra et micro** : ce que le service d'Igor en voit (en service ou au repos), pas la position des interrupteurs matériels.
 - **Le lanceur** cherche les applications et propose de demander à Igor ; pas de résultats « maison » ni « fichiers » (pas de source simple et sûre aujourd'hui).

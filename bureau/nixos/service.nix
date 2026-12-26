@@ -59,6 +59,8 @@ let
     # --- le réseau : le site d'Igor (IPv4, IPv6), les prises locales (D-Bus, PipeWire), le Wi-Fi (netlink, pour iw) ---
     RestrictAddressFamilies = [ "AF_UNIX" "AF_INET" "AF_INET6" "AF_NETLINK" ];
     # Laissés ouverts exprès : /proc (voir si une caméra sert, si hyprlock tourne), /sys (la batterie), /dev.
+    # /nix/var/nix/profiles (la version du système en service) reste lisible : « ProtectSystem = strict » met le
+    # système en lecture seule, il ne le cache pas, et le service ne fait qu'y lire le nom de quelques liens.
     # Pas de « MemoryDenyWriteExecute » : la bibliothèque de chiffrement de Python peut en avoir besoin.
   };
 in

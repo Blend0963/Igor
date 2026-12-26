@@ -5,7 +5,7 @@ os.makedirs(d, mode=0o700, exist_ok=True)
 etat = {"version": 1, "maj": int(time.time()*1000), "site": "relie", "presence": "actif", "maison": True, "batterie": 80, "enCharge": False, "visio": False,
         "concentration": {"active": False, "jusqua": None},
         "telephone": {"joignable": True, "batterie": 51, "enCharge": False, "sonnerie": "vibreur", "vuA": int(time.time()*1000)-300000, "sonne": False, "attente": False},
-        "machine": {"disqueLibre": 50000000000, "disqueTotal": 200000000000, "majs": None, "instantane": None}, "ligne": "Igor est là"}
+        "machine": {"disqueLibre": 50000000000, "disqueTotal": 200000000000, "generation": {"numero": 142, "date": int(time.time()*1000)-90000000}, "generations": 12}, "ligne": "Igor est là"}
 def ecrire():
     etat["maj"] = int(time.time()*1000)
     open(d + "/etat.tmp", "w").write(json.dumps(etat)); os.rename(d + "/etat.tmp", d + "/etat.json")
