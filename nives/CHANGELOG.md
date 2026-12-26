@@ -2,7 +2,7 @@
 
 - **Le PC devient un appareil d'Igor** : un nouveau rôle « bureau » pour un ordinateur. Un petit service (dossier `bureau/`) dit à Igor si vous êtes devant, la batterie, l'état du disque, et vous donne la commande `igor` dans le terminal : `igor "allume le bureau"`, `igor telephone`, `igor sonner`.
 - **Retrouver le téléphone** : depuis le PC, voir où il est, demander une position fraîche, le faire sonner et l'arrêter. S'il est injoignable, « sonner dès qu'il revient » attend jusqu'à 24 heures. La sonnerie longue, même en silencieux, arrive avec la prochaine version de l'application.
-- **Concentration** : pendant une heure, deux, ou jusqu'à l'arrêt, Igor garde pour après les messages ordinaires (colis, messages, conseils). Les alertes passent toujours tout de suite.
+- **Concentration** : pendant une heure, deux, ou jusqu'à l'arrêt (douze heures au plus), Igor garde pour après les messages ordinaires (colis, messages, conseils). Les alertes passent toujours tout de suite, et votre téléphone est prévenu quand elle s'active.
 - **Igor connaît la machine, sans y toucher** : il peut lire son état et verrouiller l'écran à votre demande. Il ne peut ni la déverrouiller, ni y lancer une commande, ni y installer quoi que ce soit.
 - **Pas encore là** : la lampe de la pièce qui suit votre présence, le silence d'Igor pendant une visio et l'alerte de batterie faible. Le bureau complet du portable (barre, volet, verrouillage) viendra dans une version suivante.
 - **Ce qui est essayé** : le site et le service par leurs essais automatiques, avec des capteurs simulés. Rien n'a encore tourné sur un vrai portable.
