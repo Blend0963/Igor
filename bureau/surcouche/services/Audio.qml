@@ -11,7 +11,9 @@ Singleton {
     readonly property bool muet: Theme.demo ? demoMuet : (reel.item ? reel.item.muet : false)
     readonly property string sortie: Theme.demo ? "casque" : (reel.item ? reel.item.sortie : "")
     readonly property string micro: Theme.demo ? "celui du portable" : (reel.item ? reel.item.micro : "")
-    property real demoVolume: 0.4
+    // Le pictogramme suit le volume : barré (coupé), sans arc (zéro), un arc (la moitié ou moins), deux arcs.
+    readonly property string icone: muet ? "sonCoupe" : volume < 0.005 ? "son0" : volume <= 0.5 ? "son1" : "son"
+    property real demoVolume: Quickshell.env("IGOR_DEMO_SON") === "fort" ? 0.8 : Quickshell.env("IGOR_DEMO_SON") === "zero" ? 0 : 0.4
     property bool demoMuet: false
 
     function regler(v) { v = Math.max(0, Math.min(1, v)); if (Theme.demo) demoVolume = v; else if (reel.item) reel.item.regler(v); }

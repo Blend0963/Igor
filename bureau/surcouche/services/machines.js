@@ -1,6 +1,6 @@
 // Les machines (jetables, Tor, navigateur isolé, persistantes) dans le lanceur. Fonctions pures, essayées avec node.
 // La commande est une liste fixe ; seul un identifiant de forme stricte y entre, et igor-machines le vérifie encore.
-var ID = /^([a-z]{1,12}(-[a-z]{1,12})?|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
+var ID = /^([a-z]{1,12}(-[a-z]{1,12}){0,2}|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
 var GENRES = { jetable: "machine", lien: "web", tor: "passerelle", banque: "cadenas", gardee: "ecran", creer: "plus" };
 function commande(id) { return typeof id === "string" && ID.test(id) ? ["igor-machines", "ouvrir", id] : null; }
 

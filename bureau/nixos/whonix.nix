@@ -19,9 +19,9 @@
 #   votre compte, jamais celui d'une autre machine), dans un bac : pas de dossier personnel, pas de /run/user (donc ni clés, ni prise d'Igor), système en
 #   lecture seule, aucune capacité, pour tout périphérique /dev/kvm et /dev/net/tun, plus le filtre d'appels
 #   système de QEMU (`-sandbox on`).
-# - Périphériques virtuels au minimum : un disque, une carte réseau virtio (deux pour la passerelle), un écran,
-#   clavier et pointeur. Pas d'USB (ni hôte ni virtuel), pas de partage de dossier (9p, virtiofs), pas de port
-#   série ni parallèle, pas de son (option), pas de presse-papiers (option), jamais de transfert de fichiers.
+# - Le matériel virtuel est celui des définitions officielles de Whonix pour KVM, à l'identique (voir plus bas) : ni
+#   plus, ni moins, pour ne pas se distinguer. Rien du portable n'y entre : aucun appareil USB, aucun dossier partagé,
+#   port série branché sur rien, son muet (option), presse-papiers refusé (option), jamais de transfert de fichiers.
 # - Le poste jetable écrit dans une surcouche en mémoire, propre à son lancement ; l'image du modèle n'est que lue.
 # - Vous lancez et arrêtez ces machines sans devenir root : polkit autorise VOTRE compte, depuis la session ouverte
 #   à l'écran, à démarrer et arrêter ces unités-là et aucune autre. (Le groupe « libvirt » aurait donné à votre
@@ -60,6 +60,9 @@
 #     c'est la même session, ouverte à l'écran ; lu dans sa documentation, non essayé). Démarrer la passerelle,
 #     c'est faire partir du Tor depuis l'adresse de la maison. « demarrerSansMotDePasse = false » retire cette
 #     règle : chaque démarrage et chaque arrêt demandent alors le mot de passe d'administrateur.
+#   - Avec « demarrageAuto » (le défaut), la passerelle est allumée tant que le portable l'est : du Tor sort de la
+#     maison en permanence. Elle est redémarrée d'elle-même si son heure a décroché ou si Tor reste sans liaison
+#     (igor-whonix-veille.py) ; jamais essayé avec une vraie passerelle.
 #   - Tous les postes ont la même adresse (celle que Whonix leur fixe) : un seul à la fois par défaut.
 { config, lib, pkgs, ... }:
 
@@ -144,6 +147,10 @@ let
       # « accept » ne vaut que pour cette table : le coupe-circuit juge ensuite, comme pour tout le monde.
       # Et dans le tunnel, vers Internet seulement : jamais vers une adresse privée (le réseau de la maison est
       # au bout du tunnel ; Tor n'a rien à y faire), jamais en IPv6 (la passerelle n'en a pas).
+      # D'abord, l'enveloppe : le paquet chiffré que WireGuard envoie pour elle garde son compte. Sans cette ligne, il est
+      # refusé à la sortie du Wi-Fi, et Tor reste à 5 % (« Connection refused »). Il se reconnaît à la marque du
+      # tunnel, qu'un compte sans droits ne peut pas poser ; le coupe-circuit vérifie ensuite sa destination.
+      meta skuid ${toString comptes.passerelle.uid} meta mark ${toString tun.marque} meta l4proto udp accept
       meta skuid ${toString comptes.passerelle.uid} ip daddr { ${lib.concatStringsSep ", " adressesPrivees} } ${refus}
       meta skuid ${toString comptes.passerelle.uid} meta nfproto ipv6 ${refus}
       meta skuid ${toString comptes.passerelle.uid} ${tunnelSortant} accept
@@ -213,45 +220,78 @@ let
   '';
 
   # ----- les lignes de commande de QEMU -----
+  # CE QUE L'INVITÉ VOIT DE SA MACHINE EST CELUI DE TOUT LE MONDE. Whonix cherche à ce que tous ses utilisateurs se
+  # ressemblent : le matériel virtuel est donc celui de ses définitions officielles pour KVM (Whonix/libvirt-dist,
+  # Whonix-Gateway.xml et Whonix-Workstation.xml, relevées le 27 décembre 2026), tel que libvirt 12.8 les traduit
+  # pour QEMU : un cœur, 2 Go, ces horloges-là, ces cartes-là à ces places-là. essai-whonix.sh compare ligne à ligne
+  # avec whonix-officiel.json. On n'y change rien « pour améliorer » : ce serait se distinguer.
+  # Ce qui diffère est du côté du portable (comptes, bac, prises, réseau interne), que l'invité ne voit pas ; et le
+  # port série, présent comme chez les autres, mais branché sur rien.
+  # L'identifiant et les adresses matérielles sont tirés à chaque lancement, comme libvirt les tire à l'installation :
+  # des valeurs fixes seraient les mêmes sur tous les portables d'Igor, et sur eux seuls.
   # Écrites comme des listes : essai-whonix.sh les relit telles quelles (ce qui s'y trouve, ce qui ne doit pas).
   qemu = pkgs.qemu_kvm;
-  qemuCommun = nom: memoire: coeurs: [
-    "${qemu}/bin/qemu-system-x86_64"
-    "-name" "igor-whonix-${nom}"
-    # Rien par défaut : chaque périphérique ci-dessous est voulu.
-    "-nodefaults" "-no-user-config"
-    # Le filtre d'appels système de QEMU : pas de nouveau programme, pas de montée en droits.
-    "-sandbox" "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny"
-    "-machine" "q35,accel=kvm,usb=off,vmport=off,dump-guest-core=off"
-    "-cpu" "host"
-    "-m" (toString memoire)
-    "-smp" (toString coeurs)
-    "-display" "none" "-serial" "none" "-parallel" "none"
-    "-device" "virtio-rng-pci"
-    # L'écran, et un pointeur absolu (le clavier est celui de la carte mère virtuelle). Pas d'USB.
-    "-device" "virtio-vga"
-    "-device" "virtio-tablet-pci"
+  json = builtins.toJSON;
+  appareil = attrs: [ "-device" (json attrs) ];
+  # Les places, comme libvirt les donne : cartes réseau, canal, USB (vide), disque, hasard ; une de plus reste libre.
+  ligneQemu = { nom, passerelle ? false, memoire, coeurs, disque, cartes }:
+    let
+      rang = lib.length cartes; # 1 pour un poste, 2 pour la passerelle
+      place = n: "pci.${toString n}";
+    in [
+      "${qemu}/bin/qemu-system-x86_64"
+      "-name" "igor-whonix-${nom}"
+      # Rien par défaut : chaque périphérique ci-dessous est voulu.
+      "-nodefaults" "-no-user-config"
+      # Le filtre d'appels système de QEMU : pas de nouveau programme, pas de montée en droits.
+      "-sandbox" "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny"
+      "-machine" "q35,accel=kvm,usb=off,vmport=off,dump-guest-core=off,mem-merge=off,memory-backend=pc.ram,hpet=off,acpi=on"
+      "-cpu" "host,migratable=on,kvmclock=${if passerelle then "on" else "off"},kvm-pv-unhalt=on,pmu=off"
+      "-m" "${toString memoire}M"
+      "-object" "memory-backend-ram,id=pc.ram,size=${toString memoire}M"
+      "-smp" "${toString coeurs},sockets=1,cores=${toString coeurs},threads=1"
+      "-uuid" "@uuid@"
+      "-rtc" (if passerelle then "base=utc,clock=vm,driftfix=slew" else "base=utc")
+      "-global" "kvm-pit.lost_tick_policy=delay"
+      "-global" "ICH9-LPC.disable_s3=1"
+      "-global" "ICH9-LPC.disable_s4=1"
+      "-global" "ICH9-LPC.noreboot=off"
+      "-boot" "menu=on,strict=on"
+      "-display" "none" "-parallel" "none"
+    ]
+    # Dit au noyau de l'invité qu'il est une copie : chaque poste jetable refait son hasard.
+    ++ appareil { driver = "vmgenid"; guid = "auto"; id = "vmgenid0"; }
+    ++ lib.concatMap (n: appareil ({
+      driver = "pcie-root-port"; port = 15 + n; chassis = n; id = place n; bus = "pcie.0";
+      addr = if n == 1 then "0x2" else "0x2.0x${toString (n - 1)}";
+    } // lib.optionalAttrs (n == 1) { multifunction = true; })) (lib.range 1 (rang + 5))
+    # Un contrôleur USB VIDE, comme chez les autres : aucun appareil, ni du portable ni virtuel, n'y est branché.
+    ++ appareil { driver = "qemu-xhci"; id = "usb"; bus = place (rang + 2); addr = "0x0"; }
+    ++ appareil { driver = "virtio-serial-pci"; id = "virtio-serial0"; bus = place (rang + 1); addr = "0x0"; }
+    ++ [ "-drive" "file=${disque},format=qcow2,if=none,id=disque,discard=unmap" ]
+    ++ appareil { driver = "virtio-blk-pci"; bus = place (rang + 3); addr = "0x0"; drive = "disque"; id = "virtio-disk0"; bootindex = 1; }
+    ++ lib.concatLists (lib.imap1 (n: carte: [ "-netdev" carte.vers ]
+      ++ appareil { driver = "virtio-net-pci"; netdev = carte.id; id = "net${toString (n - 1)}"; mac = "@mac${toString n}@"; bus = place n; addr = "0x0"; }) cartes)
+    ++ [ "-chardev" "null,id=serie" ]
+    ++ appareil { driver = "isa-serial"; chardev = "serie"; id = "serial0"; index = 0; }
+    # Le canal de la fenêtre (pointeur). Il existe toujours, comme chez les autres ; le presse-papiers et les
+    # fichiers y sont refusés par « -spice », du côté du portable.
+    ++ [ "-chardev" "spicevmc,id=agent,name=vdagent" ]
+    ++ appareil { driver = "virtserialport"; bus = "virtio-serial0.0"; nr = 1; chardev = "agent"; id = "channel0"; name = "com.redhat.spice.0"; }
     # La fenêtre : une prise locale (SPICE), sans transfert de fichiers.
-    "-spice" ("unix=on,addr=${ecran nom},disable-ticketing=on,disable-agent-file-xfer=on"
-      + lib.optionalString (!cfg.pressePapiers) ",disable-copy-paste=on")
-  ]
-  # Le presse-papiers passe par un canal vers l'agent de l'invité : sans l'option, le canal n'existe pas.
-  ++ lib.optionals cfg.pressePapiers [
-    "-device" "virtio-serial-pci"
-    "-chardev" "spicevmc,id=agent,name=vdagent"
-    "-device" "virtserialport,chardev=agent,name=com.redhat.spice.0"
-  ]
-  # Le son : en sortie seulement (jamais de micro), et seulement si vous le demandez.
-  ++ lib.optionals cfg.son [
-    "-audiodev" "spice,id=son"
-    "-device" "ich9-intel-hda"
-    "-device" "hda-output,audiodev=son"
-  ];
-  disque = fichier: [ "-drive" "file=${fichier},format=qcow2,if=virtio,discard=unmap" ];
-  carteInterne = interface: mac: [
-    "-netdev" "tap,id=interne,ifname=${interface},script=no,downscript=no,vhost=off"
-    "-device" "virtio-net-pci,netdev=interne,mac=${mac}"
-  ];
+    ++ [
+      "-spice" ("unix=on,addr=${ecran nom},disable-ticketing=on,disable-agent-file-xfer=on"
+        + lib.optionalString (!cfg.pressePapiers) ",disable-copy-paste=on")
+    ]
+    ++ appareil { driver = "virtio-vga"; id = "video0"; max_outputs = 1; bus = "pcie.0"; addr = "0x1"; }
+    # La carte son existe toujours (sortie seulement, jamais de micro) ; sans l'option, elle ne mène nulle part.
+    ++ [ "-audiodev" "${if cfg.son then "spice" else "none"},id=son" ]
+    ++ appareil { driver = "ich9-intel-hda"; id = "sound0"; bus = "pcie.0"; addr = "0x1b"; }
+    ++ appareil { driver = "hda-output"; id = "sound0-codec0"; bus = "sound0.0"; cad = 0; audiodev = "son"; }
+    ++ [ "-object" "rng-random,id=hasard,filename=/dev/random" ]
+    ++ appareil { driver = "virtio-rng-pci"; rng = "hasard"; id = "rng0"; max-bytes = 1024; period = 1000; bus = place (rang + 4); addr = "0x0"; };
+  # « vnet_hdr=off » : sans lui, la carte annonce à l'invité des calculs délégués que n'a pas l'échange UDP officiel.
+  carteInterne = interface: { id = "interne"; vers = "tap,id=interne,ifname=${interface},script=no,downscript=no,vhost=off,vnet_hdr=off"; };
   avecMoniteur = nom: [ "-monitor" "unix:${moniteur nom},server=on,wait=off" ]; # pour éteindre proprement
   sansMoniteur = [ "-monitor" "none" ];
 
@@ -259,30 +299,35 @@ let
   lignes = {
     # La passerelle : sa carte externe d'abord (eth0 : le réseau « utilisateur » de QEMU, aux adresses que Whonix
     # attend, 10.0.2.x), puis l'interne (eth1). Aucun renvoi de port vers elle.
-    passerelle = qemuCommun "passerelle" cfg.memoirePasserelle 1
-      ++ disque images.passerelle
-      ++ [ "-netdev" "user,id=externe,ipv6=off" "-device" "virtio-net-pci,netdev=externe,mac=52:54:00:77:00:01" ]
-      ++ carteInterne ifPasserelle "52:54:00:77:01:01"
-      ++ avecMoniteur "passerelle";
-    modele = qemuCommun "modele" cfg.memoirePoste cfg.coeursPoste
-      ++ disque images.poste
-      ++ carteInterne ifModele "52:54:00:77:03:01"
-      ++ avecMoniteur "modele";
-  } // lib.listToAttrs (map (n: lib.nameValuePair "poste-${toString n}" (
-    qemuCommun "poste-${toString n}" cfg.memoirePoste cfg.coeursPoste
-      ++ disque surcouche
-      ++ carteInterne (ifPoste n) "52:54:00:77:02:0${toString n}"
-      ++ sansMoniteur
-  )) numeros);
+    passerelle = ligneQemu {
+      nom = "passerelle"; passerelle = true; memoire = cfg.memoirePasserelle; coeurs = 1; disque = images.passerelle;
+      cartes = [ { id = "externe"; vers = "user,id=externe,ipv6=off"; } (carteInterne ifPasserelle) ];
+    } ++ avecMoniteur "passerelle";
+    modele = ligneQemu {
+      nom = "modele"; memoire = cfg.memoirePoste; coeurs = cfg.coeursPoste; disque = images.poste; cartes = [ (carteInterne ifModele) ];
+    } ++ avecMoniteur "modele";
+  } // lib.listToAttrs (map (n: lib.nameValuePair "poste-${toString n}" (ligneQemu {
+    nom = "poste-${toString n}"; memoire = cfg.memoirePoste; coeurs = cfg.coeursPoste; disque = surcouche; cartes = [ (carteInterne (ifPoste n)) ];
+  } ++ sansMoniteur)) numeros);
 
+  # Tire l'identifiant et les adresses matérielles (52:54:00 : le préfixe de libvirt), puis lance.
+  tirer = nom: ''
+    hasard() { read -r h < /proc/sys/kernel/random/uuid; echo "$h"; }
+    adresse() { h="$(hasard)"; echo "52:54:00:''${h:0:2}:''${h:2:2}:''${h:4:2}"; }
+    uuid="$(hasard)"; mac1="$(adresse)"; mac2="$(adresse)"
+    ligne=(${lib.escapeShellArgs lignes.${nom}})
+    ligne=("''${ligne[@]//@uuid@/$uuid}"); ligne=("''${ligne[@]//@mac1@/$mac1}"); ligne=("''${ligne[@]//@mac2@/$mac2}")
+    exec "''${ligne[@]}"
+  '';
   lancer = nom: pkgs.writeShellScript "igor-whonix-${nom}" ''
-    exec ${lib.escapeShellArgs lignes.${nom}}
+    set -eu
+    ${tirer nom}
   '';
   lancerPoste = n: pkgs.writeShellScript "igor-whonix-poste-${toString n}" ''
     set -eu
     # La surcouche : neuve à chaque lancement, en mémoire, par-dessus le modèle qui n'est que lu.
     ${qemu}/bin/qemu-img create -q -f qcow2 -F qcow2 -b ${images.poste} ${surcouche}
-    exec ${lib.escapeShellArgs lignes."poste-${toString n}"}
+    ${tirer "poste-${toString n}"}
   '';
   # Éteindre comme on appuie sur le bouton (le disque de la passerelle et celui du modèle sont gardés).
   eteindre = nom: pkgs.writeShellScript "igor-whonix-eteindre-${nom}" ''
@@ -403,6 +448,15 @@ let
     };
   }) numeros);
 
+  # ----- la veille : à l'heure, et reliée (voir igor-whonix-veille.py) -----
+  veille = pkgs.writeShellScript "igor-whonix-veille" ''
+    export PATH=${lib.makeBinPath [ config.systemd.package pkgs.wireguard-tools ]}
+    unset IGOR_VEILLE_DOSSIER IGOR_VEILLE_TCP IGOR_VEILLE_PRISES IGOR_VEILLE_PAUSE
+    export IGOR_VEILLE_UID=${toString comptes.passerelle.uid}
+    export IGOR_VEILLE_POSTES="${lib.concatMapStringsSep " " unitePoste numeros}"
+    exec ${pkgs.python3}/bin/python3 -I ${builtins.path { path = ./igor-whonix-veille.py; name = "igor-whonix-veille.py"; }}
+  '';
+
   # ----- les commandes -----
   systemctl = "${config.systemd.package}/bin/systemctl";
   visionneuse = "${pkgs.virt-viewer}/bin/remote-viewer";
@@ -415,7 +469,9 @@ let
         [ "$i" -le 100 ] || { echo "La machine « $1 » n'a pas ouvert son écran (journalctl -u igor-whonix-$1)." >&2; return 1; }
         ${pkgs.coreutils}/bin/sleep 0.2
       done
-      ${visionneuse} --title "$2" "spice+unix:///run/igor-whonix/$1/ecran.sock" || true
+      # L'écran de l'invité garde sa taille de départ, une valeur courante : il ne prend pas celle, unique, de votre
+      # fenêtre. L'image est agrandie ou réduite pour y tenir.
+      ${visionneuse} --auto-resize never --title "$2" "spice+unix:///run/igor-whonix/$1/ecran.sock" || true
     }
   '';
   manque = ''
@@ -440,6 +496,12 @@ let
           && echo "Postes jetables détruits, passerelle éteinte." ;;
       ecran)
         actif ${unitePasserelle} || { echo "La passerelle est arrêtée : igor-whonix demarrer" >&2; exit 1; }
+        # Fermer cette fenêtre (Super + Q) n'éteint rien : la visionneuse n'a pas à demander « close the session? ».
+        # Pour un poste ou le modèle, elle le demande toujours : là, fermer éteint vraiment.
+        reglages="''${XDG_RUNTIME_DIR:-/run/user/$(${pkgs.coreutils}/bin/id -u)}/igor-visionneuse"
+        ${pkgs.coreutils}/bin/mkdir -p "$reglages/virt-viewer" \
+          && printf '[virt-viewer]\nask-quit=false\n' > "$reglages/virt-viewer/settings" \
+          && export XDG_CONFIG_HOME="$reglages"
         fenetre passerelle "Whonix-Gateway (passerelle Tor)" ;;
       modele)
         manque ${images.poste} poste
@@ -453,6 +515,24 @@ let
         trap '${systemctl} stop ${uniteModele}' EXIT
         trap 'exit 143' HUP INT TERM
         fenetre modele "MODÈLE du poste Whonix — EN ÉCRITURE" ;;
+      maj)
+        # La mise à jour reste votre geste, dans la machine : rien n'y entre d'ici. Cette commande ouvre la bonne
+        # fenêtre, dit quoi taper, et note le jour quand vous dites que c'est fait (c'est ce que lit le rappel).
+        case "''${2:-}" in
+          passerelle) titre="Mettre à jour la passerelle" ; quoi="Dans son terminal : upgrade-nonroot" ; geste=ecran ;;
+          poste) titre="Mettre à jour le navigateur Tor" ; quoi="Dans son terminal : upgrade-nonroot, puis update-torbrowser" ; geste=modele ;;
+          *) echo "Usage : igor-whonix maj passerelle | poste" >&2; exit 2 ;;
+        esac
+        if [ "$geste" = ecran ] && ! actif ${unitePasserelle}; then "$0" demarrer || exit 1; fi
+        ${pkgs.libnotify}/bin/notify-send -a Igor "$titre" "$quoi. Gardez la fenêtre ouverte jusqu'à la fin." || true
+        debut="$(${pkgs.coreutils}/bin/date +%s)"
+        "$0" "$geste" || exit 1
+        # Ouverte moins d'une minute : elle n'a pas pu servir, on ne demande rien.
+        [ $(($(${pkgs.coreutils}/bin/date +%s) - debut)) -ge 60 ] || exit 0
+        reponse="$(${pkgs.libnotify}/bin/notify-send -a Igor -u critical -A "fait=C'est fait" -A "non=Pas encore" "$titre" "La mise à jour est-elle allée jusqu'au bout ?")" || exit 0
+        [ "$reponse" = fait ] || exit 0
+        dossier="''${XDG_STATE_HOME:-$HOME/.local/state}/igor"
+        ${pkgs.coreutils}/bin/mkdir -p "$dossier" && ${pkgs.coreutils}/bin/touch "$dossier/whonix-maj-$2" ;;
       etat)
         dit() { if actif "$2"; then echo "  $1 : en marche"; else echo "  $1 : à l'arrêt"; fi; }
         image() { if [ -e "$2" ]; then echo "  image $1 : installée"; else echo "  image $1 : absente (igor-whonix-installer $1 <fichier.qcow2>)"; fi; }
@@ -477,6 +557,7 @@ let
         echo "        igor-whonix arreter    détruit les postes jetables et éteint la passerelle" >&2
         echo "        igor-whonix etat       ce qui est installé, ce qui tourne" >&2
         echo "        igor-whonix ecran      ouvre la fenêtre de la passerelle (mise à jour, réglages de Tor)" >&2
+        echo "        igor-whonix maj passerelle | poste   ouvre la fenêtre pour la mise à jour, et retient le jour" >&2
         echo "        igor-whonix modele     ouvre le MODÈLE du poste en écriture, pour le mettre à jour" >&2
         echo "Le poste jetable : igor-jetable-tor" >&2
         exit 2 ;;
@@ -525,7 +606,7 @@ let
     export PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.gawk config.systemd.package ]}
     export IGOR_WHONIX_IMAGE=${images.passerelle} IGOR_WHONIX_UID=${toString comptes.passerelle.uid}
     export IGOR_WHONIX_POSTES="${lib.concatMapStringsSep " " unitePoste numeros}"
-    unset IGOR_WHONIX_RESEAU IGOR_WHONIX_TCP
+    unset IGOR_WHONIX_RESEAU IGOR_WHONIX_TCP IGOR_WHONIX_VEILLE IGOR_WHONIX_MAJ
     exec ${pkgs.bash}/bin/bash ${builtins.path { path = ./igor-whonix-etat.sh; name = "igor-whonix-etat.sh"; }}
   '';
   jetableTorBureau = pkgs.makeDesktopItem {
@@ -605,18 +686,18 @@ in
     };
     memoirePasserelle = lib.mkOption {
       type = lib.types.ints.between 512 16384;
-      default = 1280;
-      description = "La mémoire de la passerelle, en Mio (valeur conseillée : à vérifier sur le site officiel de Whonix).";
+      default = 1908;
+      description = "La mémoire de la passerelle, en Mio. Par défaut celle de Whonix (2 Go) : la changer vous distingue des autres.";
     };
     memoirePoste = lib.mkOption {
       type = lib.types.ints.between 1024 65536;
-      default = 2048;
-      description = "La mémoire de chaque poste jetable, en Mio (valeur conseillée : à vérifier sur le site officiel de Whonix).";
+      default = 1908;
+      description = "La mémoire de chaque poste jetable, en Mio. Par défaut celle de Whonix (2 Go) : la changer vous distingue des autres.";
     };
     coeursPoste = lib.mkOption {
       type = lib.types.ints.between 1 64;
-      default = 2;
-      description = "Le nombre de cœurs de chaque poste jetable.";
+      default = 1;
+      description = "Le nombre de cœurs de chaque poste jetable. Par défaut celui de Whonix (un) : le changer vous distingue des autres.";
     };
     surcouche = lib.mkOption {
       type = lib.types.strMatching "[1-9][0-9]{0,4}[MG]";
@@ -624,6 +705,14 @@ in
       description = ''
         La place, EN MÉMOIRE, de ce qu'un poste jetable écrit (téléchargements, cache) : elle s'ajoute à sa
         mémoire, et tout est perdu à l'arrêt. Plein, le poste se fige.
+      '';
+    };
+    demarrageAuto = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        La passerelle s'allume avec le portable, dès que ses images sont installées. `false` : elle s'allume avec le
+        premier navigateur Tor jetable, ou par `igor-whonix demarrer`.
       '';
     };
     demarrerSansMotDePasse = lib.mkOption {
@@ -713,7 +802,49 @@ in
       "d /run/igor-whonix-modele 0700 ${comptes.modele.nom} root -"
     ];
 
-    systemd.services = unites;
+    # Une mise à jour du système ne coupe aucune machine, ni le réseau qui les porte : elle prend au prochain démarrage.
+    systemd.services = lib.mapAttrs (_: u: u // { restartIfChanged = false; }) unites // {
+      # Avec le portable, si vous le voulez : une seule fois par démarrage. (Un « wantedBy » sur la passerelle elle-même la
+      # rallumerait à chaque mise à jour du système, même éteinte exprès.)
+      igor-whonix-allumage = lib.mkIf cfg.demarrageAuto {
+        description = "Whonix : allume la passerelle avec le portable";
+        wantedBy = [ "multi-user.target" ];
+        # Après le tunnel : avant lui, le coupe-circuit refuse tout, et Tor (« Connection refused ») espace ses essais.
+        after = [ "wg-quick-maison.service" ];
+        unitConfig.ConditionPathExists = images.passerelle;
+        restartIfChanged = false;
+        serviceConfig = { Type = "oneshot"; RemainAfterExit = true; ExecStart = "${systemctl} start --no-block ${unitePasserelle}"; };
+      };
+      igor-whonix-veille = {
+        description = "Whonix : garde la passerelle à l'heure et reliée";
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = "${veille}";
+          TimeoutStartSec = 330;
+          RuntimeDirectory = "igor-whonix-veille";
+          RuntimeDirectoryPreserve = true;
+          # root, pour redémarrer la passerelle et lire l'état du tunnel ; tout le reste lui est fermé.
+          CapabilityBoundingSet = "CAP_NET_ADMIN";
+          NoNewPrivileges = true;
+          ProtectSystem = "strict";
+          ProtectHome = true;
+          PrivateTmp = true;
+          PrivateDevices = true;
+          ProtectClock = true;
+          ProtectKernelModules = true;
+          ProtectKernelTunables = true;
+          RestrictAddressFamilies = [ "AF_UNIX" "AF_NETLINK" ];
+          LockPersonality = true;
+          MemoryDenyWriteExecute = true;
+        };
+      };
+    };
+    systemd.timers.igor-whonix-veille = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = { OnBootSec = "2min"; OnUnitInactiveSec = "2min"; AccuracySec = "30s"; };
+    };
+    # Au réveil, tout de suite : c'est là que l'heure de la passerelle a décroché.
+    powerManagement.resumeCommands = "${systemctl} start --no-block igor-whonix-veille.service || true";
 
     # NetworkManager ne s'occupe pas du réseau interne.
     networking.networkmanager.unmanaged = map (n: "interface-name:${n}") ([ pont ] ++ ifToutes);

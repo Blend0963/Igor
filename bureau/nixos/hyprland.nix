@@ -209,6 +209,10 @@ let
     hl.bind("SUPER + T", lancer(${surcouche "telephone"}))
     hl.bind("SUPER + R", lancer(${surcouche "reglages"}))
     hl.bind("SUPER + O", lancer(${surcouche "machines"}))
+    ${lib.optionalString (config.igor.portable.whonix.enable && config.igor.portable.machines.commande != null) ''
+    -- Le navigateur Tor jetable, d'un geste ; la passerelle s'allume avec lui s'il le faut.
+    hl.bind("SUPER + SHIFT + T", lancer(${q "${config.igor.portable.machines.commande}/bin/igor-machines ouvrir tor"}))
+    ''}
     hl.bind("SUPER + F1", lancer(${surcouche "aide"}))
     ${lib.optionalString (cfg.maison.commande != null) ''
     -- La fenêtre « Maison » : une commande fixe, sans argument libre. Déjà ouverte, elle revient devant : Hyprland

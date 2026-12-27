@@ -88,7 +88,7 @@ Singleton {
     property string _empreinte: ""
     property var _notif: null
     function autoriser(numero, empreinte, notif) {
-        if (!actif || verrou.running || revue.running || permis.running || Regles.commandeAutoriser(numero, usb.bin) === null) return;
+        if (!actif || verrou.running || revue.running || permis.running || controle.running || preuve.running || Regles.commandeAutoriser(numero, usb.bin) === null) return;
         _numero = numero; _empreinte = typeof empreinte === "string" ? empreinte : ""; _notif = notif;
         verrou.running = true;
     }
@@ -96,7 +96,7 @@ Singleton {
         id: verrou
         command: ["pgrep", "-x", "\\.?hyprlock(-wrap.*)?"]
         onExited: (code, statut) => {
-            if (code !== 1 || Regles.commandeAutoriser(usb._numero, usb.bin) === null) { usb._numero = -1; usb._empreinte = ""; usb._notif = null; return; }
+            if (code !== 1 || Regles.commandeAutoriser(usb._numero, usb.bin) === null) { usb.redire(usb._notif, code === 0 ? "verrou" : "erreur"); usb._numero = -1; usb._empreinte = ""; usb._notif = null; return; }
             revue.running = true;
         }
     }
@@ -122,12 +122,29 @@ Singleton {
     Process {
         id: permis
         onExited: (code, statut) => {
-            var notif = usb._notif;
-            usb._numero = -1; usb._empreinte = ""; usb._notif = null;
-            // Autorisé : la notification s'en va. Refusé ou annulé (code non nul) : elle reste, pour réessayer.
-            if (notif && code === 0) Notifs.retirer(notif);
-            apres.restart();          // s'il est encore bloqué (refus du démon), il le restera à l'écran d'après
+            if (code !== 0) { usb.redire(usb._notif, code === 126 ? "refus" : code === 127 ? "demande" : "erreur"); usb._numero = -1; usb._empreinte = ""; usb._notif = null; apres.restart(); return; }
+            // Le démon a dit oui : on va voir s'il l'a fait. (Un appareil peut aussi se rebrancher de lui-même : il est
+            // alors un autre pour le démon, bloqué de nouveau, et sera annoncé comme tel.)
+            controle.restart();
         }
+    }
+    Timer { id: controle; interval: 800; onTriggered: preuve.running = true }
+    Process {
+        id: preuve
+        command: [usb.bin, "list-devices", "--blocked"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (Regles.encoreLeMeme(text, usb._numero, usb._empreinte)) usb.redire(usb._notif, "sansEffet");
+                usb._numero = -1; usb._empreinte = ""; usb._notif = null;
+                usb.voir(Regles.bloques(text));
+            }
+        }
+    }
+    // L'appui a retiré la notification. Si l'appareil n'est pas autorisé pour autant, elle revient, et dit pourquoi.
+    function redire(notif, cause) {
+        if (!notif) return;
+        notif.body = Regles.echec(cause);
+        Notifs.surgir(notif);
     }
     Component.onCompleted: if (actif) apres.start()
 }

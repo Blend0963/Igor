@@ -29,6 +29,8 @@ IpcHandler {
     function ecran(): void { Bureau.ouvrir("rapide"); if (Ecrans.la) Bureau.page = "ecrans"; }
     // Les machines : le lanceur, qui ne montre qu'elles tant qu'on ne tape rien d'autre.
     function machines(): void { Bureau.fermer(); Bureau.amorce = "machines"; Bureau.ouvrir("lanceur"); }
+    // L'écran se verrouille : « Éveil » s'éteint (demandé par la commande de verrouillage).
+    function finEveil(): void { Session.eveil = false; }
     function fermer(): void { Bureau.fermer(); }
     function concentration(): void { if (Igor.present) Igor.concentrer(!Igor.concentration); }
     // « Retrouver le téléphone » : le volet s'ouvre et le téléphone sonne (ou se tait s'il sonnait).

@@ -117,7 +117,9 @@ let
   # Verrouiller, une seule fois : hyprlock n'est pas relancé s'il tourne déjà POUR CE COMPTE. Un programme du même
   # nom lancé par un autre compte ne compte pas (il empêcherait sinon tout verrouillage). Un programme de votre
   # propre session nommé « hyprlock » le peut encore : il n'y a pas de parade simple, et il peut déjà bien plus.
+  # « Éveil » (la tasse de la barre) s'éteint au passage, à part et sans jamais retarder ni empêcher le verrouillage.
   verrouiller = pkgs.writeShellScript "igor-verrouiller" ''
+    ${pkgs.coreutils}/bin/timeout 5 ${cfg.outils.surcouche}/bin/igor-surcouche finEveil > /dev/null 2>&1 &
     ${pkgs.procps}/bin/pgrep -u "$(${pkgs.coreutils}/bin/id -u)" -x '\.?hyprlock(-wrap.*)?' > /dev/null && exit 0
     exec ${hyprlock} --config /etc/igor/hyprlock.conf
   '';

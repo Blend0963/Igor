@@ -4,8 +4,8 @@
 # 1. Le coupe-circuit de tunnel.nix, avec Whonix, ne gagne qu une ligne : le pont interne vers lui-même (pour
 #    « br_netfilter »). Sans Whonix, elle n existe pas.
 # 2. Les lignes de commande de QEMU et les bacs systemd, relus tels que le module les produit : ce qui doit y
-#    être (filtre d'appels système, compte sans droits, système en lecture seule…) et ce qui ne doit pas (USB,
-#    partage de dossier, port série, son, presse-papiers, carte réseau hors du réseau interne pour un poste).
+#    être (filtre d'appels système, compte sans droits, système en lecture seule…) et ce qui ne doit pas (appareil USB,
+#    partage de dossier, port série relié à quelque chose, son audible, presse-papiers, carte réseau hors du réseau interne pour un poste).
 # 3. Les vraies règles nftables (coupe-circuit + Whonix), chargées dans un vrai noyau, dans un réseau isolé avec
 #    de fausses interfaces : un pont « wx-int », une fausse passerelle et deux faux postes (chacun dans son propre
 #    réseau), un faux tunnel « maison », un faux Wi-Fi. On y vérifie : poste → passerelle accepté ; poste → portable,
@@ -65,20 +65,21 @@ echo "  ok   le coupe-circuit, avec Whonix : une seule ligne de plus (le pont in
   echo "table inet igor_whonix {"; variante "$essai" networking.nftables.tables.igor_whonix.content --raw; echo "}"
   echo "table bridge igor_whonix {"; variante "$essai" networking.nftables.tables.igor_whonix_pont.content --raw; echo "}"
 } > "$T/whonix.nft"
-# Dans la table « inet » de Whonix, deux acceptations : le compte de la passerelle vers le tunnel, et la même ligne
+# Dans la table « inet » de Whonix, trois acceptations : le compte de la passerelle vers le tunnel, la même chose une
+# fois chiffrée par WireGuard (reconnue à sa marque), et la même ligne
 # du réseau interne, en tête de sa chaîne « transit ».
-[ "$(sed -n '/^table inet igor_whonix/,/^table bridge/p' "$T/whonix.nft" | grep -v '^ *#' | grep -c ' accept$')" = 2 ] \
+[ "$(sed -n '/^table inet igor_whonix/,/^table bridge/p' "$T/whonix.nft" | grep -v '^ *#' | grep -c ' accept$')" = 3 ] \
   && [ "$(sed -n '/^table inet igor_whonix/,/^table bridge/p' "$T/whonix.nft" | sans_commentaires /dev/stdin | grep -A2 '^chain transit' | sed -n 3p)" = "$INTERNE" ] \
   || { echo "  RATÉ la table de Whonix accepte autre chose que la passerelle vers le tunnel et le réseau interne vers lui-même"; exit 1; }
-echo "  ok   Whonix n'accepte que deux choses : la passerelle vers le tunnel, le réseau interne vers lui-même"
+echo "  ok   Whonix n'accepte que trois choses : la passerelle vers le tunnel, son enveloppe chiffrée, le réseau interne vers lui-même"
 
 # ---------- 2. les lignes de commande de QEMU et les bacs ----------
 variante "igor.portable.whonix.postes = 2;" igor.portable.whonix.essai --json --apply 'e: { inherit (e) lignes bacs comptes groupes groupesUtilisateur conflits; }' > "$T/defaut.json"
 variante "igor.portable.whonix.pressePapiers = true; igor.portable.whonix.son = true;" igor.portable.whonix.essai --json --apply 'e: { inherit (e) lignes bacs comptes; }' > "$T/options.json"
 echo "Les lignes de commande de QEMU et les bacs :"
-python3 - "$T/defaut.json" "$T/options.json" <<'PY'
-import json, sys
-defaut, options = (json.load(open(f)) for f in sys.argv[1:3])
+python3 - "$T/defaut.json" "$T/options.json" nixos/whonix-officiel.json <<'PY'
+import collections, json, sys
+defaut, options, officiel = (json.load(open(f)) for f in sys.argv[1:4])
 rate = False
 def dit(ok, quoi):
     global rate
@@ -88,7 +89,7 @@ def dit(ok, quoi):
 def valeurs(ligne, option):
     return [ligne[i + 1] for i, a in enumerate(ligne[:-1]) if a == option]
 
-INTERDITS = ["usb", "9p", "virtfs", "virtiofs", "vhost-user", "fsdev", "hostfwd", "guestfwd", "smb=", "tftp=",
+INTERDITS = ["usb-", "usb=on", "9p", "virtfs", "virtiofs", "vhost-user", "fsdev", "hostfwd", "guestfwd", "smb=", "tftp=",
              "vnc", "gdbstub", "-s ", "pcspk", "floppy", "cdrom", "hostdev", "vfio", "scsi-block", "qmp", "telnet", "tcp:"]
 for nom, ligne in sorted(defaut["lignes"].items()):
     texte = " ".join(ligne).lower().replace(",usb=off,", ",")
@@ -99,28 +100,50 @@ for nom, ligne in sorted(defaut["lignes"].items()):
         ("obsolete=deny", "elevateprivileges=deny", "spawn=deny", "resourcecontrol=deny")), f"{nom} : filtre d'appels système de QEMU, complet")
     dit(not [x for x in INTERDITS if x in texte], f"{nom} : ni USB, ni partage de dossier, ni renvoi de port, ni VNC, ni prise TCP"
         + "".join(" [" + x + "]" for x in INTERDITS if x in texte))
-    dit(valeurs(ligne, "-serial") == ["none"] and valeurs(ligne, "-parallel") == ["none"] and valeurs(ligne, "-display") == ["none"],
-        f"{nom} : ni port série, ni port parallèle, ni écran hors de la prise locale")
-    dit("usb=off" in valeurs(ligne, "-machine")[0], f"{nom} : carte mère sans USB")
-    dit("-audiodev" not in ligne and "hda" not in texte and "-soundhw" not in ligne, f"{nom} : pas de son")
+    # La liste FERMÉE des options, et combien de fois chacune : une option de trop (« -smbios », un second « -cpu ») se voit.
+    compte_options, i, inattendu = collections.Counter(), 1, []
+    while i < len(ligne):
+        if not ligne[i].startswith("-"): inattendu.append(ligne[i])
+        compte_options[ligne[i]] += 1
+        i += 1 if ligne[i] in ("-nodefaults", "-no-user-config") else 2
+    reseau = 2 if nom == "passerelle" else 1
+    permis = {o: 1 for o in ("-name", "-nodefaults", "-no-user-config", "-sandbox", "-machine", "-cpu", "-m", "-smp", "-uuid", "-rtc", "-boot",
+        "-display", "-parallel", "-drive", "-spice", "-audiodev", "-monitor")}
+    permis.update({"-object": 2, "-chardev": 2, "-global": 4, "-netdev": reseau, "-device": 17 + 2 * (reseau - 1)})
+    dit(dict(compte_options) == permis and not inattendu, f"{nom} : ces options-là et aucune autre"
+        + "".join(f" [{o} : {compte_options[o]} au lieu de {permis.get(o, 0)}]" for o in sorted(set(permis) | set(compte_options)) if compte_options[o] != permis.get(o, 0)))
+    dit(valeurs(ligne, "-object") == ["memory-backend-ram,id=pc.ram,size=1908M", "rng-random,id=hasard,filename=/dev/random"], f"{nom} : mémoire et hasard, comme Whonix")
+    # Le matériel que voit l'invité : celui de Whonix, exactement (whonix-officiel.json).
+    ref = officiel["passerelle" if nom == "passerelle" else "poste"]
+    appareils = [json.loads(v) for v in valeurs(ligne, "-device")]
+    vus = [{c: v for c, v in a.items() if c not in ("mac", "guid", "netdev", "chardev", "drive", "audiodev", "rng")} for a in appareils]
+    trier = lambda l: sorted(json.dumps(a, sort_keys=True) for a in l)
+    dit(trier(vus) == trier(ref["device"]), f"{nom} : les {len(vus)} périphériques de Whonix, aux mêmes places, et eux seuls")
+    for a in set(trier(vus)) ^ set(trier(ref["device"])): print("         écart :", a)
+    seul = lambda o: (valeurs(ligne, o) or [""])[0]
+    dit(sorted(x for x in seul("-machine").split(",") if x not in ("q35", "accel=kvm")) == ref["machine"] and {"q35", "accel=kvm"} <= set(seul("-machine").split(",")) and seul("-cpu") == ref["cpu"]
+        and seul("-smp") == ref["smp"] and seul("-rtc") == ref["rtc"] and seul("-boot") == ref["boot"]
+        and int(seul("-m")[:-1]) * 1024 == ref["memoireKio"] and sorted(valeurs(ligne, "-global")) == ref["global"],
+        f"{nom} : carte mère, processeur, cœurs, mémoire et horloges de Whonix")
+    dit(seul("-uuid") == "@uuid@" and [a["mac"] for a in appareils if "mac" in a] == ["@mac1@", "@mac2@"][:len(valeurs(ligne, "-netdev"))]
+        and [a["guid"] for a in appareils if "guid" in a] == ["auto"], f"{nom} : identifiant et adresses matérielles tirés au lancement, aucun en dur")
+    dit("-serial" not in ligne and valeurs(ligne, "-chardev") == ["null,id=serie", "spicevmc,id=agent,name=vdagent"] and valeurs(ligne, "-parallel") == ["none"]
+        and valeurs(ligne, "-display") == ["none"], f"{nom} : port série branché sur rien, ni port parallèle, ni écran hors de la prise locale")
+    dit(valeurs(ligne, "-audiodev") == ["none,id=son"] and "duplex" not in texte and "micro" not in texte, f"{nom} : la carte son ne mène nulle part, pas de micro")
     spice = valeurs(ligne, "-spice")
     dit(len(spice) == 1 and spice[0].startswith(f"unix=on,addr=/run/igor-whonix/{nom}/ecran.sock,") and "port=" not in spice[0]
-        and "disable-copy-paste=on" in spice[0] and "disable-agent-file-xfer=on" in spice[0]
-        and "vdagent" not in texte and "virtio-serial" not in texte and "-chardev" not in ligne,
-        f"{nom} : fenêtre par une prise locale, sans presse-papiers ni transfert de fichiers, sans canal d'agent")
-    appareils = sorted(v.split(",")[0] for v in valeurs(ligne, "-device"))
-    attendus = sorted(["virtio-rng-pci", "virtio-vga", "virtio-tablet-pci"] + ["virtio-net-pci"] * (2 if nom == "passerelle" else 1))
-    dit(appareils == attendus, f"{nom} : les périphériques, et eux seuls : {', '.join(appareils)}")
+        and "disable-copy-paste=on" in spice[0] and "disable-agent-file-xfer=on" in spice[0],
+        f"{nom} : fenêtre par une prise locale, sans presse-papiers ni transfert de fichiers")
     reseaux = valeurs(ligne, "-netdev")
     interne = "wx-gw" if nom == "passerelle" else "wx-modele" if nom == "modele" else "wx-p" + nom[-1]
-    tap = f"tap,id=interne,ifname={interne},script=no,downscript=no,vhost=off"
+    tap = f"tap,id=interne,ifname={interne},script=no,downscript=no,vhost=off,vnet_hdr=off"
     if nom == "passerelle":
         dit(reseaux == ["user,id=externe,ipv6=off", tap], f"{nom} : carte externe sans renvoi de port, puis carte interne ({interne})")
     else:
         dit(reseaux == [tap] and "-nic" not in ligne, f"{nom} : une seule carte réseau, sur le réseau interne ({interne})")
     disques = valeurs(ligne, "-drive")
     voulu = {"passerelle": "/var/lib/igor/whonix/passerelle.qcow2", "modele": "/var/lib/igor/whonix/poste.qcow2"}.get(nom, "/tmp/surcouche.qcow2")
-    dit(disques == [f"file={voulu},format=qcow2,if=virtio,discard=unmap"] and "-blockdev" not in ligne and "-hda" not in ligne,
+    dit(disques == [f"file={voulu},format=qcow2,if=none,id=disque,discard=unmap"] and "-blockdev" not in ligne and "-hda" not in ligne,
         f"{nom} : un seul disque, {voulu}" + (" (la surcouche en mémoire, jamais le modèle)" if poste else ""))
     moniteur = valeurs(ligne, "-monitor")
     dit(moniteur == (["none"] if poste else [f"unix:/run/igor-whonix-{nom}/moniteur.sock,server=on,wait=off"]),
@@ -359,6 +382,24 @@ reste  "→ dehors, hors tunnel (web)"         "$PASSERELLE" 10.9.9.9 443 tcp
 reste  "→ dehors, hors tunnel (DNS)"         "$PASSERELLE" 10.9.9.9 53
 reste  "→ le portable lui-même"              "$PASSERELLE" 127.0.0.1 4000
 reste  "→ réseau interne"                    "$PASSERELLE" 10.152.152.11 4000
+# L'enveloppe : ce que WireGuard envoie sur le Wi-Fi pour elle porte SON compte et la marque du tunnel. La maison (veth) de
+# cet essai ne chiffre rien : on imite donc ce paquet (prise ouverte par le compte, marque posée par root).
+enveloppe() { # adresse, port : envoyé avec la marque du tunnel ?
+  python3 - "$PASSERELLE" "$MARQUE" "$1" "$2" <<'PY'
+import os, socket, sys
+compte, marque, adresse, port = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3], int(sys.argv[4])
+os.seteuid(compte); s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); os.seteuid(0)
+s.setsockopt(socket.SOL_SOCKET, 36, marque)
+try: s.sendto(b"x", (adresse, port))
+except OSError: sys.exit(1)
+PY
+}
+MARQUE="$(sed -n "s/.*meta skuid $PASSERELLE meta mark \([0-9]*\) .*/\1/p" "$T/whonix.nft")"
+nft add element inet igor_coupe_circuit acces4 "{ 10.9.9.9 . 51820 }"
+if enveloppe 10.9.9.9 51820; then bien "son paquet chiffré → le point d accès de la maison" "part"; else rate "son paquet chiffré → le point d accès de la maison" "REFUSÉ (Tor resterait à 5 %)"; fi
+if enveloppe 10.9.9.9 51821; then rate "un paquet marqué → un autre port" "SORT"; else bien "un paquet marqué → un autre port" "refusé"; fi
+if enveloppe 10.9.9.8 51820; then rate "un paquet marqué → une autre adresse" "SORT"; else bien "un paquet marqué → une autre adresse" "refusé"; fi
+nft flush set inet igor_coupe_circuit acces4
 nft flush set inet igor_coupe_circuit portail
 reste  "→ dehors, hors tunnel, portail refermé" "$PASSERELLE" 10.9.9.9 443 tcp
 echo "Les comptes des postes et du modèle (leur QEMU n ouvre aucune connexion) :"
@@ -460,7 +501,8 @@ bien "le vrai script monte le pont sans adresse ni IPv6, postes isolés entre eu
 mkdir -p /var/lib/igor/whonix /run/igor-whonix-passerelle /run/igor-whonix-modele
 "$QEMU/bin/qemu-img" create -q -f qcow2 /var/lib/igor/whonix/poste.qcow2 64M
 "$QEMU/bin/qemu-img" create -q -f qcow2 /var/lib/igor/whonix/passerelle.qcow2 64M
-chown 793:792 /var/lib/igor/whonix/poste.qcow2   # comme igor-whonix-installer : au compte du modèle, lisible du groupe des postes; chmod 0640 /var/lib/igor/whonix/poste.qcow2
+chown 793:792 /var/lib/igor/whonix/poste.qcow2   # comme igor-whonix-installer : au compte du modèle, lisible du groupe des postes
+chmod 0640 /var/lib/igor/whonix/poste.qcow2
 chown 791:0 /var/lib/igor/whonix/passerelle.qcow2; chmod 0600 /var/lib/igor/whonix/passerelle.qcow2
 chown 791 /run/igor-whonix-passerelle; chown 793 /run/igor-whonix-modele; chmod 0700 /run/igor-whonix-passerelle /run/igor-whonix-modele
 chmod 1777 /tmp
@@ -488,7 +530,9 @@ ligne = json.load(open(sys.argv[1]))[sys.argv[2]]
 for i, a in enumerate(ligne):
     if a == "-machine": ligne[i + 1] = ligne[i + 1].replace("accel=kvm", "accel=tcg")
     if a == "-cpu": ligne[i + 1] = "max"
-    if a == "-m": ligne[i + 1] = "128"
+    if a == "-m": ligne[i + 1] = "128M"
+    if a.startswith("memory-backend-ram"): ligne[i] = "memory-backend-ram,id=pc.ram,size=128M"
+ligne = [a.replace("@uuid@", "3f0c1d2e-0000-4000-8000-000000000001").replace("@mac1@", "52:54:00:00:00:01").replace("@mac2@", "52:54:00:00:00:02") for a in ligne]
 sys.stdout.write("\0".join(ligne) + "\0")
 PY
   )
@@ -528,10 +572,10 @@ for p in poste-1 poste-2; do
   sous "$p" sh -c ': < /var/lib/igor/whonix/passerelle.qcow2' 2>/dev/null && rate "le compte de $p peut lire l image de la passerelle"
 done
 bien "les comptes des postes lisent le modèle, ne peuvent ni l écrire ni lire l image de la passerelle"
-mapfile -d '' -t ligne < <(python3 -c 'import json,sys; l=json.load(open(sys.argv[1]))["poste-1"]; l=[a.replace("accel=kvm","accel=tcg").replace("wx-p1","wx-gw") for a in l]; l[l.index("-cpu")+1]="max"; sys.stdout.write("\0".join(l)+"\0")' "$T/lignes.json")
+mapfile -d '' -t ligne < <(python3 -c 'import json,sys; l=json.load(open(sys.argv[1]))["poste-1"]; l=[a.replace("accel=kvm","accel=tcg").replace("@uuid@","3f0c1d2e-0000-4000-8000-000000000001").replace("@mac1@","52:54:00:00:00:01").replace("wx-p1","wx-gw") for a in l]; l[l.index("-cpu")+1]="max"; sys.stdout.write("\0".join(l)+"\0")' "$T/lignes.json")
 if timeout 4 setpriv --reuid "$(fiche poste-1 | cut -d" " -f2)" --regid 792 --clear-groups "${ligne[@]}" > "$T/qemu-vol.log" 2>&1; [ $? = 124 ]; then rate "le compte d un poste se branche sur la carte de la passerelle"; fi
 bien "le compte d un poste ne peut pas se brancher sur la carte de la passerelle"
-mapfile -d '' -t ligne < <(python3 -c 'import json,sys; l=json.load(open(sys.argv[1]))["poste-1"]; l=[a.replace("accel=kvm","accel=tcg").replace("wx-p1","wx-p2") for a in l]; l[l.index("-cpu")+1]="max"; sys.stdout.write("\0".join(l)+"\0")' "$T/lignes.json")
+mapfile -d '' -t ligne < <(python3 -c 'import json,sys; l=json.load(open(sys.argv[1]))["poste-1"]; l=[a.replace("accel=kvm","accel=tcg").replace("@uuid@","3f0c1d2e-0000-4000-8000-000000000001").replace("@mac1@","52:54:00:00:00:01").replace("wx-p1","wx-p2") for a in l]; l[l.index("-cpu")+1]="max"; sys.stdout.write("\0".join(l)+"\0")' "$T/lignes.json")
 if timeout 4 setpriv --reuid "$(fiche poste-1 | cut -d" " -f2)" --regid 792 --clear-groups "${ligne[@]}" > "$T/qemu-vol.log" 2>&1; [ $? = 124 ]; then rate "le compte d un poste se branche sur la carte d un autre poste"; fi
 bien "le compte d un poste ne peut pas se brancher sur la carte d un autre poste"
 SH

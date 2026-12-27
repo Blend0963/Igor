@@ -26,7 +26,7 @@ def poste(tmp_path):
     marche.mkdir(parents=True)
     bac = tmp_path / "bin"
     bac.mkdir()
-    for nom in ("igor-jetable", "igor-jetable-lien", "igor-jetable-tor", "igor-navigateur-banque", "gnome-boxes", "notify-send"):
+    for nom in ("igor-jetable", "igor-jetable-lien", "igor-jetable-tor", "igor-navigateur-banque", "igor-whonix", "gnome-boxes", "notify-send"):
         f = bac / nom
         f.write_text(f'#!/bin/sh\nprintf "%s\\n" {nom} "$@" >> "{tmp_path}/lance"\n[ ! -e "{tmp_path}/echec-{nom}" ] || {{ echo "pas <possible>" >&2; exit 1; }}\n')
         f.chmod(0o755)
@@ -49,13 +49,27 @@ def test_la_liste_montre_les_machines_gardees_puis_les_autres(poste):
     assert json.loads(poste("liste")[0].stdout)[0]["detail"] == "En marche"
 
 
+def test_la_passerelle_s_allume_ou_s_eteint_selon_ce_qu_elle_fait(poste, tmp_path):
+    os.environ["IGOR_MACHINES_IMAGES"] = str(tmp_path)
+    try:
+        for i in ("passerelle", "poste"):
+            (tmp_path / f"{i}.qcow2").touch()
+        for code, voulu in ((0, "tor-arreter"), (3, "tor-allumer")):
+            f = tmp_path / "bin" / "systemctl"
+            f.write_text(f"#!/bin/sh\nexit {code}\n")
+            f.chmod(0o755)
+            assert [m["id"] for m in json.loads(poste("liste", installes="tor")[0].stdout)] == ["tor", voulu, "tor-maj-passerelle", "tor-maj-poste"]
+    finally:
+        del os.environ["IGOR_MACHINES_IMAGES"]
+
+
 def test_seul_ce_qui_est_installe_est_montre_et_se_lance(poste):
     assert [m["id"] for m in json.loads(poste("liste", installes="banque")[0].stdout)] == ["banque"]
     r, lance = poste("ouvrir", "jetable", installes="banque")
     assert r.returncode == 2 and lance == []
 
 
-@pytest.mark.parametrize("ident, attendu", [("jetable", ["igor-jetable"]), ("jetable-reseau", ["igor-jetable", "--reseau"]), ("tor", ["igor-jetable-tor"]),
+@pytest.mark.parametrize("ident, attendu", [("jetable", ["igor-jetable"]), ("jetable-reseau", ["igor-jetable", "--reseau"]), ("tor", ["igor-jetable-tor"]), ("tor-allumer", ["igor-whonix", "demarrer"]), ("tor-arreter", ["igor-whonix", "arreter"]), ("tor-maj-poste", ["igor-whonix", "maj", "poste"]),
                                             ("banque", ["igor-navigateur-banque"]), ("creer", ["gnome-boxes"]), (A, ["gnome-boxes", "--open-uuid", A])])
 def test_chaque_machine_a_sa_commande_fixe(poste, ident, attendu):
     assert poste("ouvrir", ident)[1] == attendu

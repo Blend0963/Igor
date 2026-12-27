@@ -21,15 +21,16 @@
 #           barre-tunnel-essai : le cadenas ouvert, ambre, « Connexion… » ; notifs-tunnel : les deux notifications du tunnel ;
 #           barre-hors-tunnel : la barre pendant la pause du coupe-circuit (pastille rouge « Hors tunnel »).
 #           rapide-tunnel : la question avant de couper le tunnel ; rapide-hors-tunnel : les réglages pendant la pause ;
-#           rapide-whonix : le détail de la passerelle ; barre-whonix-attente, barre-whonix-arret : son témoin ambre, puis pâle.
+#           rapide-whonix : le détail de la passerelle ; barre-whonix-attente, -recale, -bloquee, -maj, -arret : son témoin ; rapide-whonix-maj : le détail quand une mise à jour est à faire.
 #           rapide-ecrans, rapide-ecrans-trois, rapide-ecrans-essai (la question), rapide-son : ces pages des réglages ; lanceur-machines : Super + O.
+#           barre-son-fort, barre-son-zero : le volume dans la barre ; barre-cable, rapide-cable : le câble relié ; rapide-eveil : la tasse.
 # IGOR_BANC_ECRAN=1280x720 change la taille de l'écran pour n'importe quel panneau.
 set -u
 ici="$(cd "$(dirname "$0")" && pwd)"
 surcouche="$(dirname "$ici")"
 
 if [ "${1:-}" = "tout" ]; then
-    for p in barre barre-pile-80 barre-pile-15 barre-pile-7 barre-pile-45c barre-tunnel-essai notifs-tunnel barre-hors-tunnel volet volet-petit conversation volet-fil volet-fils rapide rapide-wifi rapide-wifi-cle rapide-bluetooth rapide-tunnel rapide-hors-tunnel rapide-whonix rapide-ecrans rapide-ecrans-essai rapide-ecrans-trois rapide-son lanceur-machines barre-whonix-attente barre-whonix-arret indicateur lanceur lanceur-fils lanceur-maison notifs aide heure voix reglage volet-maj volet-maj-pause notif-maj; do
+    for p in barre barre-son-fort barre-son-zero barre-cable rapide-cable rapide-eveil barre-pile-80 barre-pile-15 barre-pile-7 barre-pile-45c barre-tunnel-essai notifs-tunnel barre-hors-tunnel volet volet-petit conversation volet-fil volet-fils rapide rapide-wifi rapide-wifi-cle rapide-bluetooth rapide-tunnel rapide-hors-tunnel rapide-whonix rapide-ecrans rapide-ecrans-essai rapide-ecrans-trois rapide-son lanceur-machines barre-whonix-attente barre-whonix-recale barre-whonix-bloquee barre-whonix-maj rapide-whonix-maj barre-whonix-arret indicateur lanceur lanceur-fils lanceur-maison notifs aide heure voix reglage volet-maj volet-maj-pause notif-maj; do
         bash "$0" "$p" "$ici/captures/$p.png" || exit 1
     done
     exit 0
@@ -40,6 +41,10 @@ ecran="${IGOR_BANC_ECRAN:-1440x900}"
 [ "$panneau" = "barre-hors-tunnel" ] && ouvrir="hors-tunnel"
 [ "$panneau" = "barre-tunnel-essai" ] && ouvrir="tunnel-essai"
 case "$panneau" in barre-whonix-*) export IGOR_DEMO_WHONIX="${panneau#barre-whonix-}"; ouvrir="" ;; esac
+[ "$panneau" = "rapide-whonix-maj" ] && { export IGOR_DEMO_WHONIX=maj; ouvrir="rapide-whonix"; }
+[ "$panneau" = rapide-eveil ] && { export IGOR_DEMO_EVEIL=1; ouvrir="rapide"; }
+case "$panneau" in barre-son-*) export IGOR_DEMO_SON="${panneau#barre-son-}"; ouvrir="" ;; esac
+case "$panneau" in barre-cable|rapide-cable) export IGOR_DEMO_CABLE=1; ouvrir="${panneau%-cable}"; [ "$ouvrir" = barre ] && ouvrir="" ;; esac
 case "$panneau" in barre-pile-*) export IGOR_DEMO_BATTERIE="${panneau#barre-pile-}"; ouvrir="" ;; esac
 case "$ecran" in *[!0-9x]*|"") echo "IGOR_BANC_ECRAN : une taille comme 1280x720" >&2; exit 2 ;; esac
 sortie="${2:-$ici/captures/$panneau.png}"

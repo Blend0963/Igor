@@ -13,6 +13,20 @@ Ce guide accompagne `whonix.nix` ; le guide général du portable est [INSTALLER
 
 **État, franchement.** Rien de ceci n'a démarré sur un vrai portable : là où ce module a été écrit, il n'y avait ni KVM ni image de Whonix, et le site de Whonix n'était pas joignable. Ce qui a été essayé et ce qui ne l'a pas été est dit [plus bas](#ce-qui-est-essayé-ce-qui-ne-lest-pas). Tout ce qui est marqué **« à vérifier sur le site officiel »** est écrit de mémoire : lisez-le sur le site avant de vous y fier.
 
+## Ressembler à tout le monde
+
+Whonix protège aussi par la ressemblance : ses utilisateurs doivent être indiscernables. Le matériel virtuel est donc celui des **définitions officielles de Whonix pour KVM** (dépôt `Whonix/libvirt-dist`), copié à l'identique : un cœur, 2 Go, mêmes horloges, mêmes cartes aux mêmes places. Seul le réseau est relié autrement, du côté du portable (voir plus bas). `essai-whonix.sh` le compare à chaque fois avec `whonix-officiel.json`.
+
+Ce qui reste différent, et qui le voit :
+
+- **Le réseau interne** (un pont au lieu d'un échange UDP) et **la sortie de la passerelle** (réseau « utilisateur » de QEMU au lieu de `passt`) : l'intérieur des machines voit une carte réseau ordinaire. Un programme malveillant dans la *passerelle* pourrait remarquer l'adresse que lui donne QEMU ; un site, non.
+- **Tor passe par la maison** : c'est l'adresse de la maison que voit le premier relais. Les sites ne voient que la sortie de Tor.
+- **Le port série** ne mène nulle part, et **la carte son** est muette.
+- **L'écran** garde sa taille de départ, au lieu de prendre celle de votre fenêtre. Ne passez pas Tor Browser en plein écran, et n'y ajoutez ni extension ni réglage.
+- **La veille** : Whonix déconseille de suspendre ses machines. La passerelle redémarre après toute veille d'une minute ou plus, sauf si sa fenêtre est ouverte (pour ne pas couper une mise à jour) : l'arche dit alors « Heure à recaler » ; un navigateur resté ouvert est signalé : fermez-le et rouvrez-en un.
+- **Le processeur** reste celui de votre portable, comme dans la définition officielle : un programme malveillant *dans* la machine le verrait, un site non.
+- **Vos habitudes** (comptes, heures, façon d'écrire) : aucune machine ne les cache.
+
 ## Ce que cela protège, ce que cela ne protège pas
 
 **Ce que cela protège.**
@@ -43,7 +57,7 @@ Ce guide accompagne `whonix.nix` ; le guide général du portable est [INSTALLER
 ## Ce qu'il faut
 
 - Un processeur avec la virtualisation activée (`ls /dev/kvm` doit répondre).
-- **De la mémoire** : 1280 Mio pour la passerelle, 2048 Mio pour un poste (valeurs conseillées **à vérifier sur le site officiel**), plus ce que le poste écrit, jusqu'à 4 Gio, en mémoire aussi. Comptez 8 Gio libres pour être à l'aise ; 16 Gio de mémoire sur le portable.
+- **De la mémoire** : 2 Go pour la passerelle et 2 Go pour un poste (les valeurs de Whonix), plus ce que le poste écrit, jusqu'à 4 Gio, en mémoire aussi. Comptez 8 Gio libres pour être à l'aise ; 16 Gio de mémoire sur le portable.
 - De la place sur le disque : les deux images, quelques Gio chacune une fois rangées (elles grossissent avec les mises à jour).
 - Le tunnel de la maison et son coupe-circuit (`igor.tunnel.enable`, `igor.tunnel.coupeCircuit`) : le module refuse de se construire sans eux.
 
@@ -55,7 +69,7 @@ Dans votre `igor.nix` (c'est déjà dans l'exemple) :
 igor.portable.whonix.enable = true;
 # igor.portable.whonix.pressePapiers = true;   # le copier-coller avec les machines Whonix (fermé par défaut)
 # igor.portable.whonix.son = true;             # le son, en sortie seulement (coupé par défaut)
-# igor.portable.whonix.memoirePoste = 4096;
+# (la mémoire et les cœurs se règlent aussi, mais y toucher vous distingue des autres utilisateurs de Whonix)
 # igor.portable.whonix.demarrerSansMotDePasse = false;   # le mot de passe d'administrateur à chaque démarrage et arrêt
 ```
 
@@ -112,7 +126,20 @@ Puis le **modèle** du poste, une première fois, pour le mettre à jour et vér
 
 - **Lanceur : « Navigateur Tor jetable »**, ou `igor-jetable-tor`. La passerelle démarre si elle ne tourne pas (Tor met une à deux minutes à se connecter la première fois), un poste neuf démarre, sa fenêtre s'ouvre. Lancez-y Tor Browser.
 - **Fermer la fenêtre détruit le poste.** Éteindre le poste de l'intérieur aussi.
-- `igor-whonix etat` dit ce qui tourne ; `igor-whonix arreter` détruit les postes et éteint la passerelle (proprement : son disque est gardé, avec l'état de Tor et ses gardes). La passerelle n'est jamais jetable et ne démarre jamais toute seule au démarrage du portable.
+- `igor-whonix etat` dit ce qui tourne ; `igor-whonix arreter` détruit les postes et éteint la passerelle (proprement : son disque est gardé, avec l'état de Tor et ses gardes).
+- **Super + Maj + T** ouvre le même navigateur. Dans **Super + O**, et en appuyant sur l'arche de la barre, on allume et on éteint aussi la passerelle.
+- **La passerelle s'allume avec le portable** (elle n'est jamais jetable). Elle occupe environ 2 Go de mémoire, et du Tor sort de la maison tant que le portable est allumé. Pour qu'elle attende le premier navigateur Tor : `igor.portable.whonix.demarrageAuto = false;`. Si vous l'éteignez, elle le reste jusqu'au prochain démarrage du portable, ou au prochain navigateur Tor.
+- **Fermer la fenêtre de la passerelle** (Super + Q) n'éteint rien : elle continue sans fenêtre.
+
+**L'heure et Tor, tout seuls.** Après une veille, l'horloge d'une machine virtuelle est en retard, et Tor refuse alors de se relier. Au réveil, puis toutes les deux minutes, le portable regarde :
+
+- si l'heure a décroché d'une minute ou plus (une veille), la passerelle est redémarrée proprement et reprend l'heure du portable (on ne règle pas l'heure de l'intérieur : elle est close, exprès) ;
+- si la maison répond mais que Tor n'a réussi aucune liaison depuis son allumage, au bout de cinq minutes, elle est redémarrée aussi, deux fois au plus.
+
+Jamais pendant que sa fenêtre ou celle du modèle est ouverte, ni dans la demi-heure qui suit. **Pendant une mise à jour, gardez la fenêtre ouverte** et ne mettez pas le portable en veille. Un poste jetable resté ouvert pendant la veille garde, lui, une heure fausse : fermez-le et rouvrez-en un.
+
+**L'arche de la barre** : verte, Tor est relié ; ambre avec « Tor démarre… », « Tor se recale… », « Tor s'éteint… » ou « Tor attend » ; ambre sans mots, le tunnel est coupé ; blanche, elle tourne et Tor se repose faute d'usage ; rouge, « Tor bloqué » ; pâle, éteinte.
+
 - Aucune de ces commandes ne demande de mot de passe depuis votre session à l'écran ; depuis une connexion à distance, c'est le mot de passe d'administrateur. (Un service de votre session, lui, n'est pas distingué de vous : voir « Ce que cela ne protège pas ». Avec `demarrerSansMotDePasse = false`, le mot de passe est demandé partout.)
 
 **Un lien ne se passe pas par la commande** (`--lien` n'existe pas). Pour le faire proprement, il faudrait un petit programme dans le poste qui le reçoive ; il n'y en a pas, et l'on n'en ajoute pas à l'image officielle. Tapez le lien dans Tor Browser, ou activez `pressePapiers` et collez-le (en sachant ce que cela ouvre : le poste peut alors lire ce que vous copiez sur le bureau).
@@ -122,6 +149,10 @@ Puis le **modèle** du poste, une première fois, pour le mettre à jour et vér
 ## 6. Mettre à jour
 
 À faire régulièrement : c'est la mise à jour qui tient Tor et Tor Browser à l'abri des failles connues.
+
+**Rien ne s'installe tout seul** : Whonix prévient (son contrôle, `systemcheck`, passe de lui-même après l'ouverture), mais c'est vous qui installez. Pour vérifier d'une commande, dans un terminal de la passerelle ou du modèle : `systemcheck`. Dans un poste jetable, une mise à jour serait perdue à la fermeture : c'est le **modèle** qu'il faut mettre à jour. Sur les versions récentes, installer peut demander de redémarrer la machine en session de maintenance (« SYSMAINT », au menu de démarrage) : *à vérifier sur le site officiel*.
+
+**Le rappel.** Une semaine après la dernière mise à jour (ou tout de suite si aucune n'a été notée), une notification et la barre disent « Whonix à mettre à jour ». Le bouton, l'arche de la barre et Super + O lancent `igor-whonix maj passerelle` ou `igor-whonix maj poste` : la bonne fenêtre s'ouvre, et à sa fermeture on vous demande si c'est fait ; « C'est fait » note le jour. Rien ne regarde dans la machine : c'est un calendrier, pas une détection.
 
 - **La passerelle** : `igor-whonix demarrer`, `igor-whonix ecran`, puis dans son terminal la commande de mise à jour de Whonix (*à vérifier sur le site officiel* ; de mémoire `upgrade-nonroot`, ou `sudo apt update && sudo apt full-upgrade`).
 - **Le modèle du poste** : `igor-whonix modele`. La commande demande le **mot de passe d'administrateur**, refuse s'il reste un poste jetable ouvert, et ouvre le modèle **en écriture** (le titre de la fenêtre le dit). N'y faites que la mise à jour du système et celle de Tor Browser (*à vérifier sur le site officiel* ; de mémoire `update-torbrowser`), puis **éteignez-le** depuis son menu, ou fermez la fenêtre (il s'éteint proprement). N'y naviguez pas : ce qui s'y passe reste.
@@ -168,5 +199,5 @@ Si `igor-whonix etat` dit que `br_netfilter` est branché (Docker le charge, par
 - **Essayé dans un vrai noyau, avec de fausses interfaces** : les règles nftables. Poste vers passerelle accepté ; poste vers le portable, vers le dehors (par le tunnel comme à découvert), vers un autre poste : refusés ; le tout rejoué avec `br_netfilter`, mêmes résultats ; le compte de la passerelle ne sort que par « maison » et que vers une adresse publique (les plages privées et réservées sont refusées, la même liste que pour la machine jetable) ; les comptes des postes ne sortent pas ; portail ouvert, rien ne change pour Whonix ; tunnel coupé ou usurpé, rien ne sort ; pendant une pause du coupe-circuit, le reste du portable sort et Whonix ne sort pas. Chaque refus a son témoin (sans les tables de Whonix, le même paquet passe). Avec Whonix, le coupe-circuit ne gagne qu'une ligne (voir « br_netfilter »).
 - **Essayé avec le vrai QEMU du module, en émulation et avec un disque vide** : QEMU accepte chaque ligne de commande, se branche sur sa carte sous son compte sans droits (et pas sur celle d'une autre machine), et son filtre d'appels système est actif. Sa prise d'affichage, créée avec les droits que systemd lui donnerait, s'ouvre à un compte qui a vos groupes ; le compte d'une autre machine et un compte quelconque sont refusés. Le vrai script monte le pont sans adresse, postes isolés.
 - **Essayé pour de vrai** : `igor-whonix-installer` (image saine rangée avec les bons droits ; image appuyée sur un autre fichier, fichier d'un autre format, lien : refusés).
-- **Relu, pas exécuté** : les lignes de commande (absence d'USB, de partage de dossier, de port série, de son, de presse-papiers ; une seule carte, sur le réseau interne, pour un poste), les réglages des bacs systemd, l'interdiction de faire tourner ensemble un poste et le modèle, la règle polkit, et ce qui cache les prises au service d'Igor. Il n'y avait pas de systemd pour les faire tourner.
+- **Relu, pas exécuté** : les lignes de commande (le matériel officiel et rien d'autre ; aucun appareil USB, aucun partage de dossier, un port série relié à rien, un son muet, pas de presse-papiers ; une seule carte, sur le réseau interne, pour un poste), les réglages des bacs systemd, l'interdiction de faire tourner ensemble un poste et le modèle, la règle polkit, et ce qui cache les prises au service d'Igor. Il n'y avait pas de systemd pour les faire tourner.
 - **Vérifié nulle part** : un démarrage avec KVM ; une image de Whonix (son démarrage, l'ordre de ses cartes, son adresse, ce qu'elle attend du réseau externe, son clavier et son pointeur avec ces périphériques-là) ; Tor ; la fenêtre SPICE (et ce que devient une première fenêtre quand une seconde s'ouvre) ; polkit, en particulier ce qu'il accorde à un service de votre session ; l'extinction propre ; la surcouche en mémoire sous systemd ; l'effet d'un espace d'échange.

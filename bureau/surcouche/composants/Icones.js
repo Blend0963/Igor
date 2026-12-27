@@ -17,6 +17,9 @@ var TRAITS = {
     cloche: "<path d='M6 16.500c1-1.300 1.300-2.800 1.300-5.300a4.700 4.700 0 0 1 9.400 0c0 2.500.3 4 1.300 5.300zM10.300 19.500a2 2 0 0 0 3.400 0'/>",
     chevron: "<path d='M9.500 6l6 6-6 6'/>",
     son: "<path d='M4.500 9.800v4.400h3l4.500 3.600V6.200L7.500 9.800zM15.500 9.200a4 4 0 0 1 0 5.600M18 6.800a7.300 7.300 0 0 1 0 10.400'/>",
+    // le volume : le haut-parleur seul (zéro), un arc (la moitié ou moins), deux arcs (« son »)
+    son0: "<path d='M4.500 9.800v4.400h3l4.500 3.600V6.200L7.500 9.800z'/>",
+    son1: "<path d='M4.500 9.800v4.400h3l4.500 3.600V6.200L7.500 9.800zM15.500 9.200a4 4 0 0 1 0 5.600'/>",
     sonCoupe: "<path d='M4.500 9.800v4.400h3l4.500 3.600V6.200L7.500 9.800zM16 9.700l4.600 4.600M20.600 9.700L16 14.300'/>",
     pages: "<rect x='3.5' y='6.5' width='13' height='13' rx='2'/><path d='M7.5 6.5v-2h13v13h-4'/>",
     thermo: "<path d='M10 14.5V5a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0z'/>",
@@ -28,6 +31,8 @@ var TRAITS = {
     // deux arches l'une dans l'autre et le seuil : la passerelle Whonix ; et le pont où elle retrouve les navigateurs
     passerelle: "<path d='M4.500 19.500v-7.500a7.500 7.500 0 0 1 15 0v7.500M9 19.500v-7a3 3 0 0 1 6 0v7M3 19.500h18'/>",
     pont: "<path d='M3 16.500h18M6.500 16.500V7.500M17.500 16.500V7.500M6.500 8.500c2 4.500 9 4.500 11 0M6.500 8.500L3 12.500M17.500 8.500l3.500 4M12 11.900v4.600'/>",
+    capture: "<path d='M4 8.500V6a2 2 0 0 1 2-2h2.500M15.500 4H18a2 2 0 0 1 2 2v2.500M20 15.500V18a2 2 0 0 1-2 2h-2.500M8.500 20H6a2 2 0 0 1-2-2v-2.500'/><circle cx='12' cy='12' r='3'/>",
+    horloge: "<circle cx='12' cy='12' r='8'/><path d='M12 7.500V12l3 2'/>",
     notes: "<path d='M6 3.5h8.5l4 4v13h-12.5z'/><path d='M14 3.5v4.5h4.5M9 12h6.5M9 16h4.5'/>",
     bulle: "<path d='M4 5.5h16v10.5h-9.5l-4 3.5v-3.5h-2.5z'/>",
     courbe: "<path d='M4 4v16h16M7.5 15l4-5 3 3 5-6.5'/>",
@@ -46,6 +51,10 @@ var TRAITS = {
     web: "<circle cx='12' cy='12' r='8.500'/><path d='M3.500 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17'/>",
     terminal: "<rect x='3.500' y='5' width='17' height='14' rx='3'/><path d='M7.500 10l2.500 2-2.500 2M12.500 14.500h4'/>",
     reglages: "<path d='M4 8h9M17 8h3M4 16h3M11 16h9'/><circle cx='15' cy='8' r='2'/><circle cx='9' cy='16' r='2'/>",
+    // rester éveillé : une tasse et sa vapeur
+    tasse: "<path d='M4.500 10h12v5.500a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4zM16.500 11.500h1.500a2.500 2.500 0 0 1 0 5h-1.500M8.500 4v2.500M12.500 4v2.500'/>",
+    // le câble : une prise réseau, vue de face
+    ethernet: "<rect x='4' y='4.500' width='16' height='15' rx='2.500'/><path d='M8 15.500v-4.500h2.500V9h3v2h2.500v4.500z'/>",
     // la force du signal : le point, puis un, deux arcs (le pictogramme « wifi » entier est le plus fort)
     wifi1: "<path d='M12 19.300h.01'/>",
     wifi2: "<path d='M9.400 16.300a3.800 3.800 0 0 1 5.200 0M12 19.300h.01'/>",

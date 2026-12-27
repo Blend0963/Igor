@@ -1,3 +1,23 @@
+## 0.119.0 — Tor est prêt dès l'allumage du portable
+
+Le bureau du portable seulement.
+
+- **La passerelle Tor s'allume avec le portable.** On peut toujours l'éteindre ; l'option `demarrageAuto = false` revient à l'ancien fonctionnement.
+- **Super + Maj + T ouvre le navigateur Tor jetable.** Super + O, et l'arche de la barre, permettent aussi d'allumer et d'éteindre la passerelle.
+- **Elle se remet à l'heure et se reconnecte toute seule** après une veille, en redémarrant proprement. Jamais pendant que sa fenêtre est ouverte, ni dans la demi-heure qui suit : gardez-la ouverte pendant une mise à jour.
+- **L'arche de la barre dit ce qui se passe** : « Tor démarre… », « Tor se recale… », « Tor attend », « Tor s'éteint… », « Tor bloqué » en rouge. Verte quand tout va bien, pâle quand elle est éteinte.
+- **« Autoriser cette fois » autorise enfin l'appareil USB** : il manquait au système la commande qui demande votre mot de passe ou votre doigt. Et si l'autorisation n'aboutit pas, la notification revient et dit pourquoi, au lieu de disparaître.
+- **Fermer la fenêtre de la passerelle (Super + Q) ne pose plus de question** : cela ne ferme que la fenêtre, la passerelle continue.
+- **Whonix vous rappelle ses mises à jour, sans que vous ayez à ouvrir sa fenêtre.** Une notification et la barre le disent dès qu'une semaine a passé depuis la dernière. « Mettre à jour » ouvre la bonne machine et rappelle quoi taper ; à la fin, « C'est fait » remet le compteur à zéro. C'est un rappel de calendrier : le portable ne peut pas voir, du dehors, si une mise à jour existe vraiment.
+- **Capture d'écran dans les réglages rapides**, en haut à droite : « Une zone » ou « Tout l'écran ». Les touches Impr et Maj + Impr marchent toujours.
+- **Tor ne reste plus bloqué à 5 %.** Une règle de sécurité trop stricte refusait les paquets de la passerelle une fois chiffrés par le tunnel : Tor voyait « Connection refused », même tunnel monté.
+- **Le câble réseau a son signe et son bouton.** Branché, une prise remplace le Wi-Fi dans la barre ; dans les réglages rapides, le rond « Câble » le coupe et le remet.
+- **Un rond « Éveil » empêche la mise en veille**, dans les réglages rapides : l'écran ne s'éteint plus et ne se verrouille plus tout seul. Une tasse reste dans la barre pour ne pas l'oublier ; un appui dessus l'éteint. Super + L et la fermeture du capot marchent toujours ; verrouiller l'éteint aussi.
+- **Le haut-parleur de la barre suit le volume** : barré quand le son est coupé, sans arc à zéro, un arc jusqu'à la moitié, deux au-delà.
+- **Les machines Whonix ressemblent maintenant à celles de tout le monde.** Leur matériel virtuel est celui des définitions officielles de Whonix ; seule la façon de les relier au réseau diffère, du côté du portable. Avant, il s'en écartait (cœurs, mémoire, horloges, son), et leurs adresses matérielles étaient les mêmes sur tous les portables d'Igor. Après l'installation, éteignez puis rallumez la passerelle une fois.
+- **Après une mise en veille**, la passerelle redémarre dès une minute d'écart, et un navigateur Tor resté ouvert est signalé : son heure est fausse, il faut le rouvrir.
+- **Une alerte de sécurité refermée** dans un outil de développement d'Igor (`vite`). Il ne sert pas à Igor en marche.
+
 ## 0.118.0 — Les machines virtuelles, les écrans et le son d'un geste
 
 Le bureau du portable seulement.

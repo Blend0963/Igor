@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -39,10 +40,14 @@ class Banc:
     def lire(self):
         env = {"PATH": f"{self.t / 'bin'}:{os.environ['PATH']}", "FAUX": str(self.t), "IGOR_WHONIX_IMAGE": str(self.t / "image"),
                "IGOR_WHONIX_RESEAU": str(self.t / "net"), "IGOR_WHONIX_TCP": str(self.t / "tcp"), "IGOR_WHONIX_UID": "791",
-               "IGOR_WHONIX_POSTES": "p1.service p2.service"}
+               "IGOR_WHONIX_POSTES": "p1.service p2.service", "IGOR_WHONIX_VEILLE": str(self.t / "veille"), "IGOR_WHONIX_MAJ": str(self.t / "etat")}
         r = subprocess.run(["bash", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=20)
         assert r.returncode == 0 and r.stderr == "", r.stderr
-        return dict(l.split("=") for l in r.stdout.splitlines())
+        lu = dict(l.split("=") for l in r.stdout.splitlines())
+        self.age, self.veille = lu.pop("age", None), lu.pop("veille", None)
+        self.heure = lu.pop("posteheure", None)
+        self.maj = (lu.pop("majpasserelle", None), lu.pop("majposte", None))
+        return lu
 
 
 @pytest.fixture
@@ -89,7 +94,7 @@ def test_pont_debranche_ou_illisible(banc):
 def test_une_passerelle_en_panne_est_a_l_arret_et_le_releve_ne_fait_que_demander(banc):
     banc.unite("igor-whonix-passerelle.service", "failed")
     assert banc.lire()["passerelle"] == "arret"
-    assert all(l.startswith("show -P ActiveState ") for l in (banc.t / "journal").read_text().splitlines())
+    assert all(l.startswith(("show -P Active", "show --timestamp=unix -P Active")) for l in (banc.t / "journal").read_text().splitlines())
     code = "\n".join(l.split("#", 1)[0] for l in SCRIPT.read_text().splitlines())
     assert not re.search(r"systemctl (start|stop|restart)|pkexec|sudo", code)
 
@@ -101,10 +106,67 @@ def test_passerelle_eteinte_un_navigateur_reste_ouvert_et_se_voit(banc):
 
 
 @avec_bash
+def test_l_age_et_le_mot_de_la_veille(banc):
+    faux = banc.t / "bin" / "systemctl"
+    depuis = int(time.time() - 40)
+    faux.write_text(f'#!/usr/bin/env bash\n[ "$4" = ActiveEnterTimestamp ] && echo @{depuis} || echo active\n')
+    (banc.t / "veille").write_text("horloge\n")
+    banc.lire()
+    assert 38 <= int(banc.age) <= 50 and banc.veille == "horloge"
+    (banc.t / "veille").write_text("$(id)\n")
+    banc.lire()
+    assert banc.veille == "rien"
+
+
+@avec_bash
+def test_les_jours_depuis_la_derniere_mise_a_jour_dite_faite(banc):
+    banc.lire()
+    assert banc.maj == ("999", "999")
+    (banc.t / "etat").mkdir()
+    for quoi, jours in (("passerelle", 9), ("poste", 0)):
+        f = banc.t / "etat" / f"whonix-maj-{quoi}"
+        f.touch()
+        os.utime(f, (time.time() - jours * 86400 - 60,) * 2)
+    banc.lire()
+    assert banc.maj == ("9", "0")
+
+
+@avec_bash
+def test_l_heure_fausse_d_un_navigateur_ouvert(banc):
+    (banc.t / "postes").write_text("heure\n")
+    banc.lire()
+    assert banc.heure == "non"                    # aucun navigateur ouvert : rien à dire
+    banc.unite("p1.service", "active")
+    banc.lire()
+    assert banc.heure == "oui"
+
+
+@avec_bash
 def test_une_passerelle_qui_s_eteint_tourne_encore(banc):
     banc.unite("igor-whonix-passerelle.service", "deactivating")
     (banc.t / "tcp").write_text(ENTETE + prise("08080808:01BB"))
     assert banc.lire() == {"passerelle": "fin", "pont": "oui", "liaisons": "1", "postes": "0"}
+
+
+def test_la_mise_a_jour_est_annoncee_apres_une_semaine_ou_si_jamais_notee():
+    from test_surcouche_js import js
+    base = "passerelle=marche\npont=oui\nliaisons=1\npostes=0\n"
+    lu = js("whonix.js", "lire", base + "majpasserelle=6\nmajposte=0\n")
+    assert js("whonix.js", "rappel", lu) == "" and js("whonix.js", "vueMaj", "reliee", lu)["mot"] == ""
+    lu = js("whonix.js", "lire", base + "majpasserelle=7\nmajposte=999\n")
+    assert js("whonix.js", "enRetard", lu) == ["passerelle", "poste"]
+    assert "Whonix n'installe rien tout seul" in js("whonix.js", "rappel", lu)
+    assert js("whonix.js", "vueMaj", "reliee", lu)["mot"] == "Whonix à mettre à jour"
+    # Une panne passe avant ; sans Whonix, aucun rappel.
+    assert js("whonix.js", "vueMaj", "bloquee", lu)["mot"] == "Tor bloqué"
+    assert js("whonix.js", "rappel", js("whonix.js", "lire", "passerelle=absente\nmajpasserelle=999\nmajposte=999\n")) == ""
+
+
+def test_la_commande_de_mise_a_jour_ne_note_que_ce_que_l_on_dit_fait():
+    n = (RACINE / "nixos" / "whonix.nix").read_text()
+    maj = n[n.index("      maj)\n"):n.index("      etat)\n")]
+    assert maj.index('= fait ] || exit 0') < maj.index("whonix-maj-$2")
+    assert "sudo" not in maj and "pkexec" not in maj
 
 
 def test_le_repli_du_tunnel_ne_prend_pas_les_cartes_de_whonix_pour_le_tunnel():
@@ -125,7 +187,14 @@ def etat(texte, tunnel):
     ("passerelle=arret\npont=non\nliaisons=0\npostes=0\n", True, "arret"),
     ("passerelle=marche\npont=oui\nliaisons=0\npostes=0\n", True, "attente"),
     ("passerelle=marche\npont=oui\nliaisons=2\npostes=0\n", True, "reliee"),
-    ("passerelle=fin\npont=oui\nliaisons=2\npostes=0\n", True, "attente"),
+    ("passerelle=fin\npont=oui\nliaisons=2\npostes=0\n", True, "fin"),
+    ("passerelle=marche\npont=oui\nliaisons=0\npostes=0\nage=20\nveille=rien\n", True, "demarre"),
+    ("passerelle=marche\npont=oui\nliaisons=0\npostes=0\nage=20\nveille=horloge\n", True, "recale"),
+    ("passerelle=fin\npont=oui\nliaisons=1\npostes=0\nage=9999\nveille=reconnexion\n", True, "recale"),
+    ("passerelle=marche\npont=oui\nliaisons=1\npostes=0\nage=20\nveille=horloge\n", True, "reliee"),
+    ("passerelle=marche\npont=oui\nliaisons=2\npostes=0\nage=9999\nveille=remis\n", True, "heure"),
+    ("passerelle=marche\npont=oui\nliaisons=0\npostes=0\nage=900\nveille=abandon\n", True, "bloquee"),
+    ("passerelle=marche\npont=oui\nliaisons=0\npostes=0\nage=20\nveille=horloge\n", False, "coupee"),
     # Tunnel descendu : une liaison encore inscrite dans le noyau est morte ; rien ne sort.
     ("passerelle=marche\npont=oui\nliaisons=2\npostes=0\n", False, "coupee"),
     # Débranchée du pont : les navigateurs ne la joignent pas, le témoin n'est pas vert.
@@ -138,7 +207,7 @@ def test_l_etat_montre(texte, tunnel, voulu):
 @avec_node
 def test_un_releve_abime_ne_dit_rien():
     from test_surcouche_js import js
-    assert js("whonix.js", "lire", "passerelle=<b>\nliaisons=-4\npostes=999999\n") == {"passerelle": "", "pont": False, "liaisons": 0, "postes": 0}
+    assert js("whonix.js", "lire", "passerelle=<b>\nliaisons=-4\npostes=999999\n") == {"passerelle": "", "pont": False, "liaisons": 0, "postes": 0, "age": 9999, "veille": "rien", "majpasserelle": 0, "majposte": 0, "posteheure": False}
 
 
 def test_la_surcouche_ne_lance_que_le_releve():

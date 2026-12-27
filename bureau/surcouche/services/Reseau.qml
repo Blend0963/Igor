@@ -16,7 +16,14 @@ Singleton {
     // -1 inconnu (ni relevé du système ni outil) → la pastille et la tuile s'effacent
     readonly property int tunnel: Theme.demo ? (Quickshell.env("IGOR_OUVRIR") === "tunnel-essai" ? 2 : 1) : (reel.item ? reel.item.tunnel : -1)
     readonly property bool avion: Theme.demo ? demoAvion : (reel.item ? reel.item.avion : false)
-    property bool demoWifi: true
+    // Le câble (Ethernet) : branché (la prise a du signal), relié (le réseau passe par lui).
+    readonly property bool cableBranche: Theme.demo ? demoCable : (reel.item ? reel.item.cableBranche : false)
+    readonly property bool cable: Theme.demo ? demoCable && demoCableRelie : (reel.item ? reel.item.cable : false)
+    readonly property bool cableEnCours: Theme.demo ? false : (reel.item ? reel.item.cableEnCours : false)
+    function basculerCable() { if (Theme.demo) demoCableRelie = !demoCableRelie; else if (reel.item) reel.item.basculerCable(); }
+    readonly property bool demoCable: Quickshell.env("IGOR_DEMO_CABLE") === "1"
+    property bool demoCableRelie: true
+    property bool demoWifi: !demoCable
     property bool demoBluetooth: true
     property bool demoAvion: false
 

@@ -14,6 +14,20 @@ Item {
     readonly property string wifiDetail: !wifi ? "éteint" : wifiRelie ? "relié" : "non relié"
     function basculerWifi() { Networking.wifiEnabled = !Networking.wifiEnabled; }
 
+    // ----- le câble -----
+    readonly property var prises: Networking.devices.values.filter(d => d.type === DeviceType.Wired && d.nmManaged && (d.hasLink || d.connected))
+    readonly property bool cableBranche: prises.length > 0
+    readonly property bool cable: prises.some(d => d.connected)
+    readonly property bool cableEnCours: !cable && prises.some(d => d.state === ConnectionState.Connecting)
+    function basculerCable() {
+        // Couper vaut aussi pour une prise qui cherche encore son adresse : sinon elle se relierait juste après.
+        var couper = cable || cableEnCours;
+        prises.forEach(d => {
+            if (couper) { if (d.state === ConnectionState.Connected || d.state === ConnectionState.Connecting) d.disconnect(); }
+            else if (d.network && !d.connected) d.network.connect();
+        });
+    }
+
     // ----- Bluetooth -----
     readonly property var adaptateur: Bluetooth.defaultAdapter
     readonly property bool bluetoothPresent: adaptateur !== null
