@@ -2,7 +2,7 @@
 
 Pour un Framework 13 (AMD 7040), juste après l'installateur graphique de NixOS. Comptez une heure, dont beaucoup de téléchargement.
 
-> **Ce qui est essayé, et ce qui ne l'est pas.** Toute la configuration a été *évaluée* par Nix (elle est cohérente, chaque option existe). La configuration de Hyprland a été vérifiée par Hyprland lui-même (`--verify-config`), les règles du coupe-circuit ont été chargées dans un vrai noyau, dans un réseau isolé, et la surcouche (barre, volet, réglages rapides) a tourné sur un banc sans écran, avec des données fictives. La cloison du navigateur isolé a été essayée avec une sonde à la place du navigateur ; la machine jetable a été construite et démarrée une fois, en émulation lente (sans KVM), jusqu'au fichier ouvert en lecture seule : ni son réseau coupé ni sa fenêtre sous Hyprland n'ont été regardés ; USBGuard n'a été qu'évalué (il n'y a pas d'USB sur le banc). **Rien n'a tourné sur un vrai portable** : ni l'écran, ni le flou, ni le verrouillage, ni l'empreinte, ni le tunnel, ni le son, ni la luminosité. Suivez la partie « À vérifier » à la fin, et lisez la partie « Revenir en arrière » **avant** de commencer.
+> **Ce qui est essayé, et ce qui ne l'est pas.** Toute la configuration a été *évaluée* par Nix (elle est cohérente, chaque option existe). La configuration de Hyprland a été vérifiée par Hyprland lui-même (`--verify-config`), les règles du coupe-circuit ont été chargées dans un vrai noyau, dans un réseau isolé, et la surcouche (barre, volet, réglages rapides) a tourné sur un banc sans écran, avec des données fictives. La cloison du navigateur isolé a été essayée avec une sonde à la place du navigateur, dans un bureau sans écran qui n'est pas Hyprland (la sonde y vérifie que l'écran reçu est celui du compositeur du navigateur, pas celui du bureau) ; la machine jetable a été construite et démarrée une fois, en émulation lente (sans KVM), jusqu'au fichier ouvert en lecture seule : ni son réseau coupé ni sa fenêtre sous Hyprland n'ont été regardés ; USBGuard n'a été qu'évalué (il n'y a pas d'USB sur le banc). **Rien n'a tourné sur un vrai portable** : ni l'écran, ni le flou, ni le verrouillage, ni l'empreinte, ni le tunnel, ni le son, ni la luminosité. Suivez la partie « À vérifier » à la fin, et lisez la partie « Revenir en arrière » **avant** de commencer.
 
 Quelques mots de NixOS, pour s'y retrouver :
 
@@ -53,7 +53,7 @@ Dans `igor.nix`, changez : `utilisateur` (le nom de votre compte), `piece`, `wif
 
 Le tunnel relie le portable à la maison, où qu'il soit. Son fichier contient une clé secrète : **c'est vous qui le déposez, à la main, à un seul endroit du portable.** Il ne va dans aucun dépôt, ni dans `/etc/nixos`, ni dans un message. La configuration d'Igor ne contient que son chemin.
 
-Branchez la clé USB qui le porte, repérez son chemin (`lsblk` montre les disques ; un fichier copié dans votre dossier personnel fait aussi l'affaire), puis :
+Branchez la clé USB qui le porte (et **débranchez-la avant l'étape 4** : au premier démarrage, USBGuard accepte pour toujours tout ce qui est branché à ce moment-là, voir l'étape 8), repérez son chemin (`lsblk` montre les disques ; un fichier copié dans votre dossier personnel fait aussi l'affaire), puis :
 
 ```sh
 sudo install -d -m 700 /etc/igor
@@ -129,7 +129,7 @@ Appairer, c'est présenter ce portable à Igor, une fois. Le tunnel doit être m
 
    `igor etat` doit répondre « Igor est là », et le volet (Super + V) permet alors de lui écrire.
 5. **La maison et la voix** demandent des droits au rôle de ce PC, à donner sur le site d'Igor (Appareils) : le droit de parler (`talk`) pour la voix, et pour chaque appareil de la maison le droit de le lire (`read`) ou de le commander (`call`). Sans eux, le volet répond « Cette machine n'a pas le droit de faire cela » et le reste marche. Les tuiles de la pièce n'apparaissent que si `piece`, dans `igor.nix`, est **exactement** le nom d'une zone de Home Assistant (majuscules et accents compris).
-6. **Le micro** ne s'ouvre que lorsque vous tenez la touche d'Igor (F12) ou Super + I, 30 secondes au plus, avec un témoin rouge dans la barre ; jamais écran verrouillé, jamais sur un ordre d'Igor. L'enregistrement part au site d'Igor pour être transcrit, puis il est supprimé du portable.
+6. **Le micro** ne s'ouvre que lorsque vous tenez la touche d'Igor (F12) ou Super + I, 30 secondes au plus, avec un témoin rouge dans la barre ; jamais écran verrouillé (si l'écran se verrouille pendant l'écoute, elle s'arrête dans la seconde et rien n'est envoyé), jamais sur un ordre d'Igor. L'enregistrement part au site d'Igor pour être transcrit, puis il est supprimé du portable.
 
 La clé de ce portable est créée sur place, dans `~/.config/igor/`, et n'en sort jamais : ne la copiez nulle part. Pour recommencer l'appairage, supprimez l'appareil sur le site, puis refaites ces étapes.
 
@@ -137,18 +137,38 @@ La clé de ce portable est créée sur place, dans `~/.config/igor/`, et n'en so
 
 Le rôle dit ce que ce PC a le droit de demander à Igor. Il se crée sur le site d'Igor (Appareils, rôles), avant l'appairage. Deux choix.
 
-**Le PC administrateur** : il fait tout ce que fait le téléphone (vos fils de discussion, Igor Code compris, toute la maison, la voix).
+**Le PC administrateur** : il fait presque tout ce que fait le téléphone (vos fils de discussion, Igor Code compris, toute la maison, la voix, les pages d'administration).
 
 ```json
 { "name": "pc", "device": true, "bureau": true, "admin": true, "talk": true, "notify": true,
   "read": ["*"], "call": [{ "services": ["*"], "entities": ["*"], "bare": true }] }
 ```
 
-- Ce que cela donne : le volet écrit dans **les mêmes fils que le téléphone** (on commence sur l'un, on continue sur l'autre), la liste et la recherche de vos fils, les fils d'Igor Code, la maison entière dans le lanceur et le volet.
-- Ce que cela expose : **la clé de ce PC vaut alors celle du téléphone**. Un PC volé et ouvert, ou un programme malveillant dans votre session, peut lire tous vos fils, commander toute la maison et faire travailler Igor Code. Le disque chiffré, le verrouillage et la suppression de l'appareil sur le site (qui coupe tout, tout de suite) sont vos protections.
-- Ce que cela ne change pas : les ordres que le PC accepte **du** site restent les trois mêmes (verrouiller, concentration, notification), jamais de déverrouillage, jamais de commande libre. Et le PC n'exécute rien de ce qu'un fil contient : Igor Code travaille sur le serveur d'Igor, le volet n'affiche que du texte.
+Ce que cela donne : le volet écrit dans **les mêmes fils que le téléphone** (on commence sur l'un, on continue sur l'autre), la liste et la recherche de vos fils, les fils d'Igor Code, la maison entière dans le lanceur et le volet.
 
-**Le PC borné** : sans `"admin": true`, et avec `read` et `call` réduits aux appareils que vous nommez (une pièce, par exemple). Le volet garde la pièce, le téléphone, la concentration ; les fils de discussion répondent « Cette machine n'a pas le droit de faire cela ». C'est le bon choix pour un portable qui voyage beaucoup ou qui est prêté.
+**Une clé de PC administrateur volée vaut celle du téléphone.** La clé est un fichier de votre dossier personnel (`~/.config/igor/`) : un PC volé et ouvert, ou un programme malveillant dans votre session (une extension, un paquet, une pièce jointe ouverte), peut s'en servir. Voici, sans rien omettre, ce qu'elle permet :
+
+- **Toute la maison** : lire et commander chaque appareil, serrures, alarme et caméras comprises.
+- **Parler à Igor comme vous**, avec les mêmes outils et la même mémoire : vos notes, votre agenda, ce qu'Igor sait de vous (il peut aussi lui faire retenir des choses), le carnet de la montre (lu : résumés, séances, tracés des sorties).
+- **Votre téléphone, par Igor** : lire les SMS, les notifications et les contacts, **envoyer un SMS, passer un appel**, demander la position du téléphone. Igor demande une confirmation avant un envoi, mais elle se donne dans la même conversation : celui qui tient la clé la donne lui-même.
+- **La voiture et le mur** : envoyer une destination à la voiture, afficher quelque chose sur le mur.
+- **Tous vos fils de discussion** : les lire, les exporter, les supprimer ; et **Igor Code**, qui travaille sur le serveur d'Igor (jamais sur ce PC), dans le réseau de la maison.
+- **Les pages d'administration** : les appareils (confirmer un appareil, en **révoquer** un, le téléphone compris, lever le verrou du désarmement), les **clés des services** (les remplacer), les réglages d'Igor, les **mises à jour**, le lien avec Home Assistant, la mémoire (la lire, l'exporter, retirer un fait).
+
+Ce qui reste au téléphone, même pour un PC administrateur (vérifié par des essais du site) :
+
+- le PC **n'envoie, ne modifie et n'efface rien dans le carnet de la montre** : il le lit seulement ;
+- **aucun « tout effacer »** de vos données personnelles ne s'ouvre depuis un PC : ni le carnet de la montre, ni les trajets, ni la mémoire, ni la musique reconnue ;
+- le PC n'envoie ni position, ni trajet, et n'est jamais commandé comme un téléphone ;
+- les ordres que le PC accepte **du** site restent les trois mêmes (verrouiller, concentration, notification) : jamais de déverrouillage, jamais de commande libre. Et le PC n'exécute rien de ce qu'un fil contient : le volet n'affiche que du texte.
+
+**Révoquer ce PC** (perdu, volé, ou au moindre doute) : depuis le téléphone ou n'importe quel navigateur, ouvrez le site d'Igor, **Appareils**, la ligne de ce PC, et supprimez-le (ou révoquez-le). Sa clé ne vaut plus rien tout de suite, pour tout. Si le PC a pu servir entre-temps, regardez la liste des appareils (rien d'inconnu, rien de révoqué), et remplacez les clés des services. Vos autres protections : le disque chiffré, le verrouillage automatique.
+
+**Le PC borné** : sans `"admin": true`, et avec `read` et `call` réduits aux appareils que vous nommez (une pièce, par exemple) ; jamais une serrure, une alarme ou une caméra (le site refuse un tel rôle). C'est le bon choix pour un portable qui voyage beaucoup ou qui est prêté.
+
+- Le volet garde la pièce, le téléphone (le voir, le faire sonner, le retrouver : sa position se lit), la concentration, et **la question simple** : vous écrivez ou dites une question, Igor répond, avec les seuls appareils que le rôle permet, sans rien retenir.
+- **Les fils de discussion lui sont fermés** : ni liste, ni lecture, ni export, ni suppression. Le volet le dit (« Sur ce PC, Igor répond aux questions simples »), et ne propose ni « Vos fils » ni la recherche des fils. Ni notes, ni agenda, ni montre, ni Igor Code, ni page d'administration.
+- Une clé de PC borné volée donne donc : ces appareils-là, la question simple, la position et la sonnerie de votre téléphone, la concentration. Rien de plus.
 
 ## 6. Activer l'empreinte
 
@@ -158,7 +178,7 @@ fprintd-enroll                          # posez le doigt plusieurs fois sur le b
 fprintd-verify                          # pour contrôler
 ```
 
-Ensuite le doigt déverrouille l'écran et confirme une demande d'administrateur **faite à l'écran** (la fenêtre de l'agent). `sudo` dans un terminal demande toujours le mot de passe : un programme de votre session pourrait sinon lancer `sudo` au moment où vous posez le doigt pour autre chose. L'ouverture de session au démarrage demande toujours le mot de passe elle aussi. Pour effacer : `fprintd-delete VOTRE-COMPTE`.
+Ensuite le doigt déverrouille l'écran et confirme une demande d'administrateur **faite à l'écran** (la fenêtre de l'agent). **Attention : le lecteur est aussi le bouton de veille.** N'importe quel programme de votre session peut faire apparaître une telle demande ; un doigt posé à ce moment-là (pour mettre en veille, par exemple) la confirme. Lisez la fenêtre avant de poser le doigt, et refermez celle que vous n'avez pas demandée ; `igor.portable.empreinte = false;` revient au mot de passe seul. `sudo` dans un terminal demande toujours le mot de passe : un programme de votre session pourrait sinon lancer `sudo` au moment où vous posez le doigt pour autre chose. L'ouverture de session au démarrage demande toujours le mot de passe elle aussi. Pour effacer : `fprintd-delete VOTRE-COMPTE`.
 
 ## 7. Le portail d'un Wi-Fi public (hôtel, train)
 
@@ -179,11 +199,13 @@ Avec `usbguard.enable = true;` dans `igor.portable`, un appareil USB branché **
 - **Les règles sont un fichier de ce portable**, `/var/lib/usbguard/rules.conf`. Elles décrivent vos appareils (marque, numéro de série) : elles ne vont dans aucun dépôt ni dans `igor.nix`. Au **premier démarrage**, ce fichier est écrit tout seul avec ce qui est branché à ce moment-là (y compris les appareils internes : lecteur d'empreinte, caméra, Bluetooth). **Débranchez donc avant la première construction tout ce que vous ne voulez pas accepter pour toujours.** Ensuite, ce fichier n'est plus jamais modifié sans vous.
 - **Écran verrouillé, rien de nouveau n'est accepté** : rien n'est jamais accepté sans un geste de vous, et ce geste est impossible écran verrouillé. Seuls les appareils déjà nommés dans vos règles sont acceptés à tout moment (c'est ce qui permet de rebrancher votre clavier habituel).
 
-Quand un appareil est bloqué, une notification le dit : « Appareil USB bloqué », son nom, et ce qu'il prétend être (un « stockage » qui se présente aussi comme « clavier ou souris » est suspect). **Autoriser cette fois** l'accepte jusqu'à ce qu'il soit débranché ; **Ignorer** le laisse bloqué. Ce bouton est un geste local : ni le site ni Igor ne peuvent autoriser un appareil, et ils n'apprennent rien de ce que vous branchez.
+Quand un appareil est bloqué, une notification le dit : « Appareil USB bloqué », son nom, et ce qu'il prétend être (un « stockage » qui se présente aussi comme « clavier ou souris » est suspect). La notification dit **tout** ce que l'appareil prétend être, « clavier ou souris » en premier quand il l'annonce (un clavier peut taper à votre place). **Autoriser cette fois** demande votre **mot de passe d'administrateur (ou le doigt)**, puis l'accepte jusqu'à ce qu'il soit débranché ; **Ignorer** le laisse bloqué. Ce bouton est un geste local : ni le site ni Igor ne peuvent autoriser un appareil, et ils n'apprennent rien de ce que vous branchez.
+
+**Qui peut autoriser un appareil ?** Votre compte n'en a pas le droit par lui-même : il peut seulement voir la liste des appareils. Autoriser demande toujours la confirmation d'administrateur (le bouton, ou `sudo` dans un terminal). Un programme de votre session ne peut donc pas autoriser un appareil en silence ; il peut en revanche **lire la liste de vos appareils USB**, et **faire apparaître une demande de mot de passe** : ne confirmez que celle que vous venez de provoquer.
 
 ```sh
 usbguard list-devices                  # tous les appareils, avec leur numéro ; « block » : bloqué
-usbguard allow-device 12               # autoriser le numéro 12 cette fois (jusqu'au débranchement)
+sudo usbguard allow-device 12          # autoriser le numéro 12 cette fois (jusqu'au débranchement)
 sudo usbguard allow-device -p 12       # l'autoriser pour toujours (une règle est ajoutée au fichier)
 sudo usbguard list-rules               # vos règles, numérotées
 sudo usbguard remove-rule 7            # retirer la règle 7
@@ -196,23 +218,30 @@ sudo sh -c 'umask 077; usbguard generate-policy > /var/lib/usbguard/rules.conf'
 sudo systemctl restart usbguard
 ```
 
-**Si un clavier externe est bloqué** : le clavier du portable marche toujours (`usbguard allow-device` dans un terminal). Sans clavier utilisable : redémarrez avec le clavier branché, il sera accepté. Si rien n'y fait, revenez à la version précédente au démarrage (« Revenir en arrière »), ou écrivez `usbguard.enable = false;`.
+**Si un clavier externe est bloqué** : le clavier du portable marche toujours (`sudo usbguard allow-device` dans un terminal). Sans clavier utilisable : redémarrez avec le clavier branché, il sera accepté. Si rien n'y fait, revenez à la version précédente au démarrage (« Revenir en arrière »), ou écrivez `usbguard.enable = false;`.
 
-Ce que cela ne fait pas : USBGuard ne reconnaît pas un appareil avec certitude (une marque et un numéro de série s'imitent) ; il ne protège pas de ce qui est branché avant le démarrage ; et un programme de votre session peut, comme vous, autoriser un appareil bloqué (`igor.portable.usbguard.autoriserALEcran = false;` retire ce droit, et le bouton avec : seul `sudo usbguard` autorise alors).
+Ce que cela ne fait pas : USBGuard ne reconnaît pas un appareil avec certitude (une marque et un numéro de série s'imitent) ; il ne protège pas de ce qui est branché avant le démarrage ; et il ne vaut que ce que vaut votre confirmation (voir « Qui peut autoriser un appareil ? »). `igor.portable.usbguard.autoriserALEcran = false;` retire l'annonce et le bouton, et le droit de voir la liste : seul `sudo usbguard` sert alors (le changement vaut dès la reconstruction).
 
 ## 9. Les cloisons : le navigateur isolé et la machine jetable
 
 Deux outils pour séparer ce qui est sensible ou douteux du reste. Ce sont des gestes à vous : ni Igor ni le site ne les lancent. **Ce n'est pas Qubes** : lisez ce que chacun ne protège pas.
 
-**Le navigateur isolé** (`navigateurIsole.enable = true;`) : dans le lanceur, « Navigateur isolé », ou `igor-navigateur-banque`. Un navigateur à part, pour la banque ou les impôts : son propre profil (aucune extension, aucun mot de passe, aucun historique partagé avec le navigateur de tous les jours), enfermé dans une cloison d'où il ne voit ni votre dossier personnel, ni vos clés SSH et GPG, ni la configuration et la prise d'Igor. Ses fichiers sont dans `~/.local/share/igor/navigateur-isole/` : `profil/`, et `Téléchargements/`, le seul endroit où il peut déposer un fichier (et le seul où vous pouvez lui en donner un). Votre navigateur ordinaire ne change pas.
+**Le navigateur isolé** (`navigateurIsole.enable = true;`) : dans le lanceur, « Navigateur isolé », ou `igor-navigateur-banque`. Un navigateur à part, pour la banque ou les impôts : son propre profil (aucune extension, aucun mot de passe, aucun historique partagé avec le navigateur de tous les jours), enfermé dans une cloison d'où il ne voit ni votre dossier personnel, ni vos clés SSH et GPG, ni la configuration et la prise d'Igor. **Il s'ouvre dans sa propre fenêtre, avec son propre écran** : un petit compositeur (« cage ») tourne entre lui et votre bureau, et le navigateur ne parle qu'à lui. Il ne peut donc ni taper à votre place dans une autre fenêtre, ni capturer votre écran, ni lire votre presse-papiers. Ses fichiers sont dans `~/.local/share/igor/navigateur-isole/` : `profil/`, et `Téléchargements/`, le seul endroit où il peut déposer un fichier (et le seul où vous pouvez lui en donner un). Votre navigateur ordinaire ne change pas.
 
 - Il protège : vos fichiers et vos clés d'une page ou d'une extension malveillante dans ce navigateur ; votre session bancaire de ce qui traîne dans le navigateur de tous les jours.
-- Il ne protège pas : du reste du portable (un programme malveillant dans votre session lit son dossier comme vous) ; d'une faille du noyau ; de l'écran et du presse-papiers, qui sont partagés (ce que vous copiez ailleurs, il peut le lire). Il n'a ni son ni micro. Il sort par le même réseau que le reste (le tunnel).
+- Il protège aussi, même si le navigateur lui-même est pris par une page : votre écran, votre clavier et votre presse-papiers (il n'a que sa fenêtre), et les logiciels X11 (il ne voit pas XWayland).
+- Le prix : **pas de copier-coller** entre le bureau et ce navigateur (un mot de passe se tape, ou s'enregistre dans ce navigateur) ; ni son, ni micro, ni caméra ; les raccourcis du bureau (Super + …) restent ceux du bureau.
+- Il ne protège pas : du reste du portable (un programme malveillant dans votre session lit son dossier comme vous) ; d'une faille du noyau, de la carte graphique ou de « cage » ; de ce qui écoute sur le portable lui-même (il a le même réseau que le reste, par le tunnel). Si un dossier de son profil a été remplacé par un lien, il refuse de démarrer et le dit.
+- Non essayé sur un vrai bureau Hyprland (fenêtre, taille, clavier) : essayé ici dans un bureau sans écran. S'il ne s'ouvre pas, lancez `igor-navigateur-banque` dans un terminal pour lire l'erreur.
 
 **La machine jetable** (`machineJetable.enable = true;`) : `igor-jetable facture.pdf`, ou « Ouvrir dans une machine jetable » sur un fichier. Une petite machine virtuelle s'ouvre dans une fenêtre, avec **une copie** du fichier, en lecture seule ; à la fermeture, tout ce qui s'y est passé est perdu. Pas de réseau, pas de disque, aucun accès à votre dossier personnel, et rien n'en revient vers le portable (ni fichier, ni presse-papiers). `igor-jetable --reseau` lui donne le réseau, pour cette fois seulement ; `igor-jetable` seul ouvre une machine vide.
 
 - Elle protège : le portable d'un fichier piégé (un PDF, une image, une archive) : ce qu'il déclenche reste dans la machine, sans réseau pour appeler dehors, et disparaît.
-- Elle ne protège pas : d'une faille de la machine virtuelle elle-même (QEMU, KVM), rare mais qui donnerait votre session ; avec `--reseau`, la machine joint Internet et aussi ce qui écoute sur le portable. Elle lit les logiciels du portable (le dossier `/nix/store`, où il n'y a aucun fichier personnel) : elle sait donc ce qui est installé.
+- Elle ne protège pas : d'une faille de la machine virtuelle elle-même (QEMU, KVM), rare mais qui donnerait votre session ; avec `--reseau`, la machine joint Internet et aussi ce qui écoute sur le portable. Elle lit les logiciels du portable (le dossier `/nix/store`) : elle sait donc ce qui est installé.
+
+**Ce que les deux cloisons peuvent lire malgré tout** : le dossier `/nix/store`, lisible de tous. Il ne contient aucun fichier personnel ni aucune clé, mais il contient la configuration du portable, donc ce que vous avez écrit dans `igor.nix` : le nom de votre compte, le nom de vos Wi-Fi de la maison, la pièce. N'écrivez jamais un secret dans un fichier `.nix`.
+
+**Le presse-papiers garde un historique sur le disque** (`~/.cache/cliphist`) : un mot de passe copié y reste, lisible de tout programme de votre session. `cliphist wipe` le vide. (Ce que vous copiez dans le navigateur isolé n'y va pas : il a son propre presse-papiers.)
 - La première construction télécharge environ 1,2 Go. Elle prend 2 Go de mémoire (`igor.portable.machineJetable.memoire`). Pour lire d'autres formats : `igor.portable.machineJetable.paquets = pkgs: [ pkgs.libreoffice ];`.
 
 ## Revenir en arrière
