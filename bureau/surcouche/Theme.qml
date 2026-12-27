@@ -18,10 +18,11 @@ Singleton {
     readonly property int court: animations ? Math.round(duree * 0.6) : 0
     readonly property int moyen: animations ? duree : 0
     readonly property int long_: animations ? Math.round(duree * 1.25) : 0
+    readonly property int lent: animations ? Math.round(duree * 2) : 0       // ce qui traverse : une notification
     readonly property int courbe: Easing.OutCubic
 
     // ----- couleurs -----
-    readonly property color fond: "#1d1d1d"            // les fenêtres, mates et pleines
+    readonly property color fond: "#272727"            // les fenêtres, mates et pleines
     readonly property color verreSombre: "#232221"     // le verre quand il n'y a pas de carte graphique
     readonly property color aplat: Qt.rgba(1, 1, 1, 0.10)        // un bouton rond, une glissière, une tuile
     readonly property color aplatDoux: Qt.rgba(1, 1, 1, 0.07)    // un bloc, un champ

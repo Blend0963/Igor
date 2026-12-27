@@ -8,6 +8,7 @@ import numpy as np
 from PIL import Image
 
 L, H, COUCHES = 2880, 1920, 7
+CLARTE = 0.55      # le relief reste nettement plus sombre que les fenêtres (#272727) : elles s'en détachent sans contour
 
 
 def suite(graine=7):
@@ -33,6 +34,7 @@ def main():
         ombre = 1 - 0.28 * np.clip((y - (base - ampleur)) / (3 * ampleur), 0, 1)
         couvre = np.clip(np.arange(H)[:, None] - ligne[None, :] + 0.5, 0, 1)[..., None]      # bord adouci
         img = img * (1 - couvre) + (couleur * ombre)[:, None, :] * couvre
+    img *= CLARTE
     # un grain d'un demi-ton : sans lui, ces gris voisins feraient des bandes à l'écran
     img += np.random.default_rng(7).triangular(-1, 0, 1, (H, L, 1))
     Image.fromarray(np.clip(img + 0.5, 0, 255).astype("uint8")).save(pathlib.Path(__file__).with_name("relief.jpg"), quality=96, subsampling=0)

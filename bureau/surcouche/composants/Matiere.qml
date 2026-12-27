@@ -14,7 +14,7 @@ Rectangle {
     antialiasing: true
     color: genre === "plein" ? Theme.plein : genre === "ambre" ? Theme.ambre : genre === "rouge" ? Theme.rouge
         : genre === "doux" ? Theme.aplatDoux : genre === "fort" ? Theme.aplatFort : genre === "rien" ? Qt.rgba(1, 1, 1, 0) : Theme.aplat
-    Behavior on color { ColorAnimation { duration: Theme.court } }
+    Behavior on color { ColorAnimation { duration: Theme.moyen } }
     Rectangle {
         anchors.fill: parent
         radius: parent.radius

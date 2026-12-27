@@ -5,7 +5,10 @@ les variables de Firefox sont cherchées dans le vrai Firefox (nixos/essai-habil
 import re
 from pathlib import Path
 
-NIXOS = Path(__file__).resolve().parents[1] / "nixos"
+import pytest
+
+BUREAU = Path(__file__).resolve().parents[1]
+NIXOS = BUREAU / "nixos"
 HYPRLAND = "\n".join(l.split("--", 1)[0] for l in (NIXOS / "hyprland.nix").read_text().splitlines())
 HABILLAGE = (NIXOS / "habillage.nix").read_text()
 VERROU = (NIXOS / "verrou.nix").read_text()
@@ -14,7 +17,7 @@ VERROU = (NIXOS / "verrou.nix").read_text()
 def test_les_fenetres_n_ont_pas_de_contour_et_se_tirent_quand_meme_par_le_bord():
     assert "border_size = 0" in HYPRLAND and "border_size = 1" not in HYPRLAND
     assert "active_border" not in HYPRLAND
-    for reglage in ("rounding = 16", "gaps_in = 6", "gaps_out = 12", "dim_inactive = true", "dim_strength = 0.14",
+    for reglage in ("rounding = 16", "gaps_in = 6", "gaps_out = 12", "dim_inactive = true", "dim_strength = 0.07",
                     "resize_on_border = true", "extend_border_grab_area = 12"):
         assert HYPRLAND.count(reglage) == 1, reglage
 
@@ -46,7 +49,7 @@ def test_le_flou_ne_vaut_que_pour_le_verre_vivant_et_le_secours_des_panneaux():
 
 
 def test_firefox_est_ambre_et_aucun_site_n_est_touche():
-    assert 'ambre = "e2a94a"' in HABILLAGE and 'surAmbre = "1a1408"' in HABILLAGE and 'mat = "1d1d1d"' in HABILLAGE
+    assert 'ambre = "e2a94a"' in HABILLAGE and 'surAmbre = "1a1408"' in HABILLAGE and 'mat = "272727"' in HABILLAGE
     for jeton in ("--color-accent-primary: #${c.ambre}", "--button-text-color-primary: #${c.surAmbre}", "--focus-outline-color: #${c.ambre}",
                   "--toolbox-background-color: #${c.mat}", "--toolbar-background-color: #${c.mat}"):
         assert jeton in HABILLAGE, jeton
@@ -77,3 +80,69 @@ def test_le_verrou_a_le_fond_du_bureau_et_un_champ_sans_contour():
     # Aucun libellé ne réclame les messages d'empreinte d'hyprlock, codés en anglais et non traduisibles.
     for jeton in ("$FPRINTPROMPT", "$FPRINTFAIL", "$FAIL", "$PAMPROMPT"):
         assert jeton not in VERROU, jeton
+
+
+# ----- retours du 27 décembre 2026 : fenêtres qui se détachent, pile, mouvements -----
+
+def _code(*chemin):
+    texte = (BUREAU / "surcouche").joinpath(*chemin).read_text()
+    return "\n".join(l.split("//", 1)[0] for l in texte.splitlines())
+
+
+def test_une_fenetre_sans_la_main_reste_plus_claire_que_le_fond_d_ecran():
+    image = pytest.importorskip("PIL.Image")
+    histo = image.open(BUREAU / "surcouche" / "fond" / "relief.jpg").convert("L").histogram()
+    total, cumul, clair = sum(histo), 0, 0
+    for valeur, n in enumerate(histo):
+        cumul += n
+        if cumul >= 0.995 * total:
+            clair = valeur
+            break
+    mat = int(re.search(r'mat = "(..)', HABILLAGE).group(1), 16)
+    sombre = float(re.search(r"dim_strength = ([0-9.]+)", HYPRLAND).group(1))
+    assert mat * (1 - sombre) >= clair + 5, (mat, clair)
+
+
+def test_la_pile_a_la_hauteur_des_pictogrammes():
+    pile = _code("composants", "Pile.qml")
+    assert float(re.search(r"haut: ([0-9.]+)", pile).group(1)) <= 15
+    assert "height: 18" not in pile
+
+
+def test_toute_animation_suit_les_durees_du_theme():
+    # IGOR_SANS_ANIMATION doit tout couper : aucune durée écrite en dur dans une animation.
+    for f in (BUREAU / "surcouche").rglob("*.qml"):
+        if "banc" in f.parts or "Theme.animations" in f.read_text():      # (ceux-là se coupent eux-mêmes)
+            continue
+        for ligne in f.read_text().splitlines():
+            ligne = ligne.split("//", 1)[0]
+            if re.search(r"(Number|Color)Animation", ligne) and "duration:" in ligne:
+                assert re.search(r"duration: .*(Theme\.(court|moyen|long_|lent)|duree)", ligne), (f.name, ligne)
+
+
+def test_la_question_du_bas_se_croise_et_oui_attend_d_etre_en_place():
+    bas = _code("panneaux", "Rapide.qml").split("id: bas", 1)[1]
+    assert "visible: rapide.aConfirmer" not in bas           # plus de bascule sèche
+    oui = bas.split('texte: "Non"', 1)[0].rsplit("Row {", 1)[1]
+    assert "enabled: bas.demande && bas.croise > 0.95" in oui
+
+
+def test_une_notification_garde_ses_mots_en_partant_et_la_fenetre_l_attend():
+    notifs, fenetre = _code("services", "Notifs.qml"), _code("panneaux", "Notifications.qml")
+    figer = notifs.split("function figer()", 1)[1].split("\n        }", 1)[0]
+    for champ in re.findall(r"^        property \w+ (\w+):", notifs, re.M):
+        assert champ in ("n", "part") or f"{champ} = {champ};" in figer, champ
+    assert "visible: Notifs.cartes.length > 0" in fenetre and "fenetre.prete &&" in fenetre
+
+
+def test_les_points_des_espaces_ne_se_redessinent_pas_d_un_bloc():
+    assert "model: points.places" in _code("composants", "Points.qml")
+    assert "Repeater" not in _code("barre", "EspacesHyprland.qml")
+
+
+def test_les_signes_qui_ouvrent_les_reglages_ne_font_qu_un_bouton():
+    barre = _code("barre", "Barre.qml")
+    assert barre.count('fenetre.basculer("rapide")') == 1
+    groupe = barre.split("id: reglages", 1)[1]
+    assert "enabled: false" in groupe and "Pile {" in groupe and "onActive" not in groupe
+    assert "reprendreTunnel" not in groupe and '"whonix"' not in groupe      # ce qui agit autrement reste dehors

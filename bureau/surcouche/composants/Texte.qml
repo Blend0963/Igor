@@ -9,4 +9,5 @@ Text {
     font.pixelSize: 15
     renderType: Text.NativeRendering
     elide: Text.ElideRight
+    Behavior on color { ColorAnimation { duration: Theme.court } }
 }

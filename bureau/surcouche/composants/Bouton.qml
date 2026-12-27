@@ -13,7 +13,8 @@ Item {
     height: hauteur
     width: libelle.implicitWidth + 32
     opacity: actif ? 1 : 0.45
-    scale: zone.pressed ? 0.97 : 1
+    Behavior on opacity { NumberAnimation { duration: Theme.court } }
+    scale: zone.pressed ? 0.95 : 1
     Behavior on scale { NumberAnimation { duration: Theme.court; easing.type: Theme.courbe } }
 
     Matiere { anchors.fill: parent; genre: bouton.ton === "or" ? "ambre" : bouton.ton === "rouge" ? "rouge" : ""; rayon: bouton.hauteur / 2; survol: zone.containsMouse; presse: zone.pressed }

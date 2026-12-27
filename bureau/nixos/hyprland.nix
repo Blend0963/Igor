@@ -93,7 +93,7 @@ let
                      color_inactive = "rgba(00000059)", offset = "0 20", scale = 0.96 },
           -- Les fenêtres qui n'ont pas la main sont un peu assombries (sauf les vidéos et les images : plus bas).
           dim_inactive = true,
-          dim_strength = 0.14,
+          dim_strength = 0.07,
         },
         misc = {
           disable_hyprland_logo = true,

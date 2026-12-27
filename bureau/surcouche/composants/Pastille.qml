@@ -10,20 +10,25 @@ Item {
     property string texte: ""
     property string ton: ""
     property bool eteint: false
+    property bool presente: true      // elle s'ouvre et se referme dans la barre au lieu de surgir
     signal active()
     signal autre()      // clic du milieu ou clic droit
     signal molette(real sens)
 
     readonly property color _couleur: ton === "rouge" ? Theme.rougeClair : ton === "ambre" ? Theme.ambreClair : ton === "vert" ? Theme.vert : Theme.texte
     height: 30
-    width: rang.width + 14
-    opacity: zone.pressed ? 0.6 : eteint ? 0.45 : 1
+    width: presente ? rang.width + 14 : 0
+    visible: presente || opacity > 0.001
+    clip: width < rang.width + 14        // seulement le temps de s'ouvrir, ou de changer de mots
+    opacity: !presente ? 0 : zone.pressed ? 0.6 : eteint ? 0.45 : 1
+    Behavior on width { NumberAnimation { duration: Theme.long_; easing.type: Theme.courbe } }
     Behavior on opacity { NumberAnimation { duration: Theme.court } }
 
     Matiere { anchors.fill: parent; genre: "rien"; rayon: 15; survol: zone.containsMouse }
     Row {
         id: rang
-        anchors.centerIn: parent
+        x: 7
+        anchors.verticalCenter: parent.verticalCenter
         spacing: 7
         Item {
             width: 19; height: 19

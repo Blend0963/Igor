@@ -6,7 +6,7 @@ import Quickshell.Wayland
 PanelWindow {
     anchors { top: true; bottom: true; left: true; right: true }
     exclusionMode: ExclusionMode.Ignore
-    color: "#141414"
+    color: "#0e0e0e"
     mask: Region {}
     WlrLayershell.namespace: "igor-fond"
     WlrLayershell.layer: WlrLayer.Background

@@ -8,13 +8,51 @@ import qs
 Singleton {
     id: notifs
     readonly property var toutes: Theme.demo ? demoToutes : (reel.item ? reel.item.toutes : [])
-    property var surgies: []
+    property var cartes: []                     // ce qu'on voit en haut à droite : les surgies, et celles qui finissent de partir
+    readonly property var surgies: cartes.filter(c => !c.part)
     readonly property bool actif: Theme.demo || reel.item !== null
     readonly property bool usb: Usb.actif       // (ce qui fait vivre le guet des appareils USB bloqués)
 
-    function surgir(n) { if (surgies.indexOf(n) < 0) surgies = surgies.concat([n]); }
-    function retirer(n) { surgies = surgies.filter(x => x !== n); }
-    function fermer(n) { retirer(n); if (Theme.demo) demoToutes = demoToutes.filter(x => x !== n); else n.dismiss(); }
+    // Ce qu'on voit d'une notification. Quand elle part, son texte est recopié : le programme qui l'a envoyée peut la
+    // détruire aussitôt, elle garde ses mots le temps de sortir de l'écran.
+    component Carte: QtObject {
+        property var n: null
+        property bool part: false
+        property string qui: n ? n.appName || "" : ""
+        property string picto: n ? n.picto || "" : ""
+        property string titre: n ? n.summary || "" : ""
+        property string corps: n ? n.body || "" : ""
+        property bool urgente: n !== null && n.urgency === 2
+        property real duree: n ? n.expireTimeout || 0 : 0          // en secondes ; 0 : à nous de choisir
+        property bool actionOr: n !== null && n.actionOr === true
+        property var gestes: n ? (n.actions || []).map(a => a.text) : []
+        function figer() {
+            qui = qui; picto = picto; titre = titre; corps = corps; urgente = urgente; duree = duree; actionOr = actionOr; gestes = gestes;
+            n = null; part = true;
+        }
+    }
+    Component { id: fabrique; Carte {} }
+
+    function surgir(n) { if (!cartes.some(c => c.n === n)) cartes = cartes.concat([fabrique.createObject(notifs, { n: n })]); }
+    // Elle s'en va : la fenêtre la fait sortir de l'écran, puis dit `finie`.
+    function retirer(n) {
+        var c = n ? cartes.find(c => c.n === n) : null;
+        if (!c) return;
+        c.figer();
+        cartes = cartes.slice();                  // (pour que `surgies` suive)
+    }
+    function finie(carte) {
+        if (cartes.indexOf(carte) < 0) return;
+        cartes = cartes.filter(c => c !== carte);
+        carte.destroy(1000);
+    }
+    function agir(carte, rang) {
+        var n = carte.n;
+        if (!n || !n.actions[rang]) return;
+        n.actions[rang].invoke();
+        retirer(n);
+    }
+    function fermer(n) { if (!n) return; retirer(n); if (Theme.demo) demoToutes = demoToutes.filter(x => x !== n); else n.dismiss(); }
     // (Une notification locale, comme celle d'un appareil USB bloqué, a la même forme et son propre `dismiss`.)
     function toutFermer() { var liste = toutes.slice(); for (var i = 0; i < liste.length; i++) fermer(liste[i]); }
 
@@ -30,20 +68,20 @@ Singleton {
     Component.onCompleted: {
         // Les deux notifications du tunnel, telles que « igor-tunnel-etat --avis » les envoie.
         if (Theme.demo && Quickshell.env("IGOR_OUVRIR") === "notifs-tunnel")
-            surgies = [
+            [
                 faux("Igor", "cadenas", "Tunnel connecté", "Tout ce qui sort du portable passe par la maison.", [], false),
                 faux("Igor", "cadenasOuvert", "Le tunnel ne répond pas", "Rien ne sort du portable tant qu'il n'est pas revenu.", ["Réessayer", "Portail Wi-Fi"], true)
-            ];
+            ].forEach(surgir);
         // La notification locale des mises à jour, telle que « igor-maj --avis » l'envoie.
         if (Theme.demo && Quickshell.env("IGOR_OUVRIR") === "notif-maj")
-            surgies = [faux("Igor", "bulle", "Mises à jour", "Des mises à jour sont disponibles depuis 3 jours. Rien ne s'installe tout seul : le volet d'Igor (« Mettre à jour ») ou la commande igor-maj.", [], false)];
+            surgir(faux("Igor", "bulle", "Mises à jour", "Des mises à jour sont disponibles depuis 3 jours. Rien ne s'installe tout seul : le volet d'Igor (« Mettre à jour ») ou la commande igor-maj.", [], false));
         if (Theme.demo && Quickshell.env("IGOR_OUVRIR") === "notifs")
             // Seulement ce qui existe : une notification d'une application, une d'Igor, un appareil USB bloqué.
-            surgies = [
+            [
                 faux("Messagerie", "", "Nouveau message", "« J'arrive dans 10 minutes. »", ["Ouvrir"], false),
                 faux("Igor", "bulle", "", "La machine à laver a terminé.", [], false),
                 faux("USB", "cadenas", "Appareil USB bloqué : Clé de 32 Go", "Il se présente comme : stockage. Il reste bloqué tant que vous ne l'autorisez pas.", ["Autoriser cette fois", "Ignorer"], false)
-            ];
+            ].forEach(surgir);
     }
 
     Loader { id: reel; active: !Theme.demo; source: "reel/NotifsReel.qml" }

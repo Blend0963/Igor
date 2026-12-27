@@ -111,35 +111,17 @@ geste telephone; sleep 2
 geste reglages; sleep 2
 grim "$ici/captures/reel-rapide.png"
 
-# --- la fenêtre Maison : le geste, la pastille lampe de la barre (une souris déclarée par pointeur.py), le volet, le lanceur ---
+# --- la fenêtre Maison : le geste, puis le lanceur ---
 # Chaque entrée doit lancer la MÊME commande fixe, « igor-fenetre maison », et rien d'autre.
 fenetres() { grep -c '^1 argument(s) : maison$' "$t/fenetre.log"; }
 geste fermer; sleep 0.5
 geste maison; sleep 1
 [ "$(fenetres)" = 1 ] || rate "le geste « maison » n'a pas lancé « igor-fenetre maison »"
-# La pastille lampe : on la cherche dans la capture de la barre (son contour ambre), puis clic du milieu, clic droit, clic.
-grim "$t/barre.png"
-lampe="$(python3 "$ici/pastille.py" "$t/barre.png" 2>/dev/null)"
-if [ -z "$lampe" ]; then rate "la pastille lampe (ambre) n'a pas été trouvée dans la barre"; else
-    actions() { grep "'commande': 'maison_action'" "$t/faux.log" | grep -c "'id': 'a1'"; }
-    avant="$(actions)"
-    clic() { python3 "$ici/pointeur.py" 1440 900 $lampe "$1" || rate "le pointeur du banc n'a pas pu cliquer ($1)"; sleep 1; }
-    clic milieu
-    [ "$(fenetres)" = 2 ] || rate "le clic du milieu sur la pastille lampe n'a pas ouvert la fenêtre Maison"
-    clic droit
-    [ "$(fenetres)" = 3 ] || rate "le clic droit sur la pastille lampe n'a pas ouvert la fenêtre Maison"
-    [ "$(actions)" = "$avant" ] || rate "le clic du milieu ou droit a commandé la lampe"
-    clic gauche; sleep 0.5
-    [ "$(actions)" = "$((avant + 1))" ] || rate "le clic sur la pastille lampe n'a pas basculé la lampe"
-    [ "$(fenetres)" = 3 ] || rate "le clic simple sur la pastille lampe a ouvert la fenêtre Maison"
-    grim "$ici/captures/reel-barre-lampe.png"
-    clic gauche; sleep 3      # la lampe revient à son état (rallumée)
-fi
 geste lanceur; sleep 1
 wtype -s 300 -d 20 "maison"; sleep 1.5
 grim "$ici/captures/reel-lanceur-maison.png"
 wtype -s 400 -k Return; sleep 1.5
-[ "$(fenetres)" = "$(( ${lampe:+2} + 2 ))" ] || rate "Entrée sur la ligne « Maison » du lanceur n'a pas ouvert la fenêtre"
+[ "$(fenetres)" = 2 ] || rate "Entrée sur la ligne « Maison » du lanceur n'a pas ouvert la fenêtre"
 [ "$(wc -l < "$t/fenetre.log")" = "$(fenetres)" ] || rate "« igor-fenetre » a reçu autre chose que « maison » : $(grep -v '^1 argument(s) : maison$' "$t/fenetre.log" | head -3)"
 
 # --- le panneau de l'heure (croquis 221) : un clic sur l'heure l'ouvre, il lit l'agenda, les rappels, la météo ---

@@ -15,7 +15,7 @@ Item {
     height: 44
     opacity: attend ? 0.55 : 1
     Behavior on opacity { NumberAnimation { duration: Theme.court } }
-    Matiere { anchors.fill: parent; visible: ligne.choisie; genre: "fort"; rayon: 16 }
+    Matiere { anchors.fill: parent; genre: ligne.choisie ? "fort" : "rien"; rayon: 16 }
     Rectangle { anchors.fill: parent; radius: 16; color: "white"; opacity: zone.containsMouse && !ligne.choisie ? 0.05 : 0; Behavior on opacity { NumberAnimation { duration: Theme.court } } }
     Icone { x: 12; anchors.verticalCenter: parent.verticalCenter; taille: 20; nom: ligne.fond; couleur: Qt.rgba(236 / 255, 231 / 255, 222 / 255, 0.18) }
     Icone { x: 12; anchors.verticalCenter: parent.verticalCenter; taille: 20; nom: ligne.icone; couleur: Theme.texte }

@@ -58,6 +58,7 @@ Panneau {
     Column {
         id: colonne
         width: parent.width
+        move: Transition { enabled: rapide.ouverture === 1; NumberAnimation { property: "y"; duration: Theme.long_; easing.type: Theme.courbe } }
         visible: opacity > 0.001
         opacity: rapide.page === "" ? 1 : 0
         x: rapide.page === "" ? 0 : -28
@@ -129,7 +130,9 @@ Panneau {
             property color couleur: Theme.doux
             signal active()
             width: colonne.width; height: 34
-            Matiere { anchors.fill: parent; genre: "rien"; rayon: 17; survol: zoneMot.containsMouse }
+            Matiere { anchors.fill: parent; genre: "rien"; rayon: 17; survol: zoneMot.containsMouse; presse: zoneMot.pressed }
+            opacity: visible ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.long_ } }
             Icone { x: 16; anchors.verticalCenter: parent.verticalCenter; taille: 19; nom: mot.icone; couleur: mot.couleur }
             Texte { x: 50; width: parent.width - x - (gesteMot.visible ? 50 : 16); anchors.verticalCenter: parent.verticalCenter; text: mot.titre + (mot.detail !== "" ? ", " + mot.detail : ""); color: Theme.texte; font.pixelSize: 14 }
             Icone { id: gesteMot; visible: mot.geste !== ""; anchors.right: parent.right; anchors.rightMargin: 16; anchors.verticalCenter: parent.verticalCenter; taille: 18; nom: mot.geste; couleur: Theme.texte }
@@ -159,8 +162,18 @@ Panneau {
             width: parent.width; height: 40
             property string survole: ""
             readonly property var noms: ({ verrouiller: "Verrouiller", veille: "Mettre en veille", redemarrer: "Redémarrer", eteindre: "Éteindre", tunnel: "Couper le tunnel" })
+            // La question et ce qu'elle remplace se croisent : l'une s'en va vers le haut, puis l'autre monte d'en bas
+            // (l'une après l'autre : deux textes superposés ne se lisent pas).
+            readonly property bool demande: rapide.aConfirmer !== ""
+            property string derniere: ""              // la question reste lisible le temps de s'effacer
+            Connections { target: rapide; function onAConfirmerChanged() { if (rapide.aConfirmer !== "") bas.derniere = rapide.aConfirmer; } }
+            Component.onCompleted: derniere = rapide.aConfirmer
+            property real croise: demande ? 1 : 0
+            Behavior on croise { NumberAnimation { duration: Theme.long_; easing.type: Theme.courbe } }
             Column {
-                visible: rapide.aConfirmer === ""
+                visible: opacity > 0.001
+                opacity: Math.max(0, 1 - 2 * bas.croise)
+                transform: Translate { y: -14 * bas.croise }
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width - gestes.width - 10
                 Texte { width: parent.width; text: bas.survole !== "" ? bas.noms[bas.survole] : Energie.batterie ? Energie.resume : ""; font.pixelSize: 14 }
@@ -168,7 +181,10 @@ Panneau {
             }
             Row {
                 id: gestes
-                visible: rapide.aConfirmer === ""
+                enabled: !bas.demande
+                visible: opacity > 0.001
+                opacity: Math.max(0, 1 - 2 * bas.croise)
+                transform: Translate { y: -14 * bas.croise }
                 anchors.right: parent.right; anchors.rightMargin: -8
                 anchors.verticalCenter: parent.verticalCenter
                 Repeater {
@@ -177,6 +193,8 @@ Panneau {
                         id: geste
                         required property var modelData
                         width: 38; height: 38
+                        scale: zoneGeste.pressed ? 0.9 : 1
+                        Behavior on scale { NumberAnimation { duration: Theme.court; easing.type: Theme.courbe } }
                         Matiere { anchors.fill: parent; genre: "rien"; rayon: 19; survol: zoneGeste.containsMouse; presse: zoneGeste.pressed }
                         Icone { anchors.centerIn: parent; taille: 20; nom: geste.modelData.icone; couleur: Theme.texte }
                         MouseArea {
@@ -189,13 +207,19 @@ Panneau {
                 }
             }
             Column {
-                visible: rapide.aConfirmer !== ""
+                visible: opacity > 0.001
+                opacity: Math.max(0, 2 * bas.croise - 1)
+                transform: Translate { y: 14 * (1 - bas.croise) }
                 anchors.verticalCenter: parent.verticalCenter
-                Texte { text: (bas.noms[rapide.aConfirmer] || "") + (rapide.aConfirmer === "tunnel" ? " ?" : " maintenant ?"); font.pixelSize: 14; font.weight: Font.Medium }
-                Texte { visible: rapide.aConfirmer === "tunnel"; text: "Tout sortira à découvert."; color: Theme.rougeClair; font.pixelSize: 12 }
+                Texte { text: (bas.noms[bas.derniere] || "") + (bas.derniere === "tunnel" ? " ?" : " maintenant ?"); font.pixelSize: 14; font.weight: Font.Medium }
+                Texte { visible: bas.derniere === "tunnel"; text: "Tout sortira à découvert."; color: Theme.rougeClair; font.pixelSize: 12 }
             }
             Row {
-                visible: rapide.aConfirmer !== ""
+                // On n'appuie sur « Oui » qu'une fois la question bien en place : un double clic sur « Éteindre » n'y tombe pas.
+                enabled: bas.demande && bas.croise > 0.95
+                visible: opacity > 0.001
+                opacity: Math.max(0, 2 * bas.croise - 1)
+                transform: Translate { y: 14 * (1 - bas.croise) }
                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                 spacing: 8
                 Bouton { texte: "Non"; onActive: rapide.aConfirmer = "" }

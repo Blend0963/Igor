@@ -1,18 +1,14 @@
 import QtQuick
 import qs
+import qs.composants
 import qs.services
 
 // Le repli hors de Hyprland : rien à montrer (ou les points fictifs du croquis, en démonstration).
-Row {
-    spacing: 7
+Points {
     visible: Theme.demo
-    Repeater {
-        model: Theme.demo ? Demo.espaces : []
-        Rectangle {
-            required property bool modelData
-            anchors.verticalCenter: parent.verticalCenter
-            width: modelData ? 22 : 7; height: 7; radius: 3.5
-            color: modelData ? Theme.texte : Qt.rgba(236 / 255, 231 / 255, 222 / 255, 0.34)
-        }
+    etats: {
+        var r = {};
+        if (Theme.demo) for (var i = 0; i < Demo.espaces.length; i++) r[i + 1] = { actif: Demo.espaces[i], urgent: false };
+        return r;
     }
 }

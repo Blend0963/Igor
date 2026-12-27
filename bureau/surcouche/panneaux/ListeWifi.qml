@@ -8,6 +8,8 @@ import qs.services
 FocusScope {
     id: liste
     signal retour()
+    property bool posee: false          // rien ne glisse avant que la page soit en place
+    Timer { running: true; interval: 400; onTriggered: liste.posee = true }
     property string choisi: ""          // le réseau dont on tape le mot de passe
     property string avis: ""
     height: colonne.height
@@ -29,12 +31,14 @@ FocusScope {
         id: colonne
         width: parent.width
         spacing: 4
+        move: Transition { enabled: liste.posee; NumberAnimation { property: "y"; duration: Theme.long_; easing.type: Theme.courbe } }
         Item {
             width: parent.width; height: 40
             Item {
                 width: 36; height: 36; anchors.verticalCenter: parent.verticalCenter
+                Matiere { anchors.fill: parent; genre: "rien"; rayon: 18; survol: zoneRetour.containsMouse; presse: zoneRetour.pressed }
                 Icone { anchors.centerIn: parent; nom: "retour"; taille: 20; couleur: Theme.texte }
-                MouseArea { anchors.fill: parent; onClicked: liste.retour() }
+                MouseArea { id: zoneRetour; anchors.fill: parent; hoverEnabled: true; onClicked: liste.retour() }
             }
             Texte { x: 44; anchors.verticalCenter: parent.verticalCenter; text: "Wi-Fi"; font.pixelSize: 17; font.weight: Font.DemiBold }
             Interrupteur { anchors.right: parent.right; anchors.rightMargin: 4; anchors.verticalCenter: parent.verticalCenter; allume: Reseau.wifi; onBascule: Reseau.basculerWifi() }
@@ -52,6 +56,7 @@ FocusScope {
             visible: active
             sourceComponent: Column {
                 spacing: 4
+                NumberAnimation on opacity { from: 0; to: 1; duration: Theme.long_ }
                 Item { width: 1; height: 4 }
                 Champ {
                     width: parent.width
