@@ -16,6 +16,38 @@ let
   habille = habillage.enable && nav.habillage;
   annoncer = "${pkgs.libnotify}/bin/notify-send";
 
+  # LES RÉGLAGES DE SÉCURITÉ DU NAVIGATEUR ISOLÉ SONT VERROUILLÉS. Ce sont des « politiques » de Firefox, cuites dans
+  # le paquet (lecture seule, dans le magasin Nix) : ni une page, ni une extension, ni un clic par mégarde dans les
+  # préférences ne les change, et le profil (que le navigateur écrit) ne peut pas les défaire. Rien n'est relâché :
+  # chaque ligne ferme ou fige une protection. (/etc/firefox n'entre pas dans la cloison : des politiques posées par
+  # NixOS pour le navigateur de tous les jours ne s'appliqueraient pas ici ; celles-ci, si.)
+  # Essayé : le paquet construit les contient (essai-cloisons.sh), et le vrai Firefox, lancé une fois sans écran,
+  # les montre toutes actives et sans erreur dans « about:policies ». Non essayé : dans la cloison, sur le portable.
+  politiquesNavigateur = {
+    HttpsOnlyMode = "force_enabled"; # HTTPS seulement, sans exception possible
+    DisableSecurityBypass = { InvalidCertificate = true; SafeBrowsing = true; }; # pas de « continuer quand même »
+    ExtensionSettings."*".installation_mode = "blocked"; # aucune extension
+    DNSOverHTTPS = { Enabled = false; Locked = true; }; # le DNS reste celui de la maison, par le tunnel
+    Proxy = { Mode = "none"; Locked = true; }; # aucun relais qu'une page ou un réglage ferait poser
+    EnableTrackingProtection = { Value = true; Locked = true; Cryptomining = true; Fingerprinting = true; };
+    Permissions = {
+      # Il n'y a ni caméra ni micro dans la cloison ; aucun site ne peut même le demander.
+      Camera = { BlockNewRequests = true; Locked = true; };
+      Microphone = { BlockNewRequests = true; Locked = true; };
+      Location = { BlockNewRequests = true; Locked = true; };
+    };
+    DisableTelemetry = true;
+    DisableFirefoxStudies = true; # pas d'expérience poussée à distance dans ce profil
+    Preferences = lib.mapAttrs (_: Value: { inherit Value; Status = "locked"; }) {
+      "media.peerconnection.enabled" = false; # pas de WebRTC (il montre les adresses locales)
+      "browser.safebrowsing.malware.enabled" = true;
+      "browser.safebrowsing.phishing.enabled" = true;
+      "network.IDN_show_punycode" = true; # un nom de site maquillé s'affiche tel qu'il est
+      "pdfjs.enableScripting" = false; # pas de script dans un PDF
+    };
+  };
+  firefoxIsole = pkgs.firefox.override { extraPolicies = politiquesNavigateur; };
+
   # ----- le navigateur isolé -----
   # Bubblewrap, à la main : pas de programme privilégié (firejail en est un), et la liste de ce que le navigateur
   # voit tient en une page, ci-dessous. Tout ce qui n'y est pas n'existe pas pour lui.
@@ -44,7 +76,8 @@ let
   #   du navigateur ; `… depuis` fait l'inverse. Texte seulement (ni image ni fichier), 64 Kio au plus, caractères
   #   de commande retirés (sauf tabulation et retour à la ligne). Ce que cela rouvre : ce que vous envoyez « vers »
   #   est lisible du navigateur (ne l'envoyez que pour le coller) ; ce que vous prenez « depuis » a été choisi par le
-  #   navigateur, donc peut-être par une page : relisez-le avant de le coller dans un terminal. Le geste tourne hors
+  #   navigateur, donc peut-être par une page : relisez-le avant de le coller dans un terminal. Il est marqué
+  #   « sensible » : l'historique du presse-papiers (cliphist) ne le garde pas (essayé). Le geste tourne hors
   #   de la cloison : il lit la prise de cage, dont la cloison écrit le nom dans un fichier d'état, à côté d'elle.
   #
   # LIMITES : même noyau (une faille du noyau en sort) ; même réseau, donc ce qui écoute sur le portable lui-même
@@ -241,7 +274,10 @@ let
     taille="$(${pkgs.coreutils}/bin/stat -c %s "$t")"
     if [ "$taille" -eq 0 ]; then dire "Pas de texte à copier."; exit 1; fi
     if [ "$taille" -gt "$max" ]; then dire "Texte trop long (64 Kio au plus) : rien n'est copié."; exit 1; fi
-    WAYLAND_DISPLAY="$cible" ${pkgs.coreutils}/bin/timeout 5 ${pkgs.wl-clipboard}/bin/wl-copy --type 'text/plain;charset=utf-8' < "$t" \
+    # Ce qui vient du navigateur isolé (un IBAN, un code de la banque) est marqué « sensible » : l'historique du
+    # presse-papiers du bureau (cliphist, sur le disque) ne le garde pas. Il se colle comme d'habitude.
+    sensible=""; [ "$sens" != depuis ] || sensible="--sensitive"
+    WAYLAND_DISPLAY="$cible" ${pkgs.coreutils}/bin/timeout 5 ${pkgs.wl-clipboard}/bin/wl-copy $sensible --type 'text/plain;charset=utf-8' < "$t" \
       || { dire "La copie a échoué."; exit 1; }
     ${annoncer} -a Igor "Navigateur isolé" "Texte copié $quoi ($taille octets)." 2>/dev/null || true
   '';
@@ -598,10 +634,12 @@ in
       enable = lib.mkEnableOption "le navigateur isolé (`igor-navigateur-banque`) : un navigateur enfermé, sans accès à vos fichiers";
       commande = lib.mkOption {
         type = lib.types.listOf lib.types.str;
-        default = [ "${pkgs.firefox}/bin/firefox" "--no-remote" "--profile" "/isole/.mozilla/firefox/isole" ];
-        defaultText = lib.literalExpression ''[ "''${pkgs.firefox}/bin/firefox" "--no-remote" "--profile" "/isole/.mozilla/firefox/isole" ]'';
+        default = [ "${firefoxIsole}/bin/firefox" "--no-remote" "--profile" "/isole/.mozilla/firefox/isole" ];
+        defaultText = lib.literalExpression ''[ "''${firefox aux réglages de sécurité verrouillés}/bin/firefox" "--no-remote" "--profile" "/isole/.mozilla/firefox/isole" ]'';
         description = ''
-          Le navigateur lancé dans la cloison, et ses arguments. Son profil est neuf et à lui : rien n'est
+          Le navigateur lancé dans la cloison, et ses arguments. Par défaut : Firefox, avec ses réglages de sécurité
+          verrouillés (HTTPS seulement, aucune extension, pas de contournement d'une alerte de certificat ; voir
+          cloisons.nix). Un autre navigateur mis ici n'a PAS ces verrous. Son profil est neuf et à lui : rien n'est
           partagé avec le navigateur de tous les jours (ni extensions, ni mots de passe, ni historique).
           Il le garde d'une fois sur l'autre (ses sessions restent ouvertes), dans
           `~/.local/share/igor/navigateur-isole/profil/`.

@@ -136,7 +136,7 @@ jet="$(construire jetable)/bin/igor-jetable" || { echo "ÉCHEC : construction de
 jet_qemu="$(construire jetable 'igor.portable.machineJetable.lanceur = "${pkgs.writeShellScript "qemu-essai" "exec ${pkgs.coreutils}/bin/timeout 8 ${pkgs.qemu_kvm}/bin/qemu-system-x86_64 -machine q35 -m 64 $QEMU_OPTS"}";')/bin/igor-jetable" || { echo "ÉCHEC : construction de l'essai de QEMU"; exit 1; }
 regles="$(construire reglesReseau)" || { echo "ÉCHEC : construction du pare-feu de la machine jetable"; exit 1; }
 # Le bureau de l'essai (sway, sans écran), un clavier virtuel, et de quoi lister ce qu'un compositeur offre : ceux du nixpkgs épinglé.
-outils="$(nix build --no-link --print-out-paths --impure --expr "let p = (builtins.getFlake \"path:$bureau\").nixosConfigurations.exemple.pkgs; in p.symlinkJoin { name = \"essai-cloisons-outils\"; paths = [ p.sway-unwrapped p.wayland-utils p.wl-clipboard p.wtype p.nftables p.iproute2 p.python3 p.util-linux ]; }")" || { echo "ÉCHEC : construction du bureau d'essai"; exit 1; }
+outils="$(nix build --no-link --print-out-paths --impure --expr "let p = (builtins.getFlake \"path:$bureau\").nixosConfigurations.exemple.pkgs; in p.symlinkJoin { name = \"essai-cloisons-outils\"; paths = [ p.sway-unwrapped p.wayland-utils p.wl-clipboard p.cliphist p.wtype p.nftables p.iproute2 p.python3 p.util-linux ]; }")" || { echo "ÉCHEC : construction du bureau d'essai"; exit 1; }
 protocoles() { "$outils/bin/wayland-info" 2>/dev/null | grep -o "interface: '[a-z0-9_]*'" | cut -d"'" -f2 | sort -u | tr '\n' ' '; }
 
 # ----- un faux dossier personnel et une fausse session, pleins de ce qu'il ne faut pas voir -----
@@ -156,6 +156,9 @@ export WAYLAND_DISPLAY
 # Un clavier pour le bureau d'essai : sans clavier, le compositeur du navigateur n'a pas de presse-papiers à donner.
 "$outils/bin/wtype" -s 240000 "" > /dev/null 2>&1 & K=$!
 du_bureau="$(protocoles)"
+# L'historique du presse-papiers du bureau, lancé comme dans hyprland.nix (son fichier va dans le dossier de l'essai).
+export XDG_CACHE_HOME="$t/cache"
+"$outils/bin/wl-paste" --watch "$outils/bin/cliphist" store > /dev/null 2>&1 & H=$!
 prise_bureau="$(stat -c %i "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY")"
 # Le compositeur du navigateur dessine ici sans carte graphique.
 export WLR_RENDERER=pixman DISPLAY=:0
@@ -182,7 +185,9 @@ i=0; while [ ! -f "$r" ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i + 1)); done
 [ "$(prises)" = "$prises_avant" ] && [ -S "$cloisons/navigateur-isole/$(cat "$cloisons/navigateur-isole/ecran" 2>/dev/null)" ] && [ "$(stat -c %a "$cloisons")" = 700 ] \
   && bon "navigateur ouvert : sa prise d'écran et son tuyau de son sont dans « igor-cloisons » (700), rien de neuf ailleurs dans la session" \
   || rate "le navigateur isolé ouvre une prise hors de « igor-cloisons » : $(prises | grep -vxF "$prises_avant" | tr '\n' ' ')"
+printf 'un texte ordinaire' | "$outils/bin/wl-copy" --type text/plain; sleep 1
 "$pp" depuis > "$t/pp.log" 2>&1 && pris="$("$outils/bin/wl-paste" -n 2>/dev/null)" || pris="(échec : $(cat "$t/pp.log"))"
+sleep 1; historique="$("$outils/bin/cliphist" list 2>/dev/null)"
 printf 'du bureau\033[31m en rouge\r\001\n\tfin' | "$outils/bin/wl-copy" --type text/plain
 "$pp" vers > "$t/pp.log" 2>&1 && envoye=oui || envoye="(échec : $(cat "$t/pp.log"))"
 "$pp" ailleurs > /dev/null 2>&1; [ $? = 2 ] || rate "le geste du presse-papiers accepte un sens inconnu"
@@ -204,6 +209,9 @@ if [ -f "$r" ]; then
   [ -d "$cloisons" ] && [ -z "$(ls -A "$cloisons")" ] && bon "le tuyau du son, la prise d'écran et le fichier d'état sont supprimés à la fermeture" || rate "il reste : $(ls -A "$cloisons")"
   # Le presse-papiers : un geste, un sens, du texte.
   [ "$pris" = "du navigateur" ] && bon "« depuis » : le texte copié dans le navigateur arrive au presse-papiers du bureau" || rate "« depuis » a donné : $pris"
+  # Ce qui vient du navigateur isolé (un IBAN, un code) se colle, mais n'entre pas dans l'historique sur le disque.
+  case "$historique" in *"un texte ordinaire"*) case "$historique" in *"du navigateur"*) rate "« depuis » : le texte pris au navigateur isolé est entré dans l'historique du presse-papiers (cliphist)" ;; *) bon "« depuis » : le texte se colle mais n'entre pas dans l'historique du presse-papiers (cliphist le garde pour un texte ordinaire, pas pour lui)" ;; esac ;;
+    *) rate "l'historique du presse-papiers de l'essai ne tourne pas : l'essai ne prouverait rien ($historique)" ;; esac
   [ "$envoye" = oui ] && grep -qxF 'COLLE [ d u b u r e a u [ 3 1 m e n r o u g e \n \t f i n ]' "$r" && bon "« vers » : le texte du bureau arrive au navigateur, sans les caractères de commande (échappement, retour chariot)" || rate "« vers » : $envoye ; le navigateur colle : $(grep '^COLLE' "$r")"
   grep -q '^HABILLAGE \[/\* Igor : couleurs et police de la barre de Firefox.*\] \[user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);\]$' "$r" && bon "l'habillage : une feuille de style et un seul réglage, écrits dans son profil, de l'intérieur" || rate "habillage : $(grep '^HABILLAGE' "$r")"
   # Cette prise est celle du compositeur du navigateur, pas celle du bureau.
@@ -443,6 +451,37 @@ rmdir "$cloisons"; ln -s "$HOME" "$cloisons"
 "$nav" > /dev/null 2>&1 && rate "le navigateur isolé s'ouvre avec un lien à la place de « igor-cloisons »" || bon "un lien à la place de « igor-cloisons » : le navigateur isolé ne s'ouvre pas"
 rm "$cloisons"
 
+# ----- le navigateur isolé : ses réglages de sécurité sont verrouillés -----
+# Le vrai paquet que la commande par défaut lance (ici, la sonde le remplaçait) : ses politiques, lues dans le paquet
+# construit. Firefox lui-même n'est pas lancé : que ces politiques soient bien appliquées se lit dans « about:policies ».
+nix build --no-link --impure --expr "let f = builtins.getFlake \"path:$bureau\"; in f.nixosConfigurations.exemple.pkgs.writeText \"essai-commande\" (builtins.head f.nixosConfigurations.exemple.config.igor.portable.navigateurIsole.commande)" > /dev/null 2>&1
+firefox="$(nix eval --raw --impure --expr "builtins.head (builtins.getFlake \"path:$bureau\").nixosConfigurations.exemple.config.igor.portable.navigateurIsole.commande" 2>/dev/null)"
+politiques="$(dirname "$(dirname "$firefox")")/lib/firefox/distribution/policies.json"
+[ -x "$firefox" ] && "$outils/bin/python3" - "$politiques" > "$t/politiques.log" 2>&1 <<'PY' && bon "le navigateur isolé : $(cat "$t/politiques.log")" || rate "les réglages de sécurité du navigateur isolé ne sont pas verrouillés : $(tail -n 2 "$t/politiques.log" | tr '\n' ' ')"
+import json, sys
+p = json.load(open(sys.argv[1]))["policies"]
+verrouillees = {n: v for n, v in p["Preferences"].items()}
+assert verrouillees and all(v["Status"] == "locked" for v in verrouillees.values()), verrouillees
+attendues = {"media.peerconnection.enabled": False, "browser.safebrowsing.malware.enabled": True, "browser.safebrowsing.phishing.enabled": True,
+             "network.IDN_show_punycode": True, "pdfjs.enableScripting": False}
+for nom, valeur in attendues.items():
+    assert verrouillees[nom]["Value"] is valeur, nom
+assert p["HttpsOnlyMode"] == "force_enabled"
+assert p["DisableSecurityBypass"] == {"InvalidCertificate": True, "SafeBrowsing": True}
+assert p["ExtensionSettings"]["*"]["installation_mode"] == "blocked"
+assert p["DNSOverHTTPS"] == {"Enabled": False, "Locked": True}
+assert p["EnableTrackingProtection"]["Value"] is True and p["EnableTrackingProtection"]["Locked"] is True
+for appareil in ("Camera", "Microphone", "Location"):
+    assert p["Permissions"][appareil] == {"BlockNewRequests": True, "Locked": True}, appareil
+assert p["Proxy"] == {"Mode": "none", "Locked": True}
+# Rien de relâché : aucune politique qui désactive une protection.
+texte = json.dumps(p)
+for interdit in ("security.tls.version.min", "security.mixed_content", "dom.security.https_only_mode\": {\"Value\": false", "xpinstall.signatures.required"):
+    assert interdit not in texte, interdit
+print("%d réglages verrouillés, HTTPS seulement, pas d'extension, pas de contournement d'une alerte de certificat (lu dans le paquet, Firefox non lancé)" % len(verrouillees))
+PY
+
+kill $H 2>/dev/null
 kill $P $K 2>/dev/null; wait $P 2>/dev/null
 unset DISPLAY WLR_RENDERER
 cd /; chmod -R u+w "$t" 2>/dev/null; rm -rf "$t"
