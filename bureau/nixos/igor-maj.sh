@@ -14,7 +14,8 @@
 #     passe : ni le site ni le service d'Igor ne lancent cette commande ;
 #   - tout ce qui est montré est construit AVANT, dans une copie, sans droit d'administrateur : tant que vous
 #     n'avez pas confirmé, ni /etc/nixos ni le système ne sont touchés ;
-#   - ce qui s'installe est ce qui a été montré : si les branches ont encore avancé entre-temps, on s'arrête ;
+#   - ce qui s'installe est ce qui a été montré : si les branches ont encore avancé entre-temps, le verrou
+#     est remis comme avant et tout est montré et confirmé de nouveau (trois fois au plus) ;
 #   - les adresses lues dans flake.lock ne sont suivies que si elles ont une forme ordinaire (https, noms simples).
 set -u
 
@@ -253,8 +254,9 @@ meme_noyau() {
 }
 
 SUDO_DEMANDE=""
+TOUR=1 # les branches peuvent avancer pendant la préparation : on recommence, trois fois au plus
 mettre_a_jour() {
-    local travail copie liste nouveau avant apres pause_dite=""
+    local travail copie liste nouveau avant apres ancien pause_dite=""
     if [ ! -t 0 ]; then
         erreur "igor-maj se lance dans un terminal : il montre ce qui change et attend votre confirmation au clavier."
         return 2
@@ -331,6 +333,7 @@ mettre_a_jour() {
     # « sudo -H » : root travaille avec son propre dossier personnel, pas avec les réglages (git, nix) de votre compte.
     dire "4. Installation. Le système demande votre mot de passe (sudo)."
     avant="$(version)"
+    ancien="$(cat "$VERROU")" # à remettre si les branches ont encore avancé
     SUDO_DEMANDE=oui
     dire "\$ cd $DOSSIER && sudo -H nix flake update"
     (cd "$DOSSIER" && sudo -H nix flake update) || {
@@ -339,14 +342,29 @@ mettre_a_jour() {
         return 1
     }
     if ! cmp -s "$VERROU" "$copie/flake.lock"; then
-        erreur ""
-        erreur "Les branches ont encore avancé pendant la préparation : ce qui s'installerait n'est plus ce qui vous a été"
-        erreur "montré. On s'arrête là : le SYSTÈME n'est pas changé (version $(version) en service)."
-        erreur "MAIS $VERROU porte maintenant ce nouvel état, que vous n'avez pas vu : toute reconstruction"
-        erreur "(« sudo nixos-rebuild switch… », même pour un simple changement de igor.nix) l'installerait."
-        erreur "Relancez igor-maj pour le voir avant : la liste « 1. Ce qui avance » dira « rien » (le verrou a déjà"
-        erreur "avancé), c'est le détail du point 3 qui montrera ce qui change."
-        return 1
+        # Une branche a avancé entre-temps (une fusion, par exemple). C'est root, et lui seul, qui demande l'état des
+        # branches : on n'installe donc pas le verrou de la copie, qu'un programme de la session pourrait modifier.
+        dire ""
+        if ! printf '%s\n' "$ancien" | sudo -H tee "$VERROU" > /dev/null || [ "$(cat "$VERROU")" != "$ancien" ]; then
+            erreur "Les branches ont encore avancé pendant la préparation, et l'ancien $VERROU n'a pas pu être remis."
+            erreur "Le SYSTÈME n'est pas changé (version $(version) en service), MAIS ce fichier porte un état que vous n'avez"
+            erreur "pas vu : toute reconstruction (« sudo nixos-rebuild switch… ») l'installerait. Relancez igor-maj pour le voir."
+            return 1
+        fi
+        sudo -k # la préparation qui suit peut durer : pas d'autorisation ouverte pendant ce temps
+        SUDO_DEMANDE=""
+        rm -rf "$travail"
+        if [ "$TOUR" -ge 3 ]; then
+            erreur "Les branches avancent sans cesse (trois fois de suite pendant la préparation). Rien n'est changé : version"
+            erreur "$(version) en service, et $VERROU est comme avant. Relancez igor-maj dans quelques minutes."
+            return 1
+        fi
+        TOUR=$((TOUR + 1))
+        dire "Les branches ont avancé pendant la préparation : ce qui s'installerait n'est plus ce qui vous a été montré."
+        dire "Rien n'est changé. On recommence avec leur dernier état, et vous confirmerez de nouveau."
+        dire ""
+        mettre_a_jour
+        return
     fi
     dire "\$ sudo -H nixos-rebuild switch --flake $DOSSIER#$MACHINE"
     if ! sudo -H nixos-rebuild switch --flake "$DOSSIER#$MACHINE"; then

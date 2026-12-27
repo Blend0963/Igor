@@ -215,7 +215,7 @@ case "$1 $2" in
   "flake update")
     cible="$PWD"; [ "${3:-}" = --flake ] && cible="$4"
     [ -f "$FAUX/hors-ligne" ] && { echo "error: unable to download: Could not resolve host" >&2; exit 1; }
-    if [ -f "$FAUX/compte" ] && [ -f "$FAUX/prochain2" ]; then cp "$FAUX/prochain2" "$cible/flake.lock"; else cp "$FAUX/prochain" "$cible/flake.lock"; fi ;;
+    if [ -f "$FAUX/compte" ] && [ -f "$FAUX/prochain2" ]; then cp "$FAUX/prochain2" "$cible/flake.lock"; [ -f "$FAUX/bouge" ] || cp "$FAUX/prochain2" "$FAUX/prochain"; else cp "$FAUX/prochain" "$cible/flake.lock"; fi ;;
   "build --no-link")
     [ -f "$FAUX/echec" ] && { echo "error: builder for '/nix/store/xxx-paquet.drv' failed with exit code 1" >&2; exit 1; }
     cat "$FAUX/construit" ;;
@@ -577,12 +577,44 @@ def test_une_entree_qu_on_ne_sait_pas_suivre_empeche_de_dire_a_jour(banc):
 
 
 @sans_outils
-def test_les_branches_avancent_pendant_la_preparation_on_s_arrete(banc):
-    # Ce que « sudo nix flake update » prend n'est plus ce qui a été montré : pas de bascule.
+def test_les_branches_avancent_pendant_la_preparation_on_recommence_en_montrant_le_nouvel_etat(banc):
+    # Ce que « sudo nix flake update » prend n'est plus ce qui a été montré (une fusion entre-temps) : l'ancien verrou est
+    # remis, l'autorisation rendue, et tout est montré de nouveau. Rien ne s'installe sans une seconde confirmation.
+    avant = banc.verrou()
     (banc.faux / "prochain2").write_text(verrou(igor=C, nixpkgs=A))
-    code, sortie = banc.lancer(clavier="o\n")
-    assert code == 1 and "n'est plus ce qui vous a été" in sortie and "SYSTÈME n'est pas changé" in sortie
-    assert "nixos-rebuild" not in banc.journal()
+    code, sortie = banc.lancer(clavier="o\no\n")
+    assert code == 0 and sortie.count("Installer cette mise à jour ?") == 2 and "Version 44 en service" in sortie, sortie
+    assert banc.verrou() == verrou(igor=C, nixpkgs=A)
+    journal = banc.journal()
+    assert journal.count("sudo -H nixos-rebuild") == 1
+    remis = journal.index("sudo -H tee")
+    assert remis < journal.index("sudo -k") < journal.index("nix flake update --flake", remis) < journal.index("sudo -H nixos-rebuild")
+    # Refusée la seconde fois : rien n'est resté en chemin, pas même le verrou.
+    banc2 = Banc(banc.t / "second")
+    (banc2.faux / "prochain2").write_text(verrou(igor=C, nixpkgs=A))
+    code, sortie = banc2.lancer(clavier="o\nn\n")
+    assert code == 1 and "Rien n'est changé." in sortie and banc2.verrou() == avant and "nixos-rebuild" not in banc2.journal()
+    assert not list((banc2.t / "run").iterdir())                   # les copies de travail sont effacées
+
+
+@sans_outils
+def test_des_branches_qui_avancent_sans_cesse_on_s_arrete_au_bout_de_trois_fois(banc):
+    avant = banc.verrou()
+    (banc.faux / "prochain2").write_text(verrou(igor=C, nixpkgs=A))
+    (banc.faux / "bouge").write_text("")
+    code, sortie = banc.lancer(clavier="o\n" * 9)
+    assert code == 1 and sortie.count("Installer cette mise à jour ?") == 3 and "Rien n'est changé" in sortie
+    assert banc.verrou() == avant and "nixos-rebuild" not in banc.journal() and banc.journal().splitlines()[-1] == "sudo -k"
+
+
+@sans_outils
+def test_un_verrou_qui_ne_se_remet_pas_le_dit(banc):
+    (banc.faux / "prochain2").write_text(verrou(igor=C, nixpkgs=A))
+    (banc.t / "bin" / "tee").write_text("#!/usr/bin/env bash\nexit 1\n")
+    (banc.t / "bin" / "tee").chmod(0o755)
+    code, sortie = banc.lancer(clavier="o\no\n")
+    assert code == 1 and "n'a pas pu être remis" in sortie and "toute reconstruction" in sortie
+    assert sortie.count("Installer cette mise à jour ?") == 1 and "nixos-rebuild" not in banc.journal()
 
 
 @sans_outils
