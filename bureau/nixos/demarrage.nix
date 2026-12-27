@@ -22,6 +22,12 @@
 #   clé FIDO2, puis mot de passe. Les programmes de Clevis sont ceux que « boot.initrd.clevis » de NixOS met
 #   dans l'initrd ; nous n'y ajoutons que ceux qu'il faut pour lire l'en-tête du disque.
 #
+# FERMER LA PORTE DERRIÈRE SOI : la part de la puce est liée au registre 7 (l'état du démarrage sécurisé) ET au
+# registre 15, qui doit être vierge. Dès que la voie de la maison a servi ou échoué, et avant toute demande de clé
+# ou de mot de passe, un second service écrit dans le registre 15 (une écriture ne se défait qu'en redémarrant) et
+# coupe le réseau de l'initrd. Après cela, plus rien ne peut reprendre la part de la puce jusqu'au prochain
+# démarrage : ni le système lancé, ni un autre système à qui l'initrd passerait la main sur un faux disque.
+#
 # CE QUI N'EST PAS ESSAYÉ : rien de ce fichier n'a démarré une machine, ni vraie ni émulée. Voir DEMARRAGE.md,
 # « Ce qui est essayé ».
 { config, lib, pkgs, utils, options, ... }:
@@ -38,14 +44,43 @@ let
 
   clevis = config.boot.initrd.clevis.package;
 
-  # Ce que Clevis demande : la puce (liée aux registres « pcr ») ET Tang ; il faut les deux (« t » = 2).
+  registres = map lib.toInt (lib.splitString "," cfg.maison.pcr);
+  lanzaboote = (options.boot ? lanzaboote) && config.boot.lanzaboote.enable;
+  # L'adresse du serveur Tang doit être une adresse de réseau local (ou de cette machine, pour les essais).
+  adresseLocale = cfg.maison.adresse != null
+    && builtins.match "http://(10\\.|127\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.).*" cfg.maison.adresse != null;
+
+  # Ce que Clevis demande : la puce ET Tang ; il faut les deux (« t » = 2). La puce est liée aux registres « pcr »
+  # tels qu'ils sont à l'inscription, et au registre 15 VIERGE : « pcr_digest » donne à Clevis les valeurs
+  # attendues, calculées par la commande d'inscription (à ce moment-là le registre 15 est déjà écrit).
   reglageClevis = builtins.toJSON {
     t = 2;
     pins = {
-      tpm2 = { pcr_bank = "sha256"; pcr_ids = cfg.maison.pcr; };
+      tpm2 = { pcr_bank = "sha256"; pcr_ids = "${cfg.maison.pcr},15"; pcr_digest = "@EMPREINTE@"; };
       tang = { url = cfg.maison.adresse; };
     };
   };
+
+  # « La porte fermée derrière soi » : une écriture dans le registre 15, puis le réseau de l'initrd coupé.
+  fermer = pkgs.writeShellScript "igor-demarrage-fermer" ''
+    set -u
+    export TPM2TOOLS_TCTI="''${TPM2TOOLS_TCTI:-device:/dev/tpmrm0}"
+    if ${pkgs.tpm2-tools}/bin/tpm2_pcrextend 15:sha256=${builtins.hashString "sha256" "igor-demarrage : la voie de la maison est fermée"}; then
+      echo "Igor : la voie de la maison est fermée jusqu'au prochain démarrage."
+    else
+      echo "Igor : ATTENTION, le registre 15 de la puce n'a pas pu être écrit : la voie de la maison n'est pas refermée pour ce démarrage."
+    fi
+    # Le réseau de l'initrd ne sert plus : les interfaces câblées sont baissées, puis systemd-networkd arrêté
+    # (il retire alors adresses et routes). Un échec ici ne gêne pas le démarrage.
+    motif=${lib.escapeShellArg cfg.maison.interface}
+    for f in /sys/class/net/*; do
+      nom="''${f##*/}"
+      # shellcheck disable=SC2254
+      case "$nom" in $motif) networkctl down "$nom" >/dev/null 2>&1 || true ;; esac
+    done
+    systemctl --no-block stop systemd-networkd.socket systemd-networkd-varlink.socket systemd-networkd-varlink-metrics.socket systemd-networkd-resolve-hook.socket systemd-networkd.service >/dev/null 2>&1 || true
+    exit 0
+  '';
 
   # La voie de la maison, dans l'initrd. Arguments : le périphérique chiffré, le nom du volume.
   # Il sort toujours sans erreur : ne pas être à la maison n'est pas une panne.
@@ -92,22 +127,28 @@ let
   # La commande du portable, pour inscrire et essayer les voies sans recopier de longues lignes.
   commande = pkgs.writeShellApplication {
     name = "igor-demarrage";
-    runtimeInputs = [ pkgs.cryptsetup pkgs.clevis pkgs.curl pkgs.systemd pkgs.coreutils pkgs.gnugrep pkgs.gnused ];
+    runtimeInputs = [ pkgs.cryptsetup pkgs.clevis pkgs.curl pkgs.systemd pkgs.coreutils pkgs.gnugrep pkgs.gnused pkgs.tpm2-tools pkgs.jose ];
     text = ''
       disques=(${lib.concatMapStringsSep " " (n: lib.escapeShellArg "${n}=${peripherique n}") connus})
       adresse=${lib.escapeShellArg (if cfg.maison.adresse == null then "" else cfg.maison.adresse)}
       reglage=${lib.escapeShellArg (if maison then reglageClevis else "")}
+      registres=${lib.escapeShellArg cfg.maison.pcr}
+      variables=${lib.escapeShellArg cfg.variablesEfi}
+      exiger=${if cfg.maison.exigerDemarrageSecurise then "1" else "0"}
 
       aide() {
         cat <<'FIN'
       igor-demarrage : les voies de déverrouillage du disque (voir DEMARRAGE.md). À lancer avec sudo.
 
         igor-demarrage etat      ce qui est inscrit sur chaque disque (ne change rien)
-        igor-demarrage maison    inscrire la voie de la maison (la puce du portable ET le serveur Tang)
-        igor-demarrage cle       inscrire une clé FIDO2 (à refaire pour la clé de secours)
-        igor-demarrage essayer   essayer la voie de la maison, sans rien ouvrir ni changer
+        igor-demarrage maison           inscrire la voie de la maison (la puce du portable ET le serveur Tang)
+        igor-demarrage cle              inscrire une clé FIDO2 (à refaire pour la clé de secours)
+        igor-demarrage essayer          ce que l'on peut vérifier de la voie de la maison sans redémarrer
+        igor-demarrage retirer-maison   retirer la voie de la maison du disque (elle seule)
+        igor-demarrage mot-de-passe     vérifier que le mot de passe du disque ouvre toujours (n'ouvre rien)
 
-      Le mot de passe du disque vous est demandé pour inscrire une voie. Cette commande ne retire jamais rien.
+      Le mot de passe du disque vous est demandé pour inscrire une voie. Aucune de ces commandes ne peut
+      effacer le mot de passe du disque.
       FIN
       }
       racine() { [ "$(id -u)" = 0 ] || { echo "À lancer avec sudo." >&2; exit 1; }; }
@@ -116,6 +157,22 @@ let
         [ -n "$reglage" ] || { echo "La voie de la maison n'est pas activée (igor.portable.demarrage.maison.enable)." >&2; exit 1; }
         curl --silent --fail --noproxy '*' --output /dev/null --max-time 5 "$adresse/adv" \
           || { echo "Le serveur Tang ($adresse) ne répond pas : êtes-vous à la maison, sur le câble, la preuve de présence en place ? Portable allumé, le coupe-circuit ne laisse joindre cette adresse que si elle est dans igor.tunnel.reseauLocal (voir DEMARRAGE.md)." >&2; exit 1; }
+      }
+
+      # Un octet d'une variable EFI (après ses quatre octets d'attributs) ; vide si elle n'existe pas.
+      efi() { [ -r "$variables/$1-8be4df61-93ca-11d2-aa0d-00e098032b2c" ] && od -An -tu1 -j4 -N1 "$variables/$1-8be4df61-93ca-11d2-aa0d-00e098032b2c" | tr -d ' \n' || true; }
+      demarrage_securise() {
+        if [ "$(efi SecureBoot)" = 1 ] && [ "$(efi SetupMode)" = 0 ]; then return 0; fi
+        if [ "$exiger" = 1 ]; then
+          cat >&2 <<'FIN'
+      REFUSÉ : le démarrage sécurisé (Secure Boot) n'est pas allumé sur ce portable, ou il est en mode d'installation
+      des clés. Sans lui, la part de la puce ne prouve rien : quiconque tient le portable cinq minutes peut la
+      prendre pour toujours. Mettez d'abord en place le démarrage sécurisé avec vos propres clés et un mot de
+      passe sur le BIOS (DEMARRAGE.md, « Le démarrage sécurisé »), redémarrez, puis relancez cette commande.
+      FIN
+          exit 1
+        fi
+        echo "ATTENTION : démarrage sécurisé éteint, et vous avez choisi de ne pas l'exiger. La voie de la maison ne protège alors presque rien (DEMARRAGE.md)." >&2
       }
 
       case "''${1:-}" in
@@ -129,13 +186,19 @@ let
           done
           ;;
         maison)
-          racine; tang
-          [ -e /dev/tpmrm0 ] || { echo "La puce du portable (TPM 2) est introuvable : vérifiez qu'elle est activée dans le BIOS." >&2; exit 1; }
+          racine; demarrage_securise; tang
+          [ -n "''${TPM2TOOLS_TCTI:-}" ] || [ -e /dev/tpmrm0 ] || { echo "La puce du portable (TPM 2) est introuvable : vérifiez qu'elle est activée dans le BIOS." >&2; exit 1; }
+          # Les valeurs attendues au démarrage : les registres choisis tels qu'ils sont maintenant, et le 15 vierge.
+          travail="$(mktemp -d)"; trap 'rm -rf "$travail"' EXIT
+          tpm2_pcrread -Q "sha256:$registres" -o "$travail/pcr" || { echo "Lecture des registres de la puce impossible." >&2; exit 1; }
+          head -c 32 /dev/zero >> "$travail/pcr"
+          empreinte="$(jose b64 enc -I "$travail/pcr")"
           for d in "''${disques[@]}"; do
             luks2 "''${d#*=}"
             echo "=== ''${d%%=*} : comparez l'empreinte affichée avec celle du serveur Tang avant de répondre « y » ==="
-            clevis luks bind -d "''${d#*=}" sss "$reglage"
+            clevis luks bind -d "''${d#*=}" sss "''${reglage/@EMPREINTE@/$empreinte}"
           done
+          echo "Inscrit. La seule preuve est un redémarrage à la maison, câble branché : une fois le système lancé, la voie est fermée exprès."
           ;;
         cle)
           racine
@@ -147,18 +210,36 @@ let
           ;;
         essayer)
           racine; tang
+          echo "Le serveur Tang répond."
           for d in "''${disques[@]}"; do
-            trouve=0
+            if clevis luks list -d "''${d#*=}" | grep -q ': sss '; then
+              echo "''${d%%=*} : la voie de la maison est inscrite."
+            else
+              echo "''${d%%=*} : aucune voie de la maison inscrite." >&2
+            fi
+          done
+          echo "On ne peut pas aller plus loin sans redémarrer : la part de la puce est fermée dès la fin du démarrage (registre 15). Redémarrez à la maison, câble branché."
+          ;;
+        retirer-maison)
+          racine
+          for d in "''${disques[@]}"; do
             while read -r emplacement; do
               [ -n "$emplacement" ] || continue
-              trouve=1
-              if clevis luks unlock -d "''${d#*=}" -t "$emplacement"; then
-                echo "''${d%%=*} : l'emplacement $emplacement s'ouvre par la maison."
-              else
-                echo "''${d%%=*} : l'emplacement $emplacement NE s'ouvre PAS par la maison." >&2
-              fi
-            done < <(clevis luks list -d "''${d#*=}" | sed -n 's/^\([0-9][0-9]*\):.*/\1/p')
-            [ "$trouve" = 1 ] || echo "''${d%%=*} : aucune voie de la maison inscrite." >&2
+              # « clevis luks unbind » refuse un emplacement qui n'est pas à Clevis : le mot de passe ne risque rien.
+              clevis luks unbind -f -d "''${d#*=}" -s "$emplacement" && echo "''${d%%=*} : la voie de la maison (emplacement $emplacement) est retirée."
+            done < <(clevis luks list -d "''${d#*=}" | sed -n 's/^\([0-9][0-9]*\): sss .*/\1/p')
+          done
+          echo "Vérifiez maintenant : sudo igor-demarrage mot-de-passe"
+          ;;
+        mot-de-passe)
+          racine
+          for d in "''${disques[@]}"; do
+            echo "=== ''${d%%=*} : tapez le mot de passe du disque ==="
+            if cryptsetup open --test-passphrase --disable-external-tokens "''${d#*=}"; then
+              echo "''${d%%=*} : le mot de passe ouvre toujours ce volume."
+            else
+              echo "''${d%%=*} : CE MOT DE PASSE N'OUVRE PAS ce volume. Ne redémarrez pas avant d'avoir compris." >&2; exit 1
+            fi
           done
           ;;
         *) aide ;;
@@ -196,9 +277,9 @@ in
         # où il démarre. En « http » : c'est le protocole de Tang, qui ne fait rien passer d'utile à un écouteur.
         type = types.nullOr (types.strMatching "http://[0-9]{1,3}(\\.[0-9]{1,3}){3}(:[0-9]{1,5})?");
         default = null;
-        example = "http://192.0.2.10:7500";
+        example = "http://192.168.1.10:7500";
         description = ''
-          L'adresse du serveur Tang de la maison, en chiffres, sans barre finale. Pas de valeur par défaut :
+          L'adresse du serveur Tang de la maison, en chiffres (une adresse de réseau local), sans barre finale. Pas de valeur par défaut :
           c'est vous qui l'écrivez, dans votre fichier local. Ce n'est pas un secret, mais c'est une adresse de
           votre maison : elle n'a rien à faire dans un dépôt public.
         '';
@@ -216,11 +297,12 @@ in
 
       pilotes = mkOption {
         type = types.listOf types.str;
-        default = [ "r8152" "cdc_ncm" "cdc_ether" "ax88179_178a" ];
+        default = [ "r8152" ];
         description = ''
-          Les pilotes du noyau à mettre dans l'initrd pour la prise réseau. Par défaut : ceux des adaptateurs
-          USB les plus courants (`r8152` est celui de la carte Ethernet du Framework). Pour connaître le vôtre,
-          câble branché : `ls -l /sys/class/net/*/device/driver`.
+          Les pilotes du noyau à mettre dans l'initrd pour la prise réseau. Par défaut : `r8152`, celui de la
+          carte Ethernet du Framework. Pour connaître le vôtre, câble branché :
+          `ls -l /sys/class/net/*/device/driver`. N'y mettez pas `cdc_ether` ni `cdc_ncm` sans besoin : un
+          téléphone en partage de connexion USB passerait pour un câble.
         '';
       };
 
@@ -247,7 +329,8 @@ in
         type = types.strMatching "[0-9]{1,2}(,[0-9]{1,2})*";
         default = "7";
         description = ''
-          Les registres de la puce (PCR) auxquels la voie de la maison est liée, au moment où vous l'inscrivez.
+          Les registres de la puce (PCR) auxquels la voie de la maison est liée, au moment où vous l'inscrivez,
+          en ordre croissant, de 0 à 14. Le registre 15 (« la porte fermée derrière soi ») s'y ajoute toujours.
           `7` : l'état du démarrage sécurisé (Secure Boot) et ses clés ; il ne change pas quand NixOS est
           reconstruit. Ne pas y ajouter 0, 2, 4, 9, 11 ou 12 sans savoir : ils changent à chaque mise à jour du
           micrologiciel ou du système, et la voie de la maison tomberait à chaque fois.
@@ -256,13 +339,27 @@ in
 
       exigerDemarrageSecurise = mkOption {
         type = types.bool;
-        default = false;
+        default = true;
         description = ''
-          Refuse de construire le système tant que le démarrage sécurisé avec vos propres clés (lanzaboote)
-          n'est pas en place dans votre configuration. Sans lui, le registre 7 ne prouve presque rien : voir
-          DEMARRAGE.md. Le module n'installe pas lanzaboote à votre place.
+          La voie de la maison exige le démarrage sécurisé avec vos propres clés : le système refuse de se
+          construire sans `igor.portable.demarrage.demarrageSecurise.enable` (ou lanzaboote mis en place par
+          vous), et `igor-demarrage maison` refuse d'inscrire tant que le démarrage sécurisé n'est pas allumé
+          sur le portable. `false` lève ces deux refus : la part de la puce ne vaut alors que « cette carte
+          mère est là », et cinq minutes seul avec le portable suffisent à la prendre pour toujours
+          (DEMARRAGE.md).
         '';
       };
+    };
+
+    demarrageSecurise.enable = mkEnableOption ''
+      le démarrage sécurisé avec vos propres clés, par lanzaboote, à la place de systemd-boot. À n'activer
+      qu'en suivant DEMARRAGE.md (« Le démarrage sécurisé ») : les clés doivent exister avant (`sbctl create-keys`)'';
+
+    variablesEfi = mkOption {
+      internal = true;
+      type = types.strMatching "/.+";
+      default = "/sys/firmware/efi/efivars";
+      description = "Où lire les variables EFI (ne change que dans les essais).";
     };
 
     cleFido = {
@@ -298,10 +395,25 @@ in
         }
       ];
 
-      igor.portable.demarrage.commandes = { inherit commande; } // lib.optionalAttrs maison { inherit ouvrir; };
+      igor.portable.demarrage.commandes = { inherit commande; } // lib.optionalAttrs maison { inherit ouvrir fermer; };
       # Sur le portable : « sudo igor-demarrage … », et « fido2-token » pour regarder ce que sait faire une clé.
       environment.systemPackages = [ commande ] ++ lib.optional cleFido pkgs.libfido2;
     }
+
+    # --- Le démarrage sécurisé avec vos clés (lanzaboote, apporté par le flake d'Igor) ---
+    (lib.mkIf cfg.demarrageSecurise.enable (
+      if options.boot ? lanzaboote then {
+        # lanzaboote remplace systemd-boot (il en garde le menu, la limite de versions et « editor »).
+        boot.loader.systemd-boot.enable = lib.mkForce false;
+        boot.lanzaboote = { enable = true; pkiBundle = lib.mkDefault "/var/lib/sbctl"; };
+        environment.systemPackages = [ pkgs.sbctl ];
+      } else {
+        assertions = [{
+          assertion = false;
+          message = "igor.portable.demarrage.demarrageSecurise : le module de lanzaboote est absent (il vient avec le flake d'Igor, « nixosModules.default » ou « lib.machine »).";
+        }];
+      }
+    ))
 
     # --- Voie 2 : la clé FIDO2 ---
     # systemd-cryptsetup cherche dans l'en-tête du disque une clé inscrite par « systemd-cryptenroll » ; s'il n'y en
@@ -336,8 +448,32 @@ in
           message = "igor.portable.demarrage.maison demande boot.initrd.systemd.tpm2.enable (vrai par défaut) : la puce du portable fait partie de la voie.";
         }
         {
-          assertion = !cfg.maison.exigerDemarrageSecurise || ((options.boot ? lanzaboote) && config.boot.lanzaboote.enable);
-          message = "igor.portable.demarrage.maison.exigerDemarrageSecurise : lanzaboote n'est pas en place (boot.lanzaboote.enable). Voir DEMARRAGE.md.";
+          assertion = !cfg.maison.exigerDemarrageSecurise || lanzaboote;
+          message = ''
+            igor.portable.demarrage.maison : la voie de la maison exige le démarrage sécurisé avec vos propres clés.
+            Suivez DEMARRAGE.md (« Le démarrage sécurisé »), puis écrivez igor.portable.demarrage.demarrageSecurise.enable = true.
+            (Cette vérification ne voit que la configuration : c'est « igor-demarrage maison » qui vérifie, sur le
+            portable, que le démarrage sécurisé est réellement allumé.)
+          '';
+        }
+        {
+          # Avec un autre chargeur (GRUB…), « editor = false » ne ferme rien : une touche au menu, un mot ajouté à
+          # la ligne de démarrage, et c'est une console d'administrateur sur le disque que la maison vient d'ouvrir.
+          assertion = config.boot.loader.systemd-boot.enable || lanzaboote;
+          message = "igor.portable.demarrage.maison : il faut systemd-boot ou lanzaboote comme chargeur de démarrage (avec un autre, la ligne de démarrage reste modifiable par quiconque).";
+        }
+        {
+          assertion = registres == lib.sort lib.lessThan (lib.unique registres) && lib.all (r: r <= 14) registres;
+          message = "igor.portable.demarrage.maison.pcr : des registres de 0 à 14, en ordre croissant, sans doublon (le 15 est ajouté d'office).";
+        }
+        {
+          # Ce service du système écrirait dans le registre 7 pendant l'initrd : la valeur inscrite ne serait jamais retrouvée.
+          assertion = !config.boot.initrd.systemd.tpm2.pcrosseparator.enable;
+          message = "igor.portable.demarrage.maison ne s'accorde pas avec boot.initrd.systemd.tpm2.pcrosseparator.enable.";
+        }
+        {
+          assertion = cfg.maison.adresse == null || adresseLocale;
+          message = "igor.portable.demarrage.maison.adresse : ce doit être une adresse de réseau local (10.x, 172.16 à 172.31, 192.168.x), pas une adresse d'Internet.";
         }
       ];
 
@@ -351,6 +487,8 @@ in
       boot.initrd.systemd.storePaths = [
         # Ce que « clevis luks unlock » appelle en plus pour lire l'en-tête et ouvrir le volume.
         ouvrir
+        fermer
+        "${pkgs.tpm2-tools}/bin/tpm2_pcrextend"
         "${clevis}/bin/clevis-luks-unlock"
         "${clevis}/bin/clevis-luks-common-functions"
         "${clevis}/bin/clevis-decrypt"
@@ -412,12 +550,32 @@ in
               Type = "oneshot";
               RemainAfterExit = true;
               ExecStart = "${ouvrir} ${lib.escapeShellArg (peripherique n)} ${lib.escapeShellArg n}";
-              TimeoutStartSec = cfg.maison.delai + 10;
+              # Le pire cas : la sonde (3 s) lancée à la dernière seconde, puis les 8 s laissées à Clevis.
+              TimeoutStartSec = cfg.maison.delai + 15;
               StandardOutput = "journal+console";
               StandardError = "journal+console";
             };
           })
-        connus);
+        connus) // {
+        # Après TOUTES les tentatives (réussies, échouées ou coupées par leur délai), et avant que
+        # systemd-cryptsetup ne demande la clé FIDO2 ou le mot de passe.
+        igor-demarrage-fermer = {
+          description = "Igor : fermer la voie de la maison (registre 15 de la puce) et couper le réseau de l'initrd";
+          wantedBy = map (n: "systemd-cryptsetup@${utils.escapeSystemdPath n}.service") connus;
+          before = map (n: "systemd-cryptsetup@${utils.escapeSystemdPath n}.service") connus ++ [ "shutdown.target" ];
+          after = map (n: "igor-demarrage-maison-${utils.escapeSystemdPath n}.service") connus ++ [ "tpm2.target" ];
+          conflicts = [ "shutdown.target" ];
+          unitConfig.DefaultDependencies = false;
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            ExecStart = "${fermer}";
+            TimeoutStartSec = 20;
+            StandardOutput = "journal+console";
+            StandardError = "journal+console";
+          };
+        };
+      };
     })
   ]);
 }

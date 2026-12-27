@@ -42,6 +42,8 @@
   #   enable = true;
   #   disque = "luks-XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX";   # le nom écrit par l'installateur (hardware-configuration.nix)
   #   cleFido.enable = true;                                  # une clé FIDO2 branchée sur le portable
+  #   # La voie de la maison exige le démarrage sécurisé à vos clés et un mot de passe sur le BIOS (DEMARRAGE.md, étape 3) :
+  #   demarrageSecurise.enable = true;                        # lanzaboote, après « sbctl create-keys »
   #   maison.enable = true;                                   # la puce du portable et le serveur Tang de la maison
   #   maison.adresse = "http://VOTRE_ADRESSE_TANG:PORT";      # en chiffres ; à écrire ici seulement, jamais dans un dépôt
   #   # maison.interface = "en*";                             # la prise réseau câblée (jamais le Wi-Fi)
