@@ -15,12 +15,31 @@ Singleton {
         return !Theme.demo && typeof p === "string" && p.indexOf("/") === 0 ? p : "";
     }
     readonly property string demande: Theme.demo ? (Quickshell.env("IGOR_DEMO_WHONIX") || "marche") : ""
-    property var lu: Regles.lire(!Theme.demo ? "" : demande === "marche" ? "passerelle=marche\npont=oui\nliaisons=2\npostes=1" : demande === "attente" ? "passerelle=marche\npont=oui" : demande === "recale" ? "passerelle=marche\npont=oui\nage=20\nveille=horloge" : demande === "bloquee" ? "passerelle=marche\npont=oui\nveille=abandon" : "passerelle=" + demande)
+    property var lu: Regles.lire(!Theme.demo ? "" : demande === "marche" ? "passerelle=marche\npont=oui\nliaisons=2\npostes=1" : demande === "attente" ? "passerelle=marche\npont=oui" : demande === "recale" ? "passerelle=marche\npont=oui\nage=20\nveille=horloge" : demande === "maj" ? "passerelle=marche\npont=oui\nliaisons=2\npostes=0\nmajpasserelle=9\nmajposte=999" : demande === "bloquee" ? "passerelle=marche\npont=oui\nveille=abandon" : "passerelle=" + demande)
     readonly property bool tunnel: Reseau.tunnel === 1 && !Igor.horsTunnel
     readonly property string etat: Regles.etat(lu, tunnel)
-    readonly property var vue: Regles.vue(etat)
+    readonly property var vue: Regles.vueMaj(etat, lu)
+    readonly property var enRetard: Regles.enRetard(lu)
+    function depuis(jours) { return Regles.depuis(jours); }
     readonly property bool present: etat !== "absent"
     property bool suivi: false         // le détail est sous les yeux : on regarde plus souvent
+
+    // Le rappel : une notification locale, une fois par jour au plus tant que ce n'est pas fait.
+    property var _rappel: null
+    property real _dit: 0
+    onLuChanged: rappeler()
+    function rappeler() {
+        var corps = Regles.rappel(lu);
+        if (corps === "") { if (_rappel) { Notifs.retirer(_rappel); _rappel = null; } return; }
+        if (Theme.demo || !Machines.la || _rappel || Date.now() - _dit < 86400000) return;
+        var qui = enRetard[0];
+        var n = { appName: "Whonix", picto: "passerelle", summary: "Whonix à mettre à jour", body: corps, urgency: 2, expireTimeout: 0, actionOr: true, locale: true, actions: [] };
+        n.dismiss = function () { whonix._rappel = null; };
+        n.actions = [{ text: "Mettre à jour", invoke: function () { whonix._rappel = null; Machines.ouvrir("tor-maj-" + qui); } },
+                     { text: "Demain", invoke: function () { whonix._rappel = null; } }];
+        _rappel = n; _dit = Date.now();
+        Notifs.surgir(n);
+    }
 
     function rafraichir() { if (bin !== "" && !releve.running) releve.running = true; }
     onSuiviChanged: if (suivi) rafraichir()

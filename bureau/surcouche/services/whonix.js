@@ -1,10 +1,10 @@
 // Le relevé de Whonix (nixos/igor-whonix-etat.sh), relu strictement : des mots connus et de petits nombres, rien d'autre.
 
 function lire(texte) {
-    var lu = { passerelle: "", pont: false, liaisons: 0, postes: 0, age: 9999, veille: "rien" };
+    var lu = { passerelle: "", pont: false, liaisons: 0, postes: 0, age: 9999, veille: "rien", majpasserelle: 0, majposte: 0 };
     var lignes = String(texte).split("\n");
-    for (var i = 0; i < lignes.length && i < 10; i++) {
-        var m = /^(passerelle|pont|liaisons|postes|age|veille)=([a-z]{1,12}|[0-9]{1,4})$/.exec(lignes[i]);
+    for (var i = 0; i < lignes.length && i < 12; i++) {
+        var m = /^(passerelle|pont|liaisons|postes|age|veille|majpasserelle|majposte)=([a-z]{1,12}|[0-9]{1,4})$/.exec(lignes[i]);
         if (!m) continue;
         if (m[1] === "passerelle") { if (["absente", "arret", "demarre", "marche", "fin"].indexOf(m[2]) >= 0) lu.passerelle = m[2]; }
         else if (m[1] === "veille") { if (["rien", "horloge", "reconnexion", "remis", "repos", "abandon"].indexOf(m[2]) >= 0) lu.veille = m[2]; }
@@ -38,4 +38,22 @@ var VUES = {
     demarre: { ton: "ambre", mot: "Tor démarre…", souffle: true }, recale: { ton: "ambre", mot: "Tor se recale…", souffle: true },
     fin: { ton: "ambre", mot: "Tor s'éteint…", souffle: true }, bloquee: { ton: "rouge", mot: "Tor bloqué", souffle: false }
 };
+// Les mises à jour : du dehors, personne ne peut les VOIR (la passerelle est close, exprès). On compte donc les jours depuis
+// la dernière que vous avez dite faite : il en sort chaque semaine.
+var SEMAINE = 7;
+function enRetard(lu) {
+    if (lu.passerelle === "" || lu.passerelle === "absente") return [];
+    return ["passerelle", "poste"].filter(function (q) { return lu["maj" + q] >= SEMAINE; });
+}
+function depuis(jours) { return jours >= 999 ? "jamais notée" : jours <= 0 ? "aujourd'hui" : jours === 1 ? "hier" : "il y a " + jours + " jours"; }
+function rappel(lu) {
+    var l = enRetard(lu);
+    if (l.length === 0) return "";
+    var qui = l.length === 2 ? "La passerelle et le navigateur Tor sont" : l[0] === "passerelle" ? "La passerelle est" : "Le navigateur Tor est";
+    return qui + " à mettre à jour (à faire chaque semaine). Whonix n'installe rien tout seul.";
+}
+function vueMaj(e, lu) {
+    var v = vue(e);
+    return v.mot === "" && enRetard(lu).length > 0 && ["reliee", "repos", "arret"].indexOf(e) >= 0 ? { ton: "ambre", mot: "Whonix à mettre à jour", souffle: false } : v;
+}
 function vue(e) { return Object.prototype.hasOwnProperty.call(VUES, e) ? VUES[e] : { ton: "", mot: "", souffle: false }; }

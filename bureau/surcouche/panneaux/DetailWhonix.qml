@@ -71,6 +71,20 @@ FocusScope {
             icone: "web"; nom: "Navigateurs jetables"
             etat: Whonix.lu.postes === 0 ? "aucun" : Whonix.lu.postes === 1 ? "1 ouvert" : Whonix.lu.postes + " ouverts"
         }
+        // Les mises à jour : le jour de la dernière que vous avez dite faite ; un appui ouvre la bonne fenêtre.
+        Repeater {
+            model: [{ quoi: "passerelle", nom: "Mise à jour, passerelle" }, { quoi: "poste", nom: "Mise à jour, navigateur Tor" }]
+            Maillon {
+                id: maj
+                required property var modelData
+                readonly property bool tard: Whonix.enRetard.indexOf(modelData.quoi) >= 0
+                icone: "relancer"; nom: modelData.nom
+                etat: Whonix.depuis(Whonix.lu["maj" + modelData.quoi])
+                ton: tard ? "ambre" : ""
+                Matiere { anchors.fill: parent; z: -1; genre: "rien"; rayon: 14; survol: zoneMaj.containsMouse; presse: zoneMaj.pressed }
+                MouseArea { id: zoneMaj; anchors.fill: parent; hoverEnabled: true; enabled: Machines.la; onClicked: { Bureau.fermer(); Machines.ouvrir("tor-maj-" + maj.modelData.quoi); } }
+            }
+        }
         Item {
             width: parent.width; height: 46
             visible: Machines.la

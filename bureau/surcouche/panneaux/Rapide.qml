@@ -141,6 +141,18 @@ Panneau {
         Item { width: 1; height: 8 }
         Mot { visible: Audio.pret; icone: "casque"; titre: Audio.sortie; detail: Audio.micro !== "" ? "micro : " + Audio.micro : ""; geste: "chevron"; onActive: rapide.page = "son" }
         Mot { visible: Lecteur.present; icone: "enceinte"; titre: "Musique"; detail: Lecteur.texte; geste: Lecteur.joue ? "pause" : "lire"; onActive: Lecteur.basculer() }
+        // Une capture : une zone à choisir (Impr), ou tout l'écran (Maj + Impr). Le panneau se referme d'abord.
+        Item {
+            width: parent.width; height: 40
+            Icone { x: 16; anchors.verticalCenter: parent.verticalCenter; taille: 19; nom: "capture"; couleur: Theme.doux }
+            Texte { x: 50; anchors.verticalCenter: parent.verticalCenter; text: "Capture"; font.pixelSize: 14 }
+            Row {
+                anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
+                Bouton { hauteur: 30; texte: "Une zone"; onActive: { Bureau.fermer(); Session.capturer("zone"); } }
+                Bouton { hauteur: 30; texte: "Tout l'écran"; onActive: { Bureau.fermer(); Session.capturer("ecran"); } }
+            }
+        }
         // Ce que le service d'Igor voit de la caméra et du micro : montré seulement quand ils servent.
         Mot { visible: Igor.present && Igor.etat.visio === true; icone: "micro"; couleur: Theme.ambreClair; titre: "Caméra ou micro en service" }
 

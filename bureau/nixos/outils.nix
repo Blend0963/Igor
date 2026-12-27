@@ -12,6 +12,23 @@ let
         let nom = baseNameOf chemin; in !(type == "directory" && nom == "banc") && !(lib.hasSuffix ".md" nom);
     };
 
+  # igor-capture zone | ecran : une capture, rangée dans ~/Images/Captures et copiée dans le presse-papiers.
+  capture = pkgs.writeShellScriptBin "igor-capture" ''
+    set -u
+    dossier="''${XDG_PICTURES_DIR:-$HOME/Images}/Captures"
+    mkdir -p "$dossier"
+    fichier="$dossier/$(date +%Y-%m-%d-%H%M%S).png"
+    if [ "''${1:-zone}" = ecran ]; then
+      ${lib.getExe pkgs.grim} "$fichier" || exit 1
+    else
+      # Échap pendant le choix de la zone : on ne capture rien.
+      zone="$(${lib.getExe pkgs.slurp})" || exit 0
+      ${lib.getExe pkgs.grim} -g "$zone" "$fichier" || exit 1
+    fi
+    ${pkgs.wl-clipboard}/bin/wl-copy --type image/png < "$fichier"
+    ${pkgs.libnotify}/bin/notify-send --app-name=Igor "Capture enregistrée" "$fichier"
+  '';
+
   # Ce que la surcouche appelle par son nom (toujours par liste d'arguments fixe) : chacun est mis sur son PATH.
   # Le reste passe par D-Bus (PipeWire, UPower, profils d'énergie, NetworkManager, BlueZ), allumés par bureau.nix.
   appeles = [
@@ -21,6 +38,7 @@ let
     systemd # systemctl --user … hyprsunset.service, loginctl lock-session, systemctl suspend|reboot|poweroff
     pkgs.fd # le lanceur : chercher un fichier par son nom dans le dossier personnel (motif littéral, après « -- »)
     pkgs.xdg-utils # xdg-open : ouvrir le fichier choisi avec l'application par défaut
+    capture # igor-capture zone | ecran : la ligne « Capture » des réglages rapides
     pkgs.bash # sh : seulement pour poser « umask 177 » devant pw-record (texte constant, voir services/Voix.qml)
     pkgs.pipewire # pw-record : la voix (touche tenue), mono 16 kHz, 30 s au plus, vers $XDG_RUNTIME_DIR/igor/voix.wav
   ] ++ lib.optionals (tunnel != null) [
@@ -98,22 +116,7 @@ in
     esac
   '';
 
-  # igor-capture zone | ecran : une capture, rangée dans ~/Images/Captures et copiée dans le presse-papiers.
-  capture = pkgs.writeShellScriptBin "igor-capture" ''
-    set -u
-    dossier="''${XDG_PICTURES_DIR:-$HOME/Images}/Captures"
-    mkdir -p "$dossier"
-    fichier="$dossier/$(date +%Y-%m-%d-%H%M%S).png"
-    if [ "''${1:-zone}" = ecran ]; then
-      ${lib.getExe pkgs.grim} "$fichier" || exit 1
-    else
-      # Échap pendant le choix de la zone : on ne capture rien.
-      zone="$(${lib.getExe pkgs.slurp})" || exit 0
-      ${lib.getExe pkgs.grim} -g "$zone" "$fichier" || exit 1
-    fi
-    ${pkgs.wl-clipboard}/bin/wl-copy --type image/png < "$fichier"
-    ${pkgs.libnotify}/bin/notify-send --app-name=Igor "Capture enregistrée" "$fichier"
-  '';
+  inherit capture;
 
   # igor-presse-papiers : choisir dans l'historique du presse-papiers.
   pressePapiers = pkgs.writeShellScriptBin "igor-presse-papiers" ''

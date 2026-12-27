@@ -8,6 +8,8 @@ Le bureau du portable seulement.
 - **L'arche de la barre dit ce qui se passe** : « Tor démarre… », « Tor se recale… », « Tor attend », « Tor s'éteint… », « Tor bloqué » en rouge. Verte quand tout va bien, pâle quand elle est éteinte.
 - **« Autoriser cette fois » autorise enfin l'appareil USB** : il manquait au système la commande qui demande votre mot de passe ou votre doigt. Et si l'autorisation n'aboutit pas, la notification revient et dit pourquoi, au lieu de disparaître.
 - **Fermer la fenêtre de la passerelle (Super + Q) ne pose plus de question** : cela ne ferme que la fenêtre, la passerelle continue.
+- **Whonix vous rappelle ses mises à jour, sans que vous ayez à ouvrir sa fenêtre.** Une notification et la barre le disent dès qu'une semaine a passé depuis la dernière. « Mettre à jour » ouvre la bonne machine et rappelle quoi taper ; à la fin, « C'est fait » remet le compteur à zéro. C'est un rappel de calendrier : le portable ne peut pas voir, du dehors, si une mise à jour existe vraiment.
+- **Capture d'écran dans les réglages rapides**, en haut à droite : « Une zone » ou « Tout l'écran ». Les touches Impr et Maj + Impr marchent toujours.
 
 ## 0.118.0 — Les machines virtuelles, les écrans et le son d'un geste
 
