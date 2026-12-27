@@ -28,6 +28,7 @@
     usbguard.enable = true; # un appareil USB branché après le démarrage est bloqué tant que vous ne l'autorisez pas
     navigateurIsole.enable = true; # « igor-navigateur-banque » : un navigateur enfermé, sans accès à vos fichiers
     machineJetable.enable = true; # « igor-jetable fichier » : une machine sans réseau où rien ne survit
+    whonix.enable = true; # « igor-jetable-tor » : un poste Whonix jetable, par Tor (images à installer : WHONIX.md)
   };
 
   # Vos applications.

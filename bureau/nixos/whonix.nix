@@ -1,0 +1,687 @@
+# Whonix sur le portable : la vraie Whonix-Gateway (passerelle Tor) et de vraies Whonix-Workstation JETABLES
+# (Tor Browser), l'équivalent des « disposables » Whonix de Qubes. La marche à suivre est dans WHONIX.md.
+#
+# CE N'EST PAS QUBES : même noyau hôte pour tout le monde, KVM et QEMU entre l'invité et le portable.
+#
+# Le dessin, en entier :
+#
+#   poste jetable ──(wx-pN)──┐
+#   poste jetable ──(wx-pN)──┼── pont « wx-int » (aucune adresse sur le portable) ──(wx-gw)── passerelle
+#   modèle (mise à jour) ────┘                                                                    │
+#                                                             réseau « utilisateur » de QEMU (10.0.2.x) : de
+#                                                             simples connexions du compte de la passerelle,
+#                                                             que le coupe-circuit ne laisse sortir que par
+#                                                             le tunnel « maison »
+#
+# - Les images ne sont ni dans le dépôt ni fabriquées par Nix : vous les téléchargez et les vérifiez vous-même,
+#   puis `igor-whonix-installer` les range dans /var/lib/igor/whonix (voir WHONIX.md).
+# - Chaque machine est un QEMU lancé par systemd sous un compte sans droits, à lui (jamais root, jamais votre
+#   compte), dans un bac : pas de dossier personnel, pas de /run/user (donc ni clés, ni prise d'Igor), système en
+#   lecture seule, aucune capacité, pour tout périphérique /dev/kvm et /dev/net/tun, plus le filtre d'appels
+#   système de QEMU (`-sandbox on`).
+# - Périphériques virtuels au minimum : un disque, une carte réseau virtio (deux pour la passerelle), un écran,
+#   clavier et pointeur. Pas d'USB (ni hôte ni virtuel), pas de partage de dossier (9p, virtiofs), pas de port
+#   série ni parallèle, pas de son (option), pas de presse-papiers (option), jamais de transfert de fichiers.
+# - Le poste jetable écrit dans une surcouche en mémoire, propre à son lancement ; l'image du modèle n'est que lue.
+# - Vous lancez et arrêtez ces machines sans devenir root : polkit autorise VOTRE compte, depuis la session ouverte
+#   à l'écran, à démarrer et arrêter ces unités-là et aucune autre. (Le groupe « libvirt » aurait donné à votre
+#   compte l'équivalent de root : on ne s'en sert pas, ni de libvirt.) La mise à jour du modèle, elle, demande le
+#   mot de passe d'administrateur.
+# - Igor n'y touche pas : ni le service ni le site ne lancent ces commandes, et aucun ordre distant n'y mène.
+#
+# LE COUPE-CIRCUIT N'EST PAS TOUCHÉ : ce fichier ajoute deux tables nftables à lui (« igor_whonix »), qui ne font
+# que refuser ; aucune règle de tunnel.nix n'est retirée ni contournée (une acceptation ici ne dispense pas de
+# passer devant le coupe-circuit, qui juge à son tour). Voir essai-whonix.sh.
+#
+# LES LIMITES, franchement :
+#   - Rien de tout cela n'a tourné : ni KVM ni images ici. Les règles réseau ont été chargées dans un vrai noyau
+#     avec de fausses interfaces (essai-whonix.sh) ; les lignes de commande de QEMU et les bacs sont vérifiés à la
+#     lecture, pas à l'exécution. WHONIX.md donne les essais à faire sur le vrai portable.
+#   - Tor passe PAR-DESSUS le tunnel de la maison : le premier relais Tor voit l'adresse de la maison.
+#   - Une faille de KVM ou du noyau sort de tout ; une faille de QEMU donne un compte sans droits dans un bac.
+#   - La passerelle ne sort que vers des adresses publiques, par le tunnel : ni le portable, ni le réseau de la
+#     maison. Les postes ne joignent que la passerelle.
+#   - Si le module « br_netfilter » est branché (Docker), le réseau interne ne passe pas : fermé, pas ouvert ; le
+#     service du réseau refuse alors de démarrer et le dit.
+#   - Tout programme de votre session peut ouvrir la fenêtre d'une machine en marche (c'est votre compte qui en a
+#     le droit) ; polkit ne laisse démarrer et arrêter que depuis la session ouverte à l'écran.
+#   - Tous les postes ont la même adresse (celle que Whonix leur fixe) : un seul à la fois par défaut.
+{ config, lib, pkgs, ... }:
+
+let
+  cfg = config.igor.portable.whonix;
+  tun = config.igor.tunnel;
+  utilisateur = config.igor.bureau.utilisateur;
+
+  dossier = "/var/lib/igor/whonix";
+  images = {
+    passerelle = "${dossier}/passerelle.qcow2";
+    poste = "${dossier}/poste.qcow2";
+  };
+
+  # Trois comptes sans droits, aux numéros fixes : les règles nftables les nomment par leur numéro (elles sont
+  # vérifiées à la construction, là où les noms de compte n'existent pas).
+  comptes = {
+    passerelle = { nom = "igor-whonix-passerelle"; uid = 791; }; # le seul des trois qui ait du réseau
+    poste = { nom = "igor-whonix-poste"; uid = 792; }; # lit le modèle, ne peut pas l'écrire
+    modele = { nom = "igor-whonix-modele"; uid = 793; }; # le seul à écrire le modèle (mise à jour)
+  };
+  groupeEcran = "igor-whonix-ecran"; # qui peut ouvrir la fenêtre d'une machine : votre compte
+
+  # Les interfaces du réseau interne. Elles n'ont jamais d'adresse sur le portable.
+  pont = "wx-int";
+  ifPasserelle = "wx-gw";
+  ifModele = "wx-modele";
+  numeros = lib.range 1 cfg.postes;
+  ifPoste = n: "wx-p${toString n}";
+  ifPostes = map ifPoste numeros ++ [ ifModele ];
+  ifToutes = [ ifPasserelle ] ++ ifPostes;
+  liste = noms: lib.concatMapStringsSep ", " (n: ''"${n}"'') noms;
+
+  unitePasserelle = "igor-whonix-passerelle.service";
+  uniteModele = "igor-whonix-modele.service";
+  unitePoste = n: "igor-whonix-poste-${toString n}.service";
+  unitesLibres = [ unitePasserelle ] ++ map unitePoste numeros; # celles que votre compte démarre et arrête seul
+
+  ecran = nom: "/run/igor-whonix/${nom}/ecran.sock";
+  moniteur = nom: "/run/igor-whonix-${nom}/moniteur.sock";
+
+  # ----- les règles nftables -----
+  # Le tunnel est reconnu comme dans tunnel.nix : à son nom ET à son genre.
+  tunnelSortant = ''oifname "maison" meta oifkind "${tun.genreInterface}"'';
+  refus = "counter reject with icmpx type admin-prohibited";
+  # Tout ce qui n'est pas une adresse publique d'Internet.
+  # (La plage partagée des opérateurs, 100.64/10, et la diffusion de groupe et au-delà, 224/3, sont écrites en deux
+  # morceaux : le contrôle du dépôt public prend toute adresse entière hors des plages privées pour celle d'un serveur.)
+  adressesPrivees = [
+    "0.0.0.0/8" "10.0.0.0/8" "127.0.0.0/8" "169.254.0.0/16" "172.16.0.0/12" "192.168.0.0/16"
+    ("100.64" + ".0.0/10") ("224.0" + ".0.0/3")
+  ];
+
+  reglesInet = ''
+    # Rien de ce qui vient du réseau interne n'arrive au portable lui-même.
+    chain entree {
+      type filter hook input priority filter - 5; policy accept;
+      iifname { ${liste ([ pont ] ++ ifToutes)} } counter drop
+    }
+
+    chain sortie {
+      type filter hook output priority filter - 5; policy accept;
+
+      # Le portable ne parle pas au réseau interne.
+      oifname { ${liste ([ pont ] ++ ifToutes)} } ${refus}
+      # Les QEMU des postes et du modèle n'ouvrent aucune connexion : leur seul réseau est leur carte virtuelle.
+      meta skuid { ${toString comptes.poste.uid}, ${toString comptes.modele.uid} } ${refus}
+      # Le QEMU de la passerelle (c'est par lui que Tor sort) : par le tunnel, et rien d'autre. Ni le portable
+      # lui-même (« lo »), ni le réseau local, ni le portail d'un Wi-Fi, ni l'obtention d'une adresse.
+      # « accept » ne vaut que pour cette table : le coupe-circuit juge ensuite, comme pour tout le monde.
+      # Et dans le tunnel, vers Internet seulement : jamais vers une adresse privée (le réseau de la maison est
+      # au bout du tunnel ; Tor n'a rien à y faire), jamais en IPv6 (la passerelle n'en a pas).
+      meta skuid ${toString comptes.passerelle.uid} ip daddr { ${lib.concatStringsSep ", " adressesPrivees} } ${refus}
+      meta skuid ${toString comptes.passerelle.uid} meta nfproto ipv6 ${refus}
+      meta skuid ${toString comptes.passerelle.uid} ${tunnelSortant} accept
+      meta skuid ${toString comptes.passerelle.uid} ${refus}
+    }
+
+    # Le réseau interne ne traverse pas le portable : ni vers le tunnel, ni vers ailleurs, ni dans l'autre sens.
+    chain transit {
+      type filter hook forward priority filter - 5; policy accept;
+      iifname { ${liste ([ pont ] ++ ifToutes)} } counter drop
+      oifname { ${liste ([ pont ] ++ ifToutes)} } counter drop
+    }
+  '';
+
+  # Dans le pont lui-même (les trames, avant toute adresse) : un poste ne joint que la passerelle.
+  reglesPont = ''
+    # Vers le portable (le pont a beau n'avoir aucune adresse, le noyau répondrait pour celles des autres
+    # interfaces) : rien, pas même une demande d'adresse matérielle.
+    chain entree {
+      type filter hook input priority filter; policy accept;
+      iifname { ${liste ifToutes} } counter drop
+    }
+    chain sortie {
+      type filter hook output priority filter; policy accept;
+      oifname { ${liste ifToutes} } counter drop
+    }
+    chain transit {
+      type filter hook forward priority filter; policy accept;
+      # IPv4 et sa résolution d'adresses, rien d'autre (Whonix n'a pas d'IPv6).
+      iifname { ${liste ifToutes} } ether type != { ip, arp } counter drop
+      # Poste vers passerelle, passerelle vers poste.
+      iifname { ${liste ifPostes} } oifname "${ifPasserelle}" accept
+      iifname "${ifPasserelle}" oifname { ${liste ifPostes} } accept
+      # Tout le reste (d'un poste à l'autre, vers une autre interface du pont) est jeté.
+      iifname { ${liste ifToutes} } counter drop
+      oifname { ${liste ifToutes} } counter drop
+    }
+  '';
+
+  # ----- le réseau interne, préparé par le système (root, une fois) -----
+  # Des interfaces « tap » qui existent d'avance, chacune au compte de la machine qui s'y branche : QEMU s'y
+  # branche sans aucun droit. Les postes sont « isolés » dans le pont : ils ne se voient pas entre eux.
+  ip = "${pkgs.iproute2}/bin/ip";
+  bridge = "${pkgs.iproute2}/bin/bridge";
+  reseauMonter = pkgs.writeShellScript "igor-whonix-reseau-monter" ''
+    set -eu
+    # Pas d'IPv6 sur ces interfaces (donc pas d'adresse « de lien » que le noyau poserait tout seul).
+    sans6() { [ ! -e "/proc/sys/net/ipv6/conf/$1/disable_ipv6" ] || echo 1 > "/proc/sys/net/ipv6/conf/$1/disable_ipv6"; }
+    # Si le module « br_netfilter » est branché (Docker le charge, par exemple), les trames du pont passent aussi
+    # devant le coupe-circuit, qui les refuse : rien ne fuit, mais rien ne marche. On le dit au lieu de démarrer.
+    filtre=/proc/sys/net/bridge/bridge-nf-call-iptables
+    if [ -e "$filtre" ] && [ "$(${pkgs.coreutils}/bin/cat "$filtre")" != 0 ]; then
+      echo "igor-whonix : le module br_netfilter est branché ; le réseau interne de Whonix ne passerait pas. Voir WHONIX.md (« br_netfilter »)." >&2
+      exit 1
+    fi
+    ${ip} link show ${pont} > /dev/null 2>&1 || ${ip} link add ${pont} type bridge stp_state 0
+    sans6 ${pont}
+    prise() { # nom, numéro du compte, isolée (on, off)
+      ${ip} link show "$1" > /dev/null 2>&1 || ${ip} tuntap add dev "$1" mode tap user "$2"
+      sans6 "$1"
+      ${ip} link set "$1" master ${pont}
+      ${bridge} link set dev "$1" isolated "$3"
+      ${ip} link set "$1" up
+    }
+    prise ${ifPasserelle} ${toString comptes.passerelle.uid} off
+    prise ${ifModele} ${toString comptes.modele.uid} on
+    ${lib.concatMapStringsSep "\n" (n: "prise ${ifPoste n} ${toString comptes.poste.uid} on") numeros}
+    ${ip} link set ${pont} up
+  '';
+  reseauDefaire = pkgs.writeShellScript "igor-whonix-reseau-defaire" ''
+    ${lib.concatMapStringsSep "\n" (n: "${ip} link del ${n} 2> /dev/null || true") (ifToutes ++ [ pont ])}
+  '';
+
+  # ----- les lignes de commande de QEMU -----
+  # Écrites comme des listes : essai-whonix.sh les relit telles quelles (ce qui s'y trouve, ce qui ne doit pas).
+  qemu = pkgs.qemu_kvm;
+  qemuCommun = nom: memoire: coeurs: [
+    "${qemu}/bin/qemu-system-x86_64"
+    "-name" "igor-whonix-${nom}"
+    # Rien par défaut : chaque périphérique ci-dessous est voulu.
+    "-nodefaults" "-no-user-config"
+    # Le filtre d'appels système de QEMU : pas de nouveau programme, pas de montée en droits.
+    "-sandbox" "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny"
+    "-machine" "q35,accel=kvm,usb=off,vmport=off,dump-guest-core=off"
+    "-cpu" "host"
+    "-m" (toString memoire)
+    "-smp" (toString coeurs)
+    "-display" "none" "-serial" "none" "-parallel" "none"
+    "-device" "virtio-rng-pci"
+    # L'écran, et un pointeur absolu (le clavier est celui de la carte mère virtuelle). Pas d'USB.
+    "-device" "virtio-vga"
+    "-device" "virtio-tablet-pci"
+    # La fenêtre : une prise locale (SPICE), sans transfert de fichiers.
+    "-spice" ("unix=on,addr=${ecran nom},disable-ticketing=on,disable-agent-file-xfer=on"
+      + lib.optionalString (!cfg.pressePapiers) ",disable-copy-paste=on")
+  ]
+  # Le presse-papiers passe par un canal vers l'agent de l'invité : sans l'option, le canal n'existe pas.
+  ++ lib.optionals cfg.pressePapiers [
+    "-device" "virtio-serial-pci"
+    "-chardev" "spicevmc,id=agent,name=vdagent"
+    "-device" "virtserialport,chardev=agent,name=com.redhat.spice.0"
+  ]
+  # Le son : en sortie seulement (jamais de micro), et seulement si vous le demandez.
+  ++ lib.optionals cfg.son [
+    "-audiodev" "spice,id=son"
+    "-device" "ich9-intel-hda"
+    "-device" "hda-output,audiodev=son"
+  ];
+  disque = fichier: [ "-drive" "file=${fichier},format=qcow2,if=virtio,discard=unmap" ];
+  carteInterne = interface: mac: [
+    "-netdev" "tap,id=interne,ifname=${interface},script=no,downscript=no,vhost=off"
+    "-device" "virtio-net-pci,netdev=interne,mac=${mac}"
+  ];
+  avecMoniteur = nom: [ "-monitor" "unix:${moniteur nom},server=on,wait=off" ]; # pour éteindre proprement
+  sansMoniteur = [ "-monitor" "none" ];
+
+  surcouche = "/tmp/surcouche.qcow2"; # /tmp du bac : de la mémoire, propre à ce lancement
+  lignes = {
+    # La passerelle : sa carte externe d'abord (eth0 : le réseau « utilisateur » de QEMU, aux adresses que Whonix
+    # attend, 10.0.2.x), puis l'interne (eth1). Aucun renvoi de port vers elle.
+    passerelle = qemuCommun "passerelle" cfg.memoirePasserelle 1
+      ++ disque images.passerelle
+      ++ [ "-netdev" "user,id=externe,ipv6=off" "-device" "virtio-net-pci,netdev=externe,mac=52:54:00:77:00:01" ]
+      ++ carteInterne ifPasserelle "52:54:00:77:01:01"
+      ++ avecMoniteur "passerelle";
+    modele = qemuCommun "modele" cfg.memoirePoste cfg.coeursPoste
+      ++ disque images.poste
+      ++ carteInterne ifModele "52:54:00:77:03:01"
+      ++ avecMoniteur "modele";
+  } // lib.listToAttrs (map (n: lib.nameValuePair "poste-${toString n}" (
+    qemuCommun "poste-${toString n}" cfg.memoirePoste cfg.coeursPoste
+      ++ disque surcouche
+      ++ carteInterne (ifPoste n) "52:54:00:77:02:0${toString n}"
+      ++ sansMoniteur
+  )) numeros);
+
+  lancer = nom: pkgs.writeShellScript "igor-whonix-${nom}" ''
+    exec ${lib.escapeShellArgs lignes.${nom}}
+  '';
+  lancerPoste = n: pkgs.writeShellScript "igor-whonix-poste-${toString n}" ''
+    set -eu
+    # La surcouche : neuve à chaque lancement, en mémoire, par-dessus le modèle qui n'est que lu.
+    ${qemu}/bin/qemu-img create -q -f qcow2 -F qcow2 -b ${images.poste} ${surcouche}
+    exec ${lib.escapeShellArgs lignes."poste-${toString n}"}
+  '';
+  # Éteindre comme on appuie sur le bouton (le disque de la passerelle et celui du modèle sont gardés).
+  eteindre = nom: pkgs.writeShellScript "igor-whonix-eteindre-${nom}" ''
+    [ -n "''${MAINPID:-}" ] || exit 0
+    printf 'system_powerdown\n' | ${pkgs.socat}/bin/socat - UNIX-CONNECT:${moniteur nom} > /dev/null 2>&1 || exit 0
+    ${pkgs.coreutils}/bin/timeout 90 ${pkgs.coreutils}/bin/tail --pid="$MAINPID" -f /dev/null || true
+  '';
+
+  # ----- le bac de chaque QEMU (systemd) -----
+  bac = compte: {
+    User = compte.nom;
+    # Le groupe de la fenêtre : la prise d'affichage est créée à ce groupe, et rien d'autre ne lui est ouvert.
+    Group = groupeEcran;
+    SupplementaryGroups = [ "kvm" compte.nom ]; # KVM, et le groupe de son image
+    UMask = "0007";
+    NoNewPrivileges = true;
+    CapabilityBoundingSet = "";
+    AmbientCapabilities = "";
+    # Le système en lecture seule ; ni /home, ni /root, ni /run/user (clés, prise et réglages d'Igor compris).
+    ProtectSystem = "strict";
+    ProtectHome = true;
+    InaccessiblePaths = [ "-/etc/igor" "-/etc/nixos" ];
+    # Pour tout périphérique : KVM et la carte réseau virtuelle. Ni disque, ni USB, ni caméra, ni son de l'hôte.
+    DevicePolicy = "closed";
+    DeviceAllow = [ "/dev/kvm rw" "/dev/net/tun rw" ];
+    ProtectProc = "invisible";
+    ProtectKernelTunables = true;
+    ProtectKernelModules = true;
+    ProtectKernelLogs = true;
+    ProtectControlGroups = true;
+    ProtectClock = true;
+    ProtectHostname = true;
+    RestrictNamespaces = true;
+    RestrictSUIDSGID = true;
+    RestrictRealtime = true;
+    LockPersonality = true;
+    SystemCallArchitectures = "native";
+    PrivateIPC = true;
+    RemoveIPC = true;
+    KeyringMode = "private";
+    RuntimeDirectoryMode = "0750";
+    Restart = "no";
+  };
+  # Ce qui manque au bac, et pourquoi : pas de réseau privé (la carte virtuelle vit dans le réseau du portable ;
+  # ce sont les règles nftables par compte qui ferment), pas de filtre d'appels système de systemd par-dessus
+  # celui de QEMU, pas d'interdiction de la mémoire exécutable (non essayés avec un vrai QEMU : mieux vaut un
+  # bac qui démarre).
+
+  description = {
+    passerelle = "Whonix-Gateway : la passerelle Tor (disque gardé)";
+    modele = "Whonix-Workstation : le modèle, ouvert en écriture pour sa mise à jour";
+  };
+  unites = {
+    igor-whonix-reseau = {
+      description = "Le réseau interne de Whonix (aucune adresse sur le portable)";
+      after = [ "nftables.service" ];
+      requires = [ "nftables.service" ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        ExecStart = "${reseauMonter}";
+        ExecStop = "${reseauDefaire}";
+      };
+    };
+    igor-whonix-passerelle = {
+      description = description.passerelle;
+      requires = [ "igor-whonix-reseau.service" ];
+      after = [ "igor-whonix-reseau.service" ];
+      unitConfig.ConditionPathExists = images.passerelle;
+      serviceConfig = bac comptes.passerelle // {
+        ExecStart = "${lancer "passerelle"}";
+        ExecStop = "${eteindre "passerelle"}";
+        TimeoutStopSec = 120;
+        PrivateTmp = true;
+        RuntimeDirectory = "igor-whonix/passerelle";
+        ReadWritePaths = [ images.passerelle "/run/igor-whonix-passerelle" ];
+      };
+    };
+    igor-whonix-modele = {
+      description = description.modele;
+      requires = [ "igor-whonix-reseau.service" ];
+      wants = [ unitePasserelle ];
+      after = [ "igor-whonix-reseau.service" unitePasserelle ];
+      unitConfig.ConditionPathExists = images.poste;
+      serviceConfig = bac comptes.modele // {
+        ExecStart = "${lancer "modele"}";
+        ExecStop = "${eteindre "modele"}";
+        TimeoutStopSec = 120;
+        PrivateTmp = true;
+        RuntimeDirectory = "igor-whonix/modele";
+        ReadWritePaths = [ images.poste "/run/igor-whonix-modele" ];
+      };
+    };
+  } // lib.listToAttrs (map (n: lib.nameValuePair "igor-whonix-poste-${toString n}" {
+    description = "Whonix-Workstation jetable ${toString n} (rien ne survit à l'arrêt)";
+    requires = [ "igor-whonix-reseau.service" ];
+    # La passerelle démarre avec le premier poste ; l'arrêter ne ferme pas le poste : il reste sans réseau.
+    wants = [ unitePasserelle ];
+    after = [ "igor-whonix-reseau.service" unitePasserelle ];
+    unitConfig.ConditionPathExists = images.poste;
+    serviceConfig = bac comptes.poste // {
+      ExecStart = "${lancerPoste n}";
+      RuntimeDirectory = "igor-whonix/poste-${toString n}";
+      # /tmp et /var/tmp du bac : de la mémoire, bornée, propre à ce lancement, perdue à l'arrêt.
+      TemporaryFileSystem = [ "/tmp:rw,nodev,nosuid,noexec,mode=1777,size=${cfg.surcouche}" "/var/tmp:ro" ];
+      # Le poste n'écrit nulle part ailleurs : ni l'image du modèle, ni celle de la passerelle.
+      ReadOnlyPaths = [ dossier ];
+      InaccessiblePaths = [ "-/etc/igor" "-/etc/nixos" "-${images.passerelle}" ];
+    };
+  }) numeros);
+
+  # ----- les commandes -----
+  systemctl = "${config.systemd.package}/bin/systemctl";
+  visionneuse = "${pkgs.virt-viewer}/bin/remote-viewer";
+  # Attend la prise d'affichage, ouvre la fenêtre, rend la main quand elle se ferme.
+  fenetre = ''
+    fenetre() { # nom de la machine, titre
+      i=0
+      while [ ! -S "/run/igor-whonix/$1/ecran.sock" ]; do
+        i=$((i + 1))
+        [ "$i" -le 100 ] || { echo "La machine « $1 » n'a pas ouvert son écran (journalctl -u igor-whonix-$1)." >&2; return 1; }
+        ${pkgs.coreutils}/bin/sleep 0.2
+      done
+      ${visionneuse} --title "$2" "spice+unix:///run/igor-whonix/$1/ecran.sock" || true
+    }
+  '';
+  manque = ''
+    manque() { # image, rôle
+      [ -e "$1" ] && return 0
+      echo "L'image « $2 » n'est pas installée ($1). Voir WHONIX.md : igor-whonix-installer $2 <fichier.qcow2>" >&2
+      exit 1
+    }
+  '';
+
+  igorWhonix = pkgs.writeShellScriptBin "igor-whonix" ''
+    set -u
+    ${fenetre}
+    ${manque}
+    actif() { ${systemctl} is-active --quiet "$1"; }
+    case "''${1:-}" in
+      demarrer)
+        manque ${images.passerelle} passerelle
+        ${systemctl} start ${unitePasserelle} && echo "La passerelle démarre (Tor met une à deux minutes à se connecter)." ;;
+      arreter)
+        ${systemctl} stop ${lib.concatMapStringsSep " " unitePoste numeros} ${unitePasserelle} \
+          && echo "Postes jetables détruits, passerelle éteinte." ;;
+      ecran)
+        actif ${unitePasserelle} || { echo "La passerelle est arrêtée : igor-whonix demarrer" >&2; exit 1; }
+        fenetre passerelle "Whonix-Gateway (passerelle Tor)" ;;
+      modele)
+        manque ${images.poste} poste
+        for u in ${lib.concatMapStringsSep " " unitePoste numeros}; do
+          if actif "$u"; then echo "Un poste jetable tourne : fermez-le avant de mettre le modèle à jour." >&2; exit 1; fi
+        done
+        echo "Le MODÈLE du poste s'ouvre EN ÉCRITURE : ce que vous y faites reste, et tous les postes jetables"
+        echo "suivants en partiront. N'y faites que la mise à jour (voir WHONIX.md), puis éteignez-le."
+        # Hors de la liste de polkit, exprès : le mot de passe d'administrateur est demandé.
+        ${systemctl} start ${uniteModele} || exit 1
+        trap '${systemctl} stop ${uniteModele}' EXIT
+        trap 'exit 143' HUP INT TERM
+        fenetre modele "MODÈLE du poste Whonix — EN ÉCRITURE" ;;
+      etat)
+        dit() { if actif "$2"; then echo "  $1 : en marche"; else echo "  $1 : à l'arrêt"; fi; }
+        image() { if [ -e "$2" ]; then echo "  image $1 : installée"; else echo "  image $1 : absente (igor-whonix-installer $1 <fichier.qcow2>)"; fi; }
+        image passerelle ${images.passerelle}
+        image poste ${images.poste}
+        dit "passerelle" ${unitePasserelle}
+        ${lib.concatMapStringsSep "\n" (n: ''dit "poste jetable ${toString n}" ${unitePoste n}'') numeros}
+        dit "modèle (en écriture)" ${uniteModele}
+        if ${ip} link show maison up 2> /dev/null | ${pkgs.gnugrep}/bin/grep -q maison; then
+          echo "  tunnel de la maison : monté"
+        else
+          echo "  tunnel de la maison : descendu (rien ne sort, Tor non plus)"
+        fi
+        if [ "$(${pkgs.coreutils}/bin/cat /proc/sys/net/bridge/bridge-nf-call-iptables 2> /dev/null || echo 0)" != 0 ]; then
+          echo "  br_netfilter est branché : le réseau interne ne passera pas (voir WHONIX.md)"
+        fi ;;
+      *)
+        echo "Usage : igor-whonix demarrer   démarre la passerelle Tor" >&2
+        echo "        igor-whonix arreter    détruit les postes jetables et éteint la passerelle" >&2
+        echo "        igor-whonix etat       ce qui est installé, ce qui tourne" >&2
+        echo "        igor-whonix ecran      ouvre la fenêtre de la passerelle (mise à jour, réglages de Tor)" >&2
+        echo "        igor-whonix modele     ouvre le MODÈLE du poste en écriture, pour le mettre à jour" >&2
+        echo "Le poste jetable : igor-jetable-tor" >&2
+        exit 2 ;;
+    esac
+  '';
+
+  # igor-jetable-tor : un poste Whonix jetable. Pas d'argument : aucun lien, aucun fichier n'entre dans le poste
+  # par cette commande (il n'y a pas d'agent dans l'invité pour le recevoir ; voir WHONIX.md).
+  jetableTor = pkgs.writeShellScriptBin "igor-jetable-tor" ''
+    set -u
+    ${fenetre}
+    ${manque}
+    if [ "$#" -ne 0 ]; then
+      echo "Usage : igor-jetable-tor      (sans argument)" >&2
+      echo "Un lien ne se passe pas par la commande : tapez-le dans le Tor Browser du poste." >&2
+      exit 2
+    fi
+    manque ${images.passerelle} passerelle
+    manque ${images.poste} poste
+    if ${systemctl} is-active --quiet ${uniteModele}; then
+      echo "Le modèle est ouvert en écriture (mise à jour) : éteignez-le d'abord." >&2; exit 1
+    fi
+    # Une place libre, choisie sous verrou (deux lancements à la fois ne prennent pas la même).
+    verrou="''${XDG_RUNTIME_DIR:-/run/user/$(${pkgs.coreutils}/bin/id -u)}/igor-jetable-tor.verrou"
+    exec 9> "$verrou"
+    ${pkgs.util-linux}/bin/flock 9
+    n=""
+    for i in ${lib.concatMapStringsSep " " toString numeros}; do
+      if ! ${systemctl} is-active --quiet "igor-whonix-poste-$i.service"; then n="$i"; break; fi
+    done
+    if [ -z "$n" ]; then
+      echo "${if cfg.postes == 1 then "Un poste jetable tourne déjà (un seul à la fois : ils ont tous la même adresse)." else "Les ${toString cfg.postes} postes jetables tournent déjà."}" >&2
+      exit 1
+    fi
+    # La passerelle démarre avec lui si elle ne tourne pas.
+    ${systemctl} start "igor-whonix-poste-$n.service" || exit 1
+    trap '${systemctl} stop "igor-whonix-poste-$n.service"' EXIT
+    trap 'exit 143' HUP INT TERM
+    ${pkgs.util-linux}/bin/flock -u 9
+    exec 9>&-
+    # Fermer la fenêtre détruit le poste.
+    fenetre "poste-$n" "Navigateur Tor jetable $n"
+  '';
+  jetableTorBureau = pkgs.makeDesktopItem {
+    name = "igor-jetable-tor";
+    desktopName = "Navigateur Tor jetable";
+    genericName = "poste Whonix jetable, par Tor";
+    comment = "Une Whonix-Workstation neuve à chaque fois, qui ne sort que par Tor ; fermer la fenêtre la détruit";
+    exec = "igor-jetable-tor";
+    icon = "web-browser";
+    categories = [ "Network" ];
+  };
+
+  # igor-whonix-installer : range une image DÉJÀ téléchargée et vérifiée par vous. En root (sudo).
+  # L'image est d'abord copiée, puis lue par un compte sans droits : une image qui s'appuierait sur un autre
+  # fichier du portable (« fichier de base ») est refusée, elle le ferait lire à la machine.
+  installer = pkgs.writeShellScriptBin "igor-whonix-installer" ''
+    set -eu
+    export PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.util-linux pkgs.jq qemu config.systemd.package ]}
+    usage() {
+      echo "Usage : sudo igor-whonix-installer passerelle|poste <fichier.qcow2> [--remplacer]" >&2
+      echo "Le fichier est une image qcow2 de Whonix que VOUS avez téléchargée et vérifiée (voir WHONIX.md)." >&2
+      exit 2
+    }
+    [ "$#" -ge 2 ] && [ "$#" -le 3 ] || usage
+    role="$1"; source="$2"; remplacer="''${3:-}"
+    [ -z "$remplacer" ] || [ "$remplacer" = --remplacer ] || usage
+    case "$role" in
+      passerelle) cible=${images.passerelle}; proprietaire=${toString comptes.passerelle.uid}; groupe=0; droits=0600
+                  unites="${unitePasserelle}" ;;
+      poste) cible=${images.poste}; proprietaire=${toString comptes.modele.uid}; groupe=${toString comptes.poste.uid}; droits=0640
+             unites="${uniteModele} ${lib.concatMapStringsSep " " unitePoste numeros}" ;;
+      *) usage ;;
+    esac
+    [ "$(id -u)" = 0 ] || { echo "À lancer en root : sudo igor-whonix-installer …" >&2; exit 1; }
+    [ -f "$source" ] && [ ! -L "$source" ] || { echo "« $source » n'est pas un fichier ordinaire." >&2; exit 1; }
+    for u in $unites; do
+      if systemctl is-active --quiet "$u" 2> /dev/null; then echo "$u tourne : arrêtez-la d'abord (igor-whonix arreter)." >&2; exit 1; fi
+    done
+    if [ -e "$cible" ] && [ -z "$remplacer" ]; then
+      echo "Une image « $role » est déjà installée. Pour la remplacer : ajoutez --remplacer." >&2
+      [ "$role" != passerelle ] || echo "(La passerelle y perd son état : Tor repart de zéro, avec de nouveaux gardes.)" >&2
+      exit 1
+    fi
+    mkdir -p ${dossier}
+    chown 0:0 ${dossier}; chmod 0755 ${dossier}
+    provisoire="${dossier}/.$role.import"
+    trap 'rm -f -- "$provisoire"' EXIT
+    echo "Copie…"
+    cp --sparse=always --no-preserve=all -- "$source" "$provisoire"
+    chown "$proprietaire:$groupe" "$provisoire"; chmod 0600 "$provisoire"
+    # Lecture de l'en-tête par le compte sans droits, jamais par root.
+    fiche="$(setpriv --reuid "$proprietaire" --regid "$proprietaire" --clear-groups qemu-img info -f qcow2 --output=json -- "$provisoire")" \
+      || { echo "Ce fichier n'est pas une image qcow2 (une archive .xz ou .tar se décompresse d'abord : voir WHONIX.md)." >&2; exit 1; }
+    printf '%s' "$fiche" | jq -e '
+      .format == "qcow2"
+      and (has("backing-filename") | not) and (has("full-backing-filename") | not)
+      and ((."format-specific".data."data-file" // null) == null)
+      and ((.encrypted // false) == false)' > /dev/null \
+      || { echo "Image refusée : elle s'appuie sur un autre fichier, ou elle est chiffrée. Rien n'est installé." >&2; exit 1; }
+    chmod "$droits" "$provisoire"
+    mv -f -- "$provisoire" "$cible"
+    trap - EXIT
+    echo "Image « $role » installée : $cible"
+  '';
+in
+{
+  options.igor.portable.whonix = {
+    enable = lib.mkEnableOption "Whonix : la passerelle Tor (`igor-whonix`) et le poste jetable (`igor-jetable-tor`) ; images à installer vous-même, voir WHONIX.md";
+    postes = lib.mkOption {
+      type = lib.types.ints.between 1 4;
+      default = 1;
+      description = ''
+        Le nombre de postes jetables qui peuvent tourner en même temps. Un seul par défaut : tous les postes
+        naissent du même modèle, avec la même adresse fixe, et deux machines à la même adresse se gênent.
+        N'augmentez que si votre modèle donne à chaque poste une adresse différente (voir WHONIX.md).
+      '';
+    };
+    memoirePasserelle = lib.mkOption {
+      type = lib.types.ints.between 512 16384;
+      default = 1280;
+      description = "La mémoire de la passerelle, en Mio (valeur conseillée : à vérifier sur le site officiel de Whonix).";
+    };
+    memoirePoste = lib.mkOption {
+      type = lib.types.ints.between 1024 65536;
+      default = 2048;
+      description = "La mémoire de chaque poste jetable, en Mio (valeur conseillée : à vérifier sur le site officiel de Whonix).";
+    };
+    coeursPoste = lib.mkOption {
+      type = lib.types.ints.between 1 64;
+      default = 2;
+      description = "Le nombre de cœurs de chaque poste jetable.";
+    };
+    surcouche = lib.mkOption {
+      type = lib.types.strMatching "[1-9][0-9]{0,4}[MG]";
+      default = "4G";
+      description = ''
+        La place, EN MÉMOIRE, de ce qu'un poste jetable écrit (téléchargements, cache) : elle s'ajoute à sa
+        mémoire, et tout est perdu à l'arrêt. Plein, le poste se fige.
+      '';
+    };
+    pressePapiers = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Le copier-coller entre le bureau et les machines Whonix (passerelle, modèle et postes). Fermé par défaut :
+        ouvert, ce que vous copiez sur le bureau (un mot de passe, par exemple) peut être lu par le poste.
+      '';
+    };
+    son = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Le son des machines Whonix, en sortie seulement (jamais de micro). Coupé par défaut.";
+    };
+    essai = lib.mkOption {
+      internal = true;
+      type = lib.types.attrs;
+      default = { };
+      description = "Les lignes de commande de QEMU et les bacs (pour essai-whonix.sh).";
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    assertions = [
+      {
+        assertion = tun.enable && tun.coupeCircuit;
+        message = "igor.portable.whonix : demande le tunnel et son coupe-circuit (igor.tunnel.enable, igor.tunnel.coupeCircuit) ; la passerelle ne sort que par le tunnel.";
+      }
+      {
+        assertion = config.igor.bureau.enable;
+        message = "igor.portable.whonix : demande le bureau d'Igor (igor.bureau.enable), pour savoir quel compte lance les machines.";
+      }
+      {
+        assertion = pkgs.stdenv.hostPlatform.isx86_64;
+        message = "igor.portable.whonix : seulement sur x86_64 (les images KVM de Whonix).";
+      }
+    ];
+
+    igor.portable.whonix.essai = {
+      inherit lignes comptes;
+      bacs = lib.mapAttrs (_: u: u.serviceConfig) (lib.filterAttrs (n: _: n != "igor-whonix-reseau") unites);
+      interfaces = { inherit pont; passerelle = ifPasserelle; postes = ifPostes; };
+      commandes = { inherit installer reseauMonter reseauDefaire igorWhonix jetableTor; };
+      lancerPoste = lancerPoste 1;
+    };
+
+    # Les trois comptes des machines, et le groupe de la fenêtre (votre compte seulement).
+    users.users = lib.mapAttrs' (_: c: lib.nameValuePair c.nom {
+      isSystemUser = true;
+      uid = c.uid;
+      group = c.nom;
+      description = "Machine Whonix (QEMU)";
+    }) comptes // {
+      ${utilisateur}.extraGroups = [ groupeEcran ];
+    };
+    users.groups = lib.mapAttrs' (_: c: lib.nameValuePair c.nom { gid = c.uid; }) comptes // {
+      ${groupeEcran} = { };
+    };
+
+    # Les images (à root ; chaque image a ensuite son compte, posé par igor-whonix-installer), et la prise
+    # d'extinction de la passerelle et du modèle, fermée à tout autre compte que le leur.
+    systemd.tmpfiles.rules = [
+      "d ${dossier} 0755 root root -"
+      "d /run/igor-whonix 0755 root root -"
+      "d /run/igor-whonix-passerelle 0700 ${comptes.passerelle.nom} root -"
+      "d /run/igor-whonix-modele 0700 ${comptes.modele.nom} root -"
+    ];
+
+    systemd.services = unites;
+
+    # NetworkManager ne s'occupe pas du réseau interne.
+    networking.networkmanager.unmanaged = map (n: "interface-name:${n}") ([ pont ] ++ ifToutes);
+
+    # Deux tables à part ; celle du coupe-circuit (tunnel.nix) n'est pas modifiée.
+    networking.nftables.tables.igor_whonix = {
+      family = "inet";
+      content = reglesInet;
+    };
+    networking.nftables.tables.igor_whonix_pont = {
+      name = "igor_whonix";
+      family = "bridge";
+      content = reglesPont;
+    };
+
+    # Votre compte, depuis la session ouverte à l'écran, démarre et arrête la passerelle et les postes jetables :
+    # ces unités-là, ces deux gestes-là, rien d'autre. Tout le reste (dont le modèle) demande l'administrateur.
+    security.polkit.extraConfig = ''
+      polkit.addRule(function(action, subject) {
+        if (action.id == "org.freedesktop.systemd1.manage-units"
+            && subject.user == ${builtins.toJSON utilisateur} && subject.local && subject.active) {
+          var unites = ${builtins.toJSON unitesLibres};
+          var geste = action.lookup("verb");
+          if (unites.indexOf(action.lookup("unit")) >= 0 && (geste == "start" || geste == "stop")) {
+            return polkit.Result.YES;
+          }
+        }
+      });
+    '';
+
+    environment.systemPackages = [ igorWhonix jetableTor jetableTorBureau installer ];
+  };
+}

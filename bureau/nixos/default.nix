@@ -20,6 +20,7 @@ in
     ./tunnel.nix # le tunnel de la maison et son coupe-circuit
     ./usb.nix # USBGuard : les appareils USB branchés après le démarrage
     ./cloisons.nix # le navigateur isolé et la machine jetable
+    ./whonix.nix # Whonix : la passerelle Tor et le poste jetable (images à installer soi-même)
   ];
 
   options.igor = {
