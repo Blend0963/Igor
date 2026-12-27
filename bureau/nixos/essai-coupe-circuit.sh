@@ -8,7 +8,8 @@
 # de fausses lignes de « wg show » ; puis ce qui traverse la machine (un faux invité, comme une machine virtuelle) ;
 # puis un conteneur sans privilège (podman, distrobox, la machine jetable : leur trafic sort par un relais qui est un
 # programme ordinaire du portable, ici slirp4netns) ; puis la pause (« igor-tunnel pause ») : tout sort, la reprise
-# referme (avec la vraie commande de reprise du module), et des règles rechargées, comme à un redémarrage, sont fermées.
+# referme (avec la vraie commande de reprise du module), et des règles rechargées, comme à un redémarrage, sont fermées ;
+# et la relance du tunnel (le bouton « Réessayer ») : le coupe-circuit est fermé tout du long.
 # À lancer en root, depuis bureau/ :
 #   sudo nix shell nixpkgs#nftables nixpkgs#python3 nixpkgs#iproute2 nixpkgs#util-linux nixpkgs#slirp4netns -c bash nixos/essai-coupe-circuit.sh
 # Le noyau d'ici n'a pas WireGuard : les règles du portable (genre « wireguard ») ne servent qu'au premier essai,
@@ -42,6 +43,7 @@ grep 'ifname "maison"' "$portable" | grep -vq 'kind "wireguard"' && { echo "RAT�
 } > "$regles"
 reprendre="$(nix build --no-link --print-out-paths "path:$PWD#nixosConfigurations.exemple.config.igor.tunnel.commandes.reprendre")"
 suspendre="$(nix build --no-link --print-out-paths "path:$PWD#nixosConfigurations.exemple.config.igor.tunnel.commandes.suspendre")"
+relancer="$(nix build --no-link --print-out-paths "path:$PWD#nixosConfigurations.exemple.config.igor.tunnel.commandes.relancer")"
 # La pause ne retire rien des règles : elle remplit une liste qu'elles consultent, vide à leur chargement ; la reprise
 # referme AVANT de relancer le tunnel.
 grep -q 'oifname @pause accept' "$portable" || { echo "RATÉ : les règles ne consultent pas la liste « pause »"; exit 1; }
@@ -80,7 +82,7 @@ usurper "$PORTABLE" macvlan ip link add maison link wlfaux type macvlan mode bri
 usurper "$REGLES" macvlan ip link add maison link wlfaux type macvlan mode bridge
 '
 
-REGLES="$regles" REMPLIR="$remplir" REPRENDRE="$reprendre" unshare -n bash -euo pipefail -c '
+REGLES="$regles" REMPLIR="$remplir" REPRENDRE="$reprendre" RELANCER="$relancer" unshare -n bash -euo pipefail -c '
 ip link set lo up
 for n in maison wlfaux; do
   ip link add "$n" type veth peer name "${n}p"
@@ -207,6 +209,28 @@ PATH="$faux:$PATH" bash "$REPRENDRE"
 grep -q "^start wg-quick-maison.service" "$faux/appels" || { echo "  RATÉ la reprise ne relance pas le tunnel"; exit 1; }
 rm -f "$faux/systemctl" "$faux/appels"; rmdir "$faux"
 echo "Après la reprise (la vraie commande) :"; essayer ferme epingle
+# La relance du tunnel (« igor-tunnel relance », le bouton « Réessayer »), la vraie commande : au moment même où le
+# tunnel redémarre, le coupe-circuit est fermé, même si une liste était restée ouverte ; portail en cours, elle ne fait rien.
+faux="$(mktemp -d)"
+cat > "$faux/systemctl" <<FIN
+#!/bin/sh
+case "\$1" in
+  is-active) [ -e $faux/portail ] && [ "\$2" = igor-portail.service ] && echo active || echo inactive ;;
+  restart) echo "\$*" >> $faux/appels; nft list set inet igor_coupe_circuit portail >> $faux/listes; nft list set inet igor_coupe_circuit pause >> $faux/listes ;;
+esac
+FIN
+chmod +x "$faux/systemctl"
+nft add element inet igor_coupe_circuit pause "{ \"wlfaux\" }"; nft add element inet igor_coupe_circuit portail "{ \"wlfaux\" timeout 130s }"
+touch "$faux/portail"; PATH="$faux:$PATH" bash "$RELANCER" > /dev/null
+[ ! -e "$faux/appels" ] && printf "  ok   %s\n" "relance pendant un portail : rien" || { echo "  RATÉ la relance touche au tunnel pendant un portail"; exit 1; }
+rm "$faux/portail"; PATH="$faux:$PATH" bash "$RELANCER"
+[ "$(cat "$faux/appels")" = "restart wg-quick-maison.service" ] && ! grep -q elements "$faux/listes" && printf "  ok   %s\n" "pendant la relance, les deux listes sont vides" || { echo "  RATÉ le coupe-circuit est entrouvert pendant la relance"; exit 1; }
+echo "Après la relance (la vraie commande) :"; essayer ferme epingle
+# Sans les règles, la relance ne touche pas au tunnel.
+rm "$faux/appels"; nft list ruleset > "$faux/regles"; nft delete table inet igor_coupe_circuit
+PATH="$faux:$PATH" bash "$RELANCER" 2> /dev/null && { echo "  RATÉ la relance réussit sans coupe-circuit"; exit 1; }
+[ ! -e "$faux/appels" ] && printf "  ok   %s\n" "sans les règles, elle ne touche pas au tunnel" || { echo "  RATÉ le tunnel redémarre sans coupe-circuit"; exit 1; }
+nft -f "$faux/regles"; rm -r "$faux"
 nft add element inet igor_coupe_circuit pause "{ \"wlfaux\" }"
 nft delete table inet igor_coupe_circuit; nft -f "$REGLES"
 echo "En pause, puis règles rechargées (comme à un redémarrage) :"; essayer ferme

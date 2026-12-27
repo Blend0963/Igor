@@ -71,25 +71,29 @@ let
       hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
     end)
 
-    ---------------------------------------------------------------- apparence (sobre ; la matière d'Igor est dans la surcouche)
+    ---------------------------------------------------------------- apparence (mate et sobre ; la matière d'Igor est dans la surcouche)
     sur("apparence", function()
       hl.config({
         general = {
-          gaps_in = 5,
+          gaps_in = 6,
           gaps_out = 12,
-          border_size = 1,
-          col = { active_border = "rgba(ece7de55)", inactive_border = "rgba(ffffff14)" },
+          -- Aucun contour : une fenêtre se détache par son arrondi, son ombre, et les autres un peu plus sombres.
+          -- (On la redimensionne quand même par le bord : voir « redimensionner par le bord », plus bas.)
+          border_size = 0,
           layout = "dwindle",
         },
         decoration = {
-          rounding = 14,
-          -- Le verre : un flou large en quatre passes, un grain très fin (il casse les paliers des dégradés) et un
-          -- peu de couleur gardée à travers. Les menus et bulles des logiciels y ont droit aussi.
-          blur = { enabled = true, size = 10, passes = 4, noise = 0.018, contrast = 1.0, brightness = 0.7,
-                   vibrancy = 0.18, vibrancy_darkness = 0.3, popups = true, popups_ignorealpha = 0.6 },
-          -- L'ombre des fenêtres : large, douce, portée vers le bas, comme celle des panneaux de la surcouche.
-          shadow = { enabled = true, range = 36, render_power = 3, color = "rgba(00000070)",
-                     color_inactive = "rgba(00000040)", offset = "0 10", scale = 0.97 },
+          rounding = 16,
+          -- Le verre vivant des notifications et de l'indicateur (règles de calque, plus bas) : un flou large, un grain
+          -- très fin contre les paliers des dégradés, presque pas de couleur ajoutée. Les menus des logiciels sont pleins.
+          blur = { enabled = true, size = 10, passes = 4, noise = 0.012, contrast = 1.0, brightness = 0.85,
+                   vibrancy = 0.1, vibrancy_darkness = 0.0, popups = false },
+          -- L'ombre : large, douce, portée vers le bas ; plus forte sous la fenêtre qui a la main.
+          shadow = { enabled = true, range = 60, render_power = 3, color = "rgba(000000b0)",
+                     color_inactive = "rgba(00000059)", offset = "0 20", scale = 0.96 },
+          -- Les fenêtres qui n'ont pas la main sont un peu assombries (sauf les vidéos et les images : plus bas).
+          dim_inactive = true,
+          dim_strength = 0.14,
         },
         misc = {
           disable_hyprland_logo = true,
@@ -106,24 +110,22 @@ let
       hl.config({ xwayland = { create_abstract_socket = false } })
     end)
 
-    -- Le flou derrière la surcouche, calque par calque (les noms sont ceux que la surcouche donne aux siens).
-    -- « ignore_alpha » : pas de flou sous ce qui est presque transparent. La matière des panneaux est opaque à
-    -- plus de 64 % et leurs ombres à 52 % au plus : à 0.6, le verre est flouté, pas son ombre.
-    for _, calque in ipairs({ "igor-barre", "igor-panneaux", "igor-notifications", "igor-indicateur" }) do
+    -- Le flou de Hyprland derrière la surcouche, calque par calque (les noms sont ceux qu'elle donne aux siens).
+    -- « ignore_alpha » : pas de flou sous ce qui est plus transparent que cela (les ombres, le vide autour).
+    --   notifications et indicateur : le verre vivant ; leur matière est opaque à 62 % au moins.
+    --   panneaux : la surcouche dessine elle-même leur verre (une copie de l'écran, un nuanceur). Ce flou n'est que le
+    --   secours, si la copie échoue.
+    -- La barre n'a plus de matière (texte et pictogrammes posés sur le fond) : aucun flou derrière elle.
+    for calque, seuil in pairs({ ["igor-notifications"] = 0.5, ["igor-indicateur"] = 0.5, ["igor-panneaux"] = 0.6 }) do
       sur("flou de la surcouche (" .. calque .. ")", function()
-        hl.layer_rule({ name = calque .. "-flou", match = { namespace = "^" .. calque .. "$" }, blur = true, ignore_alpha = 0.6 })
+        hl.layer_rule({ name = calque .. "-flou", match = { namespace = "^" .. calque .. "$" }, blur = true, ignore_alpha = seuil })
       end)
     end
-    -- Le verre fumé des fenêtres posées par-dessus les autres (flottantes : boîtes de dialogue, Super + Maj + F) : on
-    -- devine, flou et assombri, ce qu'il y a dessous. Restent pleines : l'image dans l'image et les lecteurs de vidéo
-    -- ou d'images (les couleurs seraient faussées), et la question d'Igor (une confirmation se lit sans doute possible).
-    sur("verre fumé des fenêtres flottantes", function()
-      hl.window_rule({ name = "igor-verre", match = { float = true }, opacity = "0.90 0.84" })
-      hl.window_rule({ name = "igor-verre-video", match = { float = true, title = "^(Picture-in-Picture|Incrustation vidéo|Image dans l.image)$" }, opacity = "1.0 1.0" })
-      hl.window_rule({ name = "igor-verre-images", match = { float = true, class = "^(mpv|vlc|imv|org.gnome.Loupe)$" }, opacity = "1.0 1.0" })
-      hl.window_rule({ name = "igor-verre-question", match = { class = "^igor-question$" }, opacity = "1.0 1.0" })
-      -- La fenêtre du mot de passe d'administrateur se lit sans rien voir au travers.
-      hl.window_rule({ name = "igor-verre-administrateur", match = { class = "^(.*polkit.*)$" }, opacity = "1.0 1.0" })
+    -- Toutes les fenêtres sont pleines, flottantes comprises : rien ne se lit au travers. Ce qu'on regarde sans y avoir
+    -- la main (la vidéo incrustée, les lecteurs de vidéo et d'images) garde ses vraies couleurs : pas d'assombrissement.
+    sur("vidéos et images jamais assombries", function()
+      hl.window_rule({ name = "igor-clair-incrustation", match = { title = "^(Picture-in-Picture|Incrustation vidéo|Image dans l.image)$" }, no_dim = true })
+      hl.window_rule({ name = "igor-clair-lecteurs", match = { class = "^(mpv|vlc|imv|org.gnome.Loupe)$" }, no_dim = true })
     end)
     -- Les panneaux, l'indicateur et les notifications s'animent eux-mêmes (glissement et fondu de la surcouche) :
     -- Hyprland n'y ajoute pas son propre glissement. La barre, elle, garde l'animation de Hyprland.
@@ -170,8 +172,7 @@ let
       hl.animation({ leaf = "windowsMove", enabled = true, speed = 2.6, spring = "igorRessort" })
       hl.animation({ leaf = "fadeIn",      enabled = true, speed = 2,   bezier = "igorDoux" })
       hl.animation({ leaf = "fadeOut",     enabled = true, speed = 1.5, bezier = "igorSortie" })
-      -- D'une fenêtre à l'autre : la bordure active et l'atténuation des autres passent en fondu.
-      hl.animation({ leaf = "border",      enabled = true, speed = 2.5, bezier = "igorDoux" })
+      -- D'une fenêtre à l'autre : l'assombrissement et l'ombre passent en fondu.
       hl.animation({ leaf = "fadeDim",     enabled = true, speed = 2.5, bezier = "igorDoux" })
       hl.animation({ leaf = "fadeSwitch",  enabled = true, speed = 2,   bezier = "igorDoux" })
       -- D'un bureau à l'autre : un glissement de côté (le geste à trois doigts suit le doigt).
@@ -181,10 +182,6 @@ let
       hl.animation({ leaf = "layersOut",     enabled = true, speed = 1.5, bezier = "igorSortie", style = "fade" })
       hl.animation({ leaf = "fadeLayersIn",  enabled = true, speed = 1.8, bezier = "igorDoux" })
       hl.animation({ leaf = "fadeLayersOut", enabled = true, speed = 1.5, bezier = "igorSortie" })
-    end)
-    -- Les fenêtres qui n'ont pas la main sont très légèrement assombries.
-    sur("atténuation des fenêtres inactives", function()
-      hl.config({ decoration = { dim_inactive = true, dim_strength = 0.06 } })
     end)
     ''}
     -- À la fermeture du bureau, on referme la session graphique de systemd.
@@ -310,15 +307,15 @@ let
     sur("plein écran", function() hl.bind("SUPER + F", hl.dsp.window.fullscreen()) end)
     hl.bind("SUPER + Q", hl.dsp.window.close())
     -- Fenêtres flottantes. Super + Maj + F sort la fenêtre de la grille, ou l'y remet (Super + F est le plein écran).
-    -- Une fenêtre flottante garde la bordure, l'arrondi et l'ombre de toutes les fenêtres, et reste au-dessus de la grille.
+    -- Une fenêtre flottante garde l'arrondi et l'ombre de toutes les fenêtres, et reste au-dessus de la grille.
     sur("fenêtre flottante (Super + Maj + F)", function()
       hl.bind("SUPER + SHIFT + F", hl.dsp.window.float({ action = "toggle" }))
     end)
     -- À la souris : Super + clic gauche glissé déplace, Super + clic droit glissé redimensionne…
     hl.bind("SUPER + mouse:272", hl.dsp.window.drag(),   { mouse = true })
     hl.bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })
-    -- … et, sans aucune touche, on tire le bord d'une fenêtre : la prise dépasse de 12 points autour du bord
-    -- (qui ne fait qu'un point), et le pointeur change de forme quand il y est.
+    -- … et, sans aucune touche, on tire le bord d'une fenêtre : la prise est une bande de 12 points tout
+    -- autour (le bord lui-même n'est pas dessiné ; entre deux fenêtres, c'est l'espace qui les sépare), et le pointeur change de forme quand il y est.
     sur("redimensionner par le bord", function()
       hl.config({ general = { resize_on_border = true, extend_border_grab_area = 12, hover_icon_on_border = true } })
     end)

@@ -21,10 +21,26 @@ FAUX = {
 n=$(( $(cat "$FAUX/tour" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$FAUX/tour"
 echo $(( $(cat "$FAUX/heure") + ${1:-5} )) > "$FAUX/heure"
 [ -f "$FAUX/etape-$n" ] && . "$FAUX/etape-$n"
+# (Une notification qu'on retire met un instant à le faire : on lui laisse ce temps.)
+[ -f "$FAUX/attend" ] && /bin/sleep 0.4
 exit 0
 ''',
     "wg": '#!/usr/bin/env bash\necho "wg $*" >> "$FAUX/journal"\n[ -f "$FAUX/poignees" ] || exit 1\ncat "$FAUX/poignees"\n',
-    "notify-send": '#!/usr/bin/env bash\n{ printf "%s|" "$@"; echo; } >> "$FAUX/notifs"\n',
+    # Une notification à boutons attend la réponse, comme le vrai notify-send : « reponse » dit quel bouton (le fichier
+    # sert une fois), « attend » : personne ne répond, jusqu'à SIGINT (le vrai retire alors la notification) ;
+    # « joue » est lancé pendant l'attente (la suite du scénario). Sans ces fichiers : refermée aussitôt.
+    "notify-send": r'''#!/usr/bin/env bash
+{ printf "%s|" "$@"; echo; } >> "$FAUX/notifs"
+[[ " $* " == *" -A "* ]] || exit 0
+echo $$ >> "$FAUX/questions"
+trap 'echo "retirée" >> "$FAUX/notifs"; exit 0' INT
+if [ -f "$FAUX/joue" ]; then mv "$FAUX/joue" "$FAUX/joue-$$"; . "$FAUX/joue-$$"; fi
+if [ -f "$FAUX/reponse" ]; then cat "$FAUX/reponse"; rm "$FAUX/reponse"; exit 0; fi
+if [ -f "$FAUX/attend" ]; then for i in $(seq 200); do /bin/sleep 0.05; done; fi
+exit 0
+''',
+    "igor-tunnel": '#!/usr/bin/env bash\necho "igor-tunnel $*" >> "$FAUX/lancees"\n[ -f "$FAUX/lente" ] && /bin/sleep 1.5\nexit "$(cat "$FAUX/code" 2>/dev/null || echo 0)"\n',
+    "igor-portail": '#!/usr/bin/env bash\necho "igor-portail $*" >> "$FAUX/lancees"\n',
 }
 
 
@@ -53,6 +69,16 @@ class Banc:
 
     def lu(self):
         return dict(l.split("=", 1) for l in self.etat.read_text().split())
+
+    def lignes(self, nom):
+        f = self.faux / nom
+        return f.read_text().splitlines() if f.exists() else []
+
+    def essai_qui_dure(self, tours, depuis=M - 60):
+        """À chaque « sleep », le relevé est frais et le tunnel essaie toujours."""
+        self.ecrire("essai", depuis, M)
+        for n in range(1, tours + 1):
+            self.etape(n, f'printf "etat=essai\\ndepuis={depuis}\\nreleve=$(cat "$FAUX/heure")\\n" > "{self.etat}"')
 
     def notifs(self):
         f = self.faux / "notifs"
@@ -109,7 +135,7 @@ def test_connecte_a_la_premiere_connexion_et_a_chaque_retour(banc):
     assert len(notifs) == 2 and all(n.startswith("-a|Igor · système|Tunnel de la maison connecté|") for n in notifs), notifs
 
 
-def test_n_arrive_pas_a_se_connecter_apres_trente_secondes_une_seule_fois(banc):
+def test_ne_repond_pas_apres_trente_secondes_une_seule_fois(banc):
     banc.ecrire("essai", M, M)
     for n in range(1, 12):     # l'essai dure : le relevé continue, toujours « essai »
         banc.etape(n, f'printf "etat=essai\\ndepuis={M}\\nreleve={M + 5 * n}\\n" > "{banc.etat}"')
@@ -119,10 +145,10 @@ def test_n_arrive_pas_a_se_connecter_apres_trente_secondes_une_seule_fois(banc):
         banc.etape(n, f'printf "etat=essai\\ndepuis={M + 65}\\nreleve={M + 5 * n}\\n" > "{banc.etat}"')
     assert banc.lancer("--avis", 22)[0] == 0
     notifs = banc.notifs()
-    echecs = [n for n in notifs if "n'arrive pas à se connecter" in n]
+    echecs = [n for n in notifs if "ne répond pas" in n]
     # Rien avant 30 s, puis une seule par épisode ; « connecté » au retour.
-    assert [next(c for c in n.split("|") if "unnel" in c) for n in notifs] == ["Le tunnel n'arrive pas à se connecter", "Tunnel de la maison connecté", "Le tunnel n'arrive pas à se connecter"], notifs
-    assert all(n.startswith("-a|Igor · système|-u|critical|") for n in echecs)
+    assert [next(c for c in n.split("|") if "unnel" in c) for n in notifs] == ["Le tunnel ne répond pas", "Tunnel de la maison connecté", "Le tunnel ne répond pas"], notifs
+    assert set(echecs) == {"-a|Igor · système|-u|critical|-A|reessayer=Réessayer|-A|portail=Portail Wi-Fi|Le tunnel ne répond pas|Rien ne sort du portable en attendant.|"}
     # Avant trente secondes : silence.
     banc2 = Banc(banc.t / "second")
     banc2.ecrire("essai", M, M)
@@ -130,6 +156,106 @@ def test_n_arrive_pas_a_se_connecter_apres_trente_secondes_une_seule_fois(banc):
         banc2.etape(n, f'printf "etat=essai\\ndepuis={M}\\nreleve={M + 5 * n}\\n" > "{banc2.etat}"')
     banc2.lancer("--avis", 5)
     assert banc2.notifs() == []
+
+
+def test_reessayer_lance_la_relance_une_fois_puis_la_question_peut_revenir(banc):
+    banc.essai_qui_dure(12)
+    (banc.faux / "reponse").write_text("reessayer\n")
+    assert banc.lancer("--avis", 12)[0] == 0
+    assert banc.lignes("lancees") == ["igor-tunnel relance"]
+    # Toujours rien : la question revient, une seule fois, et pas avant trente secondes.
+    assert len([n for n in banc.notifs() if "ne répond pas" in n]) == 2
+    banc2 = Banc(banc.t / "second")
+    banc2.essai_qui_dure(4)
+    (banc2.faux / "reponse").write_text("reessayer\n")
+    banc2.lancer("--avis", 5)
+    assert len(banc2.notifs()) == 1
+
+
+def test_portail_wifi_lance_la_commande_existante_et_se_tait_pendant_qu_il_est_ouvert(banc):
+    banc.essai_qui_dure(25)
+    (banc.faux / "reponse").write_text("portail\n")
+    assert banc.lancer("--avis", 25)[0] == 0          # 25 regards : environ deux minutes
+    assert banc.lignes("lancees") == ["igor-portail "]
+    assert len(banc.notifs()) == 1
+    # Refusé (mot de passe annulé) : rien n'est ouvert, la question revient après trente secondes.
+    banc2 = Banc(banc.t / "second")
+    (banc2.t / "bin" / "igor-portail").write_text("#!/usr/bin/env bash\nexit 1\n")
+    banc2.essai_qui_dure(12)
+    (banc2.faux / "reponse").write_text("portail\n")
+    banc2.lancer("--avis", 12)
+    assert len(banc2.notifs()) == 2
+
+
+def test_une_reponse_inconnue_ne_lance_rien(banc):
+    banc.essai_qui_dure(12)
+    (banc.faux / "reponse").write_text("pause; igor-tunnel pause\n")
+    banc.lancer("--avis", 12)
+    assert banc.lignes("lancees") == [] and len(banc.notifs()) == 1
+
+
+def test_personne_ne_repond_la_surveillance_continue_et_la_question_se_retire(banc):
+    # La notification attend ; pendant ce temps le tunnel revient, puis retombe : l'avis le voit, et n'a jamais plus
+    # d'une question ouverte.
+    banc.ecrire("essai", M - 60, M)
+    (banc.faux / "attend").write_text("")
+    (banc.faux / "joue").write_text(f'/bin/sleep 0.5; printf "etat=monte\\ndepuis={M}\\nreleve={M}\\n" > "{banc.etat}"\n')
+    banc.etape(1, f'printf "etat=essai\\ndepuis={M - 60}\\nreleve={M}\\n" > "{banc.etat}"')
+    assert banc.lancer("--avis", 6, pas=1)[0] == 0
+    vues = [n if n == "retirée" else next(c for c in n.split("|") if "unnel" in c) for n in banc.notifs()]
+    # (Le faux met un instant à se retirer : l'ordre des deux lignes du milieu peut varier.)
+    assert [vues[0], sorted(vues[1:3]), vues[3]] == ["Le tunnel ne répond pas", ["Tunnel de la maison connecté", "retirée"], "Le tunnel ne répond pas"], vues
+    assert vues.count("Le tunnel ne répond pas") == 2
+    # Le premier processus est bien fini : rien ne s'accumule.
+    premier = int(banc.lignes("questions")[0])
+    assert not Path(f"/proc/{premier}").exists()
+    assert banc.lignes("lancees") == []
+
+
+def test_la_pause_retire_la_question(banc):
+    banc.ecrire("essai", M - 60, M)
+    (banc.faux / "attend").write_text("")
+    (banc.faux / "joue").write_text(f'/bin/sleep 0.3; echo depuis=1 > "{banc.t / "pause"}"\n')
+    banc.lancer("--avis", 4, pas=1)
+    assert [n == "retirée" for n in banc.notifs()] == [False, True]
+
+
+def test_une_commande_qui_dure_ne_bloque_rien_et_n_est_jamais_doublee(banc):
+    # La fenêtre du mot de passe est encore ouverte : ni seconde question, ni seconde commande.
+    banc.essai_qui_dure(20)
+    (banc.faux / "lente").write_text("")
+    (banc.faux / "reponse").write_text("reessayer\n")
+    assert banc.lancer("--avis", 14)[0] == 0
+    assert banc.lignes("lancees") == ["igor-tunnel relance"] and len(banc.notifs()) == 1
+
+
+def test_sans_coupe_circuit_ni_bouton_ni_promesse(banc):
+    for nom in ("igor-tunnel", "igor-portail"):
+        (banc.t / "bin" / nom).unlink()
+    banc.essai_qui_dure(3)
+    banc.lancer("--avis", 3)
+    assert banc.notifs() == ["-a|Igor · système|-u|critical|Le tunnel ne répond pas|Il continue d'essayer tout seul.|"]
+
+
+def test_reessayer_passe_par_une_unite_fixe_qui_n_ouvre_jamais_rien():
+    nix = (RACINE / "nixos" / "tunnel.nix").read_text()
+    relancer = nix.split('writeShellScript "igor-tunnel-relancer"', 1)[1].split("\n  '';", 1)[0]
+    # Elle n'ajoute rien aux listes qui ouvrent ; elle les vide, et ne touche au tunnel que si cela a réussi.
+    assert "add element" not in relancer and "delete" not in relancer
+    for liste in ("portail", "pause"):
+        assert re.search(rf"flush set inet \$\{{table\}} {liste} \|\| exit 1", relancer), liste
+    assert relancer.index("flush set") < relancer.index("systemctl restart")
+    # Pendant une pause ou un portail, elle ne fait rien.
+    assert relancer.index("${etatPause}") < relancer.index("flush set") and "igor-portail.service" in relancer
+    # Demandée comme les autres : une unité sans argument, sans règle polkit.
+    assert "systemctl start ${uniteRelance}" in nix and "uniteRelance = \"igor-tunnel-relance.service\"" in nix
+    unite = nix.split("systemd.services.igor-tunnel-relance = {", 1)[1].split("\n      };", 1)[0]
+    assert "wantedBy" not in unite and "polkit" not in unite
+    assert "polkit.extraConfig" not in nix
+    # L'avis ne connaît que deux gestes ; la pause n'en est pas un.
+    texte = "\n".join(l.split("#", 1)[0] for l in SCRIPT.read_text().splitlines())
+    assert re.findall(r"agir \S+ (igor-.*?) ;;", texte) == ["igor-tunnel relance", "igor-portail"]
+    assert "igor-tunnel pause" not in texte
 
 
 def test_pendant_la_pause_et_sans_releve_frais_silence(banc):

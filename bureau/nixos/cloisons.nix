@@ -168,11 +168,12 @@ let
     profil="$HOME/.mozilla/firefox/isole"
     ${pkgs.coreutils}/bin/mkdir -p "$profil" 2>/dev/null || true
     ${lib.optionalString habille ''
-      # L'habillage d'Igor : une feuille de style locale (du magasin Nix), recopiée dans SON profil, d'ici. Aucun
+      # L'habillage d'Igor : deux feuilles de style locales (du magasin Nix), recopiées dans SON profil, d'ici. Aucun
       # accès de plus : ni extension, ni thème tiers, ni réglage de sécurité.
       if ${pkgs.coreutils}/bin/mkdir -p "$profil/chrome" 2>/dev/null; then
-        ${pkgs.coreutils}/bin/rm -f "$profil/chrome/userChrome.css" 2>/dev/null
+        ${pkgs.coreutils}/bin/rm -f "$profil/chrome/userChrome.css" "$profil/chrome/userContent.css" 2>/dev/null
         ${pkgs.coreutils}/bin/cp ${habillage.fichiers.userChrome} "$profil/chrome/userChrome.css" 2>/dev/null || true
+        ${pkgs.coreutils}/bin/cp ${habillage.fichiers.userContent} "$profil/chrome/userContent.css" 2>/dev/null || true
         ${pkgs.gnugrep}/bin/grep -qs 'toolkit.legacyUserProfileCustomizations.stylesheets' "$profil/user.js" \
           || printf 'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);\n' >> "$profil/user.js" 2>/dev/null || true
       fi

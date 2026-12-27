@@ -5,8 +5,8 @@
 # téléchargé à l'exécution, aucune extension ni aucun thème tiers n'est installé, aucun réglage de sécurité n'est
 # touché. L'apparence est celle d'Igor : elle ne copie celle d'aucune marque.
 #
-# Rien ici n'a été VU à l'écran : la configuration de foot, comme le
-# reste (Nautilus, Firefox), n'est qu'évaluée. Si un détail gêne : `igor.bureau.habillage.enable = false;`.
+# Les noms des variables de Firefox sont ceux de SA version (relevés dans son « omni.ja ») ; Firefox les renomme parfois :
+# « nixos/essai-habillage.sh » dit lesquelles n'existent plus. Nautilus n'a pas été vu à l'écran. Si un détail gêne : `igor.bureau.habillage.enable = false;`.
 { config, lib, pkgs, ... }:
 
 let
@@ -16,6 +16,10 @@ let
   # Les jetons de Theme.qml (sans le « # »).
   c = {
     fond = "202020"; bosseHaut = "343434"; bosseBas = "292929"; creux = "171717";
+    # Le mat des fenêtres (croquis 223) : barres, pages d'Igor et terminal, une seule surface unie ; ce qui est posé
+    # dessus (champ, onglet choisi, menu) est à peine plus clair. Ni contour, ni relief.
+    mat = "1d1d1d"; pose = "2a2a2a"; menu = "262626";
+    surAmbre = "1a1408";
     texte = "ece7de"; doux = "a29c92"; muet = "767168";
     rouge = "e5323b"; rougeClair = "ff6b73";
     ambre = "e2a94a"; ambreClair = "f0bd63";
@@ -27,73 +31,150 @@ let
   chiffres = "Rubik";
   chasseFixe = "Noto Sans Mono"; # Barlow et Rubik ne sont pas à chasse fixe : un terminal en a besoin
 
-  # ----- GTK 4 / libadwaita (Nautilus) : les couleurs nommées de libadwaita, rien d'autre -----
+  # ----- GTK 4 / libadwaita (Nautilus) : les couleurs nommées de libadwaita -----
   gtkCss = pkgs.writeText "igor-gtk.css" ''
-    /* Igor : couleurs seulement. Posé par la configuration du portable (igor.bureau.habillage). */
-    @define-color window_bg_color #${c.fond};
+    /* Igor : les couleurs, et pas de liseré clair autour des fenêtres. Posé par la configuration du portable (igor.bureau.habillage). */
+    @define-color window_bg_color #${c.mat};
     @define-color window_fg_color #${c.texte};
-    @define-color view_bg_color #${c.creux};
+    @define-color view_bg_color #${c.mat};
     @define-color view_fg_color #${c.texte};
-    @define-color headerbar_bg_color #${c.fond};
+    @define-color headerbar_bg_color #${c.mat};
     @define-color headerbar_fg_color #${c.texte};
-    @define-color headerbar_backdrop_color #${c.fond};
-    @define-color sidebar_bg_color #${c.bosseBas};
+    @define-color headerbar_backdrop_color #${c.mat};
+    @define-color sidebar_bg_color #${c.mat};
     @define-color sidebar_fg_color #${c.texte};
-    @define-color sidebar_backdrop_color #${c.bosseBas};
+    @define-color sidebar_backdrop_color #${c.mat};
     @define-color card_bg_color rgba(255, 255, 255, 0.055);
     @define-color card_fg_color #${c.texte};
-    /* les menus, en verre fumé : Hyprland floute derrière (« popups », hyprland.nix) */
-    @define-color popover_bg_color rgba(28, 28, 28, 0.76);
+    /* les menus : pleins, à peine plus clairs que la fenêtre */
+    @define-color popover_bg_color #${c.menu};
     @define-color popover_fg_color #${c.texte};
-    @define-color dialog_bg_color #${c.bosseBas};
+    @define-color dialog_bg_color #${c.menu};
     @define-color dialog_fg_color #${c.texte};
-    @define-color accent_bg_color #${c.muet};
-    @define-color accent_fg_color #${c.texte};
-    @define-color accent_color #${c.doux};
+    @define-color accent_bg_color #${c.ambre};
+    @define-color accent_fg_color #${c.surAmbre};
+    @define-color accent_color #${c.ambreClair};
     @define-color destructive_bg_color #${c.rouge};
     @define-color destructive_color #${c.rougeClair};
     @define-color warning_color #${c.ambre};
     @define-color success_color #${c.vert};
+    /* le liseré clair que libadwaita dessine autour d'une fenêtre sombre */
+    window.csd, window.solid-csd { outline: none; }
   '';
 
-  # ----- Firefox : la barre, les onglets et le champ d'adresse ; rien d'autre -----
+  # ----- Firefox -----
+  # Les couleurs de Firefox 162 sont des variables (« design tokens ») : on ne change qu'elles. Son accent est violet en
+  # sombre ; le voici ambre, avec un texte sombre dessus. Les mêmes valeurs servent à la barre (userChrome.css) et aux
+  # pages de Firefox lui-même (userContent.css).
+  jetonsFirefox = ''
+      /* l'accent : boutons principaux, liens, cases, anneau de saisie */
+      --color-accent-primary: #${c.ambre} !important;
+      --color-accent-primary-hover: #${c.ambreClair} !important;
+      --color-accent-primary-active: #${c.ambreClair} !important;
+      --color-accent-primary-selected: #${c.ambre} !important;
+      --color-accent-attention: #${c.ambre} !important;
+      --button-text-color-primary: #${c.surAmbre} !important;
+      --button-background-color-primary-disabled: #${c.muet} !important;
+      --text-color-accent-primary-selected: #${c.surAmbre} !important;
+      --table-header-text-color: #${c.surAmbre} !important;
+      --icon-color-accent-primary-desaturated: #${c.doux} !important;
+      --link-color: #${c.ambreClair} !important;
+      --link-color-hover: #${c.ambre} !important;
+      --link-color-active: #${c.ambre} !important;
+      --focus-outline-color: #${c.ambre} !important;
+      /* les surfaces : mates, sans contour */
+      --background-color-canvas: #${c.mat} !important;
+      --background-color-box: #${c.menu} !important;
+      --background-color-box-info: #${c.pose} !important;
+      --background-color-information: #${c.pose} !important;
+      --background-color-list-item-hover: rgba(236, 231, 222, 0.08) !important;
+      --text-color: #${c.texte} !important;
+      --button-text-color: #${c.texte} !important;
+      --button-background-color: rgba(236, 231, 222, 0.08) !important;
+      --button-background-color-hover: rgba(236, 231, 222, 0.14) !important;
+      --button-background-color-active: rgba(236, 231, 222, 0.2) !important;
+      --button-background-color-ghost: transparent !important;
+      --button-border-color: transparent !important;
+      --border-color: #${c.bosseHaut} !important;
+      --border-color-deemphasized: #${c.bosseHaut} !important;
+      --border-color-interactive: #${c.muet} !important;   /* les cases à cocher : leur bord doit se voir */
+      --input-border-color: transparent !important;
+      --input-background-color: #${c.pose} !important;
+      --popup-border-color: transparent !important;
+      --card-border-color: transparent !important;
+      --info-bar-border-color: transparent !important;
+  '';
+
   userChrome = pkgs.writeText "igor-userChrome.css" ''
     /* Igor : couleurs et police de la barre de Firefox. Feuille locale, posée par la configuration du portable. */
     :root {
-      --lwt-accent-color: #${c.fond} !important;
-      --lwt-text-color: #${c.texte} !important;
-      --toolbar-bgcolor: #${c.bosseBas} !important;
-      --toolbar-color: #${c.texte} !important;
-      --toolbar-field-background-color: #${c.creux} !important;
-      --toolbar-field-color: #${c.texte} !important;
-      --toolbar-field-border-color: rgba(255, 255, 255, 0.075) !important;
-      --toolbar-field-focus-background-color: #${c.creux} !important;
-      --toolbar-field-focus-color: #${c.texte} !important;
-      --toolbar-field-focus-border-color: #${c.ambre} !important;
-      --tab-selected-bgcolor: #${c.bosseHaut} !important;
-      --tab-selected-textcolor: #${c.texte} !important;
-      --arrowpanel-background: #${c.bosseBas} !important;
-      --arrowpanel-color: #${c.texte} !important;
-      --arrowpanel-border-color: rgba(255, 255, 255, 0.075) !important;
-      --focus-outline-color: #${c.ambre} !important;
-      --tab-border-radius: 10px !important;
-      --toolbarbutton-border-radius: 10px !important;
+    ${jetonsFirefox}
+      /* la fenêtre, les onglets et la barre : une seule surface */
+      --lwt-accent-color: #${c.mat} !important;
+      --toolbox-background-color: #${c.mat} !important;
+      --toolbox-background-color-inactive: #${c.mat} !important;
+      --toolbox-background-gradient: image(transparent) !important;
+      --toolbox-text-color: #${c.doux} !important;
+      --toolbox-text-color-inactive: #${c.doux} !important;
+      --toolbar-background-color: #${c.mat} !important;
+      --toolbar-text-color: #${c.texte} !important;
+      --toolbar-field-background-color: #${c.pose} !important;
+      --toolbar-field-background-color-focus: #${c.pose} !important;
+      --toolbar-field-text-color: #${c.texte} !important;
+      --toolbar-field-text-color-focus: #${c.texte} !important;
+      --toolbar-field-border-color: transparent !important;
+      --toolbar-field-border-color-focus: transparent !important;
+      --toolbarbutton-icon-fill: #${c.texte} !important;
+      --toolbarbutton-icon-fill-attention: #${c.ambre} !important;
+      --toolbarbutton-icon-fill-attention-text: #${c.surAmbre} !important;
+      --toolbarbutton-background-color-hover: rgba(236, 231, 222, 0.08) !important;
+      --toolbarbutton-background-color-active: rgba(236, 231, 222, 0.14) !important;
+      --chrome-content-separator-color: transparent !important;
+      --tabs-navbar-separator-color: transparent !important;
+      /* l'onglet choisi : un peu plus clair, sans le liseré violet et orange */
+      --tab-background-color-hover: rgba(236, 231, 222, 0.06) !important;
+      --tab-background-color-selected: #${c.pose} !important;
+      --tab-text-color-selected: #${c.texte} !important;
+      --tab-border-color-selected: transparent !important;
+      --tab-border-color-selected-leading: transparent !important;
+      --tab-border-color-selected-trailing: transparent !important;
+      --tab-icon-fill-loading: #${c.ambre} !important;
+      --tab-box-shadow-selected: none !important;
+      /* les menus et les panneaux */
+      --panel-background-color: #${c.menu} !important;
+      --panel-text-color: #${c.texte} !important;
+      --panel-separator-color: rgba(236, 231, 222, 0.08) !important;
+      --sidebar-background-color: #${c.mat} !important;
+      --sidebar-text-color: #${c.texte} !important;
+      --sidebar-border-color: transparent !important;
+      --urlbarview-background-color-hover: rgba(236, 231, 222, 0.06) !important;
+      --urlbarview-background-color-selected: rgba(236, 231, 222, 0.1) !important;
+      --urlbarview-text-color-selected: #${c.texte} !important;
+      --urlbarview-text-color-action: #${c.ambreClair} !important;
+      --urlbarview-text-color-secondary: #${c.doux} !important;
+      --urlbarview-separator-color: transparent !important;
     }
     #navigator-toolbox {
-      background-color: #${c.fond} !important;
-      color: #${c.texte} !important;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.075) !important;
+      border-bottom: none !important;
       font-family: "${police}", sans-serif !important;
     }
-    #nav-bar, #PersonalToolbar {
-      background-color: #${c.bosseBas} !important;
-      color: #${c.texte} !important;
-    }
-    .tabbrowser-tab:not([selected]) .tab-label { color: #${c.doux} !important; }
-    .urlbar-background { border-radius: 12px !important; }
   '';
 
-  # Pose la feuille dans chaque profil de Firefox de ce compte, sans jamais rien remplacer.
+  # Les pages de Firefox (réglages, modules, nouvel onglet, erreurs…), nommées une à une : aucune page d'un site n'est
+  # touchée (ni « about:blank » ni « about:srcdoc », que les sites emploient).
+  pagesFirefox = [ "home" "newtab" "welcome" "privatebrowsing" "preferences" "settings" "addons" "config" "policies" "support" "logins"
+                   "profiles" "processes" "performance" "protections" "downloads" "neterror" "certerror" "httpsonlyerror"
+                   "blocked" "tabcrashed" "sessionrestore" "welcomeback" "reader" ];
+  userContent = pkgs.writeText "igor-userContent.css" ''
+    /* Igor : couleurs des pages de Firefox lui-même (about:…), jamais celles d'un site. Feuille locale. */
+    @-moz-document ${lib.concatMapStringsSep ", " (p: ''url-prefix("about:${p}")'') pagesFirefox} {
+      :root {
+      ${jetonsFirefox}
+      }
+    }
+  '';
+
+  # Pose les deux feuilles dans chaque profil de Firefox de ce compte, sans jamais rien remplacer.
   poserFirefox = pkgs.writeShellScriptBin "igor-habillage-firefox" ''
     set -u
     racine="$HOME/.mozilla/firefox"
@@ -104,9 +185,11 @@ let
       if [ -L "$profil" ] || [ -L "$profil/chrome" ]; then continue; fi
       ${pkgs.coreutils}/bin/mkdir -p "$profil/chrome" || continue
       # Une feuille déjà là (la vôtre, ou celle-ci) n'est jamais remplacée.
-      if [ ! -e "$profil/chrome/userChrome.css" ] && [ ! -L "$profil/chrome/userChrome.css" ]; then
-        ${pkgs.coreutils}/bin/ln -s /etc/igor/habillage/userChrome.css "$profil/chrome/userChrome.css" || true
-      fi
+      for feuille in userChrome.css userContent.css; do
+        if [ ! -e "$profil/chrome/$feuille" ] && [ ! -L "$profil/chrome/$feuille" ]; then
+          ${pkgs.coreutils}/bin/ln -s "/etc/igor/habillage/$feuille" "$profil/chrome/$feuille" || true
+        fi
+      done
     done
     exit 0
   '';
@@ -123,12 +206,13 @@ in
   };
 
   config = lib.mkMerge [
-    { igor.bureau.habillage.fichiers = { inherit gtkCss userChrome; }; }
+    { igor.bureau.habillage.fichiers = { inherit gtkCss userChrome userContent; }; }
 
     (lib.mkIf (cfg.enable && hab.enable) {
       fonts.fontconfig.defaultFonts.monospace = lib.mkDefault [ chasseFixe ];
       environment.etc."igor/habillage/gtk.css".source = gtkCss;
       environment.etc."igor/habillage/userChrome.css".source = userChrome;
+      environment.etc."igor/habillage/userContent.css".source = userContent;
 
       # ----- foot : la palette d'Igor, des marges, pas de transparence -----
       programs.foot = lib.mkIf (lib.getName cfg.terminal == "foot") {
@@ -140,8 +224,8 @@ in
           };
           colors-dark = {
             alpha = "1.0";
-            cursor = "${c.fond} ${c.ambre}";
-            background = c.fond;
+            cursor = "${c.mat} ${c.ambre}";
+            background = c.mat;
             foreground = c.texte;
             selection-background = c.bosseHaut;
             selection-foreground = c.texte;
@@ -153,12 +237,12 @@ in
         };
       };
 
-      # ----- GTK et libadwaita : sombre, accent neutre, les polices d'Igor -----
+      # ----- GTK et libadwaita : sombre, accent ambre, les polices d'Igor -----
       programs.dconf.enable = true;
       programs.dconf.profiles.user.databases = [{
         settings."org/gnome/desktop/interface" = {
           color-scheme = "prefer-dark";
-          accent-color = "slate";
+          accent-color = "yellow"; # le plus proche de l'ambre d'Igor (la feuille ci-dessus donne le vrai)
           font-name = "${police} 11";
           document-font-name = "${police} 11";
           monospace-font-name = "${chasseFixe} 11";
@@ -193,12 +277,12 @@ in
       ];
     })
 
-    # ----- Firefox : une feuille « userChrome.css », et le réglage qui la fait lire. Rien d'autre. -----
+    # ----- Firefox : ses deux feuilles, et le réglage qui les fait lire. Rien d'autre. -----
     (lib.mkIf (cfg.enable && hab.enable && cfg.applications.firefox) {
       programs.firefox.preferences."toolkit.legacyUserProfileCustomizations.stylesheets" = true;
       environment.systemPackages = [ poserFirefox ];
       systemd.user.services.igor-habillage-firefox = {
-        description = "Pose la feuille de style d'Igor dans les profils de Firefox (sans rien remplacer)";
+        description = "Pose les feuilles de style d'Igor dans les profils de Firefox (sans rien remplacer)";
         unitConfig.ConditionUser = cfg.utilisateur;
         wantedBy = [ "default.target" ];
         serviceConfig = { Type = "oneshot"; ExecStart = "${poserFirefox}/bin/igor-habillage-firefox"; NoNewPrivileges = true; };

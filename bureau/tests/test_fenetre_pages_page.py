@@ -18,14 +18,17 @@ def css(nom):
 
 
 def test_les_couleurs_les_polices_et_les_rayons_sont_ceux_de_theme_qml():
-    for jeton_css, jeton_qml in (("fond", "fond"), ("bosse-haut", "bosseHaut"), ("bosse-bas", "bosseBas"), ("creux", "creux"), ("texte", "texte"), ("doux", "doux"),
-                                 ("muet", "muet"), ("ligne", "ligne"), ("rouge", "rouge"), ("rouge-clair", "rougeClair"), ("ambre", "ambre"), ("ambre-clair", "ambreClair"),
-                                 ("ambre-sombre", "ambreSombre"), ("sur-ambre", "surAmbre"), ("vert", "vert")):
+    for jeton_css, jeton_qml in (("fond", "fond"), ("clair", "plein"), ("sur-clair", "surPlein"), ("texte", "texte"), ("doux", "doux"), ("muet", "muet"), ("rouge", "rouge"), ("rouge-clair", "rougeClair"), ("ambre", "ambre"), ("ambre-clair", "ambreClair"),
+                                 ("sur-ambre", "surAmbre"), ("vert", "vert")):
         assert css(jeton_css) == theme.qml(jeton_qml), jeton_css
     assert css("police").startswith(f'"{theme.qml("police")}"') and css("chiffres").startswith(f'"{theme.qml("chiffres")}"')
     for jeton_css, jeton_qml in (("rayon-panneau", "rayonPanneau"), ("rayon-carte", "rayonCarte"), ("rayon-tuile", "rayonTuile")):
         assert css(jeton_css) == theme.qml(jeton_qml) + "px"
     assert set(re.findall(r"font-family:\s*([^;]+)", CSS)) <= {"var(--chiffres)", "var(--police)"} and not re.search(r"\b(Inter|Roboto|Arial|Helvetica|Segoe|Ubuntu)\b", CSS)
+
+
+def test_la_matiere_est_celle_du_croquis_223():
+    theme.verifier_la_matiere(CSS)
 
 
 def test_aucun_bleu_nuit_et_rien_de_distant_dans_la_feuille():
