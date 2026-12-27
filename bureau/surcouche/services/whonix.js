@@ -1,23 +1,41 @@
 // Le relevé de Whonix (nixos/igor-whonix-etat.sh), relu strictement : des mots connus et de petits nombres, rien d'autre.
 
 function lire(texte) {
-    var lu = { passerelle: "", pont: false, liaisons: 0, postes: 0 };
+    var lu = { passerelle: "", pont: false, liaisons: 0, postes: 0, age: 9999, veille: "rien" };
     var lignes = String(texte).split("\n");
-    for (var i = 0; i < lignes.length && i < 8; i++) {
-        var m = /^(passerelle|pont|liaisons|postes)=([a-z]{1,8}|[0-9]{1,4})$/.exec(lignes[i]);
+    for (var i = 0; i < lignes.length && i < 10; i++) {
+        var m = /^(passerelle|pont|liaisons|postes|age|veille)=([a-z]{1,12}|[0-9]{1,4})$/.exec(lignes[i]);
         if (!m) continue;
         if (m[1] === "passerelle") { if (["absente", "arret", "demarre", "marche", "fin"].indexOf(m[2]) >= 0) lu.passerelle = m[2]; }
+        else if (m[1] === "veille") { if (["rien", "horloge", "reconnexion", "remis", "repos", "abandon"].indexOf(m[2]) >= 0) lu.veille = m[2]; }
         else if (m[1] === "pont") lu.pont = m[2] === "oui";
         else lu[m[1]] = parseInt(m[2]) || 0;
     }
     return lu;
 }
 
-// absent (rien à montrer), arret, attente (démarre, s'éteint, pas encore reliée, ou débranchée du pont), coupee (le tunnel est
-// descendu : rien ne sort, même si le noyau garde encore une vieille liaison), reliee.
+// absent (rien à montrer), arret (éteinte), fin (s'éteint), coupee (le tunnel est descendu : rien ne sort, même si le noyau
+// garde encore une vieille liaison), reliee, recale (elle vient d'être redémarrée d'elle-même : heure fausse ou Tor muet),
+// demarre (allumée depuis peu), repos (Tor a fermé ses
+// liaisons faute d'usage, il les rouvre seul), bloquee (Tor ne se relie pas, même redémarrée), attente (tout autre cas ambre).
+var PATIENCE = 180;
 function etat(lu, tunnelMonte) {
     if (lu.passerelle === "" || lu.passerelle === "absente") return "absent";
     if (lu.passerelle === "arret") return "arret";
+    var seule = lu.veille === "horloge" || lu.veille === "reconnexion";
+    if (lu.passerelle === "fin") return seule ? "recale" : "fin";
     if (!tunnelMonte) return "coupee";
-    return lu.passerelle === "marche" && lu.pont && lu.liaisons > 0 ? "reliee" : "attente";
+    if (lu.passerelle === "marche" && lu.pont && lu.liaisons > 0) return "reliee";
+    if (lu.passerelle === "demarre" || lu.age < PATIENCE) return seule ? "recale" : "demarre";
+    return lu.veille === "abandon" ? "bloquee" : lu.veille === "repos" ? "repos" : "attente";
 }
+
+// Ce que la barre en montre : la couleur, quelques mots s'il se passe quelque chose, et un souffle tant que cela bouge.
+var VUES = {
+    arret: { ton: "", mot: "", souffle: false }, reliee: { ton: "vert", mot: "", souffle: false },
+    repos: { ton: "", mot: "", souffle: false },
+    coupee: { ton: "ambre", mot: "", souffle: false }, attente: { ton: "ambre", mot: "Tor attend", souffle: false },
+    demarre: { ton: "ambre", mot: "Tor démarre…", souffle: true }, recale: { ton: "ambre", mot: "Tor se recale…", souffle: true },
+    fin: { ton: "ambre", mot: "Tor s'éteint…", souffle: true }, bloquee: { ton: "rouge", mot: "Tor bloqué", souffle: false }
+};
+function vue(e) { return Object.prototype.hasOwnProperty.call(VUES, e) ? VUES[e] : { ton: "", mot: "", souffle: false }; }

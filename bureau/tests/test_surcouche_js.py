@@ -168,3 +168,18 @@ def test_la_commande_est_fixe_sans_permanence_et_passe_par_la_confirmation_d_adm
     assert js("usb.js", "commandeAutoriser", 12, "/nix/store/abc-usbguard/bin/usbguard") == \
         ["pkexec", "/nix/store/abc-usbguard/bin/usbguard", "allow-device", "12"]
     assert js("usb.js", "commandeAutoriser", 12, "") == ["pkexec", "usbguard", "allow-device", "12"]
+
+
+def test_un_appareil_encore_bloque_apres_l_appui_est_dit():
+    # L'appui retire la notification ; toute issue autre que « il est autorisé » la fait revenir, avec sa raison.
+    for cause in ("verrou", "refus", "demande", "sansEffet", "erreur"):
+        assert "bloqué" in js("usb.js", "echec", cause) or "verrouillé" in js("usb.js", "echec", cause)
+    assert js("usb.js", "echec", "constructor") == js("usb.js", "echec", "erreur")
+    qml = (SERVICES / "Usb.qml").read_text()
+    assert qml.count("usb.redire(") == 3 and "id: preuve" in qml
+
+
+def test_pkexec_est_demande_au_systeme():
+    # NixOS ne le fournit plus d'office : sans lui, le bouton ne fait rien.
+    usb = (SERVICES.parent.parent / "nixos" / "usb.nix").read_text()
+    assert "enablePkexecWrapper = lib.mkIf auBureau true" in usb

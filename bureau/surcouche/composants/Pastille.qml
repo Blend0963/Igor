@@ -10,6 +10,7 @@ Item {
     property string texte: ""
     property string ton: ""
     property bool eteint: false
+    property bool souffle: false      // son signe respire tant que quelque chose est en cours (jamais sans fin)
     property bool presente: true      // elle s'ouvre et se referme dans la barre au lieu de surgir
     signal active()
     signal autre()      // clic du milieu ou clic droit
@@ -31,8 +32,15 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 7
         Item {
+            id: signe
             width: 19; height: 19
             anchors.verticalCenter: parent.verticalCenter
+            SequentialAnimation on opacity {
+                running: pastille.souffle && pastille.visible && Theme.animations; loops: Animation.Infinite
+                onRunningChanged: if (!running) signe.opacity = 1
+                NumberAnimation { to: 0.35; duration: 800; easing.type: Easing.InOutSine }
+                NumberAnimation { to: 1; duration: 800; easing.type: Easing.InOutSine }
+            }
             Icone { taille: 19; nom: pastille.fond; couleur: Qt.rgba(236 / 255, 231 / 255, 222 / 255, 0.3) }
             Icone { taille: 19; nom: pastille.icone; couleur: pastille._couleur }
         }

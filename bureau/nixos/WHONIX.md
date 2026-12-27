@@ -112,7 +112,20 @@ Puis le **modèle** du poste, une première fois, pour le mettre à jour et vér
 
 - **Lanceur : « Navigateur Tor jetable »**, ou `igor-jetable-tor`. La passerelle démarre si elle ne tourne pas (Tor met une à deux minutes à se connecter la première fois), un poste neuf démarre, sa fenêtre s'ouvre. Lancez-y Tor Browser.
 - **Fermer la fenêtre détruit le poste.** Éteindre le poste de l'intérieur aussi.
-- `igor-whonix etat` dit ce qui tourne ; `igor-whonix arreter` détruit les postes et éteint la passerelle (proprement : son disque est gardé, avec l'état de Tor et ses gardes). La passerelle n'est jamais jetable et ne démarre jamais toute seule au démarrage du portable.
+- `igor-whonix etat` dit ce qui tourne ; `igor-whonix arreter` détruit les postes et éteint la passerelle (proprement : son disque est gardé, avec l'état de Tor et ses gardes).
+- **Super + Maj + T** ouvre le même navigateur. Dans **Super + O**, et en appuyant sur l'arche de la barre, on allume et on éteint aussi la passerelle.
+- **La passerelle s'allume avec le portable** (elle n'est jamais jetable). Elle occupe environ 1,3 Go de mémoire, et du Tor sort de la maison tant que le portable est allumé. Pour qu'elle attende le premier navigateur Tor : `igor.portable.whonix.demarrageAuto = false;`. Si vous l'éteignez, elle le reste jusqu'au prochain démarrage du portable, ou au prochain navigateur Tor.
+- **Fermer la fenêtre de la passerelle** (Super + Q) n'éteint rien : elle continue sans fenêtre.
+
+**L'heure et Tor, tout seuls.** Après une veille, l'horloge d'une machine virtuelle est en retard, et Tor refuse alors de se relier. Au réveil, puis toutes les deux minutes, le portable regarde :
+
+- si l'heure a décroché de dix minutes ou plus, la passerelle est redémarrée proprement et reprend l'heure du portable (on ne règle pas l'heure de l'intérieur : elle est close, exprès) ;
+- si la maison répond mais que Tor n'a réussi aucune liaison depuis son allumage, au bout de cinq minutes, elle est redémarrée aussi, deux fois au plus.
+
+Jamais pendant que sa fenêtre ou celle du modèle est ouverte, ni dans la demi-heure qui suit. **Pendant une mise à jour, gardez la fenêtre ouverte** et ne mettez pas le portable en veille. Un poste jetable resté ouvert pendant la veille garde, lui, une heure fausse : fermez-le et rouvrez-en un.
+
+**L'arche de la barre** : verte, Tor est relié ; ambre avec « Tor démarre… », « Tor se recale… », « Tor s'éteint… » ou « Tor attend » ; ambre sans mots, le tunnel est coupé ; blanche, elle tourne et Tor se repose faute d'usage ; rouge, « Tor bloqué » ; pâle, éteinte.
+
 - Aucune de ces commandes ne demande de mot de passe depuis votre session à l'écran ; depuis une connexion à distance, c'est le mot de passe d'administrateur. (Un service de votre session, lui, n'est pas distingué de vous : voir « Ce que cela ne protège pas ». Avec `demarrerSansMotDePasse = false`, le mot de passe est demandé partout.)
 
 **Un lien ne se passe pas par la commande** (`--lien` n'existe pas). Pour le faire proprement, il faudrait un petit programme dans le poste qui le reçoive ; il n'y en a pas, et l'on n'en ajoute pas à l'image officielle. Tapez le lien dans Tor Browser, ou activez `pressePapiers` et collez-le (en sachant ce que cela ouvre : le poste peut alors lire ce que vous copiez sur le bureau).
@@ -122,6 +135,8 @@ Puis le **modèle** du poste, une première fois, pour le mettre à jour et vér
 ## 6. Mettre à jour
 
 À faire régulièrement : c'est la mise à jour qui tient Tor et Tor Browser à l'abri des failles connues.
+
+**Rien ne s'installe tout seul** : Whonix prévient (son contrôle, `systemcheck`, passe de lui-même après l'ouverture), mais c'est vous qui installez. Pour vérifier d'une commande, dans un terminal de la passerelle ou du modèle : `systemcheck`. Dans un poste jetable, une mise à jour serait perdue à la fermeture : c'est le **modèle** qu'il faut mettre à jour. Sur les versions récentes, installer peut demander de redémarrer la machine en session de maintenance (« SYSMAINT », au menu de démarrage) : *à vérifier sur le site officiel*.
 
 - **La passerelle** : `igor-whonix demarrer`, `igor-whonix ecran`, puis dans son terminal la commande de mise à jour de Whonix (*à vérifier sur le site officiel* ; de mémoire `upgrade-nonroot`, ou `sudo apt update && sudo apt full-upgrade`).
 - **Le modèle du poste** : `igor-whonix modele`. La commande demande le **mot de passe d'administrateur**, refuse s'il reste un poste jetable ouvert, et ouvre le modèle **en écriture** (le titre de la fenêtre le dit). N'y faites que la mise à jour du système et celle de Tor Browser (*à vérifier sur le site officiel* ; de mémoire `update-torbrowser`), puis **éteignez-le** depuis son menu, ou fermez la fenêtre (il s'éteint proprement). N'y naviguez pas : ce qui s'y passe reste.

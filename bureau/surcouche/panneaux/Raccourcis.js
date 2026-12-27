@@ -10,6 +10,7 @@ var colonnes = [
         ["La fenêtre Igor (les pages)", ["Super", "G"]],
         ["Le lanceur", ["Super"]],
         ["Les machines", ["Super", "O"]],
+        ["Navigateur Tor jetable", ["Super", "Maj", "T"]],
         ["Concentration", ["Super", "C"]],
         ["Retrouver le téléphone", ["Super", "T"]],
         ["Réglages rapides", ["Super", "R"]]

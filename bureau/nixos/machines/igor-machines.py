@@ -21,7 +21,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 UUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
-IMAGES_WHONIX = Path("/var/lib/igor/whonix")
+IMAGES_WHONIX = Path(os.environ.get("IGOR_MACHINES_IMAGES", "/var/lib/igor/whonix"))
 
 # id : (il faut, nom, détail, genre, commande)
 TABLE = {
@@ -29,6 +29,8 @@ TABLE = {
     "jetable-reseau": ("jetable", "Machine jetable avec Internet", "Rien n'y survit", "jetable", ["igor-jetable", "--reseau"]),
     "lien": ("jetable", "Lien copié, dans une machine jetable", "Prend le presse-papiers", "lien", ["igor-jetable-lien"]),
     "tor": ("tor", "Navigateur Tor jetable", "Whonix, tout par Tor", "tor", ["igor-jetable-tor"]),
+    "tor-allumer": ("tor", "Allumer la passerelle Tor", "Whonix", "tor", ["igor-whonix", "demarrer"]),
+    "tor-arreter": ("tor", "Éteindre la passerelle Tor", "Ferme aussi le navigateur Tor", "tor", ["igor-whonix", "arreter"]),
     "banque": ("banque", "Navigateur isolé", "Banque, impôts", "banque", ["igor-navigateur-banque"]),
     "creer": ("boxes", "Créer une machine", "Elle se garde, avec le système de votre choix", "creer", ["gnome-boxes"]),
 }
@@ -61,6 +63,13 @@ def persistantes():
     return sorted(trouvees, key=lambda m: m["nom"].lower())
 
 
+def passerelle_allumee():
+    try:
+        return subprocess.run(["systemctl", "is-active", "--quiet", "igor-whonix-passerelle.service"], timeout=5, check=False).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def liste():
     la = installes()
     lignes = []
@@ -68,6 +77,8 @@ def liste():
         lignes += persistantes()
     for cle, (il_faut, nom, detail, genre, _) in TABLE.items():
         if il_faut not in la:
+            continue
+        if cle.startswith("tor-") and (not (IMAGES_WHONIX / "passerelle.qcow2").exists() or passerelle_allumee() != (cle == "tor-arreter")):
             continue
         if cle == "tor" and not all((IMAGES_WHONIX / f"{i}.qcow2").exists() for i in ("passerelle", "poste")):
             detail = "Images à installer : sudo igor-suite vm"

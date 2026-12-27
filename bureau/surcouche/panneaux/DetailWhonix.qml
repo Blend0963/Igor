@@ -3,7 +3,7 @@ import qs
 import qs.composants
 import qs.services
 
-// Le détail de la passerelle Whonix : de la machine jusqu'à Tor, chaque maillon et son état. Rien ne s'y presse.
+// Le détail de la passerelle Whonix : de la machine jusqu'à Tor, chaque maillon et son état. On l'y allume et on l'y éteint.
 FocusScope {
     id: detail
     signal retour()
@@ -63,13 +63,27 @@ FocusScope {
             ton: !detail.marche ? "" : Whonix.tunnel && Whonix.lu.liaisons > 0 ? "vert" : "ambre"
         }
         Maillon {
+            icone: "horloge"; nom: "Heure"
+            etat: !detail.marche ? "au repos" : Whonix.lu.veille === "remis" ? "à recaler" : Whonix.etat === "recale" && Whonix.lu.veille === "horloge" ? "recalage…" : "surveillée"
+            ton: detail.marche && (Whonix.lu.veille === "remis" || Whonix.etat === "recale") ? "ambre" : ""
+        }
+        Maillon {
             icone: "web"; nom: "Navigateurs jetables"
             etat: Whonix.lu.postes === 0 ? "aucun" : Whonix.lu.postes === 1 ? "1 ouvert" : Whonix.lu.postes + " ouverts"
+        }
+        Item {
+            width: parent.width; height: 46
+            visible: Machines.la
+            Row {
+                x: 12; spacing: 8; anchors.verticalCenter: parent.verticalCenter
+                Bouton { texte: "Navigateur Tor"; ton: "or"; actif: Whonix.lu.postes === 0; onActive: { Machines.ouvrir("tor"); Bureau.fermer(); } }
+                Bouton { texte: !detail.marche ? "Allumer" : Whonix.lu.postes > 0 ? "Éteindre, et fermer Tor" : "Éteindre"; actif: Whonix.etat !== "fin" && Whonix.etat !== "recale"; onActive: { Machines.ouvrir(detail.marche ? "tor-arreter" : "tor-allumer"); Whonix.rafraichir(); } }
+            }
         }
         Texte {
             width: parent.width; leftPadding: 12; rightPadding: 12; topPadding: 8; bottomPadding: 4
             wrapMode: Text.WordWrap; color: Theme.doux; font.pixelSize: 12
-            text: detail.marche ? "Vu de l'extérieur : un bon signe, pas une preuve. Pour en être sûr : la page de vérification de Tor, dans le navigateur jetable." : "Elle démarre avec le navigateur Tor jetable."
+            text: Whonix.lu.veille === "remis" && detail.marche ? "Son heure a décroché. Elle redémarrera seule, une demi-heure après la fermeture de sa fenêtre, pour ne pas couper une mise à jour." : Whonix.etat === "bloquee" ? "Tor ne se relie pas, même après deux redémarrages. Ouvrez sa fenêtre pour voir pourquoi : igor-whonix ecran." : detail.marche ? "Vu de l'extérieur : un bon signe, pas une preuve. Pour en être sûr : la page de vérification de Tor, dans le navigateur jetable." : "Elle s'allume avec le portable, ou avec le navigateur Tor jetable."
         }
     }
 }

@@ -28,6 +28,7 @@ var TRAITS = {
     // deux arches l'une dans l'autre et le seuil : la passerelle Whonix ; et le pont où elle retrouve les navigateurs
     passerelle: "<path d='M4.500 19.500v-7.500a7.500 7.500 0 0 1 15 0v7.500M9 19.500v-7a3 3 0 0 1 6 0v7M3 19.500h18'/>",
     pont: "<path d='M3 16.500h18M6.500 16.500V7.500M17.500 16.500V7.500M6.500 8.500c2 4.500 9 4.500 11 0M6.500 8.500L3 12.500M17.500 8.500l3.500 4M12 11.900v4.600'/>",
+    horloge: "<circle cx='12' cy='12' r='8'/><path d='M12 7.500V12l3 2'/>",
     notes: "<path d='M6 3.5h8.5l4 4v13h-12.5z'/><path d='M14 3.5v4.5h4.5M9 12h6.5M9 16h4.5'/>",
     bulle: "<path d='M4 5.5h16v10.5h-9.5l-4 3.5v-3.5h-2.5z'/>",
     courbe: "<path d='M4 4v16h16M7.5 15l4-5 3 3 5-6.5'/>",

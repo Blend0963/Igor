@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -39,10 +40,12 @@ class Banc:
     def lire(self):
         env = {"PATH": f"{self.t / 'bin'}:{os.environ['PATH']}", "FAUX": str(self.t), "IGOR_WHONIX_IMAGE": str(self.t / "image"),
                "IGOR_WHONIX_RESEAU": str(self.t / "net"), "IGOR_WHONIX_TCP": str(self.t / "tcp"), "IGOR_WHONIX_UID": "791",
-               "IGOR_WHONIX_POSTES": "p1.service p2.service"}
+               "IGOR_WHONIX_POSTES": "p1.service p2.service", "IGOR_WHONIX_VEILLE": str(self.t / "veille")}
         r = subprocess.run(["bash", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=20)
         assert r.returncode == 0 and r.stderr == "", r.stderr
-        return dict(l.split("=") for l in r.stdout.splitlines())
+        lu = dict(l.split("=") for l in r.stdout.splitlines())
+        self.age, self.veille = lu.pop("age", None), lu.pop("veille", None)
+        return lu
 
 
 @pytest.fixture
@@ -89,7 +92,7 @@ def test_pont_debranche_ou_illisible(banc):
 def test_une_passerelle_en_panne_est_a_l_arret_et_le_releve_ne_fait_que_demander(banc):
     banc.unite("igor-whonix-passerelle.service", "failed")
     assert banc.lire()["passerelle"] == "arret"
-    assert all(l.startswith("show -P ActiveState ") for l in (banc.t / "journal").read_text().splitlines())
+    assert all(l.startswith(("show -P Active", "show --timestamp=unix -P Active")) for l in (banc.t / "journal").read_text().splitlines())
     code = "\n".join(l.split("#", 1)[0] for l in SCRIPT.read_text().splitlines())
     assert not re.search(r"systemctl (start|stop|restart)|pkexec|sudo", code)
 
@@ -98,6 +101,19 @@ def test_une_passerelle_en_panne_est_a_l_arret_et_le_releve_ne_fait_que_demander
 def test_passerelle_eteinte_un_navigateur_reste_ouvert_et_se_voit(banc):
     banc.unite("p1.service", "active")
     assert banc.lire()["postes"] == "1"
+
+
+@avec_bash
+def test_l_age_et_le_mot_de_la_veille(banc):
+    faux = banc.t / "bin" / "systemctl"
+    depuis = int(time.time() - 40)
+    faux.write_text(f'#!/usr/bin/env bash\n[ "$4" = ActiveEnterTimestamp ] && echo @{depuis} || echo active\n')
+    (banc.t / "veille").write_text("horloge\n")
+    banc.lire()
+    assert 38 <= int(banc.age) <= 50 and banc.veille == "horloge"
+    (banc.t / "veille").write_text("$(id)\n")
+    banc.lire()
+    assert banc.veille == "rien"
 
 
 @avec_bash
@@ -125,7 +141,13 @@ def etat(texte, tunnel):
     ("passerelle=arret\npont=non\nliaisons=0\npostes=0\n", True, "arret"),
     ("passerelle=marche\npont=oui\nliaisons=0\npostes=0\n", True, "attente"),
     ("passerelle=marche\npont=oui\nliaisons=2\npostes=0\n", True, "reliee"),
-    ("passerelle=fin\npont=oui\nliaisons=2\npostes=0\n", True, "attente"),
+    ("passerelle=fin\npont=oui\nliaisons=2\npostes=0\n", True, "fin"),
+    ("passerelle=marche\npont=oui\nliaisons=0\npostes=0\nage=20\nveille=rien\n", True, "demarre"),
+    ("passerelle=marche\npont=oui\nliaisons=0\npostes=0\nage=20\nveille=horloge\n", True, "recale"),
+    ("passerelle=fin\npont=oui\nliaisons=1\npostes=0\nage=9999\nveille=reconnexion\n", True, "recale"),
+    ("passerelle=marche\npont=oui\nliaisons=1\npostes=0\nage=20\nveille=horloge\n", True, "reliee"),
+    ("passerelle=marche\npont=oui\nliaisons=0\npostes=0\nage=900\nveille=abandon\n", True, "bloquee"),
+    ("passerelle=marche\npont=oui\nliaisons=0\npostes=0\nage=20\nveille=horloge\n", False, "coupee"),
     # Tunnel descendu : une liaison encore inscrite dans le noyau est morte ; rien ne sort.
     ("passerelle=marche\npont=oui\nliaisons=2\npostes=0\n", False, "coupee"),
     # Débranchée du pont : les navigateurs ne la joignent pas, le témoin n'est pas vert.
@@ -138,7 +160,7 @@ def test_l_etat_montre(texte, tunnel, voulu):
 @avec_node
 def test_un_releve_abime_ne_dit_rien():
     from test_surcouche_js import js
-    assert js("whonix.js", "lire", "passerelle=<b>\nliaisons=-4\npostes=999999\n") == {"passerelle": "", "pont": False, "liaisons": 0, "postes": 0}
+    assert js("whonix.js", "lire", "passerelle=<b>\nliaisons=-4\npostes=999999\n") == {"passerelle": "", "pont": False, "liaisons": 0, "postes": 0, "age": 9999, "veille": "rien"}
 
 
 def test_la_surcouche_ne_lance_que_le_releve():

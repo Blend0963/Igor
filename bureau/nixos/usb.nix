@@ -24,7 +24,7 @@
 # appareils USB, et faire apparaître une demande de mot de passe (à vous de ne confirmer que ce que vous avez
 # demandé : avec l'empreinte, un doigt posé au mauvais moment confirme). Non essayé sur une vraie machine
 # (voir INSTALLER.md).
-{ config, lib, pkgs, ... }:
+{ config, options, lib, pkgs, ... }:
 
 let
   cfg = config.igor.portable.usbguard;
@@ -95,6 +95,10 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    # Le bouton « Autoriser cette fois » passe par pkexec, que NixOS ne fournit plus d'office : sans cette ligne la
+    # commande n'existe pas, et l'appareil reste bloqué. (Le test : l'option n'existe pas dans les anciens NixOS.)
+    security.polkit = lib.optionalAttrs (options.security.polkit ? enablePkexecWrapper) { enablePkexecWrapper = lib.mkIf auBureau true; };
+
     services.usbguard = {
       enable = true;
       package = cfg.paquet;

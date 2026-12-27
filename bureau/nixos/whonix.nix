@@ -60,6 +60,9 @@
 #     c'est la même session, ouverte à l'écran ; lu dans sa documentation, non essayé). Démarrer la passerelle,
 #     c'est faire partir du Tor depuis l'adresse de la maison. « demarrerSansMotDePasse = false » retire cette
 #     règle : chaque démarrage et chaque arrêt demandent alors le mot de passe d'administrateur.
+#   - Avec « demarrageAuto » (le défaut), la passerelle est allumée tant que le portable l'est : du Tor sort de la
+#     maison en permanence. Elle est redémarrée d'elle-même si son heure a décroché ou si Tor reste sans liaison
+#     (igor-whonix-veille.py) ; jamais essayé avec une vraie passerelle.
 #   - Tous les postes ont la même adresse (celle que Whonix leur fixe) : un seul à la fois par défaut.
 { config, lib, pkgs, ... }:
 
@@ -403,6 +406,14 @@ let
     };
   }) numeros);
 
+  # ----- la veille : à l'heure, et reliée (voir igor-whonix-veille.py) -----
+  veille = pkgs.writeShellScript "igor-whonix-veille" ''
+    export PATH=${lib.makeBinPath [ config.systemd.package pkgs.wireguard-tools ]}
+    unset IGOR_VEILLE_DOSSIER IGOR_VEILLE_TCP IGOR_VEILLE_PRISES IGOR_VEILLE_PAUSE
+    export IGOR_VEILLE_UID=${toString comptes.passerelle.uid}
+    exec ${pkgs.python3}/bin/python3 -I ${builtins.path { path = ./igor-whonix-veille.py; name = "igor-whonix-veille.py"; }}
+  '';
+
   # ----- les commandes -----
   systemctl = "${config.systemd.package}/bin/systemctl";
   visionneuse = "${pkgs.virt-viewer}/bin/remote-viewer";
@@ -440,6 +451,12 @@ let
           && echo "Postes jetables détruits, passerelle éteinte." ;;
       ecran)
         actif ${unitePasserelle} || { echo "La passerelle est arrêtée : igor-whonix demarrer" >&2; exit 1; }
+        # Fermer cette fenêtre (Super + Q) n'éteint rien : la visionneuse n'a pas à demander « close the session? ».
+        # Pour un poste ou le modèle, elle le demande toujours : là, fermer éteint vraiment.
+        reglages="''${XDG_RUNTIME_DIR:-/run/user/$(${pkgs.coreutils}/bin/id -u)}/igor-visionneuse"
+        ${pkgs.coreutils}/bin/mkdir -p "$reglages/virt-viewer" \
+          && printf '[virt-viewer]\nask-quit=false\n' > "$reglages/virt-viewer/settings" \
+          && export XDG_CONFIG_HOME="$reglages"
         fenetre passerelle "Whonix-Gateway (passerelle Tor)" ;;
       modele)
         manque ${images.poste} poste
@@ -525,7 +542,7 @@ let
     export PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.gawk config.systemd.package ]}
     export IGOR_WHONIX_IMAGE=${images.passerelle} IGOR_WHONIX_UID=${toString comptes.passerelle.uid}
     export IGOR_WHONIX_POSTES="${lib.concatMapStringsSep " " unitePoste numeros}"
-    unset IGOR_WHONIX_RESEAU IGOR_WHONIX_TCP
+    unset IGOR_WHONIX_RESEAU IGOR_WHONIX_TCP IGOR_WHONIX_VEILLE
     exec ${pkgs.bash}/bin/bash ${builtins.path { path = ./igor-whonix-etat.sh; name = "igor-whonix-etat.sh"; }}
   '';
   jetableTorBureau = pkgs.makeDesktopItem {
@@ -626,6 +643,14 @@ in
         mémoire, et tout est perdu à l'arrêt. Plein, le poste se fige.
       '';
     };
+    demarrageAuto = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        La passerelle s'allume avec le portable, dès que ses images sont installées. `false` : elle s'allume avec le
+        premier navigateur Tor jetable, ou par `igor-whonix demarrer`.
+      '';
+    };
     demarrerSansMotDePasse = lib.mkOption {
       type = lib.types.bool;
       default = true;
@@ -713,7 +738,47 @@ in
       "d /run/igor-whonix-modele 0700 ${comptes.modele.nom} root -"
     ];
 
-    systemd.services = unites;
+    # Une mise à jour du système ne coupe aucune machine, ni le réseau qui les porte : elle prend au prochain démarrage.
+    systemd.services = lib.mapAttrs (_: u: u // { restartIfChanged = false; }) unites // {
+      # Avec le portable, si vous le voulez : une seule fois par démarrage. (Un « wantedBy » sur la passerelle elle-même la
+      # rallumerait à chaque mise à jour du système, même éteinte exprès.)
+      igor-whonix-allumage = lib.mkIf cfg.demarrageAuto {
+        description = "Whonix : allume la passerelle avec le portable";
+        wantedBy = [ "multi-user.target" ];
+        unitConfig.ConditionPathExists = images.passerelle;
+        restartIfChanged = false;
+        serviceConfig = { Type = "oneshot"; RemainAfterExit = true; ExecStart = "${systemctl} start --no-block ${unitePasserelle}"; };
+      };
+      igor-whonix-veille = {
+        description = "Whonix : garde la passerelle à l'heure et reliée";
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = "${veille}";
+          TimeoutStartSec = 330;
+          RuntimeDirectory = "igor-whonix-veille";
+          RuntimeDirectoryPreserve = true;
+          # root, pour redémarrer la passerelle et lire l'état du tunnel ; tout le reste lui est fermé.
+          CapabilityBoundingSet = "CAP_NET_ADMIN";
+          NoNewPrivileges = true;
+          ProtectSystem = "strict";
+          ProtectHome = true;
+          PrivateTmp = true;
+          PrivateDevices = true;
+          ProtectClock = true;
+          ProtectKernelModules = true;
+          ProtectKernelTunables = true;
+          RestrictAddressFamilies = [ "AF_UNIX" "AF_NETLINK" ];
+          LockPersonality = true;
+          MemoryDenyWriteExecute = true;
+        };
+      };
+    };
+    systemd.timers.igor-whonix-veille = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = { OnBootSec = "2min"; OnUnitInactiveSec = "2min"; AccuracySec = "30s"; };
+    };
+    # Au réveil, tout de suite : c'est là que l'heure de la passerelle a décroché.
+    powerManagement.resumeCommands = "${systemctl} start --no-block igor-whonix-veille.service || true";
 
     # NetworkManager ne s'occupe pas du réseau interne.
     networking.networkmanager.unmanaged = map (n: "interface-name:${n}") ([ pont ] ++ ifToutes);

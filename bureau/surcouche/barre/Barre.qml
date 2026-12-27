@@ -110,13 +110,15 @@ PanelWindow {
                 }
                 Timer { id: oubli; interval: 6000; onTriggered: tunnel.propose = false }
             }
-            // La passerelle Whonix, si elle est installée : verte quand Tor tient une liaison par le tunnel, ambre quand elle
-            // tourne sans y arriver, pâle quand elle est éteinte. Un bouton à part : un appui montre son détail.
+            // La passerelle Whonix, si elle est installée : verte quand Tor tient une liaison par le tunnel, ambre (et deux mots)
+            // quand elle démarre, se recale, s'éteint ou attend, rouge quand Tor reste bloqué, pâle éteinte. Un bouton à part : un appui montre son détail.
             Pastille {
                 presente: Whonix.present
                 icone: "passerelle"
                 eteint: Whonix.etat === "arret"
-                ton: Whonix.etat === "reliee" ? "vert" : Whonix.etat === "arret" ? "" : "ambre"
+                ton: Whonix.vue.ton
+                texte: Whonix.vue.mot
+                souffle: Whonix.vue.souffle
                 onActive: { Bureau.ecran = fenetre.nomEcran; Bureau.ouvrir("rapide"); Bureau.page = "whonix"; }
             }
             // Le reste ouvre un seul et même volet, les réglages rapides : un seul bouton, qui s'éclaire et se presse d'un bloc.

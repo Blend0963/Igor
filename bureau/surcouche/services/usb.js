@@ -112,3 +112,13 @@ function corps(appareil) {
     return "Il se présente comme : " + g + "." + (g.indexOf("clavier ou souris") >= 0 ? " Un clavier peut taper à votre place." : "")
         + " Il reste bloqué tant que vous ne l'autorisez pas.";
 }
+
+// Pourquoi il est encore bloqué, après un appui sur « Autoriser cette fois ».
+var ECHECS = {
+    verrou: "L'écran était verrouillé : rien n'a été autorisé. Réessayez.",
+    refus: "Toujours bloqué : la demande de mot de passe a été fermée ou refusée. Réessayez.",
+    demande: "Toujours bloqué : la demande de mot de passe n'a pas abouti. Réessayez, ou dans un terminal : sudo usbguard allow-device, puis son numéro.",
+    sansEffet: "Toujours bloqué : USBGuard a accepté la demande, mais l'appareil n'a pas suivi. Débranchez-le, rebranchez-le, puis réessayez.",
+    erreur: "Toujours bloqué : USBGuard n'a pas répondu comme prévu. Réessayez, ou dans un terminal : sudo usbguard allow-device, puis son numéro."
+};
+function echec(cause) { return Object.prototype.hasOwnProperty.call(ECHECS, cause) ? ECHECS[cause] : ECHECS.erreur; }
