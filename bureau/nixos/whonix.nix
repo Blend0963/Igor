@@ -519,17 +519,17 @@ let
         # La mise à jour reste votre geste, dans la machine : rien n'y entre d'ici. Cette commande ouvre la bonne
         # fenêtre, dit quoi taper, et note le jour quand vous dites que c'est fait (c'est ce que lit le rappel).
         case "''${2:-}" in
-          passerelle) titre="Mettre à jour la passerelle" ; quoi="Dans son terminal : upgrade-nonroot" ; geste=ecran ;;
-          poste) titre="Mettre à jour le navigateur Tor" ; quoi="Dans son terminal : upgrade-nonroot, puis update-torbrowser" ; geste=modele ;;
+          passerelle) titre="Vérifier la passerelle" ; quoi="Dans son terminal : updatecheck. S'il en annonce : redémarrez-la, ligne SYSMAINT, puis « Install Updates »" ; geste=ecran ;;
+          poste) titre="Vérifier le navigateur Tor" ; quoi="Dans son terminal : updatecheck. S'il en annonce : redémarrez, ligne SYSMAINT, puis « Install Updates ». Navigateur Tor périmé : update-torbrowser, en session normale" ; geste=modele ;;
           *) echo "Usage : igor-whonix maj passerelle | poste" >&2; exit 2 ;;
         esac
         if [ "$geste" = ecran ] && ! actif ${unitePasserelle}; then "$0" demarrer || exit 1; fi
         ${pkgs.libnotify}/bin/notify-send -a Igor "$titre" "$quoi. Gardez la fenêtre ouverte jusqu'à la fin." || true
         debut="$(${pkgs.coreutils}/bin/date +%s)"
         "$0" "$geste" || exit 1
-        # Ouverte moins d'une minute : elle n'a pas pu servir, on ne demande rien.
-        [ $(($(${pkgs.coreutils}/bin/date +%s) - debut)) -ge 60 ] || exit 0
-        reponse="$(${pkgs.libnotify}/bin/notify-send -a Igor -u critical -A "fait=C'est fait" -A "non=Pas encore" "$titre" "La mise à jour est-elle allée jusqu'au bout ?")" || exit 0
+        # Ouverte moins de vingt secondes : elle n'a pas pu servir, on ne demande rien.
+        [ $(($(${pkgs.coreutils}/bin/date +%s) - debut)) -ge 20 ] || exit 0
+        reponse="$(${pkgs.libnotify}/bin/notify-send -a Igor -u critical -A "fait=Oui, à jour" -A "non=Pas encore" "$titre" "updatecheck dit-il « No updates available » ?")" || exit 0
         [ "$reponse" = fait ] || exit 0
         dossier="''${XDG_STATE_HOME:-$HOME/.local/state}/igor"
         ${pkgs.coreutils}/bin/mkdir -p "$dossier" && ${pkgs.coreutils}/bin/touch "$dossier/whonix-maj-$2" ;;

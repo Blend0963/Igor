@@ -46,9 +46,9 @@ Singleton {
         if (corps === "") { if (_rappel) { Notifs.retirer(_rappel); _rappel = null; } return; }
         if (Theme.demo || !Machines.la || _rappel || Date.now() - _dit < 86400000) return;
         var qui = enRetard[0];
-        var n = { appName: "Whonix", picto: "passerelle", summary: "Whonix à mettre à jour", body: corps, urgency: 2, expireTimeout: 0, actionOr: true, locale: true, actions: [] };
+        var n = { appName: "Whonix", picto: "passerelle", summary: "Vérifiez les mises à jour de Whonix", body: corps, urgency: 2, expireTimeout: 0, actionOr: true, locale: true, actions: [] };
         n.dismiss = function () { whonix._rappel = null; };
-        n.actions = [{ text: "Mettre à jour", invoke: function () { whonix._rappel = null; Machines.ouvrir("tor-maj-" + qui); } },
+        n.actions = [{ text: "Vérifier", invoke: function () { whonix._rappel = null; Machines.ouvrir("tor-maj-" + qui); } },
                      { text: "Demain", invoke: function () { whonix._rappel = null; } }];
         _rappel = n; _dit = Date.now();
         Notifs.surgir(n);

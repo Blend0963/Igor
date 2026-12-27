@@ -42,7 +42,7 @@ var VUES = {
     fin: { ton: "ambre", mot: "Tor s'éteint…", souffle: true }, bloquee: { ton: "rouge", mot: "Tor bloqué", souffle: false }
 };
 // Les mises à jour : du dehors, personne ne peut les VOIR (la passerelle est close, exprès). On compte donc les jours depuis
-// la dernière que vous avez dite faite : il en sort chaque semaine.
+// la dernière vérification que vous avez dite faite : il en sort chaque semaine.
 var SEMAINE = 7;
 function enRetard(lu) {
     if (lu.passerelle === "" || lu.passerelle === "absente") return [];
@@ -52,11 +52,11 @@ function depuis(jours) { return jours >= 999 ? "jamais notée" : jours <= 0 ? "a
 function rappel(lu) {
     var l = enRetard(lu);
     if (l.length === 0) return "";
-    var qui = l.length === 2 ? "La passerelle et le navigateur Tor sont" : l[0] === "passerelle" ? "La passerelle est" : "Le navigateur Tor est";
-    return qui + " à mettre à jour (à faire chaque semaine). Whonix n'installe rien tout seul.";
+    var ou = l.length === 2 ? "dans la passerelle, puis dans le modèle du navigateur Tor" : l[0] === "passerelle" ? "dans la passerelle" : "dans le modèle du navigateur Tor";
+    return "Tapez updatecheck " + ou + " : lui seul dit s'il y a des mises à jour. Igor ne fait que vous le rappeler chaque semaine.";
 }
 function vueMaj(e, lu) {
     var v = vue(e);
-    return v.mot === "" && enRetard(lu).length > 0 && ["reliee", "repos", "arret"].indexOf(e) >= 0 ? { ton: "ambre", mot: "Whonix à mettre à jour", souffle: false } : v;
+    return v.mot === "" && enRetard(lu).length > 0 && ["reliee", "repos", "arret"].indexOf(e) >= 0 ? { ton: "ambre", mot: "Whonix à vérifier", souffle: false } : v;
 }
 function vue(e) { return Object.prototype.hasOwnProperty.call(VUES, e) ? VUES[e] : { ton: "", mot: "", souffle: false }; }

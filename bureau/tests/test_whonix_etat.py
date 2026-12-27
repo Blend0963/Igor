@@ -155,8 +155,8 @@ def test_la_mise_a_jour_est_annoncee_apres_une_semaine_ou_si_jamais_notee():
     assert js("whonix.js", "rappel", lu) == "" and js("whonix.js", "vueMaj", "reliee", lu)["mot"] == ""
     lu = js("whonix.js", "lire", base + "majpasserelle=7\nmajposte=999\n")
     assert js("whonix.js", "enRetard", lu) == ["passerelle", "poste"]
-    assert "Whonix n'installe rien tout seul" in js("whonix.js", "rappel", lu)
-    assert js("whonix.js", "vueMaj", "reliee", lu)["mot"] == "Whonix à mettre à jour"
+    assert "Tapez updatecheck dans la passerelle, puis" in js("whonix.js", "rappel", lu)
+    assert js("whonix.js", "vueMaj", "reliee", lu)["mot"] == "Whonix à vérifier"
     # Une panne passe avant ; sans Whonix, aucun rappel.
     assert js("whonix.js", "vueMaj", "bloquee", lu)["mot"] == "Tor bloqué"
     assert js("whonix.js", "rappel", js("whonix.js", "lire", "passerelle=absente\nmajpasserelle=999\nmajposte=999\n")) == ""

@@ -1,3 +1,9 @@
+## 0.119.1 — Whonix : un rappel plus juste
+
+Le bureau du portable seulement.
+
+- **Le rappel de Whonix dit ce qu'il sait.** Il annonçait « à mettre à jour » chaque semaine, sans savoir si une mise à jour existait. Il rappelle maintenant de vérifier, avec la commande à taper dans la machine : `updatecheck`. La fenêtre qui s'ouvre dit aussi quoi faire s'il en trouve.
+
 ## 0.119.0 — Tor est prêt dès l'allumage du portable
 
 Le bureau du portable seulement.
