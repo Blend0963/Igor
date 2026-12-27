@@ -45,6 +45,7 @@ class Banc:
         assert r.returncode == 0 and r.stderr == "", r.stderr
         lu = dict(l.split("=") for l in r.stdout.splitlines())
         self.age, self.veille = lu.pop("age", None), lu.pop("veille", None)
+        self.heure = lu.pop("posteheure", None)
         self.maj = (lu.pop("majpasserelle", None), lu.pop("majposte", None))
         return lu
 
@@ -131,6 +132,16 @@ def test_les_jours_depuis_la_derniere_mise_a_jour_dite_faite(banc):
 
 
 @avec_bash
+def test_l_heure_fausse_d_un_navigateur_ouvert(banc):
+    (banc.t / "postes").write_text("heure\n")
+    banc.lire()
+    assert banc.heure == "non"                    # aucun navigateur ouvert : rien à dire
+    banc.unite("p1.service", "active")
+    banc.lire()
+    assert banc.heure == "oui"
+
+
+@avec_bash
 def test_une_passerelle_qui_s_eteint_tourne_encore(banc):
     banc.unite("igor-whonix-passerelle.service", "deactivating")
     (banc.t / "tcp").write_text(ENTETE + prise("08080808:01BB"))
@@ -195,7 +206,7 @@ def test_l_etat_montre(texte, tunnel, voulu):
 @avec_node
 def test_un_releve_abime_ne_dit_rien():
     from test_surcouche_js import js
-    assert js("whonix.js", "lire", "passerelle=<b>\nliaisons=-4\npostes=999999\n") == {"passerelle": "", "pont": False, "liaisons": 0, "postes": 0, "age": 9999, "veille": "rien", "majpasserelle": 0, "majposte": 0}
+    assert js("whonix.js", "lire", "passerelle=<b>\nliaisons=-4\npostes=999999\n") == {"passerelle": "", "pont": False, "liaisons": 0, "postes": 0, "age": 9999, "veille": "rien", "majpasserelle": 0, "majposte": 0, "posteheure": False}
 
 
 def test_la_surcouche_ne_lance_que_le_releve():

@@ -27,7 +27,20 @@ Singleton {
     // Le rappel : une notification locale, une fois par jour au plus tant que ce n'est pas fait.
     property var _rappel: null
     property real _dit: 0
-    onLuChanged: rappeler()
+    onLuChanged: { rappeler(); prevenirHeure(); }
+    // Un navigateur Tor resté ouvert pendant une veille : son heure est fausse, et une heure fausse se voit. On ne le ferme
+    // pas à votre place.
+    property var _heure: null
+    property bool _heureDite: false
+    function prevenirHeure() {
+        if (!lu.posteheure) { _heureDite = false; if (_heure) { Notifs.retirer(_heure); _heure = null; } return; }
+        if (Theme.demo || _heureDite) return;
+        var n = { appName: "Whonix", picto: "horloge", summary: "Rouvrez le navigateur Tor", body: "Son heure est fausse depuis la mise en veille : cela peut vous distinguer des autres. Fermez-le, puis rouvrez-en un.", urgency: 2, expireTimeout: 0, actionOr: false, locale: true, actions: [] };
+        n.dismiss = function () { whonix._heure = null; };
+        n.actions = [{ text: "Compris", invoke: function () { whonix._heure = null; } }];
+        _heure = n; _heureDite = true;
+        Notifs.surgir(n);
+    }
     function rappeler() {
         var corps = Regles.rappel(lu);
         if (corps === "") { if (_rappel) { Notifs.retirer(_rappel); _rappel = null; } return; }

@@ -13,6 +13,20 @@ Ce guide accompagne `whonix.nix` ; le guide général du portable est [INSTALLER
 
 **État, franchement.** Rien de ceci n'a démarré sur un vrai portable : là où ce module a été écrit, il n'y avait ni KVM ni image de Whonix, et le site de Whonix n'était pas joignable. Ce qui a été essayé et ce qui ne l'a pas été est dit [plus bas](#ce-qui-est-essayé-ce-qui-ne-lest-pas). Tout ce qui est marqué **« à vérifier sur le site officiel »** est écrit de mémoire : lisez-le sur le site avant de vous y fier.
 
+## Ressembler à tout le monde
+
+Whonix protège aussi par la ressemblance : ses utilisateurs doivent être indiscernables. Le matériel virtuel est donc celui des **définitions officielles de Whonix pour KVM** (dépôt `Whonix/libvirt-dist`), copié à l'identique : un cœur, 2 Go, mêmes horloges, mêmes cartes aux mêmes places. `essai-whonix.sh` le compare à chaque fois avec `whonix-officiel.json`.
+
+Ce qui reste différent, et qui le voit :
+
+- **Le réseau interne** (un pont au lieu d'un échange UDP) et **la sortie de la passerelle** (réseau « utilisateur » de QEMU au lieu de `passt`) : l'intérieur des machines voit une carte réseau ordinaire. Un programme malveillant dans la *passerelle* pourrait remarquer l'adresse que lui donne QEMU ; un site, non.
+- **Tor passe par la maison** : c'est l'adresse de la maison que voit le premier relais. Les sites ne voient que la sortie de Tor.
+- **Le port série** ne mène nulle part, et **la carte son** est muette.
+- **L'écran** garde sa taille de départ, au lieu de prendre celle de votre fenêtre. Ne passez pas Tor Browser en plein écran, et n'y ajoutez ni extension ni réglage.
+- **La veille** : Whonix déconseille de suspendre ses machines. La passerelle redémarre après toute veille d'une minute ou plus ; un navigateur resté ouvert est signalé : fermez-le et rouvrez-en un.
+- **Le processeur** reste celui de votre portable, comme dans la définition officielle : un programme malveillant *dans* la machine le verrait, un site non.
+- **Vos habitudes** (comptes, heures, façon d'écrire) : aucune machine ne les cache.
+
 ## Ce que cela protège, ce que cela ne protège pas
 
 **Ce que cela protège.**
@@ -43,7 +57,7 @@ Ce guide accompagne `whonix.nix` ; le guide général du portable est [INSTALLER
 ## Ce qu'il faut
 
 - Un processeur avec la virtualisation activée (`ls /dev/kvm` doit répondre).
-- **De la mémoire** : 1280 Mio pour la passerelle, 2048 Mio pour un poste (valeurs conseillées **à vérifier sur le site officiel**), plus ce que le poste écrit, jusqu'à 4 Gio, en mémoire aussi. Comptez 8 Gio libres pour être à l'aise ; 16 Gio de mémoire sur le portable.
+- **De la mémoire** : 2 Go pour la passerelle et 2 Go pour un poste (les valeurs de Whonix), plus ce que le poste écrit, jusqu'à 4 Gio, en mémoire aussi. Comptez 8 Gio libres pour être à l'aise ; 16 Gio de mémoire sur le portable.
 - De la place sur le disque : les deux images, quelques Gio chacune une fois rangées (elles grossissent avec les mises à jour).
 - Le tunnel de la maison et son coupe-circuit (`igor.tunnel.enable`, `igor.tunnel.coupeCircuit`) : le module refuse de se construire sans eux.
 
@@ -55,7 +69,7 @@ Dans votre `igor.nix` (c'est déjà dans l'exemple) :
 igor.portable.whonix.enable = true;
 # igor.portable.whonix.pressePapiers = true;   # le copier-coller avec les machines Whonix (fermé par défaut)
 # igor.portable.whonix.son = true;             # le son, en sortie seulement (coupé par défaut)
-# igor.portable.whonix.memoirePoste = 4096;
+# (la mémoire et les cœurs se règlent aussi, mais y toucher vous distingue des autres utilisateurs de Whonix)
 # igor.portable.whonix.demarrerSansMotDePasse = false;   # le mot de passe d'administrateur à chaque démarrage et arrêt
 ```
 
@@ -114,12 +128,12 @@ Puis le **modèle** du poste, une première fois, pour le mettre à jour et vér
 - **Fermer la fenêtre détruit le poste.** Éteindre le poste de l'intérieur aussi.
 - `igor-whonix etat` dit ce qui tourne ; `igor-whonix arreter` détruit les postes et éteint la passerelle (proprement : son disque est gardé, avec l'état de Tor et ses gardes).
 - **Super + Maj + T** ouvre le même navigateur. Dans **Super + O**, et en appuyant sur l'arche de la barre, on allume et on éteint aussi la passerelle.
-- **La passerelle s'allume avec le portable** (elle n'est jamais jetable). Elle occupe environ 1,3 Go de mémoire, et du Tor sort de la maison tant que le portable est allumé. Pour qu'elle attende le premier navigateur Tor : `igor.portable.whonix.demarrageAuto = false;`. Si vous l'éteignez, elle le reste jusqu'au prochain démarrage du portable, ou au prochain navigateur Tor.
+- **La passerelle s'allume avec le portable** (elle n'est jamais jetable). Elle occupe environ 2 Go de mémoire, et du Tor sort de la maison tant que le portable est allumé. Pour qu'elle attende le premier navigateur Tor : `igor.portable.whonix.demarrageAuto = false;`. Si vous l'éteignez, elle le reste jusqu'au prochain démarrage du portable, ou au prochain navigateur Tor.
 - **Fermer la fenêtre de la passerelle** (Super + Q) n'éteint rien : elle continue sans fenêtre.
 
 **L'heure et Tor, tout seuls.** Après une veille, l'horloge d'une machine virtuelle est en retard, et Tor refuse alors de se relier. Au réveil, puis toutes les deux minutes, le portable regarde :
 
-- si l'heure a décroché de dix minutes ou plus, la passerelle est redémarrée proprement et reprend l'heure du portable (on ne règle pas l'heure de l'intérieur : elle est close, exprès) ;
+- si l'heure a décroché d'une minute ou plus (une veille), la passerelle est redémarrée proprement et reprend l'heure du portable (on ne règle pas l'heure de l'intérieur : elle est close, exprès) ;
 - si la maison répond mais que Tor n'a réussi aucune liaison depuis son allumage, au bout de cinq minutes, elle est redémarrée aussi, deux fois au plus.
 
 Jamais pendant que sa fenêtre ou celle du modèle est ouverte, ni dans la demi-heure qui suit. **Pendant une mise à jour, gardez la fenêtre ouverte** et ne mettez pas le portable en veille. Un poste jetable resté ouvert pendant la veille garde, lui, une heure fausse : fermez-le et rouvrez-en un.

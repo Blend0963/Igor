@@ -43,6 +43,10 @@ for quoi in passerelle poste; do
     fi
     echo "maj$quoi=$jours"
 done
+# Un navigateur jetable ouvert pendant une veille : son heure est fausse (igor-whonix-veille.py).
+mot=""
+[ ! -r "${VEILLE%/*}/postes" ] || read -r mot < "${VEILLE%/*}/postes" || true
+if [ "$postes" -gt 0 ] && [ "$mot" = heure ]; then echo "posteheure=oui"; else echo "posteheure=non"; fi
 
 case "$(etat igor-whonix-passerelle.service)" in
     active) echo "passerelle=marche" ;;

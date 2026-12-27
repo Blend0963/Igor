@@ -53,7 +53,8 @@ class Banc:
     def lancer(self):
         (self.t / "journal").unlink(missing_ok=True)
         env = {"PATH": f"{self.t / 'bin'}:{os.environ['PATH']}", "FAUX": str(self.t), "IGOR_VEILLE_DOSSIER": str(self.t / "run"),
-               "IGOR_VEILLE_TCP": str(self.t / "tcp"), "IGOR_VEILLE_PRISES": str(self.t / "unix"), "IGOR_VEILLE_PAUSE": str(self.t / "pause")}
+               "IGOR_VEILLE_TCP": str(self.t / "tcp"), "IGOR_VEILLE_PRISES": str(self.t / "unix"), "IGOR_VEILLE_PAUSE": str(self.t / "pause"),
+               "IGOR_VEILLE_POSTES": "igor-whonix-poste-1.service"}
         r = subprocess.run([sys.executable, str(PROGRAMME)], env=env, capture_output=True, text=True, timeout=30)
         assert r.returncode == 0 and r.stderr == "", r.stderr
         ordres = [l for l in (self.t / "journal").read_text().splitlines() if not l.startswith("show ")]
@@ -73,7 +74,7 @@ def test_a_l_heure_et_reliee_on_n_y_touche_pas(banc):
     assert banc.lancer() == ([], "rien")
 
 
-@pytest.mark.parametrize("ecart, attendu", [(300, []), (900, REDEMARRE), (30000, REDEMARRE), (-3600, REDEMARRE)])
+@pytest.mark.parametrize("ecart, attendu", [(20, []), (300, REDEMARRE), (900, REDEMARRE), (30000, REDEMARRE), (-3600, REDEMARRE)])
 def test_une_heure_decrochee_la_redemarre_meme_si_une_vieille_liaison_reste(banc, ecart, attendu):
     banc.passerelle(ecart=ecart)
     assert banc.lancer() == (attendu, "horloge" if attendu else "rien")
@@ -88,6 +89,13 @@ def test_jamais_pendant_une_mise_a_jour(banc, occupe):
     else:
         banc._unite("igor-whonix-modele.service", "active", time.time(), time.monotonic())
     assert banc.lancer() == ([], "remis")
+
+
+@pytest.mark.parametrize("etat, ecart, mot", [("active", 5, "rien"), ("active", 300, "heure"), ("inactive", 300, "rien")])
+def test_un_navigateur_reste_ouvert_pendant_la_veille_est_signale_jamais_ferme(banc, etat, ecart, mot):
+    banc._unite("igor-whonix-poste-1.service", etat, time.time() - 600 - ecart, time.monotonic() - 600)
+    assert banc.lancer()[0] == []
+    assert (banc.t / "run" / "postes").read_text().strip() == mot
 
 
 def test_eteinte_elle_le_reste(banc):

@@ -1,14 +1,14 @@
 // Le relevé de Whonix (nixos/igor-whonix-etat.sh), relu strictement : des mots connus et de petits nombres, rien d'autre.
 
 function lire(texte) {
-    var lu = { passerelle: "", pont: false, liaisons: 0, postes: 0, age: 9999, veille: "rien", majpasserelle: 0, majposte: 0 };
+    var lu = { passerelle: "", pont: false, liaisons: 0, postes: 0, age: 9999, veille: "rien", majpasserelle: 0, majposte: 0, posteheure: false };
     var lignes = String(texte).split("\n");
-    for (var i = 0; i < lignes.length && i < 12; i++) {
-        var m = /^(passerelle|pont|liaisons|postes|age|veille|majpasserelle|majposte)=([a-z]{1,12}|[0-9]{1,4})$/.exec(lignes[i]);
+    for (var i = 0; i < lignes.length && i < 13; i++) {
+        var m = /^(passerelle|pont|liaisons|postes|age|veille|majpasserelle|majposte|posteheure)=([a-z]{1,12}|[0-9]{1,4})$/.exec(lignes[i]);
         if (!m) continue;
         if (m[1] === "passerelle") { if (["absente", "arret", "demarre", "marche", "fin"].indexOf(m[2]) >= 0) lu.passerelle = m[2]; }
         else if (m[1] === "veille") { if (["rien", "horloge", "reconnexion", "remis", "repos", "abandon"].indexOf(m[2]) >= 0) lu.veille = m[2]; }
-        else if (m[1] === "pont") lu.pont = m[2] === "oui";
+        else if (m[1] === "pont" || m[1] === "posteheure") lu[m[1]] = m[2] === "oui";
         else lu[m[1]] = parseInt(m[2]) || 0;
     }
     return lu;

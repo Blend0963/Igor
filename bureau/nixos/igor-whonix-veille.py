@@ -3,7 +3,7 @@
 
 Deux causes seulement la font redémarrer, PROPREMENT (comme on appuie sur le bouton : son disque et les gardes de Tor
 restent) :
-  horloge      l'heure du portable a avancé (ou reculé) sans elle, de dix minutes ou plus : une mise en veille, une
+  horloge      l'heure du portable a avancé (ou reculé) sans elle, d'une minute ou plus : une mise en veille, une
                remise à l'heure. Une machine virtuelle ne le voit pas, et Tor refuse de se relier avec une heure fausse.
                On ne règle pas l'heure de l'intérieur : la passerelle est close, exprès. Au démarrage, elle relit celle
                du portable, puis Whonix l'affine lui-même.
@@ -12,6 +12,9 @@ restent) :
 Jamais pendant que sa fenêtre est ouverte, ni dans la demi-heure qui suit, ni quand le modèle est en écriture (une mise à
 jour serait coupée) : c'est remis.
 Une passerelle que vous avez éteinte reste éteinte.
+
+Un navigateur jetable resté ouvert pendant une veille a, lui aussi, l'heure fausse. On ne le ferme pas à votre place :
+« /run/igor-whonix-veille/postes » le dit (heure), et la surcouche vous demande de le rouvrir.
 
 Rien n'entre dans la passerelle. Lancé en root par whonix.nix, sans argument ni donnée venue d'ailleurs. Ce qu'il fait se
 lit dans /run/igor-whonix-veille/etat (un mot), pour la barre.
@@ -30,9 +33,10 @@ PRISES = Path(E("IGOR_VEILLE_PRISES", "/proc/net/unix"))
 PAUSE = Path(E("IGOR_VEILLE_PAUSE", "/run/igor-tunnel/pause"))
 COMPTE = E("IGOR_VEILLE_UID", "791")
 PASSERELLE = "igor-whonix-passerelle.service"
+POSTES = E("IGOR_VEILLE_POSTES", "").split()
 MODELE = "igor-whonix-modele.service"
 ECRAN = "/run/igor-whonix/passerelle/ecran.sock"
-ECART = 600         # secondes : en dessous, Tor s'en accommode et Whonix se remet à l'heure seul
+ECART = 60          # secondes. Whonix déconseille de suspendre ses machines : une heure en retard se voit de dehors, et vous distingue
 SANS_LIAISON = 300
 ESSAIS = 2
 APRES_FENETRE = 1800
@@ -72,11 +76,19 @@ def maison_repond():
     return bool(vues) and time.time() - max(vues) < 300
 
 
-def dire(mot):
-    t = DOSSIER / "etat.nouveau"
+def dire(mot, ou="etat"):
+    t = DOSSIER / f"{ou}.nouveau"
     t.write_text(mot + "\n")
     t.chmod(0o644)
-    os.replace(t, DOSSIER / "etat")
+    os.replace(t, DOSSIER / ou)
+
+
+def postes_decroches():
+    for nom in POSTES:
+        u = unite(nom)
+        if u.get("ActiveState") == "active" and abs(decalage(u, time.time(), time.monotonic())) >= ECART:
+            return True
+    return False
 
 
 def redemarrer(raison):
@@ -100,6 +112,7 @@ def memoire_lue():
 
 def main():
     DOSSIER.mkdir(parents=True, exist_ok=True)
+    dire("heure" if postes_decroches() else "rien", "postes")
     m = memoire_lue()
     garder = lambda: (DOSSIER / "memoire.json").write_text(json.dumps(m))
     u = unite(PASSERELLE)
