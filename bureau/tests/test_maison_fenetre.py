@@ -47,8 +47,10 @@ def test_seuls_les_champs_connus_passent_et_les_textes_sont_nettoyes():
 
 @pytest.mark.parametrize("champ,valeur,attendu", [
     ("couleur", [255, 0, 300], None), ("couleur", [1, 2], None), ("couleur", "rouge", None), ("couleur", [1.4, 2, True], None),
-    ("blanc", {"k": 2900, "min": 2200}, None), ("blanc", {"k": 99999, "min": 2200, "max": 6500}, None),
-    ("blanc", {"k": 2000, "min": 2200, "max": 6500}, None), ("blanc", {"k": 2900, "min": 2200, "max": 6500, "x": 1}, {"k": 2900, "min": 2200, "max": 6500}),
+    ("blanc", {"k": 2900, "min": 2200}, None), ("blanc", {"k": 99999, "min": 2200, "max": 6500}, {"k": None, "min": 2200, "max": 6500}),
+    ("blanc", {"k": 2000, "min": 2200, "max": 6500}, {"k": None, "min": 2200, "max": 6500}),
+    ("blanc", {"k": None, "min": 2200, "max": 6500}, {"k": None, "min": 2200, "max": 6500}),      # lampe éteinte ou en couleur
+    ("blanc", {"k": 3000, "min": 6500, "max": 2200}, None), ("blanc", {"k": 2900, "min": 2200, "max": 6500, "x": 1}, {"k": 2900, "min": 2200, "max": 6500}),
     ("sait", ["couleur", "exec", "niveau", 3], ["niveau", "couleur"]), ("sait", "tout", []),
     ("depuis", -5, None), ("depuis", "hier", None), ("depuis", 1e30, None),
     ("valeur", 250, None), ("actif", "oui", False), ("commandable", 1, False),
@@ -287,6 +289,44 @@ def test_une_action_lourde_demande_sa_confirmation_puis_part_avec_le_jeton(tmp_p
     b.site.reponses["maison_action_vue"] = {"ok": True, "tuile": None}
     assert b.c(commande="maison_action", id="cover.essai", action="basculer", confirme="jeton-9")["ok"] is True
     assert b.site.appels[-1] == ("maison_action_vue", {"id": "cover.essai", "action": "basculer", "confirme": "jeton-9"})
+
+
+def test_un_jeton_refuse_repose_la_question_et_n_agit_jamais(tmp_path):
+    """Jeton rejoué, périmé, d'un autre appareil ou d'une autre action : le site rend un nouveau 409, relayé tel quel."""
+    b = Banc(tmp_path)
+    b.site.reponses["maison_action_vue"] = SiteErreur(409, {"question": "Fermer le volet ?", "confirme": "jeton-neuf"})
+    r = b.c(commande="maison_action", id="cover.essai", action="basculer", confirme="jeton-vieux")
+    assert r == {"ok": False, "erreur": "a_confirmer", "question": "Fermer le volet ?", "confirme": "jeton-neuf"}
+
+
+def test_un_script_d_ambiance_demande_sa_confirmation_une_scene_part(tmp_path):
+    b = Banc(tmp_path)
+    assert b.c(commande="maison_ambiance", id="scene.essai") == {"ok": True}
+    b.site.reponses["maison_ambiance"] = SiteErreur(409, {"question": "Lancer « Départ » ?", "confirme": "j3"})
+    assert b.c(commande="maison_ambiance", id="script.essai") == {"ok": False, "erreur": "a_confirmer", "question": "Lancer « Départ » ?", "confirme": "j3"}
+    b.site.reponses["maison_ambiance"] = {"ok": True}
+    assert b.c(commande="maison_ambiance", id="script.essai", confirme="j3") == {"ok": True} and b.site.appels[-1] == ("maison_ambiance", "script.essai", "j3")
+
+
+def test_les_formes_du_site_reel_passent(tmp_path):
+    """Les écarts dits par l'équipe du site : alarme protégée (null), aucun mode (la centrale veut son code), blanc sans
+    kelvin, armer refusé hors « désarmée » (403), réglage refusé (400)."""
+    b = Banc(tmp_path)
+    v = vue()
+    v["securite"]["alarme"] = None
+    v["pieces"][0]["tuiles"][0]["blanc"] = {"k": None, "min": 2200, "max": 6500}
+    b.site.reponses["maison_vue"] = v
+    r = b.c(commande="maison_vue")["vue"]
+    assert r["securite"]["alarme"] is None and r["pieces"][0]["tuiles"][0]["blanc"] == {"k": None, "min": 2200, "max": 6500}
+    v["securite"]["alarme"] = {"etat": "armee", "mode": "vacances", "modes": [], "desarmable": True}
+    assert b.c(commande="maison_vue")["vue"]["securite"]["alarme"] == {"etat": "armee", "mode": "vacances", "modes": [], "desarmable": True}
+    b.site.reponses["maison_alarme"] = SiteErreur(403, {"error": "not allowed"})
+    assert b.c(commande="maison_alarme", action="armer", mode="nuit") == {"ok": False, "erreur": "pas_le_droit"}
+    b.site.reponses["maison_action_vue"] = SiteErreur(400, {"error": "bad request"})
+    assert b.c(commande="maison_action", id="fan.essai", action="regler", quoi="niveau", valeur=40) == {"ok": False, "erreur": "requete_invalide"}
+    # « désarmer » ne passe jamais par la route de la fenêtre : aucun champ `code` n'y part
+    b.c(commande="maison_alarme", action="armer", mode="nuit", code=CODE)
+    assert all(CODE not in repr(a) for a in b.site.appels if a[0] == "maison_alarme")
 
 
 def test_un_409_sans_question_ni_jeton_n_est_pas_une_confirmation(tmp_path):

@@ -139,12 +139,14 @@ def _couleur(v):
 
 
 def _blanc(v):
+    """`{k, min, max}` en kelvins ; `k` est nul quand la lampe est éteinte ou en couleur."""
     if not isinstance(v, dict):
         return None
-    k, mini, maxi = (_nombre(v.get(c), *KELVIN) for c in ("k", "min", "max"))
-    if k is None or mini is None or maxi is None or not mini <= k <= maxi or mini == maxi:
+    mini, maxi = (_nombre(v.get(c), *KELVIN) for c in ("min", "max"))
+    if mini is None or maxi is None or not mini < maxi:
         return None
-    return {"k": int(round(k)), "min": int(round(mini)), "max": int(round(maxi))}
+    k = _nombre(v.get("k"), mini, maxi)
+    return {"k": None if k is None else int(round(k)), "min": int(round(mini)), "max": int(round(maxi))}
 
 
 def tuile_vue_propre(t) -> dict | None:
@@ -225,7 +227,7 @@ def vue_propre(r) -> dict:
     for p in (r.get("pieces") if isinstance(r.get("pieces"), list) else [])[:4 * PIECES_MAX]:
         nom = une_ligne(p.get("nom"), PIECE_MAX) if isinstance(p, dict) else ""
         if nom:
-            pieces.append({"nom": nom, "temperature": _nombre(p.get("temperature"), -60, 80), "tuiles": _tuiles_vue(p.get("tuiles"), vus)})
+            pieces.append({"nom": nom, "temperature": _nombre(p.get("temperature"), -60, 100), "tuiles": _tuiles_vue(p.get("tuiles"), vus)})
             if len(pieces) >= PIECES_MAX:
                 break
     ambiances, ids = [], set()

@@ -35,7 +35,7 @@ ATTENTES_S = (5, 10, 30, 60)
 TEXTE_MAX = 2000
 DUREES = (60, 120)
 VOIX_TEXTE_MAX = 500       # la borne du contrat pour une transcription
-QUESTION_CONFIRME_MAX = 160  # la question d'une action à confirmer
+QUESTION_CONFIRME_MAX = 200  # la question d'une action à confirmer
 
 
 def code_erreur(e: Exception) -> str:
