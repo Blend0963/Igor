@@ -31,6 +31,9 @@ def etat_lu():
 
 def repondre(d):
     e, c = etat_lu(), d.get("commande")
+    # Comme le vrai service sur la prise réservée à la fenêtre : rien d'autre que ses commandes.
+    if c not in ("session", "maison_vue", "maison_plan", "maison_action", "maison_ambiance", "maison_eteindre", "maison_alarme", "maison_appareils", "maison_placer"):
+        return {"ok": False, "erreur": "commande_inconnue"}
     if c == "session":
         return {"ok": True, "presence": "verrouille" if e == "verrouille" else "actif"}
     if e == "verrouille":

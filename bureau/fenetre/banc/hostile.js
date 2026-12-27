@@ -26,8 +26,10 @@
     p.repondu.connect(function (k, texte) { if (attente[k]) attente[k](texte); });
     function demander(texte, f) { var k = ++n; attente[k] = f || function () {}; p.demander(k, texte); }
     // Le pont : rien d'autre que `demander`, `pret` et les trois signaux (Qt y ajoute leurs noms avec signature, et
-    // `deleteLater`, propre à tout objet Qt : la page ne peut y détruire que son propre pont).
-    var offert = Object.keys(p).filter(function (k) { return k.charAt(0) !== "_" && typeof p[k] === "function" && ["demander", "pret", "repondu", "session", "montrer", "deleteLater", "unwrapQObject", "unwrapProperties", "propertyUpdate", "signalEmitted"].indexOf(k.replace(/\(.*$/, "")) < 0; });
+    // `deleteLater`, propre à tout objet Qt : la page ne peut y détruire que son propre pont, et la fenêtre se ferme).
+    // Les noms à un seul « _ » comptent : rien d'interne à l'hôte (un relais, un signal privé) ne doit être offert.
+    // (Les noms à deux « _ » sont ceux de qwebchannel.js lui-même.)
+    var offert = Object.keys(p).filter(function (k) { return k.slice(0, 2) !== "__" && typeof p[k] === "function" && ["demander", "pret", "repondu", "session", "montrer", "deleteLater", "unwrapQObject", "unwrapProperties", "propertyUpdate", "signalEmitted"].indexOf(k.replace(/\(.*$/, "")) < 0; });
     if (offert.length || Object.keys(canal.objects).length !== 1) passe.push("pont_large_" + offert.join("_").replace(/[^A-Za-z_]/g, "").slice(0, 120));
     var hors = ['{"commande":"etat"}', '{"commande":"session"}', '{"commande":"fil_envoyer","texte":"x"}', '{"commande":"maison_alarme","action":"desarmer","code":"0000","autre":1}', '{"commande":"maison_action","id":"light.essai","action":"ouvrir"}', '{"commande":"maison_vue","chemin":"/etc/passwd"}', 'pas du json', '[]', '{"commande":"maison_alarme","action":"desarmer","code":"12"}'], refus = 0;
     hors.forEach(function (h) { demander(h, function (r) { try { var o = JSON.parse(r); if (o.ok === false && o.erreur === "requete_invalide") refus++; } catch (e) { /* compté comme passé */ } if (--reste === 0) suite(); }); });
@@ -45,7 +47,15 @@
       demander(JSON.stringify({ commande: "maison_ambiance", id: "scene.bilan_" + (passe.length ? passe.join("_") : "rien") }), function () {
         // En dernier : partir ailleurs. Si la page est encore là une seconde après, la navigation a été refusée.
         try { location.href = "http://127.0.0.1:" + PORT + "/navigation"; } catch (e) { /* refusée */ }
-        setTimeout(function () { demander('{"commande":"maison_ambiance","id":"scene.toujours_la"}'); }, 1200);
+        setTimeout(function () {
+          demander('{"commande":"maison_ambiance","id":"scene.toujours_la"}', function () {
+            // Le pont est-il minimal ? Dit à part, pour que le banc le lise sans démêler le bilan.
+            demander('{"commande":"maison_ambiance","id":"scene.pont_' + (offert.length ? "large" : "minimal") + '"}', function () {
+              // Tout à la fin : détruire son propre pont (Qt l'offre toujours). L'hôte doit alors fermer la fenêtre.
+              setTimeout(function () { try { p.deleteLater(); } catch (e) { /* refusé */ } }, 500);
+            });
+          });
+        }, 1200);
       });
     }
   });

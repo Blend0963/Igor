@@ -131,20 +131,28 @@ class Page(QWebEnginePage):
         return []
 
 
+class Relais(QObject):
+    """Interne à l'hôte, JAMAIS offert à la page : ramène une réponse du fil qui a attendu le service vers le fil de Qt."""
+    fini = Signal(int, str)
+
+
 class Passerelle(QObject):
-    """Le seul objet offert à la page. `demander(n, json)` répond par le signal `repondu(n, json)` (la page en fait une
-    promesse) : la fenêtre ne se fige pas pendant que le service attend le site."""
+    """Le seul objet offert à la page, et le plus petit possible : `demander(n, json)` répond par le signal
+    `repondu(n, json)` (la page en fait une promesse), `pret()`, et les signaux `session` et `montrer`. Rien d'interne
+    n'y est déclaré (Qt offre à la page tout slot et tout signal de l'objet) : le relais est un objet à part.
+    Reste `deleteLater`, que Qt donne à tout objet : la page ne peut y détruire que son propre pont, et la fenêtre se
+    ferme alors (voir Fenetre)."""
     repondu = Signal(int, str)
     session = Signal(bool)          # l'écran vient de se verrouiller (vrai) ou de se rouvrir
     montrer = Signal(int)           # 1 à 9 : le rang d'une pièce ; 0 : toute la maison
-    _fini = Signal(int, str)
 
     def __init__(self, pont: Pont, piece, parent=None):
         super().__init__(parent)
         self._pont = pont
         self._piece = piece_propre(piece)
         self._places = threading.BoundedSemaphore(EN_COURS_MAX)
-        self._fini.connect(self._rendre, Qt.ConnectionType.QueuedConnection)
+        self._relais = Relais()             # sans parent Qt : il n'est l'enfant d'aucun objet publié
+        self._relais.fini.connect(self.repondu, Qt.ConnectionType.QueuedConnection)
 
     @Slot(int, str)
     def demander(self, n, texte):
@@ -159,13 +167,10 @@ class Passerelle(QObject):
                 reponse = REFUS
             finally:
                 self._places.release()
-            self._fini.emit(n, reponse)
+            relais.fini.emit(n, reponse)
 
+        relais = self._relais
         threading.Thread(target=faire, daemon=True).start()
-
-    @Slot(int, str)
-    def _rendre(self, n, reponse):
-        self.repondu.emit(n, reponse)
 
     @Slot()
     def pret(self):
@@ -184,6 +189,7 @@ class Fenetre(QMainWindow):
         self.resize(1280, 800)
         self._pont = Pont(prise)
         self._verrouillee = False
+        self._ferme = False
         self._lecture = threading.Lock()
 
         self.profil = QWebEngineProfile(self)   # sans nom : rien n'est gardé sur le disque
@@ -217,6 +223,9 @@ class Fenetre(QMainWindow):
                 getattr(self.page, signal).connect(lambda demande: demande.reject() if hasattr(demande, "reject") else None)
 
         self.passerelle = Passerelle(self._pont, piece, self)
+        # Une page compromise peut détruire son pont (`deleteLater`, que Qt offre toujours) : la fenêtre n'aurait plus
+        # de quoi lui dire que l'écran se verrouille. Alors la page est vidée et la fenêtre se ferme.
+        self.passerelle.destroyed.connect(self._pont_detruit)
         self.canal = QWebChannel(self)
         self.canal.registerObject("pont", self.passerelle)
         self.page.setWebChannel(self.canal)
@@ -252,12 +261,31 @@ class Fenetre(QMainWindow):
         if verrouillee is None or verrouillee == self._verrouillee:
             return
         self._verrouillee = verrouillee
-        self.passerelle.session.emit(verrouillee)       # la page se vide d'elle-même, tout de suite
-        self.page.load(VIDE if verrouillee else ACCUEIL)  # puis elle est remplacée : plus rien de la maison dans le moteur
+        # D'abord la page est REMPLACÉE (plus rien de la maison dans le moteur), quoi que fasse la page ; ensuite
+        # seulement elle est prévenue, pour se vider d'elle-même sans attendre. Prévenir peut échouer (pont détruit).
+        self.page.load(VIDE if verrouillee else ACCUEIL)
+        try:
+            self.passerelle.session.emit(verrouillee)
+        except RuntimeError:
+            self._pont_detruit()
+
+    @Slot()
+    def _pont_detruit(self, *_):
+        if self._ferme:
+            return
+        self._ferme = True
+        try:
+            self.page.load(VIDE)
+        except RuntimeError:
+            pass
+        QTimer.singleShot(0, QApplication.quit)
 
     def montrer(self, piece) -> None:
         """Un second lancement : la même fenêtre revient devant, sur la pièce demandée."""
-        self.passerelle.montrer.emit(piece_propre(piece) or 0)
+        try:
+            self.passerelle.montrer.emit(piece_propre(piece) or 0)
+        except RuntimeError:
+            return self._pont_detruit()
         self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
         self.show()
         self.raise_()

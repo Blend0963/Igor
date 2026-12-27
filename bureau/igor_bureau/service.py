@@ -53,6 +53,12 @@ def code_erreur(e: Exception) -> str:
     return "erreur"
 
 
+# Ce que sert la prise réservée à la fenêtre « Maison » (`Bureau.commander_fenetre`) : ses huit commandes, et
+# « session » (son hôte vide la page écran verrouillé). La même liste que le pont de l'hôte (fenetre/igor_fenetre/pont.py).
+COMMANDES_FENETRE = ("maison_vue", "maison_plan", "maison_action", "maison_ambiance", "maison_eteindre", "maison_alarme",
+                     "maison_appareils", "maison_placer", "session")
+
+
 class Bureau:
     def __init__(self, site, releveur, reglages, fichier, actions, log=None, horloge=time.monotonic, enregistrement=None, session=None, hors_tunnel=lire_hors_tunnel, mise_a_jour=lire_mise_a_jour):
         self._site = site
@@ -289,6 +295,15 @@ class Bureau:
             self._noter_erreur(e)
             return {"ok": False, "erreur": code_erreur(e)}
 
+    def commander_fenetre(self, requete, ecrire) -> dict:
+        """La prise RÉSERVÉE à la fenêtre « Maison » (celle, et la seule, que sa cloison reçoit) : les commandes de la
+        fenêtre et « session », rien d'autre. Un hôte compromis n'y trouve ni `parler`, ni les fils, ni la voix, ni le
+        téléphone, ni l'état du bureau : le refus est ici, dans le service, pas seulement dans le pont de l'hôte."""
+        commande = requete.get("commande") if isinstance(requete, dict) else None
+        if not isinstance(commande, str) or commande not in COMMANDES_FENETRE:
+            return {"ok": False, "erreur": "commande_inconnue"}
+        return self.commander(requete, ecrire)
+
     def _c_etat(self, requete, ecrire) -> dict:
         return {"ok": True, "etat": self._contenu()}
 
@@ -393,7 +408,12 @@ class Bureau:
     def _ecran_verrouille(self) -> bool:
         with self._verrou:
             presence = self._releve.presence
-        return presence in ("verrouille", "veille") or self._session_maintenant() in ("verrouille", "veille")
+        if presence in ("verrouille", "veille"):
+            return True
+        # Relue à l'instant. Illisible (logind muet, aucune session graphique trouvée) : tenue pour verrouillée, on
+        # préfère refuser. Sans sonde du tout (aucune n'a été donnée au service), le relevé seul fait foi.
+        maintenant = self._session_maintenant()
+        return maintenant in ("verrouille", "veille") or (self._session is not None and maintenant is None)
 
     def _maison_lue(self, appeler):
         """Une lecture pour la fenêtre : `(reponse, None)`, ou `(None, code)` ; « pas le droit » et « refusé » oublient la

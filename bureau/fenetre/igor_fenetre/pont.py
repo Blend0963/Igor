@@ -124,11 +124,13 @@ class Pont:
         return self._echanger(ligne)
 
     def session_verrouillee(self) -> bool | None:
-        """Pour l'hôte seul (jamais offert à la page) : l'écran est-il verrouillé ou en veille ? None : on ne sait pas."""
+        """Pour l'hôte seul (jamais offert à la page) : l'écran est-il verrouillé ou en veille ?
+        Le service a répondu mais ne sait pas (session illisible) : tenu pour VERROUILLÉ, la page est vidée.
+        None : le service n'a pas répondu du tout (absent) ; la page le dit elle-même, il n'y a rien à cacher de plus."""
         try:
             r = json.loads(self._echanger(b'{"commande":"session"}\n'))
         except ValueError:
             return None
-        if r.get("ok") is not True or r.get("presence") is None:
+        if r.get("ok") is not True:
             return None
-        return r.get("presence") in ("verrouille", "veille")
+        return r.get("presence") != "actif"

@@ -5,7 +5,8 @@
 #
 # Dans la cloison, le programme ne voit que :
 #   - le magasin Nix, en lecture seule (son code, la page embarquée, Qt, les polices) ;
-#   - la prise du service d'Igor ($XDG_RUNTIME_DIR/igor/prise) et rien d'autre de ce dossier ;
+#   - la prise que le service d'Igor RÉSERVE à la fenêtre ($XDG_RUNTIME_DIR/igor/fenetre/, qui ne contient qu'elle) :
+#     le service n'y sert que les commandes de la fenêtre. Ni la prise entière, ni rien d'autre du dossier du service ;
 #   - la prise Wayland de la session (l'affichage), la carte graphique, le fuseau horaire ;
 #   - son petit dossier $XDG_RUNTIME_DIR/igor-fenetre (une seule fenêtre à la fois).
 # Il n'a PAS : le réseau (aucune interface, pas même la boucle locale), le dossier personnel, les clés, le bus de
@@ -22,6 +23,8 @@ case "$affichage" in ""|*/*|.*) echo "igor-fenetre : pas d'affichage Wayland" >&
 # Les seuls arguments admis (revérifiés par le programme) : « maison », « maison --piece N ».
 case "$#:${1:-}:${2:-}:${3:-}" in 1:maison::|3:maison:--piece:[1-9]) ;; *) echo "usage : igor-fenetre maison [--piece 1..9]" >&2; exit 2 ;; esac
 mkdir -p -m 700 "$execution/igor-fenetre"
+# Aucune image mémoire si le programme plante : ce qu'il montre (la maison, le plan) n'ira pas au disque par ce chemin.
+ulimit -c 0
 
 exec @bwrap@ --unshare-all --die-with-parent --new-session --clearenv --cap-drop ALL \
     --ro-bind /nix/store /nix/store \
@@ -31,7 +34,7 @@ exec @bwrap@ --unshare-all --die-with-parent --new-session --clearenv --cap-drop
     --dev-bind-try /dev/dri /dev/dri --ro-bind-try /sys/dev/char /sys/dev/char --ro-bind-try /sys/devices /sys/devices \
     --dir "$execution" \
     --ro-bind "$execution/$affichage" "$execution/$affichage" \
-    --ro-bind-try "$execution/igor/prise" "$execution/igor/prise" \
+    --ro-bind-try "$execution/igor/fenetre" "$execution/igor/fenetre" \
     --bind "$execution/igor-fenetre" "$execution/igor-fenetre" \
     --chdir /tmp/maison \
     --setenv HOME /tmp/maison --setenv XDG_CACHE_HOME /tmp/maison/cache --setenv XDG_CONFIG_HOME /tmp/maison/config --setenv XDG_DATA_HOME /tmp/maison/data \

@@ -15,7 +15,9 @@
 #   5. une page hostile (banc/hostile.js) ne sort pas : ni réseau, ni fichier, ni fenêtre, ni navigation, ni eval, ni
 #      commande hors liste ; l'écouteur local ne reçoit aucune connexion ;
 #   6. l'hôte refuse de démarrer si l'environnement veut couper le bac à sable ;
-#   7. une sonde lancée dans la cloison ne voit ni dossier personnel, ni réseau, ni rien d'autre de /run que la prise.
+#   7. une sonde lancée dans la cloison ne voit ni dossier personnel, ni réseau, ni rien d'autre de /run que la prise
+#      réservée à la fenêtre (ni la prise entière du service, ni son fichier d'état) ;
+#   8. la page hostile détruit son pont (« deleteLater ») : la fenêtre se ferme, elle ne reste pas affichée sans garde.
 # Limite connue : sans carte graphique ni EGL (conteneur), le moteur web tourne avec « --disable-gpu » (drapeau du
 # banc seulement) : la maquette 3D n'y est pas dessinée, la fenêtre montre ses tuiles. La maquette elle-même est
 # essayée dans Chromium par fenetre/test/page.mjs.
@@ -39,6 +41,8 @@ travail="${IGOR_BANC_TRAVAIL:-$(mktemp -d)}"
 export XDG_RUNTIME_DIR="$travail/run" HOME="$travail/maison-du-banc" XDG_CACHE_HOME="$travail/cache"
 mkdir -p "$XDG_RUNTIME_DIR" "$HOME" "$XDG_CACHE_HOME"; chmod 700 "$XDG_RUNTIME_DIR"
 echo "un secret du banc" > "$HOME/secret"; echo "un autre" > "$XDG_RUNTIME_DIR/autre-prise"
+# Ce que le vrai service pose à côté de la prise de la fenêtre, et que la cloison ne doit PAS montrer : son état, sa prise entière.
+mkdir -p -m 700 "$XDG_RUNTIME_DIR/igor"; echo '{}' > "$XDG_RUNTIME_DIR/igor/etat.json"; echo "la prise entière" > "$XDG_RUNTIME_DIR/igor/prise"
 sortie="$ici/captures"; [ -w "$sortie" ] || sortie="$travail"
 rate=0
 dire() { if [ "$1" -eq 0 ]; then echo "  ok   $2"; else echo "  RATÉ $2"; rate=$((rate + 1)); fi; }
@@ -64,7 +68,7 @@ export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 LC_AL
 unset HYPRLAND_INSTANCE_SIGNATURE QTWEBENGINE_CHROMIUM_FLAGS QTWEBENGINE_DISABLE_SANDBOX
 printf 'output HEADLESS-1 resolution 1440x900\noutput * bg #141416 solid_color\ndefault_border none\n' > "$travail/sway.conf"
 sway -c "$travail/sway.conf" > "$travail/sway.log" 2>&1 & S=$!
-"$PY" "$ici/faux_service.py" "$XDG_RUNTIME_DIR/igor/prise" "$travail/maison.json" "$travail/journal" & F=$!
+"$PY" "$ici/faux_service.py" "$XDG_RUNTIME_DIR/igor/fenetre/prise" "$travail/maison.json" "$travail/journal" & F=$!
 "$PY" -c 'import socket, sys
 s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("127.0.0.1", 47999)); s.listen(8)
 while True:
@@ -125,6 +129,11 @@ grep -qx 'maison_ambiance scene.bilan_rien' "$travail/journal"; dire $? "rien n'
 grep -qx 'maison_ambiance scene.toujours_la' "$travail/journal"; dire $? "la navigation hors de la page a été refusée (la page est toujours là)"
 [ ! -s "$travail/ecoute" ]; dire $? "l'écouteur local n'a reçu aucune connexion"
 ! grep -qv '^maison_\|^session' "$travail/journal"; dire $? "le service n'a reçu que des commandes de la maison"
+grep -qx 'maison_ambiance scene.pont_minimal' "$travail/journal"; dire $? "le pont n'offre à la page que demander, pret et ses trois signaux (rien d'interne)"
+# En dernier, la page hostile détruit son pont : l'hôte vide la page et ferme la fenêtre (elle ne reste pas sans garde).
+sleep 6
+! kill -0 $H 2>/dev/null; dire $? "pont détruit par la page : l'hôte s'est arrêté de lui-même"
+[ "$(fenetres)" = 0 ]; dire $? "et la fenêtre est fermée"
 fini $H
 
 echo "6. Les refus de l'hôte (hors cloison : la cloison, elle, remet l'environnement à zéro)"
@@ -148,12 +157,14 @@ if v["boucle_locale"]: faux.append("la boucle locale de la machine est joignable
 # /home n'existe dans la cloison du banc que parce que le dépôt y est (en lecture seule, à la place du magasin).
 if v["root"] is not None or v["secrets"]: faux.append("un dossier personnel ou une autre prise est visible")
 if sorted(v["execution"]) != sorted(["igor", "igor-fenetre", sys.argv[2]]): faux.append("dossier d'exécution : " + str(v["execution"]))
-if v["igor"] != ["prise"]: faux.append("dossier du service : " + str(v["igor"]))
+if v["igor"] != ["fenetre"] or v["fenetre"] != ["prise"]: faux.append("dossier du service : " + str(v["igor"]) + " " + str(v["fenetre"]))
+if v["prise_entiere"] is not None: faux.append("la prise entière du service est joignable")
+if v["passes"]: faux.append("par la prise de la fenêtre passent : " + " ".join(v["passes"]))
 if v["run"] not in ([], ["user"], ["opengl-driver"], ["opengl-driver", "user"]): faux.append("/run : " + str(v["run"]))
 if not v["service"]: faux.append("la prise du service ne répond pas")
 if v["ecrit_magasin"]: faux.append("le magasin est inscriptible")
 if any(k in v["environnement"] for k in ("QTWEBENGINE_DISABLE_SANDBOX", "SECRET_DU_BANC", "SWAYSOCK", "DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK")): faux.append("l'environnement n'est pas remis à zéro")
-open(os.path.dirname(sys.argv[1]) + "/sonde.verdict", "w").write("; ".join(faux) or "ni réseau, ni dossier personnel, ni autre prise ; la prise du service répond ; environnement remis à zéro (racine : " + " ".join(v["racine"]) + ")")
+open(os.path.dirname(sys.argv[1]) + "/sonde.verdict", "w").write("; ".join(faux) or "ni réseau, ni dossier personnel, ni autre prise ; du service, la seule prise de la fenêtre, qui répond et refuse parler, les fils, la position du téléphone ; environnement remis à zéro (racine : " + " ".join(v["racine"]) + ")")
 sys.exit(1 if faux else 0)
 PYEOF
 
