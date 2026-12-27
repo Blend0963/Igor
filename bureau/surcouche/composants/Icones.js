@@ -7,6 +7,7 @@ var TRAITS = {
     lampe: "<path d='M9.200 17.500h5.600M10.200 20.500h3.600M8.900 14.600a6 6 0 1 1 6.200 0c-.6.500-.9 1.200-.9 1.900H9.800c0-.7-.3-1.400-.9-1.900z'/>",
     volet: "<rect x='4' y='3.5' width='16' height='17' rx='2'/><path d='M4 8h16M4 12h16M4 16h16'/>",
     enceinte: "<rect x='6' y='2.5' width='12' height='19' rx='3'/><circle cx='12' cy='14.5' r='3.2'/><path d='M12 6.8h.01'/>",
+    machine: "<path d='M12 3l7.800 4.400v9.200L12 21l-7.800-4.400V7.400z'/><path d='M4.400 7.500L12 12l7.600-4.500M12 12v8.800'/>",
     ecran: "<rect x='3.500' y='5' width='17' height='11.500' rx='2.500'/><path d='M9 20h6'/>",
     grille: "<rect x='4' y='4' width='6.5' height='6.5' rx='1.5'/><rect x='13.5' y='4' width='6.5' height='6.5' rx='1.5'/><rect x='4' y='13.5' width='6.5' height='6.5' rx='1.5'/><rect x='13.5' y='13.5' width='6.5' height='6.5' rx='1.5'/>",
     micro: "<rect x='9' y='3' width='6' height='11' rx='3'/><path d='M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3'/>",

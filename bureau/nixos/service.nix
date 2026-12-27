@@ -50,6 +50,10 @@ let
     cloisons="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/igor-cloisons"
     if [ -L "$cloisons" ]; then echo "igor-bureau : « $cloisons » est un lien ; supprimez-le." >&2; exit 1; fi
     mkdir -p -m 700 "$cloisons"
+    # De même pour les machines persistantes (libvirt, votre session) : par ses prises, on ouvre et l'on pilote une machine.
+    libvirt="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/libvirt"
+    if [ -L "$libvirt" ]; then echo "igor-bureau : « $libvirt » est un lien ; supprimez-le." >&2; exit 1; fi
+    mkdir -p -m 700 "$libvirt"
     fichier="$dossier/bureau.toml"
     if [ ! -e "$fichier" ] || [ "$(head -n 1 "$fichier")" = ${lib.escapeShellArg marque} ]; then
       cp --remove-destination ${reglages} "$fichier.nouveau"
@@ -67,7 +71,7 @@ let
     # Les prises des cloisons (voir en haut) : celles du navigateur isolé et de la machine jetable, créées par la
     # préparation ci-dessus (sans tiret : si le dossier manque, le service ne démarre pas plutôt que de les voir) ;
     # celles des machines Whonix (avec tiret : le dossier n'existe que si Whonix est activé).
-    InaccessiblePaths = [ "%t/igor-cloisons" "-/run/igor-whonix" ];
+    InaccessiblePaths = [ "%t/igor-cloisons" "%t/libvirt" "-/run/igor-whonix" ];
     # --- le noyau ---
     ProtectKernelTunables = true;
     ProtectKernelModules = true;

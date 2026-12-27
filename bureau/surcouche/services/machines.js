@@ -1,0 +1,35 @@
+// Les machines (jetables, Tor, navigateur isolé, persistantes) dans le lanceur. Fonctions pures, essayées avec node.
+// La commande est une liste fixe ; seul un identifiant de forme stricte y entre, et igor-machines le vérifie encore.
+var ID = /^([a-z]{1,12}(-[a-z]{1,12})?|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
+var GENRES = { jetable: "machine", lien: "web", tor: "passerelle", banque: "cadenas", gardee: "ecran", creer: "plus" };
+function commande(id) { return typeof id === "string" && ID.test(id) ? ["igor-machines", "ouvrir", id] : null; }
+
+// Ce que rend « igor-machines liste » ; tout ce qui n'a pas la bonne forme est laissé de côté.
+function lire(texte) {
+    var l;
+    try { l = JSON.parse(texte); } catch (e) { return []; }
+    if (!Array.isArray(l)) return [];
+    return l.filter(function (m) { return m && typeof m === "object" && commande(m.id) !== null && typeof m.nom === "string" && m.nom !== ""; }).slice(0, 40).map(function (m) {
+        return { id: m.id, nom: m.nom.slice(0, 80), detail: typeof m.detail === "string" ? m.detail.slice(0, 80) : "", picto: Object.prototype.hasOwnProperty.call(GENRES, m.genre) ? GENRES[m.genre] : "machine", marche: m.marche === true };
+    });
+}
+
+function sansAccent(t) { return t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
+// « vm », ou le début de « machine » ou « virtuelle » (3 lettres au moins) : toutes les machines.
+function toutes(texte) {
+    if (typeof texte !== "string") return false;
+    var q = sansAccent(texte.trim());
+    if (q === "vm" || q === "vms") return true;
+    return q.length >= 3 && ["machines", "virtuelles"].some(function (mot) { return mot.indexOf(q) === 0; });
+}
+// Sinon, celles dont un mot du nom ou du détail commence par ce qui est tapé.
+function pour(texte, liste) {
+    if (typeof texte !== "string" || !Array.isArray(liste)) return [];
+    if (toutes(texte)) return liste;
+    var q = sansAccent(texte.trim());
+    if (q.length < 3) return [];
+    return liste.filter(function (m) {
+        var t = sansAccent(m.nom + " " + m.detail);
+        return t.split(/[^a-z0-9]+/).some(function (mot) { return mot.indexOf(q) === 0; }) || sansAccent(m.nom).indexOf(q) === 0;
+    }).slice(0, 4);
+}

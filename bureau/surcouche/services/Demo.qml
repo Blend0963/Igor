@@ -69,4 +69,19 @@ Singleton {
         { name: "Terminal", genericName: "application", picto: "clavier" },
         { name: "Notes", genericName: "application", picto: "notes" }
     ]
+    readonly property var machines: [
+        { id: "00000000-0000-4000-8000-00000000000a", nom: "Banque", detail: "En marche", genre: "gardee", marche: true },
+        { id: "00000000-0000-4000-8000-00000000000b", nom: "Windows 11", detail: "Machine gardée", genre: "gardee", marche: false },
+        { id: "jetable", nom: "Machine jetable", detail: "Vide, sans réseau", genre: "jetable", marche: false },
+        { id: "jetable-reseau", nom: "Machine jetable avec Internet", detail: "Rien n'y survit", genre: "jetable", marche: false },
+        { id: "lien", nom: "Lien copié, dans une machine jetable", detail: "Prend le presse-papiers", genre: "lien", marche: false },
+        { id: "tor", nom: "Navigateur Tor jetable", detail: "Whonix, tout par Tor", genre: "tor", marche: false },
+        { id: "banque", nom: "Navigateur isolé", detail: "Banque, impôts", genre: "banque", marche: false },
+        { id: "creer", nom: "Créer une machine", detail: "Le système de votre choix", genre: "creer", marche: false }
+    ]
+    readonly property var troisieme: ({ nom: "DP-2", titre: "Téléviseur", interne: false, mode: "3840x2160@60.00", modeAuto: true, modes: ["3840x2160@60.00", "1920x1080@60.00"], echelle: "2.00", echelles: ["1", "1.5", "2"], place: "droite", recopie: false })
+    readonly property var ecrans: [
+        { nom: "eDP-1", titre: "Portable", interne: true, mode: "2880x1920@120.00", modeAuto: true, modes: ["2880x1920@120.00", "2880x1920@60.00"], echelle: "2.00", echelles: ["1", "1.5", "2"], place: "droite", recopie: false },
+        { nom: "HDMI-A-1", titre: "Écran du bureau", interne: false, mode: "2560x1440@59.95", modeAuto: true, modes: ["2560x1440@143.97", "2560x1440@59.95", "1920x1080@60.00", "1680x1050@59.95", "1280x720@60.00"], echelle: "1.00", echelles: ["1", "1.25", "1.333333", "1.6"], place: "gauche", recopie: false }
+    ]
 }

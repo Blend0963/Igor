@@ -438,7 +438,7 @@ PY
 # Relu dans l'unité évaluée (systemd ne tourne pas ici) : « igor-cloisons » et les prises de Whonix lui sont cachés ;
 # et la vraie commande de préparation crée « igor-cloisons » avant lui (sans quoi il n'y aurait rien à cacher).
 caches_service="$(nix eval --json "path:$bureau#nixosConfigurations.exemple.config.systemd.user.services.igor-bureau.serviceConfig.InaccessiblePaths" 2>/dev/null)"
-[ "$caches_service" = '["%t/igor-cloisons","-/run/igor-whonix"]' ] && bon "le service d'Igor : « igor-cloisons » (navigateur isolé, machine jetable) et les prises de Whonix lui sont cachés (relu, pas exécuté)" || rate "le service d'Igor voit les prises des cloisons : InaccessiblePaths = $caches_service"
+[ "$caches_service" = '["%t/igor-cloisons","%t/libvirt","-/run/igor-whonix"]' ] && bon "le service d'Igor : « igor-cloisons » (navigateur isolé, machine jetable), les machines persistantes et les prises de Whonix lui sont cachés (relu, pas exécuté)" || rate "le service d'Igor voit les prises des cloisons : InaccessiblePaths = $caches_service"
 preparer="$(nix eval --raw "path:$bureau#nixosConfigurations.exemple.config.systemd.user.services.igor-bureau-preparer.serviceConfig.ExecStart" 2>/dev/null)"
 rmdir "$cloisons" 2>/dev/null
 # (La commande n'est qu'un texte dans l'unité : un fichier qui la cite suffit à la faire construire.)

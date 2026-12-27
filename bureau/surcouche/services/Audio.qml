@@ -17,7 +17,15 @@ Singleton {
     function regler(v) { v = Math.max(0, Math.min(1, v)); if (Theme.demo) demoVolume = v; else if (reel.item) reel.item.regler(v); }
     function pas(delta) { regler(volume + delta); }
     function basculerMuet() { if (Theme.demo) demoMuet = !demoMuet; else if (reel.item) reel.item.basculerMuet(); }
-    function sortieSuivante() { if (reel.item) reel.item.sortieSuivante(); }
+    // Ce qu'on peut choisir : { id, nom, courant }.
+    readonly property var sorties: Theme.demo ? demoSorties.map(s => ({ id: s.id, nom: s.nom, courant: s.id === demoSortie })) : (reel.item ? reel.item.sorties : [])
+    readonly property var entrees: Theme.demo ? demoEntrees.map(s => ({ id: s.id, nom: s.nom, courant: s.id === demoEntree })) : (reel.item ? reel.item.entrees : [])
+    function choisirSortie(id) { if (Theme.demo) demoSortie = id; else if (reel.item) reel.item.choisir(id, true); }
+    function choisirEntree(id) { if (Theme.demo) demoEntree = id; else if (reel.item) reel.item.choisir(id, false); }
+    readonly property var demoSorties: [{ id: 1, nom: "Haut-parleurs du portable" }, { id: 2, nom: "Casque" }, { id: 3, nom: "Écran HDMI" }]
+    readonly property var demoEntrees: [{ id: 4, nom: "Micro du portable" }, { id: 5, nom: "Micro du casque" }]
+    property int demoSortie: 2
+    property int demoEntree: 4
 
     // L'indicateur apparaît quand le volume change, sauf au lancement.
     property bool _eveille: false

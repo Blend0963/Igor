@@ -7,9 +7,11 @@ import qs
 // déclaré ; jamais une commande composée ici.
 Singleton {
     function net(t) { return String(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
+    // Déjà dans le lanceur en tant que machines (services/Machines.qml) : pas deux fois la même ligne.
+    readonly property var deja: ["igor-jetable", "igor-jetable-lien", "igor-jetable-tor", "igor-navigateur-isole"]
     function chercher(texte, combien) {
         var q = net(texte).trim();
-        var toutes = Theme.demo ? Demo.applis : DesktopEntries.applications.values.filter(a => !a.noDisplay);
+        var toutes = Theme.demo ? Demo.applis : DesktopEntries.applications.values.filter(a => !a.noDisplay && !(Machines.la && deja.indexOf(a.id) >= 0));
         var trouvees = [];
         for (var i = 0; i < toutes.length; i++) {
             var a = toutes[i];
