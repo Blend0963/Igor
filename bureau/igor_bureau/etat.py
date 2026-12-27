@@ -18,11 +18,15 @@ ni position, ni nom de réseau, ni pièce, ni texte de notification. Sa forme (v
                  "generation": {"numero": n, "date": ms | null} | null,     la version du système en service (NixOS)
                  "generations": n | null} | null,                           le nombre de versions gardées
      "horsTunnel": true | false,              la pause du coupe-circuit (« igor-tunnel pause »), LUE dans /run
+     "miseAJour": {"verifie": ms | null,      le relevé quotidien des mises à jour (« igor-maj »), LU dans /var/lib :
+                   "depuis": ms | null,       quand des mises à jour ont été vues pour la première fois (null : à jour)
+                   "entrees": ["igor", …]} | null,   les entrées du verrou qui ont avancé ; null : pas de relevé
      "ligne": "Igor est là"}                  une ligne toute faite pour l'écran verrouillé
 """
 import json
 import math
 import os
+import re
 import stat
 import time
 from pathlib import Path
@@ -158,7 +162,33 @@ def hors_tunnel(chemin=CHEMIN_PAUSE_TUNNEL) -> bool:
         return False
 
 
-def contenu_fichier(releve: Releve, reglages: Reglages, lien: str, concentration: dict, telephone, maintenant_ms: int, hors_tunnel: bool = False) -> dict:
+# Le relevé des mises à jour : un fichier que le système écrit une fois par jour (unité « igor-maj-verification », sous
+# un compte à elle) et que ce service ne fait que lire. Il ne peut ni vérifier ni mettre à jour : ni commande de prise,
+# ni ordre du site (tests/test_maj.py). Rien de ce relevé ne part au site.
+CHEMIN_MISE_A_JOUR = "/var/lib/igor-maj/etat.json"
+_NOM_ENTREE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,39}")
+SECONDES_MAX = HEURE_MAX // 1000
+
+
+def lire_mise_a_jour(chemin=CHEMIN_MISE_A_JOUR) -> dict | None:
+    """Le relevé, réduit à deux heures (en ms) et à une courte liste de noms simples ; None s'il n'y en a pas."""
+    try:
+        if not stat.S_ISREG(os.lstat(chemin).st_mode):
+            return None
+        with open(chemin, "rb") as f:
+            brut = f.read(8193)
+        e = json.loads(brut) if len(brut) <= 8192 else None
+    except (OSError, ValueError):
+        return None
+    if not isinstance(e, dict) or e.get("version") != 1 or isinstance(e.get("version"), bool):
+        return None
+    liste = e.get("entrees") if isinstance(e.get("entrees"), list) else []
+    entrees = [n for n in liste if isinstance(n, str) and _NOM_ENTREE.fullmatch(n)][:9]
+    verifie, depuis = _nombre(e.get("verifie"), SECONDES_MAX), _nombre(e.get("depuis"), SECONDES_MAX)
+    return {"verifie": verifie * 1000 if verifie else None, "depuis": depuis * 1000 if depuis and entrees else None, "entrees": entrees}
+
+
+def contenu_fichier(releve: Releve, reglages: Reglages, lien: str, concentration: dict, telephone, maintenant_ms: int, hors_tunnel: bool = False, mise_a_jour: dict | None = None) -> dict:
     return {
         "version": VERSION,
         "maj": maintenant_ms,
@@ -172,6 +202,7 @@ def contenu_fichier(releve: Releve, reglages: Reglages, lien: str, concentration
         "telephone": telephone_propre(telephone),
         "machine": machine_propre(releve.machine),
         "horsTunnel": hors_tunnel is True,
+        "miseAJour": mise_a_jour if isinstance(mise_a_jour, dict) else None,
         "ligne": ligne(lien, concentration_propre(concentration)),
     }
 

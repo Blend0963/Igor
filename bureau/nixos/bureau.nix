@@ -10,6 +10,8 @@ let
     # La pastille « Hors tunnel » propose de reprendre : la commande du tunnel, si le coupe-circuit est là.
     tunnel = config.igor.tunnel.commandes.tunnel or null;
     # USBGuard : la surcouche n'annonce les appareils bloqués que si le portable l'a, et vous laisse autoriser.
+    # Le bouton « Mettre à jour » du volet : la commande qui ouvre le terminal, si la mise à jour assistée est là.
+    maj = config.igor.bureau.miseAJour.terminal;
     usbguard = if config.igor.portable.usbguard.enable && config.igor.portable.usbguard.autoriserALEcran then config.igor.portable.usbguard.paquet else null;
   };
 

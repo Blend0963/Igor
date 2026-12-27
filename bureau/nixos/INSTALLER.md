@@ -107,9 +107,27 @@ Si la barre n'apparaît pas, le bureau marche quand même (terminal, verrouillag
 
 **L'habillage** (`habillage.enable = true;`) met ces applications aux couleurs d'Igor : la palette et les marges du terminal, Nautilus en sombre avec les polices d'Igor, la barre et les onglets de Firefox. Ce ne sont que des couleurs, des polices et des feuilles de style du portable : rien n'est téléchargé, aucune extension ni aucun thème n'est installé, aucun réglage de sécurité n'est touché (le seul réglage de Firefox ajouté est celui qui lui fait lire sa feuille de style). Vos propres feuilles ne sont jamais remplacées. Pour Firefox, la feuille est posée dans votre profil à son premier lancement, et se voit au lancement suivant (`igor-habillage-firefox` la pose tout de suite). Le terminal garde une police à chasse fixe (Noto Sans Mono) : Barlow et Rubik n'en sont pas. **Rien de cela n'a été vu à l'écran** : si un détail gêne, `habillage.enable = false;`.
 
-Par la suite, après chaque changement de `igor.nix` : la même commande `sudo nixos-rebuild switch --flake /etc/nixos#portable`. Pour mettre à jour NixOS et Igor : `cd /etc/nixos && sudo nix flake update`, puis la même commande.
+Par la suite, après chaque changement de `igor.nix` : la même commande `sudo nixos-rebuild switch --flake /etc/nixos#portable`. Pour mettre à jour NixOS et Igor : `cd /etc/nixos && sudo nix flake update`, puis la même commande. La commande `igor-maj` fait les deux en montrant d'abord ce qui change (voir « La mise à jour assistée », plus bas).
 
 > **Ce que fait une mise à jour.** `nix flake update` prend le dernier état de la **branche principale du dépôt d'Igor** (et de NixOS), et `sudo nixos-rebuild switch` l'installe **avec les droits d'administrateur** : tout ce qui est entré dans cette branche tourne alors en root sur le portable. Ne mettez à jour qu'après avoir lu ce qui a changé (le journal des changements, ou `git log` du dépôt), jamais par habitude. Entre deux mises à jour, rien ne change : le fichier `flake.lock` fige la version exacte. Pour ne suivre qu'une version précise, remplacez dans `flake.nix` l'adresse du dépôt par la même suivie de `?ref=` et du nom d'une étiquette, ou de `?rev=` et d'un numéro de commit.
+
+### La mise à jour assistée (`miseAJour.enable = true;`)
+
+Rien ne se met à jour tout seul. Mais le portable vous dit quand il y a du nouveau, et une commande fait les deux étapes ci-dessus en vous montrant d'abord ce qui change.
+
+- **Le relevé, une fois par jour au plus.** Une petite unité du système (`igor-maj-verification`, sous un compte à elle, sans droits d'administrateur) compare les révisions notées dans `/etc/nixos/flake.lock` à celles des branches suivies (NixOS, Igor). Elle ne télécharge rien, n'écrit rien dans `/etc/nixos`, et passe par le tunnel comme tout le reste ; pendant `igor-tunnel pause`, elle ne tourne pas. Hors ligne, ou si quelque chose ne répond pas : elle se tait. Le résultat est dans `/var/lib/igor-maj/etat.json` (lisible de tous, modifiable par elle seule). Une entrée figée (`?rev=`) n'est jamais annoncée ; une étiquette (`?ref=`) ne l'est que si elle est déplacée.
+- **La notification** « Des mises à jour sont disponibles depuis N jours », une fois par jour au plus, et la ligne du volet (« Cette machine ») : « Système à jour », ou « Mises à jour disponibles · depuis N jours », avec l'heure du dernier relevé.
+- **Le bouton « Mettre à jour »** du volet ouvre un terminal sur la commande **`igor-maj`** (vous pouvez aussi la taper vous-même). Elle :
+  1. montre les entrées du verrou qui avancent, puis **construit le nouveau système dans une copie**, sans droits d'administrateur, et montre ce qui change (`nvd diff`) entre le système en service et le nouveau ;
+  2. demande **confirmation au clavier** (« o » ; tout autre réponse : rien n'est changé) ;
+  3. lance alors les deux commandes de ce guide, `cd /etc/nixos && sudo nix flake update` puis `sudo nixos-rebuild switch --flake /etc/nixos#portable` : c'est **`sudo`** qui demande votre mot de passe, jamais une fenêtre d'Igor ;
+  4. finit par « Version N en service », et dit si un redémarrage est conseillé (le noyau a changé).
+
+  **Si la construction échoue, rien n'est changé** : ni `/etc/nixos`, ni le système ; l'erreur de Nix est affichée telle quelle. Si les branches ont encore avancé entre ce qui vous a été montré et l'installation, la commande s'arrête avant d'installer et le dit (le verrou est alors à jour, pas le système : relancez-la). `igor-maj --verifier` ne fait que regarder s'il y a du nouveau.
+- **Ce que cela installe, rappel.** La mise à jour prend aussi **la dernière version du bureau d'Igor sur la branche principale de son dépôt** et l'installe **avec les droits d'administrateur**. La commande vous le redit avant de demander confirmation. Lisez ce qui change avant de taper votre mot de passe.
+- **Pendant `igor-tunnel pause`**, `igor-maj` avertit que la mise à jour sortirait à découvert et demande une confirmation de plus.
+- **Ni le site ni le service d'Igor ne peuvent lancer la mise à jour** : il n'existe ni ordre ni commande pour cela, le service ne fait que lire le fichier du relevé, et la surcouche ne lance qu'une commande fixe, sans argument (essais : `bureau/tests/test_maj.py`). La limite, franchement : un programme de votre session peut ouvrir ce terminal comme vous ; il ne peut pas répondre à `sudo` à votre place.
+- **Essayé, et pas essayé.** La commande est essayée à blanc, avec de fausses commandes `nix`, `nixos-rebuild`, `sudo` et `git` (affichage, refus, construction échouée, succès, pause du tunnel) ; le relevé a été essayé une fois contre de vrais dépôts. **Jamais sur un vrai NixOS** : ni les minuteurs, ni le relevé refait quand `flake.lock` change, ni la fenêtre du terminal, ni une vraie mise à jour. Si le relevé gêne ou se trompe : `miseAJour.enable = false;`, et les deux commandes à la main marchent toujours.
 
 ## 5. Appairer le portable avec Igor
 
@@ -374,6 +392,7 @@ Le portable attend que l'écran soit verrouillé avant de s'endormir, dix second
 15. La pause du tunnel : `igor-tunnel pause` demande le mot de passe, la pastille rouge « Hors tunnel » apparaît, `curl -m 5 https://example.org` répond sans le tunnel ; `igor-tunnel reprise` referme (la pastille s'en va). Refaites une pause, redémarrez : au retour, pas de pastille, et rien ne sort hors du tunnel. Refaites une pause, **mettez en veille et réveillez** : la pastille doit avoir disparu (jamais essayé).
 16. L'habillage : le terminal, Nautilus et Firefox (après son second lancement) portent les couleurs d'Igor ; le navigateur isolé aussi.
 17. Whonix, si vous l'activez : les essais sont dans [WHONIX.md](WHONIX.md).
+18. La mise à jour assistée : `igor-maj --verifier` répond « À jour » ou nomme ce qui a avancé ; `systemctl status igor-maj-verification.timer` est actif, et `cat /var/lib/igor-maj/etat.json` montre le dernier relevé (après `sudo systemctl start igor-maj-verification`). Dans le volet, la ligne des mises à jour dit la même chose ; « Mettre à jour » ouvre un terminal. Répondez « n » une première fois : `/etc/nixos/flake.lock` ne doit pas avoir changé. Puis faites une vraie mise à jour, et comparez la fin (« Version N en service ») au volet.
 
 ## Une autre machine qu'un Framework 13 (AMD 7040)
 

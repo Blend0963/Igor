@@ -11,6 +11,8 @@
 #           voix : le volet pendant qu'Igor écoute (témoin de micro dans la barre, œil ouvert) ;
 #           reglage : le volet avec la glissière de la lampe ;
 #           volet-petit : le volet sur un écran de 1280×720, où son contenu dépasse (indice de défilement).
+#           volet-maj : le volet quand des mises à jour sont disponibles depuis 3 jours ;
+#           notif-maj : la notification locale « Des mises à jour sont disponibles depuis 3 jours » ;
 #           barre-hors-tunnel : la barre pendant la pause du coupe-circuit (pastille rouge « Hors tunnel »).
 # IGOR_BANC_ECRAN=1280x720 change la taille de l'écran pour n'importe quel panneau.
 set -u
@@ -18,7 +20,7 @@ ici="$(cd "$(dirname "$0")" && pwd)"
 surcouche="$(dirname "$ici")"
 
 if [ "${1:-}" = "tout" ]; then
-    for p in barre barre-hors-tunnel volet volet-petit conversation volet-fil volet-fils rapide indicateur lanceur lanceur-fils notifs aide voix reglage; do
+    for p in barre barre-hors-tunnel volet volet-petit conversation volet-fil volet-fils rapide indicateur lanceur lanceur-fils notifs aide voix reglage volet-maj notif-maj; do
         bash "$0" "$p" "$ici/captures/$p.png" || exit 1
     done
     exit 0

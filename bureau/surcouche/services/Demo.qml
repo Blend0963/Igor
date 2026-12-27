@@ -43,6 +43,9 @@ Singleton {
         { id: "00000000-0000-4000-8000-000000000003", titre: "Les vacances d'été", extrait: "Trois semaines en août, donc.", maj: -90000000, enCours: false, epingle: false, code: false },
         { id: "00000000-0000-4000-8000-000000000004", titre: "Le plan du jardin", extrait: "Les tomates au sud, les fraises le long du mur.", maj: -260000000, enCours: false, epingle: false, code: false }
     ]
+    // Le relevé des mises à jour (les heures sont des écarts par rapport à « maintenant ») : à jour, ou du nouveau depuis 3 jours.
+    readonly property var miseAJour: ({ verifie: -7200000, depuis: null, entrees: [] })
+    readonly property var miseAJourDisponible: ({ verifie: -7200000, depuis: -273600000, entrees: ["igor", "nixpkgs"] })
     readonly property string versionQuand: "aujourd'hui 21:10"
     readonly property var applis: [
         { name: "Bureau à distance", genericName: "application", picto: "ecran" },

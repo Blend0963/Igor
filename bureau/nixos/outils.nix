@@ -1,5 +1,5 @@
 # Les petites commandes du bureau. Chacune fait une seule chose et se lit en entier.
-{ lib, pkgs, cfg, systemd, usbguard ? null, tunnel ? null }:
+{ lib, pkgs, cfg, systemd, usbguard ? null, tunnel ? null, maj ? null }:
 
 let
   # La surcouche copiée dans le magasin Nix, sans son banc d'essai ni ses notices (ou rien du tout).
@@ -25,6 +25,8 @@ let
     pkgs.pipewire # pw-record : la voix (touche tenue), mono 16 kHz, 30 s au plus, vers $XDG_RUNTIME_DIR/igor/voix.wav
   ] ++ lib.optionals (tunnel != null) [
     tunnel # igor-tunnel reprise : le seul geste de la pastille « Hors tunnel » (la fenêtre du système demande le mot de passe)
+  ] ++ lib.optionals (maj != null) [
+    maj # igor-maj-terminal : le bouton « Mettre à jour » du volet ouvre un terminal sur « igor-maj » (aucun argument)
   ] ++ lib.optionals (usbguard != null) [
     usbguard # usbguard watch | list-devices --blocked ; « pkexec usbguard allow-device <numéro> » (pkexec : celui du
     # système, /run/wrappers/bin, déjà sur le chemin de la session ; voir services/Usb.qml)
@@ -66,6 +68,7 @@ in
           export PATH='${lib.makeBinPath appeles}'":$PATH"
           export QS_CONFIG_PATH="$dossier"
           ${if usbguard != null then "export IGOR_USBGUARD=1" else "unset IGOR_USBGUARD"}
+          ${if maj != null then "export IGOR_MAJ=1" else "unset IGOR_MAJ"}
           exec ${lib.getExe pkgs.quickshell}
         fi
         exec ${lib.getExe pkgs.mako} ;;

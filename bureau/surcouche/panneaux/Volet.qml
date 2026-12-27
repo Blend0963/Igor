@@ -197,7 +197,7 @@ Panneau {
                 id: machine
                 readonly property bool disque: Igor.machine !== null && typeof Igor.machine.disqueTotal === "number" && Igor.machine.disqueTotal > 0 && typeof Igor.machine.disqueLibre === "number"
                 readonly property real plein: disque ? 1 - Igor.machine.disqueLibre / Igor.machine.disqueTotal : 0
-                visible: Energie.batterie || disque || Systeme.courante >= 0
+                visible: Energie.batterie || disque || Systeme.courante >= 0 || Systeme.majActive
                 width: parent.width
                 ecart: 8
                 Row {
@@ -227,6 +227,21 @@ Panneau {
                     titre: "Version " + Systeme.courante + " du système"
                     detail: Systeme.quand === "" ? "" : "mise en place " + Systeme.quand
                     Etiquette { text: "En service"; color: Theme.vertClair; font.pixelSize: 11; font.letterSpacing: 1.5; anchors.verticalCenter: parent.verticalCenter }
+                }
+                // Les mises à jour : ce que dit le relevé quotidien, et le bouton qui ouvre un terminal sur « igor-maj »
+                // (rien ne s'installe d'ici : la commande montre ce qui change, puis le système demande le mot de passe).
+                Ligne {
+                    visible: Systeme.majActive
+                    width: parent.width
+                    point: Systeme.majDisponibles ? "ambre" : ""
+                    titre: Systeme.majTitre
+                    detail: Systeme.majDetail
+                    Bouton {
+                        texte: "Mettre à jour"
+                        ton: Systeme.majDisponibles ? "or" : ""
+                        anchors.verticalCenter: parent.verticalCenter
+                        onActive: { Systeme.mettreAJour(); if (!Theme.demo) Bureau.fermer(); }
+                    }
                 }
                 Texte {
                     visible: Systeme.courante >= 0 && Systeme.gardees > 1

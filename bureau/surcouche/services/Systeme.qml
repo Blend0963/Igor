@@ -28,5 +28,31 @@ Singleton {
         if (ecart === 1) return "hier " + Qt.formatTime(d, "HH:mm");
         return d.toLocaleDateString(fr, a.getFullYear() === d.getFullYear() ? "d MMMM" : "d MMMM yyyy");
     }
+    // ----- les mises à jour (« igor-maj ») -----
+    // Le relevé vient du fichier d'état du service d'Igor (champ miseAJour), qui le lit lui-même dans un fichier du
+    // système : la surcouche ne vérifie rien. Elle ne met rien à jour non plus : le bouton ouvre un terminal sur la
+    // commande « igor-maj », qui montre ce qui change, demande confirmation, puis laisse le système demander le mot
+    // de passe. La commande lancée est fixe, sans argument.
+    readonly property bool majActive: Theme.demo || Quickshell.env("IGOR_MAJ") === "1"
+    readonly property var maj: Theme.demo ? (Quickshell.env("IGOR_OUVRIR") === "volet-maj" ? Demo.miseAJourDisponible : Demo.miseAJour)
+        : Igor.present && Igor.etat.miseAJour && typeof Igor.etat.miseAJour === "object" ? Igor.etat.miseAJour : null
+    readonly property bool majVerifiee: maj !== null && typeof maj.verifie === "number"
+    readonly property bool majDisponibles: maj !== null && typeof maj.depuis === "number" && Array.isArray(maj.entrees) && maj.entrees.length > 0
+    readonly property int majJours: majDisponibles ? Math.max(0, Math.floor((Igor.maintenant - maj.depuis) / 86400000)) : 0
+    readonly property string majTitre: majDisponibles ? "Mises à jour disponibles" : majVerifiee ? "Système à jour" : "Mises à jour"
+    readonly property string majDetail: {
+        var verifie = majVerifiee ? "vérifié " + ilYA(maj.verifie) : "pas encore vérifié";
+        if (!majDisponibles) return verifie;
+        return (majJours === 0 ? "depuis aujourd'hui" : majJours === 1 ? "depuis 1 jour" : "depuis " + majJours + " jours") + " · " + verifie;
+    }
+    function ilYA(ms) {
+        var s = Math.max(0, Math.round((Igor.maintenant - ms) / 1000));
+        if (s < 90) return "à l'instant";
+        if (s < 3600) return "il y a " + Math.round(s / 60) + " min";
+        if (s < 172800) return "il y a " + Math.round(s / 3600) + " h";
+        return "il y a " + Math.round(s / 86400) + " jours";
+    }
+    function mettreAJour() { if (!Theme.demo && majActive) Quickshell.execDetached(["igor-maj-terminal"]); }
+
     Loader { id: reel; active: !Theme.demo; source: "reel/SystemeReel.qml" }
 }

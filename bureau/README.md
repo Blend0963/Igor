@@ -136,10 +136,13 @@ Deux choses dans `$XDG_RUNTIME_DIR/igor/` (dossier en 700) ; elles disparaissent
  "machine": {"disqueLibre": 50000000000, "disqueTotal": 200000000000,
              "generation": {"numero": 142, "date": 1700000000000}, "generations": 12},
  "horsTunnel": false,
+ "miseAJour": {"verifie": 1700000000000, "depuis": null, "entrees": []},
  "ligne": "Igor est là"}
 ```
 
 `horsTunnel` dit si le coupe-circuit est en pause (`igor-tunnel pause`, portable NixOS) : le service le **lit** dans un fichier du système (`/run/igor-tunnel/pause`) ; il ne peut ni lancer ni arrêter la pause, et n'en dit rien au site.
+
+`miseAJour` est le relevé quotidien des mises à jour (portable NixOS, `igor-maj`) : l'heure du dernier relevé, depuis quand du nouveau existe (`null` : à jour) et quelles entrées ont avancé ; `null` s'il n'y a pas de relevé. Le service le **lit** dans un fichier du système (`/var/lib/igor-maj/etat.json`) ; il ne peut ni vérifier ni mettre à jour, et n'en dit rien au site.
 
 - `site` : `relie`, `hors_ligne` ou `refuse`. `presence` : `actif`, `verrouille`, `veille` ou `null`. Les heures sont en millisecondes, les tailles en octets.
 - Toute valeur inconnue vaut `null` ; `telephone` et `machine` peuvent être `null` en entier.

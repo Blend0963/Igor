@@ -168,6 +168,13 @@ def _dire_etat(e: dict) -> list:
             details.append(version)
         if details:
             lignes.append("Machine : " + ", ".join(details) + ".")
+    j = e.get("miseAJour")
+    if isinstance(j, dict) and _nombre(j.get("depuis")) and j.get("entrees"):
+        jours = max(0, int((time.time() * 1000 - j["depuis"]) // 86_400_000))
+        depuis = "" if jours == 0 else " depuis 1 jour" if jours == 1 else f" depuis {jours} jours"
+        lignes.append(f"Des mises à jour sont disponibles{depuis} (« igor-maj » dans un terminal pour les voir, puis les installer).")
+    elif isinstance(j, dict) and _nombre(j.get("verifie")):
+        lignes.append("Système à jour au dernier relevé (« igor-maj --verifier » pour vérifier maintenant).")
     t = e.get("telephone")
     if isinstance(t, dict):
         details = [d for d in ("joignable" if t.get("joignable") else "injoignable", _dire_batterie(t.get("batterie"), t.get("enCharge")), SONNERIES.get(t.get("sonnerie"))) if d]

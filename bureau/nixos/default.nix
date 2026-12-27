@@ -23,6 +23,7 @@ in
     ./habillage.nix # les couleurs et les polices d'Igor pour le terminal, les fichiers et le navigateur
     ./whonix.nix # Whonix : la passerelle Tor et le poste jetable (images à installer soi-même)
     ./demarrage.nix # le disque chiffré au démarrage : la maison (puce et Tang), une clé FIDO2, le mot de passe
+    ./maj.nix # la mise à jour assistée : le relevé quotidien, la notification, « igor-maj » (rien d'automatique)
   ];
 
   options.igor = {

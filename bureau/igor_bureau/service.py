@@ -13,7 +13,7 @@ import time
 
 from .capteurs import Releve
 from .client import Refuse, Silence, SiteErreur
-from .etat import concentration_propre, contenu_fichier, corps_etat, hors_tunnel as lire_hors_tunnel, position_propre, reponse_position_propre, telephone_propre
+from .etat import concentration_propre, contenu_fichier, corps_etat, hors_tunnel as lire_hors_tunnel, lire_mise_a_jour, position_propre, reponse_position_propre, telephone_propre
 from .fils import ERREUR_MAX, FILS_MAX, evenement_propre, fil_propre, id_fil_valide, recherche_propre, resumes_propres
 from .maison import RESULTATS_MAX, action_propre, question_propre, reponse_piece_propre, tuile_propre, tuiles_propres, une_ligne
 from .ordres import Ordres
@@ -50,9 +50,10 @@ def code_erreur(e: Exception) -> str:
 
 
 class Bureau:
-    def __init__(self, site, releveur, reglages, fichier, actions, log=None, horloge=time.monotonic, enregistrement=None, session=None, hors_tunnel=lire_hors_tunnel):
+    def __init__(self, site, releveur, reglages, fichier, actions, log=None, horloge=time.monotonic, enregistrement=None, session=None, hors_tunnel=lire_hors_tunnel, mise_a_jour=lire_mise_a_jour):
         self._site = site
         self._hors_tunnel = hors_tunnel            # la pause du coupe-circuit : seulement LUE (un fichier de /run)
+        self._mise_a_jour = mise_a_jour            # le relevé des mises à jour : seulement LU (un fichier de /var/lib)
         self._releveur = releveur
         self._reglages = reglages
         self._fichier = fichier
@@ -196,8 +197,12 @@ class Bureau:
             pause = self._hors_tunnel() is True
         except Exception:
             pause = False
+        try:
+            maj = self._mise_a_jour()
+        except Exception:
+            maj = None
         with self._verrou:
-            return contenu_fichier(self._releve, self._reglages, self._lien, self._concentration, self._telephone, self._site.maintenant_ms(), pause)
+            return contenu_fichier(self._releve, self._reglages, self._lien, self._concentration, self._telephone, self._site.maintenant_ms(), pause, maj)
 
     def _ecrire_fichier(self) -> None:
         with self._verrou:
