@@ -1,0 +1,134 @@
+"""Le pont entre la page embarquée et la prise locale du service d'Igor. Sans Qt : tout ici s'essaie seul.
+
+La page n'est pas crue sur parole (une faille du moteur web pourrait la prendre) : le pont ne relaie qu'une LISTE
+FERMÉE de commandes, celles de la fenêtre « Maison », et pour chacune une liste fermée d'arguments de forme simple.
+Ni `parler`, ni les fils, ni la voix, ni le téléphone, ni l'état du bureau ne passent par ici. Une demande fait 16 Kio
+au plus (la borne de la prise). La réponse du service est relayée sans y toucher : c'est lui qui borne et nettoie.
+
+Le pont ne décide rien, ne garde rien, n'écrit rien : ni fichier, ni journal. Le code de l'alarme le traverse et
+n'y reste pas.
+"""
+import json
+import socket
+
+DEMANDE_MAX = 16 * 1024
+REPONSE_MAX = 2 * 1024 * 1024       # un plan (256 Kio au plus) ou une vue (30 pièces) tiennent largement
+DELAI_S = 40                        # le service attend le site 20 s au plus, et le relit une fois si l'horloge est fausse
+
+_TEXTE = lambda v: isinstance(v, str) and len(v) <= 256           # noqa: E731
+_NOMBRE = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)   # noqa: E731
+_OBJET = lambda v: isinstance(v, dict)       # noqa: E731
+_LISTE = lambda v: isinstance(v, list)       # noqa: E731
+
+# commande -> {argument: forme}. Rien d'autre ne passe ; la validation fine (bornes, identifiants) est celle du service.
+COMMANDES = {
+    "maison_vue": {},
+    "maison_plan": {},
+    "maison_action": {"id": _TEXTE, "action": lambda v: v in ("basculer", "regler"), "quoi": lambda v: v in ("niveau", "blanc", "couleur"),
+                      "valeur": _NOMBRE, "confirme": _TEXTE},
+    "maison_ambiance": {"id": _TEXTE, "confirme": _TEXTE},
+    "maison_eteindre": {},
+    "maison_alarme": {"action": lambda v: v in ("armer", "desarmer"), "mode": _TEXTE, "confirme": _TEXTE,
+                      "code": lambda v: isinstance(v, str) and 4 <= len(v) <= 12 and v.isascii() and v.isdigit()},
+    "maison_appareils": {},
+    "maison_placer": {"rev": _TEXTE, "emplacements": _OBJET, "meubles": _LISTE},
+}
+
+REFUS = '{"ok":false,"erreur":"requete_invalide"}'
+ABSENT = '{"ok":false,"erreur":"service_absent"}'
+
+
+def demande_propre(texte) -> dict | None:
+    """La demande de la page, relue : un objet JSON, une commande de la liste, ses seuls arguments. Sinon None."""
+    if not isinstance(texte, str) or len(texte.encode("utf-8", "replace")) > DEMANDE_MAX - 64:
+        return None
+    try:
+        d = json.loads(texte)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(d, dict):
+        return None
+    commande = d.get("commande")
+    formes = COMMANDES.get(commande) if isinstance(commande, str) else None
+    if formes is None:
+        return None
+    propre = {"commande": commande}
+    for cle, valeur in d.items():
+        if cle == "commande":
+            continue
+        forme = formes.get(cle) if isinstance(cle, str) else None
+        if forme is None or not forme(valeur):
+            return None
+        propre[cle] = valeur
+    return propre
+
+
+def piece_propre(valeur) -> int | None:
+    """Le rang d'une pièce (1 à 9), ou None : jamais un nom."""
+    return valeur if isinstance(valeur, int) and not isinstance(valeur, bool) and 1 <= valeur <= 9 else None
+
+
+class Pont:
+    def __init__(self, prise: str, connecter=None, delai: float = DELAI_S):
+        self._prise = prise
+        self._connecter = connecter or self._ouvrir
+        self._delai = delai
+
+    def _ouvrir(self):
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(self._delai)
+        s.connect(self._prise)
+        return s
+
+    def _echanger(self, ligne: bytes) -> str:
+        """Une ligne à la prise ; rend la DERNIÈRE ligne de la réponse (celle qui porte `ok`), telle quelle."""
+        try:
+            s = self._connecter()
+        except OSError:
+            return ABSENT
+        try:
+            s.sendall(ligne)
+            recu = b""
+            while len(recu) <= REPONSE_MAX:
+                morceau = s.recv(65536)
+                if not morceau:
+                    break
+                recu += morceau
+        except OSError:
+            return ABSENT
+        finally:
+            try:
+                s.close()
+            except OSError:
+                pass
+        lignes = [l for l in recu.split(b"\n") if l.strip()]
+        if len(recu) > REPONSE_MAX or not lignes:
+            return ABSENT
+        try:
+            derniere = lignes[-1].decode("utf-8")
+            if not isinstance(json.loads(derniere), dict):
+                return ABSENT
+        except (ValueError, RecursionError):
+            return ABSENT
+        return derniere
+
+    def demander(self, texte) -> str:
+        """De la page vers le service : refusée ici si elle sort de la liste, sinon relayée ; la réponse revient telle quelle."""
+        demande = demande_propre(texte)
+        if demande is None:
+            return REFUS
+        ligne = (json.dumps(demande, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+        del demande
+        if len(ligne) > DEMANDE_MAX:
+            return REFUS
+        return self._echanger(ligne)
+
+    def session_verrouillee(self) -> bool | None:
+        """Pour l'hôte seul (jamais offert à la page) : l'écran est-il verrouillé ou en veille ? None : on ne sait pas."""
+        try:
+            r = json.loads(self._echanger(b'{"commande":"session"}\n'))
+        except ValueError:
+            return None
+        if r.get("ok") is not True or r.get("presence") is None:
+            return None
+        return r.get("presence") in ("verrouille", "veille")
