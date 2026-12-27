@@ -153,12 +153,12 @@ Ce que cela donne : le volet écrit dans **les mêmes fils que le téléphone** 
 - **Votre téléphone, par Igor** : lire les SMS, les notifications et les contacts, **envoyer un SMS, passer un appel**, demander la position du téléphone. Igor demande une confirmation avant un envoi, mais elle se donne dans la même conversation : celui qui tient la clé la donne lui-même.
 - **La voiture et le mur** : envoyer une destination à la voiture, afficher quelque chose sur le mur.
 - **Tous vos fils de discussion** : les lire, les exporter, les supprimer ; et **Igor Code**, qui travaille sur le serveur d'Igor (jamais sur ce PC), dans le réseau de la maison.
-- **Les pages d'administration** : les appareils (confirmer un appareil, en **révoquer** un, le téléphone compris, lever le verrou du désarmement), les **clés des services** (les remplacer), les réglages d'Igor, les **mises à jour**, le lien avec Home Assistant, la mémoire (la lire, l'exporter, retirer un fait).
+- **Les pages d'administration** : les appareils (confirmer un appareil, en **révoquer** un, le téléphone compris, lever le verrou du désarmement), les **clés des services** (les remplacer), les réglages d'Igor, les **mises à jour**, le lien avec Home Assistant, la mémoire (la lire, l'exporter, retirer un fait, et **tout effacer** : celui qui tient la clé peut vider d'un coup tout ce qu'Igor sait de vous, en deux temps, sans autre confirmation que la sienne ; ce qui est effacé ne se retrouve pas).
 
 Ce qui reste au téléphone, même pour un PC administrateur (vérifié par des essais du site) :
 
 - le PC **n'envoie, ne modifie et n'efface rien dans le carnet de la montre** : il le lit seulement ;
-- **aucun « tout effacer »** de vos données personnelles ne s'ouvre depuis un PC : ni le carnet de la montre, ni les trajets, ni la mémoire, ni la musique reconnue ;
+- les **« tout effacer »** du carnet de la montre, des trajets et de la musique reconnue ne s'ouvrent pas depuis un PC. **Celui de la mémoire d'Igor, lui, est ouvert au PC administrateur**, comme au téléphone administrateur (votre choix) ; il reste fermé au PC borné, qui n'entre pas dans la page Mémoire ;
 - le PC n'envoie ni position, ni trajet, et n'est jamais commandé comme un téléphone ;
 - les ordres que le PC accepte **du** site restent les trois mêmes (verrouiller, concentration, notification) : jamais de déverrouillage, jamais de commande libre. Et le PC n'exécute rien de ce qu'un fil contient : le volet n'affiche que du texte.
 

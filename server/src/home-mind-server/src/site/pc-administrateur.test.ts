@@ -12,6 +12,9 @@ import { deviceReach } from "./app-router.js";
 import { mountFils } from "./fils-routes.js";
 import { Fils, FilsRegistre } from "./fils.js";
 import { mountNotes } from "../notes/routes.js";
+import { mountMemoire } from "./memoire-routes.js";
+import { fausseMemoire } from "./coeur-test-kit.js";
+import { OrigineFaits } from "../memory/origine.js";
 import { NotesStore } from "../notes/store.js";
 import { ORDRES_BUREAU } from "./device-messages.js";
 import { InMemoryConversationStore } from "../memory/conversation-memory.js";
@@ -100,6 +103,7 @@ describe("un PC administrateur et le téléphone administrateur du même propri�
   let b: Bench;
   let modele: FauxModele;
   let notes: NotesStore;
+  let souvenirs: ReturnType<typeof fausseMemoire>;
   let tours: Array<{ owner: string; deviceId: string; reach: unknown; text: string; spoken?: boolean; sante?: boolean; son?: boolean; commune?: boolean }>;
   let appels: Array<{ service: string; ids: string[] }>;
   let tel: Send, pc: Send, borne: Send;
@@ -108,6 +112,7 @@ describe("un PC administrateur et le téléphone administrateur du même propri�
     const magasin = new InMemoryConversationStore();
     modele = new FauxModele(magasin);
     notes = new NotesStore();
+    souvenirs = fausseMemoire();
     tours = [];
     appels = [];
     const fils = new Fils({
@@ -119,6 +124,7 @@ describe("un PC administrateur et le téléphone administrateur du même propri�
       coeur: (router) => {
         mountFils(router, fils, "app", () => {}, () => "alex");
         mountNotes(router, { store: () => notes, proprietaire: () => "alex", log: () => {} }, "app");
+        mountMemoire(router, { memoire: souvenirs, origines: new OrigineFaits(":memory:"), conversations: magasin, proprietaire: () => "alex", log: () => {} }, "app");
       },
       ha: {
         states: async () => [{ entity_id: "light.salon", state: "on", attributes: {} }, { entity_id: "lock.entree", state: "locked", attributes: {} }],
@@ -195,7 +201,30 @@ describe("un PC administrateur et le téléphone administrateur du même propri�
     }
   });
 
-  it("aucun « tout effacer » de données personnelles n'est ouvert au PC : montre, trajets, moments, musique reconnue", async () => {
+  it("« tout effacer la mémoire » : rouvert au PC administrateur comme au téléphone administrateur, fermé au PC borné", async () => {
+    // Décision du propriétaire (27 décembre 2026) : parité avec le téléphone administrateur, pour la mémoire seulement.
+    for (const [nom, appareil] of [["téléphone", tel], ["PC", pc]] as const) {
+      await souvenirs.addFact("alex", "Vous buvez du thé.", "preference", 1);
+      const demande = await appareil("POST", "/memoire/effacement");
+      expect(demande.status, nom).toBe(200);
+      const { jeton, nombre } = await json(demande);
+      expect(nombre, nom).toBe(1);
+      // Sans le mot exact, rien ne part.
+      expect((await appareil("POST", "/memoire/effacement/confirmer", { jeton, mot: "oui" })).status, nom).not.toBe(200);
+      expect(souvenirs.faits.get("alex")?.length, nom).toBe(1);
+      expect((await appareil("POST", "/memoire/effacement/confirmer", { jeton, mot: "EFFACER" })).status, nom).toBe(200);
+      expect(souvenirs.faits.get("alex")?.length ?? 0, nom).toBe(0);
+    }
+    // Le PC borné : ni la demande, ni la confirmation d'un jeton obtenu ailleurs, ni même la lecture.
+    await souvenirs.addFact("alex", "Vous buvez du thé.", "preference", 1);
+    const { jeton } = await json(await tel("POST", "/memoire/effacement"));
+    expect((await borne("GET", "/memoire")).status).toBe(403);
+    expect((await borne("POST", "/memoire/effacement")).status).toBe(403);
+    expect((await borne("POST", "/memoire/effacement/confirmer", { jeton, mot: "EFFACER" })).status).toBe(403);
+    expect(souvenirs.faits.get("alex")?.length).toBe(1);
+  });
+
+  it("les autres « tout effacer » de données personnelles restent fermés au PC : montre, trajets, moments, musique reconnue", async () => {
     const gestes: Array<[string, string, unknown]> = [
       ["POST", "/montre/effacer-tout", { confirmer: true }], ["DELETE", "/voiture/trajets/t-1", undefined], ["POST", "/voiture/trajets", {}],
       ["POST", "/musique/reconnues/effacer-tout", { confirmer: true }], ["POST", "/moment", {}], ["DELETE", "/guidage/trace", undefined],
