@@ -26,7 +26,7 @@ HABIT = ("QWidget { background: #202020; color: #ece7de; font-family: 'Barlow'; 
          "QLabel#fil { background: #171717; border-radius: 10px; padding: 10px 12px; font-family: 'Rubik'; } "
          "QLineEdit { background: #171717; border: 0; border-radius: 10px; padding: 8px 10px; font-family: 'Rubik'; } "
          "QPushButton { background: #343434; border: 0; border-radius: 12px; padding: 8px 18px; min-height: 24px; } "
-         "QPushButton:disabled { color: #6f6a62; } QPushButton:default { background: #171717; } QPushButton:focus { outline: 2px solid #f0bd63; }")
+         "QPushButton:disabled { color: #767168; } QPushButton:default { background: #171717; } QPushButton:focus { outline: 2px solid #f0bd63; }")
 
 
 def detail_propre(sorte: str, ligne: str) -> dict | None:

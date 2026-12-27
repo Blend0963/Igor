@@ -16,8 +16,8 @@ let
   # Les jetons de Theme.qml (sans le « # »).
   c = {
     fond = "202020"; bosseHaut = "343434"; bosseBas = "292929"; creux = "171717";
-    texte = "ece7de"; doux = "a29c92"; muet = "6f6a62";
-    rouge = "e5323b"; rougeClair = "ff5a63";
+    texte = "ece7de"; doux = "a29c92"; muet = "767168";
+    rouge = "e5323b"; rougeClair = "ff6b73";
     ambre = "e2a94a"; ambreClair = "f0bd63";
     vert = "7fc79a"; vertClair = "9fcf9a";
     # Trois teintes de plus pour le terminal (bleu, mauve, turquoise), assourdies comme le reste de la palette.

@@ -24,10 +24,10 @@ Singleton {
     readonly property color creux: "#171717"
     readonly property color texte: "#ece7de"
     readonly property color doux: "#a29c92"
-    readonly property color muet: "#6f6a62"
+    readonly property color muet: "#767168"
     readonly property color ligne: Qt.rgba(1, 1, 1, 0.075)
     readonly property color rouge: "#e5323b"
-    readonly property color rougeClair: "#ff5a63"
+    readonly property color rougeClair: "#ff6b73"
     readonly property color ambre: Qt.rgba(226 / 255, 169 / 255, 74 / 255, 1)
     readonly property color ambreClair: "#f0bd63"
     readonly property color ambreSombre: "#c98f33"

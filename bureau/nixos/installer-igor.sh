@@ -209,8 +209,11 @@ maj() {
   revenir() {
     [ -n "$garde" ] || return 0
     if [ -z "$construit" ]; then
-      cp -p "$garde"/*.nix "$dossier/"
-      if [ -e "$garde/flake.lock" ]; then cp -p "$garde/flake.lock" "$dossier/"; else rm -f "$dossier/flake.lock"; fi
+      if ! { cp -p "$garde"/*.nix "$dossier/" && { [ ! -e "$garde/flake.lock" ] || cp -p "$garde/flake.lock" "$dossier/"; }; }; then
+        local ou="$garde"; garde=""
+        arret "je n'ai pas pu remettre les fichiers d'avant (disque plein ?). Ils sont dans $ou : recopiez-les dans $dossier avant tout redémarrage de la machine."
+      fi
+      [ -e "$garde/flake.lock" ] || rm -f "$dossier/flake.lock"
     fi
     rm -rf "$garde"; garde=""
   }

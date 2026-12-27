@@ -66,11 +66,18 @@ construire() {
   rm -rf "$ici"
   # À partir d'ici la version existe : igor.nix reste accordé à elle, même si son inscription au démarrage échoue.
   rm -f "$copie"; copie=""
+  inscrire
+}
+# Le témoin « a-inscrire » reste tant que la version construite n'est pas au menu de démarrage : sans lui, l'étape
+# relancée dirait « déjà allumé », alors que le portable redémarrerait sur l'ancienne version, sans le tunnel par exemple.
+inscrire() {
+  mkdir -p "$memoire" && : > "$memoire/a-inscrire" || dire "Je n'ai pas pu noter que l'inscription est en cours (disque plein ?)." >&2
   if ! nixos-rebuild boot --flake "$dossier#portable"; then
     dire "La version est construite, mais son inscription au menu de démarrage a échoué (la partition /boot est peut-être pleine)." >&2
-    dire "igor.nix garde le changement. NE REDÉMARREZ PAS avant d'avoir réglé ce que disent les lignes ci-dessus, puis : sudo nixos-rebuild boot --flake $dossier#portable" >&2
+    dire "igor.nix garde le changement. NE REDÉMARREZ PAS avant d'avoir réglé ce que disent les lignes ci-dessus, puis relancez : sudo igor-suite" >&2
     return 1
   fi
+  rm -f "$memoire/a-inscrire"
   dire "Construit. Ce sera en service au prochain redémarrage : sudo reboot"
 }
 
@@ -79,8 +86,9 @@ bloc() { sed -n "/^[[:space:]]*${1//./\\.}[[:space:]]*=[[:space:]]*{/,/^[[:space
 est_allume() { bloc "$1" | grep -qE "^[[:space:]]*${2//./\\.}[[:space:]]*=[[:space:]]*true;"; }
 allumer() { # allumer bloc réglage : « réglage = false; » devient « true; », dans ce bloc seulement
   est_allume "$1" "$2" && return 0
-  if [ -n "$(bloc "$1")" ] && ! bloc "$1" | grep -qE "^[[:space:]]*${2//./\\.}[[:space:]]*="; then
-    # Un igor.nix écrit avant que ce réglage n'existe : la ligne s'ajoute en tête du bloc.
+  # Un igor.nix écrit avant que ce réglage n'existe : la ligne s'ajoute en tête du bloc. Seulement s'il n'est écrit
+  # nulle part et si le bloc est simple (sans bloc dedans) : sinon, une définition en double ferait échouer la construction.
+  if [ "$(bloc "$1" | grep -c '{')" = 1 ] && bloc "$1" | head -n 1 | grep -qE '\{[[:space:]]*(#.*)?$' && ! grep -v '^[[:space:]]*#' "$reglages" | grep -qE "${2//./\\.}|${2%%.*}[[:space:]]*=[[:space:]]*\{"; then
     sed -i "/^[[:space:]]*${1//./\\.}[[:space:]]*=[[:space:]]*{/a\\    $2 = true;" "$reglages"
   fi
   sed -i "/^[[:space:]]*${1//./\\.}[[:space:]]*=[[:space:]]*{/,/^[[:space:]]*};/ s/^\([[:space:]]*${2//./\\.}[[:space:]]*=[[:space:]]*\)false;/\1true;/" "$reglages"
@@ -268,7 +276,7 @@ deposer_tunnel() {
   c="$(compte)"; ici="$(dirname "$conf_tunnel")"
   dire "Il faut le fichier WireGuard de ce portable, exporté du routeur de la maison. Il contient une clé : ne l'envoyez à personne."
   origine="$(demander "Où est ce fichier ? (par exemple /home/${c:-vous}/Téléchargements/portable.conf ; vide pour passer)" "")"
-  [ -n "$origine" ] || { dire "Passé."; return 1; }
+  [ -n "$origine" ] || { dire "Passé."; return 2; }
   [ -f "$origine" ] || { dire "Je ne trouve pas ce fichier." >&2; return 1; }
   if [ "$origine" -ef "$conf_tunnel" ]; then dire "C'est le fichier déjà en place : je le garde tel quel."; return 0; fi
   # Ce dossier porte aussi la configuration du bureau et du verrouillage, que votre session doit pouvoir lire : 755.
@@ -285,7 +293,7 @@ deposer_tunnel() {
     dire "Ce fichier ne convient pas : je ne l'ai pas déposé, et rien n'a changé. Corrigez-le, puis relancez : sudo igor-suite tunnel" >&2
     return 1
   fi
-  if [ -f "$conf_tunnel" ]; then cp -p "$conf_tunnel" "$conf_tunnel.avant" && chmod 600 "$conf_tunnel.avant" || { rm -f "$provisoire"; return 1; }; dire "L'ancien fichier est gardé : $conf_tunnel.avant"; fi
+  if [ -f "$conf_tunnel" ]; then cp -p "$conf_tunnel" "$conf_tunnel.avant" && chmod 600 "$conf_tunnel.avant" || { rm -f "$provisoire"; return 1; }; dire "L'ancien fichier est gardé : $conf_tunnel.avant (il contient l'ancienne clé : effacez-le quand le nouveau tunnel marche, sudo rm $conf_tunnel.avant)"; fi
   mv -f "$provisoire" "$conf_tunnel" || { dire "La copie a échoué." >&2; return 1; }
   dire "Fichier déposé dans $conf_tunnel, lisible de l'administrateur seul."
   if oui "Effacer l'original ($origine) ? La clé n'a pas à traîner ailleurs"; then
@@ -319,8 +327,8 @@ verifier_tunnel() { # verifier_tunnel fichier : ne montre que des noms de lignes
 
 faire_tunnel() {
   titre "Le tunnel de la maison"
-  if [ ! -f "$conf_tunnel" ]; then deposer_tunnel || return 0
-  elif oui "Un fichier WireGuard est déjà déposé. Le remplacer ?"; then deposer_tunnel || return 0; fi
+  if [ ! -f "$conf_tunnel" ]; then deposer_tunnel || { [ $? = 2 ]; return; }
+  elif oui "Un fichier WireGuard est déjà déposé. Le remplacer ?"; then deposer_tunnel || { [ $? = 2 ]; return; }; fi
   if ! verifier_tunnel "$conf_tunnel"; then dire "Corrigez le fichier (sudo nano $conf_tunnel), puis relancez : sudo igor-suite tunnel. Je n'ai rien changé." >&2; return 1; fi
   if est_allume igor.tunnel enable; then dire "Le tunnel est déjà allumé dans igor.nix. Un nouveau fichier est lu au prochain redémarrage."; return 0; fi
   dire "Une fois allumé, plus rien ne sort du portable hors du tunnel. Si le fichier est faux, il n'y aura PLUS DE RÉSEAU DU TOUT :"
@@ -475,6 +483,7 @@ faire_etat() {
   local c nom part; c="$(compte)"
   dit() { if "${@:2}"; then dire "  fait      $1"; else dire "  à faire   $1"; fi; }
   dit "le clavier français complet au démarrage" grep -q '^KEYMAP=fr-latin9' "$vconsole"
+  [ ! -e "$memoire/a-inscrire" ] || dire "  À FAIRE   inscrire la dernière version au menu de démarrage : ce qui est « fait » ci-dessous n'est pas encore en service (sudo igor-suite)"
   while IFS=$'\t' read -r nom part; do
     [ -n "$nom" ] || continue
     dire "  disque    $nom : $(facons "$part") façon(s) de l'ouvrir"
@@ -513,6 +522,10 @@ esac
 [ $# -le 1 ] || arret "une seule étape à la fois."
 [ "$(id -u)" = 0 ] || arret "lancez-moi avec sudo : sudo igor-suite"
 [ -f "$reglages" ] || arret "$reglages n'existe pas : posez d'abord Igor avec installer-igor.sh."
+if [ -e "$memoire/a-inscrire" ] && [ "$etape" != etat ]; then
+  dire "La dernière version construite n'a pas pu être inscrite au menu de démarrage : je recommence d'abord cela."
+  inscrire || exit 1
+fi
 if [ "$etape" = tout ]; then
   faire_etat
   # Une étape qui échoue n'empêche pas les suivantes : elle a dit pourquoi, et n'a rien laissé à moitié.

@@ -11,6 +11,7 @@
 set -euo pipefail
 
 atelier="${IGOR_SUITE_MEMOIRE:-/var/lib/igor-suite}"
+images="${IGOR_SUITE_IMAGES:-/var/lib/igor/whonix}"
 dire() { printf '%s\n' "$*"; }
 arret() { printf '%s\n' "$*" >&2; exit 1; }
 demander() { local r=""; read -r -p "$1 : " r || true; printf '%s' "$r"; }
@@ -44,6 +45,10 @@ dire "Vérification de la signature…"
 sans_droits gpg --batch --quiet --no-autostart --import "$t/cle" || arret "La clé n'a pas pu être lue : rien n'est installé."
 verdict="$(sans_droits gpg --batch --no-autostart --status-fd 1 --verify-options show-notations --verify "$t/signature" "$t/archive")" \
   || arret "SIGNATURE REFUSÉE : ce fichier n'est pas celui que cette clé a signé. Rien n'est installé ; téléchargez-le de nouveau."
+# gpg accepte aussi une clé révoquée ou périmée, avec un simple avertissement : ici, c'est non.
+if ! printf '%s\n' "$verdict" | grep -q '^\[GNUPG:\] GOODSIG ' || printf '%s\n' "$verdict" | grep -qE '^\[GNUPG:\] (REVKEYSIG|EXPKEYSIG|EXPSIG|BADSIG|ERRSIG|KEYREVOKED) '; then
+  arret "SIGNATURE REFUSÉE : la clé (ou la signature) est révoquée ou périmée. Rien n'est installé ; lisez la page de la clé sur le site officiel."
+fi
 # VALIDSIG : le dernier champ est l'empreinte de la clé PRINCIPALE, celle que montre le site.
 [ "$(printf '%s\n' "$verdict" | sed -n 's/^\[GNUPG:\] VALIDSIG .* \([0-9A-F]\{40\}\)$/\1/p')" = "$empreinte" ] \
   || arret "SIGNATURE REFUSÉE : la clé qui a signé n'a pas l'empreinte que vous avez recopiée. Rien n'est installé."
@@ -61,6 +66,10 @@ une() { # l'unique image dont le nom contient ce mot
 }
 passerelle="$(une gateway)" && poste="$(une workstation)" \
   || arret "Je ne reconnais pas les deux images (une « Gateway », une « Workstation ») dans l'archive : suivez WHONIX.md, étape 3."
-igor-whonix-installer passerelle "$passerelle"
-igor-whonix-installer poste "$poste"
+ranger() { # ranger rôle fichier : une image déjà en place reste (la passerelle y perdrait l'état de Tor)
+  if [ -e "$images/$1.qcow2" ]; then dire "L'image « $1 » est déjà en place : je la garde."; return 0; fi
+  igor-whonix-installer "$1" "$2" || arret "L'image « $1 » n'a pas pu être installée (les lignes ci-dessus disent pourquoi). Pour finir : sudo igor-suite vm ; ce qui est déjà en place sera gardé."
+}
+ranger passerelle "$passerelle"
+ranger poste "$poste"
 dire "Les deux images sont en place. Vous pouvez effacer ce que vous avez téléchargé."

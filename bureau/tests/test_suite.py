@@ -283,6 +283,26 @@ def test_flatpak_s_ajoute_a_un_igor_nix_plus_ancien_que_lui(poste):
     assert "  igor.bureau = {\n    applications.flatpak = true;\n" in f.read_text() and "boot --flake" in appels(poste)
 
 
+def test_un_bloc_complique_ne_recoit_pas_de_reglage_en_double(poste):
+    f = poste / "nixos/igor.nix"
+    avant = "".join(l for l in igor_nix().splitlines(True) if "applications." not in l).replace("igor.bureau = {\n", "igor.bureau = {\n    applications = {\n      distrobox = true;\n    };\n")
+    f.write_text(avant)
+    code, vu = lancer(poste, SUITE, "applis", reponses=[("Bazaar \\?", "oui")])
+    assert code != 0 and "écrivez vous-même" in vu and f.read_text() == avant
+
+
+def test_une_inscription_ratee_se_refait_avant_tout(poste):
+    (poste / "bin/nixos-rebuild").write_text(f'#!/bin/sh\necho "$@" >> {poste}/appels\n[ "$1" = build ] || [ -e {poste}/repare ]\n')
+    code, vu = lancer(poste, SUITE, "modules", reponses=[("igor-maj", "oui"), ("USBGuard, un appareil", "non")])
+    assert code != 0 and "NE REDÉMARREZ PAS" in vu
+    assert "pas encore en service" in lancer(poste, SUITE, "etat")[1]
+    code, vu = lancer(poste, SUITE, "tunnel")
+    assert code != 0 and "Le tunnel de la maison" not in vu
+    (poste / "repare").touch()
+    code, vu = lancer(poste, SUITE, "tunnel", reponses=[("Où est ce fichier", "")])
+    assert code == 0 and "Construit" in vu and not (poste / "memoire/a-inscrire").exists()
+
+
 def test_flathub_puis_flatseal(poste):
     (poste / "bin/flatpak").write_text(f"""#!/bin/sh
 echo "flatpak $@" >> {poste}/appels
@@ -330,6 +350,21 @@ def test_whonix_ne_s_installe_qu_avec_la_signature_de_la_cle_donnee():
         assert code == 0, vu
         assert (base / "installe").read_text() == "passerelle G\nposte W\n"
         (base / "installe").unlink()
+        # Interrompu à mi-chemin : l'image déjà en place est gardée, l'autre est installée.
+        (base / "images").mkdir()
+        (base / "images/passerelle.qcow2").write_text("G")
+        code, vu = essai(fpr, ("bonne version", "oui"))
+        assert code == 0 and (base / "installe").read_text() == "poste W\n"
+        (base / "installe").unlink()
+        # La même clé, révoquée : gpg dit encore « valable », pas nous.
+        bonne = (base / "cle").read_text()
+        rev = (base / f"g/openpgp-revocs.d/{fpr}.rev").read_text().replace(":-----BEGIN", "-----BEGIN")
+        (base / "rev").write_text(rev)
+        g("--import", str(base / "rev"))
+        (base / "cle").write_text(g("--armor", "--export", "essai@example.org"))
+        code, vu = essai(fpr)
+        assert code != 0 and "révoquée" in vu and not (base / "installe").exists()
+        (base / "cle").write_text(bonne)
         with (base / "a.xz").open("ab") as h:
             h.write(b"x")
         code, vu = essai(fpr)

@@ -3,8 +3,8 @@
    « allumé », rouge pour Igor et le danger ; Barlow pour les textes, Rubik pour les chiffres. Jamais de bleu nuit. */
 :root {
   --fond: #202020; --bosse-haut: #343434; --bosse-bas: #292929; --creux: #171717;
-  --texte: #ece7de; --doux: #a29c92; --muet: #6f6a62; --ligne: rgba(255, 255, 255, 0.075);
-  --rouge: #e5323b; --rouge-clair: #ff5a63; --ambre: rgb(226, 169, 74); --ambre-clair: #f0bd63; --ambre-sombre: #c98f33; --sur-ambre: #1a1408;
+  --texte: #ece7de; --doux: #a29c92; --muet: #767168; --ligne: rgba(255, 255, 255, 0.075);
+  --rouge: #e5323b; --rouge-clair: #ff6b73; --ambre: rgb(226, 169, 74); --ambre-clair: #f0bd63; --ambre-sombre: #c98f33; --sur-ambre: #1a1408;
   --vert: rgb(127, 199, 154);
   --police: "Barlow", sans-serif; --chiffres: "Rubik", sans-serif;
   --rayon-panneau: 28px; --rayon-carte: 20px; --rayon-tuile: 18px;
