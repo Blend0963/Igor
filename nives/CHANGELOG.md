@@ -4,6 +4,8 @@ Les premiers retours du bureau d'Igor sur un vrai portable. Rien ne change pour 
 
 - **Le son se règle** : la glissière du son restait à 0 et les touches du clavier ne faisaient rien. La surcouche ne recevait pas le volume de PipeWire ; c'est réparé, et un essai avec un vrai PipeWire le garde.
 - **Les ombres sans rayures** : les ombres des tuiles et des panneaux montraient des traits fins. Elles sont repeintes autrement, en dégradé continu.
+- **Après l'installation, une seule commande** : `sudo igor-suite` passe avec vous les mots de passe, la phrase du disque (ajouter la nouvelle, retirer l'ancienne une fois la nouvelle essayée au démarrage), l'empreinte, le tunnel, l'appairage, les modules, la clé FIDO2 et le micrologiciel. Chaque étape se saute ou se relance seule.
+- **Mettre à jour un portable déjà installé** : `sudo bash installer-igor.sh maj` corrige le clavier, fait suivre la version publiée d'Igor (les premiers portables suivaient une branche de travail et n'auraient rien reçu) et remet tout comme avant si la construction échoue.
 - **Les accents à la connexion et au démarrage** : la phrase du disque et l'écran de connexion utilisaient une vieille carte de clavier où la touche « é » écrit « { ». Un mot de passe avec un accent, choisi dans le bureau, y était refusé. Ils utilisent maintenant la carte française complète.
 - **L'œil d'Igor est centré** : sa pupille pouvait partir d'un demi-pixel de côté dans l'anneau.
 - **Le pointeur** : la flèche noire classique, la même dans tous les logiciels.
@@ -16,8 +18,8 @@ Les premiers retours du bureau d'Igor sur un vrai portable. Rien ne change pour 
 - **Des mouvements à ressort** : fenêtres, bureaux, panneaux et tuiles.
 - **La batterie redessinée** : un trait fin comme les autres pictogrammes, verte avec un petit éclair pendant la charge.
 - **Ce que les listes ne font pas** : un appareil Bluetooth qui réclame un code s'appaire avec `bluetoothctl`, un Wi-Fi d'entreprise avec `nmtui`. Un réseau caché n'apparaît pas.
-- **Ce qui est essayé** : le son avec un vrai PipeWire et une sortie factice ; les listes Wi-Fi et Bluetooth face à un faux NetworkManager et un faux BlueZ (le mot de passe lui parvient et n'apparaît pas dans le journal de la surcouche) ; les ombres et l'œil sur le banc sans écran ; la configuration par Hyprland lui-même. **Pas essayé sur le portable** : une vraie connexion Wi-Fi ou Bluetooth depuis les listes, le verre, les ressorts, le flou, l'ombre des fenêtres, le pointeur, les barres de titre et les pictogrammes ne se voient que sur un vrai écran.
-- **Pour l'avoir sur le portable** : `sudo nix flake update --flake /etc/nixos`, puis `sudo nixos-rebuild switch --flake /etc/nixos#portable`, puis fermer et rouvrir la session.
+- **Ce qui est essayé** : le son avec un vrai PipeWire et une sortie factice ; les listes Wi-Fi et Bluetooth face à un faux NetworkManager et un faux BlueZ (le mot de passe lui parvient et n'apparaît pas dans le journal de la surcouche) ; les ombres et l'œil sur le banc sans écran ; la configuration par Hyprland lui-même ; la phrase du disque avec le vrai `cryptsetup` sur des disques de test. **Pas essayé sur le portable** : une vraie connexion Wi-Fi ou Bluetooth depuis les listes, le verre, les ressorts, le flou, l'ombre des fenêtres, le pointeur, les barres de titre et les pictogrammes ne se voient que sur un vrai écran.
+- **Pour l'avoir sur le portable** : téléchargez à nouveau `installer-igor.sh` (guide `bureau/nixos/INSTALLER.md`), lancez `sudo bash installer-igor.sh maj`, fermez et rouvrez la session, puis `sudo igor-suite`.
 
 ## 0.113.0 — Les pages d'Igor en fenêtre, sur le portable
 

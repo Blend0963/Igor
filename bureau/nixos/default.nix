@@ -25,6 +25,7 @@ in
     ./demarrage.nix # le disque chiffré au démarrage : la maison (puce et Tang), une clé FIDO2, le mot de passe
     ./tunnel-etat.nix # l'état du tunnel, visible en permanence : le relevé pour le cadenas de la barre, deux notifications
     ./maj.nix # la mise à jour assistée : le relevé quotidien, la notification, « igor-maj » (rien d'automatique)
+    ./suite.nix # « igor-suite » : ce qui reste à faire après l'installation (mots de passe, disque, empreinte, tunnel…)
     ./fenetre.nix # la fenêtre « Maison » : la commande igor-fenetre, son moteur web, sa cloison
   ];
 

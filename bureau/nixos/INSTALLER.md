@@ -38,7 +38,7 @@ sudo nixos-rebuild switch
 
 ## 2. Poser les deux fichiers d'Igor
 
-> **Plus court : le script.** `installer-igor.sh` fait les étapes 1, 2 et 4 à votre place, avec le tunnel et les modules risqués éteints, puis `sudo bash installer-igor.sh tunnel` allume le tunnel une fois le fichier de l'étape 3 déposé :
+> **Plus court : le script.** `installer-igor.sh` fait les étapes 1, 2 et 4 à votre place, avec le tunnel et les modules risqués éteints :
 >
 > ```sh
 > curl -fsSL -o installer-igor.sh https://raw.githubusercontent.com/Blend0963/Igor/master/bureau/nixos/installer-igor.sh
@@ -46,7 +46,30 @@ sudo nixos-rebuild switch
 > sudo bash installer-igor.sh
 > ```
 >
-> Il n'efface aucun disque, n'écrit aucun secret et ne redémarre pas. Jamais essayé sur un vrai portable. La suite de ce guide décrit les mêmes étapes à la main.
+> Il n'efface aucun disque, n'écrit aucun secret et ne redémarre pas. **Après le redémarrage, `sudo igor-suite` fait le reste avec vous** (voir juste après). La suite de ce guide décrit les mêmes étapes à la main.
+>
+> **Sur un portable déjà installé**, `sudo bash installer-igor.sh maj` corrige le clavier du démarrage (les accents), suit la version publiée d'Igor et la met en service. Si la construction échoue, tout revient comme avant.
+
+### `sudo igor-suite` : tout ce qui vient après l'installation
+
+La commande passe les étapes dans l'ordre. Chacune se saute (Entrée), et se relance seule : `sudo igor-suite disque`, par exemple. `sudo igor-suite etat` dit ce qui est fait.
+
+| Étape | Ce qu'elle fait |
+|---|---|
+| `motdepasse` | le mot de passe du compte et celui de l'administrateur |
+| `disque` | ajoute votre nouvelle phrase sur **chaque** volume chiffré et la vérifie ; **après un redémarrage ouvert avec elle**, propose de retirer l'ancienne |
+| `empreinte` | enregistre un doigt et le vérifie |
+| `tunnel` | copie votre fichier WireGuard à sa place, ajoute les deux lignes que le routeur n'écrit pas, le contrôle, allume le tunnel et son coupe-circuit |
+| `appairer` | présente le portable à Igor, avec le code créé sur le site |
+| `modules` | USBGuard, avis de mise à jour, navigateur isolé, machine jetable, Whonix, un par un |
+| `cle` | prépare le démarrage pour une clé FIDO2, puis l'inscrit après un redémarrage |
+| `micrologiciel` | le BIOS et le lecteur d'empreinte |
+
+Les mots de passe et les phrases sont demandés par les outils du système : la commande ne les lit pas et ne les garde pas. Retirer l'ancienne phrase du disque est définitif : elle vérifie d'abord les deux phrases sur tous les volumes, et ne retire rien au moindre doute. Le démarrage sécurisé, le mot de passe du BIOS et l'ouverture du disque à la maison restent à la main (`DEMARRAGE.md`).
+
+**Essayé** avec le vrai `cryptsetup` sur des disques de test et de fausses commandes pour le reste ; **pas sur un vrai portable**.
+
+### À la main
 
 ```sh
 cd /etc/nixos
