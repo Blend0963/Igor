@@ -34,14 +34,20 @@ Singleton {
     // commande « igor-maj », qui montre ce qui change, demande confirmation, puis laisse le système demander le mot
     // de passe. La commande lancée est fixe, sans argument.
     readonly property bool majActive: Theme.demo || Quickshell.env("IGOR_MAJ") === "1"
-    readonly property var maj: Theme.demo ? (Quickshell.env("IGOR_OUVRIR") === "volet-maj" ? Demo.miseAJourDisponible : Demo.miseAJour)
+    readonly property var maj: Theme.demo ? (Quickshell.env("IGOR_OUVRIR") === "volet-maj" ? Demo.miseAJourDisponible : Demo.miseAJour)   // (« volet-maj-pause » : le relevé « à jour », pendant la pause)
         : Igor.present && Igor.etat.miseAJour && typeof Igor.etat.miseAJour === "object" ? Igor.etat.miseAJour : null
     readonly property bool majVerifiee: maj !== null && typeof maj.verifie === "number"
-    readonly property bool majDisponibles: maj !== null && typeof maj.depuis === "number" && Array.isArray(maj.entrees) && maj.entrees.length > 0
+    readonly property bool majDisponibles: maj !== null && typeof maj.depuis === "number"
+    // Des entrées du verrou que le relevé n'a pas su vérifier : on ne dit alors jamais « Système à jour ».
+    readonly property int majNonSuivies: maj !== null && typeof maj.nonSuivies === "number" && maj.nonSuivies > 0 ? Math.round(maj.nonSuivies) : 0
+    // Pendant la pause du coupe-circuit, le relevé ne se fait pas (il sortirait hors tunnel).
+    readonly property bool majEnPause: Theme.demo ? Quickshell.env("IGOR_OUVRIR") === "volet-maj-pause" : Igor.horsTunnel
     readonly property int majJours: majDisponibles ? Math.max(0, Math.floor((Igor.maintenant - maj.depuis) / 86400000)) : 0
-    readonly property string majTitre: majDisponibles ? "Mises à jour disponibles" : majVerifiee ? "Système à jour" : "Mises à jour"
+    readonly property string majTitre: majDisponibles ? "Mises à jour disponibles" : majVerifiee && majNonSuivies === 0 && !majEnPause ? "Système à jour" : "Mises à jour"
     readonly property string majDetail: {
         var verifie = majVerifiee ? "vérifié " + ilYA(maj.verifie) : "pas encore vérifié";
+        if (majEnPause) verifie = "relevé suspendu (hors tunnel)";
+        if (!majDisponibles && majNonSuivies > 0) return (majNonSuivies === 1 ? "1 entrée non vérifiée" : majNonSuivies + " entrées non vérifiées") + " · " + verifie;
         if (!majDisponibles) return verifie;
         return (majJours === 0 ? "depuis aujourd'hui" : majJours === 1 ? "depuis 1 jour" : "depuis " + majJours + " jours") + " · " + verifie;
     }

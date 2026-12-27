@@ -21,7 +21,7 @@ from faux import FaussesActions, FauxCapteurs, FauxSite, Journal, T
 from igor_bureau import ordres
 from igor_bureau.capteurs import Releve, Releveur
 from igor_bureau.config import Reglages
-from igor_bureau.etat import CHEMIN_MISE_A_JOUR, FichierEtat, contenu_fichier, corps_etat, lire_mise_a_jour
+from igor_bureau.etat import CHEMIN_MISE_A_JOUR, CHEMIN_VERROU, FichierEtat, contenu_fichier, corps_etat, lire_mise_a_jour
 from igor_bureau.service import Bureau
 
 RACINE = Path(__file__).resolve().parents[1]
@@ -46,12 +46,20 @@ def test_le_releve_se_lit_dans_un_fichier_du_systeme_et_ne_garde_que_des_formes_
     f = tmp_path / "etat.json"
     assert lire_mise_a_jour(f) is None
     f.write_text(json.dumps({"version": 1, "verifie": 1_700_000_000, "depuis": 1_699_740_800, "entrees": ["igor", "nixpkgs"], "verrou": "x"}))
-    assert lire_mise_a_jour(f) == {"verifie": 1_700_000_000_000, "depuis": 1_699_740_800_000, "entrees": ["igor", "nixpkgs"]}
+    assert lire_mise_a_jour(f) == {"verifie": 1_700_000_000_000, "depuis": 1_699_740_800_000, "entrees": ["igor", "nixpkgs"], "nonSuivies": 0}
     f.write_text(json.dumps({"version": 1, "verifie": 1_700_000_000, "depuis": None, "entrees": []}))
-    assert lire_mise_a_jour(f) == {"verifie": 1_700_000_000_000, "depuis": None, "entrees": []}
+    assert lire_mise_a_jour(f) == {"verifie": 1_700_000_000_000, "depuis": None, "entrees": [], "nonSuivies": 0}
+    # Des entrées que le relevé n'a pas su vérifier : leur nombre passe (borné), pour ne pas dire « à jour ».
+    f.write_text(json.dumps({"version": 1, "verifie": 1_700_000_000, "depuis": None, "entrees": [], "nonSuivies": 2}))
+    assert lire_mise_a_jour(f)["nonSuivies"] == 2
+    f.write_text(json.dumps({"version": 1, "verifie": 1_700_000_000, "depuis": None, "entrees": [], "nonSuivies": "<b>"}))
+    assert lire_mise_a_jour(f)["nonSuivies"] == 0
+    # Un nom que le service ne montre pas n'efface pas l'annonce : « depuis » reste.
+    f.write_text(json.dumps({"version": 1, "verifie": 1_700_000_000, "depuis": 1_699_740_800, "entrees": ["x" * 41]}))
+    assert lire_mise_a_jour(f) == {"verifie": 1_700_000_000_000, "depuis": 1_699_740_800_000, "entrees": [], "nonSuivies": 0}
     # Pas encore vérifié (ou relevé périmé par un verrou qui a changé).
     f.write_text(json.dumps({"version": 1, "verifie": None, "depuis": None, "entrees": []}))
-    assert lire_mise_a_jour(f) == {"verifie": None, "depuis": None, "entrees": []}
+    assert lire_mise_a_jour(f) == {"verifie": None, "depuis": None, "entrees": [], "nonSuivies": 0}
     # Des noms étranges, trop nombreux, ou un « depuis » sans entrée : rien d'inventé.
     f.write_text(json.dumps({"version": 1, "verifie": True, "depuis": 5, "entrees": ["ok", "<b>non</b>", 3, "x" * 80, "$(rm)"] + ["n"] * 30}))
     lu = lire_mise_a_jour(f)
@@ -67,6 +75,30 @@ def test_le_releve_se_lit_dans_un_fichier_du_systeme_et_ne_garde_que_des_formes_
     assert lire_mise_a_jour(tmp_path / "lien") is None
     (tmp_path / "dossier").mkdir()
     assert lire_mise_a_jour(tmp_path / "dossier") is None
+    # Un tube à la place du fichier : la lecture n'attend pas (le service ne se fige pas).
+    os.mkfifo(tmp_path / "tube")
+    assert lire_mise_a_jour(tmp_path / "tube") is None
+
+
+def test_un_releve_d_un_autre_verrou_n_annonce_plus_rien(tmp_path):
+    """Une mise à jour faite sans que le relevé ait été refait (pendant la pause du tunnel, hors ligne) : le volet
+    ne doit plus annoncer de mises à jour, ni dire « à jour »."""
+    assert CHEMIN_VERROU == "/etc/nixos/flake.lock"
+    import hashlib
+    verrou_ = tmp_path / "flake.lock"
+    verrou_.write_text("ancien verrou\n")
+    f = tmp_path / "etat.json"
+    f.write_text(json.dumps({"version": 1, "verifie": 1_700_000_000, "depuis": 1_699_740_800, "entrees": ["igor"], "nonSuivies": 0,
+                             "verrou": hashlib.sha256(verrou_.read_bytes()).hexdigest()}))
+    assert lire_mise_a_jour(f, verrou_)["depuis"] == 1_699_740_800_000
+    verrou_.write_text("nouveau verrou\n")
+    assert lire_mise_a_jour(f, verrou_) == {"verifie": None, "depuis": None, "entrees": [], "nonSuivies": 0}
+    # Verrou illisible (ailleurs que sur le portable) : le relevé est rendu tel quel.
+    assert lire_mise_a_jour(f, tmp_path / "absent")["depuis"] == 1_699_740_800_000
+    # Le verrou n'est que lu.
+    corps = PAQUET["etat.py"].split("def _lire_borne", 1)[1].split("\ndef contenu_fichier", 1)[0]
+    assert "O_RDONLY" in corps and "O_NOFOLLOW" in corps and "O_NONBLOCK" in corps
+    assert "O_WRONLY" not in corps and "O_RDWR" not in corps and "O_CREAT" not in corps and "unlink" not in corps
 
 
 def test_le_fichier_d_etat_porte_le_releve_et_rien_ne_part_au_site(tmp_path):
@@ -108,15 +140,16 @@ def test_le_paquet_ne_lance_rien_il_lit_un_fichier():
         notices = {id(n.value) for n in ast.walk(arbre) if isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant)}
         chaines = [n.value for n in ast.walk(arbre) if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in notices]
         for chaine in chaines:
-            if chaine == CHEMIN_MISE_A_JOUR:
+            if chaine in (CHEMIN_MISE_A_JOUR, CHEMIN_VERROU):
                 continue
             # Seule la commande « igor » en parle, dans une phrase affichée ; elle ne lance aucun programme.
             assert nom == "cli.py" or "igor-maj" not in chaine, (nom, chaine)
             assert "nixos-rebuild" not in chaine and "flake" not in chaine and chaine not in ("nix", "sudo", "pkexec", "foot"), (nom, chaine)
     assert [nom for nom, texte in PAQUET.items() if CHEMIN_MISE_A_JOUR in texte] == ["etat.py"]
     assert "subprocess" not in PAQUET["cli.py"]
+    assert [nom for nom, texte in PAQUET.items() if CHEMIN_VERROU in texte] == ["etat.py"]
     corps = PAQUET["etat.py"].split("def lire_mise_a_jour", 1)[1].split("\ndef ", 1)[0]
-    assert "write" not in corps and "unlink" not in corps and "subprocess" not in corps and '"w' not in corps
+    assert "write" not in corps and "unlink" not in corps and "subprocess" not in corps and '"w' not in corps and "open(" not in corps
 
 
 def test_la_surcouche_ne_lance_que_le_terminal_par_une_commande_fixe():
@@ -146,17 +179,18 @@ def test_le_module_donne_a_la_commande_un_chemin_et_des_dossiers_fixes():
 
 # ----- igor-maj à blanc -----
 
-def verrou(igor=A, nixpkgs=B, extra=None):
+def verrou(igor=A, nixpkgs=B, extra=None, archive=False):
     noeuds = {
         "root": {"inputs": {"igor": "igor", "nixpkgs": "nixpkgs"}},
         "igor": {"locked": {"type": "github", "owner": "Exemple", "repo": "Igor", "rev": igor, "lastModified": 1_780_000_000, "narHash": "sha256-AAA"},
                  "original": {"type": "github", "owner": "Exemple", "repo": "Igor", "dir": "bureau"}},
         "nixpkgs": {"locked": {"type": "github", "owner": "NixOS", "repo": "nixpkgs", "rev": nixpkgs, "lastModified": 1_781_000_000, "narHash": "sha256-BBB"},
                     "original": {"type": "github", "owner": "NixOS", "repo": "nixpkgs", "ref": "nixos-unstable"}},
-        # Jamais suivies : figée sur un commit, archive sans révision.
+        # Figée sur un commit : elle ne bouge jamais, on ne la regarde pas.
         "figee": {"locked": {"type": "github", "owner": "x", "repo": "y", "rev": C}, "original": {"type": "github", "owner": "x", "repo": "y", "rev": C}},
-        "archive": {"locked": {"type": "tarball", "url": "https://exemple.invalid/a.tar.xz", "narHash": "sha256-CCC"}, "original": {"type": "tarball", "url": "https://exemple.invalid/a.tar.xz"}},
     }
+    if archive:   # une archive : igor-maj ne sait pas la suivre
+        noeuds["archive"] = {"locked": {"type": "tarball", "url": "https://exemple.invalid/a.tar.xz", "narHash": "sha256-CCC"}, "original": {"type": "tarball", "url": "https://exemple.invalid/a.tar.xz"}}
     noeuds.update(extra or {})
     noeuds["root"]["inputs"] = {nom: nom for nom in noeuds if nom != "root"}
     # Une entrée d'une entrée (figée par le verrou du dépôt d'Igor) et une entrée qui en suit une autre : jamais suivies.
@@ -170,6 +204,7 @@ FAUX = {
     # git ls-remote -- <adresse> <motifs…> : répond d'après la table ; pas de table : hors ligne.
     "git": r'''#!/usr/bin/env bash
 echo "git $*" >> "$FAUX/journal"
+env | grep -o '^GIT_[A-Z_]*' | sort | tr '\n' ' ' > "$FAUX/git-env"
 [ -f "$FAUX/distant" ] || exit 128
 while [ $# -gt 0 ] && [ "$1" != "--" ]; do shift; done
 grep -F "$2 " "$FAUX/distant" | while read -r _ rev ref; do printf '%s\t%s\n' "$rev" "$ref"; done
@@ -189,11 +224,11 @@ esac
 ''',
     "nvd": '#!/usr/bin/env bash\necho "nvd $*" >> "$FAUX/journal"\n[ -f "$FAUX/sans-nvd" ] && exit 127\necho "[U.]  paquet-exemple  1.0 -> 1.1"\n',
     # sudo : note, puis lance la commande « en root » (le témoin « compte » le dit aux autres faux).
-    "sudo": '#!/usr/bin/env bash\necho "sudo $*" >> "$FAUX/journal"\n[ -f "$FAUX/sudo-refuse" ] && { echo "sudo: 3 incorrect password attempts" >&2; exit 1; }\necho root > "$FAUX/compte"\n"$@"; code=$?\nrm -f "$FAUX/compte"\nexit $code\n',
+    "sudo": '#!/usr/bin/env bash\necho "sudo $*" >> "$FAUX/journal"\n[ "$1" = -k ] && exit 0\n[ "$1" = -H ] && shift\n[ -f "$FAUX/sudo-refuse" ] && { echo "sudo: 3 incorrect password attempts" >&2; exit 1; }\necho root > "$FAUX/compte"\n"$@"; code=$?\nrm -f "$FAUX/compte"\nexit $code\n',
     "nixos-rebuild": r'''#!/usr/bin/env bash
 echo "nixos-rebuild $* [compte $(cat "$FAUX/compte" 2>/dev/null || echo moi)]" >> "$FAUX/journal"
 [ -f "$FAUX/bascule-echoue" ] && { echo "error: activation a échoué" >&2; exit 1; }
-ln -sfn "$(cat "$FAUX/construit")" "$FAUX/courant"
+if [ -f "$FAUX/bascule-autre" ]; then ln -sfn "$FAUX/autre" "$FAUX/courant"; else ln -sfn "$(cat "$FAUX/construit")" "$FAUX/courant"; fi
 ln -sfn system-44-link "$FAUX/profils/system"
 ''',
     # Les essais tournent parfois en root (conteneur) : la commande, elle, refuse root (essayé plus bas).
@@ -338,7 +373,7 @@ def test_le_releve_garde_la_date_de_premiere_detection(banc):
     assert banc.lancer("--verifier", IGOR_MAJ_ETAT=str(etat))[0] == 3
     g = json.loads(etat.read_text())
     assert g["entrees"] == [] and g["depuis"] is None and g["verifie"] is None
-    assert lire_mise_a_jour(etat) == {"verifie": None, "depuis": None, "entrees": []}
+    assert lire_mise_a_jour(etat) == {"verifie": None, "depuis": None, "entrees": [], "nonSuivies": 0}
 
 
 @sans_outils
@@ -353,7 +388,7 @@ def test_un_verrou_piege_ne_fait_rien_lancer(banc):
     }
     (banc.nixos / "flake.lock").write_text(verrou(extra=piege))
     code, sortie = banc.lancer("--verifier")
-    assert code == 0 and "2 entrées" in sortie, sortie
+    assert code == 0 and "2 entrées suivies" in sortie and "6 entrée(s) du verrou n'ont pas pu être vérifiées" in sortie, sortie
     journal = banc.journal()
     assert journal.count("ls-remote") == 2 and "PIRATE" not in journal and "ext::" not in journal and "upload-pack" not in journal
     assert not list(banc.t.rglob("PIRATE"))
@@ -373,6 +408,10 @@ def test_la_notification_dit_depuis_combien_de_jours_une_fois_par_jour(banc):
     assert banc.lancer("--avis")[0] == 0
     texte = notifs.read_text()
     assert "Des mises à jour sont disponibles depuis 3 jours." in texte and "Rien ne s'installe tout seul" in texte
+    # Sous un nom que les notifications demandées par le site (« Igor ») ne portent pas.
+    assert texte.splitlines()[:2] == ["-a", "Igor · système"]
+    from igor_bureau import actions
+    assert "Igor · système" not in Path(actions.__file__).read_text()
     # Une seconde fois dans la journée : rien de plus.
     assert banc.lancer("--avis")[0] == 0 and notifs.read_text() == texte
     # Le verrou a changé depuis le relevé (mise à jour faite) : silence.
@@ -416,7 +455,8 @@ def test_affichage_puis_refus_rien_n_est_change(banc):
     assert banc.verrou() == avant and "etc-nixos," not in journal
     # La préparation s'est faite dans une copie, effacée ensuite.
     assert re.search(r"nix flake update --flake \S+/nixos \[", journal) and str(banc.nixos) not in journal
-    assert not [p for p in banc.t.iterdir() if p.name.startswith("tmp.")]
+    assert re.search(rf"--flake {re.escape(str(banc.t / 'run'))}/igor-maj\.\w+/nixos \[", journal)      # dans le dossier de la session
+    assert not [p for p in banc.t.rglob("*") if p.name.startswith(("tmp.", "igor-maj."))]
     # Entrée seule, ou autre chose que « o » : c'est non.
     for clavier in ("\n", "y\n", "non\n", "ok\n"):
         assert banc.lancer(clavier=clavier)[0] == 1 and "sudo" not in banc.journal(), clavier
@@ -446,15 +486,17 @@ def test_succes_les_commandes_du_guide_puis_version_en_service(banc):
     assert code == 0, sortie
     lignes = [l for l in banc.journal().splitlines() if l.startswith(("sudo", "nixos-rebuild", "nix flake"))]
     # Exactement les commandes du guide, dans l'ordre, avec sudo, dans /etc/nixos.
+    # (« -H » : root avec son propre dossier personnel ; « sudo -k » à la fin : l'autorisation est rendue.)
     assert lignes[1:] == [
-        "sudo nix flake update",
+        "sudo -H nix flake update",
         f"nix flake update [dans {banc.nixos}, compte root]",
-        f"sudo nixos-rebuild switch --flake {banc.nixos}#portable",
+        f"sudo -H nixos-rebuild switch --flake {banc.nixos}#portable",
         f"nixos-rebuild switch --flake {banc.nixos}#portable [compte root]",
+        "sudo -k",
     ], lignes
     assert "compte moi" in lignes[0]
     assert banc.verrou() == verrou(igor=C)
-    assert "Version 44 en service." in sortie
+    assert "Version 44 en service : c'est bien le système qui vous a été montré." in sortie
     assert "Un redémarrage est conseillé" in sortie
     assert sortie.index("Installer cette mise à jour ?") < sortie.index("4. Installation")
     # Sans nvd, le détail vient de nix lui-même.
@@ -487,7 +529,51 @@ def test_authentification_refusee_ou_bascule_echouee_le_dit(banc):
     (banc.faux / "bascule-echoue").write_text("")
     code, sortie = banc.lancer(clavier="o\n")
     assert code == 1 and "activation a échoué" in sortie and "Le système n'est pas changé : version 43 en service" in sortie
-    assert "Version 44 en service." not in sortie
+    assert "Version 44 en service" not in sortie
+    # Dans les deux cas, l'autorisation de sudo est rendue à la sortie.
+    assert banc.journal().splitlines()[-1] == "sudo -k"
+
+
+@sans_outils
+def test_le_systeme_installe_n_est_pas_celui_montre_le_dit(banc):
+    (banc.faux / "autre").mkdir()
+    (banc.faux / "bascule-autre").write_text("")
+    code, sortie = banc.lancer(clavier="o\n")
+    assert code == 1 and "ce n'est PAS le système qui vous a été montré" in sortie, sortie
+    assert str(banc.faux / "nouveau") in sortie and str(banc.faux / "autre") in sortie
+    assert "c'est bien le système" not in sortie and banc.journal().splitlines()[-1] == "sudo -k"
+
+
+@sans_outils
+def test_les_reglages_git_de_la_session_ne_passent_pas(banc):
+    code, _ = banc.lancer("--verifier", GIT_ALLOW_PROTOCOL="file:ext", GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="protocol.ext.allow",
+                          GIT_CONFIG_VALUE_0="always", GIT_SSH_COMMAND="touch PIRATE", GIT_PROXY_COMMAND="touch PIRATE", GIT_EXEC_PATH="/tmp")
+    assert code == 0
+    assert (banc.faux / "git-env").read_text().split() == ["GIT_ASKPASS", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "GIT_TERMINAL_PROMPT"]
+    assert "http.followRedirects=false" in banc.journal()
+
+
+@sans_outils
+def test_une_entree_qu_on_ne_sait_pas_suivre_empeche_de_dire_a_jour(banc):
+    etat = banc.t / "ecrit.json"
+    # Une archive, un nom de plus de 40 caractères, une branche avec un espace (jamais « réparée » en une autre branche).
+    extra = {"n" * 41: {"locked": {"rev": A}, "original": {"type": "github", "owner": "a", "repo": "b"}},
+             "espace": {"locked": {"rev": A}, "original": {"type": "github", "owner": "a", "repo": "b", "ref": "ma in"}}}
+    (banc.nixos / "flake.lock").write_text(verrou(archive=True, extra=extra))
+    code, sortie = banc.lancer("--verifier", IGOR_MAJ_ETAT=str(etat))
+    assert code == 0 and "À jour" not in sortie and "3 entrée(s) du verrou n'ont pas pu être vérifiées" in sortie, sortie
+    assert banc.journal().count("ls-remote") == 2 and "main" not in banc.journal()
+    e = json.loads(etat.read_text())
+    assert e["nonSuivies"] == 3 and e["entrees"] == [] and e["depuis"] is None
+    assert lire_mise_a_jour(etat)["nonSuivies"] == 3
+    # Avec du nouveau ailleurs : l'annonce reste, et le compte aussi.
+    etat.unlink()
+    banc.distant({"Exemple/Igor HEAD": C, "NixOS/nixpkgs refs/heads/nixos-unstable": B})
+    code, sortie = banc.lancer("--verifier", IGOR_MAJ_ETAT=str(etat))
+    assert "disponibles : igor." in sortie and "3 autre(s)" in sortie and json.loads(etat.read_text())["nonSuivies"] == 3
+    # La surcouche ne dit « Système à jour » que sans entrée non vérifiée.
+    qml = SURCOUCHE["surcouche/services/Systeme.qml"]
+    assert 'majVerifiee && majNonSuivies === 0 && !majEnPause ? "Système à jour"' in qml and qml.count('"Système à jour"') == 1
 
 
 @sans_outils
@@ -507,7 +593,24 @@ def test_pendant_la_pause_du_tunnel_la_mise_a_jour_avertit_et_demande(banc):
     assert banc.journal() == ""                                   # rien n'a touché au réseau
     code, sortie = banc.lancer(clavier="o\nn\n")
     assert code == 1 and "À DÉCOUVERT" in sortie and "nix flake update --flake" in banc.journal() and "sudo" not in banc.journal()
-    assert "hors tunnel" in banc.lancer("--verifier")[1]
+    # « --verifier » pendant la pause : il ne vérifie pas, et le dit ; l'unité du système non plus, en silence.
+    (banc.faux / "journal").write_text("")
+    code, sortie = banc.lancer("--verifier")
+    assert code == 3 and "rien n'est vérifié" in sortie and "igor-tunnel reprise" in sortie and banc.journal() == ""
+    code, sortie = banc.lancer("--verifier", IGOR_MAJ_ETAT=str(banc.t / "ecrit.json"))
+    assert code == 3 and sortie == "" and banc.journal() == "" and not (banc.t / "ecrit.json").exists()
+    assert "relevé suspendu (hors tunnel)" in SURCOUCHE["surcouche/services/Systeme.qml"]
     # Sans pause : aucun avertissement.
     (banc.t / "pause").unlink()
-    assert "DÉCOUVERT" not in banc.lancer(clavier="n\n")[1] and "hors tunnel" not in banc.lancer("--verifier")[1]
+    assert "DÉCOUVERT" not in banc.lancer(clavier="n\n")[1] and "pause" not in banc.lancer("--verifier")[1]
+
+
+@sans_outils
+def test_une_pause_commencee_pendant_la_preparation_est_vue_avant_d_installer(banc):
+    # Le faux nvd met le coupe-circuit en pause : la question est reposée avant sudo.
+    (banc.t / "bin" / "nvd").write_text(f'#!/usr/bin/env bash\necho "[U.] paquet"\n: > "{banc.t / "pause"}"\n')
+    code, sortie = banc.lancer(clavier="o\nn\n")
+    assert code == 1 and "vient d'être mis en pause" in sortie and "sudo" not in banc.journal()
+    (banc.t / "pause").unlink()
+    code, sortie = banc.lancer(clavier="o\no\n")
+    assert code == 0 and "vient d'être mis en pause" in sortie and "Version 44 en service" in sortie

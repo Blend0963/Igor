@@ -30,7 +30,7 @@ Singleton {
     Component.onCompleted: {
         // La notification locale des mises à jour, telle que « igor-maj --avis » l'envoie.
         if (Theme.demo && Quickshell.env("IGOR_OUVRIR") === "notif-maj")
-            surgies = [faux("Igor", "bulle", "Mises à jour", "Des mises à jour sont disponibles depuis 3 jours. Rien ne s'installe tout seul : le volet d'Igor (« Mettre à jour ») ou la commande igor-maj.", [], false)];
+            surgies = [faux("Igor · système", "bulle", "Mises à jour", "Des mises à jour sont disponibles depuis 3 jours. Rien ne s'installe tout seul : le volet d'Igor (« Mettre à jour ») ou la commande igor-maj.", [], false)];
         if (Theme.demo && Quickshell.env("IGOR_OUVRIR") === "notifs")
             // Seulement ce qui existe : une notification d'une application, une d'Igor, un appareil USB bloqué.
             surgies = [

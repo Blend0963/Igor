@@ -8,6 +8,8 @@
 #      n'est téléchargé, rien n'est écrit dans /etc/nixos) et note le résultat dans /var/lib/igor-maj/etat.json,
 #      que tout le monde peut lire et que lui seul peut écrire. Une fois par jour au plus ; par le tunnel, comme
 #      tout ce qui sort du portable ; jamais pendant « igor-tunnel pause ». Hors ligne ou erreur : il se tait.
+#      LIMITE : l'adresse d'une entrée « git » vient de votre flake.nix (écrit par root) et peut désigner n'importe
+#      quel hôte en https, y compris du réseau local ; les redirections ne sont pas suivies.
 #   2. l'avis (« igor-maj-avis », unité de votre session) : lit ce fichier et envoie la notification locale.
 #   3. la commande « igor-maj », lancée par vous dans un terminal : elle prépare tout sans droit d'administrateur,
 #      demande confirmation, puis passe par « sudo » (le mot de passe est demandé par le système, jamais par Igor).
@@ -44,7 +46,9 @@ let
   ];
 
   # Les chemins sont fixés ici : une variable IGOR_MAJ_* posée dans la session n'y change rien.
+  # (Les variables GIT_* de la session sont retirées par la commande elle-même, avant tout appel à git.)
   envelopper = nom: ecrit: arguments: pkgs.writeShellScriptBin nom ''
+    unset BASH_ENV ENV
     ${if ecrit then "export IGOR_MAJ_ETAT=${releve}" else "unset IGOR_MAJ_ETAT"}
     export IGOR_MAJ_DOSSIER=/etc/nixos
     export IGOR_MAJ_MACHINE=portable

@@ -31,7 +31,7 @@ quickshell -p … ipc call igor volet                # les gestes : parler, vole
 | Variable | Effet |
 |---|---|
 | `IGOR_DEMO=1` | mode démonstration : toutes les sources sont remplacées par les données fictives du croquis |
-| `IGOR_OUVRIR=volet\|conversation\|volet-fil\|volet-fils\|lanceur-fils\|rapide\|indicateur\|lanceur\|notifs\|aide\|voix\|reglage\|volet-maj\|notif-maj` | en démonstration seulement : ce qui est ouvert au lancement |
+| `IGOR_OUVRIR=volet\|conversation\|volet-fil\|volet-fils\|lanceur-fils\|rapide\|indicateur\|lanceur\|notifs\|aide\|voix\|reglage\|volet-maj\|volet-maj-pause\|notif-maj` | en démonstration seulement : ce qui est ouvert au lancement |
 | `IGOR_SANS_ANIMATION=1` | aucune animation |
 
 Les calques s'appellent `igor-barre`, `igor-panneaux`, `igor-notifications`, `igor-indicateur` : le module NixOS demande à Hyprland son flou pour chacun, par son nom (`nixos/hyprland.nix`). Un nouveau calque doit y être ajouté.

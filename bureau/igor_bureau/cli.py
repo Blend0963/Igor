@@ -169,10 +169,12 @@ def _dire_etat(e: dict) -> list:
         if details:
             lignes.append("Machine : " + ", ".join(details) + ".")
     j = e.get("miseAJour")
-    if isinstance(j, dict) and _nombre(j.get("depuis")) and j.get("entrees"):
+    if isinstance(j, dict) and _nombre(j.get("depuis")):
         jours = max(0, int((time.time() * 1000 - j["depuis"]) // 86_400_000))
         depuis = "" if jours == 0 else " depuis 1 jour" if jours == 1 else f" depuis {jours} jours"
         lignes.append(f"Des mises à jour sont disponibles{depuis} (« igor-maj » dans un terminal pour les voir, puis les installer).")
+    elif isinstance(j, dict) and _nombre(j.get("verifie")) and _nombre(j.get("nonSuivies")) and j["nonSuivies"] > 0:
+        lignes.append(f"Mises à jour : rien de nouveau pour les entrées suivies, mais {round(j['nonSuivies'])} entrée(s) du verrou non vérifiée(s).")
     elif isinstance(j, dict) and _nombre(j.get("verifie")):
         lignes.append("Système à jour au dernier relevé (« igor-maj --verifier » pour vérifier maintenant).")
     t = e.get("telephone")

@@ -21,7 +21,7 @@ Singleton {
     // lui-même (la pastille doit se voir même si le service d'Igor est arrêté). La surcouche ne la lance jamais ;
     // elle peut seulement demander la reprise, par la même commande que vous, qui demande le mot de passe.
     property bool _pauseLue: false
-    readonly property bool horsTunnel: Theme.demo ? Quickshell.env("IGOR_OUVRIR") === "hors-tunnel" : (_pauseLue || (present && etat.horsTunnel === true))
+    readonly property bool horsTunnel: Theme.demo ? ["hors-tunnel", "volet-maj-pause"].indexOf(Quickshell.env("IGOR_OUVRIR")) >= 0 : (_pauseLue || (present && etat.horsTunnel === true))
     function reprendreTunnel() { if (!Theme.demo && !reprise.running) reprise.running = true; }
     Process { id: reprise; command: ["igor-tunnel", "reprise"] }
     Loader {

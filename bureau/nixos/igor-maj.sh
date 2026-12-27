@@ -18,6 +18,11 @@
 #   - les adresses lues dans flake.lock ne sont suivies que si elles ont une forme ordinaire (https, noms simples).
 set -u
 
+# Rien de la session ne règle git : ses variables (protocoles permis, réécriture d'adresses, configuration
+# glissée par l'environnement) sont retirées avant toute chose.
+for variable in $(compgen -v GIT_); do unset "$variable"; done
+unset variable
+
 DOSSIER="${IGOR_MAJ_DOSSIER:-/etc/nixos}"
 MACHINE="${IGOR_MAJ_MACHINE:-portable}"
 ETAT="${IGOR_MAJ_ETAT:-}"                                 # où le relevé s'écrit (l'unité du système seulement)
@@ -35,23 +40,25 @@ erreur() { printf '%s\n' "$*" >&2; }
 
 # ----- le relevé : les entrées du verrou ont-elles avancé sur leurs branches ? -----
 
-# Une ligne par entrée suivie : nom, genre, propriétaire, dépôt, adresse, branche, révision verrouillée.
-# Seules les entrées DIRECTES du verrou (celles de votre flake.nix : NixOS, Igor) sont suivies : celles qui en
-# dépendent (les entrées d'Igor lui-même, par exemple) sont figées par le verrou de leur dépôt et n'avancent
-# qu'avec lui. Une entrée figée sur un commit (« ?rev= ») ne bouge jamais : elle n'est pas suivie non plus.
+# Une ligne par entrée DIRECTE du verrou (celles de votre flake.nix : NixOS, Igor) : nom, genre, propriétaire,
+# dépôt, adresse, branche, révision verrouillée. Celles qui en dépendent (les entrées d'Igor lui-même, par
+# exemple) sont figées par le verrou de leur dépôt et n'avancent qu'avec lui : elles ne sont pas regardées.
+# Genre « figee » : figée sur un commit (« ?rev= »), elle ne bouge jamais. Genre « autre » : igor-maj ne sait pas
+# la suivre (archive, autre forge…) ; elle sera dite « non vérifiée », jamais « à jour ».
+# Une valeur vide devient « - » ; une valeur qui contient un blanc devient « ! », que tous les contrôles refusent.
 entrees() {
     jq -r '
         .nodes as $n | ($n[.root].inputs // {}) | to_entries[]
         | select((.value | type) == "string") | {key: .key, value: ($n[.value] // {})}
-        | select((.value.locked.rev | type) == "string" and (.value.original | type) == "object")
-        | select(.value.original.rev == null)
-        | select(.value.original.type == "github" or .value.original.type == "git")
-        | [.key, .value.original.type, (.value.original.owner // "-"), (.value.original.repo // "-"),
-           (.value.original.url // "-"), (.value.original.ref // "-"), .value.locked.rev]
-        | map(tostring | gsub("[\t\n\r ]"; "")) | map(if . == "" then "-" else . end) | @tsv' "$VERROU"
+        | (.value.original // {}) as $o
+        | [.key,
+           (if ($o.rev // null) != null then "figee" elif $o.type == "github" or $o.type == "git" then $o.type else "autre" end),
+           ($o.owner // "-"), ($o.repo // "-"), ($o.url // "-"), ($o.ref // "-"), (.value.locked.rev // "-")]
+        | map(tostring | if . == "" then "-" elif test("[[:space:]]") then "!" else . end) | @tsv' "$VERROU"
 }
 
-simple() { printf '%s' "$1" | grep -Eqx '[A-Za-z0-9_][A-Za-z0-9._-]{0,99}'; }
+# Un nom simple, de 40 caractères au plus : la même borne que le service d'Igor, qui relit le relevé (etat.py).
+simple() { printf '%s' "$1" | grep -Eqx '[A-Za-z0-9_][A-Za-z0-9._-]{0,39}'; }
 
 # La révision de la branche, demandée au dépôt (rien n'est téléchargé ni écrit). Rien sur la sortie : inconnue.
 revision_distante() {
@@ -62,35 +69,45 @@ revision_distante() {
         *) motifs=("refs/heads/$branche" "refs/tags/$branche" "refs/tags/$branche^{}") ;;
     esac
     GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ASKPASS=true \
-        timeout 40 git -c protocol.allow=never -c protocol.https.allow=always ls-remote -- "$adresse" "${motifs[@]}" 2> /dev/null \
+        timeout 40 git -c protocol.allow=never -c protocol.https.allow=always -c http.followRedirects=false ls-remote -- "$adresse" "${motifs[@]}" 2> /dev/null \
         | awk -F'\t' '$2 ~ /\^\{\}$/ { p = $1 } $2 ~ /^refs\/heads\// { h = $1 } { a = $1 }
                       END { print (h != "" ? h : (p != "" ? p : a)) }'
 }
 
-# Remplit AVANCEES (les noms des entrées qui ont bougé) et SUIVIES (leur nombre). Échec (hors ligne, verrou
-# illisible, réponse étrange) : code 3, et l'on ne dit rien.
+# Remplit AVANCEES (les noms des entrées qui ont bougé), SUIVIES (le nombre d'entrées vérifiées) et NON_SUIVIES
+# (le nombre d'entrées directes qu'on n'a pas su vérifier : elles empêchent de dire « à jour »). Échec (hors ligne,
+# verrou illisible, réponse étrange, pause du tunnel commencée en chemin) : code 3, et l'on ne dit rien.
 AVANCEES=()
 SUIVIES=0
+NON_SUIVIES=0
 relever() {
     local liste nom genre proprio depot adresse branche rev distante
     [ -r "$VERROU" ] || return 3
     liste="$(entrees)" || return 3
     AVANCEES=()
     SUIVIES=0
+    NON_SUIVIES=0
     while IFS=$'\t' read -r nom genre proprio depot adresse branche rev; do
         [ -n "$nom" ] || continue
+        [ "$genre" != figee ] || continue
+        NON_SUIVIES=$((NON_SUIVIES + 1)) # jusqu'à preuve du contraire
         simple "$nom" || continue
         printf '%s' "$rev" | grep -Eqx '[0-9a-f]{40}' || continue
         if [ "$genre" = github ]; then
-            simple "$proprio" && simple "$depot" || continue
+            simple "$proprio" && printf '%s' "$depot" | grep -Eqx '[A-Za-z0-9_][A-Za-z0-9._-]{0,99}' || continue
             adresse="https://github.com/$proprio/$depot"
-        else
+        elif [ "$genre" = git ]; then
             printf '%s' "$adresse" | grep -Eqx 'https://[A-Za-z0-9][A-Za-z0-9._/~+-]{2,200}' || continue
+        else
+            continue
         fi
         [ "$branche" = - ] || printf '%s' "$branche" | grep -Eqx '[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}' || continue
-        [ "$SUIVIES" -lt 40 ] || break
+        [ "$SUIVIES" -lt 40 ] || continue
+        # Jamais à découvert : si la pause du coupe-circuit commence pendant le relevé, on s'arrête là.
+        [ ! -e "$PAUSE" ] || return 3
         distante="$(revision_distante "$adresse" "$branche")"
         printf '%s' "$distante" | grep -Eqx '[0-9a-f]{40}' || return 3
+        NON_SUIVIES=$((NON_SUIVIES - 1))
         SUIVIES=$((SUIVIES + 1))
         [ "$distante" = "$rev" ] || AVANCEES+=("$nom")
     done <<< "$liste"
@@ -101,12 +118,12 @@ relever() {
 empreinte() { sha256sum "$VERROU" 2> /dev/null | cut -d' ' -f1; }
 
 # Le fichier d'état : écrit entier puis renommé, lisible de tous, modifiable par le seul compte du relevé.
-ecrire_etat() { # verifie depuis empreinte noms…
-    local verifie="$1" depuis="$2" marque="$3"
-    shift 3
+ecrire_etat() { # verifie depuis empreinte non-suivies noms…
+    local verifie="$1" depuis="$2" marque="$3" non_suivies="$4"
+    shift 4
     umask 022
-    jq -cn --argjson verifie "$verifie" --argjson depuis "$depuis" --arg verrou "$marque" \
-        '{version: 1, verifie: $verifie, depuis: $depuis, entrees: $ARGS.positional, verrou: $verrou}' --args "$@" \
+    jq -cn --argjson verifie "$verifie" --argjson depuis "$depuis" --arg verrou "$marque" --argjson non "$non_suivies" \
+        '{version: 1, verifie: $verifie, depuis: $depuis, entrees: $ARGS.positional, nonSuivies: $non, verrou: $verrou}' --args "$@" \
         > "$ETAT.nouveau" && mv -f "$ETAT.nouveau" "$ETAT"
 }
 
@@ -127,32 +144,41 @@ verifier() {
             return 0
         fi
     fi
-    # À la main pendant la pause du coupe-circuit : on le dit (l'unité du système, elle, ne tourne pas pendant la pause).
-    [ -n "$ETAT" ] || [ ! -e "$PAUSE" ] || erreur "(Le coupe-circuit est en pause : cette vérification sort hors tunnel.)"
+    # Pendant la pause du coupe-circuit, rien n'est vérifié : la question sortirait hors tunnel.
+    if [ -e "$PAUSE" ]; then
+        [ -n "$ETAT" ] || erreur "Le coupe-circuit est en pause : rien n'est vérifié (la question sortirait hors tunnel). Après « igor-tunnel reprise » : igor-maj --verifier"
+        return 3
+    fi
     relever
     code=$?
     if [ $code -ne 0 ]; then
         # Hors ligne ou erreur : silence. L'état reste ce qu'il était… sauf si le verrou a changé depuis (une mise
         # à jour faite entre-temps) : ce qu'il annonçait ne vaut plus, on n'annonce plus rien.
         if [ -n "$ETAT" ] && [ -f "$ETAT" ] && [ -n "$marque" ] && [ "${verrou:-}" != "$marque" ]; then
-            ecrire_etat null null "$marque"
+            ecrire_etat null null "$marque" 0
         fi
-        [ -n "$ETAT" ] || erreur "La vérification n'a pas pu se faire (pas de réseau, ou « $VERROU » illisible) : rien n'est dit."
+        [ -n "$ETAT" ] || erreur "La vérification n'a pas pu se faire (pas de réseau, « $VERROU » illisible, ou aucune entrée qu'igor-maj sache suivre) : rien n'est dit."
         return 3
     fi
     if [ ${#AVANCEES[@]} -eq 0 ]; then
-        [ -z "$ETAT" ] || ecrire_etat "$maintenant" null "$marque"
-        dire "À jour : aucune des $SUIVIES entrées suivies n'a avancé."
+        [ -z "$ETAT" ] || ecrire_etat "$maintenant" null "$marque" "$NON_SUIVIES"
+        if [ "$NON_SUIVIES" -gt 0 ]; then
+            dire "Aucune des $SUIVIES entrées suivies n'a avancé, mais $NON_SUIVIES entrée(s) du verrou n'ont pas pu être vérifiées"
+            dire "(igor-maj ne sait suivre que les dépôts git en https) : on ne peut pas dire « à jour »."
+        else
+            dire "À jour : aucune des $SUIVIES entrées suivies n'a avancé."
+        fi
         return 0
     fi
     if [ -n "$ETAT" ]; then
         # La date de première détection se garde tant qu'il reste quelque chose à prendre.
         if ! printf '%s' "${depuis:-}" | grep -Eqx '[0-9]{1,12}' || [ "${nombre:-0}" = 0 ] || [ "${verrou:-}" != "$marque" ]; then depuis="$maintenant"; fi
-        ecrire_etat "$maintenant" "$depuis" "$marque" "${AVANCEES[@]}"
+        ecrire_etat "$maintenant" "$depuis" "$marque" "$NON_SUIVIES" "${AVANCEES[@]}"
     fi
     local noms
     noms="$(printf '%s, ' "${AVANCEES[@]}")"
     dire "Des mises à jour sont disponibles : ${noms%, }."
+    [ "$NON_SUIVIES" -eq 0 ] || dire "($NON_SUIVIES autre(s) entrée(s) du verrou n'ont pas pu être vérifiées.)"
     dire "Pour voir ce qu'elles changent, puis les installer si vous le voulez : igor-maj"
     return 0
 }
@@ -188,7 +214,7 @@ avis() {
         rm -f "$temoin"
         : > "$temoin"
     fi
-    notify-send -a Igor "Mises à jour" "$(phrase_jours "$(jours "$depuis" "$maintenant")") Rien ne s'installe tout seul : le volet d'Igor (« Mettre à jour ») ou la commande igor-maj." 2> /dev/null || true
+    notify-send -a "Igor · système" "Mises à jour" "$(phrase_jours "$(jours "$depuis" "$maintenant")") Rien ne s'installe tout seul : le volet d'Igor (« Mettre à jour ») ou la commande igor-maj." 2> /dev/null || true
     return 0
 }
 
@@ -226,8 +252,9 @@ meme_noyau() {
     return 0
 }
 
+SUDO_DEMANDE=""
 mettre_a_jour() {
-    local travail copie liste nouveau avant apres
+    local travail copie liste nouveau avant apres pause_dite=""
     if [ ! -t 0 ]; then
         erreur "igor-maj se lance dans un terminal : il montre ce qui change et attend votre confirmation au clavier."
         return 2
@@ -245,12 +272,16 @@ mettre_a_jour() {
         dire "le tunnel de la maison : le réseau où vous êtes verrait ce que ce portable télécharge."
         dire "Pour la faire par le tunnel : répondez non, puis « igor-tunnel reprise »."
         confirmer "Continuer quand même, hors tunnel ?" || { dire "Rien n'est changé."; return 1; }
+        pause_dite=oui
         dire ""
     fi
 
-    travail="$(mktemp -d)" || return 1
+    # La copie de travail : dans le dossier de la session (en mémoire, vidé à la fermeture) plutôt que dans /tmp.
+    travail="$(mktemp -d -p "${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}" igor-maj.XXXXXXXX)" || return 1
+    # À la sortie, quelle qu'elle soit : la copie est effacée, et l'autorisation de sudo est rendue (sans cela, toute
+    # commande « sudo » tapée ensuite dans ce terminal passerait sans mot de passe pendant quelques minutes).
     # shellcheck disable=SC2064
-    trap "rm -rf '$travail'" EXIT
+    trap "rm -rf '$travail'; [ -z \"\$SUDO_DEMANDE\" ] || sudo -k" EXIT
     copie="$travail/nixos"
     mkdir "$copie" && cp -R "$DOSSIER/." "$copie/" || { erreur "« $DOSSIER » n'a pas pu être copié pour la préparation. Rien n'est changé."; return 1; }
 
@@ -290,10 +321,19 @@ mettre_a_jour() {
     confirmer "Installer cette mise à jour ?" || { dire "Rien n'est changé."; return 1; }
     dire ""
 
+    # La pause du coupe-circuit a pu commencer pendant la préparation : la même question, avant d'installer.
+    if [ -z "$pause_dite" ] && [ -e "$PAUSE" ]; then
+        dire "ATTENTION : le coupe-circuit vient d'être mis en pause. L'installation sortirait À DÉCOUVERT, sans le tunnel."
+        confirmer "Continuer quand même, hors tunnel ?" || { dire "Rien n'est changé."; return 1; }
+        dire ""
+    fi
+
+    # « sudo -H » : root travaille avec son propre dossier personnel, pas avec les réglages (git, nix) de votre compte.
     dire "4. Installation. Le système demande votre mot de passe (sudo)."
     avant="$(version)"
-    dire "\$ cd $DOSSIER && sudo nix flake update"
-    (cd "$DOSSIER" && sudo nix flake update) || {
+    SUDO_DEMANDE=oui
+    dire "\$ cd $DOSSIER && sudo -H nix flake update"
+    (cd "$DOSSIER" && sudo -H nix flake update) || {
         erreur ""
         erreur "Le verrou n'a pas pu être mis à jour (l'erreur est au-dessus). Le système n'est pas changé : version $(version) en service."
         return 1
@@ -301,12 +341,15 @@ mettre_a_jour() {
     if ! cmp -s "$VERROU" "$copie/flake.lock"; then
         erreur ""
         erreur "Les branches ont encore avancé pendant la préparation : ce qui s'installerait n'est plus ce qui vous a été"
-        erreur "montré. On s'arrête là. $VERROU est à jour, le SYSTÈME n'est pas changé (version $(version) en service)."
-        erreur "Relancez igor-maj pour voir ce nouvel état et l'installer."
+        erreur "montré. On s'arrête là : le SYSTÈME n'est pas changé (version $(version) en service)."
+        erreur "MAIS $VERROU porte maintenant ce nouvel état, que vous n'avez pas vu : toute reconstruction"
+        erreur "(« sudo nixos-rebuild switch… », même pour un simple changement de igor.nix) l'installerait."
+        erreur "Relancez igor-maj pour le voir avant : la liste « 1. Ce qui avance » dira « rien » (le verrou a déjà"
+        erreur "avancé), c'est le détail du point 3 qui montrera ce qui change."
         return 1
     fi
-    dire "\$ sudo nixos-rebuild switch --flake $DOSSIER#$MACHINE"
-    if ! sudo nixos-rebuild switch --flake "$DOSSIER#$MACHINE"; then
+    dire "\$ sudo -H nixos-rebuild switch --flake $DOSSIER#$MACHINE"
+    if ! sudo -H nixos-rebuild switch --flake "$DOSSIER#$MACHINE"; then
         apres="$(version)"
         erreur ""
         erreur "nixos-rebuild a échoué : son message est au-dessus, tel quel."
@@ -319,7 +362,17 @@ mettre_a_jour() {
         return 1
     fi
     dire ""
-    dire "Version $(version) en service."
+    # Le système mis en service est-il bien celui qui a été construit et montré ?
+    if [ "$(readlink -f "$COURANT")" != "$(readlink -f "$nouveau")" ]; then
+        erreur "ATTENTION : la version $(version) est en service, mais ce n'est PAS le système qui vous a été montré :"
+        erreur "  montré  : $(readlink -f "$nouveau")"
+        erreur "  installé : $(readlink -f "$COURANT")"
+        erreur "Quelque chose a changé entre la préparation et l'installation (un fichier de $DOSSIER, par exemple)."
+        erreur "Pour comparer : nvd diff $(readlink -f "$nouveau") $COURANT ; pour revenir à la version $avant : voir"
+        erreur "« Revenir en arrière » dans le guide."
+        return 1
+    fi
+    dire "Version $(version) en service : c'est bien le système qui vous a été montré."
     if meme_noyau "$DEMARRE" "$COURANT"; then
         dire "Pas besoin de redémarrer."
     else

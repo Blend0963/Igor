@@ -20,9 +20,11 @@ ni position, ni nom de réseau, ni pièce, ni texte de notification. Sa forme (v
      "horsTunnel": true | false,              la pause du coupe-circuit (« igor-tunnel pause »), LUE dans /run
      "miseAJour": {"verifie": ms | null,      le relevé quotidien des mises à jour (« igor-maj »), LU dans /var/lib :
                    "depuis": ms | null,       quand des mises à jour ont été vues pour la première fois (null : à jour)
-                   "entrees": ["igor", …]} | null,   les entrées du verrou qui ont avancé ; null : pas de relevé
+                   "entrees": ["igor", …],    les entrées du verrou qui ont avancé
+                   "nonSuivies": n} | null,   celles qu'on n'a pas su vérifier (n > 0 : on ne dit pas « à jour ») ; null : pas de relevé
      "ligne": "Igor est là"}                  une ligne toute faite pour l'écran verrouillé
 """
+import hashlib
 import json
 import math
 import os
@@ -166,26 +168,51 @@ def hors_tunnel(chemin=CHEMIN_PAUSE_TUNNEL) -> bool:
 # un compte à elle) et que ce service ne fait que lire. Il ne peut ni vérifier ni mettre à jour : ni commande de prise,
 # ni ordre du site (tests/test_maj.py). Rien de ce relevé ne part au site.
 CHEMIN_MISE_A_JOUR = "/var/lib/igor-maj/etat.json"
+CHEMIN_VERROU = "/etc/nixos/flake.lock"       # seulement lu, pour savoir si le relevé parle encore du même verrou
 _NOM_ENTREE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,39}")
 SECONDES_MAX = HEURE_MAX // 1000
 
 
-def lire_mise_a_jour(chemin=CHEMIN_MISE_A_JOUR) -> dict | None:
-    """Le relevé, réduit à deux heures (en ms) et à une courte liste de noms simples ; None s'il n'y en a pas."""
+def _lire_borne(chemin, maxi: int) -> bytes | None:
+    """Le contenu d'un vrai fichier (ni lien, ni tube, ni dossier), `maxi` octets au plus ; None sinon. Le fichier est
+    ouvert sans suivre un lien ni attendre un tube, puis c'est ce qui est ouvert qui est examiné (pas de course)."""
     try:
-        if not stat.S_ISREG(os.lstat(chemin).st_mode):
+        fd = os.open(chemin, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    except OSError:
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
             return None
-        with open(chemin, "rb") as f:
-            brut = f.read(8193)
-        e = json.loads(brut) if len(brut) <= 8192 else None
-    except (OSError, ValueError):
+        brut = os.read(fd, maxi + 1)
+        return brut if len(brut) <= maxi else None
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+
+
+def lire_mise_a_jour(chemin=CHEMIN_MISE_A_JOUR, verrou=CHEMIN_VERROU) -> dict | None:
+    """Le relevé, réduit à deux heures (en ms), une courte liste de noms simples et un compte ; None s'il n'y en a pas.
+    Si le verrou a changé depuis le relevé (une mise à jour faite entre-temps), ce qu'il annonçait ne vaut plus :
+    le relevé est rendu « pas encore vérifié », jamais « des mises à jour » ni « à jour »."""
+    brut = _lire_borne(chemin, 8192)
+    try:
+        e = json.loads(brut) if brut is not None else None
+    except ValueError:
         return None
     if not isinstance(e, dict) or e.get("version") != 1 or isinstance(e.get("version"), bool):
         return None
+    marque = e.get("verrou")
+    if isinstance(marque, str) and re.fullmatch(r"[0-9a-f]{64}", marque):
+        actuel = _lire_borne(verrou, 4_000_000)
+        if actuel is not None and hashlib.sha256(actuel).hexdigest() != marque:
+            return {"verifie": None, "depuis": None, "entrees": [], "nonSuivies": 0}
     liste = e.get("entrees") if isinstance(e.get("entrees"), list) else []
     entrees = [n for n in liste if isinstance(n, str) and _NOM_ENTREE.fullmatch(n)][:9]
     verifie, depuis = _nombre(e.get("verifie"), SECONDES_MAX), _nombre(e.get("depuis"), SECONDES_MAX)
-    return {"verifie": verifie * 1000 if verifie else None, "depuis": depuis * 1000 if depuis and entrees else None, "entrees": entrees}
+    # « depuis » vaut dès qu'une entrée est annoncée, même si son nom n'a pas la forme attendue (il n'est alors pas montré).
+    return {"verifie": verifie * 1000 if verifie else None, "depuis": depuis * 1000 if depuis and liste else None, "entrees": entrees,
+            "nonSuivies": _nombre(e.get("nonSuivies"), 99) or 0}
 
 
 def contenu_fichier(releve: Releve, reglages: Reglages, lien: str, concentration: dict, telephone, maintenant_ms: int, hors_tunnel: bool = False, mise_a_jour: dict | None = None) -> dict:
