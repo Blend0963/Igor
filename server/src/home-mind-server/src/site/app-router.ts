@@ -116,12 +116,17 @@ import { clientBehindProxy, signedHeadersPresent, verifySigned, type Signed } fr
 import { etatCle, roleEffectif, type LireEtat } from "./key-gate.js";
 import { appBureauRoutes, type Bureau } from "./app-bureau.js";
 import { appBureauMaisonRoutes } from "./app-bureau-maison.js";
+import { appBureauMaisonVueRoutes } from "./app-bureau-maison-vue.js";
+import { appBureauMaisonGestesRoutes } from "./app-bureau-maison-gestes.js";
+import type { PersoMaison } from "./mur/maison-perso.js";
 import { appBureauVoixRoutes, VOIX_MAX_OCTETS } from "./app-bureau-voix.js";
 
 export interface AppOptions {
   roles: readonly Role[];
   /** Le PC, appareil d'Igor (site/app-bureau.ts) : /bureau/*, pour un rôle `bureau`. */
   bureau?: Bureau;
+  /** Les choix du mur pour l'onglet Maison (mur/maison-perso.ts) : la fenêtre « Maison » du PC montre les mêmes ambiances et les mêmes tuiles. */
+  persoMaison?: () => PersoMaison;
   /** The reverse proxy's addresses: nobody else is answered. */
   trustedProxies: readonly string[];
   devices: DeviceRegistry;
@@ -508,7 +513,8 @@ export function createAppRouter(options: AppOptions): Router {
   // Le plan de la maison pour la maquette de l'application, et « Placer » (croquis 208). Il décrit un logement : jamais à la
   // voiture, à un rôle sans tableau de la maison, ni à un appareil dont personne ne répond. Le modifier : le téléphone du
   // propriétaire d'Igor, et lui seul (l'alarme et le mode invité ferment le mur, que tout le monde touche, pas ce téléphone).
-  const voitLePlan = (req: Signed): boolean => !!req.device!.owner && !req.role!.vehicle && req.role!.dashboards.length > 0;
+  // Le PC administrateur (fenêtre « Maison », 27 décembre 2026) le lit aussi sans tableau : un rôle `bureau` n'en porte pas. Le PC borné, non.
+  const voitLePlan = (req: Signed): boolean => !!req.device!.owner && !req.role!.vehicle && (req.role!.dashboards.length > 0 || (req.role!.bureau && appareilPersonnel(req.role!)));
   const placeLePlan = (req: Signed): boolean => voitLePlan(req) && appareilPersonnel(req.role!) && estProprietaireDIgor(req.device!.owner, options.proprietaire?.());
   const lisibleOuVoix = async (role: Role): Promise<(id: string) => boolean> => {
     const reach = await reachOf(role);
@@ -1100,7 +1106,14 @@ export function createAppRouter(options: AppOptions): Router {
   appPhoneRoutes(router, { phone: options.phone, bodyOf: (req) => object(req), log, now });
   appBureauRoutes(router, { bureau: options.bureau, bodyOf: (req) => object(req), log });
   // La maison et la voix du PC : après le refus de rôle posé par appBureauRoutes.
-  appBureauMaisonRoutes(router, { bureau: options.bureau, ha: options.ha, ask: options.ask, reach: reachOf, protegees: options.protectedEntities, bodyOf: (req) => object(req), log, now });
+  const outilsMaison = appBureauMaisonRoutes(router, { bureau: options.bureau, ha: options.ha, ask: options.ask, reach: reachOf, protegees: options.protectedEntities, bodyOf: (req) => object(req), log, now });
+  // La fenêtre « Maison » : au PC administrateur seulement (vue, ambiances, tout éteindre, armer l'alarme). Aucune route pour la serrure.
+  const fenetreMaison = {
+    outils: outilsMaison, ha: options.ha, reach: reachOf, protegees: options.protectedEntities, perso: options.persoMaison,
+    bloque: (id: string) => (options.devices.list().find((d) => d.id === id)?.wrongDisarm ?? 0) >= DISARM_TRIES,
+  };
+  appBureauMaisonVueRoutes(router, fenetreMaison);
+  appBureauMaisonGestesRoutes(router, { ...fenetreMaison, bodyOf: (req) => object(req), log });
   appBureauVoixRoutes(router, { bureau: options.bureau, transcribe: options.transcribe, bytesOf: bytes, log });
   appGuidageRoutes(router, { guidage, ...(traces ? { traces, leLong: leLongAutoradio } : {}), bodyOf: (req) => object(req), log });
   // Le cœur avant /reglages/cles : /reglages/coeur, /reglages/ha, puis les fils, la mémoire, les rappels, les coûts.

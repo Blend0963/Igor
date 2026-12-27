@@ -13,6 +13,9 @@ const ROLES = parseRoles({ roles: [
   { name: "muet", device: true, read: ["light.salon"], dashboards: ["igor-admin"] },
   { name: "autoradio", device: true, vehicle: true, talk: true, read: ["sensor.*"], dashboards: ["igor-voiture"] },
   { name: "sans-maison", device: true, read: ["*"], dashboards: [] },
+  // Le PC : aucun tableau. L'administrateur est l'appareil personnel de son propriétaire ; le borné n'est qu'un PC.
+  { name: "pc", device: true, bureau: true, admin: true, talk: true, read: ["*"], call: [{ services: ["*"], entities: ["*"] }] },
+  { name: "pc-borne", device: true, bureau: true, talk: true, read: ["light.*"] },
 ] });
 const PLAN = {
   v: 1, cadre: [100, 100, 900, 1300], hauteur: 118, murs: [[100, 100, 146, 1300]],
@@ -55,6 +58,29 @@ describe("le plan de la maison sur le téléphone", () => {
     expect((await (await b.device("autoradio"))("GET", "/toile/plan")).status).toBe(403);
     expect((await (await b.device("sans-maison"))("GET", "/toile/plan")).status).toBe(403);
     expect((await (await b.device("telephone", "Banc", null))("GET", "/toile/plan")).status).toBe(403);
+  });
+  it("le PC administrateur, sans tableau, lit le plan et le place comme le téléphone ; le PC borné n'a rien (403)", async () => {
+    deposer();
+    const pc = await b.device("pc");
+    const vu = await (await pc("GET", "/toile/plan")).json() as { plan: typeof PLAN; rev: string; modifiable: boolean };
+    expect(vu.plan).toEqual(PLAN);
+    expect(vu.modifiable).toBe(true);
+    expect((await pc("GET", "/toile/plan/appareils")).status).toBe(200);
+    const r = await pc("PUT", "/toile/plan", { rev: vu.rev, emplacements: { "light.salon": { x: 520, y: 410, z: 90 } }, meubles: [[[410, 320, 470, 620]]] });
+    expect(r.status).toBe(200);
+    expect((JSON.parse(readFileSync(path.join(dossier, FICHIER_PLAN), "utf8")) as typeof PLAN).emplacements).toEqual({ "light.salon": { x: 520, y: 410, z: 90 } });
+    // Le PC administrateur d'une autre personne lit, sans placer ; celui dont personne ne répond n'a rien.
+    const autre = await b.device("pc", "Banc", "Camille");
+    const lu = await (await autre("GET", "/toile/plan")).json() as { rev: string; modifiable: boolean };
+    expect(lu.modifiable).toBe(false);
+    expect((await autre("PUT", "/toile/plan", { rev: lu.rev, emplacements: {}, meubles: [[[410, 320, 470, 620]]] })).status).toBe(403);
+    expect((await (await b.device("pc", "Banc", null))("GET", "/toile/plan")).status).toBe(403);
+    const avant = readFileSync(path.join(dossier, FICHIER_PLAN), "utf8");
+    const borne = await b.device("pc-borne");
+    expect((await borne("GET", "/toile/plan")).status).toBe(403);
+    expect((await borne("GET", "/toile/plan/appareils")).status).toBe(403);
+    expect((await borne("PUT", "/toile/plan", { rev: lu.rev, emplacements: {}, meubles: [[[410, 320, 470, 620]]] })).status).toBe(403);
+    expect(readFileSync(path.join(dossier, FICHIER_PLAN), "utf8")).toBe(avant);
   });
   it("sans signature, rien", async () => {
     deposer();

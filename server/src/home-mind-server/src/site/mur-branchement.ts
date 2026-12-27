@@ -47,7 +47,7 @@ import { contexteDuTour } from "../pieces/demande.js";
 import type { EtatHa } from "../pieces/resolveurs.js";
 import { depuisComposition, pourLeRole } from "./toile-pieces.js";
 import type { GeoRelay } from "./geo-relay.js";
-import { memoirePerso } from "./mur/maison-perso.js";
+import { memoirePerso, type PersoMaison } from "./mur/maison-perso.js";
 import { memoirePlan, seulementPlacables, type Placable } from "./mur/plan.js";
 import { createEcransMurRouter, type RendezVous } from "./mur/ecrans.js";
 import { RecentsMur, fichierRecents } from "./mur/recents.js";
@@ -109,6 +109,8 @@ const TRANSITIONS_MS = 30_000;
 export interface BranchementMur {
   /** Ce qui se pose sur la maquette (« Placer », croquis 208), parmi ce que l'appareil qui demande peut lire. */
   placables: (lisible: (id: string) => boolean) => Promise<Placable[]>;
+  /** Les choix de la personne pour l'onglet Maison (masques, noms) : la fenêtre « Maison » du PC montre les mêmes. */
+  perso: () => PersoMaison;
   /** La toile, pour la voix (api/routes.ts) : publie la réponse d'une demande dite dans la maison. */
   voix: (question: string, reponse: string, composition?: Composition) => void;
   /** Les pièces d'une demande dite (api/routes.ts les pose sur le tour), ou undefined : clé retirée, pas de mur. */
@@ -465,6 +467,7 @@ export function brancherMur(o: {
       },
     });
   return {
+    perso: () => persoMaison.lire(),
     // Les mêmes appareils, sous les mêmes noms, que « Placer » au mur.
     placables: async (lisible) => (ecrans
       ? seulementPlacables(vueMaison(await ecrans.etats(), ecrans.pieces(), lisible, ecrans.registre?.(), { perso: persoMaison.lire(), modifier: false }).pieces.flatMap((x) => x.appareils))
