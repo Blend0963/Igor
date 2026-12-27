@@ -83,8 +83,13 @@ let
         },
         decoration = {
           rounding = 14,
-          blur = { enabled = true, size = 8, passes = 3 },
-          shadow = { enabled = true, range = 18, render_power = 3 },
+          -- Le verre : un flou large en quatre passes, un grain très fin (il casse les paliers des dégradés) et un
+          -- peu de couleur gardée à travers. Les menus et bulles des logiciels y ont droit aussi.
+          blur = { enabled = true, size = 10, passes = 4, noise = 0.018, contrast = 1.0, brightness = 0.9,
+                   vibrancy = 0.18, vibrancy_darkness = 0.3, popups = true },
+          -- L'ombre des fenêtres : large, douce, portée vers le bas, comme celle des panneaux de la surcouche.
+          shadow = { enabled = true, range = 36, render_power = 3, color = "rgba(00000070)",
+                     color_inactive = "rgba(00000040)", offset = "0 10", scale = 0.97 },
         },
         misc = {
           disable_hyprland_logo = true,

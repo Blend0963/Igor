@@ -34,30 +34,31 @@ Item {
             ctx.lineTo(x, y + r); ctx.arcTo(x, y, x + r, y, r);
             ctx.closePath();
         }
-        // Une ombre floue peinte à la main : un cœur plein puis des anneaux de plus en plus pâles. Le flou du
-        // canevas coûterait plusieurs secondes à l'ouverture d'un panneau ; ceci ne coûte presque rien.
+        // Une ombre floue peinte à la main : des aplats emboîtés, du plus large (à peine visible) au plus étroit, dont
+        // les transparences s'additionnent jusqu'à la force voulue. Aucun trait, donc aucune rayure, quelle que soit
+        // l'échelle de l'écran. Le flou du canevas coûterait plusieurs secondes à l'ouverture d'un panneau.
         //   dedans : l'ombre est celle d'un bord, portée vers l'intérieur (gorge).
         function halo(ctx, x, y, w, h, r, dx, dy, flou, rvb, alpha, dedans) {
-            var pas = 1.5, demi = flou / 2;
-            ctx.lineWidth = pas + 0.5;
-            if (dedans) {
-                ctx.strokeStyle = "rgba(" + rvb + "," + alpha.toFixed(3) + ")";
-                ctx.lineWidth = 16;
-                rond(ctx, x + dx - demi - 8, y + dy - demi - 8, w + 2 * demi + 16, h + 2 * demi + 16, r + demi + 8); ctx.stroke();
-                ctx.lineWidth = pas + 0.5;
-            } else {
-                ctx.fillStyle = "rgba(" + rvb + "," + alpha.toFixed(3) + ")";
-                rond(ctx, x + dx + demi, y + dy + demi, w - 2 * demi, h - 2 * demi, r - demi); ctx.fill();
+            if (flou <= 0 || alpha <= 0) return;
+            var demi = flou / 2, pas = Math.max(1, flou / 48), deja = 0;
+            ctx.fillRule = dedans ? Qt.OddEvenFill : Qt.WindingFill;
+            for (var e = demi; e >= -demi - 0.001; e -= pas) {
+                var t = Math.max(0, (e + demi) / flou);         // 0 au cœur de l'ombre, 1 à sa lisière
+                var voulu = alpha * (1 - t * t * (3 - 2 * t));
+                var a = (voulu - deja) / (1 - deja);            // ce qu'il faut ajouter pour arriver à « voulu »
+                if (a < 0.0015) continue;
+                deja = voulu;
+                ctx.fillStyle = "rgba(" + rvb + "," + a.toFixed(4) + ")";
+                if (dedans) {
+                    // tout ce qui est hors du contour rentré de « e » : un grand cadre percé
+                    rond(ctx, x + dx + e, y + dy + e, w - 2 * e, h - 2 * e, r - e);
+                    ctx.rect(x - 64, y - 64, w + 128, h + 128);
+                } else {
+                    rond(ctx, x + dx - e, y + dy - e, w + 2 * e, h + 2 * e, r + e);
+                }
+                ctx.fill();
             }
-            for (var e = -demi; e < demi; e += pas) {
-                var t = (e + demi) / flou;                      // 0 au cœur de l'ombre, 1 à sa lisière
-                var a = alpha * (1 - t * t * (3 - 2 * t));
-                if (a < 0.004) continue;
-                ctx.strokeStyle = "rgba(" + rvb + "," + a.toFixed(3) + ")";
-                if (dedans) rond(ctx, x + dx + e, y + dy + e, w - 2 * e, h - 2 * e, r - e);
-                else rond(ctx, x + dx - e, y + dy - e, w + 2 * e, h + 2 * e, r + e);
-                ctx.stroke();
-            }
+            ctx.fillRule = Qt.WindingFill;
         }
 
         onPaint: {

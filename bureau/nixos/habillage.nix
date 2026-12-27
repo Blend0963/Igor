@@ -161,12 +161,28 @@ in
           font-name = "${police} 11";
           document-font-name = "${police} 11";
           monospace-font-name = "${chasseFixe} 11";
+          icon-theme = "Adwaita";
+          cursor-theme = "Adwaita";
+          cursor-size = lib.gvariant.mkInt32 24;
         };
+        # Pas de boutons dans les barres de titre (fermer, agrandir) : les fenêtres se ferment au clavier
+        # (Super + Q) et se rangent toutes seules.
+        settings."org/gnome/desktop/wm/preferences".button-layout = ":";
       }];
+      # Le pointeur : la flèche noire classique, la même partout (Hyprland, GTK, Qt, logiciels X11).
+      environment.sessionVariables = { XCURSOR_THEME = "Adwaita"; XCURSOR_SIZE = "24"; };
+      # Les pictogrammes des logiciels GTK (dossiers, boutons) et de quoi lire leurs dessins vectoriels : sans eux,
+      # Nautilus affiche un carré flou « image manquante » à la place de chaque pictogramme.
+      environment.systemPackages = [ pkgs.adwaita-icon-theme pkgs.hicolor-icon-theme ];
+      programs.gdk-pixbuf.modulePackages = [ pkgs.librsvg ];
       environment.etc."xdg/gtk-3.0/settings.ini".text = ''
         [Settings]
         gtk-application-prefer-dark-theme=true
         gtk-font-name=${police} 11
+        gtk-icon-theme-name=Adwaita
+        gtk-cursor-theme-name=Adwaita
+        gtk-cursor-theme-size=24
+        gtk-decoration-layout=:
       '';
       # GTK 4 ne lit sa feuille que dans le dossier de l'utilisateur : un lien y est posé s'il n'y a rien (jamais
       # à la place d'une feuille à vous).

@@ -1,3 +1,18 @@
+## 0.114.0 — Le bureau du portable, après son premier vrai démarrage
+
+Les premiers retours du bureau d'Igor sur un vrai portable. Rien ne change pour la maison ni pour le téléphone.
+
+- **Le son se règle** : la glissière du son restait à 0 et les touches du clavier ne faisaient rien. La surcouche ne recevait pas le volume de PipeWire ; c'est réparé, et un essai avec un vrai PipeWire le garde.
+- **Les ombres sans rayures** : les ombres des tuiles et des panneaux montraient des traits fins. Elles sont repeintes autrement, en dégradé continu.
+- **L'œil d'Igor est centré** : sa pupille pouvait partir d'un demi-pixel de côté dans l'anneau.
+- **Le pointeur** : la flèche noire classique, la même dans tous les logiciels.
+- **Plus de croix dans les barres de titre** : les boutons « fermer » et « agrandir » des fenêtres sont retirés. Une fenêtre se ferme avec Super + Q.
+- **Les pictogrammes des logiciels** : Nautilus affichait un carré flou à la place de ses pictogrammes ; le jeu de pictogrammes manquait, il est installé.
+- **Ce qui manquait à un bureau** : la corbeille, les clés USB et disques externes dans le gestionnaire de fichiers (montés d'un clic, jamais tout seuls), et la fenêtre « Ouvrir un fichier » des logiciels.
+- **Des effets plus soignés** : un flou plus large et plus fin derrière la barre et les panneaux (avec un grain léger qui évite les paliers), y compris derrière les menus des logiciels, et une ombre large et douce sous les fenêtres.
+- **Ce qui est essayé** : le son avec un vrai PipeWire et une sortie factice ; les ombres et l'œil sur le banc sans écran ; la configuration par Hyprland lui-même. **Pas essayé sur le portable** : le flou, l'ombre des fenêtres, le pointeur, les barres de titre et les pictogrammes ne se voient que sur un vrai écran.
+- **Pour l'avoir sur le portable** : `sudo nix flake update --flake /etc/nixos`, puis `sudo nixos-rebuild switch --flake /etc/nixos#portable`, puis fermer et rouvrir la session.
+
 ## 0.113.0 — Les pages d'Igor en fenêtre, sur le portable
 
 - **Un script d'installation pour le portable** (`bureau/nixos/installer-igor.sh`) : après l'installateur graphique de NixOS, il pose les fichiers d'Igor, vérifie ce que l'installateur a fait (disque chiffré, pas de bureau concurrent), pose vos réglages et construit le bureau, tout ce qui est risqué éteint. `… tunnel` allume ensuite le tunnel après avoir vérifié la forme du fichier WireGuard, sans jamais l'afficher. Il n'efface aucun disque, n'écrit aucun secret et ne redémarre pas. Essayé sur un banc (dossier à la place de `/etc/nixos`, configuration évaluée), jamais sur un vrai portable.
