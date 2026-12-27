@@ -242,6 +242,18 @@ def test_le_processus_de_verrouillage_complete_logind(tmp_path):
     assert c.session() == "verrouille"
 
 
+def test_le_processus_de_verrouillage_d_un_autre_compte_ne_compte_pas(tmp_path):
+    """Un programme nommé « hyprlock » lancé par un autre compte ne fait pas dire « verrouillé »."""
+    (tmp_path / "200").mkdir()
+    (tmp_path / "200" / "comm").write_text("hyprlock\n")
+    assert reels.processus_present(str(tmp_path), ("hyprlock",)) is True
+    assert reels.processus_present(str(tmp_path), ("hyprlock",), uid=os.getuid()) is True
+    assert reels.processus_present(str(tmp_path), ("hyprlock",), uid=os.getuid() + 1) is False
+    lancer = FauxLancer({"loginctl": lambda a: "7\n" if "show-user" in a else "LockedHint=no\nIdleHint=no\n"})
+    c = reels.CapteursReels(Reglages(processus_verrou=("hyprlock",)), lancer=lancer, racine_sys=str(tmp_path), racine_proc=str(tmp_path), env={}, uid=os.getuid() + 1)
+    assert c.session() == "actif"
+
+
 def test_une_commande_absente_ne_donne_qu_une_valeur_manquante(tmp_path):
     c = reels.CapteursReels(Reglages(), lancer=FauxLancer({}), racine_sys=str(tmp_path), racine_proc=str(tmp_path), env={}, disque=lambda chemin: (200, 150, 50),
                             profils=str(tmp_path / "absent"))

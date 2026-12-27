@@ -91,9 +91,40 @@ LISTE = '''12: block id 1234:5678 serial "0001" name "Clé de 32 Go" hash "abc="
 
 def test_les_appareils_bloques_sont_lus_avec_ce_qu_ils_pretendent_etre():
     assert js("usb.js", "bloques", LISTE) == [
-        {"numero": 12, "nom": "Clé de 32 Go", "genres": "stockage"},
-        {"numero": 13, "nom": "Clavier  b USB /b".replace("  ", " "), "genres": "clavier ou souris, stockage"},
+        {"numero": 12, "nom": "Clé de 32 Go", "genres": "stockage", "empreinte": "abc="},
+        {"numero": 13, "nom": "Clavier  b USB /b".replace("  ", " "), "genres": "clavier ou souris, stockage", "empreinte": "x"},
     ]
+
+
+def test_un_clavier_n_est_jamais_tu_meme_annonce_en_dernier_parmi_beaucoup():
+    """Un appareil qui annonce son, imprimante, stockage, caméra PUIS clavier : « clavier » est dit, et en premier."""
+    ligne = '7: block id 1:2 serial "" name "Enceinte" hash "h" via-port "1" with-interface { 01:01:00 07:01:02 08:06:50 0e:01:00 e0:01:01 0b:00:00 09:00:00 ff:00:00 02:02:01 06:01:01 03:01:01 }'
+    g = js("usb.js", "bloques", ligne)[0]["genres"]
+    assert g.startswith("clavier ou souris, réseau ou modem, stockage")
+    for genre in ["son", "imprimante", "caméra", "sans fil", "lecteur de carte à puce", "concentrateur", "interface propre au fabricant", "appareil photo"]:
+        assert genre in g
+    c = js("usb.js", "corps", {"genres": g})
+    assert "clavier ou souris" in c and "taper à votre place" in c
+
+
+def test_une_classe_inconnue_ou_absente_est_dite_aussi():
+    assert js("usb.js", "bloques", '8: block id 1:2 name "x" hash "h" with-interface { 08:06:50 dc:01:01 }')[0]["genres"] == "stockage, genre inconnu (classe dc)"
+    sans = js("usb.js", "bloques", '9: block id 1:2 name "x" hash "h"')[0]
+    assert sans["genres"] == "" and "ne dit pas ce qu'il est" in js("usb.js", "corps", sans)
+    assert "taper à votre place" not in js("usb.js", "corps", {"genres": "stockage"})
+
+
+def test_le_bouton_n_autorise_que_l_appareil_annonce_pas_un_autre_qui_aurait_pris_son_numero():
+    """Le démon redémarre, les numéros repartent : le 12 d'une vieille notification peut être un autre appareil."""
+    assert js("usb.js", "encoreLeMeme", LISTE, 12, "abc=") is True
+    assert js("usb.js", "encoreLeMeme", LISTE, 13, "x") is True
+    autre = LISTE.replace('hash "abc="', 'hash "zzz="')
+    assert js("usb.js", "encoreLeMeme", autre, 12, "abc=") is False
+    assert js("usb.js", "encoreLeMeme", LISTE, 14, "x") is False          # autorisé depuis : plus dans les bloqués
+    assert js("usb.js", "encoreLeMeme", LISTE, 99, "abc=") is False
+    assert js("usb.js", "encoreLeMeme", "", 12, "abc=") is False
+    # Sans empreinte lisible, on ne peut pas reconnaître l'appareil : refus.
+    assert js("usb.js", "encoreLeMeme", '12: block id 1:2 name "x"', 12, "") is False
 
 
 def test_un_nom_hostile_est_nettoye_et_borne():
@@ -109,7 +140,7 @@ def test_un_nom_hostile_est_nettoye_et_borne():
 def test_un_nom_ne_peut_pas_se_faire_passer_pour_une_autre_ligne_ni_un_autre_champ():
     # Un nom qui contient de quoi imiter la suite de la règle, un numéro, ou des interfaces rassurantes.
     hostile = '15: block id 1:2 serial "" name "x\\" with-interface 08:06:50 name \\"Souris" hash "h" via-port "1" with-interface 03:01:01'
-    assert js("usb.js", "bloques", hostile) == [{"numero": 15, "nom": 'x" with-interface 08:06:50 name "Souris', "genres": "clavier ou souris"}]
+    assert js("usb.js", "bloques", hostile) == [{"numero": 15, "nom": 'x" with-interface 08:06:50 name "Souris', "genres": "clavier ou souris", "empreinte": "h"}]
     # Ce qui ne commence pas exactement par « <numéro>: block » n'est rien.
     for ligne in ['name "x"\n99: allow id 1:2 name "y"', ' 12: block id 1:2 name "x"', '-1: block name "x"', '1234567: block name "x"',
                   '0: block name "x"', '12; block name "x"', "", "12: blocked"]:
@@ -127,7 +158,8 @@ def test_seul_un_entier_donne_une_commande(v):
     assert js("usb.js", "commandeAutoriser", v) is None
 
 
-def test_la_commande_est_fixe_et_sans_permanence():
-    assert js("usb.js", "commandeAutoriser", 12) == ["usbguard", "allow-device", "12"]
-    assert js("usb.js", "commandeAutoriser", "007") == ["usbguard", "allow-device", "7"]
+def test_la_commande_est_fixe_sans_permanence_et_passe_par_la_confirmation_d_administrateur():
+    """Le compte n'a pas le droit d'autoriser : c'est polkit (pkexec) qui demande le mot de passe ou le doigt."""
+    assert js("usb.js", "commandeAutoriser", 12) == ["pkexec", "usbguard", "allow-device", "12"]
+    assert js("usb.js", "commandeAutoriser", "007") == ["pkexec", "usbguard", "allow-device", "7"]
     assert "-p" not in js("usb.js", "commandeAutoriser", 999999)

@@ -123,15 +123,27 @@ def camera_en_service(racine_proc: str = "/proc") -> bool:
     return False
 
 
-def processus_present(racine_proc: str, noms: tuple) -> bool:
-    """Un des programmes nommés tourne-t-il ? (le nom court de /proc/<pid>/comm)"""
+def processus_present(racine_proc: str, noms: tuple, uid: int | None = None) -> bool:
+    """Un des programmes nommés tourne-t-il ? (le nom court de /proc/<pid>/comm)
+    Avec `uid` : seulement les programmes de ce compte (le propriétaire de /proc/<pid>) ; un programme du même nom
+    lancé par un autre compte ne compte pas."""
     if not noms:
         return False
     try:
         pids = [n for n in os.listdir(racine_proc) if n.isdigit()]
     except OSError:
         return False
-    return any(_lire_fichier(os.path.join(racine_proc, pid, "comm")) in noms for pid in pids)
+    for pid in pids:
+        if _lire_fichier(os.path.join(racine_proc, pid, "comm")) not in noms:
+            continue
+        if uid is None:
+            return True
+        try:
+            if os.stat(os.path.join(racine_proc, pid)).st_uid == uid:
+                return True
+        except OSError:
+            continue
+    return False
 
 
 def lire_generations(dossier: str = PROFILS_NIX) -> tuple:
@@ -184,7 +196,7 @@ class CapteursReels:
 
     def session(self) -> str | None:
         presence = presence_de_logind(self._lancer(["loginctl", "show-session", self._session_id(), "-p", "LockedHint", "-p", "IdleHint"]))
-        if presence == "actif" and processus_present(self._proc, self._reglages.processus_verrou):
+        if presence == "actif" and processus_present(self._proc, self._reglages.processus_verrou, self._uid):
             return "verrouille"
         return presence
 

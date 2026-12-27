@@ -8,6 +8,8 @@
 # Puis les fils de discussion (une question part dans un vrai fil, la réponse arrive au fur et à mesure, le bouton
 # « Arrêter » apparaît, un fil trouvé par le lanceur s'ouvre et se continue), et USBGuard (un faux « usbguard » et un faux
 # « pgrep » : la notification d'un appareil bloqué au nom hostile ; les boutons ne sont pas appuyés : pas de pointeur ici).
+# Puis l'écran qui se verrouille PENDANT l'écoute (le micro s'arrête aussitôt, rien ne part), et enfin un PC borné
+# (le site lui ferme les fils : la question part par le chemin simple, le volet ne propose plus les fils).
 #
 #   nix shell nixpkgs#quickshell nixpkgs#sway nixpkgs#grim nixpkgs#wtype nixpkgs#fd -c bash bureau/surcouche/banc/essai-reel.sh
 #
@@ -182,6 +184,19 @@ grep -q "^voix 16044 0o600 b'RIFF' b'WAVE'" "$t/faux.log" || rate "l'enregistrem
 [ ! -e "$XDG_RUNTIME_DIR/igor/voix.wav" ] || rate "l'enregistrement n'a pas été supprimé"
 grep -q "'commande': 'fil_message', 'id': '[0-9a-f-]*', 'texte': 'allume la lampe du bureau'" "$t/faux.log" || rate "le texte reconnu n'est pas parti comme une question, dans un fil"
 geste fermer; sleep 1
+# L'écran se verrouille pendant l'écoute : l'enregistrement s'arrête dans la seconde, est supprimé, et rien ne part.
+: > "$t/micro.log"; avant_voix="$(grep -c "'commande': 'fil_message'" "$t/faux.log")"
+geste voixDebut; sleep 2
+[ "$(grep -c '^pw-record' "$t/micro.log")" = 1 ] || rate "le micro ne s'est pas ouvert avant le verrouillage de l'essai"
+kill -USR2 $F; sleep 2.5
+grep -q "arrêt par" "$t/micro.log" || rate "l'écran s'est verrouillé pendant l'écoute et le micro enregistre encore"
+[ ! -e "$XDG_RUNTIME_DIR/igor/voix.wav" ] || rate "l'enregistrement d'une écoute coupée par le verrouillage n'a pas été supprimé"
+grep -q "^voix annulee" "$t/faux.log" || rate "l'écoute coupée par le verrouillage n'a pas été annulée auprès du service"
+geste voixFin; sleep 2
+[ "$(grep -c "'commande': 'fil_message'" "$t/faux.log")" = "$avant_voix" ] || rate "une écoute coupée par le verrouillage est partie comme une question"
+[ "$(grep -c '^voix 16044' "$t/faux.log")" = 1 ] || rate "une écoute coupée par le verrouillage a été envoyée à la transcription"
+kill -USR2 $F; sleep 1
+geste fermer; sleep 1
 
 # --- USBGuard : un appareil bloqué, au nom hostile ---
 printf '%s\n' '12: block id 1234:5678 serial "x" name "Clavier <b>sûr</b> $(touch PIRATE4) \" with-interface 08:06:50" hash "h" parent-hash "p" via-port "1-2" with-interface { 03:01:01 08:06:50 } with-connect-type "hotplug"' > "$t/usb.txt"
@@ -191,6 +206,29 @@ grim "$ici/captures/reel-usb.png"
 [ ! -s "$t/usb.log" ] || rate "un appareil a été autorisé sans aucun geste : $(cat "$t/usb.log")"
 [ -z "$(find "$t" -name PIRATE4)" ] || rate "le nom d'un appareil USB a été exécuté"
 grep -q "usb\|USB\|1234:5678" "$t/faux.log" && rate "quelque chose d'un appareil USB est parti vers le service d'Igor"
+kill $Q $F 2>/dev/null; wait $Q $F 2>/dev/null
+
+# --- un PC borné : le site lui ferme les fils (le service rend « pas_le_droit ») ---
+rm -f "$t/usb.txt"
+IGOR_FAUX_BORNE=1 python3 "$ici/fauxigor.py" > "$t/faux-borne.log" 2>&1 & F=$!; sleep 1
+env --default-signal=INT quickshell -p "$surcouche/shell.qml" > "$t/qs-borne.log" 2>&1 & Q=$!; sleep 6
+geste volet; sleep 2
+wtype -s 800 -d 20 "quelle temperature" -s 300 -k Return; sleep 3
+grim "$ici/captures/reel-volet-borne.png"
+grep -q "'commande': 'parler', 'texte': 'quelle temperature'" "$t/faux-borne.log" || rate "PC borné : la question n'est pas partie par le chemin simple (parler)"
+grep -q "'commande': 'fil_message'" "$t/faux-borne.log" && rate "PC borné : un message est parti dans un fil"
+# La deuxième question ne redemande pas un fil : la surcouche a retenu que les fils sont fermés.
+wtype -s 400 -d 20 "et dehors" -s 300 -k Return; sleep 3
+grep -q "'commande': 'parler', 'texte': 'et dehors'" "$t/faux-borne.log" || rate "PC borné : la deuxième question n'est pas partie"
+[ "$(grep -c "'commande': 'fil_nouveau'" "$t/faux-borne.log")" = 1 ] || rate "PC borné : $(grep -c "'commande': 'fil_nouveau'" "$t/faux-borne.log") demandes de fil (une seule attendue, la première)"
+geste fermer; sleep 1
+# Le lanceur ne cherche plus dans les fils, et n'en propose pas.
+geste lanceur; sleep 1
+wtype -s 300 -d 20 "vacances"; sleep 3
+grim "$ici/captures/reel-lanceur-borne.png"
+grep -q "'commande': 'fils'" "$t/faux-borne.log" && rate "PC borné : le lanceur cherche encore dans les fils"
+geste fermer; sleep 1
+if grep -E "qml|\.qml" "$t/qs-borne.log" | grep -E "WARN|ERROR"; then echo "ÉCHEC : QML se plaint (PC borné)"; code=1; fi
 kill $Q $S $F 2>/dev/null; wait 2>/dev/null
 
 grep -q "'commande': 'piece'" "$t/faux.log" || rate "la pièce n'a pas été demandée à la prise"

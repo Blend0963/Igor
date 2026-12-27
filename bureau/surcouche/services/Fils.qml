@@ -26,6 +26,14 @@ Singleton {
     property string etat: ""               // ce qu'Igor est en train de faire, en une ligne
     property string avis: ""
     property var _enCours: null            // la demande dont on lit le flux
+    // Un PC borné : le site lui ferme les fils (le service répond « pas_le_droit »). On le retient à la première
+    // réponse : les questions partent alors par le chemin simple (« parler » : une question, une réponse, rien dans
+    // la liste des fils), et ni le volet ni le lanceur ne proposent plus les fils. Oublié quand le lien avec Igor
+    // change (le rôle de ce PC a pu changer sur le site).
+    property bool sansFils: false
+    readonly property bool _relie: Igor.relie
+    on_RelieChanged: sansFils = false
+    readonly property string phraseSansFils: "Sur ce PC, Igor répond aux questions simples. Les fils de discussion restent sur le téléphone et le site."
     // Les messages : { moi: bool, texte: string, erreur: bool, etapes: string (une étape par ligne) }
     readonly property ListModel messages: ListModel {}
 
@@ -55,8 +63,11 @@ Singleton {
         messages.append({ moi: false, texte: "", erreur: false, etapes: "" });
         var rang = messages.count - 1;
         if (Theme.demo) { faux.reste = Demo.reponse; faux.rang = rang; faux.start(); return; }
+        if (sansFils) { parler(rang, texte); return; }
         if (courant !== "") { envoyer(rang, texte); return; }
         Igor.demande({ commande: "fil_nouveau" }, null, function (o) {
+            // Les fils sont fermés à ce PC : la même question part par le chemin simple, sans rien redemander.
+            if (!o.ok && o.erreur === "pas_le_droit") { sansFils = true; fermerLesFils(); parler(rang, texte); return; }
             if (!o.ok || !uuid(o.id)) { finir(rang, Igor.phrase(o.ok ? "erreur" : o.erreur), true); return; }
             courant = o.id; titre = ""; code = false; avant = 0;
             envoyer(rang, texte);
@@ -87,6 +98,26 @@ Singleton {
                 }
             }, 630000);
     }
+    // Le chemin simple d'un PC borné : la question, la réponse au fur et à mesure, rien d'autre.
+    function parler(rang, texte) {
+        _enCours = Igor.demande({ commande: "parler", texte: texte },
+            function (o) {
+                if (rang < messages.count && typeof o.texte === "string") messages.setProperty(rang, "texte", (messages.get(rang).texte + o.texte).slice(0, 32000));
+            },
+            function (o) {
+                _enCours = null;
+                if (o.ok) {
+                    if (typeof o.reponse === "string" && o.reponse !== "" && rang < messages.count) messages.setProperty(rang, "texte", o.reponse.slice(0, 32000));
+                    finir(rang, "", false);
+                } else finir(rang, o.erreur === "pas_le_droit" ? "Ce PC n'a pas le droit de parler à Igor." : Igor.phrase(o.erreur), true);
+            }, 630000);
+    }
+    function fermerLesFils() {
+        courant = ""; titre = ""; code = false; avant = 0;
+        liste = []; resultats = []; pour = "";
+        attenteListe.stop(); attenteRecherche.stop();
+        if (vue === "liste") vue = "";
+    }
     function finir(rang, texte, erreur) {
         occupe = false; etat = "";
         if (rang >= messages.count) return;
@@ -101,6 +132,8 @@ Singleton {
     function arreter() {
         if (!occupe) return;
         if (Theme.demo) { faux.stop(); occupe = false; etat = ""; return; }
+        // Le chemin simple n'a pas d'arrêt côté site : on cesse d'écouter (le service aussi).
+        if (sansFils) { if (_enCours) { _enCours.abandonner(); _enCours = null; } ajouterEtape(messages.count - 1, "Réponse arrêtée"); occupe = false; etat = ""; return; }
         if (courant !== "") Igor.demande({ commande: "fil_arreter", id: courant }, null, function (o) { if (!o.ok) fils.dire(Igor.phrase(o.erreur)); });
     }
     // Un fil neuf : le courant reste dans la liste (et sur le téléphone).
@@ -115,7 +148,7 @@ Singleton {
 
     // Ouvrir un fil de la liste, pour le lire et y continuer.
     function ouvrir(id) {
-        if (occupe || charge || !uuid(id)) return;
+        if (occupe || charge || sansFils || !uuid(id)) return;
         if (id === courant && messages.count > 0) { vue = "fil"; return; }
         if (Theme.demo) { poser(Demo.fil); vue = "fil"; return; }
         charge = true; avis = "";
@@ -167,7 +200,7 @@ Singleton {
     function lister(q) {
         q = String(q).trim().slice(0, 200);
         if (Theme.demo) { liste = Demo.fils.filter(f => q === "" || Applis.net(f.titre + " " + f.extrait).indexOf(Applis.net(q)) >= 0); return; }
-        if (!Igor.relie) { liste = []; return; }
+        if (!Igor.relie || sansFils) { liste = []; return; }
         _listeQ = q;
         attenteListe.restart();
     }
@@ -181,11 +214,12 @@ Singleton {
                 fils._listeEnCours = null;
                 fils.listeDemandee = true;
                 if (o.ok) fils.liste = fils.resumes(o.fils, 50);
+                else if (o.erreur === "pas_le_droit") { fils.sansFils = true; fils.fermerLesFils(); }
                 else if (o.erreur !== "trop_de_demandes") { fils.liste = []; fils.dire(Igor.phrase(o.erreur)); }
             });
         }
     }
-    function voirListe() { if (occupe) return; vue = "liste"; lister(""); }
+    function voirListe() { if (occupe || sansFils) return; vue = "liste"; lister(""); }
 
     property var resultats: []             // pour le lanceur, 4 au plus
     property string pour: ""
@@ -196,7 +230,7 @@ Singleton {
         if (q === pour && !attenteRecherche.running && _rechercheEnCours === null) return;
         attenteRecherche.stop();
         if (_rechercheEnCours) { _rechercheEnCours.abandonner(); _rechercheEnCours = null; }
-        if (q.length < 2 || (!Theme.demo && !Igor.relie)) { resultats = []; pour = ""; return; }
+        if (q.length < 2 || sansFils || (!Theme.demo && !Igor.relie)) { resultats = []; pour = ""; return; }
         if (Theme.demo) { resultats = Demo.fils.filter(f => Applis.net(f.titre + " " + f.extrait).indexOf(Applis.net(q)) >= 0).slice(0, 4); pour = q; return; }
         _q = q;
         attenteRecherche.restart();
@@ -209,6 +243,7 @@ Singleton {
             fils._rechercheEnCours = Igor.demande({ commande: "fils", q: q }, null, function (o) {
                 fils._rechercheEnCours = null;
                 if (o.ok) fils.resultats = fils.resumes(o.fils, 4);
+                else if (o.erreur === "pas_le_droit") { fils.sansFils = true; fils.fermerLesFils(); }
                 else if (o.erreur !== "trop_de_demandes") fils.resultats = [];      // un refus : la section s'efface ; trop de demandes : le dernier résultat reste
                 fils.pour = q;
             });

@@ -59,6 +59,31 @@ Singleton {
         duree.restart();
         enregistreur.running = true;
     }
+    // L'écran se verrouille (ou la session s'endort) PENDANT l'écoute : le micro s'arrête aussitôt, l'enregistrement
+    // est supprimé, rien ne part. Deux guets : le fichier d'état (quand le service l'écrit), et la session
+    // redemandée au service chaque seconde tant que le micro est ouvert (elle est relue à l'instant).
+    function couper() {
+        if (Theme.demo || (etat !== "ecoute" && etat !== "attente")) return;
+        var ouvert = etat === "ecoute";
+        avant.stop(); duree.stop(); _tour++;
+        if (!ouvert) { etat = ""; return; }
+        etat = "coupe";
+        enregistreur.signal(2);
+        dernier.restart();
+        dire("Écran verrouillé : l'écoute est arrêtée, rien n'est envoyé.");
+    }
+    readonly property string presence: Igor.present && typeof Igor.etat.presence === "string" ? Igor.etat.presence : ""
+    onPresenceChanged: if (presence !== "actif") couper()
+    Timer {
+        interval: 1000; repeat: true
+        running: voix.etat === "ecoute" && !Theme.demo
+        onTriggered: {
+            var tour = voix._tour;
+            Igor.demande({ commande: "session" }, null, function (o) {
+                if (tour === voix._tour && voix.etat === "ecoute" && !(o.ok && o.presence === "actif")) voix.couper();
+            }, 3000);
+        }
+    }
     // Le geste local « touche relâchée ».
     function fin() {
         if (etat === "attente") { avant.stop(); _tour++; etat = ""; if (!_echu) Bureau.ouvrir("volet"); return; }      // un simple appui : écrire
@@ -93,6 +118,8 @@ Singleton {
             // Arrêté par `fin()`, par sa propre limite, ou faute de micro : dans tous les cas, on envoie ce qu'il y a.
             if (voix.etat === "ecoute") { duree.stop(); voix.etat = "envoi"; }
             if (voix.etat === "envoi") voix.envoyer();
+            // Coupé par le verrouillage : le service supprime le fichier sans rien envoyer.
+            else if (voix.etat === "coupe") Igor.demande({ commande: "voix", annuler: true }, null, function (o) { voix.etat = ""; });
         }
     }
     function envoyer() {

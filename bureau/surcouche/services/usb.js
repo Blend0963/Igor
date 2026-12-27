@@ -39,7 +39,12 @@ function attribut(ligne, cle) {
     return m ? m[1].replace(/\\(.)/g, "$1") : "";
 }
 
-// Ce que l'appareil prétend être, en clair (« clavier ou souris, stockage »), ou "".
+// Ce qui doit alerter, dit en premier : un clavier tape à votre place, une carte réseau détourne le trafic, un
+// stockage apporte des fichiers.
+var D_ABORD = ["clavier ou souris", "réseau ou modem", "stockage"];
+
+// Ce que l'appareil prétend être, en clair (« clavier ou souris, stockage »), ou "". TOUT est dit, jamais coupé :
+// les genres qui alertent d'abord, les autres ensuite, et une classe inconnue sous son numéro.
 function genres(ligne) {
     // Le nom et le numéro de série sont des textes libres : on les retire avant de chercher les interfaces.
     var sans = ligne.replace(/"(?:[^"\\]|\\.)*"/g, '""');
@@ -47,15 +52,21 @@ function genres(ligne) {
     if (!m) return "";
     var trouves = [], re = /([0-9a-fA-F]{2}):[0-9a-fA-F*]{1,2}:[0-9a-fA-F*]{1,2}/g, c;
     while ((c = re.exec(m[1])) !== null) {
-        var g = GENRES[c[1].toLowerCase()];
-        if (g && trouves.indexOf(g) < 0) trouves.push(g);
+        var classe = c[1].toLowerCase();
+        if (classe === "00") continue;          // « voir les interfaces » : ne dit rien
+        var g = GENRES[classe] || "genre inconnu (classe " + classe + ")";
+        if (trouves.indexOf(g) < 0 && trouves.length < 24) trouves.push(g);
     }
-    return trouves.slice(0, 4).join(", ");
+    var ordre = [];
+    for (var i = 0; i < D_ABORD.length; i++) if (trouves.indexOf(D_ABORD[i]) >= 0) ordre.push(D_ABORD[i]);
+    for (var j = 0; j < trouves.length; j++) if (ordre.indexOf(trouves[j]) < 0) ordre.push(trouves[j]);
+    return ordre.join(", ");
 }
 
 // Les appareils bloqués, d'après la sortie de `usbguard list-devices --blocked` :
 //   « 12: block id 1234:5678 serial "…" name "…" hash "…" parent-hash "…" via-port "1-2" with-interface 08:06:50 … »
-// Rend au plus 8 appareils { numero, nom, genres } ; toute ligne qui n'a pas exactement cette forme est ignorée.
+// Rend au plus 8 appareils { numero, nom, genres, empreinte } (l'empreinte est celle que le démon calcule : elle sert
+// à reconnaître l'appareil au moment de l'appui, jamais à l'affichage) ; toute ligne qui n'a pas exactement cette forme est ignorée.
 function bloques(sortie) {
     var liste = [];
     if (typeof sortie !== "string") return liste;
@@ -67,20 +78,34 @@ function bloques(sortie) {
         if (!m) continue;
         var n = numero(m[1]);
         if (n < 0) continue;
-        liste.push({ numero: n, nom: nom(attribut(l, "name")), genres: genres(l) });
+        liste.push({ numero: n, nom: nom(attribut(l, "name")), genres: genres(l), empreinte: attribut(l, "hash").slice(0, 128) });
     }
     return liste;
 }
 
+// Au moment de l'appui : ce numéro désigne-t-il encore, parmi les appareils bloqués, l'appareil annoncé ? (Le démon
+// qui redémarre redonne les numéros : celui d'une vieille notification peut être devenu un autre appareil.)
+function encoreLeMeme(sortie, v, empreinte) {
+    var n = numero(v);
+    if (n < 0 || typeof empreinte !== "string" || empreinte === "") return false;
+    var liste = bloques(sortie);
+    for (var i = 0; i < liste.length; i++) if (liste[i].numero === n) return liste[i].empreinte === empreinte;
+    return false;
+}
+
 // La commande, fixe, qui autorise un appareil pour cette fois : null si le numéro n'en est pas un.
+// Le compte n'a PAS le droit d'autoriser un appareil : la commande passe par polkit (pkexec), qui demande le mot de
+// passe d'administrateur ou le doigt. Aucun programme de la session ne peut donc autoriser un appareil en silence.
 // (Sans « -p » : rien n'est écrit dans les règles ; « pour toujours » reste un geste de terminal, documenté.)
 function commandeAutoriser(v) {
     var n = numero(v);
-    return n < 0 ? null : ["usbguard", "allow-device", String(n)];
+    return n < 0 ? null : ["pkexec", "usbguard", "allow-device", String(n)];
 }
 
 // Le texte de la notification.
 function corps(appareil) {
-    return appareil.genres !== "" ? "Il se présente comme : " + appareil.genres + ". Il reste bloqué tant que vous ne l'autorisez pas."
-        : "Il reste bloqué tant que vous ne l'autorisez pas.";
+    var g = typeof appareil.genres === "string" ? appareil.genres : "";
+    if (g === "") return "Il ne dit pas ce qu'il est. Il reste bloqué tant que vous ne l'autorisez pas.";
+    return "Il se présente comme : " + g + "." + (g.indexOf("clavier ou souris") >= 0 ? " Un clavier peut taper à votre place." : "")
+        + " Il reste bloqué tant que vous ne l'autorisez pas.";
 }

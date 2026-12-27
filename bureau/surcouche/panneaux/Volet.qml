@@ -86,9 +86,10 @@ Panneau {
                 visible: Igor.relie
                 x: 4
                 spacing: 18
-                Lien { visible: Fils.messages.count > 0; texte: "Reprendre le fil"; onActive: Fils.montrer() }
-                Lien { texte: "Vos fils"; onActive: Fils.voirListe() }
-                Lien { visible: Fils.messages.count > 0; texte: "Nouveau fil"; onActive: Fils.nouveau() }
+                // Un PC borné n'a pas les fils : il reste la conversation en cours, sans liste.
+                Lien { visible: Fils.messages.count > 0; texte: Fils.sansFils ? "Reprendre la conversation" : "Reprendre le fil"; onActive: Fils.montrer() }
+                Lien { visible: !Fils.sansFils; texte: "Vos fils"; onActive: Fils.voirListe() }
+                Lien { visible: Fils.messages.count > 0; texte: Fils.sansFils ? "Vider l'écran" : "Nouveau fil"; onActive: Fils.nouveau() }
             }
             Texte {
                 visible: !Igor.present
@@ -312,8 +313,8 @@ Panneau {
             Row {
                 anchors.right: parent.right
                 spacing: 18
-                Lien { texte: "Vos fils"; inerte: Fils.occupe; onActive: Fils.voirListe() }
-                Lien { texte: "Nouveau fil"; inerte: Fils.occupe || Fils.charge; onActive: Fils.nouveau() }
+                Lien { visible: !Fils.sansFils; texte: "Vos fils"; inerte: Fils.occupe; onActive: Fils.voirListe() }
+                Lien { texte: Fils.sansFils ? "Vider l'écran" : "Nouveau fil"; inerte: Fils.occupe || Fils.charge; onActive: Fils.nouveau() }
             }
         }
         Column {
@@ -335,7 +336,13 @@ Panneau {
                 text: Fils.avant + (Fils.avant > 1 ? " messages plus anciens sont" : " message plus ancien est") + " à lire sur le téléphone ou le site."
             }
             Texte {
-                visible: Fils.messages.count === 0 && !Fils.charge
+                visible: Fils.sansFils
+                width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                color: Theme.muet; font.pixelSize: 12
+                text: Fils.phraseSansFils
+            }
+            Texte {
+                visible: Fils.messages.count === 0 && !Fils.charge && !Fils.sansFils
                 width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
                 color: Theme.doux; font.pixelSize: 13
                 text: "Un nouveau fil. Vous le retrouverez sur le téléphone."

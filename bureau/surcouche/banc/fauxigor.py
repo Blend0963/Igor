@@ -39,6 +39,9 @@ fils = {F2: {"id": F2, "titre": "Les vacances <b>d'été</b>", "code": False, "e
     {"moi": False, "texte": "Trois semaines en août, donc. $(rien) n'est exécuté.", "a": None, "etapes": [{"outil": "Agenda", "resume": "congés d'août"}]}]}}
 quota = {"maison": 0}
 arret = threading.Event()
+# IGOR_FAUX_BORNE=1 : un PC borné. Le site lui ferme les fils (403, que le vrai service rend en « pas_le_droit ») ;
+# il lui reste la question simple (« parler »).
+borne = os.environ.get("IGOR_FAUX_BORNE") == "1"
 p = d + "/prise"
 if os.path.exists(p): os.unlink(p)
 s = socket.socket(socket.AF_UNIX); s.bind(p); s.listen(8)
@@ -48,6 +51,12 @@ def servir(c):
     def dire(o): c.sendall((json.dumps(o, ensure_ascii=False) + "\n").encode())
     if r["commande"] == "session":
         dire({"ok": True, "presence": "verrouille" if frais["verrouille"] else etat["presence"]})
+    elif borne and r["commande"] in ("fils", "fil", "fil_nouveau", "fil_message", "fil_arreter"):
+        dire({"ok": False, "erreur": "pas_le_droit"})
+    elif r["commande"] == "parler":
+        for m in ["Il fait 19 degrés ", "dans le <b>bureau</b>."]:
+            dire({"texte": m}); time.sleep(0.3)
+        dire({"ok": True, "reponse": "Il fait 19 degrés dans le <b>bureau</b>."})
     elif r["commande"] == "fil_nouveau":
         fils[F1] = {"id": F1, "titre": "Nouveau fil", "code": False, "enCours": False, "partiel": "", "avant": 0, "messages": []}
         dire({"ok": True, "id": F1})
@@ -107,7 +116,7 @@ def servir(c):
         f = d + "/voix.wav"
         try:
             son = open(f, "rb").read(); mode = oct(os.stat(f).st_mode & 0o777); os.unlink(f)
-            print("voix", len(son), mode, son[:4], son[8:12], flush=True)
+            print("voix annulee" if r.get("annuler") else "voix", len(son), mode, son[:4], son[8:12], flush=True)
             dire({"ok": True, "texte": "" if r.get("annuler") else "allume la lampe du bureau"})
         except OSError:
             dire({"ok": False, "erreur": "aucun_enregistrement"})
