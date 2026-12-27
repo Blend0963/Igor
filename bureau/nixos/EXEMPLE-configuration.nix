@@ -37,6 +37,19 @@
     whonix.enable = true; # « igor-jetable-tor » : un poste Whonix jetable, par Tor (images à installer : WHONIX.md)
   };
 
+  # Le disque chiffré au démarrage : à la maison il s'ouvre seul (par câble), ailleurs par une clé FIDO2, et
+  # toujours par son mot de passe. À n'activer qu'en suivant DEMARRAGE.md, mot de passe du disque en main.
+  # igor.portable.demarrage = {
+  #   enable = true;
+  #   disque = "luks-XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX";   # le nom écrit par l'installateur (hardware-configuration.nix)
+  #   cleFido.enable = true;                                  # une clé FIDO2 branchée sur le portable
+  #   # La voie de la maison exige le démarrage sécurisé à vos clés et un mot de passe sur le BIOS (DEMARRAGE.md, étape 3) :
+  #   demarrageSecurise.enable = true;                        # lanzaboote, après « sbctl create-keys »
+  #   maison.enable = true;                                   # la puce du portable et le serveur Tang de la maison
+  #   maison.adresse = "http://VOTRE_ADRESSE_TANG:PORT";      # en chiffres ; à écrire ici seulement, jamais dans un dépôt
+  #   # maison.interface = "en*";                             # la prise réseau câblée (jamais le Wi-Fi)
+  # };
+
   # Vos autres applications.
   # environment.systemPackages = with pkgs; [ libreoffice ];   # ajoutez « pkgs » entre les accolades de la 1re ligne
 }

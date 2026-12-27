@@ -9,9 +9,13 @@
     # Les réglages propres à chaque portable (ici : Framework 13, AMD 7040).
     nixos-hardware.url = "github:NixOS/nixos-hardware";
     nixos-hardware.inputs.nixpkgs.follows = "nixpkgs";
+    # Le démarrage sécurisé avec vos propres clés (option « igor.portable.demarrage.demarrageSecurise », éteinte
+    # par défaut : voir nixos/DEMARRAGE.md). Une version étiquetée, figée par flake.lock.
+    lanzaboote.url = "git+https://github.com/nix-community/lanzaboote?ref=refs/tags/v1.2.0";
+    lanzaboote.inputs.nixpkgs.follows = "nixpkgs";
   };
 
-  outputs = { self, nixpkgs, nixos-hardware }:
+  outputs = { self, nixpkgs, nixos-hardware, lanzaboote }:
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
@@ -25,7 +29,8 @@
       };
 
       # Tout ce que le portable doit offrir : options « igor.bureau », « igor.tunnel », « igor.portable ».
-      nixosModules.default = import ./nixos;
+      # (Le module de lanzaboote vient avec : il ne fait rien tant que le démarrage sécurisé n'est pas activé.)
+      nixosModules.default = { imports = [ ./nixos lanzaboote.nixosModules.lanzaboote ]; };
 
       # Le raccourci dont se sert le petit flake de l'utilisateur (voir nixos/EXEMPLE-flake.nix) :
       # il assemble NixOS, le module d'Igor, les réglages du portable et les fichiers de l'utilisateur.
