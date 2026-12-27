@@ -1,0 +1,23 @@
+# Le service d'Igor sur le PC, dans la session de l'utilisateur (jamais en root).
+# À poser dans ~/.config/systemd/user/ puis : systemctl --user enable --now igor-bureau
+# S'il s'arrête, le bureau, le verrouillage et le VPN continuent : il ne manque que les informations d'Igor.
+[Unit]
+Description=Igor sur le PC (état du bureau, ordres, prise locale)
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=%h/.local/share/igor-bureau/venv/bin/igor-bureau service
+Restart=always
+RestartSec=10
+# Le service n'a besoin d'aucun privilège et n'en gagne aucun.
+NoNewPrivileges=yes
+UMask=0077
+Nice=5
+# Un site compromis ne peut pas faire enfler le service : les réponses sont bornées dans le code, et ici la mémoire.
+MemoryHigh=128M
+MemoryMax=256M
+TasksMax=64
+
+[Install]
+WantedBy=default.target

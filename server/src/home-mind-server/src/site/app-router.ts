@@ -23,6 +23,8 @@
  *   /maj/*                   les mises à jour, pour un appareil administrateur confirmé (site/app-maj.ts)
  *   POST /igor/lieu          quelques mots sur un lieu touché (site/app-lieu.ts, llm/phrase-lieu.ts)
  *   POST /igor/musique       « c'est quoi cette chanson ? » : un extrait → { phrase } (site/app-musique.ts, musique/)
+ *   /bureau/*                le PC : retrouver le téléphone de son propriétaire, l'état du bureau, la concentration,
+ *                            pour un rôle `bureau` (site/app-bureau.ts)
  *   /montre/*                la montre : le carnet de santé et de sport du propriétaire, pour un rôle `phone: "tout"` (site/app-montre.ts)
  *   GET|PUT|DELETE /cle-degradee   la clé Mistral du mode dégradé : lue par le téléphone et l'autoradio,
  *                            changée par le téléphone (site/cle-degradee.ts, montée par coeur.ts)
@@ -112,9 +114,12 @@ import { appSttDirectRoutes, STT_DIRECT_MAX_BODY } from "./app-stt-direct.js";
 import type { DicteesDirectes } from "../stt/direct.js";
 import { clientBehindProxy, signedHeadersPresent, verifySigned, type Signed } from "./app-signature.js";
 import { etatCle, roleEffectif, type LireEtat } from "./key-gate.js";
+import { appBureauRoutes, type Bureau } from "./app-bureau.js";
 
 export interface AppOptions {
   roles: readonly Role[];
+  /** Le PC, appareil d'Igor (site/app-bureau.ts) : /bureau/*, pour un rôle `bureau`. */
+  bureau?: Bureau;
   /** The reverse proxy's addresses: nobody else is answered. */
   trustedProxies: readonly string[];
   devices: DeviceRegistry;
@@ -1088,6 +1093,7 @@ export function createAppRouter(options: AppOptions): Router {
   });
 
   appPhoneRoutes(router, { phone: options.phone, bodyOf: (req) => object(req), log, now });
+  appBureauRoutes(router, { bureau: options.bureau, bodyOf: (req) => object(req), log });
   appGuidageRoutes(router, { guidage, ...(traces ? { traces, leLong: leLongAutoradio } : {}), bodyOf: (req) => object(req), log });
   // Le cœur avant /reglages/cles : /reglages/coeur, /reglages/ha, puis les fils, la mémoire, les rappels, les coûts.
   // Les lecteurs que montrent les vues du rôle (site/shown.ts), jamais une entité protégée : une lecture ratée n'en montre aucun.

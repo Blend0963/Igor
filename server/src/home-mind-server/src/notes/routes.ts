@@ -77,7 +77,7 @@ type Demande = Request & { who?: Identity; role?: Role; device?: Device };
  * Le droit des notes, sur une porte (aussi pour les musiques reconnues, musique/reconnues-routes.ts) : le
  * demandeur, ou undefined quand le refus est parti. Site : une personne du portail (jamais un rôle
  * d'appareil) dont le rôle a `talk` ou la page « notes », ou le propriétaire ; `X-Igor-Site` sur les gestes.
- * Application : un appareil dont un propriétaire a répondu et dont le rôle a `admin` ou `talk`.
+ * Application : un appareil dont un propriétaire a répondu et dont le rôle a `admin` ou `talk`. Jamais un rôle `bureau` (le PC).
  */
 export function droitNotes(req: Request, res: Response, porte: PorteCoeur, proprietaire: string | undefined, log: (line: string) => void, prefixe = "notes"): Demandeur | undefined {
   const r = req as Demande;
@@ -99,7 +99,8 @@ export function droitNotes(req: Request, res: Response, porte: PorteCoeur, propr
     return { personne, qui: personne, depuis: "le site", role: r.role };
   }
   const d = r.device;
-  if (!d || !r.role || !d.owner || !(r.role.admin || r.role.talk)) {
+  // Le PC (rôle `bureau`) parle à Igor (`talk`) sans ouvrir les notes : sa clé, volée, ne doit rien donner de privé.
+  if (!d || !r.role || !d.owner || !(r.role.admin || r.role.talk) || r.role.bureau) {
     log(`[${prefixe}] ${d?.id ?? "?"} (${r.role?.name ?? "?"}): REFUSED the ${prefixe} (no owner or no right)`);
     res.status(403).json({ error: "not allowed" });
     return undefined;

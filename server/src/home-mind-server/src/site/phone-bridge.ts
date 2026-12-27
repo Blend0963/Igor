@@ -194,7 +194,8 @@ export class PhoneBridge implements PhoneAccess {
     return this.options.messages.reported(deviceId).capacites ?? [];
   }
 
-  ask(deviceId: string, nom: string, args: Record<string, unknown>): Promise<PhoneAnswer> {
+  /** `attenteMs` : une attente propre à cette question (la position fraîche : 25 s) ; sinon celle du pont (15 s). */
+  ask(deviceId: string, nom: string, args: Record<string, unknown>, attenteMs?: number): Promise<PhoneAnswer> {
     if (!isAction(nom)) return Promise.resolve({ ok: false, erreur: "invalide", message: "action inconnue" });
     const device = this.deviceWith(deviceId, "tout");
     if (!device) return Promise.resolve({ ok: false, erreur: "refuse", message: "cet appareil n'est pas un téléphone d'Igor" });
@@ -216,10 +217,10 @@ export class PhoneBridge implements PhoneAccess {
         if (this.waiting.get(id)?.timer !== timer) return;
         this.waiting.delete(id);
         done({ ok: false, erreur: "delai" });
-      }, this.options.waitMs ?? ANSWER_WAIT);
+      }, attenteMs ?? this.options.waitMs ?? ANSWER_WAIT);
       timer.unref?.();
       this.waiting.set(id, { deviceId, nom, done, timer });
-      const sent = this.options.messages.push(deviceId, { event: "action", data: { id, nom, arguments: parsed.data as Record<string, unknown>, at, expire: at + ACTION_LIFE } });
+      const sent = this.options.messages.push(deviceId, { event: "action", data: { id, nom, arguments: parsed.data as Record<string, unknown>, at, expire: at + Math.max(ACTION_LIFE, attenteMs ?? 0) } });
       if (!sent) {
         clearTimeout(timer);
         this.waiting.delete(id);

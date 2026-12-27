@@ -175,6 +175,10 @@ export function toolRefusal(name: string, turn: TurnPolicy = {}): string | undef
   if (name === "autoradio_deezer" && (!turn.rentrer || turn.unattended || turn.fromDevice)) {
     return "The car's music is only for the person asking, from their own phone or their own thread on the site: not available here.";
   }
+  // Le PC (llm/pc-outils.ts) : lire son état, le verrouiller ; même public que « rentrer ».
+  if ((name === "pc_etat" || name === "pc_verrouiller") && (!turn.rentrer || turn.unattended || turn.fromDevice)) {
+    return "The person's computer is only reachable for the person asking, from their own phone or their own thread on the site: not available here.";
+  }
   if (name === "montre_rentrer" && (!turn.rentrer || turn.unattended || turn.fromDevice)) {
     return "Going home with the watch is only for the person asking, from their own phone or their own thread on the site: not available here.";
   }

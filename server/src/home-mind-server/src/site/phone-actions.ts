@@ -157,6 +157,20 @@ const ACTIONS_ = {
     resultat: nothing,
   },
   message_lu: { capacite: "notifications", arguments: z.object({ id: idMessage }).strict(), resultat: nothing },
+  // « Retrouver mon téléphone » (site/app-bureau.ts) : une position fraîche (GPS puis réseau), sinon la dernière
+  // connue avec `fraiche: false`. Jamais offerte au modèle ni à la télécommande : le site seul la demande, pour
+  // le propriétaire du téléphone. Les coordonnées manquent quand le téléphone n'en a aucune.
+  position: {
+    capacite: null,
+    arguments: empty,
+    resultat: z.object({
+      lat: z.number().finite().min(-90).max(90).optional(),
+      lon: z.number().finite().min(-180).max(180).optional(),
+      accuracy: z.number().finite().min(0).max(100_000).optional(),
+      at: z.number().finite().min(0).optional(),
+      fraiche: z.boolean(),
+    }),
+  },
   etat: {
     capacite: null,
     arguments: empty,

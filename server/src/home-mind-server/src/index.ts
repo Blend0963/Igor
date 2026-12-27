@@ -356,6 +356,8 @@ let b2: import("./site/b2-branchement.js").B2 | undefined;
 let b2LireEtat: import("./site/mur-types.js").LireEtat | undefined;
 // Igor and the phone (site/phone-bridge.ts), set below with the devices' messages: the AI's phone tools use it.
 export let phoneBridge: import("./site/phone-bridge.js").PhoneBridge | undefined;
+/** Le PC, appareil d'Igor (site/app-bureau.ts) : retrouver le téléphone, l'état du bureau, la concentration. */
+let bureau: import("./site/app-bureau.js").Bureau | undefined;
 /** L'appel entrant dans la maison (site/appel/), branché avec le mur ; la voix de la maison le consulte. */
 let appelMaison: import("./site/appel/appel.js").AppelMaison | undefined;
 const toDevices = (title: string, message: string): void => {
@@ -615,6 +617,11 @@ if (siteRolesFile && siteProxies.length) {
       });
       // Igor's phone_* tools reach the phone through the same bridge (llm/phone-tools.ts).
       (await import("./llm/phone-tools.js")).setPhoneAccess(phoneBridge);
+      // Le PC (rôle `bureau`) : ses routes sur les deux portes, et les outils pc_etat / pc_verrouiller du propriétaire.
+      const leBureau = new (await import("./site/app-bureau.js")).Bureau({ roles, devices, messages: deviceMessages, phone: phoneBridge, file: path.join(dataDir, "bureau.json") });
+      leBureau.demarrer();
+      bureau = leBureau;
+      (await import("./llm/pc-outils.js")).setPcAccess({ aUnPc: (p) => leBureau.aUnPc(p), etats: (p) => leBureau.etatsDe(p), verrouiller: (p) => leBureau.verrouiller(p) });
       app.use("/api/devices", createDevicesApiRouter({ messages: deviceMessages }));
     }
     // The editor saves with an account of its own (an administrator of Home Assistant): without its token, it stays off.
@@ -694,7 +701,7 @@ if (siteRolesFile && siteProxies.length) {
       notes: coeur.notes, agenda: coeur.agenda, reconnues: coeur.reconnues, proprietaire: () => coeur.proprietaire(), fuseau: () => coeur.fuseau(),
       log: (line) => console.log(line),
     });
-    app.use("/site/api", createSiteRouter({ coeur: (router) => { coeur.monter(router, "site", { ha: siteHa, arreter }); b2?.monterSite(router); }, roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, geo: geoRelay, reglagesMur: { memoire: () => mur?.memoire, proprietaire: () => coeur.proprietaire(), compteur: () => mur?.compteur() }, ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}), ...(lieu ? { lieu } : {}), ...(montre ? { montre } : {}) }));
+    app.use("/site/api", createSiteRouter({ coeur: (router) => { coeur.monter(router, "site", { ha: siteHa, arreter }); b2?.monterSite(router); }, roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, ...(bureau ? { bureau } : {}), geo: geoRelay, reglagesMur: { memoire: () => mur?.memoire, proprietaire: () => coeur.proprietaire(), compteur: () => mur?.compteur() }, ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}), ...(lieu ? { lieu } : {}), ...(montre ? { montre } : {}) }));
     app.use("/site/geo", createGeoSiteRouter({ roles, trustedProxies: siteProxies, relay: geoRelay }));
     console.log(geoSetup.config ? `Site: the map goes to igor-geo at ${geoSetup.config.url}` : `Site: the map is off (${geoSetup.problem})`);
     // The applications' own door: there only when the site's public name is set, since devices sign it.
@@ -849,6 +856,7 @@ if (siteRolesFile && siteProxies.length) {
       if (photosAlarme) app.use("/site/app/alarme-photo", (await import("./site/maison/routes-photos.js")).createPhotosAlarmeRouter(photosAlarme));
       app.use("/site/app", createAppRouter({
         readState: etats.lire,
+        ...(bureau ? { bureau } : {}),
         plan: memoirePlan(dataDir),
         proprietaire: () => coeur.proprietaire(),
         placables: async (lisible) => (await mur?.placables(lisible)) ?? [],

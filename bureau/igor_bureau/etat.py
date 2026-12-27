@@ -1,0 +1,163 @@
+"""L'état du bureau : ce qui part au site (contrat du lot 1) et le fichier que lisent la barre et hyprlock.
+
+Le fichier d'état (`$XDG_RUNTIME_DIR/igor/etat.json`, 600, écrit entier puis renommé) ne contient rien de privé :
+ni position, ni nom de réseau, ni pièce, ni texte de notification. Sa forme (version 1) :
+
+    {"version": 1,
+     "maj": 1700000000000,                    heure de l'écriture, en ms (heure du site)
+     "site": "relie" | "hors_ligne" | "refuse",
+     "presence": "actif" | "verrouille" | "veille" | null,
+     "maison": true | false,
+     "batterie": 0..100 | null, "enCharge": true | false | null,
+     "visio": true | false | null,
+     "concentration": {"active": bool, "jusqua": ms | null},
+     "telephone": {"joignable": bool, "batterie": 0..100 | null, "enCharge": bool | null,
+                   "sonnerie": "normal" | "vibreur" | "silencieux" | null, "vuA": ms | null,
+                   "sonne": bool, "attente": bool} | null,
+     "machine": {"disqueLibre": octets | null, "disqueTotal": octets | null, "majs": n | null, "instantane": ms | null} | null,
+     "ligne": "Igor est là"}                  une ligne toute faite pour l'écran verrouillé
+"""
+import json
+import math
+import os
+import time
+from pathlib import Path
+
+from .capteurs import Releve
+from .config import Reglages, ecrire_prive, preparer_dossier
+
+VERSION = 1
+SONNERIES = ("normal", "vibreur", "silencieux")
+HEURE_MAX = 4_102_444_800_000     # 1er janvier 2100, en ms : au-delà, une heure venue du réseau est aberrante
+ETATS_POSITION = ("fraiche", "ancienne", "hors_ligne")
+LIENS = {"relie": "Igor est là", "hors_ligne": "Igor est hors ligne", "refuse": "Igor ne reconnaît pas ce PC"}
+
+
+def a_la_maison(releve: Releve, reglages: Reglages) -> bool:
+    """« À la maison » se décide par le Wi-Fi (avec le VPN permanent, le réseau ne dit rien)."""
+    return releve.wifi is not None and releve.wifi in reglages.wifi_maison
+
+
+def corps_etat(releve: Releve, reglages: Reglages, sans_machine: bool = False) -> dict | None:
+    """Le corps de `POST /site/app/bureau/etat`, ou None si la présence est inconnue (rien ne part : l'état se
+    périme côté site, ce qui est la vérité). Hors de la maison : la présence et la batterie, rien d'autre."""
+    if releve.presence is None:
+        return None
+    maison = a_la_maison(releve, reglages)
+    corps = {"presence": releve.presence, "maison": maison}
+    if releve.batterie is not None:
+        corps["batterie"] = releve.batterie.niveau
+        corps["enCharge"] = releve.batterie.en_charge
+    # `visio` est obligatoire dans le schéma : inconnu ou hors de la maison, il vaut faux.
+    corps["visio"] = bool(releve.visio) if maison else False
+    if not maison:
+        return corps
+    if reglages.piece:
+        corps["piece"] = reglages.piece
+    m = releve.machine
+    if m is not None and not sans_machine and m.disque_libre is not None and m.disque_total is not None:
+        corps["machine"] = {"disqueLibre": m.disque_libre, "disqueTotal": m.disque_total, "majs": m.majs, "instantane": m.instantane}
+    return corps
+
+
+def _nombre(v, maxi=HEURE_MAX):
+    """Un entier positif borné, ou None : ni booléen, ni infini, ni « pas un nombre » (le JSON de Python les lit)."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0 or v > maxi:
+        return None
+    return int(v)
+
+
+def _reel(v, mini: float, maxi: float):
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not mini <= v <= maxi:
+        return None
+    return v
+
+
+def position_propre(p) -> dict | None:
+    """Une position rendue par le site : quatre nombres, rien d'autre (aucun texte ne passe)."""
+    if not isinstance(p, dict):
+        return None
+    lat, lon = _reel(p.get("lat"), -90, 90), _reel(p.get("lon"), -180, 180)
+    if lat is None or lon is None:
+        return None
+    return {"lat": lat, "lon": lon, "accuracy": _reel(p.get("accuracy"), 0, 1e7), "at": _nombre(p.get("at"))}
+
+
+def reponse_position_propre(r) -> dict:
+    """La réponse à « position fraîche », réduite à ce qu'elle doit contenir."""
+    r = r if isinstance(r, dict) else {}
+    return {"etat": r.get("etat") if r.get("etat") in ETATS_POSITION else None, "position": position_propre(r.get("position"))}
+
+
+def telephone_propre(tel) -> dict | None:
+    """Du téléphone, seulement ce que la barre peut montrer : jamais la position, jamais un champ inconnu."""
+    if not isinstance(tel, dict):
+        return None
+    return {
+        "joignable": tel.get("joignable") is True,
+        "batterie": _nombre(tel.get("batterie"), 100),
+        "enCharge": tel.get("enCharge") if isinstance(tel.get("enCharge"), bool) else None,
+        "sonnerie": tel.get("sonnerie") if tel.get("sonnerie") in SONNERIES else None,
+        "vuA": _nombre(tel.get("vuA")),
+        "sonne": tel.get("sonne") is True,
+        "attente": tel.get("attente") is True,
+    }
+
+
+def concentration_propre(valeur) -> dict:
+    """`{active, jusqua}` de forme sûre ; toute autre forme : pas de concentration."""
+    if not isinstance(valeur, dict) or valeur.get("active") is not True:
+        return {"active": False, "jusqua": None}
+    return {"active": True, "jusqua": _nombre(valeur.get("jusqua")) or None}
+
+
+def _heure(ms: int) -> str:
+    try:
+        return time.strftime("%H:%M", time.localtime(ms / 1000))
+    except (OverflowError, OSError, ValueError, TypeError):
+        return ""
+
+
+def ligne(lien: str, concentration: dict, heure=_heure) -> str:
+    """La ligne de l'écran verrouillé : le lien avec Igor et la concentration, rien d'autre."""
+    texte = LIENS.get(lien, LIENS["hors_ligne"])
+    concentration = concentration_propre(concentration)
+    if concentration["active"]:
+        texte += " · concentration"
+        dite = heure(concentration["jusqua"]) if concentration["jusqua"] else ""
+        if dite:
+            texte += f" jusqu'à {dite}"
+    return texte
+
+
+def contenu_fichier(releve: Releve, reglages: Reglages, lien: str, concentration: dict, telephone, maintenant_ms: int) -> dict:
+    m = releve.machine
+    return {
+        "version": VERSION,
+        "maj": maintenant_ms,
+        "site": lien if lien in LIENS else "hors_ligne",
+        "presence": releve.presence,
+        "maison": a_la_maison(releve, reglages),
+        "batterie": releve.batterie.niveau if releve.batterie else None,
+        "enCharge": releve.batterie.en_charge if releve.batterie else None,
+        "visio": releve.visio,
+        "concentration": concentration_propre(concentration),
+        "telephone": telephone_propre(telephone),
+        "machine": {"disqueLibre": m.disque_libre, "disqueTotal": m.disque_total, "majs": m.majs, "instantane": m.instantane} if m else None,
+        "ligne": ligne(lien, concentration_propre(concentration)),
+    }
+
+
+class FichierEtat:
+    def __init__(self, chemin):
+        self.chemin = Path(chemin)
+
+    def ecrire(self, contenu: dict) -> None:
+        preparer_dossier(self.chemin.parent)
+        ecrire_prive(self.chemin, (json.dumps(contenu, ensure_ascii=False, separators=(",", ":")) + "\n").encode())
+
+    def effacer(self) -> None:
+        try:
+            os.unlink(self.chemin)
+        except OSError:
+            pass

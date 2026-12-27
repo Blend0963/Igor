@@ -1,0 +1,308 @@
+"""Le service de session : il relève les capteurs, dit l'état du bureau au site, reçoit les ordres, tient le fichier
+d'état et répond à la prise locale.
+
+Cadence de l'état (contrat : le site refuse plus d'un état par 2 s et le tient pour périmé après 180 s) : envoyé à
+chaque changement et toutes les 60 s, jamais plus d'une fois par 2 s ; après un échec, pas avant 10 s.
+
+Rien ici ne modifie la machine, et rien de ce qui vient du réseau n'est exécuté (voir ordres.py). Si le service
+s'arrête, le bureau, le verrouillage et le VPN continuent : il ne manque que les informations d'Igor.
+Le journal ne reçoit ni position, ni texte, ni nom de réseau.
+"""
+import threading
+import time
+
+from .capteurs import Releve
+from .client import Refuse, Silence, SiteErreur
+from .etat import concentration_propre, contenu_fichier, corps_etat, position_propre, reponse_position_propre, telephone_propre
+from .ordres import Ordres
+from .texte import texte_net
+
+TIC_S = 5                  # un relevé des capteurs toutes les 5 s
+ENVOI_TOUTES_LES_S = 60
+ENVOI_ECART_S = 2
+APRES_ECHEC_S = 10
+APRES_REFUS_S = 60
+SONDE_TOUTES_LES_S = 60    # le téléphone et la concentration, relus pour la barre
+SONDE_APRES_ECHEC_S = 15
+FICHIER_TOUTES_LES_S = 30
+ATTENTES_S = (5, 10, 30, 60)
+TEXTE_MAX = 2000
+DUREES = (60, 120)
+
+
+def code_erreur(e: Exception) -> str:
+    """Une erreur du site, en un code court pour la prise (jamais le texte de l'erreur)."""
+    if isinstance(e, Refuse):
+        return "refuse"
+    if isinstance(e, Silence):
+        return "hors_ligne"
+    if isinstance(e, SiteErreur):
+        if e.statut == 404 and e.corps.get("error") == "aucun_telephone":
+            return "aucun_telephone"
+        return {0: "hors_ligne", 401: "refuse", 403: "pas_le_droit", 429: "trop_de_demandes", 400: "requete_invalide"}.get(e.statut, "igor_indisponible")
+    if isinstance(e, ValueError):
+        return "requete_invalide"
+    return "erreur"
+
+
+class Bureau:
+    def __init__(self, site, releveur, reglages, fichier, actions, log=None, horloge=time.monotonic):
+        self._site = site
+        self._releveur = releveur
+        self._reglages = reglages
+        self._fichier = fichier
+        self._log = log or (lambda ligne: None)
+        self._horloge = horloge
+        self._verrou = threading.RLock()
+        self._releve = Releve(None, None, None, None, None)
+        self._lien = "hors_ligne"
+        self._concentration = {"active": False, "jusqua": None}
+        self._telephone = None
+        self._envoye = None            # le dernier corps accepté par le site
+        self._envoye_a = None
+        self._tentative_a = None
+        self._pas_avant = 0.0
+        self._sans_machine = False     # le site a refusé la forme de `machine` : l'état part sans elle
+        self._sonde_a = None           # la prochaine relecture du téléphone et de la concentration
+        self._ecrit = None
+        self._ecrit_a = None
+        self.ordres = Ordres(site, actions, self._poser_concentration, log=self._log)
+
+    # --- le lien avec le site -----------------------------------------------
+
+    def _dire_lien(self, lien: str) -> None:
+        with self._verrou:
+            if lien != self._lien:
+                self._lien = lien
+                self._log({"relie": "site : relié", "refuse": "site : ce PC est refusé (retiré, pas encore confirmé, ou sans le droit)"}.get(lien, "site : hors ligne"))
+
+    def _noter_erreur(self, e: Exception) -> None:
+        code = code_erreur(e)
+        if code in ("refuse", "pas_le_droit"):
+            self._dire_lien("refuse")
+        elif code == "hors_ligne":
+            self._dire_lien("hors_ligne")
+
+    # --- un tic : relever, envoyer, relire, écrire ---------------------------
+
+    def tic(self) -> None:
+        """Ne lève jamais : chaque étape est protégée, une panne n'arrête pas les autres."""
+        try:
+            releve = self._releveur.relever()
+            with self._verrou:
+                self._releve = releve
+        except Exception as e:  # noqa: BLE001
+            self._log(f"service : relevé impossible ({type(e).__name__})")
+        echec = False
+        try:
+            echec = self._envoyer_si_besoin() is False
+        except Exception as e:  # noqa: BLE001
+            echec = True
+            self._log(f"service : envoi de l'état en erreur ({type(e).__name__})")
+        if not echec:
+            try:
+                self._sonder_si_besoin()
+            except Exception as e:  # noqa: BLE001
+                self._log(f"service : relecture en erreur ({type(e).__name__})")
+        try:
+            self.ordres.tic()
+        except Exception as e:  # noqa: BLE001
+            self._log(f"service : notifications en attente non montrées ({type(e).__name__})")
+        try:
+            self._finir_concentration()
+            self._ecrire_fichier()
+        except Exception as e:  # noqa: BLE001
+            self._log(f"service : fichier d'état non écrit ({type(e).__name__})")
+
+    def _envoyer_si_besoin(self):
+        """Rend True (envoyé), False (échec) ou None (rien à faire maintenant)."""
+        maintenant = self._horloge()
+        corps = corps_etat(self._releve, self._reglages, self._sans_machine)
+        if corps is None:
+            return None
+        du = corps != self._envoye or self._envoye_a is None or maintenant - self._envoye_a >= ENVOI_TOUTES_LES_S
+        if not du or maintenant < self._pas_avant or (self._tentative_a is not None and maintenant - self._tentative_a < ENVOI_ECART_S):
+            return None
+        self._tentative_a = maintenant
+        try:
+            self._site.envoyer_etat(corps)
+        except (SiteErreur, Silence) as e:
+            statut = getattr(e, "statut", 0)
+            if statut == 400 and "machine" in corps:
+                # Le schéma du site est strict : s'il refuse la forme de `machine`, l'état part sans elle.
+                self._sans_machine = True
+                self._pas_avant = maintenant + ENVOI_ECART_S
+                self._log("service : le site refuse la description de la machine, l'état part sans elle")
+            else:
+                self._pas_avant = maintenant + (APRES_REFUS_S if statut in (400, 401, 403) else APRES_ECHEC_S)
+                self._log(f"service : état non envoyé ({code_erreur(e)})")
+            self._noter_erreur(e)
+            if statut in (400, 429):
+                self._dire_lien("relie")
+            self._pas_avant = max(self._pas_avant, maintenant + ENVOI_ECART_S)
+            return False
+        self._envoye, self._envoye_a = corps, maintenant
+        self._dire_lien("relie")
+        return True
+
+    def _sonder_si_besoin(self) -> None:
+        """Le téléphone et la concentration, relus pour la barre (une fois par minute)."""
+        maintenant = self._horloge()
+        if self._sonde_a is not None and maintenant < self._sonde_a:
+            return
+        self._sonde_a = maintenant + SONDE_TOUTES_LES_S
+        try:
+            concentration = self._site.concentration()
+            with self._verrou:
+                self._concentration = concentration_propre(concentration)
+            try:
+                telephone = self._site.telephone()
+            except SiteErreur as e:
+                if code_erreur(e) != "aucun_telephone":
+                    raise
+                telephone = None
+            with self._verrou:
+                self._telephone = telephone
+            self._dire_lien("relie")
+        except (SiteErreur, Silence) as e:
+            self._sonde_a = maintenant + SONDE_APRES_ECHEC_S
+            self._noter_erreur(e)
+            if code_erreur(e) in ("hors_ligne", "refuse"):
+                with self._verrou:
+                    self._telephone = None
+
+    def _poser_concentration(self, active: bool, jusqua) -> None:
+        with self._verrou:
+            self._concentration = concentration_propre({"active": active, "jusqua": jusqua})
+        self._ecrire_fichier()
+
+    def _finir_concentration(self) -> None:
+        """La concentration finit seule à son heure, même sans nouvelles du site."""
+        with self._verrou:
+            jusqua = self._concentration.get("jusqua")
+            if self._concentration.get("active") and jusqua and self._site.maintenant_ms() >= jusqua:
+                self._concentration = {"active": False, "jusqua": None}
+
+    def _contenu(self) -> dict:
+        with self._verrou:
+            return contenu_fichier(self._releve, self._reglages, self._lien, self._concentration, self._telephone, self._site.maintenant_ms())
+
+    def _ecrire_fichier(self) -> None:
+        with self._verrou:
+            contenu = self._contenu()
+            sans_heure = {k: v for k, v in contenu.items() if k != "maj"}
+            maintenant = self._horloge()
+            if sans_heure == self._ecrit and self._ecrit_a is not None and maintenant - self._ecrit_a < FICHIER_TOUTES_LES_S:
+                return
+            self._fichier.ecrire(contenu)
+            self._ecrit, self._ecrit_a = sans_heure, maintenant
+
+    # --- les boucles ----------------------------------------------------------
+
+    def boucle_etat(self, arret: threading.Event, pause: float = TIC_S) -> None:
+        self.tic()
+        while not arret.wait(pause):
+            self.tic()
+
+    def traiter(self, nom, data) -> None:
+        self.ordres.traiter(nom, data)
+
+    def boucle_flux(self, arret: threading.Event, dormir=None) -> None:
+        """La connexion permanente ; reprise après 5 s, puis 10, 30 et 60 s au plus."""
+        dormir = dormir or arret.wait
+        rang = 0
+        derniere_panne = None
+        while not arret.is_set():
+            vu = False
+            try:
+                for nom, data in self._site.evenements():
+                    vu = True
+                    self.traiter(nom, data)
+                    if arret.is_set():
+                        return
+                panne = None
+            except Refuse as e:
+                self._noter_erreur(e)
+                panne = "refusé"
+            except Silence:
+                panne = "silence du site"
+            except SiteErreur as e:
+                panne = f"site indisponible ({code_erreur(e)})"
+            except Exception as e:  # noqa: BLE001 - le service ne doit jamais tomber
+                panne = f"erreur inattendue ({type(e).__name__})"
+            if vu:
+                rang = 0
+                self._dire_lien("relie")
+            if panne != derniere_panne and panne is not None:
+                self._log(f"flux : {panne}, nouvelle connexion")      # dit une fois, pas à chaque essai
+            derniere_panne = panne
+            if dormir(ATTENTES_S[rang]):
+                return
+            rang = min(rang + 1, len(ATTENTES_S) - 1)
+
+    def fermer(self) -> None:
+        self._fichier.effacer()
+
+    # --- la prise locale -------------------------------------------------------
+
+    def commander(self, requete, ecrire) -> dict:
+        """Une requête de la prise ; `ecrire(objet)` envoie une ligne intermédiaire (les morceaux d'une réponse).
+        Rend la dernière ligne, toujours avec `ok`. Liste fermée de commandes ; ne lève jamais."""
+        try:
+            commande = requete.get("commande") if isinstance(requete, dict) else None
+            faire = {"etat": self._c_etat, "parler": self._c_parler, "telephone": self._c_telephone, "sonner": self._c_sonner,
+                     "silence": self._c_silence, "attente": self._c_attente, "concentration": self._c_concentration}.get(commande if isinstance(commande, str) else "")
+            if faire is None:
+                return {"ok": False, "erreur": "commande_inconnue"}
+            return faire(requete, ecrire)
+        except Exception as e:  # noqa: BLE001
+            self._noter_erreur(e)
+            return {"ok": False, "erreur": code_erreur(e)}
+
+    def _c_etat(self, requete, ecrire) -> dict:
+        return {"ok": True, "etat": self._contenu()}
+
+    def _c_parler(self, requete, ecrire) -> dict:
+        texte = requete.get("texte")
+        if not isinstance(texte, str) or not texte.strip() or len(texte) > TEXTE_MAX:
+            return {"ok": False, "erreur": "requete_invalide"}
+        # Le texte vient du réseau : nettoyé ici (texte.py) avant la prise, et encore une fois par la commande.
+        reponse = self._site.parler(texte, lambda morceau: ecrire({"texte": texte_net(morceau)}))
+        return {"ok": True, "reponse": texte_net(reponse)}
+
+    def _c_telephone(self, requete, ecrire) -> dict:
+        if requete.get("position") is True:
+            return {"ok": True, "position": reponse_position_propre(self._site.position())}
+        telephone = self._site.telephone()
+        with self._verrou:
+            self._telephone = telephone
+        self._ecrire_fichier()
+        # La position ne va qu'à celui qui la demande sur la prise (l'utilisateur) : ni au fichier, ni au journal.
+        # Et seulement les champs connus, de la bonne forme : rien d'autre de ce que le site rend ne passe la prise.
+        return {"ok": True, "telephone": {**telephone_propre(telephone), "position": position_propre(telephone.get("position"))}}
+
+    def _c_sonner(self, requete, ecrire) -> dict:
+        etat = self._site.sonner().get("etat")
+        return {"ok": True, "etat": etat if etat in ("sonne", "injoignable") else "injoignable"}
+
+    def _c_silence(self, requete, ecrire) -> dict:
+        self._site.silence()
+        return {"ok": True}
+
+    def _c_attente(self, requete, ecrire) -> dict:
+        if not isinstance(requete.get("active"), bool):
+            return {"ok": False, "erreur": "requete_invalide"}
+        return {"ok": True, "attente": self._site.attente(requete["active"]).get("attente") is True}
+
+    def _c_concentration(self, requete, ecrire) -> dict:
+        if "active" not in requete and "duree" not in requete:
+            concentration = self._site.concentration()
+        else:
+            active, duree = requete.get("active"), requete.get("duree")
+            if not isinstance(active, bool) or (duree is not None and (isinstance(duree, bool) or duree not in DUREES or not active)):
+                return {"ok": False, "erreur": "requete_invalide"}
+            concentration = self._site.regler_concentration(active, duree)
+        with self._verrou:
+            self._concentration = concentration_propre(concentration)
+        self._ecrire_fichier()
+        return {"ok": True, "concentration": dict(self._concentration)}

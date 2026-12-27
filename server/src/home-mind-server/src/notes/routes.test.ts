@@ -58,6 +58,16 @@ describe("Notes : les routes des deux portes", () => {
     expect((await b.site("POST", "/notes", "camille", "admins", { corps: "x" }, false)).status).toBe(400);
   });
 
+  it("le PC (rôle bureau) parle à Igor mais ne lit ni n'écrit les notes de son propriétaire : une clé volée n'y donne pas accès", async () => {
+    const PC = "ffffffffffffffffffffffff";
+    const { note } = await json(await site("POST", "/notes", { corps: "# Privé\nRien pour le PC" }));
+    expect((await b.app("GET", "/notes", PC)).status).toBe(403);
+    expect((await b.app("GET", `/notes/${note.id}`, PC)).status).toBe(403);
+    expect((await b.app("POST", "/notes", PC, { corps: "# Du PC" })).status).toBe(403);
+    expect((await b.app("DELETE", `/notes/${note.id}`, PC)).status).toBe(403);
+    expect((await json(await site("GET", "/notes"))).notes).toHaveLength(1);
+  });
+
   it("la liste de courses commune : chacun ajoute (sans doublon) et coche ; seul l'auteur ouvre à Igor", async () => {
     const { note } = await json(await site("POST", "/notes", { corps: "# Courses\n", sorte: "liste", commune: true, igor: "ajout" }));
     const o = await json(await b.app("POST", `/notes/${note.id}/ops`, TEL_LEA, { ops: [{ op: "ajoute", texte: "lait" }, { op: "ajoute", texte: "des œufs" }] }));
