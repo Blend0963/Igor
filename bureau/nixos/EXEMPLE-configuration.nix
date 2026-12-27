@@ -9,7 +9,11 @@
     utilisateur = "moi"; # le nom de votre compte, celui donné à l'installateur
     piece = "Bureau"; # la pièce où est le portable quand il est à la maison
     wifiMaison = [ "NomDuWifi" "NomDuWifi-5G" ]; # les réseaux Wi-Fi de la maison
-    clavier.disposition = "fr"; # « fr », « us », « ch », « be »…
+    clavier.disposition = "fr"; # français AZERTY ; sinon « us », « ch », « be »…
+    versionsGardees = 10; # les versions du système proposées au démarrage, pour revenir en arrière
+    applications.firefox = true; # avec Nautilus (fichiers) et foot (terminal), toujours installés
+    applications.distrobox = true; # distrobox et podman : d'autres distributions, dans des conteneurs (pas une cloison)
+    habillage.enable = true; # le terminal, les fichiers et Firefox aux couleurs d'Igor (rien de téléchargé)
     # animations = false;                 # pour couper les animations
   };
 
@@ -27,9 +31,11 @@
     # limiteCharge = 80;                  # sinon, réglez-la dans le BIOS du Framework (le plus sûr)
     usbguard.enable = true; # un appareil USB branché après le démarrage est bloqué tant que vous ne l'autorisez pas
     navigateurIsole.enable = true; # « igor-navigateur-banque » : un navigateur enfermé, sans accès à vos fichiers
-    machineJetable.enable = true; # « igor-jetable fichier » : une machine sans réseau où rien ne survit
+    navigateurIsole.son = true; # son en sortie seulement (ni micro ni caméra) ; « false » : silence complet
+    navigateurIsole.pressePapiers = true; # copier-coller par un geste, texte seulement ; « false » : aucun
+    machineJetable.enable = true; # « igor-jetable fichier », « igor-jetable --lien https://… » : rien n'y survit
   };
 
-  # Vos applications.
-  # environment.systemPackages = with pkgs; [ firefox ];   # ajoutez « pkgs » entre les accolades de la 1re ligne
+  # Vos autres applications.
+  # environment.systemPackages = with pkgs; [ libreoffice ];   # ajoutez « pkgs » entre les accolades de la 1re ligne
 }
