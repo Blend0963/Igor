@@ -51,8 +51,9 @@ def repondre(d):
         return {"ok": True, "fil": {"id": f["id"], "titre": f["titre"], "code": f["code"], "enCours": False, "partiel": "", "messages": D["messages"].get(f["id"], []), "avant": 0, "coupe": False}}
     if c == "memoire":
         return {"ok": True, "faits": D["faits"], "oublies": D["oublies"], "apprentissage": "explicit", "filsSeuls": 0}
-    if c == "fil_supprimer" and d.get("accord") is not True:
-        return {"ok": False, "erreur": "requete_invalide"}
+    if c in ("fil_supprimer", "memoire_effacer_confirmer"):
+        # Le vrai service pose ici sa question native (partie 7 du banc, avec le VRAI service) ; ce faux-ci n'efface rien.
+        return {"ok": False, "erreur": "requete_invalide" if "accord" in d or "mot" in d else "annule"}
     return {"ok": True}
 
 

@@ -1,4 +1,5 @@
-"""Les pages « Fils » et « Mémoire » vues du service : formes fermées, réponses réduites, confirmations hors de la page."""
+"""Les pages « Fils » et « Mémoire » vues du service : formes fermées, réponses réduites.
+Les deux gestes confirmés (supprimer un fil, tout effacer) : test_pages_confirmation.py."""
 import pytest
 
 from igor_bureau.client import SiteErreur
@@ -65,17 +66,6 @@ def test_fil_regler_titre_et_epingle(tmp_path):
     assert len(b.parti()) == 1
 
 
-def test_fil_supprimer_ne_part_qu_avec_l_accord_pose_par_l_hote(tmp_path):
-    b = Banc(tmp_path)
-    for sans in ({}, {"accord": False}, {"accord": "oui"}, {"accord": 1}):
-        assert b.c("fils", "fil_supprimer", id=FIL, **sans) == {"ok": False, "erreur": "requete_invalide"}
-    assert b.parti() == []
-    assert b.c("fils", "fil_supprimer", id=FIL, accord=True) == {"ok": True}
-    assert b.parti() == [("DELETE", f"/site/app/fils/{FIL}", None)]
-    b.pose("DELETE", f"/site/app/fils/{FIL}", SiteErreur(404, {"error": "x"}))
-    assert b.c("fils", "fil_supprimer", id=FIL, accord=True) == {"ok": False, "erreur": "introuvable"}
-
-
 def test_les_commandes_du_volet_passent_aussi_par_la_page_avec_des_formes_fermees(tmp_path):
     b = Banc(tmp_path)
     b.site.reponse_fils = {"fils": [{"id": FIL, "titre": "Un fil", "mode": "code", "epingle": True, "jeton": "x"}]}
@@ -136,40 +126,3 @@ def test_memoire_ajouter_corriger_oublier_rendre(tmp_path):
     assert len(b.parti()) == 4
     b.pose("POST", "/site/app/memoire", SiteErreur(409, {"error": "Igor le sait déjà"}))
     assert b.c("memoire", "memoire_ajouter", texte="bien", categorie="identity") == {"ok": False, "erreur": "conflit"}
-
-
-def test_tout_effacer_le_jeton_ne_sort_jamais_du_service(tmp_path):
-    b = Banc(tmp_path)
-    b.site.maintenant = 1_000_000
-    b.pose("POST", "/site/app/memoire/effacement", {"jeton": "JETON-SECRET-1", "nombre": 42, "expire": 1_000_000 + 60_000})
-    b.pose("POST", "/site/app/memoire/effacement/confirmer", {"efface": 42})
-    assert b.c("memoire", "memoire_effacer") == {"ok": True, "nombre": 42}
-    assert "JETON" not in repr(b.morceaux) and "JETON" not in b.journal.tout()
-    # Sans le mot (posé par l'hôte, tapé dans sa fenêtre native), ou avec un autre : rien ne part, et la demande reste valable.
-    for mauvais in ({}, {"mot": "effacer"}, {"mot": "EFFACER "}, {"mot": True}, {"mot": "EFFACER", "jeton": "JETON-SECRET-1"}):
-        assert b.c("memoire", "memoire_effacer_confirmer", **mauvais) == {"ok": False, "erreur": "requete_invalide"}
-    assert [d[1] for d in b.parti()] == ["/site/app/memoire/effacement"]
-    assert b.c("memoire", "memoire_effacer_confirmer", mot="EFFACER") == {"ok": True, "efface": 42}
-    assert b.parti()[-1] == ("POST", "/site/app/memoire/effacement/confirmer", {"jeton": "JETON-SECRET-1", "mot": "EFFACER"})
-    # Le jeton ne sert qu'une fois.
-    assert b.c("memoire", "memoire_effacer_confirmer", mot="EFFACER") == {"ok": False, "erreur": "expire"}
-    assert len(b.parti()) == 2
-
-
-def test_tout_effacer_le_jeton_expire_et_sans_demande_rien_ne_part(tmp_path):
-    b = Banc(tmp_path)
-    assert b.c("memoire", "memoire_effacer_confirmer", mot="EFFACER") == {"ok": False, "erreur": "expire"}
-    b.site.maintenant = 1_000_000
-    b.pose("POST", "/site/app/memoire/effacement", {"jeton": "J" * 20, "nombre": 3, "expire": 1_000_000 + 3_600_000})
-    b.c("memoire", "memoire_effacer")
-    b.site.maintenant += 61_000        # le service ne garde jamais un jeton plus d'une minute, quoi que dise le site
-    assert b.c("memoire", "memoire_effacer_confirmer", mot="EFFACER") == {"ok": False, "erreur": "expire"}
-    assert [d[1] for d in b.parti()] == ["/site/app/memoire/effacement"]
-    # Un jeton de mauvaise forme n'est pas gardé ; un échec du site consomme le jeton.
-    b.pose("POST", "/site/app/memoire/effacement", {"jeton": {"x": 1}, "nombre": 3})
-    assert b.c("memoire", "memoire_effacer") == {"ok": False, "erreur": "igor_indisponible"}
-    b.pose("POST", "/site/app/memoire/effacement", {"jeton": "J" * 20, "nombre": 3, "expire": b.site.maintenant + 60_000})
-    b.pose("POST", "/site/app/memoire/effacement/confirmer", SiteErreur(400, {"error": "demande expirée"}))
-    b.c("memoire", "memoire_effacer")
-    assert b.c("memoire", "memoire_effacer_confirmer", mot="EFFACER") == {"ok": False, "erreur": "requete_invalide"}
-    assert b.c("memoire", "memoire_effacer_confirmer", mot="EFFACER") == {"ok": False, "erreur": "expire"}

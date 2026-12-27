@@ -5,10 +5,13 @@ toute autre demande, aucune fenêtre fille, aucun téléchargement, aucune permi
 Chromium jamais coupé), sa propre cloison (igor-fenetre.sh : ni réseau, ni dossier personnel, et du service la SEULE
 prise des pages). En plus :
   - la page ne navigue qu'entre les documents de la table (`pages.json`) ; aucun lien ne s'ouvre ;
-  - le pont (pont_pages.py) ne relaie que les commandes du document AFFICHÉ (l'adresse du cadre principal, telle que
-    l'hôte la connaît : jamais ce que la page prétend), et le service refait ce tri ;
-  - supprimer un fil et tout effacer la mémoire passent par une fenêtre NATIVE (`Accord`), hors de la page ;
-  - écran verrouillé : la page est remplacée par une page vide, toute confirmation ouverte est annulée ; rien n'est gardé.
+  - le pont (pont_pages.py) ne relaie que les commandes du document AFFICHÉ : le dernier que l'hôte a lui-même SERVI
+    au cadre principal (`Servi`), jamais l'adresse de la page (que `history.replaceState` change sans rien demander) ni
+    ce qu'elle prétend ; le service refait ce tri. Cela arrête une page fautive ; un moteur web ENTIÈREMENT pris peut
+    aller à une autre page de la table et a alors ses commandes (voir pont_pages.py) ;
+  - supprimer un fil et tout effacer la mémoire : la question est posée par le SERVICE, dans sa propre fenêtre, hors de
+    cette cloison (igor_bureau/question.py). Cet hôte n'a aucune fenêtre de confirmation et ne peut donner aucun accord ;
+  - écran verrouillé, ou service muet trois lectures de suite : la page est remplacée par une page vide ; rien n'est gardé.
 Titre de la fenêtre : « Igor », jamais un titre de fil ni de note. Rien n'est écrit sur le disque, rien n'est journalisé.
 """
 import os
@@ -22,92 +25,22 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtNetwork import QLocalServer
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import QApplication, QInputDialog, QLineEdit, QMainWindow, QMessageBox
+from PySide6.QtWidgets import QApplication, QMainWindow
 
 from . import hote, table
-from .pont import REFUS
-from .pont_pages import PontPages
+from .pont import REFUS, Veille
+from .pont_pages import PontPages, Servi
 
 HOTE = "pages"
 POLITIQUE = hote.POLITIQUE.replace(b"igor://maison", b"igor://pages")
 VIDE = QUrl("igor://pages/vide.html")
 ACCUEIL = "fils.html"
 EN_COURS_MAX = 6
-DELAI_ACCORD_S = 60         # une confirmation sans réponse se referme seule : c'est un refus
 MESSAGE = re.compile(rb"^pages(?: ([a-z]{3,12}))?(?: ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?\n$")
-HABIT = ("QWidget { background: #202020; color: #ece7de; font-family: 'Barlow'; font-size: 15px; } "
-         "QLineEdit { background: #171717; border: 0; border-radius: 10px; padding: 8px 10px; font-family: 'Rubik'; } "
-         "QPushButton { background: #343434; border: 0; border-radius: 12px; padding: 8px 18px; min-width: 96px; } "
-         "QPushButton:default { background: #171717; } QPushButton:focus { outline: 2px solid #f0bd63; }")
-# Les textes des confirmations sont FIXES : rien de ce que dit la page ou le site n'y entre.
-QUESTIONS = {
-    "fil_supprimer": ("Supprimer ce fil ?", "Le fil ouvert dans la fenêtre Igor et tous ses messages seront supprimés pour de bon, sur tous vos appareils."),
-    "memoire_effacer_confirmer": ("Tout effacer la mémoire d'Igor ?", "Tous les souvenirs d'Igor seront effacés. Cela ne se défait pas.\n\nPour confirmer, tapez EFFACER (en majuscules) :"),
-}
 
 
 def adresse(document: str) -> QUrl:
     return QUrl("igor://pages/" + document)
-
-
-class Accord(QObject):
-    """La confirmation hors de la page : une fenêtre native, à texte fixe. Appelée depuis le fil qui attend le service,
-    montrée dans le fil de Qt. Jamais offerte à la page (cet objet n'est pas publié sur le pont)."""
-    _demandee = Signal(str, object)
-
-    def __init__(self, fenetre):
-        super().__init__(fenetre)
-        self._fenetre = fenetre
-        self._ouverte = None
-        self._demandee.connect(self._montrer, Qt.ConnectionType.QueuedConnection)
-
-    def __call__(self, commande):
-        boite = {"fini": threading.Event(), "reponse": None}
-        self._demandee.emit(commande, boite)
-        boite["fini"].wait(DELAI_ACCORD_S + 10)
-        return boite["reponse"]
-
-    def annuler(self) -> None:
-        if self._ouverte is not None:
-            self._ouverte.reject()
-
-    @Slot(str, object)
-    def _montrer(self, commande, boite):
-        try:
-            if commande in QUESTIONS and not self._fenetre.verrouillee():
-                boite["reponse"] = self._demander(commande)
-        except RuntimeError:
-            boite["reponse"] = None
-        finally:
-            self._ouverte = None
-            boite["fini"].set()
-
-    def _demander(self, commande):
-        titre, texte = QUESTIONS[commande]
-        if commande == "memoire_effacer_confirmer":
-            d = QInputDialog(self._fenetre)
-            d.setInputMode(QInputDialog.InputMode.TextInput)
-            d.setTextEchoMode(QLineEdit.EchoMode.Normal)
-            d.setLabelText(titre + "\n\n" + texte)
-            d.setOkButtonText("Tout effacer")
-            d.setCancelButtonText("Annuler")
-        else:
-            d = QMessageBox(self._fenetre)
-            d.setText(titre)
-            d.setInformativeText(texte)
-            oui = d.addButton("Supprimer", QMessageBox.ButtonRole.DestructiveRole)
-            non = d.addButton("Annuler", QMessageBox.ButtonRole.RejectRole)
-            d.setDefaultButton(non)
-            d.setEscapeButton(non)
-        d.setWindowTitle("Igor")
-        d.setStyleSheet(HABIT)
-        d.setWindowModality(Qt.WindowModality.WindowModal)
-        self._ouverte = d
-        QTimer.singleShot(DELAI_ACCORD_S * 1000, d, d.reject)
-        resultat = d.exec()
-        if commande == "memoire_effacer_confirmer":
-            return d.textValue() if resultat == QInputDialog.DialogCode.Accepted else None
-        return d.clickedButton() is oui
 
 
 class PasserellePages(QObject):
@@ -166,6 +99,8 @@ class FenetrePages(QMainWindow):
         self._verrouillee = False
         self._ferme = False
         self._lecture = threading.Lock()
+        self._veille = Veille()
+        self._servi = Servi(self._table.documents)      # le document réellement servi au cadre principal
         self._fil = None                        # un fil à montrer dès que la page « fils » est prête (une fois)
         self._courant = self._document_de(page) or ACCUEIL
 
@@ -173,16 +108,14 @@ class FenetrePages(QMainWindow):
             permises = tuple(adresse(d) for d in self._table.documents) + (VIDE,)
 
         fabriques = {"/table.js": table.script(dossier).encode()}
-        fichiers = hote.Fichiers(hote.lire_fichiers(dossier, self._table.fichiers, fabriques), self, HOTE, self._table.fichiers, POLITIQUE)
-        self.profil, self.barrage, self.page = hote.moteur(self, fichiers, hote.Barrage(self, HOTE), Page)
-        self.accord = Accord(self)
-        self._pont = PontPages(prise, self._table.commandes, confirmer=self.accord)
+        fichiers = hote.Fichiers(hote.lire_fichiers(dossier, self._table.fichiers, fabriques), self, HOTE, self._table.fichiers, POLITIQUE, self._servi)
+        self.profil, self.barrage, self.page = hote.moteur(self, fichiers, hote.Barrage(self, HOTE, self._servi), Page)
+        self._pont = PontPages(prise, self._table.commandes)
         self.passerelle = PasserellePages(self._pont, self._affiche, self._a_montrer, self)
         self.passerelle.destroyed.connect(self._pont_detruit)
         self.canal = QWebChannel(self)
         self.canal.registerObject("pont", self.passerelle)
         self.page.setWebChannel(self.canal)
-        self.page.urlChanged.connect(self._change)
 
         self.vue = QWebEngineView(self)
         self.vue.setPage(self.page)
@@ -201,26 +134,19 @@ class FenetrePages(QMainWindow):
     def _document_de(self, page):
         return page + ".html" if isinstance(page, str) and page + ".html" in self._table.documents else None
 
-    def verrouillee(self) -> bool:
-        return self._verrouillee
-
     def _affiche(self):
-        """Le document du cadre principal, tel que l'hôte le connaît (jamais ce que la page dit d'elle-même)."""
-        url = self.page.url()
-        document = url.path()[1:]
-        return document if url.scheme() == "igor" and url.host() == HOTE and document in self._table.documents and not self._verrouillee else None
+        """Le document du cadre principal : le dernier que l'hôte a SERVI (`Servi`), jamais l'adresse de la page ni ce
+        qu'elle dit d'elle-même. Écran verrouillé : aucun."""
+        document = self._servi.document()
+        return document if document in self._table.documents and not self._verrouillee else None
 
     def _a_montrer(self):
         fil, self._fil = self._fil, None
         return ("fils", fil) if fil and self._affiche() == "fils.html" else None
 
-    def _change(self, url):
-        document = url.path()[1:]
-        if url.host() == HOTE and document in self._table.documents:
-            self._courant = document
-
     def _lire_session(self):
         if not self._lecture.acquire(blocking=False):
+            self._appliquer_session(None)       # la lecture d'avant attend encore le service : un silence de plus
             return
 
         def faire():
@@ -233,13 +159,19 @@ class FenetrePages(QMainWindow):
 
     @Slot(object)
     def _appliquer_session(self, verrouillee):
+        # Le service se tait (arrêté, en redémarrage) : après trois silences de suite, la page est vidée quand même.
+        verrouillee = self._veille.lue(verrouillee)
         if verrouillee is None or verrouillee == self._verrouillee:
             return
-        self._verrouillee = verrouillee
-        # D'abord la page est REMPLACÉE (plus rien d'un fil, d'une note, d'un compte dans le moteur) et toute
-        # confirmation ouverte est annulée ; ensuite seulement la page est prévenue (cela peut échouer : pont détruit).
         if verrouillee:
-            self.accord.annuler()
+            # La page où revenir : celle que l'hôte a servie, pas l'adresse que la page affiche.
+            servi = self._servi.document()
+            if servi in self._table.documents:
+                self._courant = servi
+        self._verrouillee = verrouillee
+        # D'abord la page est REMPLACÉE (plus rien d'un fil, d'une note, d'un compte dans le moteur) ; ensuite seulement
+        # la page est prévenue (cela peut échouer : pont détruit). La question du service, s'il y en a une d'ouverte,
+        # c'est le service qui la referme (question.py).
         self.page.load(VIDE if verrouillee else adresse(self._courant))
         try:
             self.passerelle.session.emit(verrouillee)
@@ -252,7 +184,6 @@ class FenetrePages(QMainWindow):
             return
         self._ferme = True
         try:
-            self.accord.annuler()
             self.page.load(VIDE)
         except RuntimeError:
             pass

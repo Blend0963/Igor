@@ -1,5 +1,5 @@
 // La page « Mémoire » : ce qu'Igor sait, par catégorie ; chercher, ajouter, corriger, oublier (cela se rattrape :
-// « rendre »), et tout effacer : le mot se tape dans la fenêtre de l'hôte, jamais dans cette page.
+// « rendre »), et tout effacer : le mot se tape dans la fenêtre du service d'Igor, jamais dans cette page.
 (function () {
   "use strict";
   var I = window.Igor, el = I.el;

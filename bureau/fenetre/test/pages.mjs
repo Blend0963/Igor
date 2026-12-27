@@ -2,7 +2,7 @@
 // (donnees-fictives.mjs). Le faux pont a la forme du vrai (`demander`, `repondu`, `flux`, `session`, `montrer`, `pret`)
 // et fait le même tri : une page n'obtient que les commandes de SON document (pages.json), `accord` et `mot` venus de
 // la page sont refusés, et les deux gestes confirmés hors de la page ne partent que si l'essai « répond » à la fenêtre
-// de l'hôte. Les pages sont servies avec la politique de l'hôte ; toute requête vers autre chose est comptée.
+// du service (S.hote : ce que le service obtient de SA question native, posée hors de la cloison). Les pages sont servies avec la politique de l'hôte ; toute requête vers autre chose est comptée.
 //   NODE_PATH=$(npm root -g) node bureau/fenetre/test/pages.mjs      captures dans bureau/fenetre/banc/captures/pages-*.png
 // Les polices Barlow et Rubik sont celles du dépôt (cartes), ajoutées pour les captures seulement : sur le portable,
 // ce sont celles du système.
@@ -44,7 +44,7 @@ function fauxService() {
   S.repondre = async (n, document, texte) => {
     const d = JSON.parse(texte);
     if (!(permises[document] || []).includes(d.commande) || "page" in d || "accord" in d || "mot" in d) { S.refuses.push({ document, ...d }); return { ok: false, erreur: "requete_invalide" }; }
-    // Les deux gestes confirmés HORS de la page : l'hôte demande ; sans accord, rien ne part.
+    // Les deux gestes confirmés HORS de la page : le service pose sa question ; sans accord, rien n'est fait.
     if (d.commande === "fil_supprimer") { if (S.hote.fil_supprimer !== true) return { ok: false, erreur: "annule" }; d.accord = true; }
     if (d.commande === "memoire_effacer_confirmer") { if (S.hote.memoire_effacer_confirmer !== "EFFACER") return { ok: false, erreur: "annule" }; d.mot = "EFFACER"; }
     S.appels.push({ page: document.replace(".html", ""), ...d });
@@ -198,6 +198,49 @@ S = fauxService(); ({ page, dehors, erreurs, contexte } = await ouvrir(S, "fils.
 check("la liste des fils, le plus récent ouvert", await page.locator(".liste .lg").count() === 4 && (await page.locator(".detail h1").innerText()) === "Week-end à la montagne");
 check("le texte riche est fait de nœuds : titre, liste, cases, code, gras", await page.locator(".msg.igor h3, .msg.igor h2").count() >= 1 && await page.locator(".msg.igor ol li").count() === 3 && await page.locator(".msg.igor .case").count() === 2 && await page.locator(".msg.igor pre").count() === 1 && await page.locator(".msg.igor strong").count() === 1);
 check("un lien s'affiche (texte et adresse) et n'est pas cliquable ; une image n'est jamais chargée", await hostile(page) === 0 && (await page.locator(".msg.igor .lien").allInnerTexts()).join("|") === "bulletin du massif (https://exemple.invalid/meteo)|[image : photo]", await page.locator(".msg.igor .lien").allInnerTexts());
+// Le texte riche est LINÉAIRE : un texte piégé (une longue suite de « [ », de « * », de « ` ») ne gèle pas la fenêtre.
+const pieges = await page.evaluate(() => {
+  const N = 100000, durees = {};
+  for (const [nom, texte] of Object.entries({ crochets: "[".repeat(N), etoiles: "*".repeat(N), accents: "`".repeat(N), images: "![".repeat(N / 2), liens: "[a](".repeat(N / 4), gras: "**a".repeat(N / 3), melange: "[*`!(".repeat(N / 5),
+    lignes: ("[".repeat(1999) + "\n").repeat(50) })) {
+    const t = performance.now(), f = window.Igor.riche(texte);
+    // « en entier » : pour les pièges où rien ne peut se fermer, tout le texte est là, tel quel.
+    durees[nom] = [Math.round(performance.now() - t), ["accents", "gras", "melange"].includes(nom) || f.textContent.length === texte.replace(/\n/g, "").length];
+  }
+  return durees;
+});
+check("100 Ko de « [ » (et d'autres pièges) rendus en moins de 200 ms chacun, en entier (" + Object.entries(pieges).map((e) => e[0] + " " + e[1][0] + " ms").join(", ") + ")", Object.values(pieges).every((d) => d[0] < 200 && d[1]), pieges);
+const borne = await page.evaluate(() => { const f = window.Igor.riche("x".repeat(300000)); return [f.textContent.length, f.lastChild.className, f.lastChild.textContent]; });
+check("un texte démesuré est coupé à 200 000 signes, et la page le dit", borne[0] < 200200 && borne[1] === "mini" && borne[2].includes("coupé"), borne);
+// Et il rend exactement ce que rendait le motif d'avant (quadratique), sur 3 000 textes tirés au sort.
+const ecarts = await page.evaluate(() => {
+  const el = window.Igor.el, INLINE = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(!\[[^\]\n]*\]\([^)\n]*\))|(\[[^\]\n]+\]\([^)\n]*\))|(\*[^*\s][^*\n]*\*)/g;
+  function avant(parent, texte) {
+    let dernier = 0, m; INLINE.lastIndex = 0;
+    while ((m = INLINE.exec(texte))) {
+      if (m.index > dernier) parent.appendChild(document.createTextNode(texte.slice(dernier, m.index)));
+      const t = m[0];
+      if (m[1]) parent.appendChild(el("code", null, t.slice(1, -1)));
+      else if (m[2]) parent.appendChild(el("strong", null, t.slice(2, -2)));
+      else if (m[3]) parent.appendChild(el("span", "lien", "[image : " + (t.slice(2, t.indexOf("](")) || "sans légende") + "]"));
+      else if (m[4]) { const c = t.indexOf("]("); parent.appendChild(el("span", "lien", t.slice(1, c) + " (" + t.slice(c + 2, -1) + ")")); }
+      else parent.appendChild(el("em", null, t.slice(1, -1)));
+      dernier = m.index + t.length;
+    }
+    if (dernier < texte.length) parent.appendChild(document.createTextNode(texte.slice(dernier)));
+    return parent;
+  }
+  let graine = 12345; const hasard = () => (graine = (graine * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff, SIGNES = "ab *`[]()!*`[]( ", faux = [];
+  const fixes = ["a `code` **gras** *ital* [lien](https://exemple.invalid/x) ![img](x.png) fin", "**a*b**", "[x](", "* pas ital *", "a*b*c", "![](u)", "[]()", "[a]()", "***a***", "``", "`a``b`", "![a](b)[c](d)", "[a](b)](c)", "*a**b**c*", "[[a](b)", "!![a](b)"];
+  for (let i = 0; i < 3000 + fixes.length; i++) {
+    let t = fixes[i - 3000] || "";
+    if (i < 3000) for (let k = 0, n = 1 + Math.floor(hasard() * 40); k < n; k++) t += SIGNES[Math.floor(hasard() * SIGNES.length)];
+    const a = avant(el("p"), t).innerHTML, b = window.Igor.riche.enLigne(el("p"), t).innerHTML;
+    if (a !== b && faux.length < 3) faux.push([t, a, b]);
+  }
+  return faux;
+});
+check("le texte riche linéaire rend la même chose que le motif d'avant", ecarts.length === 0, ecarts);
 check("les étapes des outils tiennent en une ligne", (await page.locator(".msg.igor .etape").first().innerText()).replace(/\s+/g, " ") === "meteo prévisions sur deux jours");
 check("rien ne déborde à 1440×900", (await deborde(page)).length === 0, await deborde(page));
 await capture(page, "fils");
@@ -211,13 +254,13 @@ await page.locator(".ecrit textarea").fill("");
 // Supprimer : la confirmation est HORS de la page.
 n = S.appels.length; S.hote.fil_supprimer = false;
 await page.locator(".detail .outils .bt.danger").click(); await attendre(page);
-check("supprimer sans l'accord donné dans la fenêtre de l'hôte : rien ne part, le fil reste", S.depuis(n, "fils", "fil").length === 0 && await page.locator(".liste .lg").count() === 4 && (await page.locator("#mot").innerText()) === "Annulé.");
+check("supprimer sans l'accord donné dans la fenêtre du service : rien ne part, le fil reste", S.depuis(n, "fils", "fil").length === 0 && await page.locator(".liste .lg").count() === 4 && (await page.locator("#mot").innerText()) === "Annulé.");
 check("la page n'a aucune boîte de confirmation à elle pour ce geste", await page.locator("dialog, .confirme, [role=dialog]").count() === 0);
 let r = await page.evaluate((id) => new Promise((ok) => { const k = 99001; window.__pont.repondu.connect((m, t) => { if (m === k) ok(t); }); window.__pont.demander(k, JSON.stringify({ commande: "fil_supprimer", id, accord: true })); }), S.D.fils[0].id);
 check("une page qui fournit elle-même « accord » est refusée", JSON.parse(r).erreur === "requete_invalide" && S.depuis(n, "fils", "fil").length === 0);
 S.hote.fil_supprimer = true;
 await page.locator(".detail .outils .bt.danger").click(); await attendre(page);
-check("avec l'accord de l'hôte : le fil est supprimé", S.depuis(n, "fils", "fil").some((d) => d.commande === "fil_supprimer" && d.accord === true) && await page.locator(".liste .lg").count() === 3);
+check("avec l'accord donné au service : le fil est supprimé", S.depuis(n, "fils", "fil").some((d) => d.commande === "fil_supprimer" && d.accord === true) && await page.locator(".liste .lg").count() === 3);
 // Igor Code.
 await page.locator(".liste .lg", { hasText: "Corriger l'essai" }).click(); await attendre(page);
 check("un fil d'Igor Code dit qu'il s'exécute sur la machine de code, jamais sur ce portable", (await page.locator(".note-fixe").innerText()).includes("jamais sur ce portable") && await page.locator(".msg.igor .etape").count() === 3 && await page.locator(".msg.igor pre").count() === 1);
@@ -262,17 +305,17 @@ check("rendre un oubli", S.depuis(n, "memoire").some((d) => d.commande === "memo
 await page.locator("#page > .pied input").first().fill("thé"); await attendre(page, 500);
 check("la recherche part vers Igor après un court silence", S.appels.at(-1).commande === "memoire" && S.appels.at(-1).q === "thé" && await page.locator(".souvenir").count() === 1);
 await page.locator("#page > .pied input").first().fill(""); await attendre(page, 500);
-// Tout effacer : le mot se tape dans la fenêtre de l'hôte.
+// Tout effacer : le mot se tape dans la fenêtre du service.
 n = S.appels.length; S.hote.memoire_effacer_confirmer = null;
 await page.locator(".tete .bt.danger").click(); await attendre(page);
-check("« Tout effacer » sans le mot tapé dans la fenêtre de l'hôte : rien n'est effacé", !S.depuis(n).some((d) => d.commande === "memoire_effacer_confirmer") && S.D.faits.length > 0 && (await page.locator("#mot").innerText()) === "Annulé.");
+check("« Tout effacer » sans le mot tapé dans la fenêtre du service : rien n'est effacé", !S.depuis(n).some((d) => d.commande === "memoire_effacer_confirmer") && S.D.faits.length > 0 && (await page.locator("#mot").innerText()) === "Annulé.");
 check("la page n'offre aucun champ où taper le mot", await page.locator("#page input").count() === 2 && !(await page.locator("#page").innerText()).includes("EFFACER"));
 r = await page.evaluate(() => new Promise((ok) => { const k = 99002; window.__pont.repondu.connect((m, t) => { if (m === k) ok(t); }); window.__pont.demander(k, JSON.stringify({ commande: "memoire_effacer_confirmer", mot: "EFFACER" })); }));
 check("une page qui fournit elle-même le mot est refusée", JSON.parse(r).erreur === "requete_invalide" && S.D.faits.length > 0);
 S.hote.memoire_effacer_confirmer = "EFFACER";
 await page.locator(".filtres .bt", { hasText: "Tout" }).click();
 await page.locator(".tete .bt.danger").click(); await attendre(page);
-check("avec le mot tapé chez l'hôte : la mémoire est effacée", S.D.faits.length === 0 && await page.locator(".souvenir").count() === 0 && (await page.locator(".tete p").innerText()).startsWith("0 souvenir"));
+check("avec le mot tapé dans la fenêtre du service : la mémoire est effacée", S.D.faits.length === 0 && await page.locator(".souvenir").count() === 0 && (await page.locator(".tete p").innerText()).startsWith("0 souvenir"));
 check("Mémoire : aucune requête sortie, aucune erreur", dehors.length === 0 && erreurs.length === 0 && S.refuses.length === 1, { dehors, erreurs, refuses: S.refuses });
 await contexte.close();
 await demiEcran(fauxService(), "memoire.html", "memoire");

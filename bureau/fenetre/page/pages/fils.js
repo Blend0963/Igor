@@ -1,5 +1,5 @@
 // La page « Fils » : la liste, un fil en grand (texte riche, étapes des outils en une ligne), écrire, arrêter,
-// renommer, épingler, supprimer (l'accord se donne dans la fenêtre de l'hôte, jamais ici), un fil d'Igor Code.
+// renommer, épingler, supprimer (la question est posée par le service d'Igor, dans sa propre fenêtre, jamais ici), un fil d'Igor Code.
 // Igor Code travaille sur la machine de code : d'ici ne partent que du texte ; rien de ce qu'un fil contient ne s'exécute.
 (function () {
   "use strict";
@@ -93,7 +93,7 @@
     renommer.title = "Renommer (F2)";
     dom.renommer = renommer;
     var supprimer = I.bouton("", "danger", function () {
-      // La confirmation est une fenêtre de l'hôte, hors de cette page : ici, on ne fait que demander.
+      // La confirmation est une fenêtre du SERVICE d'Igor, hors de cette page et de sa cloison : ici, on ne fait que demander.
       I.dire("Confirmez dans la fenêtre qui s'ouvre.");
       var id = fil.id;
       I.demander("fil_supprimer", { id: id }).then(function (r) {

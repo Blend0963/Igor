@@ -255,6 +255,10 @@ let
     sur("la fenêtre Igor revient devant", function()
       hl.window_rule({ name = "igor-pages", match = { class = "^igor-pages$" }, focus_on_activate = true })
     end)
+    -- La question du service d'Igor (« Supprimer ce fil ? ») : une petite fenêtre à part, qui prend le clavier.
+    sur("la question d'Igor vient devant", function()
+      hl.window_rule({ name = "igor-question", match = { class = "^igor-question$" }, focus_on_activate = true })
+    end)
     ''}
     sur("Super + ? (aide)", function()
       hl.bind("SUPER + SHIFT + question", lancer(${surcouche "aide"}))

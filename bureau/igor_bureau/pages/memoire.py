@@ -1,8 +1,9 @@
 """La page « Mémoire » : ce qu'Igor sait, par catégorie ; chercher, ajouter, corriger, oublier, rendre un oubli.
 
 « Tout effacer » en deux temps, et hors de la page : `memoire_effacer` demande au site son jeton, que le service GARDE
-(en mémoire, une minute au plus, une seule fois) et ne rend jamais ; `memoire_effacer_confirmer` exige le mot
-« EFFACER », que seul l'HÔTE pose après l'avoir fait taper dans sa fenêtre native (le pont refuse `mot` venu de la page).
+(en mémoire, une minute au plus, une seule fois) et ne rend jamais ; `memoire_effacer_confirmer` ne prend AUCUN
+argument : le service pose lui-même la question, hors de la cloison de la fenêtre (question.py), et n'efface que si le
+mot « EFFACER » y a été tapé. Le jeton est consommé dès que la question est posée, quelle que soit la réponse.
 """
 from .commun import ID, Refus, arguments, dans, elements, id_ou_rien, ident, ligne, moment, naturel, objet, parmi, texte
 
@@ -75,21 +76,19 @@ def _effacer(p, requete, ecrire):
         raise Refus("igor_indisponible")
     maintenant = p.maintenant_ms()
     expire = moment(r.get("expire"))
-    p.jeton_effacement = (jeton, min(expire if expire is not None else maintenant, maintenant + JETON_S * 1000))
-    return {"ok": True, "nombre": naturel(r.get("nombre"), 1000000)}
-
-
-def _mot(v) -> str:
-    if v != MOT:
-        raise ValueError("mot")
-    return v
+    nombre = naturel(r.get("nombre"), 1000000)
+    p.jeton_effacement = (jeton, min(expire if expire is not None else maintenant, maintenant + JETON_S * 1000), nombre)
+    return {"ok": True, "nombre": nombre}
 
 
 def _confirmer(p, requete, ecrire):
-    if arguments(requete, mot=_mot).get("mot") != MOT:
-        raise ValueError("mot")
+    arguments(requete)
+    p.avec_question()
     garde, p.jeton_effacement = p.jeton_effacement, None        # une seule fois, quoi qu'il arrive ensuite
     if garde is None or p.maintenant_ms() >= garde[1]:
+        raise Refus("expire")
+    p.confirmer("memoire", {"nombre": garde[2]}, MOT)
+    if p.maintenant_ms() >= garde[1]:
         raise Refus("expire")
     r = p.site("POST", "/site/app/memoire/effacement/confirmer", {"jeton": garde[0], "mot": MOT})
     return {"ok": True, "efface": naturel(r.get("efface"), 1000000)}

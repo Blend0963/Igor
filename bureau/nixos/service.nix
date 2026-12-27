@@ -127,7 +127,11 @@ in
         Nice = 5;
         # Le dossier de configuration est toujours ~/.config/igor, celui que l'unité d'avant a préparé et que
         # l'enfermement laisse voir, quel que soit le XDG_CONFIG_HOME de la session.
-        Environment = [ "XDG_CONFIG_HOME=%h/.config" ];
+        # IGOR_QUESTION : le programme que le service lance pour confirmer, hors de la cloison de la fenêtre « Igor »,
+        # la suppression d'un fil ou l'effacement de la mémoire (nixos/fenetre.nix). Absent : ces deux gestes sont
+        # refusés depuis la fenêtre.
+        Environment = [ "XDG_CONFIG_HOME=%h/.config" ]
+          ++ lib.optional (cfg.pages.question != null) "IGOR_QUESTION=${cfg.pages.question}";
         # $XDG_RUNTIME_DIR/igor, créé en 700 au démarrage et effacé à l'arrêt.
         RuntimeDirectory = "igor";
         RuntimeDirectoryMode = "0700";

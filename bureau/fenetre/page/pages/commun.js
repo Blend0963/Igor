@@ -18,7 +18,7 @@
     hors_ligne: "Igor est injoignable.", igor_indisponible: "Igor ne répond pas pour le moment.", service_absent: "Le service d'Igor de ce portable ne répond pas.",
     pas_le_droit: "Réservé au PC administrateur.", refuse: "Ce PC n'est plus reconnu par Igor.", introuvable: "Introuvable : cela a peut-être été supprimé ailleurs.",
     requete_invalide: "Igor a refusé cette demande.", trop_de_demandes: "Trop de demandes : réessayez dans une minute.", conflit: "Déjà là, ou modifié ailleurs entre-temps.",
-    trop_long: "Trop long pour être envoyé d'ici.", annule: "Annulé.", occupe: "Une autre demande est en cours.", expire: "La demande a expiré : recommencez.", aucun_telephone: "Aucun téléphone n'est relié à Igor.",
+    trop_long: "Trop long pour être envoyé d'ici.", annule: "Annulé.", sans_confirmation: "La fenêtre de confirmation n'est pas installée sur ce portable : faites-le depuis le téléphone ou le site.", occupe: "Une autre demande est en cours.", expire: "La demande a expiré : recommencez.", aucun_telephone: "Aucun téléphone n'est relié à Igor.",
     verrouille: "", erreur: "Une erreur est survenue.",
   };
   var INJOIGNABLE = { hors_ligne: 1, igor_indisponible: 1, service_absent: 1 };

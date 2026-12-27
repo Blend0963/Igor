@@ -4,28 +4,60 @@
 (function () {
   "use strict";
   var el = window.Igor.el;
-  var INLINE = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(!\[[^\]\n]*\]\([^)\n]*\))|(\[[^\]\n]+\]\([^)\n]*\))|(\*[^*\s][^*\n]*\*)/g;
+  var TEXTE_MAX = 200000;     // au-delà, le texte est coupé (et la page le dit) : rien de ce que le service rend n'en approche
 
+  // Le texte d'une ligne, lu UNE fois de gauche à droite (linéaire : aucun motif qui revient en arrière). Pour chaque
+  // signe de fin cherché (` * ] )), la dernière position trouvée est gardée : une longue suite de « [ » sans « ] » ne
+  // fait pas relire la ligne à chaque crochet. Mêmes règles qu'avant : `code`, **gras**, ![image](…), [lien](…), *italique*.
   function enLigne(parent, texte) {
-    var dernier = 0, m;
-    INLINE.lastIndex = 0;
-    while ((m = INLINE.exec(texte))) {
-      if (m.index > dernier) parent.appendChild(document.createTextNode(texte.slice(dernier, m.index)));
-      var t = m[0];
-      if (m[1]) parent.appendChild(el("code", null, t.slice(1, -1)));
-      else if (m[2]) parent.appendChild(el("strong", null, t.slice(2, -2)));
-      else if (m[3]) parent.appendChild(el("span", "lien", "[image : " + (t.slice(2, t.indexOf("](")) || "sans légende") + "]"));
-      else if (m[4]) { var c = t.indexOf("]("); parent.appendChild(el("span", "lien", t.slice(1, c) + " (" + t.slice(c + 2, -1) + ")")); }
-      else parent.appendChild(el("em", null, t.slice(1, -1)));
-      dernier = m.index + t.length;
+    var n = texte.length, i = 0, dernier = 0, vus = {};
+    function prochain(signe, depuis) {
+      var v = vus[signe];
+      if (v !== undefined && (v === -1 || v >= depuis)) return v;
+      return (vus[signe] = texte.indexOf(signe, depuis));
     }
-    if (dernier < texte.length) parent.appendChild(document.createTextNode(texte.slice(dernier)));
+    function poser(debut, fin, noeud) {
+      if (debut > dernier) parent.appendChild(document.createTextNode(texte.slice(dernier, debut)));
+      parent.appendChild(noeud);
+      dernier = i = fin;
+    }
+    while (i < n) {
+      var c = texte.charCodeAt(i), f, k;
+      if (c === 96) {                                                     // `code`
+        f = prochain("`", i + 1);
+        if (f > i + 1) { poser(i, f + 1, el("code", null, texte.slice(i + 1, f))); continue; }
+      } else if (c === 42) {                                              // **gras** puis *italique*
+        if (texte.charCodeAt(i + 1) === 42) {
+          f = prochain("*", i + 2);
+          if (f > i + 2 && texte.charCodeAt(f + 1) === 42) { poser(i, f + 2, el("strong", null, texte.slice(i + 2, f))); continue; }
+        }
+        if (i + 1 < n && texte.charCodeAt(i + 1) !== 42 && !/\s/.test(texte.charAt(i + 1))) {
+          f = prochain("*", i + 1);
+          if (f > i) { poser(i, f + 1, el("em", null, texte.slice(i + 1, f))); continue; }
+        }
+      } else if (c === 33 && texte.charCodeAt(i + 1) === 91) {            // ![image](adresse) : jamais chargée
+        k = prochain("]", i + 2);
+        if (k >= 0 && texte.charCodeAt(k + 1) === 40) {
+          f = prochain(")", k + 2);
+          if (f >= 0) { poser(i, f + 1, el("span", "lien", "[image : " + (texte.slice(i + 2, k) || "sans légende") + "]")); continue; }
+        }
+      } else if (c === 91) {                                              // [lien](adresse) : affiché, jamais cliquable
+        k = prochain("]", i + 1);
+        if (k > i + 1 && texte.charCodeAt(k + 1) === 40) {
+          f = prochain(")", k + 2);
+          if (f >= 0) { poser(i, f + 1, el("span", "lien", texte.slice(i + 1, k) + " (" + texte.slice(k + 2, f) + ")")); continue; }
+        }
+      }
+      i++;
+    }
+    if (dernier < n) parent.appendChild(document.createTextNode(texte.slice(dernier)));
     return parent;
   }
 
   // `options.cocher(numéro de ligne, cochée)` : rend les cases d'une liste cliquables (les notes) ; sinon elles sont inertes.
   function riche(texte, options) {
-    var racine = document.createDocumentFragment(), lignes = String(texte || "").split("\n").slice(0, 4000), i = 0, liste = null, para = null;
+    var entier = String(texte || ""), coupe = entier.length > TEXTE_MAX;
+    var racine = document.createDocumentFragment(), lignes = (coupe ? entier.slice(0, TEXTE_MAX) : entier).split("\n").slice(0, 4000), i = 0, liste = null, para = null;
     function fermer() { liste = null; para = null; }
     for (; i < lignes.length; i++) {
       var l = lignes[i], m;
@@ -54,7 +86,9 @@
         enLigne(para, l);
       }
     }
+    if (coupe) racine.appendChild(el("div", "mini", "(texte trop long : coupé ici)"));
     return racine;
   }
+  riche.enLigne = enLigne;
   window.Igor.riche = riche;
 })();

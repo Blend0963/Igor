@@ -5,7 +5,7 @@ dernière porte toujours `ok` (vrai ou faux, avec `erreur`), puis la connexion s
 
     {"commande":"etat"}                                   -> {"ok":true,"etat":{…le fichier d'état…}}
     {"commande":"parler","texte":"…"}                     -> {"texte":"morceau"}… puis {"ok":true,"reponse":"…"}
-    {"commande":"telephone"}                              -> {"ok":true,"telephone":{…la réponse du site, position comprise…}}
+    {"commande":"telephone"}                              -> {"ok":true,"telephone":{…l'état, et la position (rendue, jamais gardée par le service)…}}
     {"commande":"telephone","position":true}              -> {"ok":true,"position":{"etat":"fraiche|ancienne|hors_ligne","position":{…}|null}}
     {"commande":"sonner"}                                 -> {"ok":true,"etat":"sonne|injoignable"}
     {"commande":"silence"}                                -> {"ok":true}
@@ -50,6 +50,8 @@ La fenêtre « Igor » (igor-fenetre pages, PC administrateur) a sa propre prise
 `page` (posé par l'hôte de la fenêtre d'après le document affiché, jamais par la page) : une commande n'est admise que
 pour la page qui la possède (`igor_bureau/pages/__init__.py`, table PAGES ; un module par page y décrit ses commandes
 et leurs réponses). Écran verrouillé : `verrouille` ; PC borné : `pas_le_droit`. Seule `fil_message` répond au fil de l'eau.
+`fil_supprimer` et `memoire_effacer_confirmer` ne prennent aucun accord de la prise : le service pose lui-même la
+question, dans sa fenêtre native (question.py) ; `annule`, `occupe`, ou `sans_confirmation` s'il n'a pas ce programme.
 
 Résumé : {"id","titre","maj":ms|null,"enCours":bool,"extrait","epingle":bool,"code":bool,"messages":n}, et rien d'autre (fils.py).
 Les fils sont ceux du téléphone du même propriétaire (mêmes routes du site). Le PC n'y envoie que du texte et n'exécute
@@ -60,7 +62,7 @@ et rien d'autre (maison.py).
 
 Erreurs : `{"ok":false,"erreur":code}`, code parmi commande_inconnue, requete_invalide, aucun_telephone, hors_ligne,
 refuse, pas_le_droit, trop_de_demandes, igor_indisponible, occupe, aucun_enregistrement, introuvable, igor_a_refuse, erreur,
-a_confirmer, conflit, code_faux, bloque, verrouille.
+a_confirmer, conflit, code_faux, bloque, verrouille, annule, expire, sans_confirmation.
 """
 import json
 import os

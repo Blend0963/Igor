@@ -2,11 +2,13 @@
 messages plus anciens par tranches, un fil d'Igor Code, renommer, épingler, supprimer.
 
 Igor Code tourne côté serveur : d'ici ne partent que du texte et un identifiant de fil, et rien de ce qu'un fil
-contient n'est exécuté sur ce portable. `fil_supprimer` exige `accord: true`, que seul l'HÔTE pose, après la
-confirmation de sa fenêtre native (le pont refuse cet argument s'il vient de la page).
+contient n'est exécuté sur ce portable. `fil_supprimer` : le SERVICE pose lui-même la question, hors de la cloison
+de la fenêtre (question.py), en nommant le fil par le titre qu'il vient de lire au site ; aucun argument de la prise
+ne vaut accord (ni `accord`, ni rien d'autre : la forme est fermée).
 """
 from ..client import TEXTE_MAX
 from ..fils import TITRE_MAX, fil_propre, id_fil_valide
+from ..question import titre_court
 from .commun import Refus, arguments, booleen, texte
 
 TRANCHE = 50                # messages par lecture
@@ -29,12 +31,6 @@ def _mode(v) -> str:
     if v != "code":
         raise ValueError("mode")
     return v
-
-
-def _vrai(v) -> bool:
-    if v is not True:
-        raise ValueError("accord")
-    return True
 
 
 def _liste(p, requete, ecrire):
@@ -83,10 +79,14 @@ def _regler(p, requete, ecrire):
 
 
 def _supprimer(p, requete, ecrire):
-    a = arguments(requete, id=_fil, accord=_vrai)
-    if a.get("accord") is not True:
-        raise ValueError("sans accord")
-    p.site("DELETE", f"/site/app/fils/{_fil(a.get('id'))}")
+    identifiant = _fil(arguments(requete, id=_fil).get("id"))
+    p.avec_question()
+    # Le titre montré dans la question est celui que le SITE donne pour CE fil, lu à l'instant : jamais celui de la page.
+    fil = fil_propre(p.appel(lambda: p.client.fil(identifiant)), 1)
+    if fil is None or fil["id"] != identifiant:
+        raise Refus("igor_indisponible")
+    p.confirmer("fil", {"titre": titre_court(fil["titre"])}, True)
+    p.site("DELETE", f"/site/app/fils/{identifiant}")
     return {"ok": True}
 
 

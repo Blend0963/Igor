@@ -47,6 +47,17 @@ for sans in 'pages.enable = false' 'maison.enable = false'; do
     autre="$(nix eval --raw --impure --expr "((builtins.getFlake \"path:$PWD\").nixosConfigurations.exemple.extendModules { modules = [ { igor.bureau.$sans; } ]; }).config.environment.etc.\"igor/hyprland.lua\".text")" || rate "la machine d'exemple ne s'évalue plus avec « $sans »"
     echo "$autre" | grep -q 'igor-pages\|SUPER + G' && rate "avec « $sans », la fenêtre Igor reste branchée"
 done
+# La question native du service (supprimer un fil, tout effacer) : le service la trouve par IGOR_QUESTION, un chemin
+# du magasin ; elle n'est ni dans un raccourci, ni dans la cloison de la fenêtre ; sans la fenêtre « Igor », rien.
+unite="$machine.systemd.user.services.igor-bureau.serviceConfig.Environment"
+question="$(nix eval --json "$unite" | grep -oE 'IGOR_QUESTION=/nix/store/[a-z0-9]+-igor-question' | cut -d= -f2)"
+[ -n "$question" ] || rate "le service ne reçoit pas IGOR_QUESTION"
+echo "$lua" | grep 'igor-question' | grep -qv 'window_rule' && rate "la question du service est lancée par Hyprland (elle ne l'est que par le service)"
+echo "$lua" | grep -q 'match = { class = "^igor-question\$" }' || rate "la règle de la fenêtre de question manque"
+for sans in 'pages.enable = false' 'maison.enable = false'; do
+    autre="$(nix eval --json --impure --expr "((builtins.getFlake \"path:$PWD\").nixosConfigurations.exemple.extendModules { modules = [ { igor.bureau.$sans; } ]; }).config.systemd.user.services.igor-bureau.serviceConfig.Environment")" || rate "l'unité du service ne s'évalue plus avec « $sans »"
+    echo "$autre" | grep -q 'IGOR_QUESTION' && rate "avec « $sans », le service garde IGOR_QUESTION"
+done
 echo "$lua" | grep -q 'match = { class = "^igor-maison\$" }' || rate "la règle de fenêtre manque"
 echo "$lua" | grep 'igor-fenetre' | grep -q 'locked' && rate "la fenêtre Maison s'ouvrirait écran verrouillé"
 [ "$(nix eval "$machine.igor.bureau.maison.enable")" = true ] || rate "la fenêtre devrait être allumée dans l'exemple"
@@ -65,13 +76,24 @@ for mauvais in "--page maison" "--page ../x" "--fil pas-un-fil" "--no-sandbox" "
     # shellcheck disable=SC2086
     "$commande" pages $mauvais 2>/dev/null; [ $? -eq 2 ] || rate "« pages $mauvais » n'est pas refusé"
 done
+# La question construite : le programme du paquet, lancé sans cloison ni argument libre ; il refuse tout autre mot.
+if [ -n "$question" ]; then
+    nix build --no-link "$machine.igor.bureau.pages.question" || rate "la question ne se construit pas"
+    grep -q -- '-P -m igor_fenetre.question "\$@"' "$question" || rate "la question ne lance pas le programme du paquet"
+    grep -q 'bwrap\|no-sandbox' "$question" && rate "la question ne devrait pas toucher à la cloison"
+    for mauvais in "" "autre" "fil Week-end" "fil --titre=x"; do
+        # shellcheck disable=SC2086
+        "$question" $mauvais < /dev/null 2>/dev/null; [ $? -eq 2 ] || rate "la question accepte « $mauvais »"
+    done
+    echo 'pas du json' | "$question" fil 2>/dev/null; [ $? -eq 2 ] || rate "la question accepte une entrée qui n'est pas la sienne"
+fi
 grep -q -- '--ro-bind-try "\$execution/igor/\$prise"' "$commande" && [ "$(grep -c -- 'execution/igor' "$commande")" -le 4 ] || rate "la cloison ne monte pas la seule prise de sa fenêtre"
 
 page="$(grep -o '/nix/store/[a-z0-9]*-igor-fenetre-page' "$commande" | head -n 1)"
 diff -r "$page" fenetre/page > /dev/null || rate "la page du paquet n'est pas celle du dépôt"
 if [ -f ../cards/build.mjs ] && command -v node > /dev/null; then node fenetre/assembler.mjs --check || rate "le moteur de la page n'est pas à jour"; fi
 codepy="$(grep -o '/nix/store/[a-z0-9]*-igor-fenetre-code' "$commande" | head -n 1)"
-[ "$(cd "$codepy" && find . -type f | sort | tr '\n' ' ')" = "./igor_fenetre/__init__.py ./igor_fenetre/__main__.py ./igor_fenetre/arguments.py ./igor_fenetre/hote.py ./igor_fenetre/hote_pages.py ./igor_fenetre/pont.py ./igor_fenetre/pont_pages.py ./igor_fenetre/table.py " ] || rate "le paquet contient autre chose que le code de l'hôte : $(cd "$codepy" && find . -type f | tr '\n' ' ')"
+[ "$(cd "$codepy" && find . -type f | sort | tr '\n' ' ')" = "./igor_fenetre/__init__.py ./igor_fenetre/__main__.py ./igor_fenetre/arguments.py ./igor_fenetre/hote.py ./igor_fenetre/hote_pages.py ./igor_fenetre/pont.py ./igor_fenetre/pont_pages.py ./igor_fenetre/question.py ./igor_fenetre/table.py " ] || rate "le paquet contient autre chose que le code de l'hôte : $(cd "$codepy" && find . -type f | tr '\n' ' ')"
 
 # L'expression du refus doit désigner le programme tel que le noyau le nomme (c'est ce que Hyprland compare) : on lance
 # l'interprète du paquet et on compare son chemin réel.

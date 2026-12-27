@@ -23,12 +23,12 @@ from PySide6.QtCore import QBuffer, QByteArray, QFile, QIODevice, QObject, Qt, Q
 from PySide6.QtGui import QColor, QGuiApplication
 from PySide6.QtNetwork import QLocalServer
 from PySide6.QtWebChannel import QWebChannel
-from PySide6.QtWebEngineCore import (QWebEnginePage, QWebEngineProfile, QWebEngineSettings, QWebEngineUrlRequestInterceptor,
+from PySide6.QtWebEngineCore import (QWebEnginePage, QWebEngineProfile, QWebEngineSettings, QWebEngineUrlRequestInfo, QWebEngineUrlRequestInterceptor,
                                      QWebEngineUrlRequestJob, QWebEngineUrlScheme, QWebEngineUrlSchemeHandler)
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QMainWindow
 
-from .pont import REFUS, Pont, piece_propre
+from .pont import REFUS, Pont, Veille, piece_propre
 
 SCHEMA = b"igor"
 HOTE = "maison"
@@ -75,11 +75,11 @@ def lire_fichiers(dossier: str, table=None, fabriques=None) -> dict:
 
 
 class Fichiers(QWebEngineUrlSchemeHandler):
-    def __init__(self, contenu: dict, parent=None, hote: str = HOTE, types=None, politique: bytes = POLITIQUE):
+    def __init__(self, contenu: dict, parent=None, hote: str = HOTE, types=None, politique: bytes = POLITIQUE, suivi=None):
         super().__init__(parent)
         self._contenu = contenu
         self._hote, self._types, self._politique = hote, (FICHIERS if types is None else types), politique
-        self.document = None        # le dernier document (.html) servi : le pont des pages filtre ses commandes d'après lui
+        self._suivi = suivi         # les pages d'Igor : `Servi` (pont_pages.py), le document réellement servi au cadre principal
 
     def requestStarted(self, job):
         url = job.requestUrl()
@@ -87,8 +87,9 @@ class Fichiers(QWebEngineUrlSchemeHandler):
         if bytes(job.requestMethod()) != b"GET" or url.host() != self._hote or url.hasQuery() or chemin not in self._types or chemin not in self._contenu:
             job.fail(QWebEngineUrlRequestJob.Error.UrlNotFound)
             return
-        if chemin.endswith(".html"):
-            self.document = chemin[1:]
+        if self._suivi is not None and not self._suivi.servi(chemin):
+            job.fail(QWebEngineUrlRequestJob.Error.RequestDenied)       # un document demandé autrement que par une navigation du cadre principal
+            return
         tampon = QBuffer(job)
         tampon.setData(QByteArray(self._contenu[chemin]))
         tampon.open(QIODevice.OpenModeFlag.ReadOnly)
@@ -104,16 +105,19 @@ class Fichiers(QWebEngineUrlSchemeHandler):
 class Barrage(QWebEngineUrlRequestInterceptor):
     """Tout ce qui n'est pas `igor://maison/…` est bloqué avant de partir."""
 
-    def __init__(self, parent=None, hote: str = HOTE):
+    def __init__(self, parent=None, hote: str = HOTE, suivi=None):
         super().__init__(parent)
         self.bloquees = 0
         self._hote = hote
+        self._suivi = suivi         # les pages d'Igor : `Servi`, à qui le barrage annonce les navigations du cadre principal
 
     def interceptRequest(self, info):
         url = info.requestUrl()
         if url.scheme() != "igor" or url.host() != self._hote:
             self.bloquees += 1
             info.block(True)
+        elif self._suivi is not None and info.resourceType() == QWebEngineUrlRequestInfo.ResourceType.ResourceTypeMainFrame:
+            self._suivi.navigation(url.path())
 
 
 class Page(QWebEnginePage):
@@ -236,6 +240,7 @@ class Fenetre(QMainWindow):
         self._verrouillee = False
         self._ferme = False
         self._lecture = threading.Lock()
+        self._veille = Veille()
 
         self.profil, self.barrage, self.page = moteur(self, Fichiers(lire_fichiers(dossier_page), self), Barrage(self), Page)
 
@@ -263,6 +268,7 @@ class Fenetre(QMainWindow):
 
     def _lire_session(self):
         if not self._lecture.acquire(blocking=False):
+            self._appliquer_session(None)       # la lecture d'avant attend encore le service : un silence de plus
             return
 
         def faire():
@@ -275,6 +281,8 @@ class Fenetre(QMainWindow):
 
     @Slot(object)
     def _appliquer_session(self, verrouillee):
+        # Le service se tait (arrêté, en redémarrage) : après trois silences de suite, la page est vidée quand même.
+        verrouillee = self._veille.lue(verrouillee)
         if verrouillee is None or verrouillee == self._verrouillee:
             return
         self._verrouillee = verrouillee

@@ -1,14 +1,16 @@
-"""Le pont des pages d'Igor en fenêtre (sans Qt : tout ici s'essaie seul). Trois gardes, dans l'ordre :
+"""Le pont des pages d'Igor en fenêtre (sans Qt : tout ici s'essaie seul). Deux gardes, dans l'ordre :
 
-  1. LE DOCUMENT : une demande n'est relayée que si sa commande est dans la liste du document que l'hôte a servi en
-     dernier (la table `pages.json`) ; l'hôte pose lui-même `page` dans la demande, et le SERVICE refait ce tri
-     (igor_bureau/pages). Une page prise par une faille du moteur ne se sert pas des commandes d'une autre.
+  1. LE DOCUMENT : une demande n'est relayée que si sa commande est dans la liste du document que l'hôte a SERVI en
+     dernier au cadre principal (`Servi` ; la table `pages.json`) : ni l'adresse de la page, ni ce qu'elle dit d'elle.
+     L'hôte pose lui-même `page` dans la demande, et le SERVICE refait ce tri (igor_bureau/pages).
+     Ce que cette garde vaut : une page fautive, ou prise sans que le moteur le soit, ne se sert pas des commandes
+     d'une autre. Ce qu'elle ne vaut PAS : un moteur web entièrement pris peut ALLER à une autre page de la table
+     (c'est permis : la colonne le fait) et il a alors ses commandes ; à lui, les dix pages sont ouvertes.
   2. LA FORME : pour chaque commande, une liste fermée d'arguments de forme simple (la validation fine est celle du service).
-  3. L'ACCORD, hors de la page, pour deux gestes : supprimer un fil, tout effacer la mémoire. Le pont appelle alors
-     `confirmer(commande)`, la fenêtre NATIVE de l'hôte (jamais du HTML : la page ne peut ni la remplir ni la cliquer).
-     Pour un fil elle rend True, et le pont ajoute `accord` ; pour la mémoire elle rend le mot tapé, qui doit être
-     « EFFACER », et le pont ajoute `mot`. Ni `accord` ni `mot` ne sont acceptés venant de la page. Refus, fermeture,
-     pas de fenêtre : `annule`, et rien ne part. Une seule confirmation à la fois.
+
+Supprimer un fil et tout effacer la mémoire : la confirmation n'est PAS ici. Le service pose lui-même la question, dans
+sa propre fenêtre, hors de la cloison (igor_bureau/question.py) ; l'hôte relaie la demande nue (ni `accord`, ni `mot`,
+que les formes refusent) et lui laisse le temps de la question.
 
 Le flux d'une réponse (les lignes intermédiaires de la prise) n'est relayé que pour `fil_message`.
 Le pont ne garde rien, n'écrit rien : ni fichier, ni journal.
@@ -18,11 +20,9 @@ import threading
 
 from .pont import ABSENT, DEMANDE_MAX, REFUS, REPONSE_MAX, Pont
 
-ANNULE = '{"ok":false,"erreur":"annule"}'
-OCCUPE = '{"ok":false,"erreur":"occupe"}'
-MOT = "EFFACER"
 LIGNE_FLUX_MAX = 64 * 1024
-CONFIRMEES = {"fil_supprimer", "memoire_effacer_confirmer"}
+QUESTIONS = {"fil_supprimer", "memoire_effacer_confirmer"}     # le service y pose sa question : une minute au plus
+DELAI_QUESTION_S = 90
 EN_FLUX = "fil_message"
 
 
@@ -82,35 +82,46 @@ def demande_propre(texte, permises) -> dict | None:
     return propre
 
 
+class Servi:
+    """Le document AFFICHÉ, tel que l'hôte le sait : le dernier document (.html) qu'il a lui-même servi en réponse à
+    une navigation du CADRE PRINCIPAL. Pas l'adresse de la page : `history.replaceState` la change sans rien demander.
+    Pas non plus tout fichier servi : un document demandé comme image, par fetch ou dans un cadre n'est pas servi.
+
+    Deux témoins, tous deux dans le processus de l'hôte (jamais dans le moteur de rendu) : le barrage voit passer la
+    demande et sa sorte (`navigation`, pour un cadre principal seulement), le gestionnaire de fichiers la sert (`servi`)."""
+
+    def __init__(self, documents):
+        self._documents = frozenset("/" + d for d in documents) | {"/vide.html"}
+        self._verrou = threading.Lock()
+        self._annonce = None
+        self._document = None
+
+    def navigation(self, chemin) -> None:
+        """Le barrage : le cadre principal demande ce chemin. Un chemin qui n'est pas un document n'annonce rien."""
+        with self._verrou:
+            self._annonce = chemin if isinstance(chemin, str) and chemin in self._documents else None
+
+    def servi(self, chemin) -> bool:
+        """Le gestionnaire de fichiers va servir ce chemin : est-ce permis ? Un document ne l'est que pour la navigation
+        de cadre principal qui vient d'être annoncée (une fois) ; il devient alors le document affiché."""
+        with self._verrou:
+            if not isinstance(chemin, str) or not chemin.endswith(".html"):
+                return True
+            if chemin != self._annonce:
+                return False
+            self._annonce, self._document = None, chemin[1:]
+            return True
+
+    def document(self) -> str | None:
+        with self._verrou:
+            return self._document
+
+
 class PontPages(Pont):
-    def __init__(self, prise: str, commandes: dict, confirmer=None, **kw):
-        """`commandes` : document -> ses commandes (la table). `confirmer(commande)` : la fenêtre native de l'hôte."""
+    def __init__(self, prise: str, commandes: dict, **kw):
+        """`commandes` : document -> ses commandes (la table)."""
         super().__init__(prise, **kw)
         self._commandes = {d: tuple(c) for d, c in commandes.items()}
-        self._confirmer = confirmer
-        self._une_question = threading.Lock()
-
-    def _accord(self, demande: dict) -> str | None:
-        """Pose la question hors de la page. Rend None si l'accord est donné (et complète la demande), sinon la réponse à rendre."""
-        if self._confirmer is None:
-            return ANNULE
-        if not self._une_question.acquire(blocking=False):
-            return OCCUPE
-        try:
-            reponse = self._confirmer(demande["commande"])
-        except Exception:  # noqa: BLE001 - une fenêtre qui échoue vaut un refus
-            reponse = None
-        finally:
-            self._une_question.release()
-        if demande["commande"] == "memoire_effacer_confirmer":
-            if not isinstance(reponse, str) or reponse != MOT:
-                return ANNULE
-            demande["mot"] = MOT
-        else:
-            if reponse is not True:
-                return ANNULE
-            demande["accord"] = True
-        return None
 
     def demander(self, texte, document=None, flux=None) -> str:
         """De la page vers le service. `document` : celui que l'hôte a servi en dernier (jamais dit par la page).
@@ -119,22 +130,22 @@ class PontPages(Pont):
         demande = demande_propre(texte, permises) if permises else None
         if demande is None:
             return REFUS
-        if demande["commande"] in CONFIRMEES:
-            refus = self._accord(demande)
-            if refus is not None:
-                return refus
         demande["page"] = document[:-len(".html")]
         ligne = (json.dumps(demande, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
         en_flux = flux if demande["commande"] == EN_FLUX else None
+        delai = DELAI_QUESTION_S if demande["commande"] in QUESTIONS else None
         del demande
         if len(ligne) > DEMANDE_MAX:
             return REFUS
-        return self._echanger_au_fil(ligne, en_flux)
+        return self._echanger_au_fil(ligne, en_flux, delai)
 
-    def _echanger_au_fil(self, ligne: bytes, flux) -> str:
-        """Comme `_echanger`, mais chaque ligne complète qui n'est pas la dernière va à `flux` dès qu'elle arrive."""
+    def _echanger_au_fil(self, ligne: bytes, flux, delai=None) -> str:
+        """Comme `_echanger`, mais chaque ligne complète qui n'est pas la dernière va à `flux` dès qu'elle arrive.
+        `delai` : pour les deux demandes où le service pose sa question (il attend la réponse d'une personne)."""
         try:
             s = self._connecter()
+            if delai:
+                s.settimeout(delai)
         except OSError:
             return ABSENT
         derniere, reste, total = None, b"", 0

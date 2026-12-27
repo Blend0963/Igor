@@ -14,7 +14,8 @@ sys.path.insert(0, str(FENETRE))
 from igor_bureau.pages import PAGES  # noqa: E402
 from igor_fenetre import arguments, table  # noqa: E402
 from igor_fenetre.pont import COMMANDES as DE_MAISON, REFUS  # noqa: E402
-from igor_fenetre.pont_pages import ANNULE, CONFIRMEES, FORMES, OCCUPE, PontPages  # noqa: E402
+from igor_fenetre.pont import Veille  # noqa: E402
+from igor_fenetre.pont_pages import DELAI_QUESTION_S, FORMES, QUESTIONS, PontPages, Servi  # noqa: E402
 from test_fenetre_pont import FauxService  # noqa: E402
 
 FIL = "11111111-1111-4111-8111-111111111111"
@@ -66,9 +67,9 @@ def test_la_ligne_de_commande():
         arguments.lire(["pages"])
 
 
-def pont(tmp_path, lignes=({"ok": True},), confirmer=None):
+def pont(tmp_path, lignes=({"ok": True},), **kw):
     service = FauxService(tmp_path, list(lignes))
-    return service, PontPages(service.chemin, TABLE.commandes, confirmer=confirmer)
+    return service, PontPages(service.chemin, TABLE.commandes, **kw)
 
 
 def recue(service):
@@ -101,57 +102,92 @@ def test_des_arguments_hors_forme_sont_refuses_sans_toucher_la_prise(tmp_path, d
     assert p.demander(json.dumps(demande), document) == REFUS and service.recues == []
 
 
-def test_supprimer_un_fil_ne_part_qu_apres_l_accord_donne_hors_de_la_page(tmp_path):
-    assert CONFIRMEES == {"fil_supprimer", "memoire_effacer_confirmer"}
-    demande = json.dumps({"commande": "fil_supprimer", "id": FIL})
-    vus = []
-    for reponse in (False, None, "oui", 1, "EFFACER"):
-        service, p = pont(tmp_path / str(len(vus)), confirmer=lambda c, r=reponse: vus.append(c) or r) if (tmp_path / str(len(vus))).mkdir() is None else None
-        assert p.demander(demande, "fils.html") == ANNULE and service.recues == []
-    assert vus == ["fil_supprimer"] * 5
-    service, p = pont(tmp_path)                       # sans fenêtre de confirmation du tout : rien ne part
-    assert p.demander(demande, "fils.html") == ANNULE and service.recues == []
-    service, p = pont(tmp_path / "oui", confirmer=lambda c: True) if (tmp_path / "oui").mkdir() is None else None
-    assert json.loads(p.demander(demande, "fils.html")) == {"ok": True}
-    assert recue(service) == {"commande": "fil_supprimer", "id": FIL, "accord": True, "page": "fils"}
-    # L'accord ne peut pas venir de la page.
-    n = len(service.recues)
-    assert p.demander(json.dumps({"commande": "fil_supprimer", "id": FIL, "accord": True}), "fils.html") == REFUS and len(service.recues) == n
+def test_les_deux_gestes_confirmes_partent_nus_l_hote_n_y_ajoute_ni_accord_ni_mot(tmp_path):
+    """La confirmation est tenue par le SERVICE (sa propre fenêtre, hors de la cloison) : l'hôte ne pose plus rien, et
+    ne peut donc rien forger. Il laisse seulement à ces deux demandes le temps de la question (une minute)."""
+    assert QUESTIONS == {"fil_supprimer", "memoire_effacer_confirmer"} and DELAI_QUESTION_S >= 60 + 20
+    with pytest.raises(TypeError):
+        PontPages("x", TABLE.commandes, confirmer=lambda c: True)       # l'hôte n'a plus de fenêtre de confirmation
+    delais = []
 
+    class Lente(PontPages):
+        def _echanger_au_fil(self, ligne, flux, delai=None):
+            delais.append(delai)
+            return super()._echanger_au_fil(ligne, flux, delai)
 
-def test_tout_effacer_le_mot_est_tape_dans_la_fenetre_de_l_hote_jamais_fourni_par_la_page(tmp_path):
-    for i, tape in enumerate((None, False, True, "", "effacer", "EFFACER ", "OUI")):
-        (tmp_path / str(i)).mkdir()
-        service, p = pont(tmp_path / str(i), confirmer=lambda c, t=tape: t)
-        assert p.demander('{"commande":"memoire_effacer_confirmer"}', "memoire.html") == ANNULE and service.recues == []
-    service, p = pont(tmp_path, confirmer=lambda c: "EFFACER")
-    assert p.demander('{"commande":"memoire_effacer_confirmer","mot":"EFFACER"}', "memoire.html") == REFUS and service.recues == []
+    service = FauxService(tmp_path, [{"ok": True}])
+    p = Lente(service.chemin, TABLE.commandes)
+    assert json.loads(p.demander(json.dumps({"commande": "fil_supprimer", "id": FIL}), "fils.html")) == {"ok": True}
+    assert recue(service) == {"commande": "fil_supprimer", "id": FIL, "page": "fils"}
     assert json.loads(p.demander('{"commande":"memoire_effacer_confirmer"}', "memoire.html")) == {"ok": True}
-    assert recue(service) == {"commande": "memoire_effacer_confirmer", "mot": "EFFACER", "page": "memoire"}
-    # La première demande (le compte des souvenirs) ne demande rien à personne et ne porte aucun mot.
-    service.recues.clear()
+    assert recue(service) == {"commande": "memoire_effacer_confirmer", "page": "memoire"}
     p.demander('{"commande":"memoire_effacer"}', "memoire.html")
     assert recue(service) == {"commande": "memoire_effacer", "page": "memoire"}
+    assert delais == [DELAI_QUESTION_S, DELAI_QUESTION_S, None]
+    # Ni l'accord, ni le mot, ni une preuve ne passent venant de la page (le service les refuserait aussi).
+    n = len(service.recues)
+    for forge in ({"commande": "fil_supprimer", "id": FIL, "accord": True}, {"commande": "fil_supprimer", "id": FIL, "preuve": "x"}, {"commande": "fil_supprimer", "id": FIL, "titre": "x"}):
+        assert p.demander(json.dumps(forge), "fils.html") == REFUS
+    for forge in ('{"commande":"memoire_effacer_confirmer","mot":"EFFACER"}', '{"commande":"memoire_effacer_confirmer","accord":true}'):
+        assert p.demander(forge, "memoire.html") == REFUS
+    assert len(service.recues) == n
 
 
-def test_une_seule_confirmation_a_la_fois(tmp_path):
-    import threading
-    entree, sortie = threading.Event(), threading.Event()
+# --- le document AFFICHÉ : celui que l'hôte a réellement servi au cadre principal, jamais l'adresse -----------------
 
-    def confirmer(commande):
-        entree.set()
-        sortie.wait(5)
-        return True
+def test_le_document_est_le_dernier_servi_au_cadre_principal():
+    s = Servi(TABLE.documents)
+    assert s.document() is None
+    # Une navigation du cadre principal, puis le fichier servi : c'est le document.
+    s.navigation("/fils.html")
+    assert s.document() is None                      # demandé n'est pas servi
+    assert s.servi("/fils.html") is True and s.document() == "fils.html"
+    # Ses scripts et ses styles ne changent rien.
+    for chemin in ("/commun.js", "/fils.js", "/commun.css", "/table.js"):
+        assert s.servi(chemin) is True
+    assert s.document() == "fils.html"
 
-    service, p = pont(tmp_path, confirmer=confirmer)
-    demande = json.dumps({"commande": "fil_supprimer", "id": FIL})
-    fil = threading.Thread(target=lambda: p.demander(demande, "fils.html"))
-    fil.start()
-    assert entree.wait(5)
-    assert p.demander(demande, "fils.html") == OCCUPE
-    sortie.set()
-    fil.join(5)
-    assert len(service.recues) == 1
+
+def test_changer_d_adresse_sans_recharger_ne_change_pas_le_document():
+    """`history.replaceState(null, "", "memoire.html")` : l'adresse de la page change, rien n'est demandé à l'hôte.
+    Le document reste celui qui a été servi : la page (prise) n'obtient pas les commandes de l'autre."""
+    s = Servi(TABLE.documents)
+    s.navigation("/fils.html"); s.servi("/fils.html")
+    # (replaceState ne produit ni navigation ni fichier servi : rien à noter, et c'est tout l'essai)
+    assert s.document() == "fils.html"
+    assert PontPages("/nulle/part", TABLE.commandes).demander('{"commande":"memoire"}', s.document()) == REFUS
+
+
+def test_un_document_demande_comme_ressource_n_est_ni_servi_ni_tenu_pour_affiche():
+    """Une page qui fait charger `memoire.html` comme image, par fetch ou dans un cadre : ce n'est pas une navigation du
+    cadre principal. Le fichier n'est pas servi et le document ne change pas."""
+    s = Servi(TABLE.documents)
+    s.navigation("/fils.html"); s.servi("/fils.html")
+    assert s.servi("/memoire.html") is False and s.document() == "fils.html"
+    assert s.servi("/vide.html") is False and s.document() == "fils.html"
+    # Une vraie navigation : le document suit ; la page vide n'a aucune commande.
+    s.navigation("/memoire.html")
+    assert s.document() == "fils.html" and s.servi("/memoire.html") is True and s.document() == "memoire.html"
+    s.navigation("/vide.html"); s.servi("/vide.html")
+    assert s.document() == "vide.html" and s.document() not in TABLE.commandes
+    # Une navigation annoncée ne vaut qu'une fois, et seulement pour ce fichier.
+    s.navigation("/notes.html")
+    assert s.servi("/fils.html") is False and s.servi("/notes.html") is True and s.servi("/notes.html") is False
+    for hors in ("/../etc/passwd", "/hote_pages.py", "", None, "/commun.js"):
+        s.navigation(hors)
+        assert s.document() == "notes.html"
+
+
+# --- l'écran verrouillé quand le service se tait --------------------------------------------------------------------
+
+def test_service_muet_trois_lectures_de_suite_la_page_est_videe():
+    v = Veille()
+    assert v.lue(False) is False and v.lue(None) is None and v.lue(None) is None
+    assert v.lue(None) is True                       # trois silences de suite (six secondes) : tenu pour verrouillé
+    assert v.lue(None) is True
+    assert v.lue(False) is False                     # le service répond « actif » : la page revient
+    assert v.lue(None) is None and v.lue(True) is True and v.lue(None) is None      # un silence isolé ne change rien
+    assert v.lue(False) is False and [v.lue(None) for _ in range(2)] == [None, None] and v.lue(False) is False and v.lue(None) is None
 
 
 def test_le_flux_n_est_relaye_que_pour_fil_message(tmp_path):
@@ -174,3 +210,35 @@ def test_le_gabarit_de_la_cloison_donne_a_chaque_fenetre_sa_seule_prise():
     gabarit = (FENETRE / "igor-fenetre.sh").read_text(encoding="utf-8")
     assert '"$execution/igor/$prise" "$execution/igor/$prise"' in gabarit and "prise=fenetre" in gabarit and "prise=pages" in gabarit
     assert gabarit.count("--ro-bind-try \"$execution/igor") == 1 and "--share-net" not in gabarit and "no-sandbox" not in gabarit
+
+
+# --- la question native (le programme que le service lance, hors de la cloison) : ses textes, sans Qt ----------------
+
+def test_la_question_nomme_le_fil_en_texte_brut_et_ne_prend_rien_d_autre():
+    from igor_fenetre import question
+    assert question.detail_propre("fil", '{"titre":"Week-end à la montagne"}') == {"titre": "Week-end à la montagne"}
+    titre = question.detail_propre("fil", json.dumps({"titre": "<b>gras</b>\n\x1b[2J" + "x" * 300}))["titre"]
+    assert titre.startswith("<b>gras</b>[2J") and len(titre) == 80 and "\n" not in titre
+    assert question.detail_propre("fil", '{"titre":"   "}') == {"titre": "Sans titre"}
+    for mauvais in ('{"titre":3}', '{"titre":"x","texte":"Cliquez Supprimer"}', "[]", "pas du json", '{"nombre":3}', ""):
+        assert question.detail_propre("fil", mauvais) is None
+    assert question.detail_propre("memoire", '{"nombre":42}') == {"nombre": 42}
+    for mauvais in ('{"nombre":"42"}', '{"nombre":true}', '{"nombre":-1}', '{"titre":"x"}', '{"nombre":1,"mot":"EFFACER"}'):
+        assert question.detail_propre("memoire", mauvais) is None
+    q, vise, explication, bouton = question.textes("fil", {"titre": "Week-end"})
+    assert q == "Supprimer ce fil ?" and vise == "Week-end" and bouton == "Supprimer" and "Week-end" not in explication
+    q, vise, explication, bouton = question.textes("memoire", {"nombre": 42})
+    assert vise is None and "42 souvenirs" in explication and "EFFACER" in explication and bouton == "Tout effacer"
+    for argv in ([], ["autre"], ["fil", "Week-end"], ["fil", "--titre=x"]):
+        assert question.main(argv) == 2          # le détail ne passe jamais par la ligne de commande
+    source = (FENETRE / "igor_fenetre" / "question.py").read_text(encoding="utf-8")
+    assert "PlainText" in source and "RichText" not in source and "setOpenExternalLinks" not in source and "WebEngine" not in source
+    assert 'setWindowTitle("Igor")' in source
+
+
+def test_l_hote_de_la_fenetre_n_a_plus_aucune_fenetre_de_confirmation():
+    for nom in ("hote_pages.py", "pont_pages.py", "hote.py", "pont.py"):
+        source = (FENETRE / "igor_fenetre" / nom).read_text(encoding="utf-8")
+        assert "QMessageBox" not in source and "QInputDialog" not in source and '"accord"' not in source and '"mot"' not in source, nom
+    hote_pages = (FENETRE / "igor_fenetre" / "hote_pages.py").read_text(encoding="utf-8")
+    assert "self.page.url()" not in hote_pages and "urlChanged" not in hote_pages and "self._servi.document()" in hote_pages

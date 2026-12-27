@@ -16,9 +16,11 @@ def test_aucun_interpreteur_de_commandes():
         assert not re.search(r"shell\s*=\s*True|os\.system|os\.popen|\bpopen\(|\beval\(|\bexec\(|pty\.spawn|[\"'](?:ba|z|da)?sh[\"']\s*,\s*[\"']-c", code), nom
 
 
-def test_les_commandes_du_systeme_ne_partent_que_de_deux_modules():
+def test_les_commandes_du_systeme_ne_partent_que_de_trois_modules():
     avec = {nom for nom, texte in SOURCES.items() if re.search(r"^\s*(import subprocess|from subprocess)", texte, re.M)}
-    assert avec <= {"actions.py", "capteurs_reels.py"}
+    assert avec <= {"actions.py", "capteurs_reels.py", "question.py"}
+    # question.py ne lance qu'UN programme, toujours le même (celui du service), avec la sorte pour seul argument.
+    assert re.findall(r"self\._lancer\((\[[^\]]*\]),", SOURCES["question.py"]) == ["[self._programme, sorte]"]
 
 
 def test_aucun_port_ouvert_seule_la_prise_unix_ecoute():
