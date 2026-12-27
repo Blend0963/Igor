@@ -79,7 +79,7 @@ PanelWindow {
                         anchors.fill: parent
                         hoverEnabled: true
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
-                        onClicked: mouse => { if (mouse.button === Qt.RightButton) Notifs.fermer(carte.modelData.n); else Notifs.retirer(carte.modelData.n); }
+                        onClicked: mouse => { if (mouse.button === Qt.RightButton) Notifs.fermer(carte.modelData.n); else Notifs.cliquer(carte.modelData); }
                     }
                     Rectangle {
                         x: 16; y: carte.modelData.gestes.length > 0 || contenu.height > 60 ? 16 : (parent.height - height) / 2
@@ -105,11 +105,11 @@ PanelWindow {
                             Repeater {
                                 model: carte.modelData.gestes
                                 Bouton {
-                                    required property string modelData
+                                    required property var modelData
                                     required property int index
-                                    texte: modelData
+                                    texte: modelData.texte
                                     ton: carte.modelData.actionOr && index === 0 ? "or" : ""
-                                    onActive: Notifs.agir(carte.modelData, index)
+                                    onActive: Notifs.agir(carte.modelData, modelData.rang)
                                 }
                             }
                         }

@@ -55,7 +55,7 @@ PanelWindow {
             id: volet
             copie: copie
             ouvert: calque.montre === "volet"
-            x: parent.width - width - Theme.marge
+            x: Theme.marge                 // sous l'œil d'Igor ; les réglages rapides sont en face, à droite
             y: Theme.sousBarre
             width: 400
             // à la hauteur de son contenu, jusqu'au bas de l'écran ; toute la hauteur pour une conversation

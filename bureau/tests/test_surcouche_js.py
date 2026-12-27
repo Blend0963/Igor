@@ -183,3 +183,13 @@ def test_pkexec_est_demande_au_systeme():
     # NixOS ne le fournit plus d'office : sans lui, le bouton ne fait rien.
     usb = (SERVICES.parent.parent / "nixos" / "usb.nix").read_text()
     assert "enablePkexecWrapper = lib.mkIf auBureau true" in usb
+
+
+def test_l_action_au_clic_d_une_notification_n_est_pas_un_bouton():
+    actions = [{"identifier": "default", "text": ""}, {"identifier": "voir", "text": "Voir"}, {"identifier": "vide", "text": " "}]
+    assert js("notifs.js", "boutons", actions) == [{"texte": "Voir", "rang": 1}]
+    assert js("notifs.js", "auClic", actions) == 0
+    assert js("notifs.js", "boutons", [{"identifier": "default", "text": "Activer"}]) == []
+    # Les nôtres n'ont pas d'identifiant ; un clic les efface, sans rien lancer.
+    assert js("notifs.js", "boutons", [{"text": "Vérifier"}]) == [{"texte": "Vérifier", "rang": 0}]
+    assert js("notifs.js", "auClic", [{"text": "Vérifier"}]) == -1 and js("notifs.js", "boutons", None) == []

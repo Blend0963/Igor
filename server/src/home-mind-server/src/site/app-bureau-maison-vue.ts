@@ -6,7 +6,8 @@
  *   GET /bureau/maison/vue → Vue
  *
  *   Vue     = { pieces: [Piece] (≤ 30), ailleurs: [TuileLarge] (≤ 40),
- *               securite: { alarme: Alarme | null, serrures: [{ nom (≤ 40), etat }] (≤ 6) },
+ *               securite: { alarme: Alarme | null, serrures: [{ nom (≤ 40), etat }] (≤ 6),
+ *                            alertes: [{ genre: "fumee" | "gaz" | "monoxyde" | "eau", nom (≤ 40) }] (≤ 6) },
  *               ambiances: [{ id (≤ 80), nom (≤ 40), piece | null }] (≤ 20), dehors: nombre | null, jour: bool }
  *   Piece   = { nom (≤ 40), temperature: nombre | null, tuiles: [TuileLarge] (≤ 40) }
  *   Alarme  = { etat: "desarmee" | "armee" | "en_cours" | "declenchee" | "inconnue",
@@ -24,6 +25,7 @@
  *    n'a ni identifiant ni action ; l'alarme n'a pas d'identifiant, et ses `modes` sont ceux qu'on peut armer d'ici
  *    sans code (`app-bureau-maison-gestes.ts`) ; `desarmable` : le rôle porte `disarm`, l'appareil n'est pas bloqué,
  *    et l'alarme n'est pas désarmée (le désarmement lui-même passe par `POST /alarme/desarmer`, avec le code) ;
+ *  - `alertes` : les détecteurs (fumée, gaz, monoxyde, eau) qui se déclenchent en ce moment, par leur nom seulement ;
  *  - les ambiances sont celles que le mur montre : les scènes non masquées, et les scripts et boutons d'ambiance que
  *    la personne a démasqués au mur ; seulement celles que le rôle peut lancer ;
  *  - `dehors` : la température de la première entité météo lue ; `jour` : le soleil de la maison (vrai à défaut) ;
@@ -44,17 +46,20 @@ export const PIECES_MAX = 30;
 export const TUILES_MAX = 40;
 export const AMBIANCES_MAX = 20;
 export const SERRURES_MAX = 6;
+export const ALERTES_MAX = 6;
 const NOM_COURT = 40;
 const ID = /^[a-z_]+\.[a-z0-9_]+$/;
 const PANNE = { error: "unavailable" };
 
 export type ModeAlarme = "absence" | "presence" | "nuit" | "vacances";
 export interface Alarme { etat: "desarmee" | "armee" | "en_cours" | "declenchee" | "inconnue"; mode: ModeAlarme | null; modes: ModeAlarme[]; desarmable: boolean }
+export type GenreAlerte = "fumee" | "gaz" | "monoxyde" | "eau";
+const DETECTEURS: Readonly<Record<string, GenreAlerte>> = { smoke: "fumee", gas: "gaz", carbon_monoxide: "monoxyde", moisture: "eau" };
 export interface Ambiance { id: string; nom: string; piece: string | null }
 export interface Vue {
   pieces: { nom: string; temperature: number | null; tuiles: TuileLarge[] }[];
   ailleurs: TuileLarge[];
-  securite: { alarme: Alarme | null; serrures: { nom: string; etat: "verrouillee" | "ouverte" | "inconnue" }[] };
+  securite: { alarme: Alarme | null; serrures: { nom: string; etat: "verrouillee" | "ouverte" | "inconnue" }[]; alertes: { genre: GenreAlerte; nom: string }[] };
   ambiances: Ambiance[];
   dehors: number | null;
   jour: boolean;
@@ -178,13 +183,18 @@ export function appBureauMaisonVueRoutes(router: Router, options: AppBureauMaiso
         nom: nomNet(s.attributes?.friendly_name, NOM_COURT) || nomNet(objet(s.entity_id), NOM_COURT),
         etat: s.state === "locked" ? "verrouillee" as const : ["unlocked", "open", "opening", "unlocking"].includes(s.state) ? "ouverte" as const : "inconnue" as const,
       }));
+      const alertes = etats.filter((s) => s.state === "on" && lisible(reach, options.protegees, "binary_sensor", s.entity_id)).sort(parId).flatMap((s) => {
+        const classe = s.attributes?.device_class;
+        const genre = typeof classe === "string" && Object.hasOwn(DETECTEURS, classe) ? DETECTEURS[classe] : undefined;
+        return genre ? [{ genre, nom: nomNet(s.attributes?.friendly_name, NOM_COURT) || nomNet(objet(s.entity_id), NOM_COURT) }] : [];
+      }).slice(0, ALERTES_MAX);
       const meteo = etats.filter((s) => lisible(reach, options.protegees, "weather", s.entity_id)).sort(parId)[0];
       const dehors = nombre(meteo?.attributes?.temperature);
       const soleil = etatDe.get("sun.sun");
       const vue: Vue = {
         pieces,
         ailleurs: ailleurs.sort(o.rangees).slice(0, TUILES_MAX),
-        securite: { alarme: alarmeVue(l, role.disarm && !options.bloque(device.id))?.alarme ?? null, serrures },
+        securite: { alarme: alarmeVue(l, role.disarm && !options.bloque(device.id))?.alarme ?? null, serrures, alertes },
         ambiances: ambiancesVues(l, reg, noms, perso).slice(0, AMBIANCES_MAX),
         dehors: dehors === undefined || dehors < -60 || dehors > 60 ? null : Math.round(dehors * 10) / 10,
         jour: !(soleil && reach.mayRead("sun.sun") && soleil.state === "below_horizon"),

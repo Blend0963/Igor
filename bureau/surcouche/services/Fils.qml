@@ -118,7 +118,9 @@ Singleton {
         attenteListe.stop(); attenteRecherche.stop();
         if (vue === "liste") vue = "";
     }
+    signal repondu()                       // une réponse est arrivée jusqu'au bout
     function finir(rang, texte, erreur) {
+        if (!erreur) repondu();
         occupe = false; etat = "";
         if (rang >= messages.count) return;
         if (erreur) {

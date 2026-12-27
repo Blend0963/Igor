@@ -32,21 +32,44 @@ PanelWindow {
         height: Theme.barreHauteur
 
         // ----- à gauche -----
+        // Igor parle : sa phrase sort de l'œil et pousse la suite ; le nom de la fenêtre se referme d'autant, et revient après.
+        // Ni l'un ni l'autre ne va jamais jusqu'à l'heure.
         Row {
+            id: gauche
+            readonly property real place: heure.x - 14 - 20
+            // où commence le nom de la fenêtre quand Igor se tait
+            readonly property real repos: 18 + espaces.width + 2 * spacing + (micro.width > 0 ? micro.width + spacing : 0)
             anchors.left: parent.left; anchors.leftMargin: 14
             anchors.verticalCenter: parent.verticalCenter
             spacing: 15
+            Row {
+            anchors.verticalCenter: parent.verticalCenter
             Item {
                 width: 18; height: 18
                 anchors.verticalCenter: parent.verticalCenter
                 opacity: Igor.present ? 1 : 0.45
                 scale: zoneOeil.pressed ? 0.9 : zoneOeil.containsMouse ? 1.08 : 1
                 Behavior on scale { NumberAnimation { duration: Theme.court; easing.type: Theme.courbe } }
-                Oeil { taille: 18; pense: Fils.occupe; ecoute: Voix.ecoute; couleur: Igor.present && !Igor.relie ? Theme.doux : Theme.rouge }
+                Oeil { taille: 18; pense: Fils.occupe || Paroles.danger; ecoute: Voix.ecoute; couleur: Igor.present && !Igor.relie ? Theme.doux : Theme.rouge }
                 MouseArea { id: zoneOeil; anchors.fill: parent; anchors.margins: -10; hoverEnabled: true; onClicked: fenetre.basculer("volet") }
+            }
+            Bulle {
+                id: parole
+                anchors.verticalCenter: parent.verticalCenter
+                dehors: Paroles.dehors
+                texte: Paroles.dite ? Paroles.dite.texte : ""
+                couleur: Paroles.ton === "rouge" ? Theme.rougeClair : Paroles.ton === "ambre" ? Theme.ambreClair : Paroles.ton === "vert" ? Theme.vert : Theme.texte
+                largeurMax: Math.max(60, gauche.place - 18 - 7 - espaces.width - 2 * gauche.spacing)
+                MouseArea {
+                    anchors.fill: parent; hoverEnabled: true
+                    onContainsMouseChanged: Paroles.tenue = containsMouse
+                    onClicked: { Bureau.ecran = fenetre.nomEcran; Paroles.cliquer(); }
+                }
+            }
             }
             // Le témoin de micro : visible tant qu'Igor écoute (et le temps de dire ce qu'il en a fait). Un appui arrête.
             Pastille {
+                id: micro
                 anchors.verticalCenter: parent.verticalCenter
                 presente: Voix.visible_
                 icone: "micro"
@@ -56,16 +79,25 @@ PanelWindow {
                 onActive: Voix.fin()
             }
             Loader {
+                id: espaces
                 anchors.verticalCenter: parent.verticalCenter
                 source: Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") && !Theme.demo ? "EspacesHyprland.qml" : "EspacesInertes.qml"
                 onLoaded: if (item.hasOwnProperty("ecran")) item.ecran = Qt.binding(() => fenetre.nomEcran)
             }
-            Texte {
+            Item {
+                readonly property real reste: Math.max(0, 1 - 2.5 * parole.sortie)
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.min(implicitWidth, 360)
-                text: Theme.demo ? Demo.titreFenetre : (ToplevelManager.activeToplevel ? ToplevelManager.activeToplevel.title : "")
-                color: Theme.doux
-                font.pixelSize: 14
+                width: reste * titre.width; height: titre.height
+                opacity: reste
+                visible: reste > 0
+                clip: reste < 1
+                Texte {
+                    id: titre
+                    width: Math.min(implicitWidth, 360, Math.max(0, gauche.place - gauche.repos))
+                    text: Theme.demo ? Demo.titreFenetre : (ToplevelManager.activeToplevel ? ToplevelManager.activeToplevel.title : "")
+                    color: Theme.doux
+                    font.pixelSize: 14
+                }
             }
         }
 

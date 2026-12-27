@@ -206,6 +206,10 @@ def alarme_propre(a) -> dict | None:
             "mode": une_ligne(a.get("mode"), MODE_MAX) or None, "modes": modes, "desarmable": a.get("desarmable") is True}
 
 
+GENRES_ALERTE = ("fumee", "gaz", "monoxyde", "eau")
+ALERTES_MAX = 6
+
+
 def _securite(s) -> dict:
     s = s if isinstance(s, dict) else {}
     serrures = []
@@ -216,7 +220,11 @@ def _securite(s) -> dict:
             serrures.append({"nom": nom, "etat": etat if isinstance(etat, str) and etat in ETATS_SERRURE else "inconnue"})
             if len(serrures) >= SERRURES_MAX:
                 break
-    return {"alarme": alarme_propre(s.get("alarme")), "serrures": serrures}
+    # Un cœur plus ancien n'envoie pas d'alertes : la liste est vide.
+    alertes = [{"genre": x["genre"], "nom": une_ligne(x.get("nom"), NOM_MAX)}
+               for x in (s.get("alertes") if isinstance(s.get("alertes"), list) else [])[:ALERTES_MAX]
+               if isinstance(x, dict) and isinstance(x.get("genre"), str) and x["genre"] in GENRES_ALERTE]
+    return {"alarme": alarme_propre(s.get("alarme")), "serrures": serrures, "alertes": alertes}
 
 
 def vue_propre(r) -> dict:

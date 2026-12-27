@@ -2,11 +2,13 @@
 # Les mouvements, vus au ralenti : une copie de la surcouche où tout dure sept fois plus longtemps, et des images prises
 # en cours de route. Sans carte graphique : le verre y est un aplat sombre.
 #
-#   nix shell nixpkgs#quickshell nixpkgs#sway nixpkgs#grim nixpkgs#libnotify nixpkgs#dbus nixpkgs#glib -c bash bureau/surcouche/banc/mouvements.sh notifs|tunnel|points|barre|mots DOSSIER
+#   nix shell nixpkgs#quickshell nixpkgs#sway nixpkgs#grim nixpkgs#libnotify nixpkgs#dbus nixpkgs#glib -c bash bureau/surcouche/banc/mouvements.sh notifs|tunnel|points|barre|mots|clic|parole DOSSIER
 #
 #   notifs : de vraies notifications (notify-send) arrivent, la première est fermée par son programme, puis la dernière ;
 #   tunnel : un vrai clic sur le rond « Tunnel », puis sur « Non » ;
 #   barre  : la souris sur le Wi-Fi (le groupe entier doit s'éclairer), puis sur l'arche (elle seule), puis un clic sur la pile ;
+#   clic   : une vraie notification avec une action « au clic » sans nom (jamais un bouton) et un bouton ; on la clique ;
+#   parole : Igor parle, le long nom de la fenêtre s'efface, puis revient ;
 #   mots   : l'arche dit « Tor bloqué », puis ravale ses mots ;
 #   points : un espace de travail naît, on y va, il disparaît (les espaces de la démonstration : pas de Hyprland ici).
 set -u
@@ -33,8 +35,9 @@ case "$scene" in
     points) sed -i 's/readonly property var espaces: .*/property var espaces: [false, true]\n    Timer { running: true; interval: 9000; onTriggered: { parent_.espaces = [false, false, false, true]; } }/; s/parent_\./Demo./' "$q/services/Demo.qml"; export IGOR_DEMO=1; zone="0,0 400x58" ;;
     tunnel) export IGOR_DEMO=1 IGOR_OUVRIR=rapide; zone="1030,50 410x620" ;;
     barre) export IGOR_DEMO=1; zone="1080,0 360x120" ;;
+    parole) export IGOR_DEMO=1 IGOR_DEMO_PAROLE="${IGOR_DEMO_PAROLE:-ambre}" IGOR_DEMO_TITRE="Un très long nom de fenêtre, une page du web dont le titre ne finit pas"; zone="0,0 800x58" ;;
     mots) export IGOR_DEMO=1 IGOR_DEMO_WHONIX=bloquee; zone="1080,0 360x58" ;;
-    notifs) zone="960,40 480x360" ;;
+    notifs | clic) zone="960,40 480x360" ;;
 esac
 quickshell -p "$q/shell.qml" > "$sortie/$scene.log" 2>&1 & Q=$!
 case "$scene" in
@@ -47,7 +50,13 @@ case "$scene" in
         fermer "$n2"; sleep 1; photo 7-derniere-part; sleep 3; photo 8-vide ;;
     tunnel) sleep 7; photo 0; clic 1276 109; sleep 0.3; photo 1; sleep 0.4; photo 2; sleep 2; photo 3; clic 1315 631; sleep 0.4; photo 4; sleep 2; photo 5 ;;
     barre) sleep 7; for p in 1324 1255; do python3 "$ici/pointeur.py" 1440 900 $p 29 survol & sleep 3; photo "$p"; wait $!; done; clic 1405 29; sleep 2.5; photo clic ;;
-    mots) for i in $(seq -w 1 36); do photo "$i"; sleep 0.35; done ;;
+    clic)
+        sleep 7; o=(--session --dest org.freedesktop.Notifications)
+        gdbus monitor "${o[@]}" > "$sortie/clic.txt" & M=$!; sleep 1
+        # Comme GeForce Infinity : « default » sans mots (notify-send, lui, l'enlèverait).
+        gdbus call "${o[@]}" -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.Notify Jeu 0 "" "Votre partie est prête" "Cliquez pour y aller." "['default', '', 'voir', 'Voir']" "{}" 6000 > /dev/null
+        sleep 3; photo 1; clic 1200 90; sleep 2; photo 2; kill "$M"; echo "action reçue : $(grep -o "ActionInvoked.*" "$sortie/clic.txt")" ;;
+    parole | mots) for i in $(seq -w 1 36); do photo "$i"; sleep 0.35; done ;;
     points) sleep 9; for i in $(seq -w 1 30); do photo "$i"; sleep 0.1; done ;;
 esac
 grep -E "WARN|ERROR" "$sortie/$scene.log" | grep -vE "render device|query render|Render format|Pipewire|UPower|NetworkManager|bluez|DBus|dbus|IPC" | head

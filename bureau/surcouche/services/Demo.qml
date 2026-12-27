@@ -25,7 +25,7 @@ Singleton {
     readonly property var fichiers: [
         { chemin: "", nom: "plan-bureau.pdf", dossier: "Documents", estDossier: false }
     ]
-    readonly property string titreFenetre: "igor.nix"
+    readonly property string titreFenetre: Quickshell.env("IGOR_DEMO_TITRE") || "igor.nix"
     // Le panneau de l'heure : des rendez-vous, des rappels et un temps inventés.
     function _a(jour, h, m) { return new Date(2026, 11, jour, h, m || 0).getTime(); }
     readonly property var occurrences: [

@@ -1,12 +1,15 @@
 ## 0.119.1 — Igor répond enfin sur le portable
 
-Le bureau du portable seulement.
+Le bureau du portable. Le cœur d'Igor ne change que pour lui transmettre les détecteurs de fumée, de gaz et d'eau : mettez les deux à jour.
 
 - **« Igor ne répond pas sur ce PC » est réparé.** Le service d'Igor ne démarrait jamais sur le portable, même appairé : sa protection lui cachait un dossier dont il a besoin. L'appairage déjà fait reste bon.
 - **Les signes de la barre parlent, puis se taisent.** Quand quelque chose change, quelques mots sortent de l'icône, le temps de les lire, puis elle les ravale : il ne reste que sa couleur. Le pointeur dessus les fait revenir. Une question, ou le micro ouvert, reste affiché.
+- **Igor parle dans la barre.** Une phrase sort de son œil, reste six secondes, puis il la ravale : un rendez-vous dans vingt puis cinq minutes, la batterie du portable ou du téléphone, une réponse prête, une lampe restée allumée quand vous partez, des mises à jour en attente, le disque presque plein. Blanc : pour information ; vert : bonne nouvelle ; ambre : à faire bientôt ; rouge : un danger, et rien d'autre (l'alarme de la maison sonne ; fumée, gaz, monoxyde de carbone ou fuite d'eau détectés), affiché tant qu'il dure ou que vous n'avez pas cliqué. Pendant ce temps, le nom de la fenêtre s'efface, puis revient. Un clic ouvre le bon panneau. Il se tait écran verrouillé, en plein écran, quand la caméra ou le micro servent, et pendant la concentration (sauf batterie presque vide) ; un danger passe toujours, sauf écran verrouillé, et devient une notification en plein écran.
+- **La fenêtre d'Igor s'ouvre à gauche, sous son œil.** Les réglages rapides restent à droite.
 - **L'arche de Whonix ne dit plus « à mettre à jour ».** À la place, une notification à chaque ouverture du navigateur Tor rappelle de vérifier, avec la commande à taper : `updatecheck`.
 - **Tout se fait depuis l'arche** : un clic montre le détail, avec « Vérifier » pour la passerelle et pour le client, « Éteindre » et « Redémarrer ».
 - **Plus de message « Heure à recaler ».** Après une veille, la passerelle se remet à l'heure en redémarrant seule. Si sa fenêtre est ouverte, elle attend sa fermeture, puis deux minutes (une demi-heure avant). Gardez-la donc ouverte pendant une mise à jour.
+- **Plus de bouton vide sur les notifications.** Certains programmes prévoient une action quand on clique leur notification : elle s'affichait comme un bouton sans nom. Un clic sur la notification la lance désormais.
 - **Moins de fenêtres floues.** Les logiciels de type Electron venus du magasin s'affichent directement à la finesse de l'écran, s'ils y sont autorisés. Un logiciel encore flou : dans Flatseal, cochez « Wayland » pour lui, puis rouvrez-le.
 
 ## 0.119.0 — Tor est prêt dès l'allumage du portable

@@ -11,6 +11,7 @@ Singleton {
     id: journee
     readonly property bool ouvert: Bureau.panneau === "heure"
     readonly property string aujourdhui: Regles.cle(Horloge.date)
+    readonly property string demain: Regles.jourVoisin(aujourdhui, 1)
     property int annee: 2026
     property int mois: 0
     property string choisi: ""
