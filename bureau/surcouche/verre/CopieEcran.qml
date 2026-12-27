@@ -4,8 +4,10 @@ import Quickshell.Wayland
 import qs
 
 // L'image de l'écran que le verre dévie. Elle est prise UNE fois, juste avant qu'un panneau s'ouvre, floutée, gardée dans la
-// mémoire de la carte graphique, et jetée dès que le panneau est refermé : rien ne tourne en continu, rien n'est écrit.
-// Ce qui bouge sous un panneau ouvert reste donc figé dans le verre, le temps de ce panneau.
+// mémoire de la carte graphique. À la fermeture, la capture est coupée (plus aucune image prise) ; la dernière image floutée
+// reste dans les textures de la carte graphique jusqu'à être réécrite à la prochaine ouverture ou détruite avec le calque —
+// jamais affichée ni écrite sur disque ni envoyée. Rien ne tourne en continu. Ce qui bouge sous un panneau ouvert reste donc
+// figé dans le verre, le temps de ce panneau.
 Item {
     id: copie
     property var ecran: null           // l'écran à copier (ShellScreen)

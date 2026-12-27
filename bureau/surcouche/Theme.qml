@@ -3,7 +3,8 @@ import QtQuick
 import Quickshell
 
 // Les jetons du bureau d'Igor (croquis 223 : verre clair, aplats mats, aucun relief) : un seul endroit pour les couleurs, les rayons, les polices
-// et les durées. Rien d'autre dans la surcouche n'écrit une couleur en dur.
+// et les durées. Les couleurs pleines viennent toutes d'ici ; quelques composants (Pile, Pastille, points d'espaces, Fond,
+// Notifications) posent en plus des variantes à transparence de « texte » ou « ambre » que le Theme n'expose pas encore.
 Singleton {
     // ----- modes -----
     // IGOR_DEMO=1 : toutes les sources sont remplacées par des données fictives (captures, banc d'essai).
