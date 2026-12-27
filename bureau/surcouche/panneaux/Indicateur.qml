@@ -39,7 +39,7 @@ PanelWindow {
         Glissiere {
             anchors.fill: parent; anchors.margins: 5
             height: 36
-            icone: !fenetre.volume ? "soleil" : Audio.muet ? "sonCoupe" : "son"
+            icone: !fenetre.volume ? "soleil" : Audio.icone
             valeur: fenetre.valeur
         }
     }

@@ -3,7 +3,7 @@ import qs
 import qs.composants
 import qs.services
 
-// Les réglages rapides (croquis 223) : huit ronds, les glissières, l'énergie, la session. Chaque chose qui n'existe pas
+// Les réglages rapides (croquis 223) : les ronds, les glissières, l'énergie, la session. Chaque chose qui n'existe pas
 // sur la machine s'efface. Redémarrer et éteindre demandent une confirmation.
 Panneau {
     id: rapide
@@ -73,6 +73,8 @@ Panneau {
             columnSpacing: 6; rowSpacing: 18
             readonly property real pas: (width - 18) / 4
             Rond { visible: Reseau.wifiPresent; width: grille.pas; icone: "wifi"; nom: "Wi-Fi"; detail: Reseau.wifiDetail; allume: Reseau.wifi; liste: true; onActive: Reseau.basculerWifi(); onOuvre: rapide.page = "wifi" }
+            // Le câble, seulement s'il est branché : un appui le coupe (il reste coupé jusqu'au prochain appui, ou au rebranchement).
+            Rond { visible: Reseau.cableBranche; width: grille.pas; icone: "ethernet"; nom: "Câble"; detail: Reseau.cableEnCours ? "un instant…" : Reseau.cable ? "relié" : "coupé"; allume: Reseau.cable; onActive: Reseau.basculerCable() }
             Rond { visible: Reseau.bluetoothPresent; width: grille.pas; icone: "bluetooth"; nom: "Bluetooth"; detail: Reseau.bluetoothDetail; allume: Reseau.bluetooth; liste: true; onActive: Reseau.basculerBluetooth(); onOuvre: rapide.page = "bluetooth" }
             // Le tunnel : le couper demande une confirmation (tout sortira à découvert) ; le reprendre, non. Dans les deux cas,
             // le système réclame ensuite le mot de passe ou le doigt.
@@ -107,6 +109,7 @@ Panneau {
             }
             Rond { visible: Ecran.nuit >= 0; width: grille.pas; icone: "lune"; nom: "Nuit"; detail: Ecran.nuit === 1 ? "oui" : "non"; allume: Ecran.nuit === 1; onActive: Ecran.basculerNuit() }
             Rond { width: grille.pas; inerte: !Ecrans.la; liste: Ecrans.la; onActive: rapide.page = "ecrans"; onOuvre: rapide.page = "ecrans"; icone: "ecran"; nom: "Écran"; detail: Ecran.externes === 0 ? "aucun" : Ecran.externes === 1 ? "1 relié" : Ecran.externes + " reliés"; allume: Ecran.externes > 0 }
+            Rond { width: grille.pas; icone: "tasse"; nom: "Éveil"; detail: Session.eveil ? "pas de veille" : "non"; allume: Session.eveil; onActive: Session.basculerEveil() }
             Rond { visible: Reseau.wifiPresent || Reseau.bluetoothPresent; width: grille.pas; icone: "avion"; nom: "Avion"; detail: Reseau.avion ? "oui" : "non"; allume: Reseau.avion; onActive: Reseau.basculerAvion() }
         }
 
@@ -116,7 +119,7 @@ Panneau {
             width: parent.width
             spacing: 10
             Glissiere { visible: Ecran.luminosite >= 0; width: parent.width; icone: "soleil"; valeur: Math.max(0, Ecran.luminosite); onRegle: v => Ecran.reglerLuminosite(v) }
-            Glissiere { visible: Audio.pret; width: parent.width; icone: Audio.muet ? "sonCoupe" : "son"; valeur: Audio.muet ? 0 : Audio.volume; onRegle: v => Audio.regler(v) }
+            Glissiere { visible: Audio.pret; width: parent.width; icone: Audio.icone; valeur: Audio.muet ? 0 : Audio.volume; onRegle: v => Audio.regler(v) }
             Glissiere { visible: Ecran.clavier >= 0; width: parent.width; icone: "clavier"; valeur: Math.max(0, Ecran.clavier); onRegle: v => Ecran.reglerClavier(v) }
         }
 

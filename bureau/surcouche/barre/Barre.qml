@@ -17,6 +17,8 @@ PanelWindow {
     implicitHeight: Theme.barreHaut + Theme.barreHauteur
     exclusiveZone: Theme.barreHaut + Theme.barreHauteur - 4
     color: "transparent"
+    // « Éveil » : tant qu'il est allumé, le compositeur ne se dit jamais inactif (hypridle attend donc).
+    IdleInhibitor { window: fenetre; enabled: Session.eveil }
     WlrLayershell.namespace: "igor-barre"
     WlrLayershell.layer: WlrLayer.Top
 
@@ -110,6 +112,8 @@ PanelWindow {
                 }
                 Timer { id: oubli; interval: 6000; onTriggered: tunnel.propose = false }
             }
+            // Rester éveillé : la tasse reste en vue tant que c'est allumé ; un appui l'éteint.
+            Pastille { presente: Session.eveil; icone: "tasse"; ton: "ambre"; onActive: Session.basculerEveil() }
             // La passerelle Whonix, si elle est installée : verte quand Tor tient une liaison par le tunnel, ambre (et deux mots)
             // quand elle démarre, se recale, s'éteint ou attend, rouge quand Tor reste bloqué, pâle éteinte. Un bouton à part : un appui montre son détail.
             Pastille {
@@ -140,14 +144,16 @@ PanelWindow {
                         texte: Reseau.tunnel === 1 ? "" : Reseau.tunnel === 2 ? "Tunnel…" : "Sans tunnel"
                         ton: Reseau.tunnel === 1 ? "vert" : Reseau.tunnel === 2 ? "ambre" : ""
                     }
+                    // Le câble, quand il est relié. Le Wi-Fi s'efface alors, sauf s'il est relié lui aussi.
+                    Pastille { presente: Reseau.cable; icone: "ethernet" }
                     Pastille {
                         readonly property int force: Reseau.wifiForce
-                        presente: Reseau.wifiPresent
+                        presente: Reseau.wifiPresent && !(Reseau.cable && force === 0)
                         eteint: !Reseau.wifi || force === 0
                         fond: eteint ? "" : "wifi"
                         icone: eteint || force >= 4 ? "wifi" : force === 3 ? "wifi3" : force === 2 ? "wifi2" : "wifi1"
                     }
-                    Pastille { id: son; presente: Audio.pret; icone: Audio.muet ? "sonCoupe" : "son"; eteint: Audio.muet }
+                    Pastille { id: son; presente: Audio.pret; fond: Audio.muet ? "" : "son"; icone: Audio.icone; eteint: Audio.muet }
                     Pastille { presente: !Energie.batterie; icone: "reglages" }
                     Item {
                         visible: Energie.batterie

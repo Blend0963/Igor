@@ -17,6 +17,9 @@ var TRAITS = {
     cloche: "<path d='M6 16.500c1-1.300 1.300-2.800 1.300-5.300a4.700 4.700 0 0 1 9.400 0c0 2.500.3 4 1.300 5.300zM10.300 19.500a2 2 0 0 0 3.400 0'/>",
     chevron: "<path d='M9.500 6l6 6-6 6'/>",
     son: "<path d='M4.500 9.800v4.400h3l4.500 3.600V6.200L7.500 9.800zM15.500 9.200a4 4 0 0 1 0 5.600M18 6.800a7.300 7.300 0 0 1 0 10.400'/>",
+    // le volume : le haut-parleur seul (zéro), un arc (la moitié ou moins), deux arcs (« son »)
+    son0: "<path d='M4.500 9.800v4.400h3l4.500 3.600V6.200L7.500 9.800z'/>",
+    son1: "<path d='M4.500 9.800v4.400h3l4.500 3.600V6.200L7.500 9.800zM15.500 9.200a4 4 0 0 1 0 5.600'/>",
     sonCoupe: "<path d='M4.500 9.800v4.400h3l4.500 3.600V6.200L7.500 9.800zM16 9.700l4.600 4.600M20.600 9.700L16 14.300'/>",
     pages: "<rect x='3.5' y='6.5' width='13' height='13' rx='2'/><path d='M7.5 6.5v-2h13v13h-4'/>",
     thermo: "<path d='M10 14.5V5a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0z'/>",
@@ -48,6 +51,10 @@ var TRAITS = {
     web: "<circle cx='12' cy='12' r='8.500'/><path d='M3.500 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17'/>",
     terminal: "<rect x='3.500' y='5' width='17' height='14' rx='3'/><path d='M7.500 10l2.500 2-2.500 2M12.500 14.500h4'/>",
     reglages: "<path d='M4 8h9M17 8h3M4 16h3M11 16h9'/><circle cx='15' cy='8' r='2'/><circle cx='9' cy='16' r='2'/>",
+    // rester éveillé : une tasse et sa vapeur
+    tasse: "<path d='M4.500 10h12v5.500a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4zM16.500 11.500h1.500a2.500 2.500 0 0 1 0 5h-1.500M8.500 4v2.500M12.500 4v2.500'/>",
+    // le câble : une prise réseau, vue de face
+    ethernet: "<rect x='4' y='4.500' width='16' height='15' rx='2.500'/><path d='M8 15.500v-4.500h2.500V9h3v2h2.500v4.500z'/>",
     // la force du signal : le point, puis un, deux arcs (le pictogramme « wifi » entier est le plus fort)
     wifi1: "<path d='M12 19.300h.01'/>",
     wifi2: "<path d='M9.400 16.300a3.800 3.800 0 0 1 5.200 0M12 19.300h.01'/>",
