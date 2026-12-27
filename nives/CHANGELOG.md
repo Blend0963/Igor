@@ -10,6 +10,7 @@ Le bureau du portable seulement.
 - **Fermer la fenêtre de la passerelle (Super + Q) ne pose plus de question** : cela ne ferme que la fenêtre, la passerelle continue.
 - **Whonix vous rappelle ses mises à jour, sans que vous ayez à ouvrir sa fenêtre.** Une notification et la barre le disent dès qu'une semaine a passé depuis la dernière. « Mettre à jour » ouvre la bonne machine et rappelle quoi taper ; à la fin, « C'est fait » remet le compteur à zéro. C'est un rappel de calendrier : le portable ne peut pas voir, du dehors, si une mise à jour existe vraiment.
 - **Capture d'écran dans les réglages rapides**, en haut à droite : « Une zone » ou « Tout l'écran ». Les touches Impr et Maj + Impr marchent toujours.
+- **Une alerte de sécurité refermée** dans un outil de développement d'Igor (`vite`). Il ne sert pas à Igor en marche.
 
 ## 0.118.0 — Les machines virtuelles, les écrans et le son d'un geste
 
