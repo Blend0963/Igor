@@ -28,15 +28,25 @@
 #     « maison », créée par NetworkManager quand le vrai tunnel est descendu, serait reconnue : ses paquets
 #     chiffrés, eux, ne sortent que vers le point d'accès épinglé, dont les listes sont vides tant que le vrai
 #     tunnel n'est pas monté (raisonné, pas essayé ; ne vaut plus avec « pointAccesEpingle = false »).
-#   - Ce qui traverse le portable (machine virtuelle, conteneur, partage de connexion) ne sort que par le
+#   - Ce que le portable ROUTE (machine virtuelle, conteneur, partage de connexion) ne sort que par le
 #     tunnel ; pendant « igor-portail », seul le portable lui-même sort à découvert.
+#   - Ces règles ne voient pas ce qui est RELIÉ EN PONT (couche 2) : une carte de machine virtuelle mise dans un
+#     même pont que la carte du réseau local passerait à découvert, sans passer devant le coupe-circuit (essayé
+#     par la relecture ; avec le module « br_netfilter » chargé, elle est bloquée). Aucun outil d'Igor ne crée un
+#     tel pont (le seul pont, celui de Whonix, ne contient aucune carte matérielle et sa table à lui le ferme) ;
+#     en créer un demande root, ou une connexion système de NetworkManager. Ne le faites pas.
 #   - L'obtention d'une adresse (DHCP) et la découverte des voisins (IPv6) sortent hors du tunnel : sans
 #     elles, pas de réseau du tout. Le nom du portable peut donc être vu du réseau local.
 #   - Pendant « igor-portail », tous les programmes du portable (pas seulement le navigateur) peuvent
 #     sortir à découvert par le DNS et les ports du web, pendant deux minutes.
 #   - Pendant « igor-tunnel pause », il n'y a plus de coupe-circuit pour ce qui part du portable : tout sort à
-#     découvert, navigateur isolé et machines jetables compris, jusqu'à « igor-tunnel reprise », une reconstruction
-#     ou un redémarrage. Ce qui TRAVERSE le portable (partage de connexion, machine en pont) reste refusé.
+#     découvert, navigateur isolé et machine jetable compris. Ce que le portable ROUTE (partage de connexion)
+#     reste refusé. WHONIX, LUI, NE SORT PAS DU TOUT pendant une pause : sa passerelle ne sort que par le tunnel,
+#     qui est descendu (voulu : jamais de Tor à découvert ; essayé dans essai-whonix.sh).
+#   - La pause dure jusqu'à « igor-tunnel reprise », une mise en veille, un redémarrage, ou un rechargement des
+#     règles du pare-feu. Une reconstruction du système ne recharge les règles que si elles ont changé : une
+#     reconstruction qui n'y touche pas LAISSE la pause. Il n'y a pas de durée maximale. La fin à la mise en
+#     veille (unité liée à « sleep.target ») n'a pas été essayée : ici, pas de systemd.
 { config, lib, pkgs, ... }:
 
 let
@@ -59,8 +69,8 @@ let
     }
 
     # Les interfaces ouvertes par « igor-tunnel pause » (une panne de la maison qui dure) : tout ce qui part du
-    # portable y sort à découvert, jusqu'à « igor-tunnel reprise ». Vide au chargement des règles : au démarrage et
-    # après chaque reconstruction, le coupe-circuit est donc toujours fermé.
+    # portable y sort à découvert, jusqu'à « igor-tunnel reprise ». Vide au chargement des règles : au démarrage,
+    # et chaque fois que les règles sont rechargées, le coupe-circuit est donc fermé.
     set pause {
       type ifname
     }
@@ -106,10 +116,11 @@ let
       counter reject with icmpx type admin-prohibited
     }
 
-    # Ce qui traverse le portable (machine virtuelle, conteneur, partage de connexion) : par le tunnel, ou pas du tout.
+    # Ce que le portable route (machine virtuelle, conteneur, partage de connexion) : par le tunnel, ou pas du tout.
     chain transit {
       type filter hook forward priority filter; policy drop;
 
+      ${cfg.transitInterne}
       # Vers le tunnel.
       ${tunnelSortant} accept
       # Les réponses qui en reviennent, pour une connexion sortie par lui.
@@ -176,7 +187,8 @@ let
 
   # ----- igor-tunnel pause | reprise | etat : une panne de la maison qui dure -----
   # Le tunnel ne monte plus, donc plus d'Internet (c'est le rôle du coupe-circuit). « pause » le suspend : le tunnel
-  # descend et tout sort à découvert, jusqu'à « reprise », une reconstruction, ou le prochain redémarrage. Rien n'est
+  # descend et tout sort à découvert, jusqu'à « reprise », une mise en veille, un rechargement des règles (une
+  # reconstruction qui les change ; une qui n'y touche pas laisse la pause), ou le prochain redémarrage. Rien n'est
   # écrit sur le disque : l'état vit dans /run (en mémoire) et dans une liste des règles, vide à leur chargement.
   # Les règles ne sont ni vidées ni retirées : elles consultent la liste « pause ».
   # QUI PEUT LE FAIRE : comme « igor-portail », c'est une unité du système que votre compte demande à démarrer ;
@@ -216,7 +228,8 @@ let
         if [ -e ${etatPause} ]; then echo "Le coupe-circuit est déjà en pause : le portable sort hors tunnel. Pour reprendre : igor-tunnel reprise"; exit 0; fi
         echo "Le tunnel va descendre et le coupe-circuit être suspendu : TOUT le portable sortira à découvert, sans la"
         echo "maison (le réseau où vous êtes voit votre trafic, les sites voient son adresse), y compris le navigateur"
-        echo "isolé et les machines jetables. Cela dure jusqu'à « igor-tunnel reprise », ou au prochain redémarrage."
+        echo "isolé et la machine jetable. Whonix, lui, ne sort plus du tout (Tor ne passe que par le tunnel)."
+        echo "Cela dure jusqu'à « igor-tunnel reprise », la mise en veille ou le prochain redémarrage."
         # Le mot de passe administrateur (ou l'empreinte) est demandé par polkit.
         systemctl start ${unitePause} || { echo "Rien n'a changé : le coupe-circuit est toujours fermé." >&2; exit 1; }
         if [ -e ${etatPause} ]; then
@@ -343,6 +356,12 @@ in
         description = "Pause du coupe-circuit (panne de la maison) : tout sort à découvert jusqu'à la reprise";
         path = [ pkgs.coreutils config.systemd.package ];
         # Jamais au démarrage : cette unité n'est voulue par rien, et son état vit dans /run.
+        # La pause ne survit pas à une mise en veille : on s'endort chez soi, on se réveille ailleurs, et tout
+        # sortirait à découvert sur un réseau inconnu. Entrer en veille arrête l'unité (donc referme, puis relance
+        # le tunnel) AVANT de s'endormir. Au réveil, si la maison ne répond toujours pas : « igor-tunnel pause ».
+        # (Non essayé : pas de systemd ici. Si cela ne prenait pas, la pause durerait comme avant.)
+        conflicts = [ "sleep.target" ];
+        before = [ "sleep.target" ];
         serviceConfig = {
           Type = "oneshot";
           RemainAfterExit = true;
@@ -353,8 +372,9 @@ in
           TimeoutStopSec = 40;
         };
       };
-      # Les règles rechargées (reconstruction du système) repartent d'une liste « pause » vide : la pause s'arrête
-      # avec elles, pour que l'état affiché dise toujours vrai.
+      # Les règles rechargées (une reconstruction du système qui les change) repartent d'une liste « pause » vide :
+      # la pause s'arrête avec elles, pour que l'état affiché dise vrai. Une reconstruction qui ne change pas les
+      # règles ne les recharge pas : la pause continue, et l'état affiché le dit.
       systemd.services.nftables.serviceConfig = {
         ExecStartPost = lib.mkAfter [ "${config.systemd.package}/bin/systemctl stop --no-block ${unitePause}" ];
         ExecReload = lib.mkAfter [ "${config.systemd.package}/bin/systemctl stop --no-block ${unitePause}" ];

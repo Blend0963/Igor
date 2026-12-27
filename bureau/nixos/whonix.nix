@@ -29,9 +29,14 @@
 #   mot de passe d'administrateur.
 # - Igor n'y touche pas : ni le service ni le site ne lancent ces commandes, et aucun ordre distant n'y mène.
 #
-# LE COUPE-CIRCUIT N'EST PAS TOUCHÉ : ce fichier ajoute deux tables nftables à lui (« igor_whonix »), qui ne font
-# que refuser ; aucune règle de tunnel.nix n'est retirée ni contournée (une acceptation ici ne dispense pas de
-# passer devant le coupe-circuit, qui juge à son tour). Voir essai-whonix.sh.
+# LE COUPE-CIRCUIT : ce fichier ajoute deux tables nftables à lui (« igor_whonix »), qui refusent ; aucune règle
+# de tunnel.nix n'est retirée ni contournée (une acceptation ici ne dispense pas de passer devant le coupe-circuit,
+# qui juge à son tour). UNE ligne est ajoutée au coupe-circuit, en tête de sa chaîne « transit », et la même en
+# tête de celle d'ici : ce qui entre ET sort par le pont interne, entre adresses du réseau interne. Elle ne sert
+# que si le module « br_netfilter » (Docker le charge) fait repasser les trames du pont devant le pare-feu des
+# paquets ; sans elle, le poste ne joindrait plus la passerelle. Elle n'ouvre rien vers le dehors : un paquet qui
+# entre et sort par ce pont ne quitte pas le portable, le pont n'a ni adresse ni carte matérielle, et la table
+# « bridge » continue de trier (poste vers passerelle seulement). Voir essai-whonix.sh, qui essaie les deux cas.
 #
 # LES LIMITES, franchement :
 #   - Rien de tout cela n'a tourné : ni KVM ni images ici. Les règles réseau ont été chargées dans un vrai noyau
@@ -42,8 +47,10 @@
 #     qui n'a ni la carte réseau ni la prise d'affichage (écran et clavier) d'une autre machine.
 #   - La passerelle ne sort que vers des adresses publiques, par le tunnel : ni le portable, ni le réseau de la
 #     maison. Les postes ne joignent que la passerelle.
-#   - Si le module « br_netfilter » est branché (Docker), le réseau interne ne passe pas : fermé, pas ouvert ; le
-#     service du réseau refuse alors de démarrer et le dit.
+#   - Si le module « br_netfilter » est branché (Docker), le réseau interne passe par la ligne ci-dessus (essayé
+#     dans un vrai noyau). Non essayé : le filtre « chemin de retour » du pare-feu de NixOS, qui voit alors aussi
+#     ces trames et peut les jeter quand le tunnel est descendu (cela ferme, cela n'ouvre pas).
+#   - Pendant « igor-tunnel pause », Whonix ne sort pas du tout : la passerelle ne sort que par le tunnel (voulu).
 #   - Tout programme de votre session peut ouvrir la fenêtre d'une machine en marche (c'est votre compte qui en a
 #     le droit) ; polkit ne laisse démarrer et arrêter que depuis la session ouverte à l'écran.
 #   - Tous les postes ont la même adresse (celle que Whonix leur fixe) : un seul à la fois par défaut.
@@ -102,6 +109,10 @@ let
   # ----- les règles nftables -----
   # Le tunnel est reconnu comme dans tunnel.nix : à son nom ET à son genre.
   tunnelSortant = ''oifname "maison" meta oifkind "${tun.genreInterface}"'';
+  # Le réseau interne de Whonix (10.152.152.0/18 dans sa documentation ; écrit ici à l'adresse de sa plage).
+  reseauInterne = "10.152.128.0/18";
+  # Ce qui entre ET sort par le pont, entre adresses internes : en tête des deux chaînes « transit » (voir en haut).
+  transitInterne = ''iifname "${pont}" oifname "${pont}" ip saddr ${reseauInterne} ip daddr ${reseauInterne} accept'';
   refus = "counter reject with icmpx type admin-prohibited";
   # Tout ce qui n'est pas une adresse publique d'Internet : la même liste que pour la machine jetable
   # (cloisons.nix), et les plages que vous y avez ajoutées (un réseau de la maison aux adresses publiques).
@@ -135,6 +146,8 @@ let
     # Le réseau interne ne traverse pas le portable : ni vers le tunnel, ni vers ailleurs, ni dans l'autre sens.
     chain transit {
       type filter hook forward priority filter - 5; policy accept;
+      # Seulement sous « br_netfilter » (sinon aucune trame du pont n'arrive ici) : le réseau interne vers lui-même.
+      ${transitInterne}
       iifname { ${liste ([ pont ] ++ ifToutes)} } counter drop
       oifname { ${liste ([ pont ] ++ ifToutes)} } counter drop
     }
@@ -174,13 +187,6 @@ let
     set -eu
     # Pas d'IPv6 sur ces interfaces (donc pas d'adresse « de lien » que le noyau poserait tout seul).
     sans6() { [ ! -e "/proc/sys/net/ipv6/conf/$1/disable_ipv6" ] || echo 1 > "/proc/sys/net/ipv6/conf/$1/disable_ipv6"; }
-    # Si le module « br_netfilter » est branché (Docker le charge, par exemple), les trames du pont passent aussi
-    # devant le coupe-circuit, qui les refuse : rien ne fuit, mais rien ne marche. On le dit au lieu de démarrer.
-    filtre=/proc/sys/net/bridge/bridge-nf-call-iptables
-    if [ -e "$filtre" ] && [ "$(${pkgs.coreutils}/bin/cat "$filtre")" != 0 ]; then
-      echo "igor-whonix : le module br_netfilter est branché ; le réseau interne de Whonix ne passerait pas. Voir WHONIX.md (« br_netfilter »)." >&2
-      exit 1
-    fi
     ${ip} link show ${pont} > /dev/null 2>&1 || ${ip} link add ${pont} type bridge stp_state 0
     sans6 ${pont}
     prise() { # nom, numéro du compte, isolée (on, off)
@@ -453,8 +459,11 @@ let
         else
           echo "  tunnel de la maison : descendu (rien ne sort, Tor non plus)"
         fi
+        if [ -e /run/igor-tunnel/pause ]; then
+          echo "  PAUSE du coupe-circuit en cours : Whonix ne sort pas du tout (Tor ne passe que par le tunnel)"
+        fi
         if [ "$(${pkgs.coreutils}/bin/cat /proc/sys/net/bridge/bridge-nf-call-iptables 2> /dev/null || echo 0)" != 0 ]; then
-          echo "  br_netfilter est branché : le réseau interne ne passera pas (voir WHONIX.md)"
+          echo "  br_netfilter est branché : prévu par les règles, mais jamais essayé sur un vrai portable (voir WHONIX.md)"
         fi ;;
       *)
         echo "Usage : igor-whonix demarrer   démarre la passerelle Tor" >&2
@@ -678,7 +687,11 @@ in
     # NetworkManager ne s'occupe pas du réseau interne.
     networking.networkmanager.unmanaged = map (n: "interface-name:${n}") ([ pont ] ++ ifToutes);
 
-    # Deux tables à part ; celle du coupe-circuit (tunnel.nix) n'est pas modifiée.
+    # Deux tables à part ; celle du coupe-circuit (tunnel.nix) ne gagne qu'une ligne, en tête de son « transit ».
+    igor.tunnel.transitInterne = ''
+      # Whonix, seulement sous « br_netfilter » : le pont interne vers lui-même (rien n'y quitte le portable).
+      ${transitInterne}
+    '';
     networking.nftables.tables.igor_whonix = {
       family = "inet";
       content = reglesInet;

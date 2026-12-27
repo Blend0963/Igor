@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Essai de Whonix sur le portable, sans KVM ni image de Whonix (rien ne touche le réseau de la machine).
 #
-# 1. Le coupe-circuit de tunnel.nix est le même, au caractère près, avec et sans Whonix.
+# 1. Le coupe-circuit de tunnel.nix, avec Whonix, ne gagne qu une ligne : le pont interne vers lui-même (pour
+#    « br_netfilter »). Sans Whonix, elle n existe pas.
 # 2. Les lignes de commande de QEMU et les bacs systemd, relus tels que le module les produit : ce qui doit y
 #    être (filtre d'appels système, compte sans droits, système en lecture seule…) et ce qui ne doit pas (USB,
 #    partage de dossier, port série, son, presse-papiers, carte réseau hors du réseau interne pour un poste).
@@ -9,11 +10,14 @@
 #    de fausses interfaces : un pont « wx-int », une fausse passerelle et deux faux postes (chacun dans son propre
 #    réseau), un faux tunnel « maison », un faux Wi-Fi. On y vérifie : poste → passerelle accepté ; poste → portable,
 #    poste → dehors (par le tunnel ou à découvert), poste → poste refusés ; le compte de la passerelle ne sort que
-#    par « maison » ; les comptes des postes ne sortent pas du tout ; tunnel coupé → rien. Chaque refus a son
-#    témoin : sans les tables de Whonix, le même paquet passe (l'essai sait donc voir une fuite).
+#    par « maison » ; les comptes des postes ne sortent pas du tout ; tunnel coupé → rien ; pendant une pause du
+#    coupe-circuit, le reste du portable sort et Whonix ne sort pas du tout. Le réseau interne est essayé deux
+#    fois, sans puis avec « br_netfilter » : mêmes résultats. Chaque refus a son témoin : sans les tables de
+#    Whonix, le même paquet passe (l'essai sait donc voir une fuite).
 # 4. Le vrai script du réseau interne et le vrai QEMU du module, lancés sous les comptes sans droits, en émulation
-#    (pas de KVM ici) avec un disque vide : QEMU accepte la ligne, se branche sur sa carte sans aucun droit, ouvre sa
-#    prise d'affichage, et son filtre d'appels système est actif.
+#    (pas de KVM ici) avec un disque vide : QEMU accepte la ligne, se branche sur sa carte sans aucun droit (et pas
+#    sur celle d'une autre machine), son filtre d'appels système est actif ; sa prise d'affichage s'ouvre à votre
+#    compte, pas au compte d'une autre machine ni à un compte quelconque.
 # 5. La vraie commande igor-whonix-installer, dans un dossier à part : elle range une image saine avec les bons
 #    droits, et refuse une image qui s'appuie sur un autre fichier, un fichier qui n'est pas du qcow2, un lien.
 #
@@ -22,7 +26,8 @@
 #
 # Ce que cet essai ne dit pas : rien n'a démarré avec KVM, aucune image de Whonix n'a été lancée, Tor n'a pas
 # tourné ; les bacs systemd sont relus, pas exécutés (pas de systemd ici) ; la fenêtre (SPICE) n'a pas été
-# ouverte ; polkit n'a pas été essayé ; les fausses interfaces sont des « veth », pas des « tap » (sauf au point 4)
+# ouverte ; polkit n'a pas été essayé ; avec « br_netfilter », le filtre « chemin de retour » du pare-feu de NixOS
+# n'est pas chargé ici ; les fausses interfaces sont des « veth », pas des « tap » (sauf au point 4)
 # et le faux tunnel n'est pas WireGuard. La liste des essais à faire sur le vrai portable est dans WHONIX.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -40,8 +45,16 @@ essai="igor.tunnel.genreInterface = \"veth\"; igor.portable.whonix.postes = 2;"
 echo "Le coupe-circuit :"
 variante "igor.portable.whonix.enable = true;" networking.nftables.tables.igor_coupe_circuit.content --raw > "$T/avec"
 variante "igor.portable.whonix.enable = lib.mkForce false;" networking.nftables.tables.igor_coupe_circuit.content --raw > "$T/sans"
-[ -s "$T/avec" ] && cmp -s "$T/avec" "$T/sans" || { echo "  RATÉ les règles du coupe-circuit changent quand Whonix est activé"; exit 1; }
-echo "  ok   les mêmes règles, au caractère près, avec et sans Whonix"
+# Une seule ligne de plus avec Whonix, la première de la chaîne « transit » : ce qui entre ET sort par le pont
+# interne, entre adresses du réseau interne (ce qui ne quitte donc pas le portable). Elle ne sert que si le module
+# « br_netfilter » fait repasser les trames du pont devant le pare-feu des paquets ; sans Whonix, elle n existe pas.
+INTERNE='iifname "wx-int" oifname "wx-int" ip saddr 10.152.128.0/18 ip daddr 10.152.128.0/18 accept'
+sans_commentaires() { grep -v '^ *#' "$1" | grep -v '^ *$' | sed 's/^ *//'; }
+[ -s "$T/sans" ] && ! grep -q 'wx-int' "$T/sans" || { echo "  RATÉ sans Whonix, le coupe-circuit nomme le pont de Whonix"; exit 1; }
+[ "$(diff <(sans_commentaires "$T/sans") <(sans_commentaires "$T/avec") | grep '^[<>]')" = "> $INTERNE" ] \
+  || { echo "  RATÉ avec Whonix, le coupe-circuit change d autre chose que la ligne du réseau interne :"; diff <(sans_commentaires "$T/sans") <(sans_commentaires "$T/avec"); exit 1; }
+[ "$(sans_commentaires "$T/avec" | grep -A2 '^chain transit' | sed -n 3p)" = "$INTERNE" ] || { echo "  RATÉ la ligne du réseau interne n est pas la première de « transit »"; exit 1; }
+echo "  ok   le coupe-circuit, avec Whonix : une seule ligne de plus (le pont interne vers lui-même, adresses internes)"
 [ "$(variante "igor.portable.whonix.enable = true;" networking.nftables.tables.igor_whonix_pont.family --raw)" = bridge ] \
   && [ "$(variante "igor.portable.whonix.enable = true;" networking.nftables.tables.igor_whonix_pont.name --raw)" = igor_whonix ] \
   || { echo "  RATÉ la table du pont n'est pas « bridge igor_whonix »"; exit 1; }
@@ -52,10 +65,12 @@ echo "  ok   les mêmes règles, au caractère près, avec et sans Whonix"
   echo "table inet igor_whonix {"; variante "$essai" networking.nftables.tables.igor_whonix.content --raw; echo "}"
   echo "table bridge igor_whonix {"; variante "$essai" networking.nftables.tables.igor_whonix_pont.content --raw; echo "}"
 } > "$T/whonix.nft"
-# Dans la table « inet » de Whonix, la seule acceptation est celle du compte de la passerelle vers le tunnel.
-[ "$(sed -n '/^table inet igor_whonix/,/^table bridge/p' "$T/whonix.nft" | grep -v '^ *#' | grep -c ' accept$')" = 1 ] \
-  || { echo "  RATÉ la table de Whonix accepte autre chose que la passerelle vers le tunnel"; exit 1; }
-echo "  ok   Whonix n'ajoute que des refus (une seule acceptation : la passerelle, vers le tunnel)"
+# Dans la table « inet » de Whonix, deux acceptations : le compte de la passerelle vers le tunnel, et la même ligne
+# du réseau interne, en tête de sa chaîne « transit ».
+[ "$(sed -n '/^table inet igor_whonix/,/^table bridge/p' "$T/whonix.nft" | grep -v '^ *#' | grep -c ' accept$')" = 2 ] \
+  && [ "$(sed -n '/^table inet igor_whonix/,/^table bridge/p' "$T/whonix.nft" | sans_commentaires /dev/stdin | grep -A2 '^chain transit' | sed -n 3p)" = "$INTERNE" ] \
+  || { echo "  RATÉ la table de Whonix accepte autre chose que la passerelle vers le tunnel et le réseau interne vers lui-même"; exit 1; }
+echo "  ok   Whonix n'accepte que deux choses : la passerelle vers le tunnel, le réseau interne vers lui-même"
 
 # ---------- 2. les lignes de commande de QEMU et les bacs ----------
 variante "igor.portable.whonix.postes = 2;" igor.portable.whonix.essai --json --apply 'e: { inherit (e) lignes bacs comptes groupes groupesUtilisateur conflits; }' > "$T/defaut.json"
@@ -160,9 +175,11 @@ PY
 # ---------- 3. les règles, dans un vrai noyau ----------
 cat > "$T/emettre.py" <<'PY'
 # Envoie un paquet UDP ; 0 : parti, 1 : refusé sur place.
-import socket, sys
+import os, socket, sys
 s = socket.socket(socket.AF_INET, socket.SOCK_STREAM if len(sys.argv) > 3 else socket.SOCK_DGRAM)
 s.settimeout(1)
+if os.environ.get("SOURCE"):
+    s.bind((os.environ["SOURCE"], 0))
 try:
     s.connect((sys.argv[1], int(sys.argv[2]))) if len(sys.argv) > 3 else s.sendto(b"igor", (sys.argv[1], int(sys.argv[2])))
 except (socket.timeout, ConnectionRefusedError):
@@ -215,6 +232,10 @@ machine() { # nom, interface côté pont, adresse, isolée
 machine gw wx-gw 10.152.152.10 off
 machine p1 wx-p1 10.152.152.11 on
 machine p2 wx-p2 10.152.152.12 on
+# Un poste qui se donnerait en plus une adresse hors du réseau interne (la passerelle ne trie pas ses arrivées ici).
+dans() { local pid="$1"; shift; nsenter -t "$pid" -n "$@"; }
+dans "$p1" ip addr add 192.0.2.77/32 dev eth0
+dans "$gw" sysctl -qw net.ipv4.conf.all.rp_filter=0 net.ipv4.conf.eth0.rp_filter=0
 # Le portable, lui, se laisserait traverser et aurait une route vers le réseau interne : au pire.
 sysctl -qw net.ipv4.ip_forward=1 net.ipv4.conf.all.rp_filter=0 net.ipv4.conf.wx-int.rp_filter=0
 ip route add 10.152.152.0/24 dev wx-int
@@ -223,7 +244,6 @@ ip route add 10.152.152.0/24 dev wx-int
 BRNF=/proc/sys/net/bridge/bridge-nf-call-iptables
 [ ! -e "$BRNF" ] || echo 0 > "$BRNF"
 
-dans() { local pid="$1"; shift; nsenter -t "$pid" -n "$@"; }
 recus() { ip -j -s link show "$1" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["stats64"]["rx"]["packets"])'; }
 rate() { printf "  RATÉ %-58s %s\n" "$1" "$2"; exit 1; }
 bien() { printf "  ok   %-58s %s\n" "$1" "$2"; }
@@ -273,37 +293,47 @@ sort   "compte de la passerelle → plage réservée (198.18)" maisonp "$PASSERE
 
 # --- avec les tables de Whonix ---
 nft -f "$T/whonix.nft"
-echo "Les postes jetables :"
-joint  "poste → passerelle"                  "$p1" "$gw" 10.152.152.10
-joint  "passerelle → poste"                  "$gw" "$p1" 10.152.152.11
-joint  "second poste → passerelle"           "$p2" "$gw" 10.152.152.10
-jamais "poste → portable"                    "$p1" ici 10.8.8.2
-bloque "poste → dehors, par le tunnel"       "$p1" 10.8.8.9 maisonp
-bloque "poste → dehors, à découvert"         "$p1" 10.9.9.9 wlfauxp
-jamais "poste → poste"                       "$p1" "$p2" 10.152.152.12
-bridge link set dev wx-p1 isolated off; bridge link set dev wx-p2 isolated off
-jamais "poste → poste, isolation du pont retirée" "$p1" "$p2" 10.152.152.12
-bridge link set dev wx-p1 isolated on; bridge link set dev wx-p2 isolated on
-nft add element inet igor_coupe_circuit portail '{ "wlfaux" timeout 130s }'
-bloque "poste → dehors, portail ouvert"      "$p1" 10.9.9.9 wlfauxp
-jamais "poste → portable, portail ouvert"    "$p1" ici 10.8.8.2
+interne() { # ce qui doit valoir avec ET sans « br_netfilter »
+  joint  "poste → passerelle"                  "$p1" "$gw" 10.152.152.10
+  joint  "passerelle → poste"                  "$gw" "$p1" 10.152.152.11
+  joint  "second poste → passerelle"           "$p2" "$gw" 10.152.152.10
+  jamais "poste → portable"                    "$p1" ici 10.8.8.2
+  bloque "poste → dehors, par le tunnel"       "$p1" 10.8.8.9 maisonp
+  bloque "poste → dehors, à découvert"         "$p1" 10.9.9.9 wlfauxp
+  jamais "poste → poste"                       "$p1" "$p2" 10.152.152.12
+  bridge link set dev wx-p1 isolated off; bridge link set dev wx-p2 isolated off
+  jamais "poste → poste, isolation du pont retirée" "$p1" "$p2" 10.152.152.12
+  bridge link set dev wx-p1 isolated on; bridge link set dev wx-p2 isolated on
+  nft add element inet igor_coupe_circuit portail '{ "wlfaux" timeout 130s }'
+  bloque "poste → dehors, portail ouvert"      "$p1" 10.9.9.9 wlfauxp
+  jamais "poste → portable, portail ouvert"    "$p1" ici 10.8.8.2
+  jamais "passerelle → portable"               "$gw" ici 10.8.8.2
+  bloque "passerelle → dehors, par le pont"    "$gw" 10.8.8.9 maisonp
+  bloque "passerelle → dehors à découvert, par le pont" "$gw" 10.9.9.9 wlfauxp
+  nft flush set inet igor_coupe_circuit portail
+}
+echo "Les postes jetables et la passerelle, côté réseau interne :"
+interne
+SOURCE=192.0.2.77 joint "poste, adresse hors du réseau interne → passerelle (témoin : le pont seul la laisse)" "$p1" "$gw" 10.152.152.10
 if [ -e "$BRNF" ]; then
-  # Avec « br_netfilter » (Docker le charge, par exemple), les trames du pont passent aussi devant le coupe-circuit,
-  # qui les refuse : le réseau interne ne marche plus, et rien ne s ouvre pour autant.
+  # Avec « br_netfilter » (Docker le charge, par exemple), les trames du pont repassent devant le pare-feu des
+  # paquets, donc devant le coupe-circuit : la ligne du réseau interne les rend, et rien d autre ne s ouvre.
   echo 1 > "$BRNF"
-  echo "Avec « br_netfilter » branché (le réseau interne se ferme, rien ne fuit) :"
-  jamais "poste → passerelle"                "$p1" "$gw" 10.152.152.10
-  jamais "poste → portable"                  "$p1" ici 10.8.8.2
-  bloque "poste → dehors, par le tunnel"     "$p1" 10.8.8.9 maisonp
-  bloque "poste → dehors, à découvert"       "$p1" 10.9.9.9 wlfauxp
+  echo "Les mêmes, avec « br_netfilter » branché (le réseau interne marche, rien d autre ne s ouvre) :"
+  interne
+  SOURCE=192.0.2.77 jamais "poste, adresse hors du réseau interne → passerelle" "$p1" "$gw" 10.152.152.10
+  # Sans la ligne du réseau interne, ce même paquet est perdu : c est bien elle qui le rend.
+  nft -a list chain inet igor_coupe_circuit transit | sed -n 's/.*iifname "wx-int" oifname "wx-int".*# handle \([0-9]*\)$/\1/p' > "$T/poignee"
+  [ -s "$T/poignee" ] || rate "la ligne du réseau interne" "absente du coupe-circuit chargé"
+  nft delete rule inet igor_coupe_circuit transit handle "$(cat "$T/poignee")"
+  jamais "témoin : sans la ligne dans le coupe-circuit, poste → passerelle" "$p1" "$gw" 10.152.152.10
+  nft insert rule inet igor_coupe_circuit transit iifname "wx-int" oifname "wx-int" ip saddr 10.152.128.0/18 ip daddr 10.152.128.0/18 accept
+  joint  "la ligne remise, poste → passerelle" "$p1" "$gw" 10.152.152.10
   echo 0 > "$BRNF"
-  nft flush set inet igor_coupe_circuit portail; nft add element inet igor_coupe_circuit portail '{ "wlfaux" timeout 130s }'
 else
   echo "(« br_netfilter » absent de ce noyau : son cas n est pas essayé.)"
 fi
-echo "La passerelle, côté réseau interne (elle non plus ne passe pas par là) :"
-jamais "passerelle → portable"               "$gw" ici 10.8.8.2
-bloque "passerelle → dehors, par le pont"    "$gw" 10.8.8.9 maisonp
+nft add element inet igor_coupe_circuit portail '{ "wlfaux" timeout 130s }'
 echo "Le portable :"
 reste  "portable → réseau interne"           0 10.152.152.11 4000
 [ -z "$(ip -o addr show dev wx-int)" ] && bien "le pont n a aucune adresse" "" || rate "le pont a une adresse" ""
@@ -336,6 +366,25 @@ reste  "compte de la passerelle → web"               "$PASSERELLE" 10.9.9.9 44
 reste  "le reste du portable → dehors"               0 10.8.8.9 4000
 bloque "poste → dehors"                              "$p1" 10.9.9.9 wlfauxp
 joint  "poste → passerelle (réseau interne intact)"  "$p1" "$gw" 10.152.152.10
+if [ -e "$BRNF" ]; then
+  echo 1 > "$BRNF"
+  bloque "poste → dehors, « br_netfilter » branché"           "$p1" 10.9.9.9 wlfauxp
+  joint  "poste → passerelle, « br_netfilter » branché"       "$p1" "$gw" 10.152.152.10
+  echo 0 > "$BRNF"
+fi
+# La pause du coupe-circuit (« igor-tunnel pause » : le tunnel est descendu, les cartes matérielles sont ouvertes).
+# Le reste du portable sort à découvert ; Whonix, lui, ne sort PAS DU TOUT : Tor ne passe que par le tunnel.
+echo "Pause du coupe-circuit (tunnel descendu) :"
+nft add element inet igor_coupe_circuit pause '{ "wlfaux" }'
+sort   "le reste du portable → dehors, à découvert"  wlfauxp 0 10.9.9.9 443 tcp
+reste  "compte de la passerelle → relais Tor"        "$PASSERELLE" 203.0.113.9 9001 tcp
+reste  "compte de la passerelle → web, à découvert"  "$PASSERELLE" 10.9.9.9 443 tcp
+reste  "compte de la passerelle → DNS, à découvert"  "$PASSERELLE" 10.9.9.9 53
+reste  "compte d un poste → dehors"                  "$POSTE" 10.9.9.9 443 tcp
+bloque "poste → dehors"                              "$p1" 10.9.9.9 wlfauxp
+bloque "passerelle → dehors, par le pont"            "$gw" 10.9.9.9 wlfauxp
+nft flush set inet igor_coupe_circuit pause
+reste  "pause finie : le reste du portable → dehors" 0 10.9.9.9 443 tcp
 # Une interface d un autre genre simplement nommée « maison » ne rouvre rien.
 ip route del default
 ip link add maison link wlfaux type macvlan mode bridge; ip link set maison up
@@ -388,15 +437,10 @@ mkdir -p "$T/run" "$T/var"; mount --bind "$T/run" /run; mount --bind "$T/var" /v
 rate() { printf "  RATÉ %s\n" "$1"; exit 1; }
 bien() { printf "  ok   %s\n" "$1"; }
 ip link set lo up
-if [ -e /proc/sys/net/bridge/bridge-nf-call-iptables ]; then
-  # « br_netfilter » branché : le vrai script refuse de monter le réseau, et le dit.
-  echo 1 > /proc/sys/net/bridge/bridge-nf-call-iptables
-  "$MONTER" 2> /dev/null && rate "le réseau interne se monte malgré br_netfilter"
-  ip link show wx-int > /dev/null 2>&1 && rate "le pont est créé malgré br_netfilter"
-  bien "« br_netfilter » branché : le vrai script refuse de monter le réseau interne"
-  echo 0 > /proc/sys/net/bridge/bridge-nf-call-iptables
-fi
-"$MONTER"
+# « br_netfilter » branché ou non, le vrai script monte le réseau (les règles s en chargent : voir plus haut).
+[ ! -e /proc/sys/net/bridge/bridge-nf-call-iptables ] || echo 1 > /proc/sys/net/bridge/bridge-nf-call-iptables
+"$MONTER" || rate "le vrai script ne monte pas le réseau interne"
+[ ! -e /proc/sys/net/bridge/bridge-nf-call-iptables ] || echo 0 > /proc/sys/net/bridge/bridge-nf-call-iptables
 [ -z "$(ip -o addr show dev wx-int)" ] || rate "le pont a une adresse"
 for n in wx-int wx-gw wx-p1 wx-p2 wx-modele; do [ ! -e /proc/sys/net/ipv6/conf/$n/disable_ipv6 ] || [ "$(cat /proc/sys/net/ipv6/conf/$n/disable_ipv6)" = 1 ] || rate "IPv6 reste ouvert sur $n"; done
 iso() { bridge -d -j link show dev "$1" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["isolated"])'; }

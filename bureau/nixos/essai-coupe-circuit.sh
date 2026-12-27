@@ -19,7 +19,8 @@
 # bien la marque et partent bien vers l'adresse que « wg show » annonce), ni la création d'une interface par
 # NetworkManager lui-même ; ni un vrai conteneur podman ou distrobox (seulement le chemin que prend leur trafic) ; ni
 # l'unité « igor-tunnel-pause » elle-même (systemd, polkit, la descente du tunnel) : ici la liste « pause » est
-# remplie à la main, comme le fait la commande de l'unité, dont seul le texte est vérifié.
+# remplie à la main, comme le fait la commande de l'unité, dont seul le texte est vérifié ; ni la fin de la pause à
+# la mise en veille (relue dans l'unité évaluée, pas exécutée).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -48,6 +49,9 @@ grep -A3 'set pause' "$portable" | grep -q 'elements' && { echo "RATÉ : la list
 grep -q 'add element inet igor_coupe_circuit pause' "$suspendre" && ! grep -Eq 'flush ruleset|delete table|flush table|flush chain' "$suspendre" || { echo "RATÉ : la pause ne passe pas par la liste « pause »"; exit 1; }
 [ "$(grep -n 'flush set inet igor_coupe_circuit pause' "$reprendre" | cut -d: -f1)" -lt "$(grep -n 'systemctl start' "$reprendre" | cut -d: -f1)" ] || { echo "RATÉ : la reprise ne referme pas avant de relancer le tunnel"; exit 1; }
 [ "$(nix eval --json "path:$PWD#nixosConfigurations.exemple.config.systemd.services.igor-tunnel-pause.wantedBy")" = "[]" ] || { echo "RATÉ : la pause serait lancée au démarrage"; exit 1; }
+# La pause ne survit pas à une mise en veille : l unité est en conflit avec « sleep.target », et s arrête avant lui
+# (relu dans la configuration évaluée ; systemd ne tourne pas ici).
+[ "$(nix eval --json "path:$PWD#nixosConfigurations.exemple.config.systemd.services.igor-tunnel-pause" --apply 'u: [ u.conflicts u.before ]')" = '[["sleep.target"],["sleep.target"]]' ] || { echo "RATÉ : la pause survivrait à une mise en veille"; exit 1; }
 remplir="$(nix build --no-link --print-out-paths "path:$PWD#nixosConfigurations.exemple.config.igor.tunnel.commandes.remplir")/bin/igor-point-acces-remplir"
 
 # --- une interface simplement nommée « maison » : rien ne sort, rien ne traverse ---

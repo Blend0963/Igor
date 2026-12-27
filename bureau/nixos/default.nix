@@ -211,6 +211,15 @@ in
         default = { };
         description = "Les petites commandes du tunnel (pour les essais).";
       };
+      transitInterne = mkOption {
+        internal = true;
+        type = types.lines;
+        default = "";
+        description = ''
+          Des lignes en tête de la chaîne « transit » du coupe-circuit, pour un réseau qui ne quitte pas le
+          portable. Vide, sauf avec Whonix (whonix.nix), qui y met une ligne : son pont interne vers lui-même.
+        '';
+      };
 
       reseauLocal = mkOption {
         type = types.listOf types.str;
