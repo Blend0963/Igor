@@ -219,3 +219,15 @@ def test_arret_efface_le_fichier(tmp_path):
     b.tic()
     b.bureau.fermer()
     assert not b.chemin.exists()
+
+
+def test_la_position_du_telephone_n_est_pas_gardee_par_le_service(tmp_path):
+    """Relecture des pages en fenêtre : la position est rendue à qui la demande sur la prise, puis oubliée. Le service
+    ne garde du téléphone que ce que la barre montre (ni après une lecture de la prise, ni après sa relecture d'une minute)."""
+    b = Banc(tmp_path)
+    b.bureau.tic()
+    assert b.bureau._telephone is not None and "position" not in b.bureau._telephone and "48.0" not in repr(b.bureau._telephone)
+    r = b.bureau.commander({"commande": "telephone"}, lambda o: None)
+    assert r["telephone"]["position"]["lat"] == 48.0                 # rendue à celui qui la demande…
+    assert "position" not in b.bureau._telephone and "48.0" not in repr(vars(b.bureau))      # … et gardée nulle part
+    assert b.fichier()["telephone"]["batterie"] == 64

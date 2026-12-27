@@ -15,7 +15,7 @@
  *                                  valeur) ; seulement des valeurs suivies ; jamais rendu par `GET /bourse`.
  *
  * Droit de lecture : celui de la météo (`droitMeteo` : un appareil avec propriétaire qui parle à Igor, ou une
- * personne au navigateur). 60 demandes par minute et 5 000 par jour par appareil ou personne (429 `too soon`).
+ * personne au navigateur), sauf le PC borné (rôle `bureau` sans `admin`) : 403, comme pour les autres pages d'Igor. 60 demandes par minute et 5 000 par jour par appareil ou personne (429 `too soon`).
  * Erreurs `{ok: false, error}`. Le journal ne dit jamais une recherche. Des cours indicatifs, jamais un conseil.
  */
 import { json, type Request, type Response, type Router } from "express";
@@ -65,6 +65,12 @@ export function mountBourse(router: Router, deps: BourseRoutesDeps, porte: Porte
   const prendre = (req: Request, res: Response) => {
     const q = droitMeteo(req, res, porte, deps.proprietaire(), deps.log, "bourse");
     if (!q) return undefined;
+    // Le PC borné (`bureau` sans `admin`) n'a aucune page d'Igor : la Bourse dirait les valeurs que le propriétaire suit.
+    const role = (req as Request & { role?: Role }).role;
+    if (role?.bureau && !role.admin) {
+      erreur(res, 403, "réservé au PC administrateur");
+      return undefined;
+    }
     if (!quota.take(q.cle)) {
       erreur(res, 429, "too soon");
       return undefined;

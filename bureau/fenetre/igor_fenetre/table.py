@@ -1,0 +1,51 @@
+"""La table des pages d'Igor en fenêtre : `page/pages/pages.json`, embarqué, sans aucune donnée. Elle dit, pour chaque
+page, son nom, son libellé, son groupe dans la colonne, son document et SES commandes ; un « renvoi » est une ligne de
+la colonne qui ne mène à aucun document (Maison et Parler à Igor s'ouvrent par leur raccourci).
+
+C'est la source unique : l'hôte en tire la table fixe des fichiers servis et le filtre du pont par document, la page
+en reçoit `table.js` (noms et libellés seulement, fabriqué ici), le service tient la même liste (un essai compare)."""
+import json
+import os
+import re
+from collections import namedtuple
+
+NOM = re.compile(r"\A[a-z]{3,12}\Z")
+COMMANDE = re.compile(r"\A[a-z_]{3,40}\Z")
+GROUPES = ("Maison", "Dehors", "Igor", "Vous", "Système")
+COMMUNS = {"/vide.html": "text/html", "/commun.css": "text/css", "/commun.js": "text/javascript", "/riche.js": "text/javascript",
+           "/table.js": "text/javascript", "/qwebchannel.js": "text/javascript"}
+
+Table = namedtuple("Table", "entrees documents commandes fichiers")
+
+
+def lire(dossier: str) -> Table:
+    """Lit et vérifie la table. Une table mal formée arrête le démarrage (`ValueError`)."""
+    with open(os.path.join(dossier, "pages.json"), encoding="utf-8") as f:
+        brut = json.load(f)
+    if not isinstance(brut, list) or not 1 <= len(brut) <= 60:
+        raise ValueError("pages.json : une liste de pages est attendue")
+    entrees, documents, commandes, fichiers, vus = [], {}, {}, dict(COMMUNS), set()
+    for p in brut:
+        nom = p.get("nom") if isinstance(p, dict) else None
+        if not isinstance(nom, str) or NOM.match(nom) is None or nom in vus or p.get("groupe") not in GROUPES or not isinstance(p.get("libelle"), str) or not 0 < len(p["libelle"]) <= 40:
+            raise ValueError("pages.json : une page est mal formée")
+        vus.add(nom)
+        if "document" not in p:
+            if not isinstance(p.get("renvoi"), str) or len(p["renvoi"]) > 20:
+                raise ValueError("pages.json : un renvoi est mal formé")
+            entrees.append({"nom": nom, "libelle": p["libelle"], "groupe": p["groupe"], "renvoi": p["renvoi"]})
+            continue
+        liste = p.get("commandes")
+        if p["document"] != nom + ".html" or not isinstance(liste, list) or not liste or any(not isinstance(c, str) or COMMANDE.match(c) is None for c in liste):
+            raise ValueError("pages.json : une page est mal formée")
+        documents[p["document"]] = nom
+        commandes[p["document"]] = tuple(liste)
+        fichiers["/" + p["document"]] = "text/html"
+        fichiers["/" + nom + ".js"] = "text/javascript"
+        entrees.append({"nom": nom, "libelle": p["libelle"], "groupe": p["groupe"], "document": p["document"]})
+    return Table(entrees, documents, commandes, fichiers)
+
+
+def script(dossier: str) -> str:
+    """`table.js` : ce que la colonne des pages doit savoir. Ni commande, ni donnée."""
+    return "window.IgorTable = " + json.dumps(lire(dossier).entrees, ensure_ascii=False, separators=(",", ":")) + ";\n"

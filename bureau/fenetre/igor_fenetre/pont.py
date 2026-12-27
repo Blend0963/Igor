@@ -68,6 +68,24 @@ def piece_propre(valeur) -> int | None:
     return valeur if isinstance(valeur, int) and not isinstance(valeur, bool) and 1 <= valeur <= 9 else None
 
 
+class Veille:
+    """Ce que l'hôte tient de l'écran, lecture après lecture (toutes les 2 secondes). Le service dit « verrouillé » ou
+    « actif » : c'est lui qui fait foi. Il se TAIT (arrêté, en redémarrage, bloqué) : après `MUET_MAX` silences de
+    suite, l'écran est tenu pour verrouillé et la page est vidée, jusqu'à ce que le service réponde « actif »."""
+    MUET_MAX = 3
+
+    def __init__(self):
+        self._silences = 0
+
+    def lue(self, verrouillee) -> bool | None:
+        """`verrouillee` : True, False, ou None (pas de réponse). Rend l'état à appliquer, ou None : ne rien changer."""
+        if isinstance(verrouillee, bool):
+            self._silences = 0
+            return verrouillee
+        self._silences += 1
+        return True if self._silences >= self.MUET_MAX else None
+
+
 class Pont:
     def __init__(self, prise: str, connecter=None, delai: float = DELAI_S):
         self._prise = prise
@@ -126,7 +144,7 @@ class Pont:
     def session_verrouillee(self) -> bool | None:
         """Pour l'hôte seul (jamais offert à la page) : l'écran est-il verrouillé ou en veille ?
         Le service a répondu mais ne sait pas (session illisible) : tenu pour VERROUILLÉ, la page est vidée.
-        None : le service n'a pas répondu du tout (absent) ; la page le dit elle-même, il n'y a rien à cacher de plus."""
+        None : le service n'a pas répondu du tout ; après trois silences de suite, l'hôte vide la page (`Veille`)."""
         try:
             r = json.loads(self._echanger(b'{"commande":"session"}\n'))
         except ValueError:

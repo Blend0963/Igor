@@ -105,3 +105,51 @@ def test_une_action_a_confirmer_est_refusee_proprement_par_la_surcouche():
     for f in SURCOUCHE.rglob("*.qml"):
         if "banc" not in f.parts:
             assert not re.search(r"\bconfirme\b", "\n".join(l.split("//", 1)[0] for l in f.read_text().splitlines())), f.name
+
+
+# ----- la fenêtre « Igor » (les pages), demandée par la surcouche -----
+
+FIL = "11111111-1111-4111-8111-111111111111"
+
+
+def _table():
+    import json
+    return [p for p in json.loads((SURCOUCHE.parent / "fenetre" / "page" / "pages" / "pages.json").read_text(encoding="utf-8")) if "document" in p]
+
+
+def test_les_pages_que_la_surcouche_connait_sont_celles_de_la_table():
+    assert js("fenetre.js", "pages") == [{"nom": p["nom"], "libelle": p["libelle"]} for p in _table()]
+
+
+def test_la_commande_des_pages_est_une_liste_fixe():
+    assert js("fenetre.js", "commandePages", None, None) == ["igor-fenetre", "pages"]
+    assert js("fenetre.js", "commandePages", "memoire", None) == ["igor-fenetre", "pages", "--page", "memoire"]
+    assert js("fenetre.js", "commandePages", "fils", FIL) == ["igor-fenetre", "pages", "--fil", FIL]
+    assert js("fenetre.js", "commandePages", None, FIL) == ["igor-fenetre", "pages", "--fil", FIL]
+    for p in _table():
+        assert js("fenetre.js", "commandePages", p["nom"], None) == ["igor-fenetre", "pages", "--page", p["nom"]]
+
+
+@pytest.mark.parametrize("page, fil", [("maison", None), ("--no-sandbox", None), ("memoire; rm -rf ~", None), ("../x", None), (3, None), (["memoire"], None), ("Mémoire", None),
+                                        (None, "pas-un-fil"), (None, "AAAAAAAA-1111-4111-8111-111111111111"), (None, FIL + " --no-sandbox"), ("fils", "--page"), (None, 12), ("memoire", FIL)])
+def test_rien_d_autre_qu_une_page_de_la_table_ou_un_identifiant_de_fil_n_entre_dans_la_commande(page, fil):
+    c = js("fenetre.js", "commandePages", page, fil)
+    assert c in (["igor-fenetre", "pages"], ["igor-fenetre", "pages", "--page", "memoire"]), c
+    assert c == ["igor-fenetre", "pages"] or (page == "memoire")
+
+
+@pytest.mark.parametrize("texte, attendus", [
+    ("mém", ["memoire"]), ("memoire", ["memoire"]), ("AGENDA", ["agenda"]), ("not", ["notes"]), ("rapp", ["rappels"]), ("fils", ["fils"]), ("téléphone", ["telephone"]),
+    ("coû", ["couts"]), ("réglages", ["reglages"]), ("igor", ["reglages"]), ("no", []), ("", []), ("maison", []), ("xyz", []), (None, []), (12, []),
+])
+def test_le_lanceur_propose_une_page_pour_le_debut_d_un_mot_de_son_nom(texte, attendus):
+    assert [p["nom"] for p in js("fenetre.js", "pagesPour", texte)] == attendus
+
+
+def test_la_surcouche_demande_les_pages_par_cette_seule_regle_et_les_touches_disent_super_g():
+    fenetre = (SURCOUCHE / "services" / "Fenetre.qml").read_text()
+    assert re.search(r"execDetached\(Regles\.commandePages\(nom, fil\)\)", fenetre) and fenetre.count("execDetached") == 2
+    assert '["La fenêtre Igor (les pages)", ["Super", "G"]]' in (SURCOUCHE / "panneaux" / "Raccourcis.js").read_text()
+    assert 'hl.bind("SUPER + G"' in (SURCOUCHE.parent / "nixos" / "hyprland.nix").read_text()
+    lanceur = _qml("panneaux", "Lanceur.qml")
+    assert "Fenetre.pages(l.objet.nom, null)" in lanceur and "Fenetre.pagesPour(texte)" in lanceur

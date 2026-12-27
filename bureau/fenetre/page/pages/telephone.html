@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<!-- Page EMBARQUÉE de la fenêtre « Igor » (Retrouver mon téléphone) : rien n'est chargé du réseau, aucun script en ligne, pas d'eval.
+     La même politique est posée en en-tête par l'hôte (igor_fenetre/hote_pages.py). Le titre ne dit jamais ce que la page montre. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Igor</title>
+<link rel="stylesheet" href="commun.css">
+</head>
+<body data-page="telephone">
+<header id="titre"><span class="oeil"></span><b>Igor</b><i>Super + G · les pages d'Igor, sans navigateur</i></header>
+<div id="zone">
+  <nav id="colonne" aria-label="Les pages d'Igor"></nav>
+  <div id="cadre">
+    <div id="bandeau" hidden></div>
+    <main id="page"></main>
+    <div id="mot" hidden></div>
+  </div>
+</div>
+<script src="qwebchannel.js"></script>
+<script src="table.js"></script>
+<script src="commun.js"></script>
+<script src="telephone.js"></script>
+</body>
+</html>

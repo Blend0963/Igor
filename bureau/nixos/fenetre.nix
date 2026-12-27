@@ -9,13 +9,26 @@
 # prise du service, l'affichage Wayland, la carte graphique. Le bac à sable de Chromium reste actif à l'intérieur,
 # et l'hôte refuse de démarrer si on tente de le couper.
 #
+# LA FENÊTRE « IGOR » (Super + G, `igor.bureau.pages.enable`) : la même commande, le même moteur, lancée par
+# « igor-fenetre pages ». Ses pages (Fils, Mémoire, Agenda, Notes, Rappels, Bourse, Actualités, Retrouver mon
+# téléphone, Coûts, Réglages en lecture) sont embarquées de la même façon (bureau/fenetre/page/pages/). Elle a sa
+# propre cloison : du service, elle ne voit que la prise des pages, jamais celle de la fenêtre Maison ni l'entière.
+#
+# LA QUESTION DU SERVICE (« igor-question ») : supprimer un fil et tout effacer la mémoire ne se confirment PAS dans
+# la fenêtre « Igor ». C'est le service d'Igor qui pose la question, en lançant lui-même ce petit programme (une
+# boîte de dialogue Qt, sans moteur web), HORS de la cloison de la fenêtre : ni la page ni son hôte ne peuvent y
+# répondre. Le service le trouve par IGOR_QUESTION (nixos/service.nix). Sans la fenêtre « Igor », il n'est pas posé.
+#
 # LE POIDS : Qt WebEngine pèse environ 0,9 Go sur le disque. `igor.bureau.maison.enable = false` l'évite : la
 # surcouche garde alors ses pastilles et son volet, sans la fenêtre.
 #
 # ESSAYÉ (bureau/fenetre/banc/banc.sh, compositeur sans écran, compte sans droits) : la fenêtre dans cette même
 # cloison, le bac à sable de Chromium actif, une page hostile qui ne sort pas, une seule fenêtre, l'écran verrouillé.
+# De même pour la fenêtre « Igor » (bureau/fenetre/banc/banc-pages.sh).
+# La question du service : partie 7 de banc-pages.sh (le vrai service, la vraie boîte de dialogue, un clic du compositeur).
 # NON ESSAYÉ ICI : la construction de ce paquet par Nix (seulement son évaluation), la carte graphique d'un vrai
-# portable à travers la cloison (les trois lignes « dri » et « /sys » du gabarit), Hyprland lui-même.
+# portable à travers la cloison (les trois lignes « dri » et « /sys » du gabarit), Hyprland lui-même, et la question
+# lancée depuis l'unité systemd durcie du service (son enfermement s'applique aussi au programme qu'il lance).
 { config, lib, pkgs, ... }:
 
 let
@@ -51,6 +64,13 @@ let
     '';
     meta.mainProgram = "igor-fenetre";
   };
+
+  # La question native du service. Pas de cloison ici : c'est le service (déjà enfermé par son unité) qui la lance,
+  # avec un environnement réduit à l'affichage. Elle ne reçoit qu'un mot (fil ou memoire) et une ligne sur son entrée.
+  question = pkgs.writeShellScript "igor-question" ''
+    export PYTHONPATH=${code} PYTHONDONTWRITEBYTECODE=1 FONTCONFIG_FILE=${polices} QT_QPA_PLATFORM=wayland
+    exec ${python}/bin/python3 -P -m igor_fenetre.question "$@"
+  '';
 in
 {
   options.igor.bureau.maison = {
@@ -88,8 +108,26 @@ in
     };
   };
 
+  options.igor.bureau.pages.enable = lib.mkOption {
+    type = lib.types.bool;
+    default = true;
+    description = ''
+      La fenêtre « Igor » (Super + G) : les pages d'Igor sans navigateur (fils, mémoire, agenda, notes, rappels,
+      bourse, actualités, téléphone, coûts, réglages en lecture). Elle se sert du moteur web de la fenêtre « Maison »
+      et n'existe donc que si `igor.bureau.maison.enable` est vrai. `false` : pas de raccourci, pas de fenêtre.
+    '';
+  };
+
+  options.igor.bureau.pages.question = lib.mkOption {
+    type = lib.types.nullOr lib.types.path;
+    readOnly = true;
+    internal = true;
+    description = "Le programme de la question native du service (ou rien sans la fenêtre « Igor ») : pour l'unité du service.";
+  };
+
   config = {
     igor.bureau.maison.commande = if cfg.enable && cfg.maison.enable then commande else null;
+    igor.bureau.pages.question = if cfg.enable && cfg.maison.enable && cfg.pages.enable then question else null;
     # L'interprète réel (celui que lance l'enveloppe « withPackages » : c'est lui que Hyprland voit) et le moteur web.
     igor.bureau.maison.binaires = [ (lib.escapeRegex pkgs.python3.interpreter) ".*/libexec/QtWebEngineProcess" ];
     environment.systemPackages = lib.mkIf (cfg.enable && cfg.maison.enable) [ commande ];

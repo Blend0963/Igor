@@ -38,6 +38,16 @@ sudo nixos-rebuild switch
 
 ## 2. Poser les deux fichiers d'Igor
 
+> **Plus court : le script.** `installer-igor.sh` fait les étapes 1, 2 et 4 à votre place, avec le tunnel et les modules risqués éteints, puis `sudo bash installer-igor.sh tunnel` allume le tunnel une fois le fichier de l'étape 3 déposé :
+>
+> ```sh
+> curl -fsSL -o installer-igor.sh https://raw.githubusercontent.com/Blend0963/Igor/master/bureau/nixos/installer-igor.sh
+> less installer-igor.sh      # lisez-le avant de le lancer
+> sudo bash installer-igor.sh
+> ```
+>
+> Il n'efface aucun disque, n'écrit aucun secret et ne redémarre pas. Jamais essayé sur un vrai portable. La suite de ce guide décrit les mêmes étapes à la main.
+
 ```sh
 cd /etc/nixos
 sudo curl -L -o flake.nix https://raw.githubusercontent.com/Blend0963/Igor/master/bureau/nixos/EXEMPLE-flake.nix
@@ -180,6 +190,48 @@ La serrure s'y lit, elle ne s'y commande pas : depuis un PC, même administrateu
 **S'en passer** : `igor.bureau.maison.enable = false;` dans votre `configuration.nix` (les pastilles de la barre et le volet restent ; le lanceur et le volet ne proposent plus « Maison »).
 
 **À vérifier sur le portable**, car cela n'a pas pu l'être sans lui : que la maquette se dessine (carte graphique à travers la cloison), que Super + M ramène bien devant une fenêtre déjà ouverte, que l'heure affichée est la vôtre, et qu'une capture d'écran marche toujours (`grim`) alors que la fenêtre, elle, n'en obtient pas.
+
+### La fenêtre « Igor » : ses pages (`pages.enable`, allumée par défaut)
+
+Les pages d'Igor que vous connaissez du téléphone et du site, dans une fenêtre du portable. Elle se sert du même moteur web que la fenêtre « Maison » (rien de plus sur le disque) et demande un **PC administrateur** (voir « Le rôle du PC ») : pour un PC borné, la fenêtre s'ouvre et dit qu'elle n'a pas le droit.
+
+**L'ouvrir** : **Super + G** (qui ramène la fenêtre si elle est déjà ouverte), ou le début du nom d'une page dans le lanceur (« mém », « agenda », « notes »…).
+
+**Les pages** :
+
+| Page | Ce qu'on y fait |
+|---|---|
+| Fils | lire, écrire, renommer, épingler, supprimer ; Igor Code s'y lit et s'y continue, **en texte seulement** |
+| Mémoire | lire, chercher, corriger, ajouter, oublier, rétablir ; « tout effacer » |
+| Agenda | le jour, la semaine, le mois ; créer, modifier, supprimer un rendez-vous |
+| Notes | lire, écrire (Ctrl + S), cocher, corbeille |
+| Rappels | créer, modifier, mettre en pause, supprimer ; les tâches d'Igor s'y lisent |
+| Bourse | les valeurs suivies, la courbe d'une valeur, chercher et suivre une valeur ; le portefeuille **en lecture** (ni achat ni vente) |
+| Actualités | les titres, sans lien ni image |
+| Retrouver mon téléphone | le faire sonner, sa batterie, sa position en chiffres (pas de carte) |
+| Coûts | le mois, le seuil d'alerte |
+| Réglages d'Igor | **lecture seule** : ce qui est réglé ou non, jamais une valeur de clé |
+
+Dans la colonne, « Maison » et « Parler à Igor » rappellent seulement leurs touches (Super + M, Super + I) : la fenêtre ne peut rien lancer.
+
+**Les touches** : Ctrl + K (aller à une page), Ctrl + 1 à 9, Alt + ← et →, F5 (relire).
+
+**Ce que la fenêtre ne peut pas faire.** Comme la fenêtre « Maison », son moteur web est enfermé : pas de réseau, pas d'accès à votre dossier personnel, rien d'écrit sur le disque. Elle a sa propre prise vers le service d'Igor. Aucun lien ne s'ouvre, aucune image distante ne se charge. Aucune clé ne s'y saisit ni ne s'y affiche. Écran verrouillé, la fenêtre se vide ; elle se vide aussi si le service d'Igor ne répond plus pendant six secondes (elle revient d'elle-même, mais un texte en cours de frappe est alors perdu). Igor Code tourne chez Igor : il n'a jamais de terminal sur le portable.
+
+**Le tri par page, et ce qu'il ne vaut pas.** Chaque page ne peut appeler que ses propres commandes : la fenêtre se fie au document qu'elle a elle-même servi (pas à l'adresse que la page affiche), et le service refait ce tri. Cela protège d'**une page fautive** : une erreur dans la page des actualités ne lui donne pas vos fils. Cela **ne protège pas d'un moteur web entièrement pris** (une faille du moteur, déclenchée par un texte venu d'internet : c'est rare, pas impossible). Celui-là peut passer d'une page à l'autre comme vous le faites par la colonne, et il a alors **les commandes des dix pages** : lire vos fils, vos notes, vos souvenirs, votre agenda, le portefeuille, la position du téléphone ; écrire des notes, des souvenirs, des rendez-vous, des rappels ; faire sonner le téléphone ; et **écrire à Igor dans un fil**, donc lui demander ce que vous pourriez lui demander (la maison par la parole, une recherche sur internet, Igor Code). Ce qui le borne : la cloison (ni réseau, ni fichiers, ni autre programme du portable), la prise réservée (rien d'autre du service : ni la fenêtre Maison, ni la voix), les confirmations ci-dessous, la serrure qui ne se commande jamais depuis un PC, et l'écran verrouillé qui ferme tout.
+
+**Supprimer un fil** et **tout effacer la mémoire** : c'est le **service d'Igor** qui pose la question, dans une petite fenêtre à lui, **hors de la cloison** de la fenêtre « Igor ». Ni la page, ni la fenêtre, même entièrement prises, ne peuvent y répondre ; elles peuvent seulement la faire s'ouvrir (une à la fois, et pas avant cinq secondes après un refus). La question **nomme le fil** (son titre, lu par le service auprès d'Igor) ; pour la mémoire, il faut taper le mot EFFACER. Sans réponse en une minute, ou si l'écran se verrouille, elle se referme et rien n'est fait. Limite : un programme de votre session, hors de toute cloison, n'est pas arrêté par cela (il a déjà la clé du portable).
+
+**Dépannage** :
+
+- *Super + G ne fait rien* : `igor-fenetre pages` dans un terminal dit pourquoi.
+- *« Ce PC n'a pas le droit »* : le rôle du portable n'est pas administrateur.
+- *« La fenêtre de confirmation n'est pas installée »* : le service a démarré sans son programme de question ; `systemctl --user restart igor-bureau` après la mise à jour. *La question ne s'ouvre pas, « Annulé » aussitôt* : `systemctl --user show igor-bureau -p Environment` doit montrer `IGOR_QUESTION` ; signalez-le sinon (ce chemin n'a pas été essayé sous systemd).
+- *« Igor est injoignable »* : le tunnel n'est pas monté ; rien n'est gardé d'une fois sur l'autre, la page se remplit au retour du tunnel (F5).
+
+**S'en passer** : `igor.bureau.pages.enable = false;` (la fenêtre « Maison » reste). Sans la fenêtre « Maison » (`maison.enable = false`), il n'y a pas non plus de pages : c'est le même programme.
+
+**À vérifier sur le portable**, car cela n'a pas pu l'être sans lui : que Super + G ouvre et ramène la fenêtre, que les deux fenêtres (Maison et Igor) vivent côte à côte, que les dates et les heures des champs sont au format français, que la petite fenêtre de confirmation (lancée par le service, depuis son unité systemd enfermée) s'ouvre, flotte et passe bien devant, et chaque page devant votre vrai Igor.
 
 ## 5. Appairer le portable avec Igor
 

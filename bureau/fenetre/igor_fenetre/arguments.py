@@ -1,11 +1,14 @@
 """La ligne de commande de l'hôte et son environnement, vérifiés avant tout (sans Qt : cela s'essaie seul).
 
-    igor-fenetre maison [--piece N]        N : 1 à 9, le RANG d'une pièce, jamais son nom
+    igor-fenetre maison [--piece N]                   N : 1 à 9, le RANG d'une pièce, jamais son nom
+    igor-fenetre pages [--page NOM] [--fil UUID]      NOM : une page de la table ; UUID : un fil (ouvre la page « fils »)
 
 Rien d'autre : aucune option de Qt ni de Chromium ne passe par la ligne de commande. L'hôte refuse de démarrer en
 administrateur (Chromium y coupe son bac à sable) et refuse tout environnement qui couperait ce bac, ouvrirait un port
 de débogage ou affaiblirait la page.
 """
+
+import re
 
 INTERDITS = ("no-sandbox", "disable-web-security", "remote-debugging", "disable-seccomp", "disable-setuid-sandbox", "disable-namespace-sandbox",
              "allow-file-access", "disable-site-isolation", "single-process", "no-zygote", "disable-gpu-sandbox", "remote-allow-origins",
@@ -25,6 +28,33 @@ def lire(argv) -> int | None:
     if len(argv) == 3 and argv[0] == "maison" and argv[1] == "--piece" and argv[2] in tuple("123456789"):
         return int(argv[2])
     raise Refus("usage : igor-fenetre maison [--piece N]   (N : de 1 à 9)")
+
+
+USAGE = "usage : igor-fenetre maison [--piece N] | igor-fenetre pages [--page NOM] [--fil UUID]"
+UUID = re.compile(r"\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\Z")
+
+
+def lire_tout(argv, pages=()) -> tuple:
+    """`("maison", rang ou None)` ou `("pages", nom ou None, fil ou None)`. `pages` : les noms de la table (ceux qui
+    ont un document). Tout autre argument : `Refus`. Un fil ne va qu'avec la page « fils »."""
+    argv = list(argv)
+    if argv[:1] == ["maison"]:
+        return ("maison", lire(argv))
+    if argv[:1] != ["pages"] or len(argv) not in (1, 3, 5):
+        raise Refus(USAGE)
+    page = fil = None
+    for option, valeur in zip(argv[1::2], argv[2::2]):
+        if option == "--page" and page is None and isinstance(valeur, str) and valeur in tuple(pages):
+            page = valeur
+        elif option == "--fil" and fil is None and isinstance(valeur, str) and UUID.match(valeur):
+            fil = valeur
+        else:
+            raise Refus(USAGE)
+    if fil is not None:
+        if page not in (None, "fils") or "fils" not in tuple(pages):
+            raise Refus(USAGE)
+        page = "fils"
+    return ("pages", page, fil)
 
 
 def verifier_environnement(env, uid: int) -> None:

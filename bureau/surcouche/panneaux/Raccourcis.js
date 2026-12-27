@@ -7,6 +7,7 @@ var colonnes = [
         ["Lui parler", ["tenir", "Super", "I"]],
         ["Le volet d'Igor", ["Super", "V"]],
         ["La fenêtre Maison", ["Super", "M"]],
+        ["La fenêtre Igor (les pages)", ["Super", "G"]],
         ["Le lanceur", ["Super"]],
         ["Concentration", ["Super", "C"]],
         ["Retrouver le téléphone", ["Super", "T"]],

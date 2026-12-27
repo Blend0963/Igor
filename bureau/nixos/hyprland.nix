@@ -235,6 +235,31 @@ let
       hl.window_rule({ name = "igor-maison", match = { class = "^igor-maison$" }, focus_on_activate = true })
     end)
     ''}
+    ${lib.optionalString (cfg.maison.commande != null && cfg.pages.enable) ''
+    -- La fenêtre « Igor » (les pages d'Igor) : comme Maison, une commande fixe, sans argument libre, une seule fenêtre.
+    -- Son programme est le même que celui de Maison : les permissions ci-dessus (ni capture d'écran, ni position du
+    -- pointeur) valent pour elle.
+    local pages = ${q "${cfg.maison.commande}/bin/igor-fenetre pages"}
+    local ramenee = false
+    sur("Super + G ramène la fenêtre Igor", function()
+      hl.bind("SUPER + G", function()
+        pcall(function()
+          local deja = hl.get_window("class:^igor-pages$")
+          if deja then hl.dispatch(hl.dsp.focus({ window = deja })) end
+        end)
+        hl.exec_cmd(pages)
+      end)
+      ramenee = true
+    end)
+    if not ramenee then hl.bind("SUPER + G", lancer(pages)) end
+    sur("la fenêtre Igor revient devant", function()
+      hl.window_rule({ name = "igor-pages", match = { class = "^igor-pages$" }, focus_on_activate = true })
+    end)
+    -- La question du service d'Igor (« Supprimer ce fil ? ») : une petite fenêtre à part, qui prend le clavier.
+    sur("la question d'Igor vient devant", function()
+      hl.window_rule({ name = "igor-question", match = { class = "^igor-question$" }, focus_on_activate = true })
+    end)
+    ''}
     sur("Super + ? (aide)", function()
       hl.bind("SUPER + SHIFT + question", lancer(${surcouche "aide"}))
     end)

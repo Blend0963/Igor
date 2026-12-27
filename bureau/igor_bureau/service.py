@@ -60,7 +60,7 @@ COMMANDES_FENETRE = ("maison_vue", "maison_plan", "maison_action", "maison_ambia
 
 
 class Bureau:
-    def __init__(self, site, releveur, reglages, fichier, actions, log=None, horloge=time.monotonic, enregistrement=None, session=None, hors_tunnel=lire_hors_tunnel, mise_a_jour=lire_mise_a_jour):
+    def __init__(self, site, releveur, reglages, fichier, actions, log=None, horloge=time.monotonic, enregistrement=None, session=None, hors_tunnel=lire_hors_tunnel, mise_a_jour=lire_mise_a_jour, question=None):
         self._site = site
         self._hors_tunnel = hors_tunnel            # la pause du coupe-circuit : seulement LUE (un fichier de /run)
         self._mise_a_jour = mise_a_jour            # le relevé des mises à jour : seulement LU (un fichier de /var/lib)
@@ -86,6 +86,8 @@ class Bureau:
         self._une_voix = threading.Lock()
         self._session = session                    # l'état de la session relu À L'INSTANT (actif, verrouille, veille), ou rien
         self._derniere = DerniereVue()             # la dernière vue de la maison : en mémoire seulement, jamais sur le disque
+        from .pages import Pages                   # (ici : pages/ lit des bornes de ce module-ci)
+        self._pages = Pages(site, self, code_erreur, horloge, question)   # `question` : la fenêtre native du service (question.py)
         self.ordres = Ordres(site, actions, self._poser_concentration, log=self._log)
 
     # --- le lien avec le site -----------------------------------------------
@@ -182,7 +184,7 @@ class Bureau:
                     raise
                 telephone = None
             with self._verrou:
-                self._telephone = telephone
+                self._telephone = telephone_propre(telephone)      # jamais la position : elle n'est pas gardée
             self._dire_lien("relie")
         except (SiteErreur, Silence) as e:
             self._sonde_a = maintenant + SONDE_APRES_ECHEC_S
@@ -304,6 +306,20 @@ class Bureau:
             return {"ok": False, "erreur": "commande_inconnue"}
         return self.commander(requete, ecrire)
 
+    def commander_pages(self, requete, ecrire) -> dict:
+        """La prise RÉSERVÉE à la fenêtre des pages d'Igor (`igor-fenetre pages`) : « session » pour son hôte, et les
+        commandes de la page que la demande nomme, filtrées PAR PAGE ici même (pages/__init__.py). Rien d'autre :
+        ni `parler`, ni la voix, ni la maison, ni l'état du bureau. Ne lève jamais."""
+        try:
+            if isinstance(requete, dict) and requete.get("commande") == "session" and "page" not in requete:
+                return self._c_session(requete, ecrire)
+            if not isinstance(requete, dict):
+                return {"ok": False, "erreur": "commande_inconnue"}
+            return self._pages.commander(requete, ecrire)
+        except Exception as e:  # noqa: BLE001
+            self._noter_erreur(e)
+            return {"ok": False, "erreur": code_erreur(e)}
+
     def _c_etat(self, requete, ecrire) -> dict:
         return {"ok": True, "etat": self._contenu()}
 
@@ -320,9 +336,10 @@ class Bureau:
             return {"ok": True, "position": reponse_position_propre(self._site.position())}
         telephone = self._site.telephone()
         with self._verrou:
-            self._telephone = telephone
+            self._telephone = telephone_propre(telephone)      # ce que la barre montre ; la position ne reste pas ici
         self._ecrire_fichier()
-        # La position ne va qu'à celui qui la demande sur la prise (l'utilisateur) : ni au fichier, ni au journal.
+        # La position ne va qu'à celui qui la demande sur la prise (l'utilisateur) : ni au fichier, ni au journal, et
+        # le service ne la garde pas au-delà de cette réponse.
         # Et seulement les champs connus, de la bonne forme : rien d'autre de ce que le site rend ne passe la prise.
         return {"ok": True, "telephone": {**telephone_propre(telephone), "position": position_propre(telephone.get("position"))}}
 

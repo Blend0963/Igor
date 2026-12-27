@@ -13,6 +13,7 @@ from .capteurs import Releveur
 from .client import CodeFaux, Refuse, Site, SiteErreur, TropDEssais, hote_valide
 from .etat import FichierEtat
 from .prise import Prise
+from .question import Question
 from .service import Bureau
 from .signature import Cle
 from .voix import NOM as NOM_VOIX, Enregistrement
@@ -32,11 +33,23 @@ def sans_image_memoire() -> None:
 
 
 def prises(execution, bureau, log=None) -> list:
-    """Les deux prises du service : l'entière (la surcouche, la commande `igor`), et celle de la fenêtre « Maison »,
+    """Les trois prises du service : l'entière (la surcouche, la commande `igor`) ; celle de la fenêtre « Maison »,
     seule dans son dossier `fenetre/` (c'est ce dossier, et lui seul, que la cloison de la fenêtre reçoit) et où le
-    service ne sert que les commandes de la fenêtre."""
+    service ne sert que les commandes de la fenêtre ; celle de la fenêtre des pages d'Igor, seule dans `pages/`, où
+    le service ne sert que les commandes de la page nommée (filtre par page, pages/__init__.py)."""
     return [Prise(str(execution / "prise"), bureau.commander, log=log),
-            Prise(str(execution / "fenetre" / "prise"), bureau.commander_fenetre, log=log)]
+            Prise(str(execution / "fenetre" / "prise"), bureau.commander_fenetre, log=log),
+            Prise(str(execution / "pages" / "prise"), bureau.commander_pages, log=log)]
+
+
+def question_du_service(env):
+    """Le programme de la question native (supprimer un fil, tout effacer la mémoire), s'il est installé : un chemin
+    ABSOLU vers un fichier, posé dans l'environnement du service par son unité (IGOR_QUESTION ; nixos/service.nix).
+    Sans lui, ces deux gestes sont refusés depuis la fenêtre (« sans_confirmation »)."""
+    chemin = env.get("IGOR_QUESTION") or ""
+    if not chemin.startswith("/") or ".." in chemin.split("/") or not os.path.isfile(chemin) or not os.access(chemin, os.X_OK):
+        return None
+    return Question(chemin, env=env)
 
 
 def _journal(ligne: str) -> None:
@@ -124,7 +137,7 @@ def service(creer_site, sortie, env) -> int:
     # pour refuser la voix écran verrouillé sans attendre le prochain relevé.
     actions = Actions(env=env, verrouille=lambda: capteurs.session() == "verrouille")
     bureau = Bureau(site, Releveur(capteurs, log=_journal), reglages, FichierEtat(execution / "etat.json"), actions, log=_journal,
-                    enregistrement=Enregistrement(execution / NOM_VOIX), session=capteurs.session)
+                    enregistrement=Enregistrement(execution / NOM_VOIX), session=capteurs.session, question=question_du_service(env))
     les_prises = prises(execution, bureau, log=_journal)
     arret = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):

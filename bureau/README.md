@@ -57,6 +57,21 @@ Comment c'est tenu :
 - **Sans tunnel** : la dernière vue, estompée, gardée en mémoire seulement ; aucun geste, un bouton « Réessayer ». **Écran verrouillé** : la fenêtre se vide.
 - `fenetre/page/maquette.js` est **fabriqué** (`node bureau/fenetre/assembler.mjs`) à partir du moteur du mur (`cards/src/wall/toile/toile-maquette.js`) : ne pas le modifier à la main ; `--check` dit s'il est à jour.
 
+### La fenêtre « Igor » : les pages (`fenetre/page/pages/`)
+
+**Super + G** ouvre une seconde fenêtre, un second processus du même programme (`igor-fenetre pages [--page NOM] [--fil UUID]`) : Fils (Igor Code compris, en texte seul), Mémoire, Agenda, Notes, Rappels, Bourse (portefeuille en lecture), Actualités, Retrouver mon téléphone (sans carte), Coûts, Réglages d'Igor (lecture). PC administrateur seulement.
+
+- **Une table** (`fenetre/page/pages/pages.json`) dit tout : les pages de la colonne, les fichiers servis, et **les commandes que chaque document peut appeler**. Un module par page (`<page>.html`, `<page>.js`), le commun dans `commun.js` et `commun.css`.
+- **Le pont** (`igor_fenetre/pont_pages.py`) a deux gardes : le document affiché, c'est-à-dire le dernier que l'hôte a lui-même servi au cadre principal (`Servi` ; jamais l'adresse de la page, que `history.replaceState` change, ni ce qu'elle dit d'elle-même), doit avoir droit à la commande ; les arguments ont une forme fixe. `fil_supprimer` et `memoire_effacer_confirmer` sont confirmés par le SERVICE : il lance lui-même sa question native (`igor_bureau/question.py` lance `igor_fenetre/question.py`, hors de la cloison), nomme le fil d'après le site, et n'accepte aucun accord venu de la prise. Le service (`igor_bureau/pages/`, un module par page) refait le tri par page sur sa propre prise (`$XDG_RUNTIME_DIR/igor/pages/prise`) et nettoie tout ce qui vient du site.
+- **Rien n'est interprété** : les pages n'utilisent ni `innerHTML` ni `eval` ; le texte d'Igor et des notes est mis en forme par un petit lecteur (`riche.js`) qui ne fabrique que des nœuds de texte ; aucun lien, aucune image distante.
+- **Limite dite** : la séparation par page protège d'une page détournée par des données ; un moteur web entièrement pris peut naviguer vers une autre page embarquée et en avoir les commandes : les dix pages lui sont ouvertes, `fil_message` compris (un tour d'Igor entier). Il reste enfermé (ni réseau, ni fichiers), sans la serrure, et les deux gestes irréversibles restent hors de sa portée (la question est au service). Faire décider le changement de page par l'hôte (une colonne native) le réduirait ; ce n'est pas fait : c'est refaire la colonne hors du HTML.
+- **Reporté** : « Ouvrir en grand » depuis le volet, les pièces jointes et la dictée dans les fils, la carte du téléphone, l'écriture des réglages, et les pages des lots suivants (voir la conception, dans le dépôt de travail).
+
+```sh
+NODE_PATH=$(npm root -g) node bureau/fenetre/test/pages.mjs       # les pages dans Chromium, faux pont, données inventées ; captures pages-*.png
+nix shell nixpkgs#sway nixpkgs#grim nixpkgs#bubblewrap nixpkgs#nodejs nixpkgs#wtype nixpkgs#util-linux nixpkgs#procps -c bash bureau/fenetre/banc/banc-pages.sh   # le vrai hôte dans sa cloison, une page hostile, la confirmation native
+```
+
 Les essais, et ce qu'ils prouvent :
 
 ```sh

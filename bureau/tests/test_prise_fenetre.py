@@ -76,8 +76,15 @@ def test_deux_vraies_prises_la_seconde_ne_sert_que_la_fenetre(tmp_path):
     try:
         for p in prises:
             p.ouvrir()
-        entiere, fenetre = (p.chemin for p in prises)
-        assert entiere == str(execution / "prise") and fenetre == str(execution / "fenetre" / "prise")
+        entiere, fenetre, pages = (p.chemin for p in prises)
+        assert entiere == str(execution / "prise") and fenetre == str(execution / "fenetre" / "prise") and pages == str(execution / "pages" / "prise")
+        # La prise des pages d'Igor : seule dans son dossier, et ni la maison, ni parler, ni la voix n'y passent.
+        assert os.listdir(execution / "pages") == ["prise"]
+        assert stat.S_IMODE(os.stat(execution / "pages").st_mode) == 0o700 and stat.S_IMODE(os.stat(pages).st_mode) == 0o600
+        for requete in ({"commande": "parler", "texte": "bonjour"}, {"commande": "maison_vue"}, {"commande": "maison_eteindre", "page": "fils"}, {"commande": "etat"}, {"commande": "voix"},
+                        {"commande": "fils"}, {"commande": "memoire", "page": "fils"}, {"commande": "session", "page": "fils"}):
+            assert demander(pages, requete) == [{"ok": False, "erreur": "commande_inconnue"}], requete
+        assert site.appels == [] and demander(pages, {"commande": "session"}) == [{"ok": True, "presence": "actif"}]
         # Le dossier de la prise de la fenêtre ne contient qu'elle : c'est lui, et lui seul, que la cloison reçoit.
         assert os.listdir(execution / "fenetre") == ["prise"]
         assert stat.S_IMODE(os.stat(execution / "fenetre").st_mode) == 0o700 and stat.S_IMODE(os.stat(fenetre).st_mode) == 0o600
@@ -86,6 +93,7 @@ def test_deux_vraies_prises_la_seconde_ne_sert_que_la_fenetre(tmp_path):
         for requete in ({"commande": "parler", "texte": "bonjour"}, {"commande": "fils"}, {"commande": "fil_message", "id": "11111111-1111-4111-8111-111111111111", "texte": "x"},
                         {"commande": "telephone", "position": True}, {"commande": "etat"}, {"commande": "voix"}):
             assert demander(fenetre, requete) == [{"ok": False, "erreur": "commande_inconnue"}], requete
+        assert demander(fenetre, {"commande": "memoire", "page": "memoire"}) == [{"ok": False, "erreur": "commande_inconnue"}]
         assert site.appels == avant
         assert demander(fenetre, {"commande": "session"}) == [{"ok": True, "presence": "actif"}]
         assert demander(fenetre, {"commande": "maison_eteindre"})[-1].get("erreur") != "commande_inconnue"
@@ -104,7 +112,9 @@ def test_le_service_ouvre_les_deux_prises():
 def test_la_cloison_monte_le_dossier_de_la_prise_de_la_fenetre_et_rien_d_autre_du_service():
     gabarit = (BUREAU / "fenetre" / "igor-fenetre.sh").read_text()
     code = "\n".join(l for l in gabarit.splitlines() if not l.startswith("#"))
-    assert '--ro-bind-try "$execution/igor/fenetre" "$execution/igor/fenetre"' in code
+    assert '--ro-bind-try "$execution/igor/$prise" "$execution/igor/$prise"' in code
+    # $prise ne prend que deux valeurs, fixées par le premier mot : « fenetre » (Maison) ou « pages ».
+    assert set(re.findall(r"prise=(\w+)", code)) == {"fenetre", "pages"} and set(re.findall(r"instance=([\w-]+)", code)) == {"igor-fenetre", "igor-fenetre-pages"}
     assert "igor/prise" not in code
     assert len(re.findall(r'"\$execution/igor[/"]', code)) == 2          # la source et la cible de ce seul montage
 

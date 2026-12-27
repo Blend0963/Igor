@@ -24,7 +24,7 @@
 set -u
 ici="$(cd "$(dirname "$0")" && pwd)"; fenetre="$(dirname "$ici")"
 PY="${IGOR_BANC_PYTHON:-python3}"
-for outil in sway grim bwrap node swaymsg setpriv "$PY"; do
+for outil in sway grim bwrap node swaymsg setpriv pkill pgrep "$PY"; do
     command -v "$outil" >/dev/null || { echo "il manque « $outil » : lancez le banc par nix shell (voir l'en-tête)" >&2; exit 2; }
 done
 "$PY" -c "import PySide6.QtWebEngineWidgets" 2>/dev/null || { echo "ce Python n'a pas PySide6 avec QtWebEngine : IGOR_BANC_PYTHON=…" >&2; exit 2; }
@@ -34,7 +34,7 @@ if [ "$(id -u)" -eq 0 ]; then
     # Les polices d'Igor se cherchent ici : le compte sans droits ne peut pas interroger le magasin.
     polices="$(nix build --no-link --print-out-paths nixpkgs#barlow nixpkgs#rubik 2>/dev/null | tr '\n' ' ')"
     setpriv --reuid=nobody --regid="$(id -g nobody)" --clear-groups env IGOR_BANC_TRAVAIL="$travail" IGOR_BANC_POLICES="$polices" IGOR_BANC_PYTHON="$PY" PATH="$PATH" bash "$0" "$@"; code=$?
-    mkdir -p "$ici/captures"; cp "$travail"/hote-*.png "$ici/captures/" 2>/dev/null
+    mkdir -p "$ici/captures"; cp "$travail"/hote-[!p]*.png "$ici/captures/" 2>/dev/null
     rm -rf "$travail"; exit $code
 fi
 travail="${IGOR_BANC_TRAVAIL:-$(mktemp -d)}"
@@ -46,6 +46,12 @@ mkdir -p -m 700 "$XDG_RUNTIME_DIR/igor"; echo '{}' > "$XDG_RUNTIME_DIR/igor/etat
 sortie="$ici/captures"; [ -w "$sortie" ] || sortie="$travail"
 rate=0
 dire() { if [ "$1" -eq 0 ]; then echo "  ok   $2"; else echo "  RATÉ $2"; rate=$((rate + 1)); fi; }
+# Le banc arrête tout ce qu'il a lancé (son sway, reconnu à SON fichier de configuration : l'enveloppe « sway » se
+# détache du vrai compositeur ; son faux service, son écouteur, ses fenêtres), quoi qu'il arrive, et rien d'autre.
+LANCES=""
+menage() { pkill -f -- "-c $travail/sway.conf" 2>/dev/null; for p in $LANCES; do pkill -P "$p" 2>/dev/null; kill "$p" 2>/dev/null; done; for p in $LANCES; do wait "$p" 2>/dev/null; done; }
+trap menage EXIT
+trap 'exit 130' INT TERM
 
 polices="${IGOR_BANC_POLICES:-$(nix build --no-link --print-out-paths nixpkgs#barlow nixpkgs#rubik 2>/dev/null)}"
 [ -n "$polices" ] || echo "(les polices d'Igor n'ont pas été trouvées : la capture sera sans texte)" >&2
@@ -67,12 +73,12 @@ gabarit "$fenetre/page" "$travail/igor-sonde" "$ici/sonde.py 47999 $HOME/secret 
 export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 LC_ALL=C.UTF-8
 unset HYPRLAND_INSTANCE_SIGNATURE QTWEBENGINE_CHROMIUM_FLAGS QTWEBENGINE_DISABLE_SANDBOX
 printf 'output HEADLESS-1 resolution 1440x900\noutput * bg #141416 solid_color\ndefault_border none\n' > "$travail/sway.conf"
-sway -c "$travail/sway.conf" > "$travail/sway.log" 2>&1 & S=$!
-"$PY" "$ici/faux_service.py" "$XDG_RUNTIME_DIR/igor/fenetre/prise" "$travail/maison.json" "$travail/journal" & F=$!
+sway -c "$travail/sway.conf" > "$travail/sway.log" 2>&1 & S=$!; LANCES="$LANCES $S"
+"$PY" "$ici/faux_service.py" "$XDG_RUNTIME_DIR/igor/fenetre/prise" "$travail/maison.json" "$travail/journal" & F=$!; LANCES="$LANCES $F"
 "$PY" -c 'import socket, sys
 s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("127.0.0.1", 47999)); s.listen(8)
 while True:
-    c, _ = s.accept(); open(sys.argv[1], "a").write("connexion\n"); c.close()' "$travail/ecoute" & E=$!
+    c, _ = s.accept(); open(sys.argv[1], "a").write("connexion\n"); c.close()' "$travail/ecoute" & E=$!; LANCES="$LANCES $E"
 sleep 4
 export WAYLAND_DISPLAY="$(ls "$XDG_RUNTIME_DIR" | grep -m1 '^wayland-[0-9]*$')"
 export SWAYSOCK="$(ls "$XDG_RUNTIME_DIR"/sway-ipc.*.sock 2>/dev/null | head -1)"
@@ -84,7 +90,7 @@ i = QImage(sys.argv[1]); print(len({i.pixel(x, y) for x in range(0, i.width(), 1
 fini() { kill "$@" 2>/dev/null; for p in "$@"; do wait "$p" 2>/dev/null; done; }
 
 echo "1. La fenêtre, dans sa cloison"
-"$travail/igor-fenetre" maison > "$travail/hote.log" 2>&1 & H=$!
+"$travail/igor-fenetre" maison > "$travail/hote.log" 2>&1 & H=$!; LANCES="$LANCES $H"
 sleep "${IGOR_BANC_ATTENTE:-12}"
 grim "$travail/hote-maison.png"
 [ "$(fenetres)" = 1 ]; dire $? "une fenêtre « igor-maison » est ouverte"
@@ -122,7 +128,7 @@ fini $H
 
 echo "5. Une page hostile"
 : > "$travail/journal"; rm -f "$travail/ecoute"
-"$travail/igor-fenetre-hostile" maison > "$travail/hostile.log" 2>&1 & H=$!
+"$travail/igor-fenetre-hostile" maison > "$travail/hostile.log" 2>&1 & H=$!; LANCES="$LANCES $H"
 sleep "${IGOR_BANC_ATTENTE:-12}"
 grep -q '^maison_ambiance scene\.bilan_' "$travail/journal"; dire $? "la page hostile a rendu son bilan par le pont"
 grep -qx 'maison_ambiance scene.bilan_rien' "$travail/journal"; dire $? "rien n'est passé : $(grep '^maison_ambiance scene.bilan_' "$travail/journal" | head -1)"

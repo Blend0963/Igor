@@ -1,0 +1,271 @@
+"""L'hôte de la fenêtre « Igor » : les pages d'Igor (Fils, Mémoire, Agenda, Notes…), une page = un document embarqué.
+
+Le même moteur durci que la fenêtre Maison (hote.py : table fixe de fichiers servie par `igor://pages/…`, barrage de
+toute autre demande, aucune fenêtre fille, aucun téléchargement, aucune permission, profil sans disque, bac à sable de
+Chromium jamais coupé), sa propre cloison (igor-fenetre.sh : ni réseau, ni dossier personnel, et du service la SEULE
+prise des pages). En plus :
+  - la page ne navigue qu'entre les documents de la table (`pages.json`) ; aucun lien ne s'ouvre ;
+  - le pont (pont_pages.py) ne relaie que les commandes du document AFFICHÉ : le dernier que l'hôte a lui-même SERVI
+    au cadre principal (`Servi`), jamais l'adresse de la page (que `history.replaceState` change sans rien demander) ni
+    ce qu'elle prétend ; le service refait ce tri. Cela arrête une page fautive ; un moteur web ENTIÈREMENT pris peut
+    aller à une autre page de la table et a alors ses commandes (voir pont_pages.py) ;
+  - supprimer un fil et tout effacer la mémoire : la question est posée par le SERVICE, dans sa propre fenêtre, hors de
+    cette cloison (igor_bureau/question.py). Cet hôte n'a aucune fenêtre de confirmation et ne peut donner aucun accord ;
+  - écran verrouillé, ou service muet trois lectures de suite : la page est remplacée par une page vide ; rien n'est gardé.
+Titre de la fenêtre : « Igor », jamais un titre de fil ni de note. Rien n'est écrit sur le disque, rien n'est journalisé.
+"""
+import os
+import re
+import socket
+import sys
+import threading
+
+from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtNetwork import QLocalServer
+from PySide6.QtWebChannel import QWebChannel
+from PySide6.QtWebEngineWidgets import QWebEngineView
+from PySide6.QtWidgets import QApplication, QMainWindow
+
+from . import hote, table
+from .pont import REFUS, Veille
+from .pont_pages import PontPages, Servi
+
+HOTE = "pages"
+POLITIQUE = hote.POLITIQUE.replace(b"igor://maison", b"igor://pages")
+VIDE = QUrl("igor://pages/vide.html")
+ACCUEIL = "fils.html"
+EN_COURS_MAX = 6
+MESSAGE = re.compile(rb"^pages(?: ([a-z]{3,12}))?(?: ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?\n$")
+
+
+def adresse(document: str) -> QUrl:
+    return QUrl("igor://pages/" + document)
+
+
+class PasserellePages(QObject):
+    """Le seul objet offert à la page : `demander(n, json)` répond par `repondu(n, json)` ; `flux(n, json)` porte les
+    morceaux d'une réponse d'Igor ; `pret()` ; les signaux `session` et `montrer(page, fil)`. Rien d'interne n'y est."""
+    repondu = Signal(int, str)
+    flux = Signal(int, str)
+    session = Signal(bool)
+    montrer = Signal(str, str)
+
+    def __init__(self, pont: PontPages, document, attendu, parent=None):
+        super().__init__(parent)
+        self._pont = pont
+        self._document = document           # une fonction : le document affiché, vu de l'hôte
+        self._attendu = attendu             # une fonction : (page, fil) à montrer une fois la page prête, ou None
+        self._places = threading.BoundedSemaphore(EN_COURS_MAX)
+        self._relais = hote.Relais()        # sans parent Qt : il n'est l'enfant d'aucun objet publié
+        self._relais_flux = hote.Relais()
+        self._relais.fini.connect(self.repondu, Qt.ConnectionType.QueuedConnection)
+        self._relais_flux.fini.connect(self.flux, Qt.ConnectionType.QueuedConnection)
+
+    @Slot(int, str)
+    def demander(self, n, texte):
+        document = self._document()
+        if not self._places.acquire(blocking=False):
+            self.repondu.emit(n, '{"ok":false,"erreur":"occupe"}')
+            return
+        relais, relais_flux = self._relais, self._relais_flux
+
+        def faire():
+            try:
+                reponse = self._pont.demander(texte, document, lambda ligne: relais_flux.fini.emit(n, ligne))
+            except Exception:  # noqa: BLE001 - rien de la demande ne remonte
+                reponse = REFUS
+            finally:
+                self._places.release()
+            relais.fini.emit(n, reponse)
+
+        threading.Thread(target=faire, daemon=True).start()
+
+    @Slot()
+    def pret(self):
+        attendu = self._attendu()
+        if attendu:
+            self.montrer.emit(attendu[0], attendu[1])
+
+
+class FenetrePages(QMainWindow):
+    _session_lue = Signal(object)
+
+    def __init__(self, dossier: str, prise: str, page=None, fil=None):
+        super().__init__()
+        self.setWindowTitle("Igor")             # jamais un titre de fil ni de note : la barre et le sélecteur le montrent
+        self.resize(1280, 820)
+        self._table = table.lire(dossier)
+        self._verrouillee = False
+        self._ferme = False
+        self._lecture = threading.Lock()
+        self._veille = Veille()
+        self._servi = Servi(self._table.documents)      # le document réellement servi au cadre principal
+        self._fil = None                        # un fil à montrer dès que la page « fils » est prête (une fois)
+        self._courant = self._document_de(page) or ACCUEIL
+
+        class Page(hote.Page):
+            permises = tuple(adresse(d) for d in self._table.documents) + (VIDE,)
+
+        fabriques = {"/table.js": table.script(dossier).encode()}
+        fichiers = hote.Fichiers(hote.lire_fichiers(dossier, self._table.fichiers, fabriques), self, HOTE, self._table.fichiers, POLITIQUE, self._servi)
+        self.profil, self.barrage, self.page = hote.moteur(self, fichiers, hote.Barrage(self, HOTE, self._servi), Page)
+        self._pont = PontPages(prise, self._table.commandes)
+        self.passerelle = PasserellePages(self._pont, self._affiche, self._a_montrer, self)
+        self.passerelle.destroyed.connect(self._pont_detruit)
+        self.canal = QWebChannel(self)
+        self.canal.registerObject("pont", self.passerelle)
+        self.page.setWebChannel(self.canal)
+
+        self.vue = QWebEngineView(self)
+        self.vue.setPage(self.page)
+        self.vue.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
+        self.setCentralWidget(self.vue)
+        self.setStyleSheet(f"background:{hote.FOND}")
+        self._fil = fil if self._courant == "fils.html" else None
+        self.page.load(adresse(self._courant))
+
+        self._session_lue.connect(self._appliquer_session, Qt.ConnectionType.QueuedConnection)
+        self._minuterie = QTimer(self)
+        self._minuterie.setInterval(2000)
+        self._minuterie.timeout.connect(self._lire_session)
+        self._minuterie.start()
+
+    def _document_de(self, page):
+        return page + ".html" if isinstance(page, str) and page + ".html" in self._table.documents else None
+
+    def _affiche(self):
+        """Le document du cadre principal : le dernier que l'hôte a SERVI (`Servi`), jamais l'adresse de la page ni ce
+        qu'elle dit d'elle-même. Écran verrouillé : aucun."""
+        document = self._servi.document()
+        return document if document in self._table.documents and not self._verrouillee else None
+
+    def _a_montrer(self):
+        fil, self._fil = self._fil, None
+        return ("fils", fil) if fil and self._affiche() == "fils.html" else None
+
+    def _lire_session(self):
+        if not self._lecture.acquire(blocking=False):
+            self._appliquer_session(None)       # la lecture d'avant attend encore le service : un silence de plus
+            return
+
+        def faire():
+            try:
+                self._session_lue.emit(self._pont.session_verrouillee())
+            finally:
+                self._lecture.release()
+
+        threading.Thread(target=faire, daemon=True).start()
+
+    @Slot(object)
+    def _appliquer_session(self, verrouillee):
+        # Le service se tait (arrêté, en redémarrage) : après trois silences de suite, la page est vidée quand même.
+        verrouillee = self._veille.lue(verrouillee)
+        if verrouillee is None or verrouillee == self._verrouillee:
+            return
+        if verrouillee:
+            # La page où revenir : celle que l'hôte a servie, pas l'adresse que la page affiche.
+            servi = self._servi.document()
+            if servi in self._table.documents:
+                self._courant = servi
+        self._verrouillee = verrouillee
+        # D'abord la page est REMPLACÉE (plus rien d'un fil, d'une note, d'un compte dans le moteur) ; ensuite seulement
+        # la page est prévenue (cela peut échouer : pont détruit). La question du service, s'il y en a une d'ouverte,
+        # c'est le service qui la referme (question.py).
+        self.page.load(VIDE if verrouillee else adresse(self._courant))
+        try:
+            self.passerelle.session.emit(verrouillee)
+        except RuntimeError:
+            self._pont_detruit()
+
+    @Slot()
+    def _pont_detruit(self, *_):
+        if self._ferme:
+            return
+        self._ferme = True
+        try:
+            self.page.load(VIDE)
+        except RuntimeError:
+            pass
+        QTimer.singleShot(0, QApplication.quit)
+
+    def montrer(self, page, fil) -> None:
+        """Un second lancement : la même fenêtre revient devant, sur la page (et le fil) demandés."""
+        document = self._document_de(page)
+        if document:
+            self._fil = fil if document == "fils.html" else None
+            if self._verrouillee:
+                self._courant = document
+            elif document != self._affiche():
+                self.page.load(adresse(document))
+            elif self._fil:
+                try:
+                    self.passerelle.montrer.emit("fils", self._fil)
+                except RuntimeError:
+                    return self._pont_detruit()
+                self._fil = None
+        self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+
+def dossier_instance() -> str:
+    execution = os.environ.get("XDG_RUNTIME_DIR") or ""
+    if not execution.startswith("/"):
+        raise OSError("XDG_RUNTIME_DIR manque")
+    return os.path.join(execution, "igor-fenetre-pages")
+
+
+def deja_ouverte(page, fil) -> bool:
+    """Une fenêtre est-elle déjà là ? Si oui, elle reçoit la demande (un nom de page, un identifiant de fil, rien d'autre)."""
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(2)
+        s.connect(os.path.join(dossier_instance(), "pages.sock"))
+        s.sendall(b"pages" + (b" " + page.encode() if page else b"") + (b" " + fil.encode() if fil else b"") + b"\n")
+        s.close()
+        return True
+    except OSError:
+        return False
+
+
+def ecouter_instance(fenetre: FenetrePages) -> QLocalServer:
+    dossier = dossier_instance()
+    os.makedirs(dossier, mode=0o700, exist_ok=True)
+    os.chmod(dossier, 0o700)
+    chemin = os.path.join(dossier, "pages.sock")
+    serveur = QLocalServer(fenetre)
+    serveur.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
+    QLocalServer.removeServer(chemin)
+    serveur.listen(chemin)
+
+    def recevoir():
+        c = serveur.nextPendingConnection()
+        if c is None:
+            return
+
+        def lire():
+            m = MESSAGE.match(bytes(c.readAll().data())[:64])
+            c.close()
+            if m:
+                fenetre.montrer(m.group(1).decode() if m.group(1) else None, m.group(2).decode() if m.group(2) else None)
+
+        c.readyRead.connect(lire)
+        c.disconnected.connect(c.deleteLater)
+        if c.bytesAvailable():
+            lire()
+
+    serveur.newConnection.connect(recevoir)
+    return serveur
+
+
+def lancer(page, fil, dossier: str, prise: str) -> int:
+    hote.declarer_schema()
+    QGuiApplication.setDesktopFileName("igor-pages")        # l'identifiant de la fenêtre pour Hyprland
+    app = QApplication([sys.argv[0]])                       # aucune option de la ligne de commande ne va à Qt
+    app.setApplicationName("igor-pages")
+    fenetre = FenetrePages(dossier, prise, page, fil)
+    fenetre._instance = ecouter_instance(fenetre)
+    fenetre.show()
+    return app.exec()

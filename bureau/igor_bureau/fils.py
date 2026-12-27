@@ -92,8 +92,9 @@ def _message(m) -> dict | None:
     return {"moi": m["role"] == "user", "texte": texte_net(m["texte"], MESSAGE_MAX).strip(), "a": _nombre(m.get("a")), "etapes": _etapes(m.get("etapes"))}
 
 
-def fil_propre(r) -> dict | None:
-    """Un fil : son titre, ses derniers messages (texte seul, et les étapes en une ligne), et ce qui est en cours."""
+def fil_propre(r, maxi: int = MESSAGES_MAX) -> dict | None:
+    """Un fil : son titre, ses derniers messages (texte seul, et les étapes en une ligne), et ce qui est en cours.
+    `maxi` : 30 pour le volet ; la fenêtre des pages en demande 200, qu'elle lit par tranches (pages/fils.py)."""
     if not isinstance(r, dict) or not id_fil_valide(r.get("id")):
         return None
     messages = [m for m in (_message(m) for m in (r.get("messages") if isinstance(r.get("messages"), list) else [])) if m is not None]
@@ -103,8 +104,8 @@ def fil_propre(r) -> dict | None:
         "code": r.get("mode") == "code",
         "enCours": r.get("enCours") is True,
         "partiel": texte_net(r.get("partiel"), MESSAGE_MAX),
-        "messages": messages[-MESSAGES_MAX:],
-        "avant": max(0, len(messages) - MESSAGES_MAX),      # combien de messages plus anciens ne sont pas montrés ici
+        "messages": messages[-maxi:],
+        "avant": max(0, len(messages) - maxi),      # combien de messages plus anciens ne sont pas montrés ici
     }
 
 

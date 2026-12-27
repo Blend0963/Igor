@@ -1,0 +1,199 @@
+"""Le pont des pages d'Igor en fenêtre (sans Qt : tout ici s'essaie seul). Deux gardes, dans l'ordre :
+
+  1. LE DOCUMENT : une demande n'est relayée que si sa commande est dans la liste du document que l'hôte a SERVI en
+     dernier au cadre principal (`Servi` ; la table `pages.json`) : ni l'adresse de la page, ni ce qu'elle dit d'elle.
+     L'hôte pose lui-même `page` dans la demande, et le SERVICE refait ce tri (igor_bureau/pages).
+     Ce que cette garde vaut : une page fautive, ou prise sans que le moteur le soit, ne se sert pas des commandes
+     d'une autre. Ce qu'elle ne vaut PAS : un moteur web entièrement pris peut ALLER à une autre page de la table
+     (c'est permis : la colonne le fait) et il a alors ses commandes ; à lui, les dix pages sont ouvertes.
+  2. LA FORME : pour chaque commande, une liste fermée d'arguments de forme simple (la validation fine est celle du service).
+
+Supprimer un fil et tout effacer la mémoire : la confirmation n'est PAS ici. Le service pose lui-même la question, dans
+sa propre fenêtre, hors de la cloison (igor_bureau/question.py) ; l'hôte relaie la demande nue (ni `accord`, ni `mot`,
+que les formes refusent) et lui laisse le temps de la question.
+
+Le flux d'une réponse (les lignes intermédiaires de la prise) n'est relayé que pour `fil_message`.
+Le pont ne garde rien, n'écrit rien : ni fichier, ni journal.
+"""
+import json
+import threading
+
+from .pont import ABSENT, DEMANDE_MAX, REFUS, REPONSE_MAX, Pont
+
+LIGNE_FLUX_MAX = 64 * 1024
+QUESTIONS = {"fil_supprimer", "memoire_effacer_confirmer"}     # le service y pose sa question : une minute au plus
+DELAI_QUESTION_S = 90
+EN_FLUX = "fil_message"
+
+
+def _texte(maxi: int = 256):
+    return lambda v: isinstance(v, str) and len(v) <= maxi
+
+
+_T, _B = _texte(), lambda v: isinstance(v, bool)                                                  # noqa: E731
+_N = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)                             # noqa: E731
+_NN = lambda v: v is None or _N(v)                                                                 # noqa: E731
+_L = lambda v: isinstance(v, list) and len(v) <= 20 and all(isinstance(x, (str, int)) and not isinstance(x, bool) for x in v)   # noqa: E731
+_O = lambda v: isinstance(v, dict) and len(v) <= 4                                                 # noqa: E731
+_ON = lambda v: v is None or _O(v)                                                                 # noqa: E731
+_VRAI = lambda v: v is True                                                                        # noqa: E731
+_EVENEMENT = {"titre": _texte(400), "debut": _T, "fin": _T, "lieu": _texte(400), "notes": _texte(4000)}
+
+# commande -> {argument: forme}. Rien d'autre ne passe.
+FORMES = {
+    "fils": {"q": _T}, "fil": {"id": _T, "avant": _N}, "fil_nouveau": {"mode": lambda v: v == "code"}, "fil_message": {"id": _T, "texte": _texte(2000)},
+    "fil_arreter": {"id": _T}, "fil_regler": {"id": _T, "titre": _T, "epingle": _B}, "fil_supprimer": {"id": _T},
+    "memoire": {"q": _T, "categorie": _T}, "memoire_ajouter": {"texte": _texte(500), "categorie": _T}, "memoire_corriger": {"id": _T, "texte": _texte(500), "categorie": _T},
+    "memoire_oublier": {"id": _T}, "memoire_rendre": {"id": _T}, "memoire_effacer": {}, "memoire_effacer_confirmer": {},
+    "agenda_calendriers": {}, "agenda": {"de": _T, "a": _T}, "agenda_ajouter": {**_EVENEMENT, "journee": _B, "calendrier": _T, "alerteMin": _N},
+    "agenda_modifier": {"id": _T, **_EVENEMENT, "alerteMin": _NN, "portee": _T}, "agenda_supprimer": {"id": _T, "portee": _T},
+    "notes": {}, "note": {"id": _T}, "note_creer": {"corps": _texte(12 * 1024), "sorte": _T}, "note_ecrire": {"id": _T, "corps": _texte(12 * 1024), "base": _N},
+    "note_regler": {"id": _T, "etiquettes": _L, "epinglee": _B}, "note_jeter": {"id": _T}, "note_restaurer": {"id": _T},
+    "rappels": {}, "rappel_creer": {"texte": _texte(2000), "quand": _N, "repete": _O, "ou": _L},
+    "rappel_modifier": {"id": _T, "texte": _texte(2000), "quand": _N, "repete": _ON, "ou": _L, "etat": _T, "suspenduJusqua": _NN},
+    "rappel_supprimer": {"id": _T}, "rappel_essayer": {"id": _T},
+    "bourse": {}, "bourse_serie": {"nom": _T, "periode": _T}, "bourse_chercher": {"q": _T}, "bourse_actus": {"nom": _T}, "bourse_portefeuille": {}, "bourse_suivre": {"valeurs": _L},
+    "actualites": {},
+    "telephone": {"position": _VRAI}, "sonner": {}, "silence": {}, "attente": {"active": _B},
+    "couts": {"mois": _T}, "couts_tarifs": {}, "couts_alerte": {"eur": _NN},
+    "reglages": {}, "reglages_cles": {},
+}
+
+
+def demande_propre(texte, permises) -> dict | None:
+    """La demande de la page, relue : un objet JSON, une commande PERMISE AU DOCUMENT, ses seuls arguments. Sinon None."""
+    if not isinstance(texte, str) or len(texte.encode("utf-8", "replace")) > DEMANDE_MAX - 128:
+        return None
+    try:
+        d = json.loads(texte)
+    except (ValueError, RecursionError):
+        return None
+    commande = d.get("commande") if isinstance(d, dict) else None
+    if not isinstance(commande, str) or commande not in permises or commande not in FORMES:
+        return None
+    formes, propre = FORMES[commande], {"commande": commande}
+    for cle, valeur in d.items():
+        if cle == "commande":
+            continue
+        forme = formes.get(cle) if isinstance(cle, str) else None
+        if forme is None or not forme(valeur):
+            return None
+        propre[cle] = valeur
+    return propre
+
+
+class Servi:
+    """Le document AFFICHÉ, tel que l'hôte le sait : le dernier document (.html) qu'il a lui-même servi en réponse à
+    une navigation du CADRE PRINCIPAL. Pas l'adresse de la page : `history.replaceState` la change sans rien demander.
+    Pas non plus tout fichier servi : un document demandé comme image, par fetch ou dans un cadre n'est pas servi.
+
+    Deux témoins, tous deux dans le processus de l'hôte (jamais dans le moteur de rendu) : le barrage voit passer la
+    demande et sa sorte (`navigation`, pour un cadre principal seulement), le gestionnaire de fichiers la sert (`servi`)."""
+
+    def __init__(self, documents):
+        self._documents = frozenset("/" + d for d in documents) | {"/vide.html"}
+        self._verrou = threading.Lock()
+        self._annonce = None
+        self._document = None
+
+    def navigation(self, chemin) -> None:
+        """Le barrage : le cadre principal demande ce chemin. Un chemin qui n'est pas un document n'annonce rien."""
+        with self._verrou:
+            self._annonce = chemin if isinstance(chemin, str) and chemin in self._documents else None
+
+    def servi(self, chemin) -> bool:
+        """Le gestionnaire de fichiers va servir ce chemin : est-ce permis ? Un document ne l'est que pour la navigation
+        de cadre principal qui vient d'être annoncée (une fois) ; il devient alors le document affiché."""
+        with self._verrou:
+            if not isinstance(chemin, str) or not chemin.endswith(".html"):
+                return True
+            if chemin != self._annonce:
+                return False
+            self._annonce, self._document = None, chemin[1:]
+            return True
+
+    def document(self) -> str | None:
+        with self._verrou:
+            return self._document
+
+
+class PontPages(Pont):
+    def __init__(self, prise: str, commandes: dict, **kw):
+        """`commandes` : document -> ses commandes (la table)."""
+        super().__init__(prise, **kw)
+        self._commandes = {d: tuple(c) for d, c in commandes.items()}
+
+    def demander(self, texte, document=None, flux=None) -> str:
+        """De la page vers le service. `document` : celui que l'hôte a servi en dernier (jamais dit par la page).
+        `flux(ligne)` reçoit les lignes intermédiaires, pour `fil_message` seulement."""
+        permises = self._commandes.get(document) if isinstance(document, str) else None
+        demande = demande_propre(texte, permises) if permises else None
+        if demande is None:
+            return REFUS
+        demande["page"] = document[:-len(".html")]
+        ligne = (json.dumps(demande, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+        en_flux = flux if demande["commande"] == EN_FLUX else None
+        delai = DELAI_QUESTION_S if demande["commande"] in QUESTIONS else None
+        del demande
+        if len(ligne) > DEMANDE_MAX:
+            return REFUS
+        return self._echanger_au_fil(ligne, en_flux, delai)
+
+    def _echanger_au_fil(self, ligne: bytes, flux, delai=None) -> str:
+        """Comme `_echanger`, mais chaque ligne complète qui n'est pas la dernière va à `flux` dès qu'elle arrive.
+        `delai` : pour les deux demandes où le service pose sa question (il attend la réponse d'une personne)."""
+        try:
+            s = self._connecter()
+            if delai:
+                s.settimeout(delai)
+        except OSError:
+            return ABSENT
+        derniere, reste, total = None, b"", 0
+        try:
+            s.sendall(ligne)
+            while total <= REPONSE_MAX:
+                morceau = s.recv(65536)
+                if not morceau:
+                    break
+                total += len(morceau)
+                reste += morceau
+                *completes, reste = reste.split(b"\n")
+                for l in completes:
+                    if not l.strip():
+                        continue
+                    if derniere is not None and flux is not None:
+                        self._au_flux(derniere, flux)
+                    derniere = l
+                if len(reste) > 4 * REPONSE_MAX // 4:
+                    break
+        except OSError:
+            return ABSENT
+        finally:
+            try:
+                s.close()
+            except OSError:
+                pass
+        if reste.strip():
+            if derniere is not None and flux is not None:
+                self._au_flux(derniere, flux)
+            derniere = reste
+        if total > REPONSE_MAX or derniere is None:
+            return ABSENT
+        try:
+            texte = derniere.decode("utf-8")
+            if not isinstance(json.loads(texte), dict):
+                return ABSENT
+        except (ValueError, RecursionError):
+            return ABSENT
+        return texte
+
+    @staticmethod
+    def _au_flux(l: bytes, flux) -> None:
+        if len(l) > LIGNE_FLUX_MAX:
+            return
+        try:
+            texte = l.decode("utf-8")
+            if isinstance(json.loads(texte), dict):
+                flux(texte)
+        except (ValueError, RecursionError):
+            pass
