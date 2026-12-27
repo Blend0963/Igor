@@ -88,7 +88,8 @@ cp "$travail/qs.log" "$ici/qs.log"
 # Le journal doit être propre : aucune erreur ni avertissement. On tolère la seule plainte propre au banc sans vraie
 # carte graphique (dmabuf absent, repli SHM) : sur le portable, elle n'arrive pas.
 bruit='quickshell.wayland.buffer(\.dmabuf)?: (Failed to (find render device|query render formats)|Render format initialization failed)'
-if grep -E "WARN|ERROR|warning|error|Error" "$travail/qs.log" | grep -vE "$bruit"; then
+# Le journal est colorisé (codes ANSI) : on les retire avant de filtrer, sinon « .dmabuf<ANSI>: » ne correspond pas.
+if sed 's/\x1b\[[0-9;]*m//g' "$travail/qs.log" | grep -E "WARN|ERROR|warning|error|Error" | grep -vE "$bruit"; then
     echo "→ le journal de quickshell n'est pas propre (voir $ici/qs.log)" >&2; code=1
 fi
 rm -rf "$travail"
