@@ -102,6 +102,15 @@ in
           default = true;
           description = "Installe Firefox, le navigateur de tous les jours (sans extension ni réglage ajouté par Igor, hors habillage).";
         };
+        flatpak = mkOption {
+          type = types.bool;
+          default = false;
+          description = ''
+            Installe Flatpak et Bazaar, le magasin graphique qui va avec. La source des logiciels (Flathub) s'ajoute
+            ensuite, une fois, par `sudo igor-suite applis`. Chaque logiciel déclare lui-même ce qu'il voit de vos
+            fichiers : ce n'est une cloison que si ses droits sont étroits (Flatseal les montre et les réduit).
+          '';
+        };
         distrobox = mkOption {
           type = types.bool;
           default = false;

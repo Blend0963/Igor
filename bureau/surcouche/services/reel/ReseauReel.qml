@@ -108,8 +108,11 @@ Item {
         if (!d) return;
         if (d.paired) { d.connect(); return; }
         aRelier = adresse;
+        oubliAppairage.restart();
         d.pair();
     }
+    // Un appairage qui n'aboutit pas ne doit pas rendre l'appareil « de confiance » s'il s'appaire plus tard, autrement.
+    Timer { id: oubliAppairage; interval: 60000; onTriggered: reseau.aRelier = "" }
     onBtAppareilsChanged: {
         if (aRelier === "") return;
         var d = appareilA(aRelier);

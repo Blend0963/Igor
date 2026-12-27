@@ -122,6 +122,8 @@ let
       hl.window_rule({ name = "igor-verre-video", match = { float = true, title = "^(Picture-in-Picture|Incrustation vidéo|Image dans l.image)$" }, opacity = "1.0 1.0" })
       hl.window_rule({ name = "igor-verre-images", match = { float = true, class = "^(mpv|vlc|imv|org.gnome.Loupe)$" }, opacity = "1.0 1.0" })
       hl.window_rule({ name = "igor-verre-question", match = { class = "^igor-question$" }, opacity = "1.0 1.0" })
+      -- La fenêtre du mot de passe d'administrateur se lit sans rien voir au travers.
+      hl.window_rule({ name = "igor-verre-administrateur", match = { class = "^(.*polkit.*)$" }, opacity = "1.0 1.0" })
     end)
     -- Les panneaux, l'indicateur et les notifications s'animent eux-mêmes (glissement et fondu de la surcouche) :
     -- Hyprland n'y ajoute pas son propre glissement. La barre, elle, garde l'animation de Hyprland.

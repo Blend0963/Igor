@@ -127,10 +127,13 @@ in
       ])
       ++ [ cfg.terminal cfg.fichiers ]
       ++ lib.optional cfg.applications.distrobox pkgs.distrobox
+      ++ lib.optional cfg.applications.flatpak pkgs.bazaar
       ++ lib.attrValues outils;
 
     # --- Les applications de base (le terminal et le gestionnaire de fichiers sont ci-dessus) ---
     programs.firefox.enable = lib.mkIf cfg.applications.firefox true;
+    # Flatpak : Bazaar est son magasin (ci-dessus) ; Flathub s'ajoute par « sudo igor-suite applis ».
+    services.flatpak.enable = lib.mkIf cfg.applications.flatpak true;
     # distrobox, avec podman sans privilège. Ses conteneurs partagent le réseau du portable : leur trafic est celui
     # d'un programme ordinaire, il passe donc par le coupe-circuit (essayé : essai-coupe-circuit.sh).
     virtualisation.podman.enable = lib.mkIf cfg.applications.distrobox true;

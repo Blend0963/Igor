@@ -8,6 +8,7 @@ import re
 import select
 import shutil
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -42,7 +43,7 @@ def poste(tmp_path):
     fausses = {
         "id": 'echo 0', "nixos-rebuild": f'echo "$@" >> {tmp_path}/appels; exit ${{RATE:-0}}', "nix": f'echo "nix $@" >> {tmp_path}/appels; exit ${{RATE_NIX:-0}}',
         "passwd": f'echo "passwd $@" >> {tmp_path}/appels', "getent": f'echo "camille:x:1000:100::{tmp_path}/maison:/bin/sh"',
-        "runuser": f'echo "runuser $@" >> {tmp_path}/appels', "systemctl": "exit 0", "fprintd-list": "exit 0",
+        "runuser": f'case "$4" in rm) shift 3; exec "$@" ;; esac; echo "runuser $@" >> {tmp_path}/appels', "lsblk": 'echo "$LSBLK"', "systemctl": "exit 0", "fprintd-list": "exit 0",
         "fprintd-enroll": f'echo "enroll $@" >> {tmp_path}/appels', "fprintd-verify": "exit 0", "fwupdmgr": "exit 0",
     }
     for nom, corps in fausses.items():
@@ -55,7 +56,7 @@ def lancer(poste, script, *args, reponses=(), **env):
     """Joue « reponses » (motif attendu, texte tapé) dans un vrai terminal ; rend (code, tout ce qui s'est affiché)."""
     e = {**os.environ, "PATH": f"{poste}/bin:{os.environ['PATH']}", "IGOR_SUITE_DOSSIER": str(poste / "nixos"), "IGOR_SUITE_TUNNEL": str(poste / "igor/maison.conf"),
          "IGOR_SUITE_MEMOIRE": str(poste / "memoire"), "IGOR_SUITE_AMORCE": str(poste / "amorce"), "IGOR_SUITE_VCONSOLE": str(poste / "vconsole"),
-         "IGOR_DOSSIER": str(poste / "nixos"), **env}
+         "IGOR_SUITE_PROFILS": str(poste / "profils"), "IGOR_SUITE_IMAGES": str(poste / "images"), "IGOR_DOSSIER": str(poste / "nixos"), **env}
     pid, fd = pty.fork()
     if pid == 0:
         os.execvpe("bash", ["bash", str(script), *args], e)
@@ -140,14 +141,44 @@ def test_rien_n_est_retire_au_moindre_doute(deux):
     (poste / "memoire").mkdir()
     (poste / "memoire/phrase-verifiee").write_text("demarrage-0\n")
     # Pas ouverte avec la nouvelle au démarrage : on s'arrête là.
-    lancer(poste, SUITE, "disque", reponses=[("ce démarrage-ci", "non")])
+    lancer(poste, SUITE, "disque", reponses=[("ce démarrage-ci", "non"), ("en choisir une autre", "non")])
+    assert (poste / "memoire/phrase-verifiee").exists()
     # La nouvelle n'ouvre pas le second volume : rien n'est retiré du premier non plus.
     code, vu = lancer(poste, SUITE, "disque", reponses=[("ce démarrage-ci", "oui"), (P, NEUVE), (P, VIEILLE), (P, NEUVE), (P, NEUVE), (P, NEUVE)])
     assert code != 0 and "je ne retire rien" in vu
+    # Elle est alors à ajouter : on ne reste pas coincé. (Le témoin est remis ici pour la suite.)
+    assert not (poste / "memoire/phrase-verifiee").exists()
+    (poste / "memoire/phrase-verifiee").write_text("demarrage-0\n")
     # Deux fois la même phrase.
     code, vu = lancer(poste, SUITE, "disque", reponses=[("ce démarrage-ci", "oui"), (P, NEUVE), (P, NEUVE)])
     assert code != 0 and "la même phrase" in vu
     assert ouvre(a, VIEILLE) and ouvre(a, NEUVE) and ouvre(b, VIEILLE)
+
+
+@avec_cryptsetup
+def test_refusee_au_demarrage_on_peut_en_choisir_une_autre(deux):
+    poste, a, b = deux
+    (poste / "memoire").mkdir()
+    (poste / "memoire/phrase-verifiee").write_text("demarrage-0\n")
+    lancer(poste, SUITE, "disque", reponses=[("ce démarrage-ci", "non"), ("en choisir une autre", "oui")])
+    code, vu = lancer(poste, SUITE, "disque", reponses=[(r"passer \(p\)", "p")])
+    assert code == 0 and ouvre(a, VIEILLE) and ouvre(b, VIEILLE)
+
+
+@avec_cryptsetup
+def test_phrases_interverties_sur_un_volume_et_anciennes_versions_signalees(deux):
+    poste, a, b = deux
+    for f in (a, b):
+        subprocess.run(["bash", "-c", f"cryptsetup luksAddKey -q --pbkdf pbkdf2 --pbkdf-force-iterations 1000 --key-file <(printf %s \"$1\") {f} <(printf %s \"$2\")", "x", VIEILLE, NEUVE], check=True)
+    (poste / "memoire").mkdir()
+    (poste / "memoire/phrase-verifiee").write_text("demarrage-0\n")
+    code, vu = lancer(poste, SUITE, "disque", reponses=[("ce démarrage-ci", "oui"), (P, NEUVE), (P, VIEILLE), (P, VIEILLE), (P, NEUVE), ("certain de l'ordre", "non")])
+    assert code != 0 and "interverties" in vu
+    (poste / "profils/system-1-link/etc").mkdir(parents=True)
+    (poste / "profils/system-1-link/etc/vconsole.conf").write_text("KEYMAP=fr\n")
+    code, vu = lancer(poste, SUITE, "disque", reponses=[("ce démarrage-ci", "oui"), (P, NEUVE), (P, VIEILLE), (P, NEUVE), (P, VIEILLE), ("tapez RETIRER", "")])
+    assert "1 version(s) du système" in vu and "Rien n'est retiré" in vu
+    assert all(ouvre(f, p) for f in (a, b) for p in (VIEILLE, NEUVE))
 
 
 @avec_cryptsetup
@@ -191,7 +222,7 @@ def test_une_construction_ratee_remet_igor_nix_comme_avant(poste):
     assert not list((poste / "nixos").glob(".igor.nix.*"))
 
 
-@pytest.mark.parametrize("ligne", ["PostUp = touch /tmp/x", "Endpoint = maison.example:51820"])
+@pytest.mark.parametrize("ligne", ["PostUp = touch /tmp/x", "Po\0stUp = touch /tmp/x", "  postdown=x", "Endpoint = maison.example:51820"])
 def test_un_fichier_douteux_n_allume_rien(poste, ligne):
     (poste / "igor").mkdir()
     base = WG.replace("\r", "").replace("[Interface]", "[Interface]\nFwMark = 51820") + "PersistentKeepalive = 25\n"
@@ -200,11 +231,40 @@ def test_un_fichier_douteux_n_allume_rien(poste, ligne):
     assert code != 0 and appels(poste) == "" and (poste / "nixos/igor.nix").read_text() == igor_nix()
 
 
+def test_le_dossier_du_tunnel_reste_lisible_de_la_session(poste):
+    """/etc/igor porte aussi la configuration de Hyprland et du verrouillage."""
+    (poste / "igor").mkdir(mode=0o755)
+    (poste / "igor").chmod(0o755)
+    (poste / "p.conf").write_text(WG)
+    lancer(poste, SUITE, "tunnel", reponses=[("Où est ce fichier", str(poste / "p.conf")), ("Effacer l'original", ""), ("coupe-circuit \\?", "non")])
+    assert (poste / "igor").stat().st_mode & 0o777 == 0o755 and (poste / "p.conf").exists()
+
+
+def test_le_fichier_en_place_ne_se_perd_pas(poste):
+    (poste / "igor").mkdir()
+    conf = poste / "igor/maison.conf"
+    bon = WG.replace("\r", "").replace("[Interface]", "[Interface]\nFwMark = 51820").replace("[Peer]", "[Peer]\nPersistentKeepalive = 25")
+    conf.write_text(bon)
+    # Donné comme origine : rien n'est copié, ni proposé à l'effacement.
+    code, _ = lancer(poste, SUITE, "tunnel", reponses=[("Le remplacer", "oui"), ("Où est ce fichier", str(conf)), ("coupe-circuit \\?", "non")])
+    assert code == 0 and conf.read_text() == bon
+    # Un mauvais fichier ne le remplace pas, et n'est pas proposé à l'effacement.
+    (poste / "faux.conf").write_text("bonjour\n")
+    code, vu = lancer(poste, SUITE, "tunnel", reponses=[("Le remplacer", "oui"), ("Où est ce fichier", str(poste / "faux.conf"))])
+    assert "rien n'a changé" in vu and conf.read_text() == bon and (poste / "faux.conf").exists()
+    # Un bon le remplace, l'ancien est gardé.
+    (poste / "neuf.conf").write_text(WG.replace("192.0.2.2", "192.0.2.3"))
+    lancer(poste, SUITE, "tunnel", reponses=[("Le remplacer", "oui"), ("Où est ce fichier", str(poste / "neuf.conf")), ("Effacer", ""), ("coupe-circuit \\?", "non")])
+    assert "192.0.2.3" in conf.read_text() and (poste / "igor/maison.conf.avant").read_text() == bon
+
+
 # ----- les modules, l'appairage, le parcours entier -----
 
 def test_les_modules_choisis_s_allument_et_eux_seuls(poste):
-    code, vu = lancer(poste, SUITE, "modules", reponses=[("igor-maj", "oui"), ("USBGuard, un appareil", "non"), ("banque", "oui"), ("jetable", "")])
-    assert code == 0 and "Whonix demande le tunnel" in vu
+    code, vu = lancer(poste, SUITE, "modules", reponses=[("igor-maj", "oui"), ("USBGuard, un appareil", "non")])
+    assert code == 0, vu
+    code, vu = lancer(poste, SUITE, "vm", reponses=[("banque", "oui"), ("machine jetable", "")])
+    assert code == 0 and "Whonix ne sort que par le tunnel" in vu
     attendu = igor_nix().replace("miseAJour.enable = false;", "miseAJour.enable = true;").replace("navigateurIsole.enable = false;", "navigateurIsole.enable = true;")
     assert (poste / "nixos/igor.nix").read_text() == attendu
 
@@ -215,9 +275,74 @@ def test_l_appairage_se_fait_sous_le_compte_jamais_en_root(poste):
     assert f"runuser -u camille -- env -u XDG_CONFIG_HOME HOME={poste}/maison igor-bureau appairer" in appels(poste)
 
 
+def test_flatpak_s_ajoute_a_un_igor_nix_plus_ancien_que_lui(poste):
+    f = poste / "nixos/igor.nix"
+    f.write_text("".join(l for l in igor_nix().splitlines(True) if "applications.flatpak" not in l))
+    code, vu = lancer(poste, SUITE, "applis", reponses=[("Bazaar \\?", "oui")])
+    assert code == 0, vu
+    assert "  igor.bureau = {\n    applications.flatpak = true;\n" in f.read_text() and "boot --flake" in appels(poste)
+
+
+def test_flathub_puis_flatseal(poste):
+    (poste / "bin/flatpak").write_text(f"""#!/bin/sh
+echo "flatpak $@" >> {poste}/appels
+case "$1" in remotes) [ -e {poste}/remote ] && echo flathub; exit 0 ;; remote-add) touch {poste}/remote ;; info) exit 1 ;; esac
+""")
+    (poste / "bin/flatpak").chmod(0o755)
+    code, vu = lancer(poste, SUITE, "applis", reponses=[("Ajouter Flathub", ""), ("Flatseal, qui", "")])
+    assert code == 0, vu
+    assert "remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo" in appels(poste)
+    assert "install --system --assumeyes flathub com.github.tchx84.Flatseal" in appels(poste)
+
+
+avec_gpg = pytest.mark.skipif(os.geteuid() != 0 or not all(map(shutil.which, ("gpg", "setpriv", "xz"))), reason="root, gpg, setpriv ou xz absent")
+
+
+@avec_gpg
+def test_whonix_ne_s_installe_qu_avec_la_signature_de_la_cle_donnee():
+    # Hors du dossier de pytest, que le compte sans droits ne peut pas traverser.
+    base = Path(tempfile.mkdtemp(dir="/var/tmp"))
+    base.chmod(0o755)
+    try:
+        (base / "bin").mkdir()
+        (base / "bin/igor-whonix-installer").write_text(f'#!/bin/sh\necho "$1 $(cat "$2")" >> {base}/installe\n')
+        (base / "bin/igor-whonix-installer").chmod(0o755)
+        (base / "Whonix-Gateway-X.qcow2").write_text("G")
+        (base / "Whonix-Workstation-X.qcow2").write_text("W")
+        subprocess.run(["tar", "-cJf", "a.xz", "Whonix-Gateway-X.qcow2", "Whonix-Workstation-X.qcow2"], cwd=base, check=True)
+        (base / "g").mkdir(mode=0o700)
+        g = lambda *a: subprocess.run(["gpg", "--homedir", str(base / "g"), "--batch", "--quiet", "--pinentry-mode", "loopback", "--passphrase", "", *a], check=True, capture_output=True, text=True).stdout
+        g("--quick-gen-key", "essai@example.org", "default", "default", "never")
+        fpr = re.search(r"fpr:+([0-9A-F]{40}):", g("--with-colons", "--fingerprint", "essai@example.org")).group(1)
+        (base / "cle").write_text(g("--armor", "--export", "essai@example.org"))
+        g("--armor", "--detach-sign", "-o", str(base / "a.asc"), str(base / "a.xz"))
+        script = RACINE / "nixos/igor-suite-whonix.sh"
+
+        def essai(empreinte, *suite):
+            return lancer(base, script, reponses=[("est l'archive", str(base / "a.xz")), ("sa signature", str(base / "a.asc")), ("est la clé", str(base / "cle")), ("L'empreinte", empreinte), *suite])
+
+        assert essai("1234")[0] != 0
+        code, vu = essai("A" * 40)
+        assert code != 0 and "n'a pas l'empreinte" in vu
+        code, vu = essai(" ".join(fpr[i:i + 4] for i in range(0, 40, 4)).lower(), ("bonne version", "non"))
+        assert code == 0 and not (base / "installe").exists()
+        code, vu = essai(fpr, ("bonne version", "oui"))
+        assert code == 0, vu
+        assert (base / "installe").read_text() == "passerelle G\nposte W\n"
+        (base / "installe").unlink()
+        with (base / "a.xz").open("ab") as h:
+            h.write(b"x")
+        code, vu = essai(fpr)
+        assert code != 0 and "SIGNATURE REFUSÉE" in vu and not (base / "installe").exists()
+        assert not list((base / "memoire").glob("whonix.*"))
+    finally:
+        subprocess.run(["gpgconf", "--homedir", str(base / "g"), "--kill", "all"], capture_output=True)
+        shutil.rmtree(base)
+
+
 def test_tout_passer_ne_change_rien(poste):
-    code, vu = lancer(poste, SUITE, reponses=[("de « camille »", ""), ("root", ""), ("doigt maintenant", "non"), ("Où est ce fichier", ""), ("sous les yeux", ""),
-                                              ("igor-maj", ""), ("USBGuard, un appareil", ""), ("banque", ""), ("jetable", ""), ("BIOS et du lecteur", "")])
+    code, vu = lancer(poste, SUITE, reponses=[("de « camille »", ""), ("root", ""), ("doigt maintenant", "non"), ("Où est ce fichier", ""), ("sous les yeux", ""), *([("Ajouter Flathub", "non")] if shutil.which("flatpak") else []),
+                                              ("igor-maj", ""), ("USBGuard, un appareil", ""), ("banque", ""), ("machine jetable", ""), ("BIOS et du lecteur", "")])
     assert code == 0, vu
     assert "Ce qui reste à la main" in vu and appels(poste) == "" and (poste / "nixos/igor.nix").read_text() == igor_nix()
 
@@ -267,3 +392,20 @@ def test_maj_ratee_remet_tout_comme_avant(poste, rate):
     code, vu = lancer(poste, INSTALLER, "maj", **rate)
     assert code != 0 and "revenu comme avant" in vu
     assert (poste / "nixos/igor.nix").read_text() == vieux and (poste / "nixos/flake.nix").read_text() == ANCIEN
+
+
+def test_maj_interrompue_remet_tout_comme_avant(poste):
+    vieux = ancien(poste)
+    (poste / "bin/nix").write_text(f"#!/bin/sh\ntouch {poste}/nixos/flake.lock\nkill -INT 0\nsleep 5\n")
+    code, _ = lancer(poste, INSTALLER, "maj")
+    assert code != 0
+    assert (poste / "nixos/igor.nix").read_text() == vieux and (poste / "nixos/flake.nix").read_text() == ANCIEN
+    assert not (poste / "nixos/flake.lock").exists()
+
+
+def test_maj_construite_mais_mal_mise_en_service_ne_pretend_pas_n_avoir_rien_change(poste):
+    ancien(poste)
+    (poste / "bin/nixos-rebuild").write_text('#!/bin/sh\n[ "$1" = build ]\n')
+    code, vu = lancer(poste, INSTALLER, "maj")
+    assert code != 0 and "mise en service a échoué" in vu and "rien n'a changé" not in vu
+    assert "fr-latin9" in (poste / "nixos/igor.nix").read_text()

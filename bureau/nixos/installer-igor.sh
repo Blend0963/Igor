@@ -21,6 +21,8 @@ dossier="${IGOR_DOSSIER:-/etc/nixos}"
 conf_tunnel="${IGOR_FICHIER_TUNNEL:-/etc/igor/maison.conf}"
 branche="${IGOR_BRANCHE:-master}"
 depot="Blend0963/Igor"
+construit=""
+garde=""
 
 dire() { printf '%s\n' "$*"; }
 titre() { printf '\n== %s ==\n' "$*"; }
@@ -35,9 +37,14 @@ demander() { # demander "question" "valeur par défaut"
 # Une valeur qui ira entre guillemets dans un fichier .nix : ni guillemet, ni barre oblique inverse, ni « $ ».
 propre() { case "$1" in *'"'*|*'\'*|*'$'*) return 1 ;; *) return 0 ;; esac; }
 
-construire() { # construire boot|switch
+construire() { # construire boot|switch. Rend 1 si la construction échoue : rien n'a alors changé.
   if [ -n "${IGOR_SANS_CONSTRUIRE:-}" ]; then dire "(essai : pas de construction)"; return 0; fi
-  NIX_CONFIG="experimental-features = nix-command flakes" nixos-rebuild "$1" --flake "$dossier#portable"
+  local ici; ici="$(mktemp -d)"   # « build » pose un lien « result » dans le dossier courant
+  export NIX_CONFIG="experimental-features = nix-command flakes"
+  if ! (cd "$ici" && nixos-rebuild build --flake "$dossier#portable"); then rm -rf "$ici"; return 1; fi
+  rm -rf "$ici"
+  construit=1   # la version existe : les fichiers restent accordés à elle
+  nixos-rebuild "$1" --flake "$dossier#portable" || arret "la nouvelle version est construite, mais sa mise en service a échoué en partie : les lignes ci-dessus disent où. Les fichiers de $dossier gardent le changement. Avant de redémarrer, réglez cela puis relancez : sudo nixos-rebuild $1 --flake $dossier#portable"
 }
 
 sauvegarder() { # garde une copie datée d'un fichier qu'on va réécrire
@@ -151,6 +158,7 @@ poser() {
     clavier.disposition = "fr";
     versionsGardees = 10;
     applications.firefox = true;
+    applications.flatpak = true;             # Bazaar, le magasin ; Flathub s'ajoute par « sudo igor-suite applis »
     applications.distrobox = true;
     habillage.enable = true;
     miseAJour.enable = false;                # « true » quand tout marche : dit quand des mises à jour existent
@@ -195,9 +203,19 @@ FIN
 maj() {
   [ "$(id -u)" = 0 ] || arret "lancez-moi avec sudo : sudo bash installer-igor.sh maj"
   [ -e "$dossier/flake.nix" ] && [ -e "$dossier/igor.nix" ] || arret "Igor n'est pas encore posé ici : lancez d'abord « sudo bash installer-igor.sh »."
-  local garde f; garde="$(mktemp -d)"
+  local f; garde="$(mktemp -d)"
   for f in flake.nix flake.lock igor.nix; do [ ! -e "$dossier/$f" ] || cp -p "$dossier/$f" "$garde/"; done
-  annuler() { cp -p "$garde"/* "$dossier/"; rm -rf "$garde"; arret "$1 Tout est revenu comme avant, rien n'a changé."; }
+  # Échec, Ctrl + C ou terminal fermé avant que la version soit construite : tout revient comme avant.
+  revenir() {
+    [ -n "$garde" ] || return 0
+    if [ -z "$construit" ]; then
+      cp -p "$garde"/*.nix "$dossier/"
+      if [ -e "$garde/flake.lock" ]; then cp -p "$garde/flake.lock" "$dossier/"; else rm -f "$dossier/flake.lock"; fi
+    fi
+    rm -rf "$garde"; garde=""
+  }
+  trap revenir EXIT
+  annuler() { revenir; arret "$1 Tout est revenu comme avant, rien n'a changé."; }
 
   titre "1. Le clavier du démarrage"
   # « fr » n'a pas les accents : une phrase du disque ou un mot de passe avec un « é » y serait refusé.
@@ -220,7 +238,6 @@ maj() {
     NIX_CONFIG="experimental-features = nix-command flakes" nix flake update igor --flake "$dossier" || annuler "Igor n'a pas pu être téléchargé (réseau ?)."
   fi
   construire switch || annuler "La construction a échoué : les dernières lignes ci-dessus disent pourquoi."
-  rm -rf "$garde"
 
   titre "Terminé"
   dire "Fermez puis rouvrez la session (ou redémarrez) pour voir le nouveau bureau. Puis, pour la suite : sudo igor-suite"
