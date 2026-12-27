@@ -6,8 +6,10 @@ import qs
 // La batterie (UPower) et le profil d'énergie (power-profiles-daemon, par UPower).
 Singleton {
     readonly property bool batterie: Theme.demo || (reel.item !== null && reel.item.batterie)
-    readonly property int pourcent: Theme.demo ? 72 : (reel.item ? reel.item.pourcent : 0)
-    readonly property bool enCharge: Theme.demo ? false : (reel.item ? reel.item.enCharge : false)
+    // En démonstration, IGOR_DEMO_BATTERIE choisit le niveau (« 15 », ou « 45c » : en charge) pour les captures.
+    readonly property string _demo: Quickshell.env("IGOR_DEMO_BATTERIE") || ""
+    readonly property int pourcent: Theme.demo ? (parseInt(_demo) >= 0 ? Math.min(100, parseInt(_demo)) : 72) : (reel.item ? reel.item.pourcent : 0)
+    readonly property bool enCharge: Theme.demo ? _demo.slice(-1) === "c" : (reel.item ? reel.item.enCharge : false)
     readonly property int reste: Theme.demo ? 20400 : (reel.item ? reel.item.reste : 0)      // secondes, 0 : inconnu
     readonly property int profil: Theme.demo ? demoProfil : (reel.item ? reel.item.profil : -1)   // 0 économie, 1 équilibré, 2 performance
     readonly property bool performance: Theme.demo || (reel.item !== null && reel.item.performance)

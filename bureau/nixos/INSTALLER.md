@@ -61,7 +61,7 @@ sudo install -m 600 /chemin/vers/votre-fichier.conf /etc/igor/maison.conf
 sudo nano /etc/igor/maison.conf
 ```
 
-Vérifiez quatre lignes (ajoutez celles qui manquent) :
+Vérifiez cinq lignes (ajoutez celles qui manquent) :
 
 | Ligne | Où | Pourquoi |
 |---|---|---|
@@ -69,6 +69,8 @@ Vérifiez quatre lignes (ajoutez celles qui manquent) :
 | `FwMark = 51820` | `[Interface]` | la marque par laquelle le coupe-circuit reconnaît WireGuard |
 | `AllowedIPs = 0.0.0.0/0, ::/0` | `[Peer]` | tout passe par le tunnel |
 | `Endpoint = 203.0.113.7:51820` (exemple) | `[Peer]` | **une adresse en chiffres** : c'est le cas attendu (et le vôtre). Un nom ne peut pas être résolu tant que le coupe-circuit est fermé : il faudrait `igor-portail` à chaque démarrage hors de la maison |
+
+| `PersistentKeepalive = 25` | `[Peer]` | le tunnel donne de ses nouvelles toutes les 25 secondes : c'est ce qui permet au cadenas de la barre de dire vrai même quand rien ne circule |
 
 Ne mettez jamais ce fichier dans `/etc/nixos` : ce dossier-là est recopié dans un endroit lisible de tous. Une fois le fichier en place, effacez la copie de la clé USB ou de votre dossier personnel.
 
@@ -79,6 +81,15 @@ sudo ls -l /etc/igor/maison.conf
 ```
 
 **Sans ce fichier, ou s'il est faux, le portable n'aura plus de réseau du tout** après l'étape suivante : c'est le rôle du coupe-circuit. Voir « Revenir en arrière ».
+
+**Le tunnel se monte seul à chaque démarrage, par défaut** : il n'y a rien à lancer, et rien ne sort du portable avant lui (un essai le vérifie dans la configuration : `essai-surcouche.sh`). Son état est toujours sous vos yeux :
+
+- **le cadenas de la barre** : fermé et vert (« Maison ») quand le tunnel est monté et que la maison a répondu récemment ; ouvert et ambre (« Connexion… ») quand il essaie sans y arriver ; ouvert et rouge (« Hors tunnel ») pendant `igor-tunnel pause` ;
+- **deux notifications** : « Tunnel de la maison connecté » à la première connexion après l'ouverture de la session et à chaque retour après une coupure ; « Le tunnel n'arrive pas à se connecter » si rien ne vient au bout de 30 secondes environ, une seule fois par coupure.
+
+Ce que le cadenas mesure : une petite unité du système (`igor-tunnel-etat`, sous un compte à elle, avec le seul droit d'interroger WireGuard) regarde toutes les 5 secondes l'heure de la dernière poignée de main avec la maison, et l'écrit dans `/run/igor-tunnel-etat/etat` ; la barre et les notifications ne font que lire ce fichier. « Monté » veut dire : la maison a répondu il y a moins de 200 secondes. **Rien de cela n'a été essayé avec un vrai tunnel** (de faux outils seulement) : si le cadenas reste sur « Connexion… » alors que tout marche, regardez `systemctl status igor-tunnel-etat` et `cat /run/igor-tunnel-etat/etat`, et dites-le.
+
+**Pas de mot de passe de plus** (décision du propriétaire) : `igor-tunnel pause` et le démarrage de Whonix gardent l'authentification du système telle qu'elle est aujourd'hui, rien n'est ajouté. Pour la pause, c'est la fenêtre d'administrateur de polkit (mot de passe, ou le doigt) ; pour Whonix, `whonix.demarrerSansMotDePasse` reste à sa valeur par défaut (`true` : votre session ouverte suffit, voir [WHONIX.md](WHONIX.md)).
 
 ## 4. Construire
 
@@ -100,6 +111,13 @@ Au redémarrage, l'accueil demande votre mot de passe, puis le bureau s'ouvre : 
 | **Super + ?** ou **Super + F1** | toutes les touches |
 | **Super + L** | verrouiller |
 | **Super + Q** | fermer la fenêtre |
+| **Super + F** | plein écran |
+| **Super + Maj + F** | sortir la fenêtre de la grille (elle devient **flottante**, au-dessus des autres), ou l'y remettre |
+| **Super + clic gauche**, glissé | déplacer une fenêtre à la souris |
+| **Super + clic droit**, glissé | la redimensionner à la souris |
+| tirer **le bord** d'une fenêtre, sans touche | la redimensionner (la prise dépasse un peu autour du bord ; le pointeur change de forme) |
+
+**Dans la barre, en haut à droite** : le **cadenas** du tunnel (fermé et vert, « Maison » : le tunnel est monté et la maison a répondu il y a moins de quelques minutes ; ouvert et ambre, « Connexion… » : il essaie sans y arriver, et rien ne sort du portable ; ouvert et rouge, « Hors tunnel » : la pause du coupe-circuit), et la **pile** de la batterie, dont le remplissage suit le niveau (un éclair quand elle charge, ambre sous 20 %, rouge sous 10 %).
 
 Si la barre n'apparaît pas, le bureau marche quand même (terminal, verrouillage, fenêtres) : voir « Revenir en arrière ».
 
@@ -385,8 +403,8 @@ Le portable attend que l'écran soit verrouillé avant de s'endormir, dix second
 3. `sudo true` dans un terminal : le **mot de passe** est demandé (jamais le doigt) ; une application qui demande les droits d'administrateur fait apparaître la fenêtre de l'agent (mot de passe ou doigt).
 4. Les touches du haut : son et luminosité (un indicateur doit apparaître en bas de l'écran, et le réglage doit vraiment changer), lecture, capture (F11), touche du Framework (F12). Tenez une touche de son appuyée : le réglage doit suivre sans retard gênant. Tenez F12 (ou Super + I) et parlez : le témoin « Igor écoute » doit rester tant que la touche est tenue, et la phrase comprise s'afficher au relâchement ; un simple appui doit ouvrir le volet. Écran verrouillé, F12 ne doit rien faire.
 5. La surcouche : la barre, le volet (Super + V), les réglages rapides (Super + R), le lanceur (Super seul : il doit trouver une application, un appareil de la maison, un fichier), les tuiles de la pièce dans le volet, une notification (`notify-send Essai`). Le flou derrière les panneaux ; les animations en passant d'une fenêtre à l'autre et d'un bureau à l'autre. La tuile « Lumière de nuit » doit réchauffer l'écran, puis le rendre normal.
-6. Les bureaux 1 à 9 (Super + les touches du haut, sans Maj), Super + ? (sinon Super + F1), trois doigts.
-7. Le tunnel : `sudo wg show` (une poignée de main récente), et `sudo nft list set inet igor_coupe_circuit acces4` (ou `acces6`) doit montrer l'adresse et le port de la maison. Coupez le tunnel (`sudo systemctl stop wg-quick-maison`) : plus rien ne doit sortir (`curl -m 5 https://example.org` échoue). Relancez-le. Changez de Wi-Fi, mettez en veille et réveillez : le tunnel doit remonter seul.
+6. Les bureaux 1 à 9 (Super + les touches du haut, sans Maj), Super + ? (sinon Super + F1), trois doigts. Super + Maj + F : la fenêtre sort de la grille et y revient ; flottante, elle se déplace (Super + clic gauche), se redimensionne (Super + clic droit, ou en tirant son bord sans touche) et garde bordure, arrondi et ombre. La pile de la barre suit la batterie ; le mot « IGOR » du volet est écrit comme au mur.
+7. Le tunnel : au démarrage, sans rien lancer, le cadenas de la barre passe au vert (« Maison ») et la notification « Tunnel de la maison connecté » apparaît ; `cat /run/igor-tunnel-etat/etat` dit `etat=monte`. `sudo wg show` (une poignée de main récente), et `sudo nft list set inet igor_coupe_circuit acces4` (ou `acces6`) doit montrer l'adresse et le port de la maison. Coupez le tunnel (`sudo systemctl stop wg-quick-maison`) : plus rien ne doit sortir (`curl -m 5 https://example.org` échoue). Pendant la coupure, le cadenas doit passer à l'ambre (« Connexion… ») en quelques minutes au plus, puis la notification « Le tunnel n'arrive pas à se connecter » arriver une seule fois ; au retour, « connecté ». Relancez-le. Changez de Wi-Fi, mettez en veille et réveillez : le tunnel doit remonter seul.
 8. `igor-portail` sur un Wi-Fi à page d'accueil.
 9. `systemctl --user status igor-bureau`, `igor etat`, puis les points de « À vérifier sur la machine » du `README.md`.
 10. L'empreinte, puis la mise en veille et le réveil (plusieurs fois) : au réveil, l'écran doit être **déjà** verrouillé, sans qu'on voie le bureau. Écran verrouillé, la touche du micro ne doit rien faire.

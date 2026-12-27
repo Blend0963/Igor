@@ -17,6 +17,9 @@ var colonnes = [
         ["Déplacer la fenêtre", ["Super", "Maj", "flèches"]],
         ["Bureau 1 à 9", ["Super", "1…9"]],
         ["Plein écran", ["Super", "F"]],
+        ["Flottante ou en grille", ["Super", "Maj", "F"]],
+        ["Déplacer, à la souris", ["Super", "clic gauche"]],
+        ["Redimensionner", ["Super", "clic droit"]],
         ["Fermer", ["Super", "Q"]],
         ["Trois doigts", ["glisser"]]
     ] },

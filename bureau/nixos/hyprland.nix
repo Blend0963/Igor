@@ -232,8 +232,19 @@ let
     end
     sur("plein écran", function() hl.bind("SUPER + F", hl.dsp.window.fullscreen()) end)
     hl.bind("SUPER + Q", hl.dsp.window.close())
+    -- Fenêtres flottantes. Super + Maj + F sort la fenêtre de la grille, ou l'y remet (Super + F est le plein écran).
+    -- Une fenêtre flottante garde la bordure, l'arrondi et l'ombre de toutes les fenêtres, et reste au-dessus de la grille.
+    sur("fenêtre flottante (Super + Maj + F)", function()
+      hl.bind("SUPER + SHIFT + F", hl.dsp.window.float({ action = "toggle" }))
+    end)
+    -- À la souris : Super + clic gauche glissé déplace, Super + clic droit glissé redimensionne…
     hl.bind("SUPER + mouse:272", hl.dsp.window.drag(),   { mouse = true })
     hl.bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })
+    -- … et, sans aucune touche, on tire le bord d'une fenêtre : la prise dépasse de 12 points autour du bord
+    -- (qui ne fait qu'un point), et le pointeur change de forme quand il y est.
+    sur("redimensionner par le bord", function()
+      hl.config({ general = { resize_on_border = true, extend_border_grab_area = 12, hover_icon_on_border = true } })
+    end)
 
     ---------------------------------------------------------------- raccourcis : système
     hl.bind("SUPER + Return", lancer(${q (lib.getExe cfg.terminal)}))
