@@ -266,6 +266,8 @@ Deux ouvertures, chacune derrière une option (l'exemple les allume ; `false` le
 
 **Whonix : un navigateur Tor jetable** (`whonix.enable = true;`, puis `igor-jetable-tor`). C'est un outil à part, avec son propre guide, **[WHONIX.md](WHONIX.md)** : les images sont à télécharger et à vérifier vous-même. À savoir avant de l'ouvrir : **une seule Workstation jetable à la fois** ; **on n'y ouvre pas un lien directement** (pas de `--lien` : on le tape dans le Tor Browser) ; **le presse-papiers est fermé** entre le bureau et les machines Whonix, sauf option ; Tor passe par-dessus le tunnel de la maison, jamais à découvert.
 
+**Le disque chiffré au démarrage** (clé FIDO2, déverrouillage à la maison) : un guide à part, **[DEMARRAGE.md](DEMARRAGE.md)**. Installez d'abord avec le mot de passe du disque seul ; la clé vient ensuite, la voie « maison » en dernier, et seulement avec le démarrage sécurisé.
+
 - La première construction de la machine jetable télécharge environ 1,2 Go. Elle prend 2 Go de mémoire (`igor.portable.machineJetable.memoire`). Pour lire d'autres formats : `igor.portable.machineJetable.paquets = pkgs: [ pkgs.libreoffice ];`.
 
 ## Revenir en arrière
