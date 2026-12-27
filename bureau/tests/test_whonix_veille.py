@@ -155,6 +155,8 @@ def test_fermer_la_fenetre_de_la_passerelle_ne_demande_rien_celle_des_autres_si(
 
 def test_le_module_l_allume_avec_le_portable_et_veille_au_reveil():
     n = (RACINE / "nixos" / "whonix.nix").read_text()
+    allumage = n[n.index("igor-whonix-allumage = "):n.index("igor-whonix-veille = {")]
+    assert 'after = [ "wg-quick-maison.service" ]' in allumage      # jamais avant le tunnel
     assert "igor-whonix-allumage = lib.mkIf cfg.demarrageAuto" in n and "u // { restartIfChanged = false; }" in n
     assert "powerManagement.resumeCommands" in n and "igor-whonix-veille.service" in n
     assert 'hl.bind("SUPER + SHIFT + T"' in (RACINE / "nixos" / "hyprland.nix").read_text()

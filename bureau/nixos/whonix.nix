@@ -764,6 +764,8 @@ in
       igor-whonix-allumage = lib.mkIf cfg.demarrageAuto {
         description = "Whonix : allume la passerelle avec le portable";
         wantedBy = [ "multi-user.target" ];
+        # Après le tunnel : avant lui, le coupe-circuit refuse tout, et Tor (« Connection refused ») espace ses essais.
+        after = [ "wg-quick-maison.service" ];
         unitConfig.ConditionPathExists = images.passerelle;
         restartIfChanged = false;
         serviceConfig = { Type = "oneshot"; RemainAfterExit = true; ExecStart = "${systemctl} start --no-block ${unitePasserelle}"; };
