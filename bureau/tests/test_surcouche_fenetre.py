@@ -94,3 +94,14 @@ def test_la_fenetre_ne_s_ouvre_que_par_un_rang_ecrit_dans_la_surcouche():
             continue
         for appel in re.findall(r"Fenetre\.ouvrir\(([^)]*)\)", "\n".join(l.split("//", 1)[0] for l in f.read_text().splitlines())):
             assert appel == "0", f.name
+
+
+def test_une_action_a_confirmer_est_refusee_proprement_par_la_surcouche():
+    # Le volet et le lanceur ne savent pas poser la question d'une action lourde (portail, garage…) : ils la refusent
+    # en le disant, et le jeton de confirmation n'est jamais renvoyé d'ici (seule la fenêtre Maison confirme).
+    igor = _qml("services", "Igor.qml")
+    assert re.search(r'a_confirmer: "[^"]*confirmation[^"]*fenêtre Maison[^"]*"', igor)
+    assert re.search(r'verrouille: "[^"]+"', igor)
+    for f in SURCOUCHE.rglob("*.qml"):
+        if "banc" not in f.parts:
+            assert not re.search(r"\bconfirme\b", "\n".join(l.split("//", 1)[0] for l in f.read_text().splitlines())), f.name

@@ -64,6 +64,9 @@ Singleton {
         introuvable: "Ce fil n'existe plus.",
         igor_a_refuse: "Igor n'a pas pu répondre.",
         commande_inconnue: "Igor ne connaît pas cette commande.",
+        // Une action lourde (portail, garage…) : le volet et le lanceur ne posent pas la question, ils le disent.
+        a_confirmer: "Cette action demande une confirmation : faites-la dans la fenêtre Maison ou au téléphone.",
+        verrouille: "L'écran est verrouillé, ou la session n'a pas pu être lue.",
         erreur: "Quelque chose n'a pas marché."
     })
     function phrase(code) { return phrases[code] || phrases.erreur; }
