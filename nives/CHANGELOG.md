@@ -12,10 +12,10 @@ Le bureau du portable seulement.
 - **Capture d'écran dans les réglages rapides**, en haut à droite : « Une zone » ou « Tout l'écran ». Les touches Impr et Maj + Impr marchent toujours.
 - **Tor ne reste plus bloqué à 5 %.** Une règle de sécurité trop stricte refusait les paquets de la passerelle une fois chiffrés par le tunnel : Tor voyait « Connection refused », même tunnel monté.
 - **Le câble réseau a son signe et son bouton.** Branché, une prise remplace le Wi-Fi dans la barre ; dans les réglages rapides, le rond « Câble » le coupe et le remet.
-- **Un rond « Éveil » empêche la mise en veille**, dans les réglages rapides : l'écran ne s'éteint plus et ne se verrouille plus tout seul. Une tasse reste dans la barre pour ne pas l'oublier ; un appui dessus l'éteint. Super + L et la fermeture du capot marchent toujours.
+- **Un rond « Éveil » empêche la mise en veille**, dans les réglages rapides : l'écran ne s'éteint plus et ne se verrouille plus tout seul. Une tasse reste dans la barre pour ne pas l'oublier ; un appui dessus l'éteint. Super + L et la fermeture du capot marchent toujours ; verrouiller l'éteint aussi.
 - **Le haut-parleur de la barre suit le volume** : barré quand le son est coupé, sans arc à zéro, un arc jusqu'à la moitié, deux au-delà.
-- **Les machines Whonix ressemblent maintenant à celles de tout le monde.** Leur matériel virtuel est celui des définitions officielles de Whonix, à l'identique. Avant, il s'en écartait (cœurs, mémoire, horloges, son), et leurs adresses matérielles étaient les mêmes sur tous les portables d'Igor. Après l'installation, éteignez puis rallumez la passerelle une fois.
-- **Après une mise en veille**, la passerelle redémarre dès une minute d'écart (dix avant), et un navigateur Tor resté ouvert est signalé : son heure est fausse, il faut le rouvrir.
+- **Les machines Whonix ressemblent maintenant à celles de tout le monde.** Leur matériel virtuel est celui des définitions officielles de Whonix ; seule la façon de les relier au réseau diffère, du côté du portable. Avant, il s'en écartait (cœurs, mémoire, horloges, son), et leurs adresses matérielles étaient les mêmes sur tous les portables d'Igor. Après l'installation, éteignez puis rallumez la passerelle une fois.
+- **Après une mise en veille**, la passerelle redémarre dès une minute d'écart, et un navigateur Tor resté ouvert est signalé : son heure est fausse, il faut le rouvrir.
 - **Une alerte de sécurité refermée** dans un outil de développement d'Igor (`vite`). Il ne sert pas à Igor en marche.
 
 ## 0.118.0 — Les machines virtuelles, les écrans et le son d'un geste

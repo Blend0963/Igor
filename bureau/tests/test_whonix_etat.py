@@ -192,6 +192,7 @@ def etat(texte, tunnel):
     ("passerelle=marche\npont=oui\nliaisons=0\npostes=0\nage=20\nveille=horloge\n", True, "recale"),
     ("passerelle=fin\npont=oui\nliaisons=1\npostes=0\nage=9999\nveille=reconnexion\n", True, "recale"),
     ("passerelle=marche\npont=oui\nliaisons=1\npostes=0\nage=20\nveille=horloge\n", True, "reliee"),
+    ("passerelle=marche\npont=oui\nliaisons=2\npostes=0\nage=9999\nveille=remis\n", True, "heure"),
     ("passerelle=marche\npont=oui\nliaisons=0\npostes=0\nage=900\nveille=abandon\n", True, "bloquee"),
     ("passerelle=marche\npont=oui\nliaisons=0\npostes=0\nage=20\nveille=horloge\n", False, "coupee"),
     # Tunnel descendu : une liaison encore inscrite dans le noyau est morte ; rien ne sort.

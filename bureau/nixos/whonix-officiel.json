@@ -1,5 +1,5 @@
 {
- "source": "Whonix/libvirt-dist (GitHub), Whonix-Gateway.xml et Whonix-Workstation.xml, 4 décembre 2026 ; traduits par libvirt 12.8.0 pour QEMU 11.1 (virsh domxml-to-native). Processeur : écrit d'après le XML (host-passthrough, pvspinlock, pmu, kvmclock), libvirt ne pouvant pas le traduire sans KVM.",
+ "source": "Whonix/libvirt-dist (GitHub), Whonix-Gateway.xml et Whonix-Workstation.xml, 4 décembre 2026 ; traduits par libvirt 12.8.0 pour QEMU 11.1 (virsh domxml-to-native). Processeur : écrit d'après le XML (host-passthrough, pvspinlock, pmu, kvmclock), libvirt ne pouvant pas le traduire sans KVM. Le RÉSEAU n'est pas comparé ici : le XML officiel relie les machines par un échange UDP et sort par passt, remplacés avant la traduction ; Igor utilise un pont et le réseau « utilisateur » de QEMU. Les capacités annoncées par les cartes ont été relevées égales à celles de l'échange UDP (QEMU 11.1.2, « vnet_hdr=off »).",
  "passerelle": {
   "device": [
    {

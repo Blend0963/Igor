@@ -290,7 +290,8 @@ let
     ++ appareil { driver = "hda-output"; id = "sound0-codec0"; bus = "sound0.0"; cad = 0; audiodev = "son"; }
     ++ [ "-object" "rng-random,id=hasard,filename=/dev/random" ]
     ++ appareil { driver = "virtio-rng-pci"; rng = "hasard"; id = "rng0"; max-bytes = 1024; period = 1000; bus = place (rang + 4); addr = "0x0"; };
-  carteInterne = interface: { id = "interne"; vers = "tap,id=interne,ifname=${interface},script=no,downscript=no,vhost=off"; };
+  # « vnet_hdr=off » : sans lui, la carte annonce à l'invité des calculs délégués que n'a pas l'échange UDP officiel.
+  carteInterne = interface: { id = "interne"; vers = "tap,id=interne,ifname=${interface},script=no,downscript=no,vhost=off,vnet_hdr=off"; };
   avecMoniteur = nom: [ "-monitor" "unix:${moniteur nom},server=on,wait=off" ]; # pour éteindre proprement
   sansMoniteur = [ "-monitor" "none" ];
 

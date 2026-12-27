@@ -42,6 +42,7 @@ case "$verrouiller" in /nix/store/*-igor-verrouiller) ;; *) echo "ÉCHEC : lock_
 nix build --no-link "$machine.system.build.etc" > /dev/null 2>&1 || true
 if [ -x "$verrouiller" ] || nix-store --realise "$verrouiller" > /dev/null 2>&1; then
     grep -q -- '-u "\$(.*id -u)" -x' "$verrouiller" || { echo "ÉCHEC : le verrouillage ne se limite pas aux programmes de ce compte"; code=1; }
+    grep -q "igor-surcouche finEveil .*&$" "$verrouiller" || { echo "ÉCHEC : verrouiller n'éteint pas « Éveil »"; code=1; }
 else echo "(la commande de verrouillage n'a pas pu être construite ici : son texte n'est pas vérifié)"; fi
 # Le droit USBGuard du compte : lister et écouter, jamais autoriser.
 droits="$(nix eval --raw "$machine.systemd.services.igor-usb-preparer.serviceConfig.ExecStart" 2>/dev/null)"
@@ -108,6 +109,7 @@ chemin="$(grep -o "PATH='[^']*'" "$commande" | head -n 1 | cut -d"'" -f2)"
 for outil in fd xdg-open pw-record sh brightnessctl nmcli igor-maj-terminal; do
     PATH="$chemin" command -v "$outil" > /dev/null || { echo "ÉCHEC : « $outil » n'est pas sur le chemin de la surcouche"; code=1; }
 done
+"$commande" finEveil; [ $? -eq 0 ] || { echo "ÉCHEC : igor-surcouche finEveil"; code=1; }
 "$commande" volet; [ $? -eq 0 ] || { echo "ÉCHEC : igor-surcouche volet"; code=1; }
 kill $Q $S 2>/dev/null; wait $Q $S 2>/dev/null
 [ "$n" -gt 0 ] || code=1

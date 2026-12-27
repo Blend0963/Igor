@@ -4,8 +4,8 @@
 # 1. Le coupe-circuit de tunnel.nix, avec Whonix, ne gagne qu une ligne : le pont interne vers lui-même (pour
 #    « br_netfilter »). Sans Whonix, elle n existe pas.
 # 2. Les lignes de commande de QEMU et les bacs systemd, relus tels que le module les produit : ce qui doit y
-#    être (filtre d'appels système, compte sans droits, système en lecture seule…) et ce qui ne doit pas (USB,
-#    partage de dossier, port série, son, presse-papiers, carte réseau hors du réseau interne pour un poste).
+#    être (filtre d'appels système, compte sans droits, système en lecture seule…) et ce qui ne doit pas (appareil USB,
+#    partage de dossier, port série relié à quelque chose, son audible, presse-papiers, carte réseau hors du réseau interne pour un poste).
 # 3. Les vraies règles nftables (coupe-circuit + Whonix), chargées dans un vrai noyau, dans un réseau isolé avec
 #    de fausses interfaces : un pont « wx-int », une fausse passerelle et deux faux postes (chacun dans son propre
 #    réseau), un faux tunnel « maison », un faux Wi-Fi. On y vérifie : poste → passerelle accepté ; poste → portable,
@@ -78,7 +78,7 @@ variante "igor.portable.whonix.postes = 2;" igor.portable.whonix.essai --json --
 variante "igor.portable.whonix.pressePapiers = true; igor.portable.whonix.son = true;" igor.portable.whonix.essai --json --apply 'e: { inherit (e) lignes bacs comptes; }' > "$T/options.json"
 echo "Les lignes de commande de QEMU et les bacs :"
 python3 - "$T/defaut.json" "$T/options.json" nixos/whonix-officiel.json <<'PY'
-import json, sys
+import collections, json, sys
 defaut, options, officiel = (json.load(open(f)) for f in sys.argv[1:4])
 rate = False
 def dit(ok, quoi):
@@ -100,6 +100,19 @@ for nom, ligne in sorted(defaut["lignes"].items()):
         ("obsolete=deny", "elevateprivileges=deny", "spawn=deny", "resourcecontrol=deny")), f"{nom} : filtre d'appels système de QEMU, complet")
     dit(not [x for x in INTERDITS if x in texte], f"{nom} : ni USB, ni partage de dossier, ni renvoi de port, ni VNC, ni prise TCP"
         + "".join(" [" + x + "]" for x in INTERDITS if x in texte))
+    # La liste FERMÉE des options, et combien de fois chacune : une option de trop (« -smbios », un second « -cpu ») se voit.
+    compte_options, i, inattendu = collections.Counter(), 1, []
+    while i < len(ligne):
+        if not ligne[i].startswith("-"): inattendu.append(ligne[i])
+        compte_options[ligne[i]] += 1
+        i += 1 if ligne[i] in ("-nodefaults", "-no-user-config") else 2
+    reseau = 2 if nom == "passerelle" else 1
+    permis = {o: 1 for o in ("-name", "-nodefaults", "-no-user-config", "-sandbox", "-machine", "-cpu", "-m", "-smp", "-uuid", "-rtc", "-boot",
+        "-display", "-parallel", "-drive", "-spice", "-audiodev", "-monitor")}
+    permis.update({"-object": 2, "-chardev": 2, "-global": 4, "-netdev": reseau, "-device": 17 + 2 * (reseau - 1)})
+    dit(dict(compte_options) == permis and not inattendu, f"{nom} : ces options-là et aucune autre"
+        + "".join(f" [{o} : {compte_options[o]} au lieu de {permis.get(o, 0)}]" for o in sorted(set(permis) | set(compte_options)) if compte_options[o] != permis.get(o, 0)))
+    dit(valeurs(ligne, "-object") == ["memory-backend-ram,id=pc.ram,size=1908M", "rng-random,id=hasard,filename=/dev/random"], f"{nom} : mémoire et hasard, comme Whonix")
     # Le matériel que voit l'invité : celui de Whonix, exactement (whonix-officiel.json).
     ref = officiel["passerelle" if nom == "passerelle" else "poste"]
     appareils = [json.loads(v) for v in valeurs(ligne, "-device")]
@@ -108,7 +121,7 @@ for nom, ligne in sorted(defaut["lignes"].items()):
     dit(trier(vus) == trier(ref["device"]), f"{nom} : les {len(vus)} périphériques de Whonix, aux mêmes places, et eux seuls")
     for a in set(trier(vus)) ^ set(trier(ref["device"])): print("         écart :", a)
     seul = lambda o: (valeurs(ligne, o) or [""])[0]
-    dit(sorted(x for x in seul("-machine").split(",") if x not in ("q35", "accel=kvm")) == ref["machine"] and seul("-cpu") == ref["cpu"]
+    dit(sorted(x for x in seul("-machine").split(",") if x not in ("q35", "accel=kvm")) == ref["machine"] and {"q35", "accel=kvm"} <= set(seul("-machine").split(",")) and seul("-cpu") == ref["cpu"]
         and seul("-smp") == ref["smp"] and seul("-rtc") == ref["rtc"] and seul("-boot") == ref["boot"]
         and int(seul("-m")[:-1]) * 1024 == ref["memoireKio"] and sorted(valeurs(ligne, "-global")) == ref["global"],
         f"{nom} : carte mère, processeur, cœurs, mémoire et horloges de Whonix")
@@ -123,7 +136,7 @@ for nom, ligne in sorted(defaut["lignes"].items()):
         f"{nom} : fenêtre par une prise locale, sans presse-papiers ni transfert de fichiers")
     reseaux = valeurs(ligne, "-netdev")
     interne = "wx-gw" if nom == "passerelle" else "wx-modele" if nom == "modele" else "wx-p" + nom[-1]
-    tap = f"tap,id=interne,ifname={interne},script=no,downscript=no,vhost=off"
+    tap = f"tap,id=interne,ifname={interne},script=no,downscript=no,vhost=off,vnet_hdr=off"
     if nom == "passerelle":
         dit(reseaux == ["user,id=externe,ipv6=off", tap], f"{nom} : carte externe sans renvoi de port, puis carte interne ({interne})")
     else:
@@ -488,7 +501,8 @@ bien "le vrai script monte le pont sans adresse ni IPv6, postes isolés entre eu
 mkdir -p /var/lib/igor/whonix /run/igor-whonix-passerelle /run/igor-whonix-modele
 "$QEMU/bin/qemu-img" create -q -f qcow2 /var/lib/igor/whonix/poste.qcow2 64M
 "$QEMU/bin/qemu-img" create -q -f qcow2 /var/lib/igor/whonix/passerelle.qcow2 64M
-chown 793:792 /var/lib/igor/whonix/poste.qcow2   # comme igor-whonix-installer : au compte du modèle, lisible du groupe des postes; chmod 0640 /var/lib/igor/whonix/poste.qcow2
+chown 793:792 /var/lib/igor/whonix/poste.qcow2   # comme igor-whonix-installer : au compte du modèle, lisible du groupe des postes
+chmod 0640 /var/lib/igor/whonix/poste.qcow2
 chown 791:0 /var/lib/igor/whonix/passerelle.qcow2; chmod 0600 /var/lib/igor/whonix/passerelle.qcow2
 chown 791 /run/igor-whonix-passerelle; chown 793 /run/igor-whonix-modele; chmod 0700 /run/igor-whonix-passerelle /run/igor-whonix-modele
 chmod 1777 /tmp

@@ -7,8 +7,9 @@ import qs
 // le gardien de veille, qui lance l'écran de verrouillage) ; un mot de passe éventuel est demandé par polkit.
 Singleton {
     // Rester éveillé : ni verrouillage, ni écran éteint, ni veille d'eux-mêmes (la barre retient le compositeur). Super + L, le
-    // capot et la veille demandée marchent toujours. Jamais gardé d'une session à l'autre : l'oublier ne dure pas.
-    property bool eveil: Quickshell.env("IGOR_DEMO_EVEIL") === "1"
+    // capot et la veille demandée marchent toujours, et verrouiller l'éteint (nixos/verrou.nix) : sinon l'écran verrouillé
+    // resterait allumé, sans veille. Jamais gardé d'une session à l'autre : l'oublier ne dure pas.
+    property bool eveil: Theme.demo && Quickshell.env("IGOR_DEMO_EVEIL") === "1"
     function basculerEveil() { eveil = !eveil; }
     function lancer(arguments_) { if (Theme.demo) return; Quickshell.execDetached(arguments_); }
     function verrouiller() { lancer(["loginctl", "lock-session"]); }

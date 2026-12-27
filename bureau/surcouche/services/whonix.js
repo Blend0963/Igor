@@ -25,6 +25,8 @@ function etat(lu, tunnelMonte) {
     var seule = lu.veille === "horloge" || lu.veille === "reconnexion";
     if (lu.passerelle === "fin") return seule ? "recale" : "fin";
     if (!tunnelMonte) return "coupee";
+    // L'heure a décroché mais sa fenêtre est ouverte (on ne coupe pas une mise à jour) : jamais vert tant qu'elle est fausse.
+    if (lu.passerelle === "marche" && lu.veille === "remis") return "heure";
     if (lu.passerelle === "marche" && lu.pont && lu.liaisons > 0) return "reliee";
     if (lu.passerelle === "demarre" || lu.age < PATIENCE) return seule ? "recale" : "demarre";
     return lu.veille === "abandon" ? "bloquee" : lu.veille === "repos" ? "repos" : "attente";
@@ -34,6 +36,7 @@ function etat(lu, tunnelMonte) {
 var VUES = {
     arret: { ton: "", mot: "", souffle: false }, reliee: { ton: "vert", mot: "", souffle: false },
     repos: { ton: "", mot: "", souffle: false },
+    heure: { ton: "ambre", mot: "Heure à recaler", souffle: false },
     coupee: { ton: "ambre", mot: "", souffle: false }, attente: { ton: "ambre", mot: "Tor attend", souffle: false },
     demarre: { ton: "ambre", mot: "Tor démarre…", souffle: true }, recale: { ton: "ambre", mot: "Tor se recale…", souffle: true },
     fin: { ton: "ambre", mot: "Tor s'éteint…", souffle: true }, bloquee: { ton: "rouge", mot: "Tor bloqué", souffle: false }

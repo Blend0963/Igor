@@ -69,7 +69,8 @@ in
   # igor-surcouche <geste>    lui demande un geste, c'est-à-dire « quickshell ipc call igor <geste> » :
   #                           parler, volet, lanceur, machines, concentration, telephone, reglages, aide, ecran, fermer,
   #                           sonPlus, sonMoins, muet, lumierePlus, lumiereMoins,
-  #                           voixDebut, voixFin (la touche d'Igor enfoncée, puis relâchée)
+  #                           voixDebut, voixFin (la touche d'Igor enfoncée, puis relâchée),
+  #                           finEveil (l'écran se verrouille : la veille reprend ses droits)
   # Un geste n'est jamais qu'un mot de cette liste : rien d'autre n'est transmis.
   # Sans surcouche, ou si elle ne répond pas : le son et la luminosité se règlent quand même (directement),
   # le lanceur et les notifications de secours prennent la place.
@@ -86,7 +87,7 @@ in
         lumierePlus) exec ${lumiere} -e4 -n2 set 5%+ ;;
         lumiereMoins) exec ${lumiere} -e4 -n2 set 5%- ;;
         lanceur | machines) exec ${lib.getExe pkgs.fuzzel} ;;
-        fermer | voixFin) exit 0 ;;
+        fermer | voixFin | finEveil) exit 0 ;;
         *) exec ${pkgs.libnotify}/bin/notify-send --app-name=Igor "Igor" "La surcouche du bureau ne répond pas." ;;
       esac
     }
@@ -105,7 +106,7 @@ in
           exec ${lib.getExe pkgs.quickshell}
         fi
         exec ${lib.getExe pkgs.mako} ;;
-      parler|volet|lanceur|machines|concentration|telephone|reglages|aide|ecran|fermer|sonPlus|sonMoins|muet|lumierePlus|lumiereMoins|voixDebut|voixFin)
+      parler|volet|lanceur|machines|concentration|telephone|reglages|aide|ecran|fermer|sonPlus|sonMoins|muet|lumierePlus|lumiereMoins|voixDebut|voixFin|finEveil)
         if [ -n "$dossier" ] && [ -f "$dossier/shell.qml" ]; then
           QS_CONFIG_PATH="$dossier" ${lib.getExe pkgs.quickshell} ipc call igor "$geste" >/dev/null 2>&1 && exit 0
         fi
