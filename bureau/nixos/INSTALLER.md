@@ -2,7 +2,7 @@
 
 Pour un Framework 13 (AMD 7040), juste après l'installateur graphique de NixOS. Comptez une heure, dont beaucoup de téléchargement.
 
-> **Ce qui est essayé, et ce qui ne l'est pas.** Toute la configuration a été *évaluée* par Nix (elle est cohérente, chaque option existe). La configuration de Hyprland a été vérifiée par Hyprland lui-même (`--verify-config`), les règles du coupe-circuit ont été chargées dans un vrai noyau, dans un réseau isolé, et la surcouche (barre, volet, réglages rapides) a tourné sur un banc sans écran, avec des données fictives. La cloison du navigateur isolé a été essayée avec une sonde à la place du navigateur, dans un bureau sans écran qui n'est pas Hyprland (la sonde y vérifie que l'écran reçu est celui du compositeur du navigateur, pas celui du bureau) ; la machine jetable a été construite et démarrée une fois, en émulation lente (sans KVM), jusqu'au fichier ouvert en lecture seule : ni son réseau coupé ni sa fenêtre sous Hyprland n'ont été regardés ; USBGuard n'a été qu'évalué (il n'y a pas d'USB sur le banc). **Rien n'a tourné sur un vrai portable** : ni l'écran, ni le flou, ni le verrouillage, ni l'empreinte, ni le tunnel, ni le son, ni la luminosité. Suivez la partie « À vérifier » à la fin, et lisez la partie « Revenir en arrière » **avant** de commencer.
+> **Ce qui est essayé, et ce qui ne l'est pas.** Toute la configuration a été *évaluée* par Nix (elle est cohérente, chaque option existe). La configuration de Hyprland a été vérifiée par Hyprland lui-même (`--verify-config`), les règles du coupe-circuit ont été chargées dans un vrai noyau, dans un réseau isolé, et la surcouche (barre, volet, réglages rapides) a tourné sur un banc sans écran, avec des données fictives. La cloison du navigateur isolé a été essayée avec une sonde à la place du navigateur, dans un bureau sans écran qui n'est pas Hyprland (la sonde y vérifie que l'écran reçu est celui du compositeur du navigateur, pas celui du bureau ; son serveur de son y joue dans le tuyau, lu par un faux lecteur ; le geste du presse-papiers y passe dans les deux sens). Le bac de la machine jetable a été essayé de même, avec une sonde puis avec le vrai QEMU sans machine invitée ; son pare-feu a été chargé dans un vrai noyau (sans IPv6 sur le banc : le refus de l'IPv6 n'y est pas essayé). **La machine jetable elle-même n'a pas été démarrée dans son bac** (il faut KVM) : ni son bureau, ni un lien ouvert dans son navigateur, ni son réseau vu de l'intérieur. L'habillage n'a pas été vu à l'écran (seule la configuration du terminal est vérifiée par le terminal lui-même). La pause du coupe-circuit a été essayée sur ses règles, pas avec systemd ni polkit. USBGuard n'a été qu'évalué (il n'y a pas d'USB sur le banc). **Rien n'a tourné sur un vrai portable** : ni l'écran, ni le flou, ni le verrouillage, ni l'empreinte, ni le tunnel, ni le son, ni la luminosité. Suivez la partie « À vérifier » à la fin, et lisez la partie « Revenir en arrière » **avant** de commencer.
 
 Quelques mots de NixOS, pour s'y retrouver :
 
@@ -45,7 +45,7 @@ sudo curl -L -o igor.nix  https://raw.githubusercontent.com/Blend0963/Igor/maste
 sudo nano igor.nix
 ```
 
-Dans `igor.nix`, changez : `utilisateur` (le nom de votre compte), `piece`, `wifiMaison` (les noms de vos réseaux Wi-Fi), `clavier.disposition`. C'est le seul fichier que vous aurez à retoucher par la suite.
+Dans `igor.nix`, changez : `utilisateur` (le nom de votre compte), `piece`, `wifiMaison` (les noms de vos réseaux Wi-Fi). Le reste est déjà réglé : clavier **français AZERTY** (`clavier.disposition = "fr"`), **10 versions du système** gardées au démarrage (`versionsGardees`), les applications de base et l'habillage. C'est le seul fichier que vous aurez à retoucher par la suite.
 
 > Tant que ce travail n'est pas fusionné dans `master`, ces deux adresses n'existent pas encore : remplacez `master` par le nom de la branche, et dans `flake.nix` écrivez `igor.url = "github:Blend0963/Igor?dir=bureau&ref=NOM-DE-LA-BRANCHE";`.
 
@@ -68,7 +68,7 @@ Vérifiez quatre lignes (ajoutez celles qui manquent) :
 | `DNS = …` | `[Interface]` | le DNS de la maison, imposé tant que le tunnel est monté |
 | `FwMark = 51820` | `[Interface]` | la marque par laquelle le coupe-circuit reconnaît WireGuard |
 | `AllowedIPs = 0.0.0.0/0, ::/0` | `[Peer]` | tout passe par le tunnel |
-| `Endpoint = 203.0.113.7:51820` (exemple) | `[Peer]` | de préférence **une adresse en chiffres** : un nom ne peut pas être résolu tant que le coupe-circuit est fermé |
+| `Endpoint = 203.0.113.7:51820` (exemple) | `[Peer]` | **une adresse en chiffres** : c'est le cas attendu (et le vôtre). Un nom ne peut pas être résolu tant que le coupe-circuit est fermé : il faudrait `igor-portail` à chaque démarrage hors de la maison |
 
 Ne mettez jamais ce fichier dans `/etc/nixos` : ce dossier-là est recopié dans un endroit lisible de tous. Une fois le fichier en place, effacez la copie de la clé USB ou de votre dossier personnel.
 
@@ -102,6 +102,10 @@ Au redémarrage, l'accueil demande votre mot de passe, puis le bureau s'ouvre : 
 | **Super + Q** | fermer la fenêtre |
 
 Si la barre n'apparaît pas, le bureau marche quand même (terminal, verrouillage, fenêtres) : voir « Revenir en arrière ».
+
+**Les applications de base** : Nautilus (les fichiers, par le lanceur), foot (le terminal, Super + Entrée), Firefox, et distrobox avec podman (`applications.distrobox = true;`). **distrobox n'est pas une cloison** : un conteneur distrobox voit votre dossier personnel (vos clés et celle d'Igor comprises) et partage le réseau du portable. Son trafic passe par le coupe-circuit comme celui de tout programme (essayé pour le chemin que prend le trafic d'un conteneur sans privilège ; pas avec un vrai conteneur).
+
+**L'habillage** (`habillage.enable = true;`) met ces applications aux couleurs d'Igor : la palette et les marges du terminal, Nautilus en sombre avec les polices d'Igor, la barre et les onglets de Firefox. Ce ne sont que des couleurs, des polices et des feuilles de style du portable : rien n'est téléchargé, aucune extension ni aucun thème n'est installé, aucun réglage de sécurité n'est touché (le seul réglage de Firefox ajouté est celui qui lui fait lire sa feuille de style). Vos propres feuilles ne sont jamais remplacées. Pour Firefox, la feuille est posée dans votre profil à son premier lancement, et se voit au lancement suivant (`igor-habillage-firefox` la pose tout de suite). Le terminal garde une police à chasse fixe (Noto Sans Mono) : Barlow et Rubik n'en sont pas. **Rien de cela n'a été vu à l'écran** : si un détail gêne, `habillage.enable = false;`.
 
 Par la suite, après chaque changement de `igor.nix` : la même commande `sudo nixos-rebuild switch --flake /etc/nixos#portable`. Pour mettre à jour NixOS et Igor : `cd /etc/nixos && sudo nix flake update`, puis la même commande.
 
@@ -226,27 +230,43 @@ Ce que cela ne fait pas : USBGuard ne reconnaît pas un appareil avec certitude 
 
 Deux outils pour séparer ce qui est sensible ou douteux du reste. Ce sont des gestes à vous : ni Igor ni le site ne les lancent. **Ce n'est pas Qubes** : lisez ce que chacun ne protège pas.
 
-**Le navigateur isolé** (`navigateurIsole.enable = true;`) : dans le lanceur, « Navigateur isolé », ou `igor-navigateur-banque`. Un navigateur à part, pour la banque ou les impôts : son propre profil (aucune extension, aucun mot de passe, aucun historique partagé avec le navigateur de tous les jours), enfermé dans une cloison d'où il ne voit ni votre dossier personnel, ni vos clés SSH et GPG, ni la configuration et la prise d'Igor. **Il s'ouvre dans sa propre fenêtre, avec son propre écran** : un petit compositeur (« cage ») tourne entre lui et votre bureau, et le navigateur ne parle qu'à lui. Il ne peut donc ni taper à votre place dans une autre fenêtre, ni capturer votre écran, ni lire votre presse-papiers. Ses fichiers sont dans `~/.local/share/igor/navigateur-isole/` : `profil/`, et `Téléchargements/`, le seul endroit où il peut déposer un fichier (et le seul où vous pouvez lui en donner un). Votre navigateur ordinaire ne change pas.
+**Le navigateur isolé** (`navigateurIsole.enable = true;`) : dans le lanceur, « Navigateur isolé », ou `igor-navigateur-banque`. Un navigateur à part, pour la banque ou les impôts : son propre profil (aucune extension, aucun mot de passe, aucun historique partagé avec le navigateur de tous les jours), enfermé dans une cloison d'où il ne voit ni votre dossier personnel, ni vos clés SSH et GPG, ni la configuration et la prise d'Igor. **Il garde ses sessions** d'une fois sur l'autre (vous restez connecté à votre banque si elle le permet) : son profil est sur le disque. **Il s'ouvre dans sa propre fenêtre, avec son propre écran** : un petit compositeur (« cage ») tourne entre lui et votre bureau, et le navigateur ne parle qu'à lui. Il ne peut donc ni taper à votre place dans une autre fenêtre, ni capturer votre écran, ni lire votre presse-papiers. Ses fichiers sont dans `~/.local/share/igor/navigateur-isole/` : `profil/`, et `Téléchargements/`, le seul endroit où il peut déposer un fichier (et le seul où vous pouvez lui en donner un). Votre navigateur ordinaire ne change pas.
 
 - Il protège : vos fichiers et vos clés d'une page ou d'une extension malveillante dans ce navigateur ; votre session bancaire de ce qui traîne dans le navigateur de tous les jours.
-- Il protège aussi, même si le navigateur lui-même est pris par une page : votre écran, votre clavier et votre presse-papiers (il n'a que sa fenêtre), et les logiciels X11 (il ne voit pas XWayland).
-- Le prix : **pas de copier-coller** entre le bureau et ce navigateur (un mot de passe se tape, ou s'enregistre dans ce navigateur) ; ni son, ni micro, ni caméra ; les raccourcis du bureau (Super + …) restent ceux du bureau.
-- Il ne protège pas : du reste du portable (un programme malveillant dans votre session lit son dossier comme vous) ; d'une faille du noyau, de la carte graphique ou de « cage » ; de ce qui écoute sur le portable lui-même (il a le même réseau que le reste, par le tunnel). Si un dossier de son profil a été remplacé par un lien, il refuse de démarrer et le dit.
-- Non essayé sur un vrai bureau Hyprland (fenêtre, taille, clavier) : essayé ici dans un bureau sans écran. S'il ne s'ouvre pas, lancez `igor-navigateur-banque` dans un terminal pour lire l'erreur.
+- Il protège aussi, même si le navigateur lui-même est pris par une page : votre écran, votre clavier et votre presse-papiers (il n'a que sa fenêtre), votre micro et votre caméra (il n'en a pas), et les logiciels X11 (il ne voit pas XWayland).
+- Il ne protège pas : du reste du portable (un programme malveillant dans votre session lit son dossier comme vous, ses sessions ouvertes comprises) ; d'une faille du noyau, de la carte graphique ou de « cage » ; de ce qui écoute sur le portable lui-même (il a le même réseau que le reste, par le tunnel). Si un dossier de son profil a été remplacé par un lien, il refuse de démarrer et le dit.
+- Les raccourcis du bureau (Super + …) restent ceux du bureau.
 
-**La machine jetable** (`machineJetable.enable = true;`) : `igor-jetable facture.pdf`, ou « Ouvrir dans une machine jetable » sur un fichier. Une petite machine virtuelle s'ouvre dans une fenêtre, avec **une copie** du fichier, en lecture seule ; à la fermeture, tout ce qui s'y est passé est perdu. Pas de réseau, pas de disque, aucun accès à votre dossier personnel, et rien n'en revient vers le portable (ni fichier, ni presse-papiers). `igor-jetable --reseau` lui donne le réseau, pour cette fois seulement ; `igor-jetable` seul ouvre une machine vide.
+Deux ouvertures, chacune derrière une option (l'exemple les allume ; `false` les referme) :
 
+- **Le son** (`navigateurIsole.son = true;`) : **en sortie seulement**. Le navigateur n'a toujours ni micro ni caméra, et ne reçoit pas le système de son du portable : il joue dans un tuyau à sens unique, qu'un petit lecteur du bureau lit. *Ce que cela rouvre* : un navigateur pris par une page peut faire du bruit (au volume du portable), et ce qu'il joue est lu par un programme de votre session (des échantillons bruts : il n'y a rien à décoder). Rien ne revient par ce tuyau. Un léger retard du son est possible (non mesuré).
+- **Le copier-coller** (`navigateurIsole.pressePapiers = true;`) : **un geste, un sens à la fois, du texte seulement**. Rien n'est synchronisé. Dans le lanceur : « Coller dans le navigateur isolé » (ou `igor-navigateur-presse-papiers vers`) copie une fois le texte du presse-papiers du bureau dans celui du navigateur ; « Copier depuis le navigateur isolé » (`… depuis`) fait l'inverse. 64 Kio au plus, ni image ni fichier, caractères de commande retirés. *Ce que cela rouvre* : ce que vous envoyez « vers » devient lisible du navigateur (n'y envoyez que ce que vous allez coller) ; ce que vous prenez « depuis » a été choisi par le navigateur, donc peut-être par une page : **relisez-le avant de le coller dans un terminal**. Il rejoint aussi l'historique du presse-papiers du bureau (voir plus bas). Dans sa fenêtre, le geste peut faire clignoter l'écran un instant (non vu à l'écran ici).
+- Non essayé sur un vrai bureau Hyprland (fenêtre, taille, clavier, son entendu) : essayé ici dans un bureau sans écran. S'il ne s'ouvre pas, lancez `igor-navigateur-banque` dans un terminal pour lire l'erreur.
+
+**La machine jetable** (`machineJetable.enable = true;`) : `igor-jetable facture.pdf`, ou « Ouvrir dans une machine jetable » sur un fichier. Une petite machine virtuelle s'ouvre dans une fenêtre, avec **une copie** du fichier, en lecture seule ; à la fermeture, tout ce qui s'y est passé est perdu. Pas de réseau, pas de disque, aucun accès à votre dossier personnel, et rien n'en revient vers le portable (ni fichier, ni presse-papiers, ni son). `igor-jetable` seul ouvre une machine vide.
+
+- **La machine est elle-même enfermée.** Le programme qui la fait tourner (QEMU, et ses petits serveurs de fichiers) ne tourne jamais en administrateur, et vit dans un bac comme celui du navigateur isolé : il ne voit ni votre dossier personnel, ni vos clés, ni la configuration et la prise d'Igor, ni l'écran du bureau (elle a son propre compositeur, comme le navigateur isolé) ; seulement les logiciels du portable (en lecture seule), la copie du fichier (en lecture seule) et un dossier de travail jetable. QEMU a en plus son propre filtre (`-sandbox`), et le moins d'appareils virtuels possible : ni port série, ni son, ni disque, ni partage en écriture, aucun appareil USB du portable (il reste un contrôleur USB virtuel pour le pointeur de la souris), pas de carte réseau tant que vous ne la demandez pas.
 - Elle protège : le portable d'un fichier piégé (un PDF, une image, une archive) : ce qu'il déclenche reste dans la machine, sans réseau pour appeler dehors, et disparaît.
-- Elle ne protège pas : d'une faille de la machine virtuelle elle-même (QEMU, KVM), rare mais qui donnerait votre session ; avec `--reseau`, la machine joint Internet et aussi ce qui écoute sur le portable. Elle lit les logiciels du portable (le dossier `/nix/store`) : elle sait donc ce qui est installé.
+- Elle ne protège pas : d'une faille de la machine virtuelle (QEMU, KVM) **suivie** d'une sortie du bac (une faille du noyau, par exemple) : c'est rare, mais ce n'est pas impossible. Elle lit les logiciels du portable (le dossier `/nix/store`) : elle sait donc ce qui est installé.
+
+**Ouvrir un lien douteux** : `igor-jetable --lien https://exemple.example/page`, ou dans le lanceur « Ouvrir un lien dans une machine jetable » (copiez d'abord le lien : il est pris dans le presse-papiers). La machine s'ouvre avec un navigateur sur cette adresse, **avec le réseau le temps de la visite** ; à la fermeture, tout est perdu. `igor-jetable --reseau` donne ce même réseau à une machine sans lien.
+
+- **L'adresse est vérifiée** avant tout : `http://` ou `https://` seulement, un nom de machine ordinaire, 2 048 caractères au plus, sans espace ni guillemet. Elle est écrite dans un fichier que la machine ne peut que lire, et revérifiée dedans ; elle n'est jamais donnée à un interpréteur de commandes.
+- **Le réseau de la machine ne va que vers l'extérieur.** Elle ne peut joindre ni le portable, ni le réseau de la maison, ni les adresses du tunnel. *Ce qui est refusé, précisément* : les plages privées et réservées (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `169.254.0.0/16`, `127.0.0.0/8`, `0.0.0.0/8`, `192.0.0.0/24`, `198.18.0.0/15`, la diffusion et le multicast) et **toute l'IPv6**. *Comment* : la machine vit dans un réseau à part, dont le pare-feu est chargé avant elle et hors de sa portée ; ses connexions sortent ensuite comme celles d'un programme ordinaire, donc par le coupe-circuit. *Comment c'est vérifié* : ces règles sont chargées dans un vrai noyau, chaque plage y est refusée et des adresses publiques y sortent ; depuis le bac, un service qui écoute sur le portable est injoignable (`bureau/nixos/essai-cloisons.sh`). Ce n'est pas vérifié depuis l'intérieur d'une vraie machine, ni pour l'IPv6 (le banc n'en a pas).
+- Ce qui reste : les noms sont résolus par le DNS de la maison (la machine peut donc *demander* un nom interne ; son adresse, elle, est refusée) ; un service de la maison publié sur une adresse **publique** reste joignable, comme de partout. Si votre maison a des adresses publiques en interne, ajoutez-les : `machineJetable.plagesInterdites = [ "203.0.113.0/24" ];`.
+- **Le site visité voit l'adresse de la maison.** Le trafic de la machine sort par le portable, donc par le tunnel de la maison quand il est monté : pour le site, la visite vient de chez vous (et votre routeur la voit passer). Il n'y a pas de moyen simple de l'éviter sans affaiblir le coupe-circuit : faire sortir la machine hors du tunnel serait justement la fuite qu'il empêche, et cela n'est pas proposé. La seule voie qui ne l'affaiblit pas serait un anonymiseur *dans* la machine (son trafic passe toujours par le tunnel, puis par lui) : ce n'est ni installé ni essayé ici.
+- Un navigateur dans 2 Go de mémoire, sans disque : assez pour une page ordinaire. Pour un site lourd : `machineJetable.memoire = 4096;`.
+- Rien de cela n'a tourné sur un vrai portable : si la machine ne s'ouvre pas, lancez la commande dans un terminal pour lire l'erreur.
 
 **Ce que les deux cloisons peuvent lire malgré tout** : le dossier `/nix/store`, lisible de tous. Il ne contient aucun fichier personnel ni aucune clé, mais il contient la configuration du portable, donc ce que vous avez écrit dans `igor.nix` : le nom de votre compte, le nom de vos Wi-Fi de la maison, la pièce. N'écrivez jamais un secret dans un fichier `.nix`.
 
-**Le presse-papiers garde un historique sur le disque** (`~/.cache/cliphist`) : un mot de passe copié y reste, lisible de tout programme de votre session. `cliphist wipe` le vide. (Ce que vous copiez dans le navigateur isolé n'y va pas : il a son propre presse-papiers.)
-- La première construction télécharge environ 1,2 Go. Elle prend 2 Go de mémoire (`igor.portable.machineJetable.memoire`). Pour lire d'autres formats : `igor.portable.machineJetable.paquets = pkgs: [ pkgs.libreoffice ];`.
+**Le presse-papiers garde un historique sur le disque** (`~/.cache/cliphist`) : un mot de passe copié y reste, lisible de tout programme de votre session. `cliphist wipe` le vide. (Ce que vous copiez dans le navigateur isolé n'y va pas : il a son propre presse-papiers. Ce que vous en ramenez par « Copier depuis le navigateur isolé », si.)
+
+- La première construction de la machine jetable télécharge environ 1,2 Go. Elle prend 2 Go de mémoire (`igor.portable.machineJetable.memoire`). Pour lire d'autres formats : `igor.portable.machineJetable.paquets = pkgs: [ pkgs.libreoffice ];`.
 
 ## Revenir en arrière
 
-NixOS garde les versions d'avant. Rien de ce qui suit n'efface vos fichiers.
+NixOS garde les versions d'avant : les **10 dernières** sont proposées au démarrage (`versionsGardees` dans `igor.nix` ; c'est la limite du menu de démarrage, les plus anciennes restent sur le disque jusqu'à un ménage, `sudo nix-collect-garbage -d`). Rien de ce qui suit n'efface vos fichiers.
 
 ### Revenir à la version précédente, au démarrage
 
@@ -271,20 +291,34 @@ Le coupe-circuit ne laisse rien sortir hors du tunnel. Si le fichier WireGuard e
 
 1. **Corriger le tunnel** : `sudo nano /etc/igor/maison.conf`, puis `sudo systemctl restart wg-quick-maison`. Vérifiez : `sudo wg show` doit montrer une « latest handshake » récente.
 2. **Un Wi-Fi à page d'accueil** (hôtel, train) : `igor-portail` ouvre le web deux minutes (voir étape 7).
-3. **Lever le coupe-circuit jusqu'au prochain redémarrage** :
+3. **La maison est en panne pour un moment** (le tunnel ne monte plus, donc plus d'Internet) : mettez le coupe-circuit en pause.
+
+   ```sh
+   igor-tunnel pause      # le tunnel descend, tout sort à découvert ; la fenêtre du système demande votre mot de passe
+   igor-tunnel etat       # où l'on en est
+   igor-tunnel reprise    # referme le coupe-circuit, puis relance le tunnel
+   ```
+
+   - Pendant la pause, **tout le portable sort à découvert**, sans la maison : le réseau où vous êtes voit votre trafic, les sites voient son adresse. **Le navigateur isolé et les machines jetables sortent eux aussi à découvert.** Ce qui *traverse* le portable (un partage de connexion) reste refusé.
+   - Une **pastille rouge « Hors tunnel »** reste dans la barre tant que la pause dure, et une notification le dit à l'entrée. Un appui sur la pastille propose « Reprendre le tunnel ? », un second le demande (avec la même fenêtre du système).
+   - La pause dure jusqu'à `igor-tunnel reprise`, jusqu'à une reconstruction du système, ou jusqu'au **prochain redémarrage** : rien n'est écrit sur le disque, et au démarrage le coupe-circuit est toujours fermé.
+   - `reprise` referme d'abord, puis relance le tunnel. Si le tunnel ne monte pas, le coupe-circuit **reste fermé** (plus de réseau) et la commande le dit ; `igor-tunnel pause` permet de ressortir.
+   - **Qui peut la lancer** : vous, par la fenêtre d'administrateur du système, exactement comme `igor-portail` : votre mot de passe, ou le doigt si l'empreinte est activée (voir l'étape 6 : lisez la fenêtre avant de poser le doigt ; `igor.portable.empreinte = false;` revient au mot de passe seul). **Ni Igor ni le site ne peuvent la lancer** : le service d'Igor ne fait que lire si elle est en cours, pour la pastille. Un programme de votre session peut faire apparaître cette fenêtre : ne confirmez que la demande que vous venez de faire.
+4. **Lever le coupe-circuit jusqu'au prochain redémarrage**, si `igor-tunnel` ne répond pas :
 
    ```sh
    sudo nft delete table inet igor_coupe_circuit
    ```
 
-   Le réseau sort alors **à découvert**, sans le tunnel. Au redémarrage suivant (ou à la prochaine reconstruction), le coupe-circuit revient.
-4. **S'en passer durablement** : dans `/etc/nixos/igor.nix`, écrivez `coupeCircuit = false;` dans `igor.tunnel`, puis reconstruisez (`sudo nixos-rebuild switch --flake /etc/nixos#portable`). Si la reconstruction réclame le réseau, faites d'abord le point 3.
-5. **Si rien de cela ne marche** : revenez à la version précédente au démarrage (ci-dessus).
+   Le réseau sort alors **à découvert**, sans le tunnel, et sans pastille dans la barre. Au redémarrage suivant (ou à la prochaine reconstruction), le coupe-circuit revient.
+5. **S'en passer durablement** : dans `/etc/nixos/igor.nix`, écrivez `coupeCircuit = false;` dans `igor.tunnel`, puis reconstruisez (`sudo nixos-rebuild switch --flake /etc/nixos#portable`). Si la reconstruction réclame le réseau, faites d'abord le point 3.
+6. **Si rien de cela ne marche** : revenez à la version précédente au démarrage (ci-dessus).
 
 ### Ce que le coupe-circuit laisse passer, exactement
 
 - Les paquets de WireGuard, reconnus par leur marque **et** par leur destination : ils ne sortent que vers le point d'accès du tunnel de la maison (adresse et port), relevé sur le tunnel à chaque montée. Sans cela, n'importe quel autre tunnel WireGuard créé dans NetworkManager avec la même marque sortirait à découvert. Votre compte reste dans le groupe `networkmanager` (pour choisir un Wi-Fi) : l'en retirer ne fermerait pas ce trou, puisqu'une session ouverte peut créer ses propres connexions sans lui ; c'est donc la règle du pare-feu qui a été resserrée. Si l'adresse de la maison change pendant que le tunnel est monté, relancez-le (`sudo systemctl restart wg-quick-maison`, ou `sudo igor-point-acces`). `igor.tunnel.pointAccesEpingle = false;` revient à la marque seule.
-- Rien ne **traverse** le portable hors du tunnel : un partage de connexion ou une machine virtuelle ne sort que par le tunnel, sinon pas du tout.
+- Rien ne **traverse** le portable hors du tunnel : un partage de connexion ou une machine virtuelle en pont ne sort que par le tunnel, sinon pas du tout. Les conteneurs sans privilège (podman, distrobox) et la machine jetable sortent par un relais qui est un programme ordinaire du portable : ils suivent donc la même règle que lui.
+- Pendant `igor-tunnel pause` (voir plus haut), ce qui part du portable sort à découvert, jusqu'à la reprise ; ce qui le traverse reste refusé.
 - NetworkManager ne démarre qu'une fois le coupe-circuit chargé : si le pare-feu ne se charge pas, il n'y a pas de réseau plutôt qu'un réseau à découvert.
 
 ### Le service d'Igor n'est pas une prison
@@ -322,7 +356,10 @@ Le portable attend que l'écran soit verrouillé avant de s'endormir, dix second
 10. L'empreinte, puis la mise en veille et le réveil (plusieurs fois) : au réveil, l'écran doit être **déjà** verrouillé, sans qu'on voie le bureau. Écran verrouillé, la touche du micro ne doit rien faire.
 11. Les fils : écrivez à Igor dans le volet, et retrouvez le fil sur le téléphone ; continuez-le depuis le téléphone, rouvrez-le dans le volet (« Vos fils »). « Arrêter » pendant une longue réponse. Le lanceur doit trouver un fil par un mot de son titre.
 12. USBGuard : `sudo usbguard list-rules` montre vos appareils ; branchez une clé inconnue : la notification apparaît, la clé ne se monte pas ; « Autoriser cette fois » la rend utilisable. **Mettez en veille et réveillez** : l'empreinte, la caméra, le Bluetooth et le clavier doivent toujours marcher (sinon : `usbguard list-devices`, et l'étape 8). Verrouillez, branchez la clé : elle reste bloquée.
-13. Les cloisons : `igor-navigateur-banque` ouvre un navigateur neuf ; dans sa fenêtre « Ouvrir un fichier », votre dossier personnel ne doit pas apparaître ; un téléchargement arrive dans `~/.local/share/igor/navigateur-isole/Téléchargements`. `igor-jetable un-fichier.pdf` ouvre la machine avec le fichier ; dedans, pas de réseau ; refermez, rouvrez : rien n'est resté.
+13. Le navigateur isolé : `igor-navigateur-banque` ouvre un navigateur neuf ; dans sa fenêtre « Ouvrir un fichier », votre dossier personnel ne doit pas apparaître ; un téléchargement arrive dans `~/.local/share/igor/navigateur-isole/Téléchargements`. Fermez-le, rouvrez-le : une session ouverte sur un site doit l'être encore. Jouez une vidéo : le son doit sortir (et le site ne doit trouver ni micro ni caméra). Copiez un mot sur le bureau, « Coller dans le navigateur isolé », collez-le dans une page ; puis l'inverse.
+14. La machine jetable : `igor-jetable un-fichier.pdf` ouvre la machine avec le fichier ; dedans, pas de réseau ; refermez, rouvrez : rien n'est resté. `igor-jetable --lien https://example.org` ouvre la page ; dans la machine, l'adresse de votre routeur et celle du site d'Igor ne doivent **pas** répondre.
+15. La pause du tunnel : `igor-tunnel pause` demande le mot de passe, la pastille rouge « Hors tunnel » apparaît, `curl -m 5 https://example.org` répond sans le tunnel ; `igor-tunnel reprise` referme (la pastille s'en va). Refaites une pause, redémarrez : au retour, pas de pastille, et rien ne sort hors du tunnel.
+16. L'habillage : le terminal, Nautilus et Firefox (après son second lancement) portent les couleurs d'Igor ; le navigateur isolé aussi.
 
 ## Une autre machine qu'un Framework 13 (AMD 7040)
 

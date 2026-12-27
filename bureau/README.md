@@ -135,8 +135,11 @@ Deux choses dans `$XDG_RUNTIME_DIR/igor/` (dossier en 700) ; elles disparaissent
  "telephone": {"joignable": true, "batterie": 64, "enCharge": false, "sonnerie": "vibreur", "vuA": 1700000000000, "sonne": false, "attente": false},
  "machine": {"disqueLibre": 50000000000, "disqueTotal": 200000000000,
              "generation": {"numero": 142, "date": 1700000000000}, "generations": 12},
+ "horsTunnel": false,
  "ligne": "Igor est là"}
 ```
+
+`horsTunnel` dit si le coupe-circuit est en pause (`igor-tunnel pause`, portable NixOS) : le service le **lit** dans un fichier du système (`/run/igor-tunnel/pause`) ; il ne peut ni lancer ni arrêter la pause, et n'en dit rien au site.
 
 - `site` : `relie`, `hors_ligne` ou `refuse`. `presence` : `actif`, `verrouille`, `veille` ou `null`. Les heures sont en millisecondes, les tailles en octets.
 - Toute valeur inconnue vaut `null` ; `telephone` et `machine` peuvent être `null` en entier.
