@@ -79,3 +79,28 @@ def test_le_code_de_l_alarme_n_est_jamais_garde_dans_la_page():
     assert 'c.type = "password"' in alarme and 'autocomplete", "off"' in alarme
     assert alarme.index('champ.value = "";') < alarme.index("A.demander(demande)")        # vidé avant l'envoi
     assert "E.code" not in alarme and "console." not in "".join((PAGE / f).read_text() for f in ("alarme.js", "app.js", "placer.js", "donnees.js"))
+
+
+def test_le_moteur_de_la_page_est_celui_du_mur():
+    """`page/maquette.js` est fabriqué : le moteur du mur, à l'octet près, dans son enveloppe (assembler.mjs)."""
+    moteur = BUREAU.parent / "cards" / "src" / "wall" / "toile" / "toile-maquette.js"
+    if not moteur.exists():      # le dossier bureau/ seul (paquet) : rien à comparer
+        return
+    fabrique = (PAGE / "maquette.js").read_text()
+    assert moteur.read_text().rstrip("\n") in fabrique
+    assert fabrique.startswith("// FABRIQUÉ par bureau/fenetre/assembler.mjs") and fabrique.rstrip().endswith("})();")
+
+
+def test_la_cloison_ne_coupe_jamais_le_bac_a_sable_et_n_ouvre_ni_reseau_ni_dossier_personnel():
+    gabarit = (BUREAU / "fenetre" / "igor-fenetre.sh").read_text()
+    commandes = "\n".join(l for l in gabarit.splitlines() if not l.lstrip().startswith("#"))
+    for mot in ("--unshare-all", "--clearenv", "--die-with-parent", "--new-session", "--cap-drop ALL"):
+        assert mot in commandes
+    assert not re.search(r"no-sandbox|DISABLE_SANDBOX|--share-net|--bind /home|\$HOME|--bind / |--dev-bind / |disable-gpu", commandes)
+    assert set(re.findall(r"--(?:ro-)?bind(?:-try)? (\S+)", commandes)) == {
+        "/nix/store", "/run/opengl-driver", "/etc/localtime", "/sys/dev/char", "/sys/devices", '"$execution/$affichage"', '"$execution/igor/prise"', '"$execution/igor-fenetre"'}
+    # L'hôte et le pont n'écrivent rien : ni fichier, ni journal.
+    for nom in ("pont.py", "hote.py"):
+        code = (BUREAU / "fenetre" / "igor_fenetre" / nom).read_text()
+        assert not re.search(r"\.write\(|import logging|print\(|WriteOnly|ReadWrite|[\"']w[b+]?[\"']|[\"']a[b+]?[\"']", code), nom
+        assert len(re.findall(r"(?<![.\w])open\(", code)) == (1 if nom == "hote.py" else 0), nom      # la page, lue une fois, en lecture

@@ -194,6 +194,13 @@ let
     hl.bind("SUPER + T", lancer(${surcouche "telephone"}))
     hl.bind("SUPER + R", lancer(${surcouche "reglages"}))
     hl.bind("SUPER + F1", lancer(${surcouche "aide"}))
+    ${lib.optionalString (cfg.maison.commande != null) ''
+    -- La fenêtre « Maison » : une commande fixe, sans argument libre. Déjà ouverte, elle revient devant.
+    hl.bind("SUPER + M", lancer(${q "${cfg.maison.commande}/bin/igor-fenetre maison"}))
+    sur("la fenêtre Maison revient devant", function()
+      hl.window_rule({ name = "igor-maison", match = { class = "^igor-maison$" }, focus_on_activate = true })
+    end)
+    ''}
     sur("Super + ? (aide)", function()
       hl.bind("SUPER + SHIFT + question", lancer(${surcouche "aide"}))
     end)

@@ -1,17 +1,18 @@
 #!/bin/sh
 # igor-fenetre : lance la fenêtre « Maison » d'Igor ENFERMÉE (bubblewrap).
-# Ce fichier est un gabarit : les @mots@ sont remplacés par des chemins du magasin Nix (nixos/fenetre.nix) ou par le
+# Ce fichier est un gabarit : les mots entre arobases sont remplacés par des chemins du magasin Nix (nixos/fenetre.nix) ou par le
 # banc d'essai (fenetre/banc/banc.sh), qui lance donc exactement la même cloison que celle qui est livrée.
 #
 # Dans la cloison, le programme ne voit que :
 #   - le magasin Nix, en lecture seule (son code, la page embarquée, Qt, les polices) ;
 #   - la prise du service d'Igor ($XDG_RUNTIME_DIR/igor/prise) et rien d'autre de ce dossier ;
-#   - la prise Wayland de la session (l'affichage) et la carte graphique ;
+#   - la prise Wayland de la session (l'affichage), la carte graphique, le fuseau horaire ;
 #   - son petit dossier $XDG_RUNTIME_DIR/igor-fenetre (une seule fenêtre à la fois).
 # Il n'a PAS : le réseau (aucune interface, pas même la boucle locale), le dossier personnel, les clés, le bus de
 # session, le presse-papiers d'un autre programme, le reste de /run. Son environnement est remis à zéro.
 # Le bac à sable de Chromium reste actif À L'INTÉRIEUR de la cloison (il s'ajoute, il n'est pas remplacé).
 set -eu
+PATH="@chemin@"      # id, mkdir : rien d'autre n'est appelé par son nom
 [ "$(id -u)" -ne 0 ] || { echo "igor-fenetre ne se lance pas en administrateur" >&2; exit 2; }
 execution="${XDG_RUNTIME_DIR:-}"
 case "$execution" in /*) ;; *) echo "igor-fenetre : pas de dossier d'exécution (XDG_RUNTIME_DIR)" >&2; exit 2 ;; esac
@@ -26,6 +27,7 @@ exec @bwrap@ --unshare-all --die-with-parent --new-session --clearenv --cap-drop
     --ro-bind /nix/store /nix/store \
     --proc /proc --dev /dev --tmpfs /tmp --tmpfs /run --dir /tmp/maison \
     --ro-bind-try /run/opengl-driver /run/opengl-driver \
+    --ro-bind-try /etc/localtime /etc/localtime \
     --dev-bind-try /dev/dri /dev/dri --ro-bind-try /sys/dev/char /sys/dev/char --ro-bind-try /sys/devices /sys/devices \
     --dir "$execution" \
     --ro-bind "$execution/$affichage" "$execution/$affichage" \

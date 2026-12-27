@@ -129,6 +129,12 @@ Rien ne se met à jour tout seul. Mais le portable vous dit quand il y a du nouv
 - **Ni le site ni le service d'Igor ne peuvent lancer la mise à jour** : il n'existe ni ordre ni commande pour cela, le service ne fait que lire le fichier du relevé, et la surcouche ne lance qu'une commande fixe, sans argument (essais : `bureau/tests/test_maj.py`). La limite, franchement : un programme de votre session peut ouvrir ce terminal comme vous ; il ne peut pas répondre à `sudo` à votre place. La notification locale porte le nom « Igor · système », que les notifications demandées par le site (« Igor ») ne portent pas ; de toute façon, une notification ne lance rien.
 - **Essayé, et pas essayé.** La commande est essayée à blanc, avec de fausses commandes `nix`, `nixos-rebuild`, `sudo` et `git` (affichage, refus, construction échouée, succès, pause du tunnel) ; le relevé a été essayé une fois contre de vrais dépôts. **Jamais sur un vrai NixOS** : ni les minuteurs, ni le relevé refait quand `flake.lock` change, ni la fenêtre du terminal, ni une vraie mise à jour. Si le relevé gêne ou se trompe : `miseAJour.enable = false;`, et les deux commandes à la main marchent toujours.
 
+### La fenêtre « Maison » (`maison.enable`, allumée par défaut)
+
+**Super + M** ouvre la maquette de la maison sur le PC (voir `bureau/README.md`). Elle ajoute un moteur web embarqué, Qt WebEngine : **environ 0,9 Go** de plus sur le disque. Ce moteur est enfermé : pas de réseau, pas d'accès à votre dossier personnel ; il ne parle qu'au service d'Igor. Pour vous en passer, dans votre `configuration.nix` : `igor.bureau.maison.enable = false;` (les pastilles de la barre et le volet restent).
+
+À vérifier sur le portable, car cela n'a pas pu l'être sans lui : que la maquette se dessine (carte graphique à travers la cloison), que Super + M ramène bien devant une fenêtre déjà ouverte, et que l'heure affichée est la vôtre. Si la maquette ne se dessine pas, la fenêtre montre les pièces en tuiles et le dit.
+
 ## 5. Appairer le portable avec Igor
 
 Appairer, c'est présenter ce portable à Igor, une fois. Le tunnel doit être monté (étape 4), puisque le site d'Igor est dans la maison.

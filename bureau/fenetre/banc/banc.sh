@@ -52,7 +52,7 @@ mkdir "$travail/hostile"; cp "$fenetre"/page/* "$travail/hostile/"; cp "$ici/hos
 # Le gabarit de la cloison, avec les chemins du banc. `@plus@` : ce que le banc ajoute (le dépôt en lecture seule à la
 # place du magasin, le rendu logiciel). Trois rendus : la vraie page, la page hostile, la sonde.
 gabarit() { # $1 page  $2 fichier  [$3 remplace le programme]
-    sed -e "s|@bwrap@|$(command -v bwrap)|; s|@python@|$(command -v "$PY")|; s|@paquet@|$fenetre|; s|@page@|$1|; s|@polices@|$travail/fonts.conf|" \
+    sed -e 's|@chemin@|$PATH|' -e "s|@bwrap@|$(command -v bwrap)|; s|@python@|$(command -v "$PY")|; s|@paquet@|$fenetre|; s|@page@|$1|; s|@polices@|$travail/fonts.conf|" \
         -e "s|@plus@|--ro-bind $fenetre $fenetre --ro-bind $travail/hostile $travail/hostile --ro-bind $travail/fonts.conf $travail/fonts.conf --ro-bind-try /usr /usr --ro-bind-try /lib /lib --ro-bind-try /lib64 /lib64 --ro-bind-try /bin /bin --setenv QTWEBENGINE_CHROMIUM_FLAGS --disable-gpu --setenv QT_QUICK_BACKEND software|" \
         ${3:+-e "s|-P -m igor_fenetre \"\$@\"|$3|"} "$fenetre/igor-fenetre.sh" > "$2"; chmod +x "$2"
 }
