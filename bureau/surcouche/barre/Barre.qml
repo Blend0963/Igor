@@ -114,7 +114,8 @@ PanelWindow {
                     return nom + (l.actif && l.valeur !== null ? " " + Math.round(l.valeur) + " %" : "");
                 }
                 ton: Maison.lampe && Maison.lampe.actif ? "ambre" : ""
-                onActive: fenetre.basculer("volet")
+                // clic : allumer ou éteindre la lampe de la pièce (sans tuile commandable, rien ne part)
+                onActive: { if (Maison.lampe) Maison.basculer(Maison.lampe.id); }
                 onAutre: Fenetre.ouvrir(0)      // clic du milieu ou droit : la fenêtre « Maison »
             }
             Pastille { visible: Lecteur.present; icone: "enceinte"; texte: Lecteur.texte; onActive: Lecteur.basculer() }

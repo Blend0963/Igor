@@ -1,6 +1,7 @@
 pragma Singleton
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import qs
 import "fenetre.js" as Regles
 
@@ -9,6 +10,15 @@ import "fenetre.js" as Regles
 // devant. S'il n'est pas installé (igor.bureau.maison.enable = false), rien ne se passe.
 // Écran verrouillé : la surcouche ne reçoit pas de clic ; la fenêtre, elle, se vide d'elle-même (voir son hôte).
 Singleton {
+    id: fenetre
+    // La fenêtre est-elle installée ? Demandé une fois, au démarrage (en démonstration : oui, pour les captures).
+    property bool presente: Theme.demo
+    function repond(texte) { return presente && Regles.repond(texte); }
+    Process {
+        command: Regles.sonde()
+        running: !Theme.demo
+        onExited: (code, etat) => { fenetre.presente = code === 0; }
+    }
     // rang : 0 pour toute la maison, 1 à 9 pour une pièce. Rien d'autre n'atteint la ligne de commande.
     function ouvrir(rang) { if (Theme.demo) return; Quickshell.execDetached(Regles.commande(rang)); }
 }

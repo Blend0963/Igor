@@ -69,6 +69,13 @@ echo "pgrep \$*" >> "$t/pgrep.log"
 [ -e "$t/verrou" ] && exit 0
 exit 1
 FIN
+# Un faux « igor-fenetre » : la fenêtre Maison n'est pas lancée ici, on note seulement comment elle est demandée.
+cat > "$t/faux-outils/igor-fenetre" <<FIN
+#!/bin/sh
+echo "\$# argument(s) : \$*" >> "$t/fenetre.log"
+FIN
+: > "$t/fenetre.log"
+chmod +x "$t/faux-outils/igor-fenetre"
 chmod +x "$t/faux-outils/xdg-open" "$t/faux-outils/pw-record" "$t/faux-outils/usbguard" "$t/faux-outils/pgrep"
 export IGOR_USBGUARD=1
 : > "$t/usb.log"
@@ -100,7 +107,39 @@ geste telephone; sleep 2
 geste reglages; sleep 2
 grim "$ici/captures/reel-rapide.png"
 
+# --- la fenêtre Maison : le geste, la pastille lampe de la barre (une souris déclarée par pointeur.py), le volet, le lanceur ---
+# Chaque entrée doit lancer la MÊME commande fixe, « igor-fenetre maison », et rien d'autre.
+fenetres() { grep -c '^1 argument(s) : maison$' "$t/fenetre.log"; }
+geste fermer; sleep 0.5
+geste maison; sleep 1
+[ "$(fenetres)" = 1 ] || rate "le geste « maison » n'a pas lancé « igor-fenetre maison »"
+# La pastille lampe : on la cherche dans la capture de la barre (son contour ambre), puis clic du milieu, clic droit, clic.
+grim "$t/barre.png"
+lampe="$(python3 "$ici/pastille.py" "$t/barre.png" 2>/dev/null)"
+if [ -z "$lampe" ]; then rate "la pastille lampe (ambre) n'a pas été trouvée dans la barre"; else
+    actions() { grep "'commande': 'maison_action'" "$t/faux.log" | grep -c "'id': 'a1'"; }
+    avant="$(actions)"
+    clic() { python3 "$ici/pointeur.py" 1440 900 $lampe "$1" || rate "le pointeur du banc n'a pas pu cliquer ($1)"; sleep 1; }
+    clic milieu
+    [ "$(fenetres)" = 2 ] || rate "le clic du milieu sur la pastille lampe n'a pas ouvert la fenêtre Maison"
+    clic droit
+    [ "$(fenetres)" = 3 ] || rate "le clic droit sur la pastille lampe n'a pas ouvert la fenêtre Maison"
+    [ "$(actions)" = "$avant" ] || rate "le clic du milieu ou droit a commandé la lampe"
+    clic gauche; sleep 0.5
+    [ "$(actions)" = "$((avant + 1))" ] || rate "le clic sur la pastille lampe n'a pas basculé la lampe"
+    [ "$(fenetres)" = 3 ] || rate "le clic simple sur la pastille lampe a ouvert la fenêtre Maison"
+    grim "$ici/captures/reel-barre-lampe.png"
+    clic gauche; sleep 3      # la lampe revient à son état (rallumée)
+fi
+geste lanceur; sleep 1
+wtype -s 300 -d 20 "maison"; sleep 1.5
+grim "$ici/captures/reel-lanceur-maison.png"
+wtype -s 400 -k Return; sleep 1.5
+[ "$(fenetres)" = "$(( ${lampe:+2} + 2 ))" ] || rate "Entrée sur la ligne « Maison » du lanceur n'a pas ouvert la fenêtre"
+[ "$(wc -l < "$t/fenetre.log")" = "$(fenetres)" ] || rate "« igor-fenetre » a reçu autre chose que « maison » : $(grep -v '^1 argument(s) : maison$' "$t/fenetre.log" | head -3)"
+
 # --- le lanceur : la maison et les fichiers ---
+deja="$(grep -c "'commande': 'maison_action'" "$t/faux.log")"      # les clics sur la pastille, juste avant
 geste lanceur; sleep 1
 wtype -s 300 -d 20 "bureau"; sleep 3
 grim "$ici/captures/lanceur-maison-fichiers.png"
@@ -110,8 +149,8 @@ grim "$ici/captures/lanceur-maison-fichiers.png"
 wtype -s 400 -k Down -s 400 -k Return; sleep 2
 grep -q "'commande': 'maison', 'q': 'bureau'" "$t/faux.log" || rate "la recherche « maison » n'est pas arrivée à la prise"
 # Six touches rapprochées : une seule demande au site, pour le mot entier.
-[ "$(grep -c "'commande': 'maison', 'q'" "$t/faux.log")" = 1 ] || rate "la recherche a fait $(grep -c "'commande': 'maison', 'q'" "$t/faux.log") demandes pour un mot"
-[ "$(grep -c "'commande': 'fils', 'q'" "$t/faux.log")" = 1 ] || rate "la recherche des fils a fait $(grep -c "'commande': 'fils', 'q'" "$t/faux.log") demandes pour un mot"
+[ "$(grep -c "'commande': 'maison', 'q': 'bureau'" "$t/faux.log")" = 1 ] || rate "la recherche a fait $(grep -c "'commande': 'maison', 'q': 'bureau'" "$t/faux.log") demandes pour un mot"
+[ "$(grep -c "'commande': 'fils', 'q': 'bureau'" "$t/faux.log")" = 1 ] || rate "la recherche des fils a fait $(grep -c "'commande': 'fils', 'q': 'bureau'" "$t/faux.log") demandes pour un mot"
 grep "'commande': 'maison_action'" "$t/faux.log" | grep "'id': 'a1'" | grep -q "'action': 'basculer'" || rate "Entrée n'a pas basculé la lampe"
 # « Trop de demandes » (le faux site le dit pour « bureaux ») : la lampe trouvée juste avant reste à l'écran, et se
 # commande encore.
@@ -119,7 +158,7 @@ wtype -s 400 -d 20 "x"; sleep 1.5
 grim "$ici/captures/reel-lanceur-trop-de-demandes.png"
 grep -q "'commande': 'maison', 'q': 'bureaux'" "$t/faux.log" || rate "la seconde recherche n'est pas partie"
 wtype -s 400 -k Down -s 400 -k Return; sleep 1.5
-[ "$(grep -c "'commande': 'maison_action'" "$t/faux.log")" = 2 ] || rate "après « trop de demandes », le dernier résultat n'est plus là"
+[ "$(grep -c "'commande': 'maison_action'" "$t/faux.log")" = "$((deja + 2))" ] || rate "après « trop de demandes », le dernier résultat n'est plus là"
 # Un nom de fichier piégé : il doit arriver à xdg-open en UN argument, tel quel, et rien ne doit s'exécuter.
 wtype -s 400 -M ctrl a -m ctrl -s 200 -d 20 "pirate"; sleep 3
 wtype -s 400 -k Down -s 400 -k Return; sleep 2
