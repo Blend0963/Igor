@@ -112,6 +112,8 @@ check("les appareils actifs ont une pastille allumée (deux lampes, le volet ouv
 check("un nom hostile reste un texte : aucune balise n'est née de lui", await page.locator("img, script:not([src]), iframe").count() === 0 && (await page.locator("#pastilles .pa").evaluateAll((l) => l.map((n) => n.getAttribute("aria-label")))).some((x) => x.startsWith("<img src=x")));
 check("l'angle de départ est celui d'une maquette couchée, en paysage", await page.evaluate("document.querySelector('#maq').clientWidth > document.querySelector('#maq').clientHeight"));
 check("la serrure est une ligne de lecture (aucun bouton)", await page.locator("#pieces .mpb div.li", { hasText: "Porte" }).count() === 1 && await page.locator("#pieces .mpb button", { hasText: "Porte" }).count() === 0);
+const lignes1 = await page.locator("#gestes > *").evaluateAll((l) => [...new Set(l.map((n) => Math.round(n.getBoundingClientRect().top + n.getBoundingClientRect().height / 2)))]);
+check("en vue d'ensemble, la rangée du bas tient sur une ligne, avec ses titres « Ambiances » et « Volet » (planche 1)", lignes1.length === 1 && (await page.locator("#gestes .et").allInnerTexts()).join("|").toLowerCase() === "ambiances|volet", lignes1);
 check("pas de bouton « Placer » sur un poste sans le droit", await page.locator("#gestes .pil", { hasText: "Placer" }).count() === 0);
 await capture(page, "01-vue-ensemble.png");
 
@@ -157,6 +159,14 @@ check("touche 1 : le panneau de la pièce s'ouvre à droite, avec ses tuiles", a
 check("les pastilles des autres pièces s'estompent", await page.locator("#pastilles .pa.loin").count() === 6, await page.locator("#pastilles .pa.loin").count());
 const p1 = await pastille(page, "Plafonnier").boundingBox(), sc = await page.locator("#maq").boundingBox();
 check("la maquette s'est approchée de la pièce (sa lampe est près du centre)", Math.abs(p1.x + 17 - (sc.x + sc.width / 2)) < sc.width * .2 && Math.abs(p1.y + 17 - (sc.y + sc.height / 2)) < sc.height * .25, [p1, sc, centre]);
+// Le croquis (planche 2) : la rangée du bas tient sur UNE ligne, sans titres ; l'aide « ? » est en haut à droite.
+const lignes = await page.locator("#gestes > *").evaluateAll((l) => [...new Set(l.map((n) => Math.round(n.getBoundingClientRect().top)))]);
+check("en vue pièce, la rangée du bas tient sur une seule ligne", lignes.length === 1, lignes);
+check("la rangée du bas ne porte ni titre ni « ? » : l'aide est en haut à droite", await page.locator("#gestes .et").count() === 0 && await page.locator("#gestes .pil", { hasText: "?" }).count() === 0 && await page.locator("#haut-droite button[aria-label='Aide : souris et clavier']").count() === 1);
+await page.locator("#haut-droite button[aria-label='Aide : souris et clavier']").click(); await page.waitForTimeout(150);
+check("« ? » ouvre l'aide « Souris et clavier », et la referme", (await page.locator("#cote .mt b").innerText()) === "Souris et clavier");
+await page.locator("#haut-droite button[aria-label='Aide : souris et clavier']").click(); await page.waitForTimeout(150);
+check("refermée, le panneau de la pièce revient", (await page.locator("#cote .mt b").innerText()) === "Salon");
 await capture(page, "02-piece-visee.png");
 n = S.appels.length;
 await page.keyboard.press("Control+e"); await page.waitForTimeout(700);
@@ -204,6 +214,10 @@ check("armée : le champ du code, masqué, sans saisie automatique", await champ
 await champ.fill("12ab34");
 check("le champ ne garde que des chiffres", await champ.inputValue() === "1234");
 await champ.fill("");
+// Le panneau de l'alarme ne recouvre rien d'utile : ni la rangée du bas (« Tout éteindre »), ni les pastilles du haut.
+const dessous = await page.evaluate(`(() => { const a = document.querySelector("#alarme").getBoundingClientRect();
+  return [...document.querySelectorAll("#gestes > *, #haut-gauche > *, #haut-droite > *")].filter((n) => { const r = n.getBoundingClientRect(); return r.width > 0 && r.left < a.right && r.right > a.left && r.top < a.bottom && r.bottom > a.top; }).map((n) => n.textContent); })()`);
+check("le panneau de l'alarme ne recouvre aucun bouton (« Tout éteindre » reste libre)", dessous.length === 0 && await page.locator("#gestes .pil", { hasText: "Tout éteindre" }).isVisible(), dessous);
 await capture(page, "04-alarme-code.png");
 n = S.appels.length;
 await champ.fill("1111"); await page.locator("#alarme .code .pil").click(); await page.waitForTimeout(250);

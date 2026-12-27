@@ -84,6 +84,8 @@ kbd { font: 500 12px var(--chiffres); color: var(--doux); background: var(--boss
 .pg b { color: var(--texte); font-weight: 500; }
 .pg.al { color: #ff8087; background: rgba(229, 50, 59, .12); border-color: rgba(229, 50, 59, .4); }
 button.pg { flex-direction: row; }
+button.pg.aide { width: 32px; padding: 0; justify-content: center; font: 600 14px var(--chiffres); }
+button.pg.aide.on { color: var(--ambre-clair); border-color: rgba(226, 169, 74, .5); }
 #gestes { position: absolute; left: 0; right: 0; bottom: 18px; display: flex; justify-content: center; align-items: center; gap: 10px; z-index: 3; flex-wrap: wrap; padding: 0 12px; pointer-events: none; }
 #gestes > * { pointer-events: auto; }
 #gestes .et { margin: 0 4px 0 12px; }
@@ -140,7 +142,7 @@ button.pg { flex-direction: row; }
 .tt.on { outline: 2px solid var(--texte); outline-offset: 3px; }
 .pied { margin-top: 12px; font-size: 13px; }
 .lien { margin-left: auto; color: var(--doux); font-size: 13.5px; }
-#alarme { left: 18px; bottom: 18px; }
+#alarme { left: 18px; bottom: 74px; max-height: calc(100% - 140px); overflow: auto; }
 #alarme p { margin: 8px 0 0; font-size: 13px; line-height: 1.4; }
 #alarme .modes { flex-wrap: wrap; }
 #alarme .modes .pil { height: 36px; text-transform: capitalize; }

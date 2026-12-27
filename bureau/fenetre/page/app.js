@@ -433,16 +433,19 @@
     if (ko && E.fraiche) hg.appendChild(el("span", "pg al", ko + (ko > 1 ? " appareils ne répondent pas" : " appareil ne répond pas")));
     var volet = toutes().filter(function (t) { return t.type === "volet"; })[0];
     if (E.fraiche) hd.appendChild(el("span", "pg", (E.vue.jour ? "Jour" : "Nuit") + (volet ? " · volet " + (volet.actif ? "ouvert" : "fermé") : ""), icone(E.vue.jour ? "soleil" : "lune")));
+    // L'aide « ? » : en haut à droite (croquis 217 : la rangée du bas ne porte que des gestes, sur une seule ligne).
+    var aide = el("button", "pg aide" + (E.aide ? " on" : ""), "?"); aide.type = "button"; aide.setAttribute("aria-label", "Aide : souris et clavier");
+    aide.addEventListener("click", function () { E.aide = !E.aide; rendre(); }); hd.appendChild(aide);
     if (!libre) return;
     bas.appendChild(pilule(E.piece === null ? "Tout éteindre" : "Éteindre la pièce", "lune", "", eteindre));
     var nomPiece = E.piece === null ? null : E.vue.pieces[E.piece].nom;
     var amb = E.vue.ambiances.filter(function (a) { return nomPiece === null || a.piece === null || a.piece === nomPiece; }).slice(0, 5);
-    if (amb.length) bas.appendChild(el("span", "et", "Ambiances"));
+    // Les titres « Ambiances » et « Volet » : en vue d'ensemble seulement (planche 1) ; en vue pièce, la place manque (planche 2).
+    if (amb.length && E.piece === null) bas.appendChild(el("span", "et", "Ambiances"));
     amb.forEach(function (a) { bas.appendChild(pilule(a.nom, "ambiance", "", function () { ambiance(a.id); })); });
     var volets = (E.piece === null ? toutes() : E.vue.pieces[E.piece].tuiles).filter(function (t) { return t.type === "volet" && t.commandable && t.texte !== "indisponible"; });
-    if (volets.length) { bas.appendChild(el("span", "et", "Volet")); bas.appendChild(pilule(volets[0].actif ? "Fermer" : "Ouvrir", "volet", "", function () { basculer(volets[0].id); })); }
+    if (volets.length) { if (E.piece === null) bas.appendChild(el("span", "et", "Volet")); var pv = pilule(volets[0].actif ? "Fermer" : "Ouvrir", "volet", "", function () { basculer(volets[0].id); }); pv.setAttribute("aria-label", (volets[0].actif ? "Fermer" : "Ouvrir") + " le volet"); bas.appendChild(pv); }
     if (E.modifiable && E.plan && moteur) bas.appendChild(pilule("Placer", "placer", "", function () { A.placer.entrer(); }));
-    bas.appendChild(pilule("?", "", "rond" + (E.aide ? " on" : ""), function () { E.aide = !E.aide; rendre(); }));
   }
   // Sans plan (ou sans dessin 3D) : la fenêtre marche sans maquette, les pièces en tuiles (planche 7).
   function rendreSansPlan() {
