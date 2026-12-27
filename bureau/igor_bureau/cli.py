@@ -148,6 +148,8 @@ def _dire_etat(e: dict) -> list:
     lignes = [str(e.get("ligne") or "")]
     presence = {"actif": "session ouverte", "verrouille": "écran verrouillé", "veille": "en veille"}.get(e.get("presence"), "présence inconnue")
     lignes.append(f"Ce PC : {presence}, {'à la maison' if e.get('maison') else 'hors de la maison'}" + (", en visio" if e.get("visio") else "") + ".")
+    if e.get("horsTunnel") is True:
+        lignes.append("HORS TUNNEL : le coupe-circuit est en pause, tout sort à découvert (« igor-tunnel reprise » pour reprendre).")
     batterie = _dire_batterie(e.get("batterie"), e.get("enCharge"))
     if batterie:
         lignes.append(_maj(batterie) + ".")
@@ -156,12 +158,25 @@ def _dire_etat(e: dict) -> list:
         details = []
         if _nombre(m.get("disqueLibre")):
             details.append(f"{round(m['disqueLibre'] / 1e9)} Go libres")
-        if _nombre(m.get("majs")):
-            details.append(f"{m['majs']} mise(s) à jour en attente")
-        if _nombre(m.get("instantane")) and _nombre(e.get("maj")):
-            details.append(f"dernier instantané {_il_y_a(m['instantane'], e['maj'])}")
+        g = m.get("generation")
+        if isinstance(g, dict) and _nombre(g.get("numero")):
+            version = f"version {round(g['numero'])} du système"
+            if _nombre(g.get("date")) and _nombre(e.get("maj")):
+                version += f" ({_il_y_a(g['date'], e['maj'])})"
+            if _nombre(m.get("generations")):
+                version += f", {round(m['generations'])} gardée" + ("s" if m["generations"] > 1 else "")
+            details.append(version)
         if details:
             lignes.append("Machine : " + ", ".join(details) + ".")
+    j = e.get("miseAJour")
+    if isinstance(j, dict) and _nombre(j.get("depuis")):
+        jours = max(0, int((time.time() * 1000 - j["depuis"]) // 86_400_000))
+        depuis = "" if jours == 0 else " depuis 1 jour" if jours == 1 else f" depuis {jours} jours"
+        lignes.append(f"Des mises à jour sont disponibles{depuis} (« igor-maj » dans un terminal pour les voir, puis les installer).")
+    elif isinstance(j, dict) and _nombre(j.get("verifie")) and _nombre(j.get("nonSuivies")) and j["nonSuivies"] > 0:
+        lignes.append(f"Mises à jour : rien de nouveau pour les entrées suivies, mais {round(j['nonSuivies'])} entrée(s) du verrou non vérifiée(s).")
+    elif isinstance(j, dict) and _nombre(j.get("verifie")):
+        lignes.append("Système à jour au dernier relevé (« igor-maj --verifier » pour vérifier maintenant).")
     t = e.get("telephone")
     if isinstance(t, dict):
         details = [d for d in ("joignable" if t.get("joignable") else "injoignable", _dire_batterie(t.get("batterie"), t.get("enCharge")), SONNERIES.get(t.get("sonnerie"))) if d]

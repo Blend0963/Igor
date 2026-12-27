@@ -10,8 +10,9 @@ from typing import Protocol
 
 PRESENCES = ("actif", "verrouille", "veille")
 # Toutes les combien de secondes relire chaque capteur (0 : à chaque relevé).
-PERIODES = {"session": 0, "visio": 0, "batterie": 30, "wifi": 30, "machine": 600}
+PERIODES = {"session": 0, "visio": 0, "batterie": 30, "wifi": 30, "machine": 60}
 SSID_MAX = 32
+GENERATION_MAX = 999_999_999
 
 
 @dataclass(frozen=True)
@@ -21,11 +22,18 @@ class Batterie:
 
 
 @dataclass(frozen=True)
+class Generation:
+    """La version du système en service (une « génération » de NixOS)."""
+    numero: int
+    date: int | None              # l'heure de sa mise en place, en millisecondes
+
+
+@dataclass(frozen=True)
 class Machine:
     disque_libre: int | None      # octets libres à la racine
     disque_total: int | None      # octets
-    majs: int | None              # mises à jour en attente
-    instantane: int | None        # heure du dernier instantané, en millisecondes
+    generation: Generation | None # la version du système en service ; None ailleurs que sous NixOS
+    generations: int | None       # le nombre de versions gardées (celles où l'on peut revenir au démarrage)
 
 
 @dataclass(frozen=True)
@@ -72,7 +80,12 @@ def _wifi(v):
 def _machine(v):
     if not isinstance(v, Machine):
         return None
-    return Machine(_entier(v.disque_libre), _entier(v.disque_total), _entier(v.majs), _entier(v.instantane))
+    g = v.generation
+    if not isinstance(g, Generation) or _entier(g.numero, GENERATION_MAX) is None:
+        g = None
+    else:
+        g = Generation(g.numero, _entier(g.date))
+    return Machine(_entier(v.disque_libre), _entier(v.disque_total), g, _entier(v.generations, GENERATION_MAX))
 
 
 _FORMES = {"session": _session, "batterie": _batterie, "visio": _visio, "wifi": _wifi, "machine": _machine}

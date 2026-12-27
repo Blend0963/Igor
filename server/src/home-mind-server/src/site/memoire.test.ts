@@ -59,6 +59,20 @@ describe("Mémoire (K4) : la page du propriétaire", () => {
     expect(c.faits).toHaveLength(1);
   });
 
+  it("le PC administrateur du propriétaire lit la mémoire et peut « tout effacer », comme le téléphone administrateur", async () => {
+    const PC = "999999999999999999999999";
+    await memoire.addFact("camille", "Vous vous appelez Camille.", "identity", 1);
+    expect((await b.app("GET", "/memoire", PC)).status).toBe(200);
+    // Le même geste en deux temps que partout : un jeton, puis le mot « EFFACER ».
+    const demande = await b.app("POST", "/memoire/effacement", PC);
+    expect(demande.status).toBe(200);
+    const { jeton } = (await demande.json()) as { jeton: string };
+    expect((await b.app("POST", "/memoire/effacement/confirmer", PC, { jeton, mot: "effacer" })).status).not.toBe(200);
+    expect(memoire.faits.get("camille")?.length).toBe(1);
+    expect((await b.app("POST", "/memoire/effacement/confirmer", PC, { jeton, mot: "EFFACER" })).status).toBe(200);
+    expect(memoire.faits.get("camille")?.length ?? 0).toBe(0);
+  });
+
   it("est au propriétaire seul : 403 pour une autre personne, un appareil d'une autre personne, 503 sans propriétaire", async () => {
     expect((await site("GET", "/memoire", undefined, FAMILLE)).status).toBe(403);
     expect((await b.app("GET", "/memoire", TEL_LEA)).status).toBe(403);

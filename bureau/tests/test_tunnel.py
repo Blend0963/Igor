@@ -1,0 +1,101 @@
+"""La pause du coupe-circuit (« igor-tunnel pause ») : le service ne fait que LIRE son état, pour la pastille de la barre.
+
+Ni le service ni le site ne peuvent la lancer : pas de commande de prise, pas d'ordre, pas d'appel dans le paquet.
+Dans la surcouche, le seul geste possible est « reprise » (refermer), jamais « pause »."""
+import ast
+import json
+import re
+from pathlib import Path
+
+from faux import FaussesActions, FauxCapteurs, FauxSite, Journal, T
+from igor_bureau import ordres
+from igor_bureau.capteurs import Releve, Releveur
+from igor_bureau.config import Reglages
+from igor_bureau.etat import CHEMIN_PAUSE_TUNNEL, FichierEtat, contenu_fichier, corps_etat, hors_tunnel
+from igor_bureau.service import Bureau
+
+RACINE = Path(__file__).resolve().parents[1]
+PAQUET = {p.name: p.read_text() for p in (RACINE / "igor_bureau").glob("*.py")}
+SURCOUCHE = {str(p.relative_to(RACINE)): p.read_text() for p in (RACINE / "surcouche").rglob("*") if p.suffix in (".qml", ".js")}
+
+
+def bureau(tmp_path, pause):
+    t = 1000.0
+    return Bureau(FauxSite(), Releveur(FauxCapteurs(), horloge=lambda: t, periodes={}), Reglages(wifi_maison=("maison",), piece="bureau"),
+                  FichierEtat(tmp_path / "etat.json"), FaussesActions(), log=Journal(), horloge=lambda: t, hors_tunnel=pause)
+
+
+def test_l_etat_se_lit_dans_un_fichier_de_run_ecrit_par_le_systeme(tmp_path):
+    assert CHEMIN_PAUSE_TUNNEL == "/run/igor-tunnel/pause"
+    fichier = tmp_path / "pause"
+    assert hors_tunnel(fichier) is False
+    fichier.write_text("depuis=1700000000\n")
+    assert hors_tunnel(fichier) is True
+    # Un dossier ou un lien à la place du fichier : pas de pause annoncée.
+    (tmp_path / "dossier").mkdir()
+    assert hors_tunnel(tmp_path / "dossier") is False
+    (tmp_path / "lien").symlink_to(fichier)
+    assert hors_tunnel(tmp_path / "lien") is False
+
+
+def test_le_fichier_d_etat_de_la_barre_dit_hors_tunnel_et_rien_ne_part_au_site(tmp_path):
+    vide = Releve(None, None, None, None, None)
+    assert contenu_fichier(vide, Reglages(), "relie", {}, None, T)["horsTunnel"] is False
+    assert contenu_fichier(vide, Reglages(), "relie", {}, None, T, hors_tunnel=True)["horsTunnel"] is True
+    for pause in (False, True):
+        b = bureau(tmp_path, lambda: pause)
+        b.tic()
+        assert json.loads((tmp_path / "etat.json").read_text())["horsTunnel"] is pause
+        assert b.commander({"commande": "etat"}, lambda o: None)["etat"]["horsTunnel"] is pause
+        # Le site n'en sait rien : l'état envoyé garde sa forme.
+        envoye = json.dumps(b._site.etats)
+        assert "unnel" not in envoye and "pause" not in envoye
+    assert "horsTunnel" not in (corps_etat(Releve("actif", None, None, None, None), Reglages()) or {})
+
+
+def test_une_lecture_qui_echoue_ne_fait_pas_tomber_le_service(tmp_path):
+    def casse():
+        raise OSError("illisible")
+    b = bureau(tmp_path, casse)
+    b.tic()
+    assert json.loads((tmp_path / "etat.json").read_text())["horsTunnel"] is False
+
+
+def test_aucune_commande_de_la_prise_ne_touche_au_tunnel(tmp_path):
+    b = bureau(tmp_path, lambda: False)
+    for commande in ("tunnel", "tunnel_pause", "pause", "reprise", "igor-tunnel", "portail"):
+        assert b.commander({"commande": commande}, lambda o: None) == {"ok": False, "erreur": "commande_inconnue"}, commande
+
+
+def test_aucun_ordre_du_site_ne_touche_au_tunnel():
+    assert ordres.ORDRES == ("verrouiller", "concentration")
+
+
+def test_le_paquet_ne_lance_ni_pause_ni_reprise_il_lit_un_fichier():
+    for nom, texte in PAQUET.items():
+        arbre = ast.parse(texte)
+        notices = {id(n.value) for n in ast.walk(arbre) if isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant)}
+        chaines = [n.value for n in ast.walk(arbre) if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in notices]
+        for chaine in chaines:
+            if chaine == CHEMIN_PAUSE_TUNNEL:
+                continue
+            # Seule la commande « igor » en parle, dans une phrase affichée ; elle ne lance aucun programme.
+            assert nom == "cli.py" or "igor-tunnel" not in chaine, (nom, chaine)
+            assert "igor-portail" not in chaine and "wg-quick" not in chaine and chaine not in ("nft", "systemctl", "pkexec", "sudo"), (nom, chaine)
+    # Le chemin n'apparaît que dans etat.py, et n'y est que lu.
+    assert [nom for nom, texte in PAQUET.items() if CHEMIN_PAUSE_TUNNEL in texte] == ["etat.py"]
+    assert "subprocess" not in PAQUET["cli.py"]
+    corps = PAQUET["etat.py"].split("def hors_tunnel", 1)[1].split("\ndef ", 1)[0]
+    assert "open(" not in corps and "write" not in corps and "unlink" not in corps and "subprocess" not in corps
+
+
+def test_la_surcouche_ne_peut_que_reprendre_jamais_mettre_en_pause():
+    appels = []
+    for nom, texte in SURCOUCHE.items():
+        code = "\n".join(l.split("//", 1)[0] for l in texte.replace('"/run/igor-tunnel/pause"', '"(le fichier lu)"').replace("Panne de la maison : igor-tunnel pause.", "(phrase affichée)").replace('"/run/igor-tunnel-etat/etat"', '"(le relevé lu)"').splitlines())
+        for m in re.finditer(r"\[([^\]]*igor-tunnel[^\]]*)\]", code):
+            appels.append((nom, [mot.strip().strip("\"'") for mot in m.group(1).split(",")]))
+        assert code.count("igor-tunnel") == len(re.findall(r"\[[^\]]*igor-tunnel[^\]]*\]", code)), nom
+    assert appels, "la pastille « Hors tunnel » doit proposer de reprendre"
+    for nom, mots in appels:
+        assert mots == ["igor-tunnel", "reprise"], (nom, mots)

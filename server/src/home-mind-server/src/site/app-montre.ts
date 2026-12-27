@@ -91,6 +91,9 @@
  *
  * ── Gestes (les deux portes ; le navigateur exige X-Igor-Site: 1) ────────────────────────────────
  *
+ *   Par la porte des applications, tout ce qui n'est pas une lecture (GET) est au TÉLÉPHONE seulement : le PC
+ *   administrateur lit le carnet, il n'y écrit et n'y efface rien (403).
+ *
  *   POST   /montre/reglages        un changement strict (null retire un champ facultatif) → les réglages obtenus
  *   POST   /montre/seance/:id/nom  {nom?: texte | null, categorie?: <CATEGORIES> | null} (zod strict, un champ au moins ;
  *                                  null rend la valeur par défaut) → {"ok":true, nom, categorie} | 404 « introuvable »
@@ -125,7 +128,7 @@ import { bilanAnnee, ChoixMateriel, ID_MATERIEL } from "./montre-bilan.js";
 import { MotsIgor, SUJETS_MOT, type SujetMot } from "./montre-mots.js";
 import { json, type NextFunction, type Request, type Response, type Router } from "express";
 import type { Device } from "./devices.js";
-import type { Role } from "./roles.js";
+import { appareilPersonnel, type Role } from "./roles.js";
 import type { SiteContexte } from "./contexte.js";
 import { demandeur } from "./coeur-acces.js";
 import { Carnets, type CarnetMontre, type MeteoSortie } from "./montre-carnet.js";
@@ -414,16 +417,23 @@ function lectures(router: Router, p: Porte, personne: (req: Request, res: Respon
   });
 }
 
+/** Ce qu'un appareil personnel qui n'est pas le téléphone (le PC administrateur) peut faire du carnet : le lire. */
+const LECTURES: ReadonlySet<string> = new Set(["GET", "HEAD"]);
+
 /** La porte du téléphone (signée) : app-router.ts l'appelle avec ses propres `bodyOf` / `bytesOf`. */
 export function appMontreRoutes(router: Router, p: Porte & { bodyOf: (req: Request) => unknown; bytesOf: (req: Request) => Buffer }): void {
   const now = p.now ?? Date.now;
   const ecrire = quota(ECRITURES_PAR_MINUTE, now);
   const ecrireBrut = quota(BRUTS_PAR_MINUTE, now);
   const nom = (req: Request) => `« ${(req as Signee).device?.name ?? "?"} »`;
-  // Le droit, avant toute route de la montre : un téléphone « tout » dont un propriétaire a répondu.
+  // Le droit, avant toute route de la montre : l'appareil personnel d'un propriétaire qui a répondu (roles.ts
+  // `appareilPersonnel`). Le téléphone « tout » fait tout. Le PC administrateur LIT le carnet, et rien d'autre : ni les
+  // envois de la montre, ni les réglages, ni aucun effacement (une séance, une photo, « tout effacer »). La règle est
+  // la méthode, pas une liste de chemins : une route d'écriture ajoutée demain reste fermée au PC sans qu'on y pense.
   router.use("/montre", (req: Request, res: Response, next: NextFunction) => {
     const d = (req as Signee).device, role = (req as Signee).role;
-    if (!d || !role || role.phone !== "tout" || !d.owner) {
+    const admis = !!role && (role.phone === "tout" || (appareilPersonnel(role) && LECTURES.has(req.method)));
+    if (!d || !role || !admis || !d.owner) {
       p.log(`[montre] ${nom(req)} (${role?.name ?? "?"}) : REFUSÉ`);
       return void erreur(res, 403, "not allowed");
     }

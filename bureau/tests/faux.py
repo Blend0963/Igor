@@ -1,5 +1,5 @@
 """Les faux des essais : capteurs simulés, faux site (au niveau du client), fausses actions."""
-from igor_bureau.capteurs import Batterie, Machine
+from igor_bureau.capteurs import Batterie, Generation, Machine
 from igor_bureau.client import SiteErreur
 
 T = 1_700_000_000_000  # l'heure du faux site, en millisecondes
@@ -14,7 +14,7 @@ class FauxCapteurs:
             "batterie": Batterie(80, False),
             "visio": False,
             "wifi": "maison",
-            "machine": Machine(disque_libre=50_000_000_000, disque_total=200_000_000_000, majs=3, instantane=T - 3_600_000),
+            "machine": Machine(disque_libre=50_000_000_000, disque_total=200_000_000_000, generation=Generation(142, T - 3_600_000), generations=12),
         }
         self.valeurs.update(valeurs)
         self.appels = {nom: 0 for nom in self.valeurs}
@@ -58,7 +58,16 @@ class FauxSite:
         self.conc = {"active": False, "jusqua": None}
         self.reponse_sonner = {"etat": "sonne"}
         self.morceaux = ["Bon", "jour."]
-        self.erreur = None            # levée par tous les gestes « téléphone », « concentration » et « parler »
+        self.erreur = None            # levée par tous les gestes « téléphone », « concentration », « parler », maison et voix
+        tuile = {"id": "lampe-1", "type": "lampe", "nom": "Lampe du bureau", "piece": "Bureau", "actif": True, "valeur": 40, "texte": "40 %", "commandable": True}
+        self.reponse_piece = {"piece": "Bureau", "tuiles": [dict(tuile)]}
+        self.reponse_chercher = {"resultats": [dict(tuile)]}
+        self.reponse_action = {"ok": True, "tuile": dict(tuile)}
+        self.reponse_voix = {"texte": "allume la lampe"}
+        self.reponse_fils = {"fils": []}
+        self.reponse_fil = {}
+        self.flux_fil = []
+        self.fin_fil = {"texte": "Bien reçu.", "interrompu": False}
 
     def maintenant_ms(self):
         return self.maintenant
@@ -114,6 +123,44 @@ class FauxSite:
         self._geste("regler_concentration", active, duree)
         self.conc = {"active": active, "jusqua": (T + duree * 60_000) if (active and duree) else None}
         return dict(self.conc)
+
+    def piece(self):
+        self._geste("piece")
+        return self.reponse_piece
+
+    def maison_chercher(self, q):
+        self._geste("maison_chercher", q)
+        return self.reponse_chercher
+
+    def maison_action(self, identifiant, action, valeur=None):
+        self._geste("maison_action", identifiant, action, valeur)
+        return self.reponse_action
+
+    def voix(self, son):
+        self._geste("voix", son)
+        return self.reponse_voix
+
+    def fils(self, q="", n=50):
+        self._geste("fils", q, n)
+        return self.reponse_fils
+
+    def fil(self, identifiant):
+        self._geste("fil", identifiant)
+        return self.reponse_fil
+
+    def fil_nouveau(self):
+        self._geste("fil_nouveau")
+        return "3f2b8c1e-7a4d-4e9b-9c1f-0a1b2c3d4e5f"
+
+    def fil_arreter(self, identifiant):
+        self._geste("fil_arreter", identifiant)
+
+    def fil_message(self, identifiant, texte, au_fil):
+        self._geste("fil_message", identifiant, texte)
+        for e in self.flux_fil:
+            if au_fil(e) is False:
+                raise SiteErreur(0, None, "écoute abandonnée")
+        return dict(self.fin_fil)
 
     def parler(self, texte, au_fil):
         self._geste("parler", texte)

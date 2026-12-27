@@ -32,6 +32,7 @@ class Ordres:
         self._horloge = horloge
         self._montrees = deque(maxlen=NOTES_PAR_MINUTE)     # les heures des dernières notifications montrées
         self._attente = deque()                             # (titre, texte, heure du site) : pas encore montrées
+        self._echec_dit_a = None                            # la dernière fois qu'un verrouillage manqué a été dit à l'écran
 
     def _frais(self, at, passe_ms: int) -> bool:
         if not _nombre(at):
@@ -65,7 +66,16 @@ class Ordres:
             if valeur is not None:
                 self._log("ordres : un ordre ignoré")
                 return
-            self._log("ordres : verrouillage demandé par le site" + ("" if self._actions.verrouiller() else " (la commande a échoué)"))
+            if self._actions.verrouiller():
+                self._log("ordres : verrouillage demandé par le site, écran verrouillé")
+            else:
+                # La commande a échoué, ou personne n'y a répondu (hypridle arrêté) : l'écran n'est PAS verrouillé.
+                # Le site le voit dans l'état suivant (« actif ») ; on le dit aussi à l'écran, une fois par minute au plus.
+                self._log("ordres : le verrouillage demandé par le site n'a pas eu lieu")
+                maintenant = self._horloge()
+                if self._echec_dit_a is None or not 0 <= maintenant - self._echec_dit_a < 60:
+                    self._echec_dit_a = maintenant
+                    self._actions.notifier("Igor", "Le verrouillage demandé n'a pas pu se faire. Verrouillez à la main : Super + L.")
         else:
             if (not isinstance(valeur, dict) or set(valeur) != {"active", "jusqua"} or not isinstance(valeur["active"], bool)
                     or not (valeur["jusqua"] is None or _nombre(valeur["jusqua"]))):

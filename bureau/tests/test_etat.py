@@ -6,12 +6,12 @@ import stat
 import pytest
 
 from faux import T
-from igor_bureau.capteurs import Batterie, Machine, Releve
+from igor_bureau.capteurs import Batterie, Generation, Machine, Releve
 from igor_bureau.config import Reglages
 from igor_bureau.etat import FichierEtat, contenu_fichier, corps_etat, ligne
 
 MAISON = Reglages(wifi_maison=("maison",), piece="bureau")
-MACHINE = Machine(disque_libre=50, disque_total=200, majs=3, instantane=T)
+MACHINE = Machine(disque_libre=50, disque_total=200, generation=Generation(142, T), generations=12)
 
 
 def releve(**plus):
@@ -23,7 +23,8 @@ def releve(**plus):
 def test_a_la_maison_tout_est_dit():
     assert corps_etat(releve(), MAISON) == {
         "presence": "actif", "maison": True, "batterie": 80, "enCharge": True, "visio": True, "piece": "bureau",
-        "machine": {"disqueLibre": 50, "disqueTotal": 200, "majs": 3, "instantane": T},
+        # Le schéma du site (strict) attend ces quatre champs : sous NixOS les deux derniers sont toujours nuls.
+        "machine": {"disqueLibre": 50, "disqueTotal": 200, "majs": None, "instantane": None},
     }
 
 
@@ -47,8 +48,8 @@ def test_ce_qui_manque_manque():
 
 
 def test_machine_incomplete_ne_part_pas_a_moitie():
-    # Le contrat donne quatre champs à `machine` : sans le disque, rien ; les deux autres peuvent être nuls.
-    assert "machine" not in corps_etat(releve(machine=Machine(None, 200, 3, T)), MAISON)
+    # Le contrat donne quatre champs à `machine` : sans le disque, rien ; les deux autres sont nuls.
+    assert "machine" not in corps_etat(releve(machine=Machine(None, 200, Generation(142, T), 12)), MAISON)
     c = corps_etat(releve(machine=Machine(50, 200, None, None)), MAISON)
     assert c["machine"] == {"disqueLibre": 50, "disqueTotal": 200, "majs": None, "instantane": None}
     assert "machine" not in corps_etat(releve(), MAISON, sans_machine=True)
@@ -81,8 +82,17 @@ def test_le_fichier_n_a_rien_de_prive():
     assert c["presence"] == "actif" and c["maison"] is True and c["batterie"] == 80 and c["enCharge"] is True and c["visio"] is True
     assert c["concentration"] == {"active": True, "jusqua": T + 60_000}
     assert c["telephone"] == {"joignable": True, "batterie": 64, "enCharge": False, "sonnerie": "vibreur", "vuA": T, "sonne": False, "attente": True}
-    assert c["machine"] == {"disqueLibre": 50, "disqueTotal": 200, "majs": 3, "instantane": T}
+    assert c["machine"] == {"disqueLibre": 50, "disqueTotal": 200, "generation": {"numero": 142, "date": T}, "generations": 12}
     assert isinstance(c["ligne"], str)
+
+
+def test_le_fichier_dit_la_version_du_systeme_quand_elle_est_connue():
+    def machine(m):
+        return contenu_fichier(releve(machine=m), MAISON, lien="relie", concentration={}, telephone=None, maintenant_ms=T)["machine"]
+    # Ailleurs que sous NixOS : pas de version, le reste est là.
+    assert machine(Machine(50, 200, None, None)) == {"disqueLibre": 50, "disqueTotal": 200, "generation": None, "generations": None}
+    # La date peut manquer seule.
+    assert machine(Machine(50, 200, Generation(7, None), 1))["generation"] == {"numero": 7, "date": None}
 
 
 def test_le_fichier_supporte_tout_ce_qui_manque():

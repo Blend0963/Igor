@@ -2,37 +2,65 @@
 
 Le service qui fait du PC un appareil d'Igor, et la commande `igor` du terminal.
 
-- **Il observe** la session (ouverte, verrouillée, en veille), la batterie, le micro et la caméra, le Wi-Fi, le disque, et le dit à Igor.
+- **Il observe** la session (ouverte, verrouillée, en veille), la batterie, le micro et la caméra, le Wi-Fi, le disque, la version du système, et le dit à Igor (la version du système, elle, reste sur le PC).
 - **Il reçoit** trois choses d'Igor, et rien d'autre : verrouiller l'écran, le début et la fin de la concentration, des notifications.
 - **Il tient** un petit fichier d'état (pour la barre et l'écran verrouillé) et une prise locale (pour la commande `igor`).
 
 Igor habille, il ne remplace pas ce qui protège : si ce service s'arrête, le bureau, le verrouillage et le VPN continuent. Il ne déverrouille jamais rien, n'exécute aucune commande venue du réseau, ne modifie pas la machine et n'ouvre aucun port.
 
-> **Ce qui est essayé.** Tout le service est essayé ici par des essais automatiques, avec un faux site et des capteurs simulés. **La lecture des vrais capteurs, `notify-send` et `loginctl lock-session` n'ont pas pu être essayés sur une vraie machine** : voir « À vérifier sur la machine » plus bas. Le site, lui, est écrit en parallèle : le premier vrai essai de bout en bout se fera sur le portable.
+> **Ce qui est essayé.** Tout le service est essayé ici par des essais automatiques, avec un faux site et des capteurs simulés. **La lecture des vrais capteurs, `notify-send` et `loginctl lock-session` n'ont pas pu être essayés sur une vraie machine** : voir « À vérifier sur la machine » plus bas. Le module NixOS et la surcouche du bureau sont évalués et essayés sur un banc, mais n'ont tourné sur aucun portable (voir `nixos/INSTALLER.md` et `surcouche/README.md`). Le site, lui, est écrit en parallèle : le premier vrai essai de bout en bout se fera sur le portable.
 
-## Installer (Arch Linux)
+## Installer (NixOS)
 
-Le script d'installation complet viendra avec le lot 2. En attendant, à la main, **avec votre compte, jamais en root** :
+Le portable visé est un Framework 13 (AMD 7040) sous NixOS, avec le bureau Hyprland. Tout est décrit par un module NixOS, et il n'y a qu'un petit fichier à écrire ([`nixos/EXEMPLE-configuration.nix`](nixos/EXEMPLE-configuration.nix)).
+
+**Pour installer, suivez [`nixos/INSTALLER.md`](nixos/INSTALLER.md)** : il va pas à pas de l'installateur de NixOS jusqu'au bureau, à l'appairage avec Igor et au tunnel, et dit comment revenir en arrière. Le reste de cette page décrit ce qui est installé.
+
+| Fichier | Rôle |
+|---|---|
+| `flake.nix`, `flake.lock` | le paquet `igor-bureau`, le module `nixosModules.default`, une machine fictive pour vérifier que tout s'évalue |
+| `nixos/default.nix` | les options : `igor.bureau`, `igor.tunnel`, `igor.portable` |
+| `nixos/bureau.nix` | Hyprland, l'accueil (greetd et tuigreet), PipeWire, NetworkManager, Bluetooth, polices, outils, la lumière de nuit (`hyprsunset.service`) |
+| `nixos/hyprland.nix` | la configuration de Hyprland : clavier, raccourcis, touches du Framework, gestes, animations |
+| `nixos/verrou.nix` | hyprlock (habillé sobrement, avec la ligne d'Igor) et hypridle |
+| `nixos/service.nix` | le service d'Igor, unité de session enfermée |
+| `nixos/portable.nix` | empreinte, micrologiciel, profils d'énergie, veille, limite de charge |
+| `nixos/tunnel.nix` | le tunnel WireGuard, le coupe-circuit, `igor-portail` |
+| `nixos/outils.nix` | les petites commandes : `igor-surcouche`, `igor-capture`, `igor-presse-papiers`, `igor-ligne-verrou` |
+| `nixos/essai-coupe-circuit.sh` | l'essai des règles du coupe-circuit, dans un réseau isolé |
+| `nixos/essai-surcouche.sh` | l'essai du branchement : Hyprland vérifie la configuration produite, la surcouche accepte chaque geste des raccourcis |
+| `surcouche/` | la surcouche du bureau (barre, volet, réglages rapides, lanceur, notifications), en QML pour Quickshell : voir [`surcouche/README.md`](surcouche/README.md) |
+
+Le module fournit les outils dont le service a besoin (`notify-send`, `iw`, `pactl`, `loginctl`) ; un outil qui manque n'arrête jamais le service, la valeur manque, c'est tout. Sous NixOS il n'y a pas de « mises à jour en attente » : le service dit à la place **la version du système en service** (son numéro, sa date) et **le nombre de versions gardées**, lus sans privilège ni commande dans `/nix/var/nix/profiles`.
+
+Vérifier depuis le dépôt, sans rien construire du système :
 
 ```sh
-sudo pacman -S --needed python python-cryptography libnotify iw libpulse pacman-contrib
-python -m venv --system-site-packages ~/.local/share/igor-bureau/venv
-~/.local/share/igor-bureau/venv/bin/pip install --no-deps /chemin/vers/Igor/bureau
-mkdir -p ~/.local/bin ~/.config/systemd/user
-ln -sf ~/.local/share/igor-bureau/venv/bin/igor ~/.local/share/igor-bureau/venv/bin/igor-bureau ~/.local/bin/
-cp /chemin/vers/Igor/bureau/igor-bureau.service ~/.config/systemd/user/
-systemctl --user daemon-reload
+cd bureau
+nix flake check --no-build
+nix eval .#nixosConfigurations.exemple.config.system.build.toplevel.drvPath
+nix eval --raw '.#nixosConfigurations.exemple.config.environment.etc."igor/hyprland.lua".text'   # ce que lira Hyprland
+nix shell nixpkgs#hyprland nixpkgs#sway -c bash nixos/essai-surcouche.sh                          # Hyprland la vérifie, la surcouche répond aux gestes
 ```
 
-| Paquet | Pour quoi | Sans lui |
-|---|---|---|
-| `python`, `python-cryptography` | le service | rien ne marche |
-| `libnotify` (`notify-send`) et un service de notifications | montrer les notifications d'Igor | elles ne s'affichent pas |
-| `iw` | savoir si l'on est sur le Wi-Fi de la maison | le PC n'est jamais dit « à la maison » |
-| `libpulse` (`pactl`, avec PipeWire) | savoir si le micro sert | seule la caméra dit « en visio » |
-| `pacman-contrib` (`checkupdates`) | compter les mises à jour en attente | le nombre manque |
+### La surcouche (Quickshell)
 
-Un outil qui manque n'arrête jamais le service : la valeur manque, c'est tout.
+Le dossier `bureau/surcouche/` est le bureau visible : la barre, le volet d'Igor, les réglages rapides, le lanceur, les notifications. Le module le copie dans le magasin Nix (sans son banc d'essai) et fournit la commande **`igor-surcouche`** :
+
+- `igor-surcouche` (sans rien) lance Quickshell sur ce dossier ; Hyprland l'appelle au démarrage du bureau. Les outils que la surcouche appelle sont mis sur son chemin (`quickshell`, `brightnessctl`, `nmcli`, `systemctl`, `loginctl`) ; la batterie, les profils d'énergie, le réseau et le Bluetooth lui parviennent par les services du système, que le module allume ; les polices Barlow et Rubik sont installées.
+- `igor-surcouche <geste>` lui demande un geste, c'est-à-dire `quickshell ipc call igor <geste>`. Les gestes : `parler`, `volet`, `lanceur`, `concentration`, `telephone`, `reglages`, `aide`, `ecran`, `fermer`, pour les touches `sonPlus`, `sonMoins`, `muet`, `lumierePlus`, `lumiereMoins`, et pour la voix `voixDebut` et `voixFin` (la touche d'Igor enfoncée, puis relâchée). La commande n'accepte que ces mots.
+
+Les raccourcis de Hyprland n'appellent que cette commande. **À la construction, le module vérifie que chaque geste demandé par un raccourci existe dans la surcouche** (il lit `surcouche/Commandes.qml`) : sinon la construction s'arrête avec un message. Les touches de son et de luminosité passent par la surcouche pour que son indicateur apparaisse ; **si elle ne répond pas, la commande règle le son ou l'écran elle-même** (`wpctl`, `brightnessctl`).
+
+Le flou de Hyprland est demandé pour les quatre calques de la surcouche, par leur nom : `igor-barre`, `igor-panneaux`, `igor-notifications`, `igor-indicateur`.
+
+**La lumière de nuit** est le service de session `hyprsunset.service`, fourni par le module ; il ne démarre pas seul, c'est la tuile des réglages rapides qui le démarre et l'arrête. Sa couleur : `igor.bureau.nuit.temperature` (4000 par défaut).
+
+Sans surcouche (`igor.bureau.surcouche = null;`), le bureau marche quand même : un lanceur et des notifications de secours prennent la place.
+
+### Sur une autre distribution
+
+Sans NixOS, à la main, **avec votre compte, jamais en root** : Python 3.11 ou plus et `cryptography`, puis `pip install --no-deps` de ce dossier dans un environnement virtuel, et l'unité `igor-bureau.service` de ce dossier dans `~/.config/systemd/user/`. Rien d'autre du bureau (verrouillage, tunnel) n'est alors installé.
 
 ## Appairer
 
@@ -56,12 +84,13 @@ La clé de l'appareil est créée sur le PC et n'en sort jamais. Elle est rangé
 
 ## Régler
 
-Dans `~/.config/igor/bureau.toml` (créé à l'appairage, tout en commentaires) :
+Sous NixOS, la pièce et les Wi-Fi de la maison se règlent dans votre fichier `igor.nix` (`igor.bureau.piece`, `igor.bureau.wifiMaison`) : le module écrit `~/.config/igor/bureau.toml` pour vous à chaque démarrage du service. Si vous écrivez ce fichier vous-même (sans sa première ligne « Écrit par le module NixOS »), c'est le vôtre qui compte.
+
+Ailleurs, dans `~/.config/igor/bureau.toml` (créé à l'appairage, tout en commentaires) :
 
 ```toml
 wifi_maison = ["NomDuWifi", "NomDuWifi-5G"]   # les réseaux Wi-Fi de la maison
 piece = "bureau"                              # la pièce où est le PC à la maison
-instantanes = "/.snapshots"                   # le dossier des instantanés, s'il vous est lisible
 processus_verrou = ["hyprlock"]               # si logind ne dit pas seul que l'écran est verrouillé
 ```
 
@@ -69,8 +98,9 @@ processus_verrou = ["hyprlock"]               # si logind ne dit pas seul que l'
 
 ## Lancer
 
+Sous NixOS le service démarre seul avec votre session. Ailleurs : `systemctl --user enable --now igor-bureau`.
+
 ```sh
-systemctl --user enable --now igor-bureau
 systemctl --user status igor-bureau
 journalctl --user -u igor-bureau -f      # le journal : jamais de position, de texte ni de nom de réseau
 ```
@@ -103,14 +133,22 @@ Deux choses dans `$XDG_RUNTIME_DIR/igor/` (dossier en 700) ; elles disparaissent
  "presence": "actif", "maison": true, "batterie": 80, "enCharge": false, "visio": false,
  "concentration": {"active": false, "jusqua": null},
  "telephone": {"joignable": true, "batterie": 64, "enCharge": false, "sonnerie": "vibreur", "vuA": 1700000000000, "sonne": false, "attente": false},
- "machine": {"disqueLibre": 50000000000, "disqueTotal": 200000000000, "majs": 3, "instantane": 1700000000000},
+ "machine": {"disqueLibre": 50000000000, "disqueTotal": 200000000000,
+             "generation": {"numero": 142, "date": 1700000000000}, "generations": 12},
+ "horsTunnel": false,
+ "miseAJour": {"verifie": 1700000000000, "depuis": null, "entrees": [], "nonSuivies": 0},
  "ligne": "Igor est là"}
 ```
 
+`horsTunnel` dit si le coupe-circuit est en pause (`igor-tunnel pause`, portable NixOS) : le service le **lit** dans un fichier du système (`/run/igor-tunnel/pause`) ; il ne peut ni lancer ni arrêter la pause, et n'en dit rien au site.
+
+`miseAJour` est le relevé quotidien des mises à jour (portable NixOS, `igor-maj`) : l'heure du dernier relevé, depuis quand du nouveau existe (`null` : à jour) et quelles entrées ont avancé, et combien n'ont pas pu être vérifiées (`nonSuivies`) ; `null` s'il n'y a pas de relevé. Si `/etc/nixos/flake.lock` (seulement lu) a changé depuis le relevé, celui-ci est rendu « pas encore vérifié ». Le service le **lit** dans un fichier du système (`/var/lib/igor-maj/etat.json`) ; il ne peut ni vérifier ni mettre à jour, et n'en dit rien au site.
+
 - `site` : `relie`, `hors_ligne` ou `refuse`. `presence` : `actif`, `verrouille`, `veille` ou `null`. Les heures sont en millisecondes, les tailles en octets.
 - Toute valeur inconnue vaut `null` ; `telephone` et `machine` peuvent être `null` en entier.
+- `machine.generation` est la version du système en service sous NixOS (son numéro, et l'heure de sa mise en place, qui peut manquer) ; `machine.generations` est le nombre de versions gardées, celles où l'on peut revenir au démarrage. Ailleurs que sous NixOS, les deux valent `null`. L'ancien champ `machine.majs` (mises à jour en attente) n'est plus écrit : qui lit ce fichier doit accepter son absence. La surcouche lit ces deux champs ici ; elle ne lit pas `/nix/var` elle-même.
 - `ligne` est une phrase toute faite pour l'écran verrouillé (le lien avec Igor et la concentration, rien d'autre).
-- Rien de privé : ni position, ni nom de Wi-Fi, ni pièce, ni texte de notification.
+- Rien de privé : ni position, ni nom de Wi-Fi, ni pièce, ni texte de notification. **La pièce et ses appareils n'y entrent pas** (choix fait avec la maison, lot « fichiers, maison, voix ») : la surcouche les demande à la prise (`piece`), toutes les 30 secondes pour la barre et à l'ouverture du volet. Le format du fichier ne change donc pas (version 1).
 - Un `maj` vieux de plus de deux minutes veut dire que le service ne tourne plus.
 
 **`prise`** (socket Unix, 600) : on envoie une ligne JSON, on reçoit des lignes JSON ; la dernière porte toujours `ok`, puis la connexion se ferme.
@@ -127,8 +165,18 @@ Deux choses dans `$XDG_RUNTIME_DIR/igor/` (dossier en 700) ; elles disparaissent
 | `{"commande":"concentration"}` | `{"ok":true,"concentration":{"active":false,"jusqua":null}}` |
 | `{"commande":"concentration","active":true,"duree":60}` | idem (`duree` : 60 ou 120 ; absente : jusqu'à l'arrêt, 12 h au plus) |
 | `{"commande":"concentration","active":false}` | idem |
+| `{"commande":"piece"}` | `{"ok":true,"piece":"…"\|null,"tuiles":[Tuile]}` (6 tuiles au plus ; aucune si la pièce réglée n'est pas reconnue) |
+| `{"commande":"maison","q":"…"}` | `{"ok":true,"resultats":[Tuile]}` (8 au plus ; `q` : 1 à 60 caractères) |
+| `{"commande":"maison_action","id":"…","action":"basculer"}` | `{"ok":true,"tuile":Tuile\|null}` (l'état attendu, pas un état relu) |
+| `{"commande":"maison_action","id":"…","action":"regler","valeur":40}` | idem (`valeur` : 0 à 100 ; lampes et volets) |
+| `{"commande":"voix"}` | `{"ok":true,"texte":"…"}` (`""` : rien compris, ou aucun son) |
+| `{"commande":"voix","annuler":true}` | `{"ok":true,"texte":""}` : l'enregistrement est supprimé, rien ne part |
 
-Erreur : `{"ok":false,"erreur":"…"}` avec `commande_inconnue`, `requete_invalide`, `aucun_telephone`, `hors_ligne`, `refuse`, `pas_le_droit`, `trop_de_demandes`, `igor_indisponible`, `occupe` ou `erreur`. Une requête fait 16 Ko au plus, un texte 2 000 caractères.
+`Tuile` : `{"id","type","nom","piece","actif","valeur","texte","commandable"}` et rien d'autre. `type` vaut `lampe`, `volet`, `prise`, `son` ou `thermo` (liste fermée : une serrure, une alarme ou une caméra que le site rendrait est écartée) ; `id` est opaque (80 caractères au plus), il n'est ni lu ni montré, seulement renvoyé pour une action ; `nom` (60), `piece` (40) et `texte` (40) sont nettoyés et tiennent sur une ligne ; `valeur` va de 0 à 100 (des degrés pour `thermo`) ou vaut `null`. Tout autre champ rendu par le site est jeté.
+
+**La voix.** `voix` ne lit qu'un fichier : `voix.wav` dans ce dossier, que la surcouche vient d'écrire (touche tenue). Aucun chemin ne vient de la requête ni du site. Le fichier doit être ordinaire (ni lien, ni tube, ni dossier), à l'utilisateur, à un seul nom, de 2 Mo au plus, et commencer comme un fichier WAV ; les tailles de son en-tête sont recalculées d'après sa longueur réelle avant l'envoi. Il est **toujours supprimé** : envoyé ou non, site joignable ou non. Écran verrouillé ou en veille, rien ne part (`pas_le_droit`). Une seule transcription à la fois (`occupe`). Le texte reconnu (500 caractères au plus, nettoyé) n'est ni gardé ni journalisé ; le service n'ouvre jamais le micro lui-même.
+
+Erreur : `{"ok":false,"erreur":"…"}` avec `commande_inconnue`, `requete_invalide`, `aucun_telephone`, `hors_ligne`, `refuse`, `pas_le_droit`, `trop_de_demandes`, `igor_indisponible`, `occupe`, `aucun_enregistrement` ou `erreur`. Pour la maison et la voix, `pas_le_droit` veut dire que le rôle de ce PC n'a pas ce droit sur le site (lire ou commander cet appareil, parler) : le PC reste « relié ». Une requête fait 16 Ko au plus, un texte 2 000 caractères.
 
 La position du téléphone n'est donnée que par la prise, à celui qui la demande ; elle n'est jamais écrite dans `etat.json` ni dans le journal.
 
@@ -141,8 +189,11 @@ Ces points n'ont pas pu être essayés ici. À regarder un par un sur le portabl
 3. **Visio** : ouvrez la caméra, puis un programme qui enregistre le son ; `visio` doit passer à `true`. Un indicateur de volume qui écoute le micro en permanence la laisserait toujours à `true`.
 4. **Wi-Fi** : `iw dev` doit montrer une ligne `ssid …` sans mot de passe administrateur.
 5. **Notifications** : une notification d'essai envoyée depuis le site doit s'afficher, sans balisage interprété.
-6. **Instantanés** : le dossier doit vous être lisible, sinon la date manque.
+6. **Version du système** : `igor etat` doit dire « version N du système » avec le même numéro que `readlink /nix/var/nix/profiles/system`, et le volet doit la montrer « en service ». Après un `nixos-rebuild switch`, le numéro change dans la minute.
 7. **Batterie** : `batterie` et `enCharge` doivent suivre le chargeur.
+8. **Sous NixOS, le service enfermé** : les points 1 à 6, 9 et 10 doivent marcher avec `igor.bureau.durcissement = true` (le réglage par défaut). Si l'un d'eux ne marche qu'avec `false`, notez lequel : c'est une ligne de `nixos/service.nix` à desserrer.
+9. **La maison** : le volet doit montrer les appareils de la pièce réglée (`piece`), un appui doit basculer, la glissière régler une lampe et un volet ; le lanceur doit trouver un appareil d'une autre pièce. Sans le droit sur le site : la tuile répond « Cette machine n'a pas le droit de faire cela ».
+10. **La voix** : tenez la touche d'Igor (F12) ou Super + I, parlez, relâchez. Le témoin de micro doit rester visible tant que la touche est tenue ; la phrase comprise doit s'afficher dans le volet, puis la réponse. `ls $XDG_RUNTIME_DIR/igor/` ne doit plus montrer `voix.wav` après coup. Écran verrouillé, la touche ne doit rien faire. Pendant l'écoute, `visio` peut passer à `true` (un programme enregistre le son) : c'est attendu.
 
 ## Essais
 

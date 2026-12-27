@@ -64,7 +64,7 @@ import type { Composition } from "../pieces/schema.js";
 import { demandeDeSilence } from "../llm/silence.js";
 import { raw, Router, type NextFunction, type Request, type Response } from "express";
 import { deviceMayCall, isDeviceService, isDeviceTarget, type Device, type DeviceRegistry } from "./devices.js";
-import { canCall, canRead, type Role } from "./roles.js";
+import { appareilPersonnel, canCall, canRead, type Role } from "./roles.js";
 import { ID, NEVER, SECRET_ATTRIBUTES, TARGET_KEYS, type Dashboard, type HaGate } from "./router.js";
 import { entitiesShown, favoriteAsked, favoritesShown, viewsOf } from "./shown.js";
 import type { HaEvents } from "./ha-events.js";
@@ -115,6 +115,8 @@ import type { DicteesDirectes } from "../stt/direct.js";
 import { clientBehindProxy, signedHeadersPresent, verifySigned, type Signed } from "./app-signature.js";
 import { etatCle, roleEffectif, type LireEtat } from "./key-gate.js";
 import { appBureauRoutes, type Bureau } from "./app-bureau.js";
+import { appBureauMaisonRoutes } from "./app-bureau-maison.js";
+import { appBureauVoixRoutes, VOIX_MAX_OCTETS } from "./app-bureau-voix.js";
 
 export interface AppOptions {
   roles: readonly Role[];
@@ -131,7 +133,7 @@ export interface AppOptions {
    * what Igor may do in this turn: undefined for an administrator (an
    * unbounded turn, like the owner's), else the device's own reach, which
    * whoever gives this MUST pass on as the turn's `fromDevice`. `sante`: the device is its owner's
-   * phone (`phone: "tout"`), so the turn may read the owner's watch log (`santePour`, llm/sante-outils.ts).
+   * personal one (`appareilPersonnel`: the `phone: "tout"` phone, the administrator PC), so the turn may read the owner's watch log (`santePour`, llm/sante-outils.ts).
    */
   askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean, son?: boolean, pieces?: DemandePieces, auFil?: (texte: string) => void, extra?: TourMaison) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }>; composition?: Composition; modele?: "local" | "en_ligne"; repli?: boolean; aiguille?: boolean }>;
   /**
@@ -349,6 +351,8 @@ export function createAppRouter(options: AppOptions): Router {
   // A recording to transcribe is the one larger body (8 MB); read first, it is not read again below.
   // The phone's answers (/reponse) have their own limit, 64 KB: a list of notifications or messages.
   // La dictée en direct (morceaux de PCM, 64 Ko) d'abord : sa limite passe avant celle d'un enregistrement entier.
+  // La voix du PC (site/app-bureau-voix.ts) : un WAV de 2 Mo au plus, refusé au-delà avant d'être lu.
+  router.use("/bureau/voix", raw({ type: () => true, limit: VOIX_MAX_OCTETS }));
   router.use("/igor/stt/direct", raw({ type: () => true, limit: STT_DIRECT_MAX_BODY }));
   router.use("/igor/stt", raw({ type: () => true, limit: VOICE_LIMIT }));
   router.use("/geo", raw({ type: () => true, limit: GEO_MAX_BODY }));
@@ -505,7 +509,7 @@ export function createAppRouter(options: AppOptions): Router {
   // voiture, à un rôle sans tableau de la maison, ni à un appareil dont personne ne répond. Le modifier : le téléphone du
   // propriétaire d'Igor, et lui seul (l'alarme et le mode invité ferment le mur, que tout le monde touche, pas ce téléphone).
   const voitLePlan = (req: Signed): boolean => !!req.device!.owner && !req.role!.vehicle && req.role!.dashboards.length > 0;
-  const placeLePlan = (req: Signed): boolean => voitLePlan(req) && req.role!.phone === "tout" && estProprietaireDIgor(req.device!.owner, options.proprietaire?.());
+  const placeLePlan = (req: Signed): boolean => voitLePlan(req) && appareilPersonnel(req.role!) && estProprietaireDIgor(req.device!.owner, options.proprietaire?.());
   const lisibleOuVoix = async (role: Role): Promise<(id: string) => boolean> => {
     const reach = await reachOf(role);
     return (id) => (id === VOIX_IGOR.entite ? role.talk : reach.mayRead(id));
@@ -845,13 +849,14 @@ export function createAppRouter(options: AppOptions): Router {
       // invité, ou quand la voix n'est pas reconnue (réglage `reconnaissance_voix` en marche), dans sa session scellée.
       const suivi = maison?.tours.commencer(d.id);
       const invite = !!maison && (maison.invite.actif() || verdict?.qui === "invite");
-      // C7 (conception « mémoire commune ») : un tour du propriétaire, son téléphone (dit ou écrit dans la conversation
+      // C7 (conception « mémoire commune ») : un tour du propriétaire, son appareil personnel (roles.ts `appareilPersonnel` :
+      // son téléphone, son PC administrateur ; dit ou écrit dans la conversation
       // Igor de l'application : « c'est la même mémoire »), son autoradio, ou sa voix reconnue à la maison, parle dans la
       // mémoire commune (mado-user). Les fils nommés passent par site/fils.ts et gardent la leur.
-      const commune = !invite && (req.role!.phone === "tout" || req.role!.vehicle === true || (req.role!.oreille === true && verdict?.qui === "proprietaire"));
+      const commune = !invite && (appareilPersonnel(req.role!) || req.role!.vehicle === true || (req.role!.oreille === true && verdict?.qui === "proprietaire"));
       const extra: TourMaison | undefined = maison || commune ? { ...(suivi ? { signal: suivi.signal } : {}), ...(invite ? { invite: true, conversationId: maison!.sessions.pour(d.id) } : {}), ...(commune ? { commune: true } : {}) } : undefined;
       try {
-        said = await options.askFromDevice(d.owner, d.id, reach, text.trim(), imgs.images.length ? imgs.images : undefined, spoken, req.role!.phone === "tout", req.role!.son, pieces, auFil, extra);
+        said = await options.askFromDevice(d.owner, d.id, reach, text.trim(), imgs.images.length ? imgs.images : undefined, spoken, appareilPersonnel(req.role!), req.role!.son, pieces, auFil, extra);
       } catch (e) {
         if (oreille) options.vocal!.echec();
         if (estArret(suivi?.signal)) {
@@ -1094,6 +1099,9 @@ export function createAppRouter(options: AppOptions): Router {
 
   appPhoneRoutes(router, { phone: options.phone, bodyOf: (req) => object(req), log, now });
   appBureauRoutes(router, { bureau: options.bureau, bodyOf: (req) => object(req), log });
+  // La maison et la voix du PC : après le refus de rôle posé par appBureauRoutes.
+  appBureauMaisonRoutes(router, { bureau: options.bureau, ha: options.ha, ask: options.ask, reach: reachOf, protegees: options.protectedEntities, bodyOf: (req) => object(req), log, now });
+  appBureauVoixRoutes(router, { bureau: options.bureau, transcribe: options.transcribe, bytesOf: bytes, log });
   appGuidageRoutes(router, { guidage, ...(traces ? { traces, leLong: leLongAutoradio } : {}), bodyOf: (req) => object(req), log });
   // Le cœur avant /reglages/cles : /reglages/coeur, /reglages/ha, puis les fils, la mémoire, les rappels, les coûts.
   // Les lecteurs que montrent les vues du rôle (site/shown.ts), jamais une entité protégée : une lecture ratée n'en montre aucun.
@@ -1147,10 +1155,10 @@ export function createAppRouter(options: AppOptions): Router {
       res.status(403).json({ error: "accès à la carte refusé pour ce rôle" });
       return;
     }
-    // The owner only for a personal device (the phone, `phone: "tout"`): the person's saved places
+    // The owner only for a personal device (the phone, `phone: "tout"`, or the administrator PC): the person's saved places
     // are the same on the site and on it. A wall or a head unit, even at level « tout » and confirmed
     // by an administrator, keeps its own (`device:<id>`): it is not that person.
-    const personal = role.phone === "tout" ? req.device!.owner : undefined;
+    const personal = appareilPersonnel(role) ? req.device!.owner : undefined;
     forwardTo(options.geo, req, res, "/site/app/geo/", role.geo, `device:${req.device!.id}|${role.name}`, personal);
   });
 

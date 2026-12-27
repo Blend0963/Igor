@@ -38,7 +38,8 @@ def test_premier_tic_envoie_l_etat_et_ecrit_le_fichier(tmp_path):
     b = Banc(tmp_path)
     b.tic()
     assert b.site.etats == [{"presence": "actif", "maison": True, "batterie": 80, "enCharge": False, "visio": False, "piece": "bureau",
-                             "machine": {"disqueLibre": 50_000_000_000, "disqueTotal": 200_000_000_000, "majs": 3, "instantane": T - 3_600_000}}]
+                             "machine": {"disqueLibre": 50_000_000_000, "disqueTotal": 200_000_000_000, "majs": None, "instantane": None}}]
+    assert b.fichier()["machine"]["generation"] == {"numero": 142, "date": T - 3_600_000} and b.fichier()["machine"]["generations"] == 12
     f = b.fichier()
     assert f["site"] == "relie" and f["presence"] == "actif" and f["telephone"]["batterie"] == 64
     assert "position" not in json.dumps(f) and "48.0" not in json.dumps(f)

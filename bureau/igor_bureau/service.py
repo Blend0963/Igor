@@ -13,9 +13,12 @@ import time
 
 from .capteurs import Releve
 from .client import Refuse, Silence, SiteErreur
-from .etat import concentration_propre, contenu_fichier, corps_etat, position_propre, reponse_position_propre, telephone_propre
+from .etat import concentration_propre, contenu_fichier, corps_etat, hors_tunnel as lire_hors_tunnel, lire_mise_a_jour, position_propre, reponse_position_propre, telephone_propre
+from .fils import ERREUR_MAX, FILS_MAX, evenement_propre, fil_propre, id_fil_valide, recherche_propre, resumes_propres
+from .maison import RESULTATS_MAX, action_propre, question_propre, reponse_piece_propre, tuile_propre, tuiles_propres, une_ligne
 from .ordres import Ordres
 from .texte import texte_net
+from .voix import PasDEnregistrement, finaliser
 
 TIC_S = 5                  # un relevé des capteurs toutes les 5 s
 ENVOI_TOUTES_LES_S = 60
@@ -28,6 +31,7 @@ FICHIER_TOUTES_LES_S = 30
 ATTENTES_S = (5, 10, 30, 60)
 TEXTE_MAX = 2000
 DUREES = (60, 120)
+VOIX_TEXTE_MAX = 500       # la borne du contrat pour une transcription
 
 
 def code_erreur(e: Exception) -> str:
@@ -39,15 +43,17 @@ def code_erreur(e: Exception) -> str:
     if isinstance(e, SiteErreur):
         if e.statut == 404 and e.corps.get("error") == "aucun_telephone":
             return "aucun_telephone"
-        return {0: "hors_ligne", 401: "refuse", 403: "pas_le_droit", 429: "trop_de_demandes", 400: "requete_invalide"}.get(e.statut, "igor_indisponible")
+        return {0: "hors_ligne", 401: "refuse", 403: "pas_le_droit", 429: "trop_de_demandes", 400: "requete_invalide", 413: "requete_invalide"}.get(e.statut, "igor_indisponible")
     if isinstance(e, ValueError):
         return "requete_invalide"
     return "erreur"
 
 
 class Bureau:
-    def __init__(self, site, releveur, reglages, fichier, actions, log=None, horloge=time.monotonic):
+    def __init__(self, site, releveur, reglages, fichier, actions, log=None, horloge=time.monotonic, enregistrement=None, session=None, hors_tunnel=lire_hors_tunnel, mise_a_jour=lire_mise_a_jour):
         self._site = site
+        self._hors_tunnel = hors_tunnel            # la pause du coupe-circuit : seulement LUE (un fichier de /run)
+        self._mise_a_jour = mise_a_jour            # le relevé des mises à jour : seulement LU (un fichier de /var/lib)
         self._releveur = releveur
         self._reglages = reglages
         self._fichier = fichier
@@ -66,6 +72,9 @@ class Bureau:
         self._sonde_a = None           # la prochaine relecture du téléphone et de la concentration
         self._ecrit = None
         self._ecrit_a = None
+        self._enregistrement = enregistrement      # le seul fichier de voix que le service accepte de lire (voix.py)
+        self._une_voix = threading.Lock()
+        self._session = session                    # l'état de la session relu À L'INSTANT (actif, verrouille, veille), ou rien
         self.ordres = Ordres(site, actions, self._poser_concentration, log=self._log)
 
     # --- le lien avec le site -----------------------------------------------
@@ -184,8 +193,16 @@ class Bureau:
                 self._concentration = {"active": False, "jusqua": None}
 
     def _contenu(self) -> dict:
+        try:
+            pause = self._hors_tunnel() is True
+        except Exception:
+            pause = False
+        try:
+            maj = self._mise_a_jour()
+        except Exception:
+            maj = None
         with self._verrou:
-            return contenu_fichier(self._releve, self._reglages, self._lien, self._concentration, self._telephone, self._site.maintenant_ms())
+            return contenu_fichier(self._releve, self._reglages, self._lien, self._concentration, self._telephone, self._site.maintenant_ms(), pause, maj)
 
     def _ecrire_fichier(self) -> None:
         with self._verrou:
@@ -242,6 +259,8 @@ class Bureau:
 
     def fermer(self) -> None:
         self._fichier.effacer()
+        if self._enregistrement is not None:
+            self._enregistrement.effacer()      # aucun enregistrement ne survit au service
 
     # --- la prise locale -------------------------------------------------------
 
@@ -251,7 +270,10 @@ class Bureau:
         try:
             commande = requete.get("commande") if isinstance(requete, dict) else None
             faire = {"etat": self._c_etat, "parler": self._c_parler, "telephone": self._c_telephone, "sonner": self._c_sonner,
-                     "silence": self._c_silence, "attente": self._c_attente, "concentration": self._c_concentration}.get(commande if isinstance(commande, str) else "")
+                     "silence": self._c_silence, "attente": self._c_attente, "concentration": self._c_concentration,
+                     "piece": self._c_piece, "maison": self._c_maison, "maison_action": self._c_maison_action, "voix": self._c_voix,
+                     "fils": self._c_fils, "fil": self._c_fil, "fil_nouveau": self._c_fil_nouveau, "fil_message": self._c_fil_message,
+                     "fil_arreter": self._c_fil_arreter, "session": self._c_session}.get(commande if isinstance(commande, str) else "")
             if faire is None:
                 return {"ok": False, "erreur": "commande_inconnue"}
             return faire(requete, ecrire)
@@ -306,3 +328,176 @@ class Bureau:
             self._concentration = concentration_propre(concentration)
         self._ecrire_fichier()
         return {"ok": True, "concentration": dict(self._concentration)}
+
+    # --- la maison et la voix (contrat « fichiers, maison, voix ») ----------------
+
+    def _maison(self, appeler) -> dict:
+        """Un appel « maison » ou « voix ». Un refus (403 : le rôle n'a pas ce droit, 429, 503) reste un refus de
+        cette demande-là : il ne dit pas le PC « refusé ». Seuls « hors ligne » et « appareil inconnu » touchent au lien."""
+        try:
+            return appeler()
+        except (SiteErreur, Silence) as e:
+            code = code_erreur(e)
+            if code in ("hors_ligne", "refuse"):
+                self._noter_erreur(e)
+            raise _Dit(code) from None
+
+    def _c_piece(self, requete, ecrire) -> dict:
+        try:
+            # Seuls les champs connus d'une tuile passent la prise, textes nettoyés (maison.py).
+            return {"ok": True, **reponse_piece_propre(self._maison(self._site.piece))}
+        except _Dit as e:
+            return {"ok": False, "erreur": e.code}
+
+    def _c_maison(self, requete, ecrire) -> dict:
+        try:
+            q = question_propre(requete.get("q"))
+        except ValueError:
+            return {"ok": False, "erreur": "requete_invalide"}
+        try:
+            reponse = self._maison(lambda: self._site.maison_chercher(q))
+        except _Dit as e:
+            return {"ok": False, "erreur": e.code}
+        return {"ok": True, "resultats": tuiles_propres(reponse.get("resultats") if isinstance(reponse, dict) else None, RESULTATS_MAX)}
+
+    def _c_maison_action(self, requete, ecrire) -> dict:
+        try:
+            corps = action_propre(requete.get("id"), requete.get("action"), requete.get("valeur"))
+        except ValueError:
+            return {"ok": False, "erreur": "requete_invalide"}
+        try:
+            reponse = self._maison(lambda: self._site.maison_action(corps["id"], corps["action"], corps.get("valeur")))
+        except _Dit as e:
+            return {"ok": False, "erreur": e.code}
+        return {"ok": True, "tuile": tuile_propre(reponse.get("tuile") if isinstance(reponse, dict) else None)}
+
+    def _c_voix(self, requete, ecrire) -> dict:
+        """Transcrit l'enregistrement que la surcouche vient de poser. Le service n'ouvre jamais le micro, ne lit
+        aucun chemin venu de la requête, et le fichier est supprimé quoi qu'il arrive."""
+        e = self._enregistrement
+        if e is None:
+            return {"ok": False, "erreur": "aucun_enregistrement"}
+        if requete.get("annuler") is True:
+            e.effacer()
+            return {"ok": True, "texte": ""}
+        if not self._une_voix.acquire(blocking=False):
+            return {"ok": False, "erreur": "occupe"}
+        try:
+            with self._verrou:
+                presence = self._releve.presence
+            # Le relevé a jusqu'à 5 secondes : l'état de la session est aussi relu à l'instant.
+            if presence in ("verrouille", "veille") or self._session_maintenant() in ("verrouille", "veille"):
+                e.effacer()         # rien ne part au site écran verrouillé
+                return {"ok": False, "erreur": "pas_le_droit"}
+            try:
+                son = e.prendre()
+            except PasDEnregistrement:
+                return {"ok": False, "erreur": "aucun_enregistrement"}
+            except ValueError:
+                return {"ok": False, "erreur": "requete_invalide"}
+            son = finaliser(son)        # les tailles de l'en-tête, recalculées d'après la longueur réelle
+            if son is None:
+                return {"ok": True, "texte": ""}       # un appui trop court : aucun son, rien à envoyer
+            try:
+                reponse = self._maison(lambda: self._site.voix(son))
+            except _Dit as dit:
+                return {"ok": False, "erreur": dit.code}
+            # Le texte reconnu vient du réseau : nettoyé, sur une ligne, borné. Il n'est ni gardé ni journalisé.
+            return {"ok": True, "texte": une_ligne(reponse.get("texte") if isinstance(reponse, dict) else None, VOIX_TEXTE_MAX)}
+        finally:
+            e.effacer()
+            self._une_voix.release()
+
+
+    # --- l'état de la session, à l'instant ---------------------------------------
+
+    def _session_maintenant(self):
+        """`actif`, `verrouille`, `veille`, ou None si on ne peut pas le savoir (jamais une exception)."""
+        if self._session is None:
+            return None
+        try:
+            presence = self._session()
+        except Exception:  # noqa: BLE001 - loginctl absent, aucune session graphique…
+            return None
+        return presence if presence in ("actif", "verrouille", "veille") else None
+
+    def _c_session(self, requete, ecrire) -> dict:
+        """Pour la surcouche, avant d'ouvrir le micro : elle ne l'ouvre que sur « actif »."""
+        return {"ok": True, "presence": self._session_maintenant()}
+
+    # --- les fils de discussion (les routes du téléphone ; fils.py réduit tout à du texte) -----
+    # Rien de ce qui vient d'un fil n'est exécuté ici : Igor Code tourne côté serveur, le volet n'affiche que du texte.
+
+    def _fils(self, appeler):
+        """Comme `_maison` : un refus reste celui de cette demande ; un fil disparu se dit « introuvable »."""
+        try:
+            return appeler()
+        except (SiteErreur, Silence) as e:
+            code = "introuvable" if isinstance(e, SiteErreur) and e.statut == 404 else code_erreur(e)
+            if code in ("hors_ligne", "refuse"):
+                self._noter_erreur(e)
+            raise _Dit(code) from None
+
+    def _c_fils(self, requete, ecrire) -> dict:
+        try:
+            q = recherche_propre(requete.get("q"))
+        except ValueError:
+            return {"ok": False, "erreur": "requete_invalide"}
+        try:
+            reponse = self._fils(lambda: self._site.fils(q, FILS_MAX))
+        except _Dit as e:
+            return {"ok": False, "erreur": e.code}
+        return {"ok": True, "fils": resumes_propres(reponse.get("fils") if isinstance(reponse, dict) else None)}
+
+    def _c_fil(self, requete, ecrire) -> dict:
+        if not id_fil_valide(requete.get("id")):
+            return {"ok": False, "erreur": "requete_invalide"}
+        try:
+            fil = fil_propre(self._fils(lambda: self._site.fil(requete["id"])))
+        except _Dit as e:
+            return {"ok": False, "erreur": e.code}
+        if fil is None or fil["id"] != requete["id"]:
+            return {"ok": False, "erreur": "igor_indisponible"}
+        return {"ok": True, "fil": fil}
+
+    def _c_fil_nouveau(self, requete, ecrire) -> dict:
+        try:
+            return {"ok": True, "id": self._fils(self._site.fil_nouveau)}
+        except _Dit as e:
+            return {"ok": False, "erreur": e.code}
+
+    def _c_fil_arreter(self, requete, ecrire) -> dict:
+        if not id_fil_valide(requete.get("id")):
+            return {"ok": False, "erreur": "requete_invalide"}
+        try:
+            self._fils(lambda: self._site.fil_arreter(requete["id"]))
+        except _Dit as e:
+            return {"ok": False, "erreur": e.code}
+        return {"ok": True}
+
+    def _c_fil_message(self, requete, ecrire) -> dict:
+        texte = requete.get("texte")
+        if not id_fil_valide(requete.get("id")) or not isinstance(texte, str) or not texte.strip() or len(texte) > TEXTE_MAX:
+            return {"ok": False, "erreur": "requete_invalide"}
+
+        def au_fil(evenement):
+            propre = evenement_propre(evenement)
+            # Le volet refermé (la prise ne prend plus rien) : on cesse d'écouter ; Igor finit et range sa réponse.
+            return True if propre is None else ecrire(propre) is not False
+
+        try:
+            fin = self._fils(lambda: self._site.fil_message(requete["id"], texte.strip(), au_fil))
+        except _Dit as e:
+            return {"ok": False, "erreur": e.code}
+        if "erreur" in fin:
+            # Ce qu'Igor dit lui-même (« Igor n'a pas pu répondre », « réservé au propriétaire ») : montré tel quel, en texte.
+            return {"ok": False, "erreur": "igor_a_refuse", "message": une_ligne(fin.get("erreur"), ERREUR_MAX)}
+        return {"ok": True, "reponse": texte_net(fin.get("texte"), 4 * 8000), "interrompu": fin.get("interrompu") is True}
+
+
+class _Dit(Exception):
+    """Une erreur du site déjà traduite en code court."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code

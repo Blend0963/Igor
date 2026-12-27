@@ -62,14 +62,18 @@ scan "local-path" '/home/[a-z_][a-z0-9_-]*/' '' '/home/(user|username|youruser|y
 # 2 — A bare routable IP address. Nothing here should ever point at a host by
 #     number: the add-on talks to Home Assistant
 #     by service name. A literal is therefore almost always someone's server.
-#     Private, loopback, link-local and documentation ranges are fine.
+#     Private, loopback, link-local and documentation ranges are fine, and so
+#     are the other ranges no public host can have: carrier-grade NAT
+#     (100.64.0.0/10), protocol assignments (192.0.0.0/24), benchmarking
+#     (198.18.0.0/15), multicast and reserved (224.0.0.0 and above). A firewall
+#     that refuses them has to name them.
 #     Each address is judged on its own — a documentation-range example on the
 #     same line must not mask a real host beside it.
 for f in "${FILES[@]}"; do
   [ -f "$f" ] || continue
   while IFS=: read -r ln ip; do
     [ -n "${ip:-}" ] || continue
-    [[ "$ip" =~ ^(0|10|127|255)\.|^169\.254\.|^192\.168\.|^192\.0\.2\.|^198\.51\.100\.|^203\.0\.113\.|^172\.(1[6-9]|2[0-9]|3[01])\. ]] && continue
+    [[ "$ip" =~ ^(0|10|127|255)\.|^169\.254\.|^192\.168\.|^192\.0\.2\.|^198\.51\.100\.|^203\.0\.113\.|^172\.(1[6-9]|2[0-9]|3[01])\.|^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|^192\.0\.0\.|^198\.1[89]\.|^(22[4-9]|2[3-4][0-9]|25[0-4])\. ]] && continue
     # Four-part version numbers (S6_OVERLAY_VERSION=3.2.0.2) are shaped exactly
     # like an address. A line that is declaring a version is not naming a host.
     line=$(sed -n "${ln}p" "$f")

@@ -12,6 +12,9 @@
  *   POST   /memoire/effacement              → { jeton, nombre, expire }
  *   POST   /memoire/effacement/confirmer    { jeton, mot: "EFFACER" } → { efface }
  *   GET    /memoire/export                  le JSON des faits, en pièce jointe
+ *
+ * Les deux routes d'effacement s'ouvrent au PC administrateur du propriétaire comme à son téléphone administrateur
+ * (décision du propriétaire, 27 décembre 2026) ; un PC sans `admin` n'entre dans aucune route de la page (`demandeur`).
  */
 import { json, type NextFunction, type Request, type Response, type Router } from "express";
 import { corpsDe, demandeur, ID_ADRESSE, proprietaireSeul, type Demandeur, type PorteCoeur } from "./coeur-acces.js";

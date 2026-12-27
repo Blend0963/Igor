@@ -19,6 +19,7 @@
  * par personne (429).
  */
 import type { DemandePieces } from "../pieces/demande.js";
+import type { DeviceReach } from "../llm/device-turn.js";
 import type { Composition } from "../pieces/schema.js";
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -99,6 +100,13 @@ export interface Personne {
   notes?: boolean;
   /** Le rôle de la personne a `son` (llm/son-outil.ts) ; le propriétaire d'Igor l'a toujours. */
   son?: boolean;
+  /**
+   * La demande vient d'un appareil qui n'est pas administrateur : ses tours sont des tours d'appareil
+   * (`ChatRequest.fromDevice`, llm/device-turn.ts), bornés à ce que son rôle atteint ; ni Igor Code, ni le son du
+   * propriétaire, ni les notes, ni la santé. Plus aucune porte ne la pose depuis que les fils sont fermés au PC borné
+   * (fils-routes.ts) : la borne reste ici pour que, si une porte en rouvrait un jour, le tour ne soit jamais entier.
+   */
+  portee?: DeviceReach;
 }
 
 export const FILS_LIMITES = {
@@ -127,6 +135,8 @@ export class FilsErreur extends Error {
     super(message);
   }
 }
+
+const CODE_PAS_D_ICI = "Igor Code ne s'utilise pas depuis cet appareil";
 
 /** La consigne d'Igor Code (reprise du panneau), quand aucune n'est réglée. */
 export const CODE_PROMPT = [
@@ -379,6 +389,7 @@ export class Fils {
     if (memoire !== "seule" && memoire !== "partagee") throw new FilsErreur(400, "mémoire inconnue");
     const proprio = this.estProprietaire(p);
     if (mode === "code" && !proprio) throw new FilsErreur(403, "Igor Code est réservé au propriétaire");
+    if (mode === "code" && p.portee) throw new FilsErreur(403, CODE_PAS_D_ICI);
     if (this.deps.registre.list(p.user).length >= FILS_LIMITES.parPersonne) throw new FilsErreur(409, "trop de fils : supprimez-en d'abord");
     let projet: string | undefined;
     if (body.projet !== undefined && body.projet !== null) {
@@ -647,6 +658,7 @@ export class Fils {
     if (!p.parler) throw new FilsErreur(403, "votre rôle ne peut pas écrire à Igor");
     // Igor Code revérifié à chaque envoi : la personne a pu cesser d'être le propriétaire.
     if (f.mode === "code" && !this.estProprietaire(p)) throw new FilsErreur(403, "Igor Code est réservé au propriétaire");
+    if (f.mode === "code" && p.portee) throw new FilsErreur(403, CODE_PAS_D_ICI);
     // Chaque réponse coûte une requête au modèle : trois en cours au plus par personne. Relancer un
     // fil déjà en cours ne compte pas (l'ancienne réponse s'arrête, RunningTurns.start).
     const autres = this.deps.running.list(p.user).filter((t) => t.conversationId !== convId(id));
@@ -682,6 +694,10 @@ export class Fils {
       dire({ type: "erreur", message: "Igor Code est réservé au propriétaire" });
       return;
     }
+    if (f.mode === "code" && p.portee) {
+      dire({ type: "erreur", message: CODE_PAS_D_ICI });
+      return;
+    }
     // La réponse est « en cours » avant toute attente : la limite de `verifier` voit les envois
     // simultanés (rien ne s'intercale entre verifier et ici).
     const live = this.deps.running.start(p.user, c);
@@ -711,7 +727,9 @@ export class Fils {
       conversationId: c,
       isVoice: false,
       language: "fr",
-      codeMode: proprio && f.mode === "code",
+      codeMode: proprio && f.mode === "code" && !p.portee,
+      // Le PC : un tour d'appareil, à la portée de son rôle (liste courte d'outils, rien d'appris).
+      ...(p.portee ? { fromDevice: p.portee } : {}),
       threadMemory: f.memoire === "partagee" ? "shared" : "isolated",
       signal: live.signal,
       ...(persona ? { customPrompt: persona } : {}),
@@ -720,7 +738,7 @@ export class Fils {
       ...(proprio && f.effort ? { reasoning: f.effort } : {}),
       ...(p.sante ? { santePour: p.user } : {}),
       ...(p.notes ? { notesPour: p.user } : {}),
-      ...(p.son || proprio ? { son: true } : {}),
+      ...(p.son || (proprio && !p.portee) ? { son: true } : {}),
       // Les pièces d'Igor (llm/pieces-outils.ts) : la page annonce ce qu'elle dessine (X-Igor-Pieces) ; pas Igor Code.
       ...(pieces && f.mode !== "code" ? { pieces } : {}),
     };

@@ -19,13 +19,17 @@
  * `talk` pour écrire, et `X-Igor-Site: 1` sur toute écriture.
  * Porte « app » (site/app-router.ts, requête signée) : un appareil dont le rôle
  * est `admin`, et que quelqu'un a confirmé ; la personne est ce propriétaire.
+ * Le PC administrateur (rôle `bureau` ET `admin`) entre donc comme le téléphone.
+ * Le PC borné (rôle `bureau` sans `admin`) n'entre PAS : ni liste, ni lecture,
+ * ni export, ni suppression, ni message (403). Relecture de sécurité du
+ * 26 décembre 2026 : une clé de PC borné volée ne doit ouvrir aucun fil.
  * Le corps y est lu tel que le routeur l'a gardé (octets bruts, signés).
  */
 import { json, type NextFunction, type Request, type Response, type Router } from "express";
 import type { Role } from "./roles.js";
 import type { Identity } from "./roles.js";
 import { Fils, FilsErreur, type Personne } from "./fils.js";
-import { canCall, canRead } from "./roles.js";
+import { appareilPersonnel, canCall, canRead } from "./roles.js";
 import type { Device } from "./devices.js";
 import type { DemandePieces } from "../pieces/demande.js";
 import { demandeDeLAppareil, demandeDuSite } from "../pieces/portes.js";
@@ -66,12 +70,14 @@ export function mountFils(router: Router, fils: Fils, porte: Porte, log: (line: 
       req.personne = { user: req.who.user, parler: role.talk, sante: true, notes: true, son: role.son };
     } else {
       const owner = req.device?.owner;
+      // Un appareil administrateur dont quelqu'un répond, et lui seul : le PC borné (`bureau` sans `admin`) reste dehors
+      // pour TOUTES les routes des fils, lecture comprise. Le PC administrateur passe, comme le téléphone.
       if (!role || !role.admin || !owner) {
-        log(`[fils] appareil ${req.device?.id ?? "?"} : refusé (pas administrateur ou sans propriétaire)`);
+        log(`[fils] appareil ${req.device?.id ?? "?"} : refusé (pas administrateur, ou sans propriétaire)`);
         return void res.status(403).json({ error: "not allowed" });
       }
-      // Le carnet de la montre : seulement depuis le téléphone de la personne (`phone: "tout"`), jamais le mur par la porte des applications. (Par la porte « site », le mur du propriétaire d'Igor passe aussi par /moi : site/mur/onglets.ts.)
-      req.personne = { user: owner, parler: role.talk, sante: role.phone === "tout", notes: role.phone === "tout", son: role.son };
+      // Le carnet de la montre : seulement depuis l'appareil personnel de la personne (son téléphone `phone: "tout"`, son PC administrateur), jamais le mur par la porte des applications. (Par la porte « site », le mur du propriétaire d'Igor passe aussi par /moi : site/mur/onglets.ts.)
+      req.personne = { user: owner, parler: role.talk, sante: appareilPersonnel(role), notes: appareilPersonnel(role), son: role.son };
     }
     next();
   });

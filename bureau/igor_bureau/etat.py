@@ -14,12 +14,22 @@ ni position, ni nom de réseau, ni pièce, ni texte de notification. Sa forme (v
      "telephone": {"joignable": bool, "batterie": 0..100 | null, "enCharge": bool | null,
                    "sonnerie": "normal" | "vibreur" | "silencieux" | null, "vuA": ms | null,
                    "sonne": bool, "attente": bool} | null,
-     "machine": {"disqueLibre": octets | null, "disqueTotal": octets | null, "majs": n | null, "instantane": ms | null} | null,
+     "machine": {"disqueLibre": octets | null, "disqueTotal": octets | null,
+                 "generation": {"numero": n, "date": ms | null} | null,     la version du système en service (NixOS)
+                 "generations": n | null} | null,                           le nombre de versions gardées
+     "horsTunnel": true | false,              la pause du coupe-circuit (« igor-tunnel pause »), LUE dans /run
+     "miseAJour": {"verifie": ms | null,      le relevé quotidien des mises à jour (« igor-maj »), LU dans /var/lib :
+                   "depuis": ms | null,       quand des mises à jour ont été vues pour la première fois (null : à jour)
+                   "entrees": ["igor", …],    les entrées du verrou qui ont avancé
+                   "nonSuivies": n} | null,   celles qu'on n'a pas su vérifier (n > 0 : on ne dit pas « à jour ») ; null : pas de relevé
      "ligne": "Igor est là"}                  une ligne toute faite pour l'écran verrouillé
 """
+import hashlib
 import json
 import math
 import os
+import re
+import stat
 import time
 from pathlib import Path
 
@@ -56,7 +66,9 @@ def corps_etat(releve: Releve, reglages: Reglages, sans_machine: bool = False) -
         corps["piece"] = reglages.piece
     m = releve.machine
     if m is not None and not sans_machine and m.disque_libre is not None and m.disque_total is not None:
-        corps["machine"] = {"disqueLibre": m.disque_libre, "disqueTotal": m.disque_total, "majs": m.majs, "instantane": m.instantane}
+        # Le schéma du site (strict) attend ces quatre champs. Sous NixOS il n'y a ni « mises à jour en attente »
+        # ni instantané : ils partent nuls. La version du système, elle, reste sur le PC (fichier d'état).
+        corps["machine"] = {"disqueLibre": m.disque_libre, "disqueTotal": m.disque_total, "majs": None, "instantane": None}
     return corps
 
 
@@ -130,8 +142,80 @@ def ligne(lien: str, concentration: dict, heure=_heure) -> str:
     return texte
 
 
-def contenu_fichier(releve: Releve, reglages: Reglages, lien: str, concentration: dict, telephone, maintenant_ms: int) -> dict:
-    m = releve.machine
+def machine_propre(m) -> dict | None:
+    """La machine telle que l'écrit le fichier d'état. `majs` (mises à jour en attente, d'avant NixOS) n'y est plus."""
+    if m is None:
+        return None
+    g = m.generation
+    return {"disqueLibre": m.disque_libre, "disqueTotal": m.disque_total,
+            "generation": {"numero": g.numero, "date": g.date} if g else None, "generations": m.generations}
+
+
+# La pause du coupe-circuit : un fichier que le système écrit (unité root « igor-tunnel-pause ») et que ce service ne
+# fait que lire. Il ne peut ni la lancer ni l'arrêter : ni commande de prise, ni ordre du site (tests/test_tunnel.py).
+CHEMIN_PAUSE_TUNNEL = "/run/igor-tunnel/pause"
+
+
+def hors_tunnel(chemin=CHEMIN_PAUSE_TUNNEL) -> bool:
+    """Vrai si le coupe-circuit est en pause (un vrai fichier est là ; ni lien, ni dossier)."""
+    try:
+        return stat.S_ISREG(os.lstat(chemin).st_mode)
+    except OSError:
+        return False
+
+
+# Le relevé des mises à jour : un fichier que le système écrit une fois par jour (unité « igor-maj-verification », sous
+# un compte à elle) et que ce service ne fait que lire. Il ne peut ni vérifier ni mettre à jour : ni commande de prise,
+# ni ordre du site (tests/test_maj.py). Rien de ce relevé ne part au site.
+CHEMIN_MISE_A_JOUR = "/var/lib/igor-maj/etat.json"
+CHEMIN_VERROU = "/etc/nixos/flake.lock"       # seulement lu, pour savoir si le relevé parle encore du même verrou
+_NOM_ENTREE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,39}")
+SECONDES_MAX = HEURE_MAX // 1000
+
+
+def _lire_borne(chemin, maxi: int) -> bytes | None:
+    """Le contenu d'un vrai fichier (ni lien, ni tube, ni dossier), `maxi` octets au plus ; None sinon. Le fichier est
+    ouvert sans suivre un lien ni attendre un tube, puis c'est ce qui est ouvert qui est examiné (pas de course)."""
+    try:
+        fd = os.open(chemin, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    except OSError:
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None
+        brut = os.read(fd, maxi + 1)
+        return brut if len(brut) <= maxi else None
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+
+
+def lire_mise_a_jour(chemin=CHEMIN_MISE_A_JOUR, verrou=CHEMIN_VERROU) -> dict | None:
+    """Le relevé, réduit à deux heures (en ms), une courte liste de noms simples et un compte ; None s'il n'y en a pas.
+    Si le verrou a changé depuis le relevé (une mise à jour faite entre-temps), ce qu'il annonçait ne vaut plus :
+    le relevé est rendu « pas encore vérifié », jamais « des mises à jour » ni « à jour »."""
+    brut = _lire_borne(chemin, 8192)
+    try:
+        e = json.loads(brut) if brut is not None else None
+    except ValueError:
+        return None
+    if not isinstance(e, dict) or e.get("version") != 1 or isinstance(e.get("version"), bool):
+        return None
+    marque = e.get("verrou")
+    if isinstance(marque, str) and re.fullmatch(r"[0-9a-f]{64}", marque):
+        actuel = _lire_borne(verrou, 4_000_000)
+        if actuel is not None and hashlib.sha256(actuel).hexdigest() != marque:
+            return {"verifie": None, "depuis": None, "entrees": [], "nonSuivies": 0}
+    liste = e.get("entrees") if isinstance(e.get("entrees"), list) else []
+    entrees = [n for n in liste if isinstance(n, str) and _NOM_ENTREE.fullmatch(n)][:9]
+    verifie, depuis = _nombre(e.get("verifie"), SECONDES_MAX), _nombre(e.get("depuis"), SECONDES_MAX)
+    # « depuis » vaut dès qu'une entrée est annoncée, même si son nom n'a pas la forme attendue (il n'est alors pas montré).
+    return {"verifie": verifie * 1000 if verifie else None, "depuis": depuis * 1000 if depuis and liste else None, "entrees": entrees,
+            "nonSuivies": _nombre(e.get("nonSuivies"), 99) or 0}
+
+
+def contenu_fichier(releve: Releve, reglages: Reglages, lien: str, concentration: dict, telephone, maintenant_ms: int, hors_tunnel: bool = False, mise_a_jour: dict | None = None) -> dict:
     return {
         "version": VERSION,
         "maj": maintenant_ms,
@@ -143,7 +227,9 @@ def contenu_fichier(releve: Releve, reglages: Reglages, lien: str, concentration
         "visio": releve.visio,
         "concentration": concentration_propre(concentration),
         "telephone": telephone_propre(telephone),
-        "machine": {"disqueLibre": m.disque_libre, "disqueTotal": m.disque_total, "majs": m.majs, "instantane": m.instantane} if m else None,
+        "machine": machine_propre(releve.machine),
+        "horsTunnel": hors_tunnel is True,
+        "miseAJour": mise_a_jour if isinstance(mise_a_jour, dict) else None,
         "ligne": ligne(lien, concentration_propre(concentration)),
     }
 

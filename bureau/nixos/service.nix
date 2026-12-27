@@ -1,0 +1,135 @@
+# Le service d'Igor : une unité de la session de l'utilisateur (jamais root), enfermée autant que possible.
+#
+# Du dossier personnel, il ne voit qu'un dossier : ~/.config/igor (la clé de l'appareil, l'appairage, les réglages).
+# Le reste du dossier personnel n'existe pas pour lui (documents, clés SSH, profil du navigateur…) : la recherche de
+# fichiers du lanceur est faite par la surcouche, pas par lui. Il écrit aussi dans $XDG_RUNTIME_DIR/igor (le fichier
+# d'état, la prise locale, l'enregistrement de la voix), qui n'est pas dans le dossier personnel.
+# Il doit quand même pouvoir appeler loginctl, notify-send, iw et pactl : d'où ce qui reste ouvert, noté ligne à ligne.
+#
+# CE N'EST PAS UN CONFINEMENT contre un service compromis : il garde le bus de la session (D-Bus), la prise de
+# Hyprland et celle de PipeWire dans $XDG_RUNTIME_DIR, par lesquels un programme hostile peut faire beaucoup. Ces
+# réglages réduisent ce qu'une erreur du service peut lire ou abîmer, rien de plus.
+#
+# LES PRISES DES CLOISONS LUI SONT CACHÉES : celles des machines Whonix (/run/igor-whonix : l'écran et le clavier de
+# la passerelle Tor et des postes) et « $XDG_RUNTIME_DIR/igor-cloisons » (l'écran et le clavier du navigateur isolé
+# et de la machine jetable, le tuyau du son). Le service n'a aucune raison de les ouvrir : il ne peut donc plus le
+# faire par erreur, ni directement s'il est détourné. LIMITE, franchement : par le bus de la session, qu'il garde,
+# un service détourné peut demander à systemd de lancer un programme HORS de cet enfermement, qui, lui, verrait ces
+# prises ; et par la prise de Hyprland il voit déjà tout l'écran. Cela ferme le chemin direct, pas tous les chemins.
+# À contrôler sur la machine :
+#   systemd-analyze --user security igor-bureau
+# NON ESSAYÉ sur une vraie machine (les réglages sont évalués par Nix, pas lancés par systemd).
+{ config, lib, pkgs, ... }:
+
+let
+  cfg = config.igor.bureau;
+  paquet = pkgs.callPackage ./paquet.nix { };
+
+  # Les réglages venus du fichier NixOS, au format que lit le service (bureau.toml).
+  marque = "# Écrit par le module NixOS d'Igor : modifiez igor.bureau dans votre configuration, pas ce fichier.";
+  reglages = pkgs.writeText "bureau.toml" (
+    ''
+      ${marque}
+      wifi_maison = ${builtins.toJSON cfg.wifiMaison}
+      processus_verrou = ["hyprlock"]
+    ''
+    + lib.optionalString (cfg.piece != null) ''
+      piece = ${builtins.toJSON cfg.piece}
+    ''
+  );
+
+  # Avant chaque démarrage : crée ~/.config/igor (700) et y pose bureau.toml. Un fichier que vous avez écrit
+  # vous-même (sans la première ligne ci-dessus) n'est jamais touché : il garde la main.
+  preparer = pkgs.writeShellScript "igor-bureau-preparer" ''
+    set -eu
+    umask 077
+    dossier="$HOME/.config/igor"
+    mkdir -p "$dossier"
+    # Le dossier des prises des cloisons (navigateur isolé, machine jetable) : il doit exister AVANT le service,
+    # qui ne le verra pas (InaccessiblePaths, plus bas). Un lien à sa place : on s'arrête, le service ne démarre pas.
+    cloisons="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/igor-cloisons"
+    if [ -L "$cloisons" ]; then echo "igor-bureau : « $cloisons » est un lien ; supprimez-le." >&2; exit 1; fi
+    mkdir -p -m 700 "$cloisons"
+    fichier="$dossier/bureau.toml"
+    if [ ! -e "$fichier" ] || [ "$(head -n 1 "$fichier")" = ${lib.escapeShellArg marque} ]; then
+      cp --remove-destination ${reglages} "$fichier.nouveau"
+      chmod 600 "$fichier.nouveau"
+      mv -f "$fichier.nouveau" "$fichier"
+    fi
+  '';
+
+  durci = {
+    # --- le système de fichiers ---
+    ProtectSystem = "strict"; # tout le système en lecture seule…
+    ProtectHome = "tmpfs"; # … le dossier personnel est remplacé par un dossier vide…
+    BindPaths = [ "%h/.config/igor" ]; # … où seul le dossier d'Igor est remis (et $XDG_RUNTIME_DIR/igor, plus bas, hors de lui)
+    PrivateTmp = true;
+    # Les prises des cloisons (voir en haut) : celles du navigateur isolé et de la machine jetable, créées par la
+    # préparation ci-dessus (sans tiret : si le dossier manque, le service ne démarre pas plutôt que de les voir) ;
+    # celles des machines Whonix (avec tiret : le dossier n'existe que si Whonix est activé).
+    InaccessiblePaths = [ "%t/igor-cloisons" "-/run/igor-whonix" ];
+    # --- le noyau ---
+    ProtectKernelTunables = true;
+    ProtectKernelModules = true;
+    ProtectKernelLogs = true;
+    ProtectControlGroups = true;
+    ProtectHostname = true;
+    LockPersonality = true;
+    RestrictRealtime = true;
+    RestrictSUIDSGID = true;
+    RestrictNamespaces = true;
+    SystemCallArchitectures = "native";
+    SystemCallFilter = [ "@system-service" "~@privileged" ];
+    CapabilityBoundingSet = "";
+    # --- le réseau : le site d'Igor (IPv4, IPv6), les prises locales (D-Bus, PipeWire), le Wi-Fi (netlink, pour iw) ---
+    RestrictAddressFamilies = [ "AF_UNIX" "AF_INET" "AF_INET6" "AF_NETLINK" ];
+    # Laissés ouverts exprès : /proc (voir si une caméra sert, si hyprlock tourne), /sys (la batterie), /dev.
+    # /nix/var/nix/profiles (la version du système en service) reste lisible : « ProtectSystem = strict » met le
+    # système en lecture seule, il ne le cache pas, et le service ne fait qu'y lire le nom de quelques liens.
+    # Pas de « MemoryDenyWriteExecute » : la bibliothèque de chiffrement de Python peut en avoir besoin.
+  };
+in
+{
+  config = lib.mkIf cfg.enable {
+    # Les commandes « igor » et « igor-bureau » pour tout le monde.
+    environment.systemPackages = [ paquet ];
+
+    # Le dossier d'Igor doit exister avant le démarrage du service (l'enfermement refuse un dossier absent) :
+    # cette petite unité, non enfermée, le crée et pose les réglages. Elle repasse à chaque démarrage.
+    systemd.user.services.igor-bureau-preparer = {
+      description = "Igor sur le PC : dossier et réglages";
+      unitConfig.ConditionUser = cfg.utilisateur;
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${preparer}";
+        NoNewPrivileges = true;
+      };
+    };
+
+    systemd.user.services.igor-bureau = {
+      description = "Igor sur le PC (état du bureau, ordres, prise locale)";
+      # Seulement dans la session du compte choisi, pas dans celle des autres comptes.
+      unitConfig.ConditionUser = cfg.utilisateur;
+      unitConfig.StartLimitIntervalSec = 0;
+      wantedBy = [ "default.target" ];
+      requires = [ "igor-bureau-preparer.service" ];
+      after = [ "igor-bureau-preparer.service" ];
+      serviceConfig = {
+        Type = "simple";
+        ExecStart = "${paquet}/bin/igor-bureau service";
+        Restart = "always";
+        RestartSec = 10;
+        # Le service n'a besoin d'aucun privilège et n'en gagne aucun.
+        NoNewPrivileges = true;
+        UMask = "0077";
+        Nice = 5;
+        # Le dossier de configuration est toujours ~/.config/igor, celui que l'unité d'avant a préparé et que
+        # l'enfermement laisse voir, quel que soit le XDG_CONFIG_HOME de la session.
+        Environment = [ "XDG_CONFIG_HOME=%h/.config" ];
+        # $XDG_RUNTIME_DIR/igor, créé en 700 au démarrage et effacé à l'arrêt.
+        RuntimeDirectory = "igor";
+        RuntimeDirectoryMode = "0700";
+      } // lib.optionalAttrs cfg.durcissement durci;
+    };
+  };
+}

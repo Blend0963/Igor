@@ -11,9 +11,12 @@ import json
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Iterator
 
+from .fils import FILS_MAX, id_fil_valide, recherche_propre
+from .maison import action_propre, question_propre
 from .signature import Cle, entetes
 from .sse import Lecteur
 
@@ -32,6 +35,12 @@ LIGNE_TOUR_MAX = 256 * 1024     # une ligne d'un tour « parler » (la dernière
 TOUR_MAX = 512 * 1024           # un tour « parler » en entier
 TOUR_DUREE_S = 180              # et sa durée (le cœur s'arrête à 90 s)
 MORCEAU = 4096
+VOIX_MAX = 2 * 1024 * 1024      # un enregistrement de la voix (≈ 60 s en 16 kHz mono 16 bits)
+DELAI_VOIX_S = 45               # l'envoi du son et sa transcription
+FIL_MAX = 2 * 1024 * 1024       # un fil relu en entier (le service n'en garde que les derniers messages)
+FIL_LIGNE_MAX = 512 * 1024      # une ligne du flux d'un fil (la dernière porte la réponse entière)
+FIL_TOUR_MAX = 2 * 1024 * 1024  # le flux d'une réponse en entier
+FIL_TOUR_DUREE_S = 600          # et sa durée : au-delà le PC cesse d'écouter, Igor finit et range sa réponse dans le fil
 
 
 class SiteErreur(Exception):
@@ -87,10 +96,10 @@ def _json(octets: bytes) -> dict:
     return v if isinstance(v, dict) else {}
 
 
-def _lire_corps(r) -> bytes | None:
-    """Le corps d'une réponse, 64 Kio au plus ; None s'il est plus gros (le reste n'est pas lu)."""
-    octets = r.read(CORPS_MAX + 1)
-    return None if len(octets) > CORPS_MAX else octets
+def _lire_corps(r, maxi: int = CORPS_MAX) -> bytes | None:
+    """Le corps d'une réponse, 64 Kio au plus (sauf borne donnée) ; None s'il est plus gros (le reste n'est pas lu)."""
+    octets = r.read(maxi + 1)
+    return None if len(octets) > maxi else octets
 
 
 def _json_borne(r) -> dict:
@@ -150,21 +159,21 @@ class Site:
 
     # --- demandes ---------------------------------------------------------
 
-    def _requete(self, methode: str, chemin: str, corps: bytes, signe: bool):
+    def _requete(self, methode: str, chemin: str, corps: bytes, signe: bool, genre: str = "application/json"):
         h = {"Accept": "application/json", "User-Agent": "igor-bureau"}
         if corps:
-            h["Content-Type"] = "application/json"
+            h["Content-Type"] = genre
         if signe:
             if not self.cle or not self.device_id:
                 raise SiteErreur(0, None, "appareil non appairé")
             h.update(entetes(self.cle, self.device_id, methode, self.hote, chemin, self.maintenant_ms(), corps))
         return urllib.request.Request(f"https://{self.hote}{chemin}", data=corps if methode != "GET" else None, headers=h, method=methode)
 
-    def _ouvrir_signe(self, methode: str, chemin: str, corps: bytes, timeout: float):
+    def _ouvrir_signe(self, methode: str, chemin: str, corps: bytes, timeout: float, genre: str = "application/json"):
         """Ouvre la demande ; une seule nouvelle tentative si l'horloge est fausse. Rend la réponse ouverte."""
         for essai in (0, 1):
             try:
-                return self._bonne(self._ouvrir(self._requete(methode, chemin, corps, True), timeout=timeout))
+                return self._bonne(self._ouvrir(self._requete(methode, chemin, corps, True, genre), timeout=timeout))
             except urllib.error.HTTPError as e:
                 contenu = _json_borne(e)
                 if e.code == 401 and contenu.get("error") == "clock" and essai == 0 and isinstance(contenu.get("serverTime"), (int, float)):
@@ -191,10 +200,10 @@ class Site:
             raise SiteErreur(statut if isinstance(statut, int) else 0, None, "réponse inattendue du site")
         return r
 
-    def _appel(self, methode: str, chemin: str, corps: bytes = b"", delai: float = DELAI_S) -> dict:
+    def _appel(self, methode: str, chemin: str, corps: bytes = b"", delai: float = DELAI_S, genre: str = "application/json", maxi: int = CORPS_MAX) -> dict:
         try:
-            with self._ouvrir_signe(methode, chemin, corps, delai) as r:
-                octets = _lire_corps(r)
+            with self._ouvrir_signe(methode, chemin, corps, delai, genre) as r:
+                octets = _lire_corps(r, maxi)
         except Silence as e:
             raise SiteErreur(0, None, "le site ne répond pas") from e
         except (TimeoutError, OSError) as e:
@@ -284,6 +293,87 @@ class Site:
                 raise ValueError("la durée est de 60 ou de 120 minutes")
             corps["duree"] = duree
         return self._appel("POST", "/site/app/bureau/concentration", _corps(corps))
+
+    # --- la maison et la voix (contrat « fichiers, maison, voix ») ----------
+    # Ce que ces routes rendent est encore brut : c'est le service qui le réduit (maison.py) avant la prise.
+
+    def piece(self) -> dict:
+        """Les appareils de la pièce déclarée par ce PC : `{piece, tuiles}` (6 tuiles au plus)."""
+        return self._appel("GET", "/site/app/bureau/piece")
+
+    def maison_chercher(self, q: str) -> dict:
+        """Une recherche dans la maison, parmi ce que le rôle peut lire : `{resultats}` (8 au plus)."""
+        return self._appel("GET", "/site/app/bureau/maison/chercher?q=" + urllib.parse.quote(question_propre(q), safe=""))
+
+    def maison_action(self, identifiant: str, action: str, valeur=None) -> dict:
+        """`basculer`, ou `regler` avec une valeur de 0 à 100 (lampes et volets) : `{ok, tuile}`."""
+        return self._appel("POST", "/site/app/bureau/maison/action", _corps(action_propre(identifiant, action, valeur)))
+
+    def voix(self, son: bytes) -> dict:
+        """Un enregistrement WAV (16 kHz, mono, 16 bits), 2 Mo au plus, à transcrire : `{texte}`."""
+        if not isinstance(son, (bytes, bytearray)) or not son or len(son) > VOIX_MAX:
+            raise ValueError("l'enregistrement est vide ou trop gros")
+        return self._appel("POST", "/site/app/bureau/voix", bytes(son), DELAI_VOIX_S, "audio/wav")
+
+    # --- les fils de discussion : les routes du téléphone, ouvertes au PC ---------
+    # Ce que ces routes rendent est encore brut : c'est le service qui le réduit (fils.py) avant la prise.
+    # Le PC n'envoie que du texte : ni image, ni pièce, ni réglage de modèle. Il ne renomme ni ne supprime un fil.
+
+    @staticmethod
+    def _chemin_fil(identifiant, suite: str = "") -> str:
+        if not id_fil_valide(identifiant):
+            raise ValueError("identifiant de fil invalide")
+        return f"/site/app/fils/{identifiant}{suite}"
+
+    def fils(self, q: str = "", n: int = FILS_MAX) -> dict:
+        """Vos fils, les plus récents d'abord (ou ceux qui répondent à la recherche) : `{fils}`."""
+        q = recherche_propre(q)
+        if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= FILS_MAX:
+            raise ValueError("de 1 à 50 fils")
+        return self._appel("GET", "/site/app/fils?q=" + urllib.parse.quote(q, safe="") + f"&n={n}", maxi=4 * CORPS_MAX)
+
+    def fil(self, identifiant: str) -> dict:
+        """Un fil et ses messages. Un fil de plus de 2 Mio n'est pas lu (il se lit sur le site)."""
+        return self._appel("GET", self._chemin_fil(identifiant), maxi=FIL_MAX)
+
+    def fil_nouveau(self) -> str:
+        """Crée un fil (sans titre : Igor le nomme) et rend son identifiant."""
+        identifiant = self._appel("POST", "/site/app/fils", b"{}").get("id")
+        if not id_fil_valide(identifiant):
+            raise SiteErreur(200, None, "identifiant de fil invalide")
+        return identifiant
+
+    def fil_arreter(self, identifiant: str) -> None:
+        self._appel("POST", self._chemin_fil(identifiant, "/arreter"), b"{}")
+
+    def fil_message(self, identifiant: str, texte: str, au_fil) -> dict:
+        """Un message dans un fil, réponse en flux (`data: {type…}`) : `au_fil(evenement)` pour chaque événement
+        avant la fin (s'il rend False, on cesse d'écouter). Rend `{texte, interrompu}` à la fin, ou `{erreur}` si
+        Igor dit qu'il n'a pas pu répondre. Le flux est borné : 2 Mio et 10 minutes ; au-delà le PC cesse
+        d'écouter (Igor, lui, finit sa réponse et la range dans le fil)."""
+        chemin = self._chemin_fil(identifiant, "/message")
+        if not isinstance(texte, str) or not texte.strip() or len(texte) > TEXTE_MAX:
+            raise ValueError("le texte est vide ou trop long")
+        try:
+            with self._ouvrir_signe("POST", chemin, _corps({"texte": texte.strip()}), SILENCE_S) as r:
+                echeance = self._horloge() + FIL_TOUR_DUREE_S
+                for brute in _lignes(r, FIL_LIGNE_MAX, FIL_TOUR_MAX, echeance, self._horloge):
+                    ligne = brute.strip()
+                    if not ligne.startswith(b"data:"):
+                        continue                    # un commentaire de maintien en vie, une ligne vide
+                    e = _json(ligne[5:].strip())
+                    genre = e.get("type")
+                    if genre == "fin":
+                        return {"texte": e["texte"] if isinstance(e.get("texte"), str) else "", "interrompu": e.get("interrompu") is True}
+                    if genre == "erreur":
+                        return {"erreur": e["message"] if isinstance(e.get("message"), str) else ""}
+                    if isinstance(genre, str) and au_fil(e) is False:
+                        raise SiteErreur(0, None, "écoute abandonnée")
+        except Silence as e:
+            raise SiteErreur(0, None, "le site ne répond pas") from e
+        except (TimeoutError, OSError) as e:
+            raise SiteErreur(0, None, f"connexion coupée ({type(e).__name__})") from e
+        raise SiteErreur(502, None, "réponse coupée avant la fin")
 
     # --- parler à Igor au clavier : la route du téléphone -----------------
 

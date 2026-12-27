@@ -10,14 +10,14 @@ import pytest
 
 from faux import FauxCapteurs, Journal
 from igor_bureau import capteurs_reels as reels
-from igor_bureau.capteurs import Batterie, Machine, Releveur
+from igor_bureau.capteurs import Batterie, Generation, Machine, Releveur
 from igor_bureau.config import Reglages
 
 
 def test_releve_complet():
     r = Releveur(FauxCapteurs(), horloge=lambda: 0.0).relever()
     assert r.presence == "actif" and r.batterie == Batterie(80, False) and r.visio is False and r.wifi == "maison"
-    assert r.machine.majs == 3
+    assert r.machine.generation == Generation(142, 1_700_000_000_000 - 3_600_000) and r.machine.generations == 12
 
 
 @pytest.mark.parametrize("nom", ["session", "batterie", "visio", "wifi", "machine"])
@@ -44,7 +44,7 @@ def test_la_panne_n_est_dite_qu_une_fois_puis_le_retour():
 
 @pytest.mark.parametrize("nom,valeur", [
     ("session", "ouvert"), ("session", 3), ("batterie", Batterie(140, True)), ("batterie", Batterie(True, True)), ("batterie", 80),
-    ("visio", "oui"), ("wifi", 12), ("wifi", "x" * 33), ("wifi", ""), ("machine", {"majs": 1}),
+    ("visio", "oui"), ("wifi", 12), ("wifi", "x" * 33), ("wifi", ""), ("machine", {"generations": 1}),
 ])
 def test_une_valeur_de_mauvaise_forme_est_une_valeur_manquante(nom, valeur):
     r = Releveur(FauxCapteurs(**{nom: valeur}), horloge=lambda: 0.0, log=Journal()).relever()
@@ -52,8 +52,12 @@ def test_une_valeur_de_mauvaise_forme_est_une_valeur_manquante(nom, valeur):
 
 
 def test_machine_les_champs_faux_manquent_un_par_un():
-    r = Releveur(FauxCapteurs(machine=Machine(disque_libre=-1, disque_total=100, majs="3", instantane=None)), horloge=lambda: 0.0).relever()
-    assert r.machine == Machine(disque_libre=None, disque_total=100, majs=None, instantane=None)
+    r = Releveur(FauxCapteurs(machine=Machine(disque_libre=-1, disque_total=100, generation="142", generations=True)), horloge=lambda: 0.0).relever()
+    assert r.machine == Machine(disque_libre=None, disque_total=100, generation=None, generations=None)
+    r = Releveur(FauxCapteurs(machine=Machine(50, 100, Generation(-3, 5), 0)), horloge=lambda: 0.0).relever()
+    assert r.machine == Machine(50, 100, None, 0)                       # un numéro faux : pas de version du tout
+    r = Releveur(FauxCapteurs(machine=Machine(50, 100, Generation(3, "hier"), 2)), horloge=lambda: 0.0).relever()
+    assert r.machine == Machine(50, 100, Generation(3, None), 2)        # une date fausse : le numéro reste
 
 
 def test_les_capteurs_lents_ne_sont_relus_qu_a_leur_cadence():
@@ -140,18 +144,48 @@ def test_processus_de_verrouillage_vu_dans_proc(tmp_path):
     assert reels.processus_present(str(tmp_path), ()) is False
 
 
-def test_dernier_instantane(tmp_path):
-    assert reels.dernier_instantane(str(tmp_path / "absent")) is None
-    assert reels.dernier_instantane(str(tmp_path)) is None
-    for nom, heure in (("1", 1_700_000_000), ("2", 1_700_000_500)):
-        (tmp_path / nom).mkdir()
-        os.utime(tmp_path / nom, (heure, heure))
-    assert reels.dernier_instantane(str(tmp_path)) == 1_700_000_500_000
+def profils(dossier, numeros, courante=None, heure=1_700_000_000):
+    """Un faux /nix/var/nix/profiles : un lien par version, et « system » qui montre celle en service."""
+    dossier.mkdir(exist_ok=True)
+    for n in numeros:
+        lien = dossier / f"system-{n}-link"
+        os.symlink(f"/nix/store/faux-{n}", lien)
+        os.utime(lien, (heure + n, heure + n), follow_symlinks=False)
+    if courante is not None:
+        os.symlink(f"system-{courante}-link", dossier / "system")
 
 
-def test_compter_les_mises_a_jour():
-    assert reels.compter_majs("linux 6.1-1 -> 6.2-1\nfoo 1 -> 2\n\n") == 2
-    assert reels.compter_majs("") == 0
+def test_la_version_du_systeme_se_lit_dans_les_profils_de_nix(tmp_path):
+    profils(tmp_path / "p", [140, 141, 142], courante=142)
+    # D'autres profils (ceux d'un compte, un nom approchant) ne comptent pas.
+    os.symlink("/nix/store/x", tmp_path / "p" / "per-user")
+    os.symlink("/nix/store/x", tmp_path / "p" / "system-9-link.bak")
+    os.symlink("/nix/store/x", tmp_path / "p" / "autre-3-link")
+    assert reels.lire_generations(str(tmp_path / "p")) == (Generation(142, 1_700_000_142_000), 3)
+
+
+def test_la_version_en_service_n_est_pas_toujours_la_derniere(tmp_path):
+    # Après un retour en arrière, « system » montre une version plus ancienne.
+    profils(tmp_path / "p", [140, 141, 142], courante=141)
+    assert reels.lire_generations(str(tmp_path / "p")) == (Generation(141, 1_700_000_141_000), 3)
+
+
+def test_ailleurs_que_sous_nixos_pas_de_version(tmp_path):
+    assert reels.lire_generations(str(tmp_path / "absent")) == (None, None)
+    (tmp_path / "vide").mkdir()
+    assert reels.lire_generations(str(tmp_path / "vide")) == (None, 0)
+
+
+@pytest.mark.parametrize("cible", ["/nix/store/ailleurs", "system-abc-link", "../system-3-link", "system-3-link/..", "system-12345678901-link", "system--1-link"])
+def test_un_lien_system_de_forme_inattendue_ne_donne_pas_de_version(tmp_path, cible):
+    profils(tmp_path / "p", [3])
+    os.symlink(cible, tmp_path / "p" / "system")
+    assert reels.lire_generations(str(tmp_path / "p")) == (None, 1)
+
+
+def test_un_lien_system_qui_montre_une_version_absente(tmp_path):
+    profils(tmp_path / "p", [3], courante=4)
+    assert reels.lire_generations(str(tmp_path / "p")) == (Generation(4, None), 1)      # le numéro, sans date
 
 
 class FauxLancer:
@@ -177,16 +211,19 @@ def test_capteurs_reels_assembles_sur_de_fausses_commandes(tmp_path):
         "loginctl": lambda a: "42\n" if "show-user" in a else "LockedHint=yes\nIdleHint=no\n",
         "iw": "phy#0\n\tInterface wlan0\n\t\tssid Maison\n",
         "pactl": "",
-        "checkupdates": "a 1 -> 2\n",
     })
-    c = reels.CapteursReels(Reglages(), lancer=lancer, racine_sys=str(tmp_path), racine_proc=str(tmp_path), env={}, disque=lambda chemin: (200, 150, 50))
+    profils(tmp_path / "p", [41, 42], courante=42)
+    c = reels.CapteursReels(Reglages(), lancer=lancer, racine_sys=str(tmp_path), racine_proc=str(tmp_path), env={}, disque=lambda chemin: (200, 150, 50),
+                            profils=str(tmp_path / "p"))
     assert c.session() == "verrouille"
     assert ["loginctl", "show-session", "42", "-p", "LockedHint", "-p", "IdleHint"] in lancer.appels
     assert c.wifi() == "Maison"
     assert c.visio() is False
     assert c.batterie() is None
     m = c.machine()
-    assert (m.disque_libre, m.disque_total, m.majs, m.instantane) == (50, 200, 1, None)
+    assert m == Machine(50, 200, Generation(42, 1_700_000_042_000), 2)
+    # La version du système se lit dans des fichiers : aucune commande n'est lancée pour elle.
+    assert {a[0] for a in lancer.appels} == {"loginctl", "iw", "pactl"}
 
 
 def test_l_identifiant_de_session_de_l_environnement_n_est_pris_que_s_il_est_sage(tmp_path):
@@ -205,20 +242,22 @@ def test_le_processus_de_verrouillage_complete_logind(tmp_path):
     assert c.session() == "verrouille"
 
 
+def test_le_processus_de_verrouillage_d_un_autre_compte_ne_compte_pas(tmp_path):
+    """Un programme nommé « hyprlock » lancé par un autre compte ne fait pas dire « verrouillé »."""
+    (tmp_path / "200").mkdir()
+    (tmp_path / "200" / "comm").write_text("hyprlock\n")
+    assert reels.processus_present(str(tmp_path), ("hyprlock",)) is True
+    assert reels.processus_present(str(tmp_path), ("hyprlock",), uid=os.getuid()) is True
+    assert reels.processus_present(str(tmp_path), ("hyprlock",), uid=os.getuid() + 1) is False
+    lancer = FauxLancer({"loginctl": lambda a: "7\n" if "show-user" in a else "LockedHint=no\nIdleHint=no\n"})
+    c = reels.CapteursReels(Reglages(processus_verrou=("hyprlock",)), lancer=lancer, racine_sys=str(tmp_path), racine_proc=str(tmp_path), env={}, uid=os.getuid() + 1)
+    assert c.session() == "actif"
+
+
 def test_une_commande_absente_ne_donne_qu_une_valeur_manquante(tmp_path):
-    c = reels.CapteursReels(Reglages(), lancer=FauxLancer({}), racine_sys=str(tmp_path), racine_proc=str(tmp_path), env={}, disque=lambda chemin: (200, 150, 50))
+    c = reels.CapteursReels(Reglages(), lancer=FauxLancer({}), racine_sys=str(tmp_path), racine_proc=str(tmp_path), env={}, disque=lambda chemin: (200, 150, 50),
+                            profils=str(tmp_path / "absent"))
     r = Releveur(c, horloge=lambda: 0.0, log=Journal()).relever()
     assert r.presence is None and r.wifi is None and r.batterie is None
     assert r.visio is False            # la caméra se lit sans commande : pas de caméra ouverte, micro inconnu
-    assert r.machine == Machine(disque_libre=50, disque_total=200, majs=None, instantane=None)
-
-
-def test_les_mises_a_jour_ne_sont_comptees_qu_une_fois_par_heure(tmp_path):
-    t = [0.0]
-    lancer = FauxLancer({"checkupdates": "a 1 -> 2\n"})
-    c = reels.CapteursReels(Reglages(), lancer=lancer, racine_sys=str(tmp_path), racine_proc=str(tmp_path), env={}, disque=lambda chemin: (200, 150, 50), horloge=lambda: t[0])
-    c.machine(); t[0] = 600.0; c.machine()
-    assert len(lancer.appels) == 1
-    t[0] = 3700.0
-    c.machine()
-    assert len(lancer.appels) == 2
+    assert r.machine == Machine(disque_libre=50, disque_total=200, generation=None, generations=None)

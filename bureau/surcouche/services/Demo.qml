@@ -1,0 +1,57 @@
+pragma Singleton
+import QtQuick
+import Quickshell
+
+// Les données fictives du mode démonstration (IGOR_DEMO=1) : celles du croquis, rien de réel.
+Singleton {
+    readonly property var etat: ({
+        version: 1, maj: 0, site: "relie", presence: "actif", maison: true, batterie: 72, enCharge: false, visio: false,
+        concentration: { active: false, jusqua: null },
+        telephone: { joignable: true, batterie: 64, enCharge: false, sonnerie: "silencieux", vuA: -120000, sonne: false, attente: false },
+        machine: { disqueLibre: 195000000000, disqueTotal: 500000000000, generation: { numero: 43, date: null }, generations: 3 },
+        ligne: "Igor est là"
+    })
+    // La pièce, en tuiles comme le site les rend (contrat « fichiers, maison, voix »).
+    readonly property var piece: ({ nom: "Bureau", tuiles: [
+        { id: "demo-lampe", type: "lampe", nom: "Lampe", piece: "Bureau", actif: true, valeur: 40, texte: "40 %", commandable: true },
+        { id: "demo-son", type: "son", nom: "Son", piece: "Bureau", actif: false, valeur: null, texte: "en pause", commandable: true },
+        { id: "demo-volet", type: "volet", nom: "Volet", piece: "Bureau", actif: false, valeur: 0, texte: "fermé", commandable: true },
+        { id: "demo-thermo", type: "thermo", nom: "Dehors", piece: "", actif: false, valeur: 4, texte: "4°", commandable: false }
+    ] })
+    // Ce que le lanceur trouve dans la maison et dans les fichiers.
+    readonly property var maison: [
+        { id: "demo-lampe", type: "lampe", nom: "Lampe du bureau", piece: "Bureau", actif: true, valeur: 40, texte: "40 %", commandable: true }
+    ]
+    readonly property var fichiers: [
+        { chemin: "", nom: "plan-bureau.pdf", dossier: "Documents", estDossier: false }
+    ]
+    readonly property string titreFenetre: "igor.nix"
+    readonly property string heure: "21:14 • sam. 26 déc."
+    readonly property var espaces: [false, true, false, false]
+    // Un fil de discussion (le même que sur le téléphone), une question en cours, et la liste des fils.
+    readonly property var fil: ({ id: "00000000-0000-4000-8000-000000000001", titre: "La lampe du bureau", code: false, enCours: false, partiel: "", avant: 0, messages: [
+        { moi: true, texte: "Baisse la lampe du bureau.", etapes: [] },
+        { moi: false, texte: "C'est fait : la lampe du bureau est à 40 %.", etapes: [{ outil: "Maison", resume: "lampe du bureau à 40 %" }] }
+    ] })
+    readonly property string question: "Quel temps fera-t-il demain matin ?"
+    readonly property string reponse: "Demain matin, du soleil et 4° au lever du jour. Le vent se lève vers midi, puis la pluie arrive en fin d'après-midi."
+    readonly property string etape: "Météo · prévisions de demain"
+    readonly property string etatIgor: "Igor écrit sa réponse…"
+    readonly property var fils: [
+        { id: "00000000-0000-4000-8000-000000000001", titre: "La lampe du bureau", extrait: "C'est fait : la lampe du bureau est à 40 %.", maj: -120000, enCours: false, epingle: false, code: false },
+        { id: "00000000-0000-4000-8000-000000000002", titre: "Le bureau à ranger", extrait: "Voici la liste, par ordre d'urgence.", maj: -5400000, enCours: false, epingle: true, code: false },
+        { id: "00000000-0000-4000-8000-000000000003", titre: "Les vacances d'été", extrait: "Trois semaines en août, donc.", maj: -90000000, enCours: false, epingle: false, code: false },
+        { id: "00000000-0000-4000-8000-000000000004", titre: "Le plan du jardin", extrait: "Les tomates au sud, les fraises le long du mur.", maj: -260000000, enCours: false, epingle: false, code: false }
+    ]
+    // Le relevé des mises à jour (les heures sont des écarts par rapport à « maintenant ») : à jour, ou du nouveau depuis 3 jours.
+    readonly property var miseAJour: ({ verifie: -7200000, depuis: null, entrees: [], nonSuivies: 0 })
+    readonly property var miseAJourDisponible: ({ verifie: -7200000, depuis: -273600000, entrees: ["igor", "nixpkgs"], nonSuivies: 0 })
+    readonly property string versionQuand: "aujourd'hui 21:10"
+    readonly property var applis: [
+        { name: "Bureau à distance", genericName: "application", picto: "ecran" },
+        { name: "Fichiers", genericName: "application", picto: "notes" },
+        { name: "Navigateur", genericName: "application", picto: "grille" },
+        { name: "Terminal", genericName: "application", picto: "clavier" },
+        { name: "Notes", genericName: "application", picto: "notes" }
+    ]
+}

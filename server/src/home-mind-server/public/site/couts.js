@@ -9,7 +9,7 @@
   var SVG = "http://www.w3.org/2000/svg";
   var PORTES = {
     site: ["Fils du site", "forum-outline"], voix: ["Voix de la maison", "microphone-outline"], telephone: ["Téléphone", "cellphone"],
-    autoradio: ["Autoradio", "car"], taches: ["Tâches programmées", "calendar-clock"], assist: ["Home Assistant", "home-outline"],
+    autoradio: ["Autoradio", "car"], pc: ["PC", "laptop"], taches: ["Tâches programmées", "calendar-clock"], assist: ["Home Assistant", "home-outline"],
   };
   var SORTES = {
     conversation: "Conversations", titres: "Titres des fils", memoire: "Mémoire (ce qu'Igor retient)", ocr: "Lecture de documents (OCR)",

@@ -21,6 +21,7 @@ export const ROLES_BANC: Role[] = parseRoles({
     { name: "autoradio", device: true, phone: "telecommande" },
     { name: "tablette", device: true, read: ["light.*"] },
     { name: "bureau", device: true, bureau: true, talk: true },
+    { name: "pc", device: true, bureau: true, admin: true, talk: true, read: ["*"] },
   ],
 });
 
@@ -34,6 +35,7 @@ export const APPAREILS_BANC: Device[] = [
   appareil("dddddddddddddddddddddddd", "tablette", "camille"),
   appareil("eeeeeeeeeeeeeeeeeeeeeeee", "telephone"),
   appareil("ffffffffffffffffffffffff", "bureau", "camille"),
+  appareil("999999999999999999999999", "pc", "camille"),
 ];
 
 export interface Banc {

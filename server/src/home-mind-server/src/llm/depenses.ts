@@ -14,7 +14,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 export const SORTES = ["conversation", "titres", "memoire", "ocr", "recherche", "voix"] as const;
 export type SorteDepense = (typeof SORTES)[number];
 /** Les portes d'entrée de la page Coûts. */
-export const PORTES_COUTS = ["site", "voix", "assist", "telephone", "autoradio", "taches"] as const;
+export const PORTES_COUTS = ["site", "voix", "assist", "telephone", "autoradio", "pc", "taches"] as const;
 export type PorteCouts = (typeof PORTES_COUTS)[number];
 
 export interface Depense {
