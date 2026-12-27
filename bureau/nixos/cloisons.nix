@@ -45,7 +45,7 @@ let
   #   de commande retirés (sauf tabulation et retour à la ligne). Ce que cela rouvre : ce que vous envoyez « vers »
   #   est lisible du navigateur (ne l'envoyez que pour le coller) ; ce que vous prenez « depuis » a été choisi par le
   #   navigateur, donc peut-être par une page : relisez-le avant de le coller dans un terminal. Le geste tourne hors
-  #   de la cloison : il lit la prise de cage, que la cloison écrit dans un fichier d'état de la session.
+  #   de la cloison : il lit la prise de cage, dont la cloison écrit le nom dans un fichier d'état, à côté d'elle.
   #
   # LIMITES : même noyau (une faille du noyau en sort) ; même réseau, donc ce qui écoute sur le portable lui-même
   # et les prises « abstraites » restent joignables (Hyprland n'en ouvre pas pour XWayland : hyprland.nix le fixe) ;
@@ -54,6 +54,12 @@ let
   #
   # Deux temps : `igor-navigateur-banque` (hors cloison) vérifie, prépare le dossier et lance cage ; cage lance
   # `cloison`, qui ne reçoit que la prise de cage et s'enferme.
+  #
+  # OÙ VIVENT SES PRISES. La prise de cage (l'écran et le clavier du navigateur), le tuyau du son et le fichier
+  # d'état du presse-papiers naissent dans « $XDG_RUNTIME_DIR/igor-cloisons » (700), jamais à la racine du dossier
+  # de la session : c'est le dossier que le service d'Igor ne voit pas (service.nix). Cage y reçoit son propre
+  # dossier de session ; la prise du bureau lui est donnée par son chemin complet. Ce que cela vaut : voir
+  # service.nix (le service garde le bus de la session et la prise de Hyprland ; ce n'est pas un confinement).
   cloison = pkgs.writeShellScript "igor-navigateur-cloison" ''
     set -eu
     uid="$(${pkgs.coreutils}/bin/id -u)"
@@ -62,7 +68,9 @@ let
     ecran="''${WAYLAND_DISPLAY:-}"
     # La prise reçue doit être celle de cage : jamais celle du bureau, jamais un chemin.
     case "$ecran" in ""|*/*) echo "igor-navigateur-banque : le compositeur du navigateur n'a pas donné d'écran." >&2; exit 1 ;; esac
-    [ "$ecran" != "$IGOR_ECRAN_BUREAU" ] && [ -S "$courant/$ecran" ] && [ ! "$courant/$ecran" -ef "$courant/$IGOR_ECRAN_BUREAU" ] \
+    # IGOR_ECRAN_BUREAU : le chemin complet de la prise du bureau.
+    case "''${IGOR_ECRAN_BUREAU:-}" in /*) ;; *) echo "igor-navigateur-banque : la prise du bureau n'est pas connue ; rien n'est lancé." >&2; exit 1 ;; esac
+    [ -S "$IGOR_ECRAN_BUREAU" ] && [ -S "$courant/$ecran" ] && [ ! "$courant/$ecran" -ef "$IGOR_ECRAN_BUREAU" ] \
       || { echo "igor-navigateur-banque : l'écran reçu est celui du bureau ; rien n'est lancé." >&2; exit 1; }
     ${lib.optionalString nav.pressePapiers ''
       # Pour le geste du presse-papiers (hors cloison) : le nom de la prise de cage, dans un dossier de la session.
@@ -165,35 +173,36 @@ let
       if [ -L "$attendu" ]; then echo "igor-navigateur-banque : « $attendu » est un lien : rien n'est lancé (supprimez-le)." >&2; exit 1; fi
     done
 
-    # Ce qui ne vit que le temps de cette fenêtre : le tuyau du son et le fichier d'état du presse-papiers.
-    travail=""; lecteur=""; etat="$courant/igor-navigateur-isole"
+    # Ce qui ne vit que le temps de cette fenêtre : le dossier de session de cage (sa prise, et le fichier d'état
+    # du presse-papiers) et le tuyau du son. Tout dans « igor-cloisons », que le service d'Igor ne voit pas.
+    cloisons="$courant/igor-cloisons"
+    travail=""; lecteur=""; etat="$cloisons/navigateur-isole"
+    if [ -L "$cloisons" ] || [ -L "$etat" ]; then echo "igor-navigateur-banque : « $cloisons » ou « $etat » est un lien : rien n'est lancé." >&2; exit 1; fi
+    ${pkgs.coreutils}/bin/mkdir -p -m 700 "$cloisons" "$etat"
     fin() {
       [ -z "$lecteur" ] || kill "$lecteur" 2>/dev/null || true
       [ -z "$travail" ] || ${pkgs.coreutils}/bin/rm -rf -- "$travail"
-      ${lib.optionalString nav.pressePapiers ''${pkgs.coreutils}/bin/rm -f -- "$etat/ecran"; ${pkgs.coreutils}/bin/rmdir -- "$etat" 2>/dev/null || true''}
+      ${pkgs.coreutils}/bin/rm -f -- "$etat/ecran"; ${pkgs.coreutils}/bin/rmdir -- "$etat" 2>/dev/null || true
     }
     trap fin EXIT
     trap 'exit 130' INT TERM HUP
     son=""
     ${lib.optionalString nav.son ''
-      travail="$(${pkgs.coreutils}/bin/mktemp -d "$courant/igor-navigateur-son.XXXXXXXX")"
+      travail="$(${pkgs.coreutils}/bin/mktemp -d "$cloisons/navigateur-son.XXXXXXXX")"
       son="$travail/son"
       ${pkgs.coreutils}/bin/mkfifo -m 600 "$son"
       # Le lecteur, HORS de la cloison : il ne fait que lire le tuyau et jouer des échantillons bruts.
       ( exec ${lib.escapeShellArgs nav.lecteurSon} < "$son" > /dev/null 2>&1 ) &
       lecteur=$!
     ''}
-    ${lib.optionalString nav.pressePapiers ''
-      if [ -L "$etat" ]; then echo "igor-navigateur-banque : « $etat » est un lien : rien n'est lancé." >&2; exit 1; fi
-      ${pkgs.coreutils}/bin/mkdir -p -m 700 "$etat"
-      ${pkgs.coreutils}/bin/rm -f -- "$etat/ecran"
-    ''}
+    ${pkgs.coreutils}/bin/rm -f -- "$etat/ecran"
 
-    # Le compositeur du navigateur : une fenêtre de votre bureau. Lui parle au bureau ; le navigateur ne parle qu'à lui.
+    # Le compositeur du navigateur : une fenêtre de votre bureau. Lui parle au bureau (dont la prise lui est donnée
+    # par son chemin complet) ; le navigateur ne parle qu'à lui. Son dossier de session est « $etat » : sa prise y naît.
     code=0
     ${pkgs.coreutils}/bin/env -u DISPLAY -u WAYLAND_SOCKET \
-      WLR_BACKENDS=wayland XDG_RUNTIME_DIR="$courant" WAYLAND_DISPLAY="$ecran" \
-      IGOR_ECRAN_BUREAU="$ecran" IGOR_NAVIGATEUR_BASE="$base" IGOR_NAVIGATEUR_SON="$son" IGOR_NAVIGATEUR_ETAT="$etat" \
+      WLR_BACKENDS=wayland XDG_RUNTIME_DIR="$etat" WAYLAND_DISPLAY="$courant/$ecran" \
+      IGOR_ECRAN_BUREAU="$courant/$ecran" IGOR_NAVIGATEUR_BASE="$base" IGOR_NAVIGATEUR_SON="$son" IGOR_NAVIGATEUR_ETAT="$etat" \
       ${lib.getExe pkgs.cage} -d -- ${cloison} "$@" || code=$?
     exit "$code"
   '';
@@ -210,14 +219,16 @@ let
     uid="$(${pkgs.coreutils}/bin/id -u)"
     courant="''${XDG_RUNTIME_DIR:-/run/user/$uid}"
     bureau="''${WAYLAND_DISPLAY:-}"
-    etat="$courant/igor-navigateur-isole"
+    etat="$courant/igor-cloisons/navigateur-isole"
     case "$bureau" in ""|*/*) dire "pas d'écran Wayland."; exit 1 ;; esac
-    if [ -L "$etat" ] || [ -L "$etat/ecran" ] || [ ! -f "$etat/ecran" ]; then dire "Le navigateur isolé n'est pas ouvert."; exit 1; fi
+    if [ -L "$courant/igor-cloisons" ] || [ -L "$etat" ] || [ -L "$etat/ecran" ] || [ ! -f "$etat/ecran" ]; then dire "Le navigateur isolé n'est pas ouvert."; exit 1; fi
     IFS= read -r isole < "$etat/ecran" || true
     case "$isole" in ""|*/*|*[!A-Za-z0-9._-]*) dire "Le navigateur isolé n'est pas ouvert."; exit 1 ;; esac
-    if [ "$isole" = "$bureau" ] || [ ! -S "$courant/$isole" ] || [ "$courant/$isole" -ef "$courant/$bureau" ]; then
+    # La prise du navigateur : dans SON dossier, une vraie prise (pas un lien), et pas celle du bureau.
+    if [ -L "$etat/$isole" ] || [ ! -S "$etat/$isole" ] || [ "$etat/$isole" -ef "$courant/$bureau" ]; then
       dire "Le navigateur isolé n'est pas ouvert."; exit 1
     fi
+    isole="$etat/$isole"
     t="$(${pkgs.coreutils}/bin/mktemp "$courant/igor-presse-papiers.XXXXXXXX")"
     trap '${pkgs.coreutils}/bin/rm -f -- "$t"' EXIT
     lire() { # $1 : la prise à lire. Du texte seulement, borné, sans caractère de commande ; jamais interprété.
@@ -449,7 +460,8 @@ let
     courant="$XDG_RUNTIME_DIR"
     ecran="''${WAYLAND_DISPLAY:-}"
     case "$ecran" in ""|*/*) echo "igor-jetable : le compositeur de la machine n'a pas donné d'écran." >&2; exit 1 ;; esac
-    [ "$ecran" != "$IGOR_ECRAN_BUREAU" ] && [ -S "$courant/$ecran" ] && [ ! "$courant/$ecran" -ef "$courant/$IGOR_ECRAN_BUREAU" ] \
+    case "''${IGOR_ECRAN_BUREAU:-}" in /*) ;; *) echo "igor-jetable : la prise du bureau n'est pas connue ; rien n'est lancé." >&2; exit 1 ;; esac
+    [ -S "$IGOR_ECRAN_BUREAU" ] && [ -S "$courant/$ecran" ] && [ ! "$courant/$ecran" -ef "$IGOR_ECRAN_BUREAU" ] \
       || { echo "igor-jetable : l'écran reçu est celui du bureau ; rien n'est lancé." >&2; exit 1; }
     [ "$IGOR_JETABLE_RESEAU" = oui ] || exec ${bac}
 
@@ -507,8 +519,17 @@ let
     # Un dossier à nous seuls, supprimé à la fin : l'échange (une copie, en lecture seule) et le nécessaire de QEMU.
     umask 077
     t="$(${pkgs.coreutils}/bin/mktemp -d "''${TMPDIR:-/tmp}/igor-jetable.XXXXXXXX")"
-    fin() { ${pkgs.coreutils}/bin/chmod -R u+w -- "$t" 2>/dev/null || true; ${pkgs.coreutils}/bin/rm -rf -- "$t"; }
+    # Le dossier de session du compositeur de la machine (sa prise : l'écran et le clavier de la machine) : dans
+    # « igor-cloisons », que le service d'Igor ne voit pas (service.nix), jamais à la racine de la session.
+    cloisons="$courant/igor-cloisons"; session=""
+    fin() {
+      ${pkgs.coreutils}/bin/chmod -R u+w -- "$t" 2>/dev/null || true; ${pkgs.coreutils}/bin/rm -rf -- "$t"
+      [ -z "$session" ] || ${pkgs.coreutils}/bin/rm -rf -- "$session"
+    }
     trap fin EXIT
+    if [ -L "$cloisons" ]; then echo "igor-jetable : « $cloisons » est un lien : rien n'est lancé." >&2; exit 1; fi
+    ${pkgs.coreutils}/bin/mkdir -p -m 700 "$cloisons"
+    session="$(${pkgs.coreutils}/bin/mktemp -d "$cloisons/jetable.XXXXXXXX")"
     ${pkgs.coreutils}/bin/mkdir "$t/echange" "$t/vm"
     if [ $# = 1 ]; then
       # Une COPIE (jamais l'original, jamais un lien), que même ce compte ne peut plus modifier.
@@ -524,8 +545,8 @@ let
     fi
     # Rien de l'environnement ne passe : le bac repart d'un environnement vide. cage est le compositeur de la machine.
     ${pkgs.coreutils}/bin/env -u DISPLAY -u WAYLAND_SOCKET \
-      WLR_BACKENDS=wayland XDG_RUNTIME_DIR="$courant" WAYLAND_DISPLAY="$ecran" \
-      IGOR_ECRAN_BUREAU="$ecran" IGOR_JETABLE_TRAVAIL="$t" IGOR_JETABLE_RESEAU="$reseau" \
+      WLR_BACKENDS=wayland XDG_RUNTIME_DIR="$session" WAYLAND_DISPLAY="$courant/$ecran" \
+      IGOR_ECRAN_BUREAU="$courant/$ecran" IGOR_JETABLE_TRAVAIL="$t" IGOR_JETABLE_RESEAU="$reseau" \
       IGOR_JETABLE_UID="$uid" IGOR_JETABLE_GID="$(${pkgs.coreutils}/bin/id -g)" \
       ${lib.getExe pkgs.cage} -d -- ${etage} &
     machine=$!

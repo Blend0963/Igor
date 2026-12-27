@@ -170,10 +170,18 @@ mkdir -p "$base/profil/.config"; chmod -R go-rwx "$HOME/.local"
 ln -s ../../../../../../.ssh/authorized_keys "$base/profil/.config/user-dirs.dirs"
 [ "$(cat "$base/profil/.config/user-dirs.dirs")" = "les clés autorisées" ] || rate "le lien de l'essai ne mène pas au fichier visé"
 export IGOR_ESSAI_SON="$t/son-recu"
+# Les prises et les tuyaux de la session AVANT : tout ce que les cloisons ouvrent doit naître dans « igor-cloisons »,
+# le dossier que le service d'Igor ne voit pas (service.nix : InaccessiblePaths).
+prises() { find "$XDG_RUNTIME_DIR" \( -type s -o -type p \) -not -path "$XDG_RUNTIME_DIR/igor-cloisons/*" | sort; }
+cloisons="$XDG_RUNTIME_DIR/igor-cloisons"
+prises_avant="$(prises)"
 "$nav" attendre "${caches[@]}" /nix/store /proc/self > "$t/nav.log" 2>&1 &
 N=$!
 # Pendant que le navigateur tourne : les deux gestes du presse-papiers, puis « fini ».
 i=0; while [ ! -f "$r" ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i + 1)); done
+[ "$(prises)" = "$prises_avant" ] && [ -S "$cloisons/navigateur-isole/$(cat "$cloisons/navigateur-isole/ecran" 2>/dev/null)" ] && [ "$(stat -c %a "$cloisons")" = 700 ] \
+  && bon "navigateur ouvert : sa prise d'écran et son tuyau de son sont dans « igor-cloisons » (700), rien de neuf ailleurs dans la session" \
+  || rate "le navigateur isolé ouvre une prise hors de « igor-cloisons » : $(prises | grep -vxF "$prises_avant" | tr '\n' ' ')"
 "$pp" depuis > "$t/pp.log" 2>&1 && pris="$("$outils/bin/wl-paste" -n 2>/dev/null)" || pris="(échec : $(cat "$t/pp.log"))"
 printf 'du bureau\033[31m en rouge\r\001\n\tfin' | "$outils/bin/wl-copy" --type text/plain
 "$pp" vers > "$t/pp.log" 2>&1 && envoye=oui || envoye="(échec : $(cat "$t/pp.log"))"
@@ -193,7 +201,7 @@ if [ -f "$r" ]; then
   # Le son : en sortie seulement. Une seule sortie (le tuyau), aucune source que l'écho de cette sortie, et ce qu'il joue arrive au lecteur.
   grep -qx "SON SOURCES \[bureau.monitor \] SORTIES \[bureau \] JOUE" "$r" && bon "le son : une seule sortie (le tuyau), aucun micro ni aucune autre source" || rate "le son dans la cloison : $(grep '^SON' "$r")"
   [ "$(tr -dc U < "$t/son-recu" 2>/dev/null | wc -c)" -ge 150000 ] && bon "ce que le navigateur joue arrive au lecteur du bureau, par le tuyau" || rate "le son joué n'est pas arrivé au lecteur ($(wc -c < "$t/son-recu" 2>/dev/null) octets)"
-  [ -z "$(ls -d "$XDG_RUNTIME_DIR"/igor-navigateur-son.* "$XDG_RUNTIME_DIR/igor-navigateur-isole" 2>/dev/null)" ] && bon "le tuyau du son et le fichier d'état sont supprimés à la fermeture" || rate "il reste : $(ls -d "$XDG_RUNTIME_DIR"/igor-navigateur-*)"
+  [ -d "$cloisons" ] && [ -z "$(ls -A "$cloisons")" ] && bon "le tuyau du son, la prise d'écran et le fichier d'état sont supprimés à la fermeture" || rate "il reste : $(ls -A "$cloisons")"
   # Le presse-papiers : un geste, un sens, du texte.
   [ "$pris" = "du navigateur" ] && bon "« depuis » : le texte copié dans le navigateur arrive au presse-papiers du bureau" || rate "« depuis » a donné : $pris"
   [ "$envoye" = oui ] && grep -qxF 'COLLE [ d u b u r e a u [ 3 1 m e n r o u g e \n \t f i n ]' "$r" && bon "« vers » : le texte du bureau arrive au navigateur, sans les caractères de commande (échappement, retour chariot)" || rate "« vers » : $envoye ; le navigateur colle : $(grep '^COLLE' "$r")"
@@ -234,22 +242,24 @@ mv "$base/profil/.mozilla/firefox/isole/chrome" "$base/profil/.mozilla/firefox/i
 rm "$base/profil/.mozilla/firefox/isole/chrome"; mv "$base/profil/.mozilla/firefox/isole/chrome-vrai" "$base/profil/.mozilla/firefox/isole/chrome"
 # Si le compositeur du navigateur rendait la prise du bureau, la cloison ne s'ouvrirait pas.
 cloison="$(grep -o '/nix/store/[a-z0-9]*-igor-navigateur-cloison' "$nav" | head -n 1)"
-[ -n "$cloison" ] && { IGOR_ECRAN_BUREAU="$WAYLAND_DISPLAY" IGOR_NAVIGATEUR_BASE="$base" "$cloison" > /dev/null 2>&1; [ $? -ne 0 ]; } && [ ! -e "$r" ] && bon "avec la prise du bureau, la cloison refuse de s'ouvrir" || rate "la cloison s'est ouverte avec la prise du bureau"
+[ -n "$cloison" ] && { IGOR_ECRAN_BUREAU="$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" IGOR_NAVIGATEUR_BASE="$base" "$cloison" > /dev/null 2>&1; [ $? -ne 0 ]; } && [ ! -e "$r" ] && bon "avec la prise du bureau, la cloison refuse de s'ouvrir" || rate "la cloison s'est ouverte avec la prise du bureau"
+[ -n "$cloison" ] && { IGOR_ECRAN_BUREAU="" IGOR_NAVIGATEUR_BASE="$base" "$cloison" > /dev/null 2>&1; [ $? -ne 0 ]; } && [ ! -e "$r" ] && bon "sans savoir quelle est la prise du bureau, la cloison refuse de s'ouvrir" || rate "la cloison s'est ouverte sans connaître la prise du bureau"
 # Navigateur fermé : le geste du presse-papiers ne copie rien, même si un fichier d'état piégé traîne.
 printf 'secret du bureau' | "$outils/bin/wl-copy" --type text/plain
 "$pp" vers > /dev/null 2>&1 && rate "le geste a copié alors que le navigateur est fermé" || bon "navigateur fermé : le geste du presse-papiers ne fait rien"
-mkdir -m 700 "$XDG_RUNTIME_DIR/igor-navigateur-isole"; printf '%s\n' "$WAYLAND_DISPLAY" > "$XDG_RUNTIME_DIR/igor-navigateur-isole/ecran"
-"$pp" depuis > /dev/null 2>&1 && rate "le geste a pris la prise du bureau pour celle du navigateur" || bon "un fichier d'état qui désigne la prise du bureau est refusé"
-printf '../../tmp/x\n' > "$XDG_RUNTIME_DIR/igor-navigateur-isole/ecran"
+mkdir -p -m 700 "$cloisons/navigateur-isole"; ln -s "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$cloisons/navigateur-isole/wayland-9"
+printf 'wayland-9\n' > "$cloisons/navigateur-isole/ecran"
+"$pp" depuis > /dev/null 2>&1 && rate "le geste a pris la prise du bureau pour celle du navigateur" || bon "un fichier d'état qui désigne la prise du bureau (par un lien) est refusé"
+printf '../../%s\n' "$WAYLAND_DISPLAY" > "$cloisons/navigateur-isole/ecran"
 "$pp" depuis > /dev/null 2>&1 && rate "le geste a suivi un chemin" || bon "un fichier d'état qui désigne un chemin est refusé"
-rm "$XDG_RUNTIME_DIR/igor-navigateur-isole/ecran"; rmdir "$XDG_RUNTIME_DIR/igor-navigateur-isole"
+rm "$cloisons/navigateur-isole/ecran" "$cloisons/navigateur-isole/wayland-9"; rmdir "$cloisons/navigateur-isole"
 
 # Les deux ouvertures fermées (et sans habillage) : ni son, ni fichier d'état, ni geste.
 rm -f "$r" "$t/son-recu"
 "$nav_ferme" attendre "${caches[@]}" > "$t/nav.log" 2>&1 &
 N=$!
 i=0; while [ ! -f "$r" ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i + 1)); done
-[ ! -e "$XDG_RUNTIME_DIR/igor-navigateur-isole" ] && [ -z "$(ls -d "$XDG_RUNTIME_DIR"/igor-navigateur-son.* 2>/dev/null)" ] && bon "ouvertures fermées : ni tuyau de son ni fichier d'état dans la session" || rate "ouvertures fermées, mais il y a : $(ls "$XDG_RUNTIME_DIR")"
+[ ! -e "$cloisons/navigateur-isole/ecran" ] && [ -z "$(ls -d "$cloisons"/navigateur-son.* 2>/dev/null)" ] && [ "$(prises)" = "$prises_avant" ] && bon "ouvertures fermées : ni tuyau de son ni fichier d'état ; sa prise d'écran toujours dans « igor-cloisons »" || rate "ouvertures fermées, mais il y a : $(ls "$XDG_RUNTIME_DIR" "$cloisons")"
 "$pp_ferme" depuis > /dev/null 2>&1 && rate "ouvertures fermées : le geste du presse-papiers a copié" || bon "ouvertures fermées : le geste du presse-papiers ne trouve aucun navigateur"
 : > "$base/Téléchargements/fini"
 wait $N || rate "igor-navigateur-banque (ouvertures fermées) a échoué : $(cat "$t/nav.log")"
@@ -390,10 +400,15 @@ rm -f "$r"
 ( unset WAYLAND_DISPLAY; XDG_RUNTIME_DIR="$t/vide" "$jet" > "$r" 2>/dev/null ); [ $? = 1 ] && [ ! -s "$r" ] && bon "sans écran Wayland : rien n'est lancé" || rate "lancé sans écran Wayland"
 # Avec la prise du bureau, l'étage qui enferme refuse.
 etage="$(grep -o '/nix/store/[a-z0-9]*-igor-jetable-etage' "$jet" | head -n 1)"
-[ -n "$etage" ] && { IGOR_ECRAN_BUREAU="$WAYLAND_DISPLAY" IGOR_JETABLE_TRAVAIL="$t" IGOR_JETABLE_RESEAU=non IGOR_JETABLE_UID=0 IGOR_JETABLE_GID=0 "$etage" > "$r" 2>/dev/null; [ $? -ne 0 ]; } && [ ! -s "$r" ] && bon "avec la prise du bureau, le bac de la machine refuse de s'ouvrir" || rate "le bac s'est ouvert avec la prise du bureau"
+[ -n "$etage" ] && { IGOR_ECRAN_BUREAU="$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" IGOR_JETABLE_TRAVAIL="$t" IGOR_JETABLE_RESEAU=non IGOR_JETABLE_UID=0 IGOR_JETABLE_GID=0 "$etage" > "$r" 2>/dev/null; [ $? -ne 0 ]; } && [ ! -s "$r" ] && bon "avec la prise du bureau, le bac de la machine refuse de s'ouvrir" || rate "le bac s'est ouvert avec la prise du bureau"
 
 # Le vrai QEMU, dans le bac, avec ces options (sans machine invitée, sans KVM ici) : il les accepte et reste en marche.
-"$jet_qemu" > "$t/qemu.log" 2>&1; qcode=$?
+"$jet_qemu" > "$t/qemu.log" 2>&1 & Q=$!
+sleep 4
+[ "$(prises)" = "$prises_avant" ] && [ -n "$(find "$cloisons" -type s 2>/dev/null)" ] && bon "machine ouverte : la prise de son écran est dans « igor-cloisons », rien de neuf ailleurs dans la session" \
+  || rate "la machine jetable ouvre une prise hors de « igor-cloisons » : $(prises | grep -vxF "$prises_avant" | tr '\n' ' ')"
+wait $Q; qcode=$?
+[ -z "$(ls -A "$cloisons")" ] || rate "la machine jetable laisse dans « igor-cloisons » : $(ls -A "$cloisons")"
 [ $qcode = 124 ] && bon "le vrai QEMU accepte ces options dans le bac, ouvre son affichage et reste en marche (arrêté par l'essai après 8 s)" || rate "QEMU dans le bac (code $qcode) : $(tail -n 4 "$t/qemu.log" | tr '\n' ' ')"
 "$jet_qemu" --reseau > "$t/qemu.log" 2>&1; qcode=$?
 [ $qcode = 124 ] && bon "de même avec la carte réseau, dans le réseau à part" || rate "QEMU dans le bac, avec le réseau (code $qcode) : $(tail -n 4 "$t/qemu.log" | tr '\n' ' ')"
@@ -410,6 +425,23 @@ options = " ".join(c["options"])
 for interdit in ["usb-host", "-audiodev", "-soundhw", "hda", "-serial", "-chardev pty", "-chardev tty", "-drive", "-cdrom", "hostfwd", "guestfwd", "smb=", "-virtfs"]:
     assert interdit not in options, interdit
 PY
+
+# ----- le service d'Igor : ce qu'il ne doit pas voir -----
+# Relu dans l'unité évaluée (systemd ne tourne pas ici) : « igor-cloisons » et les prises de Whonix lui sont cachés ;
+# et la vraie commande de préparation crée « igor-cloisons » avant lui (sans quoi il n'y aurait rien à cacher).
+caches_service="$(nix eval --json "path:$bureau#nixosConfigurations.exemple.config.systemd.user.services.igor-bureau.serviceConfig.InaccessiblePaths" 2>/dev/null)"
+[ "$caches_service" = '["%t/igor-cloisons","-/run/igor-whonix"]' ] && bon "le service d'Igor : « igor-cloisons » (navigateur isolé, machine jetable) et les prises de Whonix lui sont cachés (relu, pas exécuté)" || rate "le service d'Igor voit les prises des cloisons : InaccessiblePaths = $caches_service"
+preparer="$(nix eval --raw "path:$bureau#nixosConfigurations.exemple.config.systemd.user.services.igor-bureau-preparer.serviceConfig.ExecStart" 2>/dev/null)"
+rmdir "$cloisons" 2>/dev/null
+# (La commande n'est qu'un texte dans l'unité : un fichier qui la cite suffit à la faire construire.)
+nix build --no-link --impure --expr "let f = builtins.getFlake \"path:$bureau\"; in f.nixosConfigurations.exemple.pkgs.writeText \"essai-preparer\" f.nixosConfigurations.exemple.config.systemd.user.services.igor-bureau-preparer.serviceConfig.ExecStart" > /dev/null 2>&1
+if [ -n "$preparer" ] && [ -x "$preparer" ] && "$preparer" && [ -d "$cloisons" ] && [ ! -L "$cloisons" ] && [ "$(stat -c %a "$cloisons")" = 700 ]; then
+  bon "la préparation du service crée « igor-cloisons » (700) avant lui"
+else rate "la préparation du service ne crée pas « igor-cloisons »"; fi
+rmdir "$cloisons"; ln -s "$HOME" "$cloisons"
+"$preparer" > /dev/null 2>&1 && rate "la préparation accepte un lien à la place de « igor-cloisons »" || bon "un lien à la place de « igor-cloisons » : la préparation échoue, le service ne démarre pas"
+"$nav" > /dev/null 2>&1 && rate "le navigateur isolé s'ouvre avec un lien à la place de « igor-cloisons »" || bon "un lien à la place de « igor-cloisons » : le navigateur isolé ne s'ouvre pas"
+rm "$cloisons"
 
 kill $P $K 2>/dev/null; wait $P 2>/dev/null
 unset DISPLAY WLR_RENDERER

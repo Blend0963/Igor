@@ -27,7 +27,9 @@
 #   à l'écran, à démarrer et arrêter ces unités-là et aucune autre. (Le groupe « libvirt » aurait donné à votre
 #   compte l'équivalent de root : on ne s'en sert pas, ni de libvirt.) La mise à jour du modèle, elle, demande le
 #   mot de passe d'administrateur.
-# - Igor n'y touche pas : ni le service ni le site ne lancent ces commandes, et aucun ordre distant n'y mène.
+# - Igor n'y touche pas : ni le service ni le site ne lancent ces commandes, et aucun ordre distant n'y mène. Le
+#   service d'Igor ne voit pas non plus les prises d'affichage (service.nix les lui cache). C'est vrai du code et
+#   du chemin direct ; ce n'est pas une garantie contre un service détourné (voir les limites).
 #
 # LE COUPE-CIRCUIT : ce fichier ajoute deux tables nftables à lui (« igor_whonix »), qui refusent ; aucune règle
 # de tunnel.nix n'est retirée ni contournée (une acceptation ici ne dispense pas de passer devant le coupe-circuit,
@@ -52,7 +54,12 @@
 #     ces trames et peut les jeter quand le tunnel est descendu (cela ferme, cela n'ouvre pas).
 #   - Pendant « igor-tunnel pause », Whonix ne sort pas du tout : la passerelle ne sort que par le tunnel (voulu).
 #   - Tout programme de votre session peut ouvrir la fenêtre d'une machine en marche (c'est votre compte qui en a
-#     le droit) ; polkit ne laisse démarrer et arrêter que depuis la session ouverte à l'écran.
+#     le droit) : la voir, y taper.
+#   - Tout programme de votre compte peut DÉMARRER et ARRÊTER la passerelle et les postes sans mot de passe, le
+#     service d'Igor compris : polkit ne sait pas distinguer un service de votre session de vous-même (pour lui,
+#     c'est la même session, ouverte à l'écran ; lu dans sa documentation, non essayé). Démarrer la passerelle,
+#     c'est faire partir du Tor depuis l'adresse de la maison. « demarrerSansMotDePasse = false » retire cette
+#     règle : chaque démarrage et chaque arrêt demandent alors le mot de passe d'administrateur.
 #   - Tous les postes ont la même adresse (celle que Whonix leur fixe) : un seul à la fois par défaut.
 { config, lib, pkgs, ... }:
 
@@ -611,6 +618,15 @@ in
         mémoire, et tout est perdu à l'arrêt. Plein, le poste se fige.
       '';
     };
+    demarrerSansMotDePasse = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Votre compte démarre et arrête la passerelle et les postes jetables sans mot de passe, depuis la session
+        ouverte à l'écran. Tout programme de votre compte le peut alors aussi (le service d'Igor compris : polkit
+        ne les distingue pas de vous). `false` : le mot de passe d'administrateur est demandé à chaque fois.
+      '';
+    };
     pressePapiers = lib.mkOption {
       type = lib.types.bool;
       default = false;
@@ -704,7 +720,8 @@ in
 
     # Votre compte, depuis la session ouverte à l'écran, démarre et arrête la passerelle et les postes jetables :
     # ces unités-là, ces deux gestes-là, rien d'autre. Tout le reste (dont le modèle) demande l'administrateur.
-    security.polkit.extraConfig = ''
+    # « Depuis la session ouverte à l'écran » n'écarte pas un service de votre session (voir les limites, en haut).
+    security.polkit.extraConfig = lib.mkIf cfg.demarrerSansMotDePasse ''
       polkit.addRule(function(action, subject) {
         if (action.id == "org.freedesktop.systemd1.manage-units"
             && subject.user == ${builtins.toJSON utilisateur} && subject.local && subject.active) {

@@ -172,6 +172,16 @@ for nom, ligne in sorted(options["lignes"].items()):
 sys.exit(1 if rate else 0)
 PY
 
+# La règle polkit (relue, pas exécutée) : les unités de la passerelle et des postes, « start » et « stop », votre
+# compte ; jamais le modèle ; et elle disparaît avec « demarrerSansMotDePasse = false ».
+variante "igor.portable.whonix.postes = 2;" security.polkit.extraConfig --raw > "$T/polkit"
+variante "igor.portable.whonix.demarrerSansMotDePasse = false;" security.polkit.extraConfig --raw > "$T/polkit-ferme"
+grep -q '"igor-whonix-passerelle.service","igor-whonix-poste-1.service","igor-whonix-poste-2.service"' "$T/polkit" && ! grep -q 'igor-whonix-modele' "$T/polkit" \
+  && grep -q 'geste == "start" || geste == "stop"' "$T/polkit" && grep -q 'subject.local && subject.active' "$T/polkit" \
+  || { echo "  RATÉ la règle polkit n'est plus celle attendue"; exit 1; }
+grep -q 'igor-whonix' "$T/polkit-ferme" && { echo "  RATÉ « demarrerSansMotDePasse = false » laisse une règle polkit pour Whonix"; exit 1; }
+echo "  ok   polkit : démarrer et arrêter la passerelle et les postes, rien d'autre ; « demarrerSansMotDePasse = false » retire la règle"
+
 # ---------- 3. les règles, dans un vrai noyau ----------
 cat > "$T/emettre.py" <<'PY'
 # Envoie un paquet UDP ; 0 : parti, 1 : refusé sur place.
