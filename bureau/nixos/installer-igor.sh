@@ -137,8 +137,9 @@ poser() {
 # Aucun secret ici : ni clé, ni mot de passe, ni adresse du tunnel.
 { lib, ... }:
 {
-  # Le clavier dès le tout début du démarrage (la phrase de passe du disque).
-  console.keyMap = lib.mkDefault "fr";
+  # Le clavier dès le tout début du démarrage (la phrase de passe du disque). « fr-latin9 » et non « fr », qui n'a
+  # pas les accents.
+  console.keyMap = lib.mkForce "fr-latin9";
   console.earlySetup = lib.mkDefault true;
 
   igor.bureau = {

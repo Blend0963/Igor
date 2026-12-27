@@ -54,6 +54,15 @@ in
     # L'agent polkit de Hyprland : son unité est fournie par le paquet, Hyprland la démarre (voir hyprland.nix).
     systemd.packages = [ pkgs.hyprpolkitagent ];
 
+    # --- Le clavier hors du bureau : la phrase du disque et l'écran de connexion ---
+    # La carte « fr » de la console est une vieille carte sans accents : la touche « é » y écrit « { ». Un mot de passe
+    # avec un accent, choisi dans le bureau, y est donc refusé. « fr-latin9 » est la carte complète. Elle passe devant
+    # le « fr » que l'installateur graphique écrit dans configuration.nix (un « mkForce » à vous passe devant elle).
+    console = lib.mkIf (cfg.clavier.disposition == "fr" && cfg.clavier.variante == "") {
+      keyMap = lib.mkOverride 90 "fr-latin9";
+      earlySetup = lib.mkDefault true;
+    };
+
     # --- L'ouverture de session : greetd, avec l'accueil tuigreet (sobre, en mode texte) ---
     services.greetd = {
       enable = true;

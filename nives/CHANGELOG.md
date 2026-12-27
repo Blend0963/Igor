@@ -4,6 +4,7 @@ Les premiers retours du bureau d'Igor sur un vrai portable. Rien ne change pour 
 
 - **Le son se règle** : la glissière du son restait à 0 et les touches du clavier ne faisaient rien. La surcouche ne recevait pas le volume de PipeWire ; c'est réparé, et un essai avec un vrai PipeWire le garde.
 - **Les ombres sans rayures** : les ombres des tuiles et des panneaux montraient des traits fins. Elles sont repeintes autrement, en dégradé continu.
+- **Les accents à la connexion et au démarrage** : la phrase du disque et l'écran de connexion utilisaient une vieille carte de clavier où la touche « é » écrit « { ». Un mot de passe avec un accent, choisi dans le bureau, y était refusé. Ils utilisent maintenant la carte française complète.
 - **L'œil d'Igor est centré** : sa pupille pouvait partir d'un demi-pixel de côté dans l'anneau.
 - **Le pointeur** : la flèche noire classique, la même dans tous les logiciels.
 - **Plus de croix dans les barres de titre** : les boutons « fermer » et « agrandir » des fenêtres sont retirés. Une fenêtre se ferme avec Super + Q.
