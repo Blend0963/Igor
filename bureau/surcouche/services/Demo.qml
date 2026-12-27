@@ -63,12 +63,22 @@ Singleton {
     readonly property var miseAJourDisponible: ({ verifie: -7200000, depuis: -273600000, entrees: ["igor", "nixpkgs"], nonSuivies: 0 })
     readonly property string versionQuand: "aujourd'hui 21:10"
     readonly property var applis: [
-        { name: "Bureau à distance", genericName: "application", picto: "ecran" },
-        { name: "Fichiers", genericName: "application", picto: "notes" },
-        { name: "Navigateur", genericName: "application", picto: "grille" },
-        { name: "Terminal", genericName: "application", picto: "clavier" },
-        { name: "Notes", genericName: "application", picto: "notes" }
+        { id: "essai-0", name: "Bureau à distance", genericName: "application", picto: "ecran" },
+        { id: "essai-1", name: "Fichiers", genericName: "application", picto: "pages" },
+        { id: "essai-2", name: "Navigateur", genericName: "application", picto: "web" },
+        { id: "essai-3", name: "Terminal", genericName: "application", picto: "terminal" },
+        { id: "essai-4", name: "Notes", genericName: "application", picto: "notes" },
+        { id: "essai-5", name: "Calculatrice", genericName: "application", picto: "grille" },
+        { id: "essai-6", name: "Musique", genericName: "application", picto: "enceinte" },
+        { id: "essai-7", name: "Images", genericName: "application", picto: "capture" },
+        { id: "essai-8", name: "Calendrier", genericName: "application", picto: "horloge" },
+        { id: "essai-9", name: "Messagerie", genericName: "application", picto: "bulle" },
+        { id: "essai-10", name: "Éditeur de texte", genericName: "application", picto: "notes" },
+        { id: "essai-11", name: "Moniteur système", genericName: "application", picto: "courbe" },
+        { id: "essai-12", name: "Météo", genericName: "application", picto: "nuage" },
+        { id: "essai-13", name: "Visionneuse de documents", genericName: "application", picto: "voir" }
     ]
+    readonly property var usages: ({ "essai-2": 9, "essai-1": 7, "essai-3": 4, "essai-6": 2 })
     readonly property var machines: [
         { id: "00000000-0000-4000-8000-00000000000a", nom: "Banque", detail: "En marche", genre: "gardee", marche: true },
         { id: "00000000-0000-4000-8000-00000000000b", nom: "Windows 11", detail: "Machine gardée", genre: "gardee", marche: false },

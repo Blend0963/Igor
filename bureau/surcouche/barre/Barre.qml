@@ -38,7 +38,7 @@ PanelWindow {
             id: gauche
             readonly property real place: heure.x - 14 - 20
             // où commence le nom de la fenêtre quand Igor se tait
-            readonly property real repos: 18 + espaces.width + 2 * spacing + (micro.width > 0 ? micro.width + spacing : 0)
+            readonly property real repos: 18 + 18 + espaces.width + 3 * spacing + (micro.width > 0 ? micro.width + spacing : 0)
             anchors.left: parent.left; anchors.leftMargin: 14
             anchors.verticalCenter: parent.verticalCenter
             spacing: 15
@@ -59,13 +59,22 @@ PanelWindow {
                 dehors: Paroles.dehors
                 texte: Paroles.dite ? Paroles.dite.texte : ""
                 couleur: Paroles.ton === "rouge" ? Theme.rougeClair : Paroles.ton === "ambre" ? Theme.ambreClair : Paroles.ton === "vert" ? Theme.vert : Theme.texte
-                largeurMax: Math.max(60, gauche.place - 18 - 7 - espaces.width - 2 * gauche.spacing)
+                largeurMax: Math.max(60, gauche.place - 18 - 7 - 18 - espaces.width - 3 * gauche.spacing)
                 MouseArea {
                     anchors.fill: parent; hoverEnabled: true
                     onContainsMouseChanged: Paroles.tenue = containsMouse
                     onClicked: { Bureau.ecran = fenetre.nomEcran; Paroles.cliquer(); }
                 }
             }
+            }
+            // Tout : le lanceur, avec toutes les applications et tous les réglages (croquis 225).
+            Item {
+                width: 18; height: 18
+                anchors.verticalCenter: parent.verticalCenter
+                opacity: zoneTout.pressed ? 0.6 : 1
+                Matiere { anchors.fill: parent; anchors.margins: -6; genre: "rien"; rayon: 15; survol: zoneTout.containsMouse }
+                Icone { anchors.centerIn: parent; taille: 18; nom: "grille"; couleur: Theme.texte }
+                MouseArea { id: zoneTout; anchors.fill: parent; anchors.margins: -7; hoverEnabled: true; onClicked: fenetre.basculer("lanceur") }
             }
             // Le témoin de micro : visible tant qu'Igor écoute (et le temps de dire ce qu'il en a fait). Un appui arrête.
             Pastille {

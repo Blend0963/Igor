@@ -23,6 +23,7 @@
 #           rapide-tunnel : la question avant de couper le tunnel ; rapide-hors-tunnel : les réglages pendant la pause ;
 #           rapide-whonix : le détail de la passerelle ; barre-whonix-attente, -recale, -bloquee, -arret : son témoin.
 #           rapide-ecrans, rapide-ecrans-trois, rapide-ecrans-essai (la question), rapide-son : ces pages des réglages ; lanceur-machines : Super + O.
+#           lanceur-tout, lanceur-reglages : le lanceur tant que rien n'est tapé (croquis 225).
 #           barre-son-fort, barre-son-zero : le volume dans la barre ; barre-cable, rapide-cable : le câble relié ; rapide-eveil : la tasse.
 # IGOR_BANC_ECRAN=1280x720 change la taille de l'écran pour n'importe quel panneau.
 set -u
@@ -30,7 +31,7 @@ ici="$(cd "$(dirname "$0")" && pwd)"
 surcouche="$(dirname "$ici")"
 
 if [ "${1:-}" = "tout" ]; then
-    for p in barre barre-son-fort barre-son-zero barre-cable rapide-cable rapide-eveil barre-pile-80 barre-pile-15 barre-pile-7 barre-pile-45c barre-tunnel-essai notifs-tunnel barre-hors-tunnel volet volet-petit conversation volet-fil volet-fils rapide rapide-wifi rapide-wifi-cle rapide-bluetooth rapide-tunnel rapide-hors-tunnel rapide-whonix rapide-ecrans rapide-ecrans-essai rapide-ecrans-trois rapide-son lanceur-machines barre-whonix-attente barre-whonix-recale barre-whonix-bloquee barre-whonix-arret indicateur lanceur lanceur-fils lanceur-maison notifs aide heure voix reglage volet-maj volet-maj-pause notif-maj; do
+    for p in barre barre-son-fort barre-son-zero barre-cable rapide-cable rapide-eveil barre-pile-80 barre-pile-15 barre-pile-7 barre-pile-45c barre-tunnel-essai notifs-tunnel barre-hors-tunnel volet volet-petit conversation volet-fil volet-fils rapide rapide-wifi rapide-wifi-cle rapide-bluetooth rapide-tunnel rapide-hors-tunnel rapide-whonix rapide-ecrans rapide-ecrans-essai rapide-ecrans-trois rapide-son lanceur-machines barre-whonix-attente barre-whonix-recale barre-whonix-bloquee barre-whonix-arret indicateur lanceur lanceur-tout lanceur-reglages lanceur-fils lanceur-maison notifs aide heure voix reglage volet-maj volet-maj-pause notif-maj; do
         bash "$0" "$p" "$ici/captures/$p.png" || exit 1
     done
     exit 0

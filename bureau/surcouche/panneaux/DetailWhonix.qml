@@ -109,7 +109,8 @@ FocusScope {
         Texte {
             width: parent.width; leftPadding: 12; rightPadding: 12; topPadding: 8; bottomPadding: 4
             wrapMode: Text.WordWrap; color: Theme.doux; font.pixelSize: 12
-            text: Whonix.lu.veille === "remis" && detail.marche ? "Elle redémarrera seule pour se remettre à l'heure, deux minutes après la fermeture de sa fenêtre." : Whonix.etat === "bloquee" ? "Tor ne se relie pas, même après deux redémarrages. Ouvrez sa fenêtre pour voir pourquoi : igor-whonix ecran." : Whonix.lu.postes > 0 && detail.marche ? "Éteindre ou redémarrer ferme aussi le navigateur Tor ouvert.": detail.marche ? "Vu de l'extérieur : un bon signe, pas une preuve. Pour en être sûr : la page de vérification de Tor, dans le navigateur jetable." : "Elle s'allume avec le portable, ou avec le navigateur Tor jetable."
+            readonly property string ferme: Whonix.lu.postes > 0 && detail.marche ? "Éteindre ou redémarrer ferme aussi le navigateur Tor ouvert." : ""
+            text: (ferme !== "" ? ferme + "\n" : "") + (Whonix.lu.veille === "remis" && detail.marche ? "Elle redémarrera seule pour se remettre à l'heure, deux minutes après la fermeture de sa fenêtre." : Whonix.etat === "bloquee" ? "Tor ne se relie pas, même après deux redémarrages. Ouvrez sa fenêtre pour voir pourquoi : igor-whonix ecran." : ferme !== "" ? "" : detail.marche ? "Vu de l'extérieur : un bon signe, pas une preuve. Pour en être sûr : la page de vérification de Tor, dans le navigateur jetable." : "Elle s'allume avec le portable, ou avec le navigateur Tor jetable.").trim()
         }
     }
 }

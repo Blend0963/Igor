@@ -121,3 +121,12 @@ def test_le_clic_droit_dans_firefox_ne_vaut_que_pour_un_lien_web():
     t = (BUREAU / "nixos/machines/firefox-igor.js").read_text()
     assert t.startswith("//")                       # la première ligne d'un tel fichier est ignorée par Firefox
     assert "/^https?:\\/\\//i.test(g.linkURL" in t and 'runwAsync(["lien", lien], 2)' in t
+
+
+@avec_node
+def test_entree_ne_ferme_jamais_tor_d_elle_meme():
+    arret = [{"id": "tor-redemarrer", "nom": "Redémarrer la passerelle Tor"}, {"id": "tor-arreter", "nom": "Éteindre la passerelle Tor"}]
+    assert js("machines.js", "parDefaut", arret) is None and js("machines.js", "parDefaut", []) is None
+    assert js("machines.js", "parDefaut", arret + LISTE)["id"] == A
+    q = (BUREAU / "surcouche/panneaux/Lanceur.qml").read_text()
+    assert "machines[0]" not in q

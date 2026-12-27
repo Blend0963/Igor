@@ -2,7 +2,7 @@
 # Les mouvements, vus au ralenti : une copie de la surcouche où tout dure sept fois plus longtemps, et des images prises
 # en cours de route. Sans carte graphique : le verre y est un aplat sombre.
 #
-#   nix shell nixpkgs#quickshell nixpkgs#sway nixpkgs#grim nixpkgs#libnotify nixpkgs#dbus nixpkgs#glib -c bash bureau/surcouche/banc/mouvements.sh notifs|tunnel|points|barre|mots|clic|parole DOSSIER
+#   nix shell nixpkgs#quickshell nixpkgs#sway nixpkgs#grim nixpkgs#libnotify nixpkgs#dbus nixpkgs#glib -c bash bureau/surcouche/banc/mouvements.sh notifs|tunnel|points|barre|mots|clic|parole|tout DOSSIER
 #
 #   notifs : de vraies notifications (notify-send) arrivent, la première est fermée par son programme, puis la dernière ;
 #   tunnel : un vrai clic sur le rond « Tunnel », puis sur « Non » ;
@@ -10,6 +10,7 @@
 #   clic   : une vraie notification avec une action « au clic » sans nom (jamais un bouton) et un bouton ; on la clique ;
 #   parole : Igor parle, le long nom de la fenêtre s'efface, puis revient ;
 #   mots   : l'arche dit « Tor bloqué », puis ravale ses mots ;
+#   tout   : le lanceur vide (wtype en plus) : le bouton de la barre, les flèches, les plus utilisées, les réglages ;
 #   points : un espace de travail naît, on y va, il disparaît (les espaces de la démonstration : pas de Hyprland ici).
 set -u
 [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -n "${IGOR_MOUVEMENTS:-}" ] || IGOR_MOUVEMENTS=1 exec dbus-run-session --config-file="$(dirname "$(readlink -f "$(command -v dbus-run-session)")")/../share/dbus-1/session.conf" bash "$0" "$@"
@@ -37,6 +38,11 @@ case "$scene" in
     barre) export IGOR_DEMO=1; zone="1080,0 360x120" ;;
     parole) export IGOR_DEMO=1 IGOR_DEMO_PAROLE="${IGOR_DEMO_PAROLE:-ambre}" IGOR_DEMO_TITRE="Un très long nom de fenêtre, une page du web dont le titre ne finit pas"; zone="0,0 800x58" ;;
     mots) export IGOR_DEMO=1 IGOR_DEMO_WHONIX=bloquee; zone="1080,0 360x58" ;;
+    tout)
+        # Deux fausses applications, qui notent leur lancement (sans démonstration : le vrai chemin).
+        mkdir -p "$XDG_DATA_HOME/applications"; export XDG_DATA_DIRS="$t/rien"        # (pas celles de cette machine)
+        for n in Alpha Zoulou; do printf '[Desktop Entry]\nType=Application\nName=%s\nExec=touch %s/lance-%s\n' "$n" "$XDG_RUNTIME_DIR" "$n" > "$XDG_DATA_HOME/applications/$n.desktop"; done
+        zone="0,0 1440x900" ;;
     notifs | clic) zone="960,40 480x360" ;;
 esac
 quickshell -p "$q/shell.qml" > "$sortie/$scene.log" 2>&1 & Q=$!
@@ -56,6 +62,16 @@ case "$scene" in
         # Comme GeForce Infinity : « default » sans mots (notify-send, lui, l'enlèverait).
         gdbus call "${o[@]}" -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.Notify Jeu 0 "" "Votre partie est prête" "Cliquez pour y aller." "['default', '', 'voir', 'Voir']" "{}" 6000 > /dev/null
         sleep 3; photo 1; clic 1200 90; sleep 2; photo 2; kill "$M"; echo "action reçue : $(grep -o "ActionInvoked.*" "$sortie/clic.txt")" ;;
+    tout)
+        # Le bouton près de l'œil, les flèches, Entrée (deux fois Zoulou : elle passe en tête), puis l'onglet des réglages.
+        sleep 6; touches() { wtype -s 300 "$@"; sleep 1; }; fautes=0
+        attendu() { [ -e "$XDG_RUNTIME_DIR/lance-$1" ] && rm "$XDG_RUNTIME_DIR/lance-$1" || { echo "ÉCHEC : $1 n'a pas été lancée"; fautes=1; }; }
+        clic 79 29; sleep 2; photo 1-ouvert; touches -k Right -s 100 -k Return; attendu Zoulou
+        clic 79 29; sleep 1.5; photo 2-frequente; touches -k Return; attendu Zoulou
+        grep -q '"Zoulou":2' "$XDG_STATE_HOME/igor-surcouche/applis.json" || { echo "ÉCHEC : le compte n'est pas gardé"; fautes=1; }
+        clic 79 29; sleep 1.5; touches -k Tab; photo 3-reglages; touches -k Down -s 100 -k Down -s 100 -k Down -s 100 -k Down -s 100 -k Down; photo 4-fleches
+        touches "raccour"; photo 5-cherche; touches -k Return; photo 6-page; touches -k Escape
+        [ $fautes = 0 ] && echo "le lanceur : tout est passé" ;;
     parole | mots) for i in $(seq -w 1 36); do photo "$i"; sleep 0.35; done ;;
     points) sleep 9; for i in $(seq -w 1 30); do photo "$i"; sleep 0.1; done ;;
 esac

@@ -34,7 +34,12 @@ Singleton {
     }
     Component { id: fabrique; Carte {} }
 
-    function surgir(n) { if (!cartes.some(c => c.n === n)) cartes = cartes.concat([fabrique.createObject(notifs, { n: n })]); }
+    function surgir(n) {
+        if (cartes.some(c => c.n === n)) return;
+        var c = fabrique.createObject(notifs);
+        c.n = n;          // (donnée à createObject, une notification locale serait recopiée, et `retirer` ne la reconnaîtrait plus)
+        cartes = cartes.concat([c]);
+    }
     // Elle s'en va : la fenêtre la fait sortir de l'écran, puis dit `finie`.
     function retirer(n) {
         var c = n ? cartes.find(c => c.n === n) : null;

@@ -2,6 +2,9 @@
 // La commande est une liste fixe ; seul un identifiant de forme stricte y entre, et igor-machines le vérifie encore.
 var ID = /^([a-z]{1,12}(-[a-z]{1,12}){0,2}|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
 var GENRES = { jetable: "machine", lien: "web", tor: "passerelle", banque: "cadenas", gardee: "ecran", creer: "plus" };
+// Ce qu'Entrée peut choisir d'elle-même : jamais éteindre ni redémarrer la passerelle (cela ferme le navigateur Tor).
+function parDefaut(liste) { return (liste || []).find(function (m) { return m.id !== "tor-arreter" && m.id !== "tor-redemarrer"; }) || null; }
+
 function commande(id) { return typeof id === "string" && ID.test(id) ? ["igor-machines", "ouvrir", id] : null; }
 
 // Ce que rend « igor-machines liste » ; tout ce qui n'a pas la bonne forme est laissé de côté.

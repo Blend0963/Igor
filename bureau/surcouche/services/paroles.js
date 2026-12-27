@@ -7,13 +7,24 @@ var DETECTEURS = { fumee: "Fumée détectée", gaz: "Gaz détecté", monoxyde: "
 
 function deux(n) { return n < 10 ? "0" + n : "" + n; }
 
+// Le danger, un seul à la fois : le plus grave, et combien d'autres. Sa clé dit tous ceux qui sont là : qu'un second
+// s'ajoute, et la phrase se redit aussitôt. s : { alarme, alertes }, ou null (inconnu : rien).
+var GRAVITE = ["monoxyde", "fumee", "gaz", "eau"];
+function danger(s) {
+    if (!s) return null;
+    var l = (Array.isArray(s.alertes) ? s.alertes : []).filter(function (a) { return a && GRAVITE.indexOf(a.genre) >= 0; })
+        .sort(function (a, b) { return GRAVITE.indexOf(a.genre) - GRAVITE.indexOf(b.genre); })
+        .map(function (a) { return { cle: a.genre + " " + (a.nom || ""), court: DETECTEURS[a.genre], texte: DETECTEURS[a.genre] + (a.nom ? " : " + a.nom : "") }; });
+    if (s.alarme && s.alarme.etat === "declenchee") l.unshift({ cle: "alarme", court: "L'alarme de la maison sonne", texte: "L'alarme de la maison sonne" });
+    if (l.length === 0) return null;
+    return { cle: "danger-" + JSON.stringify(l.map(function (x) { return x.cle; }).sort()), urgence: 2, geste: "maison",
+             texte: l.length === 1 ? l[0].texte : l[0].court + ", et " + (l.length === 2 ? "une autre alerte" : (l.length - 1) + " autres alertes") };
+}
+
 // v : { securite, maintenant, occurrences, lampe, telephone, pile, enCharge, majJours, disque, reponse } ; ce qui manque ne dit rien.
 function choses(v) {
-    var l = [], s = v.securite;
-    if (s && s.alarme && s.alarme.etat === "declenchee") l.push({ cle: "alarme", urgence: 2, texte: "L'alarme de la maison sonne", geste: "maison" });
-    (s && s.alertes || []).forEach(function (a) {
-        if (Object.prototype.hasOwnProperty.call(DETECTEURS, a.genre)) l.push({ cle: "danger-" + a.genre + "-" + a.nom, urgence: 2, texte: DETECTEURS[a.genre] + (a.nom ? " : " + a.nom : ""), geste: "maison" });
-    });
+    var l = [], d = danger(v.securite);
+    if (d) l.push(d);
     if (typeof v.pile === "number" && v.pile >= 0 && !v.enCharge) {
         if (v.pile <= 10) l.push({ cle: "pile-10", urgence: 1, tenace: true, texte: "Plus que " + v.pile + " % : branchez-moi", geste: "rapide" });
         else if (v.pile <= 20) l.push({ cle: "pile-20", urgence: 1, texte: "Batterie à " + v.pile + " %, pensez au chargeur", geste: "rapide" });

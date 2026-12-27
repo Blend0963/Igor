@@ -14,6 +14,7 @@ Singleton {
     function rafraichir() { if (!Theme.demo && la && !releve.running) releve.running = true; }
     function toutes(texte) { return la && Regles.toutes(texte); }
     function pour(texte) { return la ? Regles.pour(texte, liste) : []; }
+    function parDefaut(liste) { return Regles.parDefaut(liste); }
     function ouvrir(id) { var c = Regles.commande(id); if (c !== null && !Theme.demo) Quickshell.execDetached(c); }
     Process {
         id: releve

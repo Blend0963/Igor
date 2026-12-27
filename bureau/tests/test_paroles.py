@@ -53,13 +53,26 @@ def test_rare_et_jamais_deux_fois():
 
 
 def test_le_rouge_est_reserve_au_danger():
+    A = 'danger-["alarme"]'
     for etat in ("desarmee", "armee", "en_cours", "inconnue"):
         assert choses(securite={"alarme": {"etat": etat}, "alertes": []}) == []
     assert choses(securite={"alertes": [{"genre": "constructor", "nom": "x"}]}) == []
     tout = choses(securite={"alarme": {"etat": "declenchee"}}, pile=4, reponse=1, occurrences=[{"debut": T + MIN}])
-    assert [c["cle"] for c in tout if c["urgence"] == 2] == ["alarme"] and choisir(tout, dernier=T, calme=True) == "alarme"
+    assert [c["cle"] for c in tout if c["urgence"] == 2] == [A] and choisir(tout, dernier=T, calme=True) == A
     # Cliquée, elle se tait dix minutes, puis revient si le danger dure.
-    assert choisir(tout, {"alarme": T - 9 * MIN}, calme=True) == "pile-10" and choisir(tout, {"alarme": T - 10 * MIN}) == "alarme"
+    assert choisir(tout, {A: T - 9 * MIN}, calme=True) == "pile-10" and choisir(tout, {A: T - 10 * MIN}) == A
+
+
+def test_un_second_danger_se_dit_et_le_plus_grave_est_nomme():
+    eau, fumee = {"genre": "eau", "nom": "Cave"}, {"genre": "fumee", "nom": "Cuisine"}
+    def dit(alertes, sonne=False):
+        [c] = choses(securite={"alarme": {"etat": "declenchee" if sonne else "armee"}, "alertes": alertes})
+        return c
+    seule, deux = dit([eau]), dit([eau, fumee])
+    assert deux["texte"] == "Fumée détectée, et une autre alerte" and deux["cle"] == dit([fumee, eau])["cle"] != seule["cle"]
+    assert choisir([deux], {seule["cle"]: T}) == deux["cle"]           # la fuite déjà dite ne cache pas la fumée
+    assert dit([eau, fumee], True)["texte"] == "L'alarme de la maison sonne, et 2 autres alertes"
+    assert js("paroles.js", "danger", None) is None and js("paroles.js", "danger", {"alertes": "x"}) is None
 
 
 def test_la_batterie_presque_vide_passe_malgre_le_calme():
@@ -80,3 +93,9 @@ def test_il_se_tait_et_n_execute_rien():
     for m in ("verrouille", "pleinEcran", "visio", "Voix.visible_", "Bureau.panneau"):
         assert m in muet
     assert "Process" not in q and "execDetached" not in q and "maison_action" not in q
+
+
+def test_une_notification_locale_reste_reconnue():
+    # Quickshell recopie un objet donné à createObject : `retirer` ne la retrouvait pas (banc : elle restait à l'écran).
+    q = (RACINE / "surcouche" / "services" / "Notifs.qml").read_text()
+    assert "createObject(notifs, {" not in q and "c.n = n;" in q

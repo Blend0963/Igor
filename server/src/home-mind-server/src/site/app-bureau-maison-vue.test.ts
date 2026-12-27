@@ -113,10 +113,15 @@ describe("le PC administrateur : GET /bureau/maison/vue", () => {
     const d = (id: string, etat: string, classe: string) => e(`binary_sensor.${id}`, etat, { device_class: classe, friendly_name: id });
     m.etats = [d("a", "on", "smoke"), d("b", "off", "smoke"), d("c", "on", "motion"), d("d", "on", "moisture"), d("e", "on", "gas"), d("f", "on", "carbon_monoxide"), d("g", "on", "constructor"), d("h", "unavailable", "gas")];
     const lues = async (x: typeof pc) => (await json(await x("GET", "/bureau/maison/vue"))).body.securite.alertes;
-    expect(await lues(pc)).toEqual([{ genre: "fumee", nom: "a" }, { genre: "eau", nom: "d" }, { genre: "gaz", nom: "e" }, { genre: "monoxyde", nom: "f" }]);
+    expect(await lues(pc)).toEqual([{ genre: "monoxyde", nom: "f" }, { genre: "fumee", nom: "a" }, { genre: "gaz", nom: "e" }, { genre: "eau", nom: "d" }]);
     expect(await lues(etroit)).toEqual([]);
-    m.etats = Array.from({ length: 9 }, (_, n) => d(`n${n}`, "on", "smoke"));
+    // Huit fuites n'évincent pas la fumée ; un détecteur masqué au mur (la pluie) n'est pas une alerte.
+    m.etats = [...Array.from({ length: 8 }, (_, n) => d(`n${n}`, "on", "moisture")), d("z", "on", "smoke")];
     expect(await lues(pc)).toHaveLength(6);
+    expect((await lues(pc))[0]).toEqual({ genre: "fumee", nom: "z" });
+    m.etats = [d("pluie", "on", "moisture")];
+    m.perso = { "binary_sensor.pluie": { masque: true } };
+    expect(await lues(pc)).toEqual([]);
   });
 
   it("les ambiances sont celles que le mur montre : scènes non masquées, scripts et boutons démasqués seulement", async () => {

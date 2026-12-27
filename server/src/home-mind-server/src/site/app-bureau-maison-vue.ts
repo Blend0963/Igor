@@ -25,7 +25,8 @@
  *    n'a ni identifiant ni action ; l'alarme n'a pas d'identifiant, et ses `modes` sont ceux qu'on peut armer d'ici
  *    sans code (`app-bureau-maison-gestes.ts`) ; `desarmable` : le rôle porte `disarm`, l'appareil n'est pas bloqué,
  *    et l'alarme n'est pas désarmée (le désarmement lui-même passe par `POST /alarme/desarmer`, avec le code) ;
- *  - `alertes` : les détecteurs (fumée, gaz, monoxyde, eau) qui se déclenchent en ce moment, par leur nom seulement ;
+ *  - `alertes` : les détecteurs (fumée, gaz, monoxyde, eau) qui se déclenchent en ce moment, par leur nom seulement, le
+ *    plus grave d'abord ; ceux que le mur masque n'y sont pas ;
  *  - les ambiances sont celles que le mur montre : les scènes non masquées, et les scripts et boutons d'ambiance que
  *    la personne a démasqués au mur ; seulement celles que le rôle peut lancer ;
  *  - `dehors` : la température de la première entité météo lue ; `jour` : le soleil de la maison (vrai à défaut) ;
@@ -55,6 +56,8 @@ export type ModeAlarme = "absence" | "presence" | "nuit" | "vacances";
 export interface Alarme { etat: "desarmee" | "armee" | "en_cours" | "declenchee" | "inconnue"; mode: ModeAlarme | null; modes: ModeAlarme[]; desarmable: boolean }
 export type GenreAlerte = "fumee" | "gaz" | "monoxyde" | "eau";
 const DETECTEURS: Readonly<Record<string, GenreAlerte>> = { smoke: "fumee", gas: "gaz", carbon_monoxide: "monoxyde", moisture: "eau" };
+/** Du plus grave au moins grave : au-delà de six, ce sont les fuites d'eau qui manquent, jamais la fumée. */
+const GRAVITE: readonly GenreAlerte[] = ["monoxyde", "fumee", "gaz", "eau"];
 export interface Ambiance { id: string; nom: string; piece: string | null }
 export interface Vue {
   pieces: { nom: string; temperature: number | null; tuiles: TuileLarge[] }[];
@@ -184,10 +187,11 @@ export function appBureauMaisonVueRoutes(router: Router, options: AppBureauMaiso
         etat: s.state === "locked" ? "verrouillee" as const : ["unlocked", "open", "opening", "unlocking"].includes(s.state) ? "ouverte" as const : "inconnue" as const,
       }));
       const alertes = etats.filter((s) => s.state === "on" && lisible(reach, options.protegees, "binary_sensor", s.entity_id)).sort(parId).flatMap((s) => {
+        if (Object.hasOwn(perso, s.entity_id) && perso[s.entity_id]?.masque) return [];       // (masqué au mur : un détecteur de pluie, par exemple)
         const classe = s.attributes?.device_class;
         const genre = typeof classe === "string" && Object.hasOwn(DETECTEURS, classe) ? DETECTEURS[classe] : undefined;
         return genre ? [{ genre, nom: nomNet(s.attributes?.friendly_name, NOM_COURT) || nomNet(objet(s.entity_id), NOM_COURT) }] : [];
-      }).slice(0, ALERTES_MAX);
+      }).sort((a, b) => GRAVITE.indexOf(a.genre) - GRAVITE.indexOf(b.genre)).slice(0, ALERTES_MAX);
       const meteo = etats.filter((s) => lisible(reach, options.protegees, "weather", s.entity_id)).sort(parId)[0];
       const dehors = nombre(meteo?.attributes?.temperature);
       const soleil = etatDe.get("sun.sun");
