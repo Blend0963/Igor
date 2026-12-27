@@ -32,10 +32,14 @@ let
 
     ${lib.optionalString empreinte ''
       # L'empreinte est lue par hyprlock lui-même (par fprintd), en même temps que le mot de passe au clavier.
+      # hyprlock a ses propres rappels d'empreinte codés en anglais et non traduisibles (« Please retry fingerprint
+      # scan », « Fingerprint did not match »…). Ils ne s'affichent QUE si un libellé réclame ces jetons (FPRINTPROMPT, FAIL) :
+      # Igor n'en met aucun. Tout le texte vu reste donc français et maîtrisé — le guidage par le champ
+      # (placeholder_text), l'échec par fail_text. Ces deux lignes ne servent que de repli, jamais montré ici.
       auth {
         fingerprint {
           enabled = true
-          ready_message = Mot de passe, ou votre empreinte sur le bouton d'allumage
+          ready_message = Votre empreinte, ou votre mot de passe
           present_message = Lecture de l'empreinte…
         }
       }
@@ -87,8 +91,11 @@ let
       dots_size = 0.22
       dots_spacing = 0.5
       font_family = Rubik
-      placeholder_text = <span foreground="##8f8a82">${if empreinte then "Mot de passe ou empreinte" else "Mot de passe"}</span>
-      fail_text = <span foreground="##ff6b73">Ce n'est pas ça</span>
+      # Au repos, le champ guide (gris discret) ; pendant la vérification, un mot calme ; à l'échec — mauvaise
+      # empreinte comme mauvais mot de passe, c'est le même champ —, une phrase sobre en rouge clair. Rien d'anglais.
+      placeholder_text = <span foreground="##8f8a82">${if empreinte then "Votre empreinte, ou votre mot de passe" else "Mot de passe"}</span>
+      check_text = <span foreground="##8f8a82">Vérification…</span>
+      fail_text = <span foreground="##ff6b73">Non reconnu, réessayez</span>
       position = 0, -20
       halign = center
       valign = center

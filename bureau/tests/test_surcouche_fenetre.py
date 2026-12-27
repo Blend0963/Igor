@@ -65,12 +65,16 @@ def test_le_geste_maison_des_commandes_ouvre_la_maison_entiere():
     assert not re.search(r"function \w+\([^)]+\)", texte)
 
 
-def test_la_pastille_lampe_bascule_et_ouvre_la_maison_par_l_autre_clic():
-    texte = _qml("barre", "Barre.qml")
+def test_le_rond_lampe_des_reglages_bascule_et_ouvre_la_maison_par_son_nom():
+    # Croquis 223 : la lampe a quitté la barre pour les réglages rapides (un rond). Un appui la bascule ;
+    # son nom (ou un clic droit), si la fenêtre Maison est là, l'ouvre.
+    texte = _qml("panneaux", "Rapide.qml")
     lampe = texte[texte.index('icone: "lampe"'):]
-    lampe = lampe[:lampe.index("Pastille {")]
+    lampe = lampe[:lampe.index("Rond {", 1)] if lampe.count("Rond {") else lampe
     assert re.search(r"onActive: \{ if \(Maison\.lampe\) Maison\.basculer\(Maison\.lampe\.id\); \}", lampe)
-    assert re.search(r"onAutre: Fenetre\.ouvrir\(0\)", lampe)
+    assert re.search(r"onOuvre: \{ Bureau\.fermer\(\); Fenetre\.ouvrir\(0\); \}", lampe)
+    # la barre n'a plus de pastille lampe
+    assert 'icone: "lampe"' not in _qml("barre", "Barre.qml")
 
 
 def test_le_lanceur_a_sa_ligne_maison_sans_rang_venu_du_site():

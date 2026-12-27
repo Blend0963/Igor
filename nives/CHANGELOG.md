@@ -1,3 +1,16 @@
+## 0.115.0 — Le bureau du portable : verre clair et fond en relief
+
+La nouvelle apparence du bureau d'Igor sur le portable (croquis 223). Rien ne change pour la maison, le téléphone ni le mur.
+
+- **Un fond en relief** : des collines gris très sombre, la même image pour tous, remplacent l'ancien fond en bosses grises.
+- **La barre, allégée** : plus de bandeau sous la barre ; l'œil, le titre, les espaces, l'heure au centre, et à droite le Wi-Fi, le son et la pile. La pile et ses pictogrammes sont redessinés plus nets (fini le petit éclair à côté).
+- **Le verre liquide** : les panneaux (réglages, heure, lanceur, volet, notifications) sont posés comme des plaques de verre clair sur le fond — un fond flouté et un bord poli, à la place de l'ancien relief gris. Sur un portable sans carte graphique, un simple fond mat sombre prend le relais, sans casse.
+- **Des fenêtres mates et sans contour**, accordées au bureau.
+- **Les réglages rapides** : huit ronds (Wi-Fi, Bluetooth, tunnel, concentration, lampe, nuit, écran, avion), les glissières lumière/son/clavier, le son, le lecteur, l'énergie, et le pied de session (verrouiller, veille, redémarrer, éteindre). La lampe a quitté la barre pour les réglages : un appui l'allume, son nom ouvre la pièce.
+- **Les notifications à boutons** : chaque notification peut porter ses actions (Ouvrir, Réessayer, Autoriser, Ignorer…).
+- **L'accent ambre** marque ce qui est allumé ; le reste reste gris et calme.
+- **L'écran de verrouillage, refait** : le même fond en relief, un champ mat sans contour qui ne se montre qu'à la réponse (ambre pendant la vérification, rouge à l'échec). Et surtout, un message sobre et en français quand l'empreinte ou le mot de passe n'est pas reconnu — « Non reconnu, réessayez » — au lieu de l'ancien « Ce n'est pas ça ». Aucun texte anglais ne peut plus apparaître.
+
 ## 0.114.0 — Le bureau du portable, après son premier vrai démarrage
 
 Les premiers retours du bureau d'Igor sur un vrai portable. Rien ne change pour la maison ni pour le téléphone.

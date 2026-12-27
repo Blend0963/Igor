@@ -72,3 +72,8 @@ def test_le_verrou_a_le_fond_du_bureau_et_un_champ_sans_contour():
     # Rien de privé : l'heure, la date, et la seule ligne d'Igor. Ni copie de l'écran, ni image de l'utilisateur.
     assert re.findall(r"^\s+text = (.*)$", VERROU, re.M) == ["$TIME", 'cmd[update:60000] date +"%A %-d %B"', "cmd[update:10000] ${ligne}"]
     assert "screenshot" not in VERROU and "$USER" not in VERROU
+    # Le message vu à l'échec est français et sobre, pas « Ce n'est pas ça » : le croquis 223 veut du professionnel.
+    assert "Non reconnu, réessayez" in VERROU
+    # Aucun libellé ne réclame les messages d'empreinte d'hyprlock, codés en anglais et non traduisibles.
+    for jeton in ("$FPRINTPROMPT", "$FPRINTFAIL", "$FAIL", "$PAMPROMPT"):
+        assert jeton not in VERROU, jeton
