@@ -358,6 +358,7 @@ export class OpenAIChatEngine implements IChatEngine {
       ...(request.son === true ? { son: true } : {}),
       ...(request.discussion === true ? { discussion: true } : {}),
       ...(request.invite === true ? { invite: true } : {}),
+      ...(request.sansSerrure === true ? { sansSerrure: true } : {}),
     };
     // Un tour avec écran : ses pièces sont composées pendant le tour (llm/pieces-outils.ts).
     const compositeur = creerCompositeur(request, { etatsDeSecours: () => this.ha.getEntities() });

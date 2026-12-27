@@ -77,7 +77,7 @@ export function mountFils(router: Router, fils: Fils, porte: Porte, log: (line: 
         return void res.status(403).json({ error: "not allowed" });
       }
       // Le carnet de la montre : seulement depuis l'appareil personnel de la personne (son téléphone `phone: "tout"`, son PC administrateur), jamais le mur par la porte des applications. (Par la porte « site », le mur du propriétaire d'Igor passe aussi par /moi : site/mur/onglets.ts.)
-      req.personne = { user: owner, parler: role.talk, sante: appareilPersonnel(role), notes: appareilPersonnel(role), son: role.son };
+      req.personne = { user: owner, parler: role.talk, sante: appareilPersonnel(role), notes: appareilPersonnel(role), son: role.son, ...(role.bureau ? { sansSerrure: true } : {}) };
     }
     next();
   });

@@ -93,6 +93,8 @@ export function deviceAskRequest(a: {
     ...(a.invite ? { invite: true } : {}),
     ...(a.commune && !a.invite ? { memoireCommune: true } : {}),
     ...(a.porte ? { porte: a.porte } : {}),
+    // Un PC, même administrateur : son tour lit la serrure, ne la commande jamais (llm/serrure-pc.ts).
+    ...(a.porte === "pc" ? { sansSerrure: true } : {}),
   };
 }
 

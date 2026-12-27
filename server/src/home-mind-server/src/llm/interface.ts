@@ -76,6 +76,8 @@ export interface ChatRequest {
    * (memory/origine.ts) : dans la conversation commune, l'identifiant ne la dit plus.
    */
   porte?: "voix" | "telephone" | "autoradio" | "pc";
+  /** Le tour est demandé par un PC (rôle `bureau`), même administrateur : il lit la serrure, ne la commande jamais (llm/serrure-pc.ts). */
+  sansSerrure?: boolean;
   ecouteMusique?: boolean;
   /**
    * The person whose phone may guide the car (llm/voiture-outils.ts): set by askFromDevice for a head unit

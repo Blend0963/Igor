@@ -259,6 +259,7 @@ const NEVER_SHOWN_DOMAINS = new Set(["lock", "alarm_control_panel"]);
  * What a device reads and drives, from its role (one rule for /states,
  * /service, the stream and Igor's turns):
  * - admin: what the role lists, like the owner on the site, never NEVER;
+ *   a PC (`bureau`) reads a lock but never drives one;
  * - views: only the entities its views show (`shown`), by the ordinary
  *   services and scenes, never a lock, the alarm, or a protected entity;
  *   without the dashboards (`shown` undefined), nothing;
@@ -272,7 +273,14 @@ export function deviceReach(role: Role, shown: Set<string> | undefined, protecte
     return { mayCall: (service, ids) => !NEVER.test(service) && canCall(role, service, ids), mayRead: (id) => canRead(role, id), sansProtegees: true };
   }
   if (role.admin) {
-    return { mayCall: (service, ids) => !NEVER.test(service) && canCall(role, service, ids), mayRead: (id) => canRead(role, id) };
+    // Un PC, même administrateur, LIT la serrure mais ne la commande jamais (décision du 27 décembre 2026) : ni le
+    // domaine `lock`, ni une entité `lock.*` par un autre service (homeassistant.turn_off…), ni mêlée à d'autres.
+    // Une seule règle pour /service, les tours d'Igor, les pièces et les scènes ; le téléphone ne change pas.
+    const serrure = (service: string, ids: readonly string[]) => service.startsWith("lock.") || ids.some((id) => id.trim().toLowerCase().startsWith("lock."));
+    return {
+      mayCall: (service, ids) => !NEVER.test(service) && !(role.bureau && serrure(service, ids)) && canCall(role, service, ids),
+      mayRead: (id) => canRead(role, id),
+    };
   }
   if (role.views) {
     const may = (id: string) => !!shown?.has(id) && !protectedEntities.has(id) && !NEVER_SHOWN_DOMAINS.has(id.slice(0, id.indexOf(".")));

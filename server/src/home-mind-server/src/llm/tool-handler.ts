@@ -43,6 +43,7 @@ import {
 import type { Fact } from "../memory/types.js";
 import { asksToRemember, extractionGateReason, memoryLearningExplicit } from "../memory/extraction-gate.js";
 import { getOrigineFaits, porteDeConversation, type Porte } from "../memory/origine.js";
+import { serrureRefusee } from "./serrure-pc.js";
 import { avecContexteDepense, jetonsDe, noterDepense, porteCouts } from "./depenses.js";
 import { handlePlatformTool, PLATFORM_TOOL_NAMES } from "./platform-tools.js";
 import { createFile, type FileSpec } from "../files/create.js";
@@ -123,6 +124,8 @@ export interface ToolContext {
   fromDevice?: DeviceReach;
   /** false = classic Igor thread: code/sandbox tools are refused. */
   codeMode?: boolean;
+  /** Le tour est demandé par un PC : jamais la serrure (llm/serrure-pc.ts). */
+  sansSerrure?: boolean;
   /** What this turn really changed, for the panel's chips (llm/action-chips.ts). */
   actions?: ActionChip[];
   /** The paired device that asks (site/devices.ts): the phone tools aim at it when it is a phone of Igor. */
@@ -314,6 +317,12 @@ async function runToolCall(
     if (pasDeMaj) {
       console.log(`[tool] ${toolName} REFUSED (update)`);
       return { error: pasDeMaj };
+    }
+    // Un tour demandé par un PC, même administrateur : la serrure se lit, elle ne se commande pas.
+    const pasLaSerrure = ctx?.sansSerrure ? serrureRefusee(toolName, input) : undefined;
+    if (pasLaSerrure) {
+      console.log(`[tool] ${toolName} REFUSED (la serrure, depuis un PC)`);
+      return { error: pasLaSerrure };
     }
     if (ctx?.invite && (toolName === "get_state" || toolName === "get_history" || toolName === "get_statistics")) {
       const ids = ([] as unknown[]).concat(input.entity_id ?? input.entity_ids ?? input.statistic_ids ?? []).flatMap((x) => typeof x === "string" ? x.split(",") : [x]);
