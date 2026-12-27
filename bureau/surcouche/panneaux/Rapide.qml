@@ -34,7 +34,7 @@ Panneau {
             spacing: 10
             readonly property real pas: (width - 10) / 2
             Tuile { visible: Reseau.wifiPresent; width: grille.pas; enLigne: true; icone: "wifi"; nom: "Wi-Fi"; detail: Reseau.wifiDetail; allumee: Reseau.wifi; onActive: Reseau.basculerWifi() }
-            Tuile { visible: Reseau.tunnel >= 0; width: grille.pas; enLigne: true; inerte: true; icone: "cadenas"; nom: "Tunnel"; detail: Reseau.tunnel === 1 ? "monté" : "absent"; allumee: Reseau.tunnel === 1 }
+            Tuile { visible: Reseau.tunnel >= 0; width: grille.pas; enLigne: true; inerte: true; icone: "cadenas"; nom: "Tunnel"; detail: Reseau.tunnel === 1 ? "monté" : Reseau.tunnel === 2 ? "connexion…" : "absent"; allumee: Reseau.tunnel === 1 }
             Tuile { visible: Reseau.bluetoothPresent; width: grille.pas; enLigne: true; icone: "bluetooth"; nom: "Bluetooth"; detail: Reseau.bluetoothDetail; allumee: Reseau.bluetooth; onActive: Reseau.basculerBluetooth() }
             Tuile { visible: Ecran.nuit >= 0; width: grille.pas; enLigne: true; icone: "lune"; nom: "Lumière de nuit"; detail: Ecran.nuit === 1 ? "allumée" : "éteinte"; allumee: Ecran.nuit === 1; onActive: Ecran.basculerNuit() }
             Tuile { width: grille.pas; enLigne: true; inerte: true; icone: "ecran"; nom: "Écran externe"; detail: Ecran.externes === 0 ? "aucun" : Ecran.externes === 1 ? "1 relié" : Ecran.externes + " reliés"; allumee: Ecran.externes > 0 }

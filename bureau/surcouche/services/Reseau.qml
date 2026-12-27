@@ -12,8 +12,9 @@ Singleton {
     readonly property bool bluetoothPresent: Theme.demo || (reel.item !== null && reel.item.bluetoothPresent)
     readonly property bool bluetooth: Theme.demo ? demoBluetooth : (reel.item ? reel.item.bluetooth : false)
     readonly property string bluetoothDetail: Theme.demo ? (demoBluetooth ? "casque relié" : "éteint") : (reel.item ? reel.item.bluetoothDetail : "")
-    // tunnel : 1 monté, 0 absent, -1 inconnu (outil manquant) → la pastille et la tuile s'effacent
-    readonly property int tunnel: Theme.demo ? 1 : (reel.item ? reel.item.tunnel : -1)
+    // tunnel : 1 monté (la maison a répondu récemment), 2 il essaie sans y arriver, 0 absent,
+    // -1 inconnu (ni relevé du système ni outil) → la pastille et la tuile s'effacent
+    readonly property int tunnel: Theme.demo ? (Quickshell.env("IGOR_OUVRIR") === "tunnel-essai" ? 2 : 1) : (reel.item ? reel.item.tunnel : -1)
     readonly property bool avion: Theme.demo ? demoAvion : (reel.item ? reel.item.avion : false)
     property bool demoWifi: true
     property bool demoBluetooth: true

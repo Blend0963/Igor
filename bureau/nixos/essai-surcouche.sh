@@ -50,6 +50,17 @@ if [ -n "$droits" ] && nix-store --realise "$droits" > /dev/null 2>&1; then
     [ -n "$fichier" ] && nix-store --realise "$fichier" > /dev/null 2>&1 && [ "$(cat "$fichier")" = "Devices=list,listen" ] || { echo "ÉCHEC : le compte reçoit d'autres droits USBGuard que lister et écouter : $(cat "$fichier" 2>/dev/null)"; code=1; }
 else echo "ÉCHEC : les droits USBGuard du compte n'ont pas pu être lus"; code=1; fi
 
+# Le tunnel de la maison monte seul à chaque démarrage, par défaut, et son relevé (le cadenas de la barre) aussi.
+[ "$(nix eval --json "$machine.networking.wg-quick.interfaces.maison.autostart")" = true ] || { echo "ÉCHEC : le tunnel n'est pas monté au démarrage (autostart)"; code=1; }
+nix eval --json "$machine.systemd.services.wg-quick-maison.wantedBy" | grep -q '"multi-user.target"' || { echo "ÉCHEC : l'unité du tunnel n'est pas tirée par le démarrage"; code=1; }
+nix eval --json "$machine.systemd.services.igor-tunnel-etat.wantedBy" | grep -q '"multi-user.target"' || { echo "ÉCHEC : le relevé de l'état du tunnel n'est pas lancé au démarrage"; code=1; }
+[ "$(nix eval --json "$machine.systemd.services.igor-tunnel-etat.serviceConfig.CapabilityBoundingSet")" = '["CAP_NET_ADMIN"]' ] || { echo "ÉCHEC : le relevé du tunnel a d'autres droits que CAP_NET_ADMIN"; code=1; }
+# Les fenêtres flottantes : le raccourci, et le redimensionnement en tirant le bord.
+for mot in 'SUPER + SHIFT + F' 'hl.dsp.window.float({ action = "toggle" })' 'resize_on_border = true' 'extend_border_grab_area = 12' 'hl.dsp.window.resize()' 'hl.dsp.window.drag()'; do
+    grep -qF "$mot" "$t/hyprland.lua" || { echo "ÉCHEC : la configuration de Hyprland n'a pas « $mot »"; code=1; }
+done
+if [ -f "$t/hyprland.log" ] && grep -q "flottante\|par le bord" "$XDG_RUNTIME_DIR/igor-hyprland-erreurs.txt" 2>/dev/null; then echo "ÉCHEC : Hyprland refuse un réglage des fenêtres flottantes"; code=1; fi
+
 # --- 2. la commande igor-surcouche, telle que le module la construit ---
 commande="$(nix build --no-link --print-out-paths "$machine.igor.bureau.outils.surcouche")/bin/igor-surcouche" || exit 1
 gestes="$(grep -o 'igor-surcouche [A-Za-z]*' "$t/hyprland.lua" | cut -d' ' -f2 | grep -v '^lancer$' | sort -u)"

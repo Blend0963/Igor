@@ -40,7 +40,7 @@ Panneau {
         id: tete
         width: parent.width; height: 38
         Oeil { id: oeil; x: 2; anchors.verticalCenter: parent.verticalCenter; taille: 22; pense: Fils.occupe; ecoute: Voix.ecoute; couleur: Igor.present && !Igor.relie ? Theme.doux : Theme.rouge }
-        Texte { anchors.left: oeil.right; anchors.leftMargin: 12; anchors.verticalCenter: parent.verticalCenter; text: "Igor"; font.pixelSize: 26; font.weight: Font.Light }
+        Texte { anchors.left: oeil.right; anchors.leftMargin: 12; anchors.verticalCenter: parent.verticalCenter; text: Theme.marque; color: Theme.marqueCouleur; font.family: Theme.marquePolice; font.pixelSize: 22; font.weight: Theme.marqueGraisse; font.letterSpacing: 22 * Theme.marqueInterlettrage }
         Row {
             visible: Igor.present
             anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter

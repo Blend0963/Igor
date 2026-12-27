@@ -42,6 +42,16 @@ Singleton {
     readonly property string police: "Barlow"
     readonly property string chiffres: "Rubik"
 
+    // ----- la marque -----
+    // « IGOR » à côté de l'œil, écrit comme au mur et sur l'autoradio : Barlow, graisse 500, en capitales, lettres
+    // très espacées (0,42 em), gris doux. Sources : la signature du mur (cards/src/wall/toile/toile-invite.js,
+    // « .entete .nom ») et celle de l'autoradio (igor-android, voiture-ecrans, « SignatureIgor »).
+    readonly property string marque: "IGOR"
+    readonly property string marquePolice: "Barlow"
+    readonly property int marqueGraisse: Font.Medium
+    readonly property real marqueInterlettrage: 0.42      // en em : à multiplier par la taille
+    readonly property color marqueCouleur: doux
+
     // ----- mesures -----
     readonly property int marge: 10          // entre le bord de l'écran et la barre ou un panneau
     readonly property int barreHaut: 8

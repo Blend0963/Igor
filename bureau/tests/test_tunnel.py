@@ -92,7 +92,7 @@ def test_le_paquet_ne_lance_ni_pause_ni_reprise_il_lit_un_fichier():
 def test_la_surcouche_ne_peut_que_reprendre_jamais_mettre_en_pause():
     appels = []
     for nom, texte in SURCOUCHE.items():
-        code = "\n".join(l.split("//", 1)[0] for l in texte.replace('"/run/igor-tunnel/pause"', '"(le fichier lu)"').splitlines())
+        code = "\n".join(l.split("//", 1)[0] for l in texte.replace('"/run/igor-tunnel/pause"', '"(le fichier lu)"').replace("Panne de la maison : igor-tunnel pause.", "(phrase affichée)").replace('"/run/igor-tunnel-etat/etat"', '"(le relevé lu)"').splitlines())
         for m in re.finditer(r"\[([^\]]*igor-tunnel[^\]]*)\]", code):
             appels.append((nom, [mot.strip().strip("\"'") for mot in m.group(1).split(",")]))
         assert code.count("igor-tunnel") == len(re.findall(r"\[[^\]]*igor-tunnel[^\]]*\]", code)), nom

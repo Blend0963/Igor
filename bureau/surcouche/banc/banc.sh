@@ -14,6 +14,8 @@
 #           volet-maj : le volet quand des mises à jour sont disponibles depuis 3 jours ;
 #           volet-maj-pause : le volet pendant la pause du coupe-circuit (« relevé suspendu ») ;
 #           notif-maj : la notification locale « Des mises à jour sont disponibles depuis 3 jours » ;
+#           barre-pile-80, barre-pile-15, barre-pile-7, barre-pile-45c : la pile de la barre à plusieurs niveaux (« c » : en charge) ;
+#           barre-tunnel-essai : le cadenas ouvert, ambre, « Connexion… » ; notifs-tunnel : les deux notifications du tunnel ;
 #           barre-hors-tunnel : la barre pendant la pause du coupe-circuit (pastille rouge « Hors tunnel »).
 # IGOR_BANC_ECRAN=1280x720 change la taille de l'écran pour n'importe quel panneau.
 set -u
@@ -21,7 +23,7 @@ ici="$(cd "$(dirname "$0")" && pwd)"
 surcouche="$(dirname "$ici")"
 
 if [ "${1:-}" = "tout" ]; then
-    for p in barre barre-hors-tunnel volet volet-petit conversation volet-fil volet-fils rapide indicateur lanceur lanceur-fils notifs aide voix reglage volet-maj volet-maj-pause notif-maj; do
+    for p in barre barre-pile-80 barre-pile-15 barre-pile-7 barre-pile-45c barre-tunnel-essai notifs-tunnel barre-hors-tunnel volet volet-petit conversation volet-fil volet-fils rapide indicateur lanceur lanceur-fils notifs aide voix reglage volet-maj volet-maj-pause notif-maj; do
         bash "$0" "$p" "$ici/captures/$p.png" || exit 1
     done
     exit 0
@@ -30,6 +32,8 @@ panneau="${1:-barre}"; [ "$panneau" = "barre" ] && ouvrir="" || ouvrir="$panneau
 ecran="${IGOR_BANC_ECRAN:-1440x900}"
 [ "$panneau" = "volet-petit" ] && { ouvrir="volet"; ecran="1280x720"; }
 [ "$panneau" = "barre-hors-tunnel" ] && ouvrir="hors-tunnel"
+[ "$panneau" = "barre-tunnel-essai" ] && ouvrir="tunnel-essai"
+case "$panneau" in barre-pile-*) export IGOR_DEMO_BATTERIE="${panneau#barre-pile-}"; ouvrir="" ;; esac
 case "$ecran" in *[!0-9x]*|"") echo "IGOR_BANC_ECRAN : une taille comme 1280x720" >&2; exit 2 ;; esac
 sortie="${2:-$ici/captures/$panneau.png}"
 
