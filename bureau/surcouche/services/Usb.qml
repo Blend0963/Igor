@@ -22,14 +22,23 @@ import "usb.js" as Regles
 // Actif seulement si le portable a USBGuard (le lanceur de la surcouche pose IGOR_USBGUARD=1).
 Singleton {
     id: usb
-    readonly property bool actif: !Theme.demo && Quickshell.env("IGOR_USBGUARD") === "1"
+    // Le lanceur de la surcouche (module NixOS) pose IGOR_USBGUARD au chemin ABSOLU d'usbguard quand le portable en a un.
+    // Vide/absent : pas d'USBGuard. On s'en sert aussi comme chemin de la commande (pkexec a un PATH « sûr » sans le profil Nix).
+    readonly property string bin: {
+        var p = Quickshell.env("IGOR_USBGUARD");
+        return (typeof p === "string" && p.indexOf("/") >= 0) ? p : "usbguard";
+    }
+    readonly property bool actif: {
+        var p = Quickshell.env("IGOR_USBGUARD");
+        return !Theme.demo && typeof p === "string" && p !== "";
+    }
     property var connus: ({})              // numéro → la notification affichée (ou true une fois refermée)
 
     // Le guet : `usbguard watch` écrit une ligne à chaque évènement. On n'en lit rien : chaque ligne ne fait que
     // demander, un instant plus tard, la liste des appareils bloqués.
     Process {
         id: guet
-        command: ["usbguard", "watch", "--wait"]        // « --wait » : attend le démon, et le retrouve s'il redémarre
+        command: [usb.bin, "watch", "--wait"]        // « --wait » : attend le démon, et le retrouve s'il redémarre
         running: usb.actif
         stdout: SplitParser { onRead: ligne => { if (ligne.indexOf("PresenceChanged") >= 0 || ligne.indexOf("PolicyChanged") >= 0) apres.restart(); } }
         // Le démon redémarre (mise à jour) : ses numéros repartent. Les notifications affichées ne valent plus rien :
@@ -40,7 +49,7 @@ Singleton {
     Timer { id: apres; interval: 600; onTriggered: liste.running = true }
     Process {
         id: liste
-        command: ["usbguard", "list-devices", "--blocked"]
+        command: [usb.bin, "list-devices", "--blocked"]
         stdout: StdioCollector { onStreamFinished: usb.voir(Regles.bloques(text)) }
     }
 
@@ -79,7 +88,7 @@ Singleton {
     property string _empreinte: ""
     property var _notif: null
     function autoriser(numero, empreinte, notif) {
-        if (!actif || verrou.running || revue.running || permis.running || Regles.commandeAutoriser(numero) === null) return;
+        if (!actif || verrou.running || revue.running || permis.running || Regles.commandeAutoriser(numero, usb.bin) === null) return;
         _numero = numero; _empreinte = typeof empreinte === "string" ? empreinte : ""; _notif = notif;
         verrou.running = true;
     }
@@ -87,17 +96,17 @@ Singleton {
         id: verrou
         command: ["pgrep", "-x", "\\.?hyprlock(-wrap.*)?"]
         onExited: (code, statut) => {
-            if (code !== 1 || Regles.commandeAutoriser(usb._numero) === null) { usb._numero = -1; usb._empreinte = ""; usb._notif = null; return; }
+            if (code !== 1 || Regles.commandeAutoriser(usb._numero, usb.bin) === null) { usb._numero = -1; usb._empreinte = ""; usb._notif = null; return; }
             revue.running = true;
         }
     }
     // Puis : ce numéro est-il encore l'appareil annoncé ? Sinon rien n'est demandé, et la notification s'en va.
     Process {
         id: revue
-        command: ["usbguard", "list-devices", "--blocked"]
+        command: [usb.bin, "list-devices", "--blocked"]
         stdout: StdioCollector {
             onStreamFinished: {
-                var commande = Regles.commandeAutoriser(usb._numero);
+                var commande = Regles.commandeAutoriser(usb._numero, usb.bin);
                 if (commande === null || !Regles.encoreLeMeme(text, usb._numero, usb._empreinte)) {
                     var notif = usb._notif;
                     usb._numero = -1; usb._empreinte = ""; usb._notif = null;

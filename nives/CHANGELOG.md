@@ -8,6 +8,7 @@ La nouvelle apparence du bureau d'Igor sur le portable (croquis 223). Rien ne ch
 - **Des fenêtres mates et sans contour**, accordées au bureau.
 - **Les réglages rapides** : huit ronds (Wi-Fi, Bluetooth, tunnel, concentration, lampe, nuit, écran, avion), les glissières lumière/son/clavier, le son, le lecteur, l'énergie, et le pied de session (verrouiller, veille, redémarrer, éteindre). La lampe a quitté la barre pour les réglages : un appui l'allume, son nom ouvre la pièce.
 - **Les notifications à boutons** : chaque notification peut porter ses actions (Ouvrir, Réessayer, Autoriser, Ignorer…).
+- **Le bouton « Autoriser cette fois » des appareils USB** : il ne faisait rien et il fallait passer par le terminal. La demande de mot de passe (ou de doigt) s'ouvre maintenant comme prévu.
 - **L'accent ambre** marque ce qui est allumé ; le reste reste gris et calme.
 - **L'écran de verrouillage, refait** : le même fond en relief, un champ mat sans contour qui ne se montre qu'à la réponse (ambre pendant la vérification, rouge à l'échec). Et surtout, un message sobre et en français quand l'empreinte ou le mot de passe n'est pas reconnu — « Non reconnu, réessayez » — au lieu de l'ancien « Ce n'est pas ça ». Aucun texte anglais ne peut plus apparaître.
 

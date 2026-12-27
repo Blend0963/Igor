@@ -30,8 +30,9 @@ let
   ] ++ lib.optionals (fenetre != null) [
     fenetre # igor-fenetre maison [--piece N] : la fenêtre « Maison » (liste d'arguments fixe, voir services/ouvrir.js)
   ] ++ lib.optionals (usbguard != null) [
-    usbguard # usbguard watch | list-devices --blocked ; « pkexec usbguard allow-device <numéro> » (pkexec : celui du
-    # système, /run/wrappers/bin, déjà sur le chemin de la session ; voir services/Usb.qml)
+    usbguard # usbguard watch | list-devices --blocked ; « pkexec <chemin>/usbguard allow-device <numéro> » : la surcouche
+    # reçoit le chemin ABSOLU d'usbguard par IGOR_USBGUARD (pkexec remet un PATH « sûr » sans le profil Nix ; un simple
+    # « usbguard » y serait introuvable). pkexec est celui du système (/run/wrappers/bin), déjà sur le chemin ; voir services/Usb.qml.
     pkgs.procps # pgrep : l'écran est-il verrouillé, au moment d'autoriser un appareil USB
   ];
   wpctl = "${pkgs.wireplumber}/bin/wpctl";
@@ -69,7 +70,7 @@ in
         if [ -n "$dossier" ] && [ -f "$dossier/shell.qml" ]; then
           export PATH='${lib.makeBinPath appeles}'":$PATH"
           export QS_CONFIG_PATH="$dossier"
-          ${if usbguard != null then "export IGOR_USBGUARD=1" else "unset IGOR_USBGUARD"}
+          ${if usbguard != null then "export IGOR_USBGUARD='${usbguard}/bin/usbguard'" else "unset IGOR_USBGUARD"}
           ${if maj != null then "export IGOR_MAJ=1" else "unset IGOR_MAJ"}
           exec ${lib.getExe pkgs.quickshell}
         fi
