@@ -34,6 +34,7 @@
     navigateurIsole.son = true; # son en sortie seulement (ni micro ni caméra) ; « false » : silence complet
     navigateurIsole.pressePapiers = true; # copier-coller par un geste, texte seulement ; « false » : aucun
     machineJetable.enable = true; # « igor-jetable fichier », « igor-jetable --lien https://… » : rien n'y survit
+    whonix.enable = true; # « igor-jetable-tor » : un poste Whonix jetable, par Tor (images à installer : WHONIX.md)
   };
 
   # Vos autres applications.

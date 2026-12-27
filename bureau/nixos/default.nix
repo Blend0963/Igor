@@ -21,6 +21,7 @@ in
     ./usb.nix # USBGuard : les appareils USB branchés après le démarrage
     ./cloisons.nix # le navigateur isolé et la machine jetable
     ./habillage.nix # les couleurs et les polices d'Igor pour le terminal, les fichiers et le navigateur
+    ./whonix.nix # Whonix : la passerelle Tor et le poste jetable (images à installer soi-même)
   ];
 
   options.igor = {
