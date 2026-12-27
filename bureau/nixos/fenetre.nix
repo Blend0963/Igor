@@ -9,11 +9,17 @@
 # prise du service, l'affichage Wayland, la carte graphique. Le bac à sable de Chromium reste actif à l'intérieur,
 # et l'hôte refuse de démarrer si on tente de le couper.
 #
+# LA FENÊTRE « IGOR » (Super + G, `igor.bureau.pages.enable`) : la même commande, le même moteur, lancée par
+# « igor-fenetre pages ». Ses pages (Fils, Mémoire, Agenda, Notes, Rappels, Bourse, Actualités, Retrouver mon
+# téléphone, Coûts, Réglages en lecture) sont embarquées de la même façon (bureau/fenetre/page/pages/). Elle a sa
+# propre cloison : du service, elle ne voit que la prise des pages, jamais celle de la fenêtre Maison ni l'entière.
+#
 # LE POIDS : Qt WebEngine pèse environ 0,9 Go sur le disque. `igor.bureau.maison.enable = false` l'évite : la
 # surcouche garde alors ses pastilles et son volet, sans la fenêtre.
 #
 # ESSAYÉ (bureau/fenetre/banc/banc.sh, compositeur sans écran, compte sans droits) : la fenêtre dans cette même
 # cloison, le bac à sable de Chromium actif, une page hostile qui ne sort pas, une seule fenêtre, l'écran verrouillé.
+# De même pour la fenêtre « Igor » (bureau/fenetre/banc/banc-pages.sh).
 # NON ESSAYÉ ICI : la construction de ce paquet par Nix (seulement son évaluation), la carte graphique d'un vrai
 # portable à travers la cloison (les trois lignes « dri » et « /sys » du gabarit), Hyprland lui-même.
 { config, lib, pkgs, ... }:
@@ -86,6 +92,16 @@ in
       internal = true;
       description = "La commande « igor-fenetre » (ou rien si la fenêtre est éteinte) : pour Hyprland et la surcouche.";
     };
+  };
+
+  options.igor.bureau.pages.enable = lib.mkOption {
+    type = lib.types.bool;
+    default = true;
+    description = ''
+      La fenêtre « Igor » (Super + G) : les pages d'Igor sans navigateur (fils, mémoire, agenda, notes, rappels,
+      bourse, actualités, téléphone, coûts, réglages en lecture). Elle se sert du moteur web de la fenêtre « Maison »
+      et n'existe donc que si `igor.bureau.maison.enable` est vrai. `false` : pas de raccourci, pas de fenêtre.
+    '';
   };
 
   config = {

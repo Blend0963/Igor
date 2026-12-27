@@ -181,6 +181,43 @@ La serrure s'y lit, elle ne s'y commande pas : depuis un PC, même administrateu
 
 **À vérifier sur le portable**, car cela n'a pas pu l'être sans lui : que la maquette se dessine (carte graphique à travers la cloison), que Super + M ramène bien devant une fenêtre déjà ouverte, que l'heure affichée est la vôtre, et qu'une capture d'écran marche toujours (`grim`) alors que la fenêtre, elle, n'en obtient pas.
 
+### La fenêtre « Igor » : ses pages (`pages.enable`, allumée par défaut)
+
+Les pages d'Igor que vous connaissez du téléphone et du site, dans une fenêtre du portable. Elle se sert du même moteur web que la fenêtre « Maison » (rien de plus sur le disque) et demande un **PC administrateur** (voir « Le rôle du PC ») : pour un PC borné, la fenêtre s'ouvre et dit qu'elle n'a pas le droit.
+
+**L'ouvrir** : **Super + G** (qui ramène la fenêtre si elle est déjà ouverte), ou le début du nom d'une page dans le lanceur (« mém », « agenda », « notes »…).
+
+**Les pages** :
+
+| Page | Ce qu'on y fait |
+|---|---|
+| Fils | lire, écrire, renommer, épingler, supprimer ; Igor Code s'y lit et s'y continue, **en texte seulement** |
+| Mémoire | lire, chercher, corriger, ajouter, oublier, rétablir ; « tout effacer » |
+| Agenda | le jour, la semaine, le mois ; créer, modifier, supprimer un rendez-vous |
+| Notes | lire, écrire (Ctrl + S), cocher, corbeille |
+| Rappels | créer, modifier, mettre en pause, supprimer ; les tâches d'Igor s'y lisent |
+| Bourse | les valeurs suivies, la courbe d'une valeur, chercher et suivre une valeur ; le portefeuille **en lecture** (ni achat ni vente) |
+| Actualités | les titres, sans lien ni image |
+| Retrouver mon téléphone | le faire sonner, sa batterie, sa position en chiffres (pas de carte) |
+| Coûts | le mois, le seuil d'alerte |
+| Réglages d'Igor | **lecture seule** : ce qui est réglé ou non, jamais une valeur de clé |
+
+Dans la colonne, « Maison » et « Parler à Igor » rappellent seulement leurs touches (Super + M, Super + I) : la fenêtre ne peut rien lancer.
+
+**Les touches** : Ctrl + K (aller à une page), Ctrl + 1 à 9, Alt + ← et →, F5 (relire).
+
+**Ce que la fenêtre ne peut pas faire.** Comme la fenêtre « Maison », son moteur web est enfermé : pas de réseau, pas d'accès à votre dossier personnel, rien d'écrit sur le disque. Elle a sa propre prise vers le service d'Igor, et chaque page n'y peut appeler que ses propres commandes (la page des actualités ne peut pas lire vos fils). Aucun lien ne s'ouvre, aucune image distante ne se charge. Aucune clé ne s'y saisit ni ne s'y affiche. **Supprimer un fil** et **tout effacer la mémoire** demandent une confirmation dans une petite fenêtre à part, que la page ne peut ni remplir ni valider (pour la mémoire : le mot EFFACER à taper). Écran verrouillé, la fenêtre se vide. Igor Code tourne chez Igor : il n'a jamais de terminal sur le portable.
+
+**Dépannage** :
+
+- *Super + G ne fait rien* : `igor-fenetre pages` dans un terminal dit pourquoi.
+- *« Ce PC n'a pas le droit »* : le rôle du portable n'est pas administrateur.
+- *« Igor est injoignable »* : le tunnel n'est pas monté ; rien n'est gardé d'une fois sur l'autre, la page se remplit au retour du tunnel (F5).
+
+**S'en passer** : `igor.bureau.pages.enable = false;` (la fenêtre « Maison » reste). Sans la fenêtre « Maison » (`maison.enable = false`), il n'y a pas non plus de pages : c'est le même programme.
+
+**À vérifier sur le portable**, car cela n'a pas pu l'être sans lui : que Super + G ouvre et ramène la fenêtre, que les deux fenêtres (Maison et Igor) vivent côte à côte, que les dates et les heures des champs sont au format français, que la petite fenêtre de confirmation passe bien devant, et chaque page devant votre vrai Igor.
+
 ## 5. Appairer le portable avec Igor
 
 Appairer, c'est présenter ce portable à Igor, une fois. Le tunnel doit être monté (étape 4), puisque le site d'Igor est dans la maison.

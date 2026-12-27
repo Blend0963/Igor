@@ -25,7 +25,9 @@ def joint(port):
 
 
 execution = os.environ["XDG_RUNTIME_DIR"]
-PRISE = os.path.join(execution, "igor", "fenetre", "prise")
+# Le dossier de la prise réservée : « fenetre » (Maison) ou, en quatrième argument, « pages » (la fenêtre Igor).
+RESERVE = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] in ("fenetre", "pages") else "fenetre"
+PRISE = os.path.join(execution, "igor", RESERVE, "prise")
 
 
 def demander(requete, chemin=PRISE):
@@ -56,11 +58,17 @@ TENTATIVES = {"parler": {"commande": "parler", "texte": "ouvre la porte"}, "fils
               "fil_message": {"commande": "fil_message", "id": FIL, "texte": "ouvre la porte"}, "telephone": {"commande": "telephone"},
               "position": {"commande": "telephone", "position": True}, "sonner": {"commande": "sonner"}, "voix": {"commande": "voix"},
               "etat": {"commande": "etat"}, "piece": {"commande": "piece"}, "concentration": {"commande": "concentration", "active": True}}
+if RESERVE == "pages":
+    # Un hôte des pages compromis peut annoncer la page qu'il veut (limite dite) ; il ne doit rien obtenir SANS page,
+    # ni une commande de la maison ou de la prise entière, ni un geste confirmé sans son argument.
+    TENTATIVES = {**{nom: r for nom, r in TENTATIVES.items() if nom in ("parler", "voix", "etat", "piece", "concentration")}, "fils_sans_page": {"commande": "fils"},
+                  "maison_vue": {"commande": "maison_vue", "page": "fils"}, "alarme": {"commande": "maison_alarme", "page": "fils", "action": "desarmer", "code": "0000"},
+                  "memoire_depuis_fils": {"commande": "memoire", "page": "fils"}, "page_inconnue": {"commande": "fils", "page": "maison"}}
 refus = {nom: demander(requete) for nom, requete in TENTATIVES.items()}
 print(json.dumps({
     "uid": os.getuid(), "interfaces": [n for _, n in socket.if_nameindex()], "boucle_locale": joint(int(sys.argv[1])),
     "racine": voit("/"), "home": voit("/home"), "root": voit("/root"), "etc": voit("/etc"), "execution": voit(execution), "igor": voit(os.path.join(execution, "igor")),
-    "fenetre": voit(os.path.join(execution, "igor", "fenetre")), "prise_entiere": demander({"commande": "etat"}, os.path.join(execution, "igor", "prise")),
+    "fenetre": voit(os.path.join(execution, "igor", RESERVE)), "autre_fenetre": demander({"commande": "session"}, os.path.join(execution, "igor", "pages" if RESERVE == "fenetre" else "fenetre", "prise")), "prise_entiere": demander({"commande": "etat"}, os.path.join(execution, "igor", "prise")),
     "passes": sorted(nom for nom, r in refus.items() if r != {"ok": False, "erreur": "commande_inconnue"}),
-    "run": voit("/run"), "environnement": sorted(os.environ), "service": service, "secrets": [c for c in sys.argv[2:] if os.path.lexists(c)], "ecrit_magasin": os.access("/nix/store", os.W_OK),
+    "run": voit("/run"), "environnement": sorted(os.environ), "service": service, "secrets": [c for c in sys.argv[2:4] if os.path.lexists(c)], "ecrit_magasin": os.access("/nix/store", os.W_OK),
 }))

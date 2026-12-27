@@ -59,6 +59,10 @@ export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
 export LC_ALL=C.UTF-8 QT_QUICK_BACKEND=software QT_QPA_PLATFORM=wayland
 unset HYPRLAND_INSTANCE_SIGNATURE
 printf 'output HEADLESS-1 resolution %s\noutput * bg #141416 solid_color\n' "$ecran" > "$travail/sway.conf"
+# Le banc arrête SON compositeur quoi qu'il arrive (fin normale, échec, interruption) : il le reconnaît à son fichier de
+# configuration, car l'enveloppe « sway » se détache parfois du vrai processus, que « kill $S » ne touche alors pas.
+arreter_sway() { for d in /proc/[0-9]*; do if tr '\0' ' ' < "$d/cmdline" 2>/dev/null | grep -qF -- "-c $travail/sway.conf"; then kill "${d#/proc/}" 2>/dev/null; fi; done; }
+trap arreter_sway EXIT
 sway -c "$travail/sway.conf" > "$travail/sway.log" 2>&1 & S=$!
 sleep 4
 export WAYLAND_DISPLAY="$(ls "$XDG_RUNTIME_DIR" | grep -m1 '^wayland-[0-9]*$')"

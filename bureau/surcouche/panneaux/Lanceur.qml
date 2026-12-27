@@ -22,6 +22,8 @@ Panneau {
     readonly property bool igor: Igor.present && texte !== ""
     // La fenêtre « Maison » : proposée quand on tape le début de son nom (et seulement si elle est installée).
     readonly property bool fenetre: actif && Fenetre.repond(texte)
+    // Les pages de la fenêtre « Igor » (Super + G) : proposées quand on tape le début d'un mot de leur nom.
+    readonly property var pagesIgor: actif ? Fenetre.pagesPour(texte) : []
     // La maison et les fichiers ne sont montrés que s'ils répondent au texte tel qu'il est écrit maintenant.
     readonly property var maison: actif && texte.length >= 2 && Maison.pour === texte.slice(0, 60) ? Maison.resultats : []
     readonly property var fichiers: actif && texte.length >= 2 && Fichiers.pour === texte.slice(0, 100) ? Fichiers.resultats : []
@@ -31,7 +33,9 @@ Panneau {
     // Les lignes, dans l'ordre de l'écran : { genre: "titre" | "appli" | "maison" | "fichier" | "igor", cle, … }
     readonly property var lignes: {
         var l = [], i;
-        if (fenetre) { l.push({ genre: "titre", cle: "", titre: "Igor" }); l.push({ genre: "fenetre", cle: "fenetre", objet: null }); }
+        if (fenetre || pagesIgor.length > 0) l.push({ genre: "titre", cle: "", titre: "Igor" });
+        if (fenetre) l.push({ genre: "fenetre", cle: "fenetre", objet: null });
+        for (i = 0; i < pagesIgor.length; i++) l.push({ genre: "page", cle: "p:" + pagesIgor[i].nom, objet: pagesIgor[i] });
         if (applis.length > 0) l.push({ genre: "titre", cle: "", titre: "Applications" });
         for (i = 0; i < applis.length; i++) l.push({ genre: "appli", cle: "a:" + i + ":" + applis[i].name, objet: applis[i] });
         if (maison.length > 0) l.push({ genre: "titre", cle: "", titre: "Maison" });
@@ -40,12 +44,12 @@ Panneau {
         for (i = 0; i < fichiers.length; i++) l.push({ genre: "fichier", cle: "f:" + i + ":" + fichiers[i].chemin, objet: fichiers[i] });
         if (fils.length > 0) l.push({ genre: "titre", cle: "", titre: "Fils" });
         for (i = 0; i < fils.length; i++) l.push({ genre: "fil", cle: "t:" + fils[i].id, objet: fils[i] });
-        if (igor) { l.push({ genre: "titre", cle: "", titre: fenetre ? "Demander" : "Igor" }); l.push({ genre: "igor", cle: "igor", objet: null }); }
+        if (igor) { l.push({ genre: "titre", cle: "", titre: fenetre || pagesIgor.length > 0 ? "Demander" : "Igor" }); l.push({ genre: "igor", cle: "igor", objet: null }); }
         return l;
     }
     readonly property var choix: lignes.filter(l => l.genre !== "titre")
     property string cle: ""                // la ligne choisie ; "" : la fenêtre « Maison », la première application, sinon « Demander à Igor »
-    readonly property string cleParDefaut: fenetre ? "fenetre" : applis.length > 0 ? "a:0:" + applis[0].name : igor ? "igor" : ""
+    readonly property string cleParDefaut: fenetre ? "fenetre" : pagesIgor.length > 0 ? "p:" + pagesIgor[0].nom : applis.length > 0 ? "a:0:" + applis[0].name : igor ? "igor" : ""
     readonly property string choisie: {
         for (var i = 0; i < choix.length; i++) if (choix[i].cle === cle) return cle;
         return cleParDefaut;
@@ -72,6 +76,7 @@ Panneau {
             var l = choix[i];
             if (l.genre === "appli") { Bureau.fermer(); Applis.lancer(l.objet); }
             else if (l.genre === "fenetre") { Bureau.fermer(); Fenetre.ouvrir(0); }
+            else if (l.genre === "page") { Bureau.fermer(); Fenetre.pages(l.objet.nom, null); }
             else if (l.genre === "maison") Maison.basculer(l.objet.id);        // le lanceur reste : on voit le résultat
             else if (l.genre === "fichier") { Fichiers.ouvrir(l.objet.chemin); Bureau.fermer(); }      // avant de fermer : fermer oublie les résultats
             else if (l.genre === "fil") { Bureau.ouvrir("volet"); Fils.ouvrir(l.objet.id); }      // le fil s'ouvre dans le volet
@@ -149,7 +154,7 @@ Panneau {
                             visible: !rangee.titre
                             anchors.fill: parent
                             choisi: rangee.choisi
-                            titre: rangee.titre ? "" : rangee.modelData.genre === "igor" ? "Demander à Igor : « " + lanceur.texte + " »" : rangee.modelData.genre === "fenetre" ? "Maison" : rangee.modelData.genre === "appli" ? rangee.o.name : rangee.modelData.genre === "fil" ? rangee.o.titre : rangee.o.nom
+                            titre: rangee.titre ? "" : rangee.modelData.genre === "igor" ? "Demander à Igor : « " + lanceur.texte + " »" : rangee.modelData.genre === "fenetre" ? "Maison" : rangee.modelData.genre === "page" ? rangee.o.libelle : rangee.modelData.genre === "appli" ? rangee.o.name : rangee.modelData.genre === "fil" ? rangee.o.titre : rangee.o.nom
                             detail: {
                                 var g = rangee.modelData.genre;
                                 if (g === "appli") return rangee.o.genericName || rangee.o.comment || "application";
@@ -157,6 +162,7 @@ Panneau {
                                 if (g === "fichier") return rangee.o.dossier;
                                 if (g === "fil") return rangee.o.extrait;
                                 if (g === "fenetre") return "la maquette et toutes les pièces";
+                                if (g === "page") return "une page d'Igor, en fenêtre";
                                 return "";
                             }
                             picto: {
@@ -165,6 +171,7 @@ Panneau {
                                 if (g === "maison") return Maison.pictos[rangee.o.type] || "";
                                 if (g === "fichier") return rangee.o.estDossier ? "pages" : "notes";
                                 if (g === "fenetre") return "maison";
+                                if (g === "page") return "pages";
                                 return g === "igor" || g === "fil" ? "bulle" : "";
                             }
                             image: rangee.modelData.genre !== "appli" || rangee.o.picto || !rangee.o.icon ? "" : Quickshell.iconPath(rangee.o.icon, true)

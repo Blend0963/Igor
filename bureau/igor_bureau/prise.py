@@ -46,6 +46,11 @@ La fenêtre « Maison » (igor-fenetre, PC administrateur ; écran verrouillé :
 Vue, Alarme : maison.py (`vue_propre`) ; Plan : plan.py (`plan_propre`, la forme de site/mur/plan.ts).
 `a_confirmer` porte `question` et `confirme` (le jeton du site, à renvoyer dans le second appel).
 
+La fenêtre « Igor » (igor-fenetre pages, PC administrateur) a sa propre prise, `pages/prise`. Chaque requête y porte
+`page` (posé par l'hôte de la fenêtre d'après le document affiché, jamais par la page) : une commande n'est admise que
+pour la page qui la possède (`igor_bureau/pages/__init__.py`, table PAGES ; un module par page y décrit ses commandes
+et leurs réponses). Écran verrouillé : `verrouille` ; PC borné : `pas_le_droit`. Seule `fil_message` répond au fil de l'eau.
+
 Résumé : {"id","titre","maj":ms|null,"enCours":bool,"extrait","epingle":bool,"code":bool,"messages":n}, et rien d'autre (fils.py).
 Les fils sont ceux du téléphone du même propriétaire (mêmes routes du site). Le PC n'y envoie que du texte et n'exécute
 jamais rien de ce qu'un fil contient.

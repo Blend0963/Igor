@@ -21,4 +21,8 @@ Singleton {
     }
     // rang : 0 pour toute la maison, 1 à 9 pour une pièce. Rien d'autre n'atteint la ligne de commande.
     function ouvrir(rang) { if (Theme.demo) return; Quickshell.execDetached(Regles.commande(rang)); }
+    // La fenêtre « Igor » (Super + G), les pages d'Igor : `nom`, une page de la liste fixe de fenetre.js ; `fil`,
+    // l'identifiant d'un fil. Le même programme, la même présence. Rien d'autre n'atteint la ligne de commande.
+    function pagesPour(texte) { return presente ? Regles.pagesPour(texte) : []; }
+    function pages(nom, fil) { if (Theme.demo) return; Quickshell.execDetached(Regles.commandePages(nom, fil)); }
 }
