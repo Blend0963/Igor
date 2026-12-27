@@ -127,6 +127,8 @@ verifier() {
             return 0
         fi
     fi
+    # À la main pendant la pause du coupe-circuit : on le dit (l'unité du système, elle, ne tourne pas pendant la pause).
+    [ -n "$ETAT" ] || [ ! -e "$PAUSE" ] || erreur "(Le coupe-circuit est en pause : cette vérification sort hors tunnel.)"
     relever
     code=$?
     if [ $code -ne 0 ]; then

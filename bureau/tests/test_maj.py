@@ -507,6 +507,7 @@ def test_pendant_la_pause_du_tunnel_la_mise_a_jour_avertit_et_demande(banc):
     assert banc.journal() == ""                                   # rien n'a touché au réseau
     code, sortie = banc.lancer(clavier="o\nn\n")
     assert code == 1 and "À DÉCOUVERT" in sortie and "nix flake update --flake" in banc.journal() and "sudo" not in banc.journal()
+    assert "hors tunnel" in banc.lancer("--verifier")[1]
     # Sans pause : aucun avertissement.
     (banc.t / "pause").unlink()
-    assert "DÉCOUVERT" not in banc.lancer(clavier="n\n")[1]
+    assert "DÉCOUVERT" not in banc.lancer(clavier="n\n")[1] and "hors tunnel" not in banc.lancer("--verifier")[1]

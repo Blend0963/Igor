@@ -90,7 +90,7 @@ if grep -E 'igor-surcouche voix(Debut|Fin)' "$t/hyprland.lua" | grep -q 'locked'
 if [ -e "$XDG_RUNTIME_DIR/igor/voix.wav" ] || pgrep -f "pw-record .*$XDG_RUNTIME_DIR/igor/voix.wav" > /dev/null; then echo "ÉCHEC : le micro s'est ouvert sans Igor"; code=1; fi
 # Les outils que la surcouche appelle par leur nom sont sur le chemin que la commande lui donne.
 chemin="$(grep -o "PATH='[^']*'" "$commande" | head -n 1 | cut -d"'" -f2)"
-for outil in fd xdg-open pw-record sh brightnessctl nmcli; do
+for outil in fd xdg-open pw-record sh brightnessctl nmcli igor-maj-terminal; do
     PATH="$chemin" command -v "$outil" > /dev/null || { echo "ÉCHEC : « $outil » n'est pas sur le chemin de la surcouche"; code=1; }
 done
 "$commande" volet; [ $? -eq 0 ] || { echo "ÉCHEC : igor-surcouche volet"; code=1; }
