@@ -29931,6 +29931,9 @@
   //   opts : plan (cadre, hauteur, murs, ombres, fenetre, plante, meubles), repos {a, i, z}, jour, volet, apres(ecran),
   //          prise(ev) (vrai : le doigt a pris autre chose), panne(oui) (dessin perdu ou refusé), portee, finesse,
   //          et pour un objet seul (une baie) : seul, extra(face, CX, CY, S), vif, vif2, baisse.
+  //   rendu : … viser(x, y) : le point du plan autour duquel on tourne et zoome vient au centre de la toile (viser() : le
+  //          centre du plan, comme avant) ; foyer([x0, y0, x1, y1]) : hors de cette boîte le dessin s'assombrit (foyer() :
+  //          tout est rendu). Sans appel, rien ne change : le mur dessine exactement la même image.
   var MAQUETTE_LX = 212, MAQUETTE_LY = 352;
   function maquette(boite, opts) {
     var P = opts.plan, C = P.cadre, HM = P.hauteur, LX = MAQUETTE_LX, LY = MAQUETTE_LY, seul = !!opts.seul;
@@ -30053,7 +30056,7 @@
       "void main(){vec3 q=p;F=dot(e,vue);if(t.y>.5&&t.y<1.5&&q.z>30.)q.z=mix(q.z*hm,24.,smoothstep(.12,.55,F));if(t.y>4.5&&t.y<5.5){float h=mix(" + (HM - 4).toFixed(1) + "*hm,24.,smoothstep(.12,.55,F));q.z=q.z>" + ((HM + 22) / 2).toFixed(1) + "?h:mix(h-1.,26.,vol);q.z=max(q.z,24.);}P=vec3(p.xy,q.z);N=n;T=t.x;G=t.y;gl_Position=m*vec4(q,1.);}";
     // `k[i]` : le rang du paquet dans l'image des lumières (LG colonnes, LR rangées) ; le bord d'un paquet ne prend rien au voisin.
     function FS(n) {
-      return "precision highp float;varying vec3 P,N;varying float T,G,F;uniform sampler2D L,A;uniform vec3 c[" + n * 4 + "];uniform vec3 s[" + n * 4 + "];uniform float k[" + n + "];uniform vec2 LG;uniform vec3 cj;uniform vec3 E0,E1;" +
+      return "precision highp float;varying vec3 P,N;varying float T,G,F;uniform sampler2D L,A;uniform vec3 c[" + n * 4 + "];uniform vec3 s[" + n * 4 + "];uniform float k[" + n + "];uniform vec2 LG;uniform vec3 cj;uniform vec3 E0,E1;uniform vec4 fo;uniform float fk;" +
         "vec4 li(float r,vec2 v){v=clamp(v,vec2(" + (.5 / LX).toFixed(6) + "," + (.5 / LY).toFixed(6) + "),vec2(" + (1 - .5 / LX).toFixed(6) + "," + (1 - .5 / LY).toFixed(6) + "));float col=floor(r/LG.y+.001);return texture2D(L,(v+vec2(col,r-col*LG.y))/LG);}" +
         "float lam(vec3 q){vec3 d=q-P;float x=max(0.,dot(N,normalize(d)));return G<.5?1.:mix(.25,1.,x);}" +
         "void main(){vec2 u=(P.xy+N.xy*9.+vec2(" + (CX - GX).toFixed(1) + "," + (CY - GY).toFixed(1) + "))/vec2(" + GL.toFixed(1) + "," + GH.toFixed(1) + ");float jr=texture2D(A,u).g;float ao=N.z>.5&&G>.5?1.:texture2D(A,u).r;if(G>.5&&N.z<.5)ao=mix(.72,1.,clamp(P.z/70.,0.,1.));" +
@@ -30064,7 +30067,7 @@
         "vec3 lu=cj*jr;for(int i=0;i<" + n + ";i++){float r=k[i];vec4 l=des?.225*(li(r,u+vec2(.034,0.))+li(r,u-vec2(.034,0.))+li(r,u+vec2(0.,.021))+li(r,u-vec2(0.,.021))):li(r,u);" +
         "lu+=c[i*4]*l.r*lam(s[i*4])+c[i*4+1]*l.g*lam(s[i*4+1])+c[i*4+2]*l.b*lam(s[i*4+2])+c[i*4+3]*l.a*lam(s[i*4+3]);}" +
         "co+=(base*3.0+.03)*lu*ao*dessus;if(G>4.5){co=vec3(.30,.36,.42)*(.7+.3*step(.18,fract(P.z/9.)));co*=.9;}" +
-        "if(G>2.5&&G<3.5)co=vec3(.115)*(.7+.3*N.z);if(G>5.5){gl_FragColor=vec4(mix(E0,E1,step(6.5,G))*(.62+.38*max(N.z,.35))*T,1.);return;}co=1.-exp(-co*1.55);gl_FragColor=vec4(co,1.);}";
+        "if(G>2.5&&G<3.5)co=vec3(.115)*(.7+.3*N.z);if(G>5.5){gl_FragColor=vec4(mix(E0,E1,step(6.5,G))*(.62+.38*max(N.z,.35))*T,1.);return;}if(fk>0.){vec2 dd=max(max(fo.xy-P.xy,P.xy-fo.zw),0.);co*=mix(1.,.16,fk*smoothstep(0.,70.,length(dd)));}co=1.-exp(-co*1.55);gl_FragColor=vec4(co,1.);}";
     }
     var programmes, sommets, tLum, tOmb, colonnes, rangees, plafond, perdu = false;
     function compiler(t, s) { var o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(o) || "shader"); return o; }
@@ -30076,7 +30079,7 @@
         ["p", "n", "t", "e"].forEach(function (a, i) { gl.bindAttribLocation(pr, i, a); });
         gl.linkProgram(pr); gl.useProgram(pr);
         g = programmes[n] = { pr: pr, u: {} };
-        ["m", "vue", "hm", "vol", "L", "A", "c", "s", "k", "LG", "cj", "E0", "E1"].forEach(function (x) { g.u[x] = gl.getUniformLocation(pr, x); });
+        ["m", "vue", "hm", "vol", "L", "A", "c", "s", "k", "LG", "cj", "E0", "E1", "fo", "fk"].forEach(function (x) { g.u[x] = gl.getUniformLocation(pr, x); });
         gl.uniform1i(g.u.L, 0); gl.uniform1i(g.u.A, 1); gl.uniform3fv(g.u.E0, opts.vif || [.35, .62, .95]); gl.uniform3fv(g.u.E1, opts.vif2 || [.9, .2, .24]);
       }
       gl.useProgram(g.pr);
@@ -30111,6 +30114,8 @@
     var REPOS = Object.assign({ a: -.62, i: .86, z: 1 }, opts.repos), v = Object.assign({}, REPOS), but = Object.assign({}, REPOS);
     var e = { hm: 1, meubles: true, jour: opts.jour == null ? .12 : opts.jour, volet: opts.volet || 0, retour: true, tourne: false };
     var cour = { hm: 1, jour: e.jour, volet: e.volet };
+    // Le point visé (depuis le centre du plan ; k : de 0, comme avant, à 1, le point au centre de la toile) et le foyer.
+    var vise = { x: 0, y: 0, k: 0 }, butV = { x: 0, y: 0, k: 0 }, foy = [0, 0, 0, 0], foyBut = 0, foyVu = 0;
     var prev = 0, demande = 0, vit = 0, vitI = 0, mat = null, touche = 0, images = 0, actif = true;
     function mul(a, b) { var o = new Float32Array(16); for (var c = 0; c < 4; c++) for (var r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]; return o; }
     function matrice() {
@@ -30120,6 +30125,7 @@
       var d = (Math.max(lar * f / (w / h), hau * f) + pro * ci * .6) / v.z;
       var R = new Float32Array(16);
       R[0] = ca; R[4] = -sa; R[1] = -sa * si; R[5] = -ca * si; R[2] = sa * ci; R[6] = ca * ci; R[9] = ci; R[10] = si; R[13] = -20 * ci + 105 * si * ci - (opts.baisse || 0) * ci; R[14] = -d; R[15] = 1;
+      if (vise.k > 0 || vise.x || vise.y) { R[13] *= 1 - vise.k; R[12] -= R[0] * vise.x + R[4] * vise.y; R[13] -= R[1] * vise.x + R[5] * vise.y; R[14] -= R[2] * vise.x + R[6] * vise.y; }
       return mul(new Float32Array([f / (w / h), 0, 0, 0, 0, f, 0, 0, 0, 0, (l + n) / (n - l), -1, 0, 0, 2 * l * n / (n - l), 0]), R);
     }
     // Un point du plan sur l'écran : de 0 à 1 dans le cadre de la maquette.
@@ -30137,6 +30143,8 @@
       }
       but.i = Math.max(.24, Math.min(1.5, but.i)); but.z = Math.max(.8, Math.min(2.4, but.z));
       [["a", 14], ["i", 14], ["z", 12]].forEach(function (x) { n = vers(v[x[0]], but[x[0]], dt, x[1]); if (n !== v[x[0]]) encore = true; v[x[0]] = n; });
+      ["x", "y", "k"].forEach(function (c) { n = vers(vise[c], butV[c], dt, 9); if (n !== vise[c]) encore = true; vise[c] = n; });
+      n = vers(foyVu, foyBut, dt, 6); if (n !== foyVu) encore = true; foyVu = n;
       ["hm", "jour", "volet"].forEach(function (c) { n = vers(cour[c], e[c], dt, c === "volet" ? 2.2 : 5); if (n !== cour[c]) encore = true; cour[c] = n; });
       // Les paquets des lampes qui éclairent (ou s'éteignent) : le dessin ne lit que ceux-là.
       var vus = [], rang = {};
@@ -30157,6 +30165,7 @@
       mat = matrice(); gl.viewport(0, 0, W, H); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.uniformMatrix4fv(u.m, false, mat); gl.uniform2f(u.vue, Math.sin(v.a), Math.cos(v.a)); gl.uniform1f(u.hm, cour.hm); gl.uniform1f(u.vol, 1 - cour.volet);
       gl.uniform3fv(u.c, cs); gl.uniform3fv(u.s, ss); gl.uniform1fv(u.k, ks); gl.uniform2f(u.LG, colonnes, rangees);
+      gl.uniform4fv(u.fo, foy); gl.uniform1f(u.fk, foyVu);
       var j = cour.jour * cour.volet; gl.uniform3f(u.cj, j * .75, j * .9, j * 1.15);
       gl.drawArrays(gl.TRIANGLES, 0, e.meubles ? nTout : nMurs); if (!e.meubles) gl.drawArrays(gl.TRIANGLES, volet, nTout - volet);
       images++;
@@ -30232,6 +30241,18 @@
       refaire: function (ombre) { construire(); if (!perdu) envoyer(); if (ombre) { contact(); if (!perdu) envoyerOmbres(); } redessine(); },
       repos: function (r) { Object.assign(REPOS, { z: 1 }, r); },
       aller: function (a, i, z) { but.a = a + Math.round((but.a - a) / (2 * Math.PI)) * 2 * Math.PI; but.i = i; but.z = z || 1; vit = vitI = 0; revient(); redessine(); },
+      // Le point du plan autour duquel on tourne et zoome, atteint en douceur ; sans argument : le centre, comme avant.
+      viser: function (x, y) {
+        if (typeof x === "number" && typeof y === "number" && isFinite(x) && isFinite(y)) { butV.x = Math.max(C[0], Math.min(C[2], x)) - CX; butV.y = Math.max(C[1], Math.min(C[3], y)) - CY; butV.k = 1; }
+        else butV.x = butV.y = butV.k = 0;
+        redessine();
+      },
+      // Hors de cette boîte du plan, le dessin s'assombrit ; sans argument : tout est rendu.
+      foyer: function (b) {
+        if (Array.isArray(b) && b.length === 4 && b.every(function (q) { return typeof q === "number" && isFinite(q); })) { foy = [b[0] - CX, b[1] - CY, b[2] - CX, b[3] - CY]; foyBut = 1; }
+        else foyBut = 0;
+        redessine();
+      },
       angle: function () { return [v.a, v.i, v.z]; }, images: function () { return images; },
       // Cachée, elle ne dessine rien.
       montrer: function (oui) { if (actif === oui) return; actif = oui; if (oui) redessine(); else { cancelAnimationFrame(demande); demande = 0; prev = 0; } },
