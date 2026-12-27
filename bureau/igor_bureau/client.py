@@ -43,6 +43,8 @@ PLAN_ECRITURE_MAX = 64 * 1024   # la borne du site pour une écriture du plan
 FIL_MAX = 2 * 1024 * 1024       # un fil relu en entier (le service n'en garde que les derniers messages)
 FIL_LIGNE_MAX = 512 * 1024      # une ligne du flux d'un fil (la dernière porte la réponse entière)
 FIL_TOUR_MAX = 2 * 1024 * 1024  # le flux d'une réponse en entier
+CHEMIN_PAGE = re.compile(r"\A/site/app/[a-z]+(/[A-Za-z0-9_-]+)*(\?[A-Za-z0-9_=&%+.~-]*)?\Z")   # une route d'une page en fenêtre
+NOTES_MAX = 8 * 1024 * 1024     # la liste des notes porte leurs corps (le service n'en garde qu'un extrait)
 FIL_TOUR_DUREE_S = 600          # et sa durée : au-delà le PC cesse d'écouter, Igor finit et range sa réponse dans le fil
 
 
@@ -422,6 +424,15 @@ class Site:
         except (TimeoutError, OSError) as e:
             raise SiteErreur(0, None, f"connexion coupée ({type(e).__name__})") from e
         raise SiteErreur(502, None, "réponse coupée avant la fin")
+
+    # --- les pages d'Igor en fenêtre (igor_bureau/pages/) ----------------------
+    # Chaque commande de page appelle UNE route fixe, écrite dans son module. Ici : la forme de l'adresse (rien qui
+    # sorte de `/site/app/`), la signature, la borne de la réponse. Ce qui revient est brut : le module le réduit.
+
+    def page(self, methode: str, chemin: str, corps=None, maxi: int = CORPS_MAX, delai: float = DELAI_S) -> dict:
+        if methode not in ("GET", "POST", "PUT", "PATCH", "DELETE") or not isinstance(chemin, str) or CHEMIN_PAGE.match(chemin) is None:
+            raise ValueError("adresse de page refusée")
+        return self._appel(methode, chemin, b"" if corps is None else _corps(corps), delai, maxi=maxi)
 
     # --- parler à Igor au clavier : la route du téléphone -----------------
 

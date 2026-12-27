@@ -32,11 +32,13 @@ def sans_image_memoire() -> None:
 
 
 def prises(execution, bureau, log=None) -> list:
-    """Les deux prises du service : l'entière (la surcouche, la commande `igor`), et celle de la fenêtre « Maison »,
+    """Les trois prises du service : l'entière (la surcouche, la commande `igor`) ; celle de la fenêtre « Maison »,
     seule dans son dossier `fenetre/` (c'est ce dossier, et lui seul, que la cloison de la fenêtre reçoit) et où le
-    service ne sert que les commandes de la fenêtre."""
+    service ne sert que les commandes de la fenêtre ; celle de la fenêtre des pages d'Igor, seule dans `pages/`, où
+    le service ne sert que les commandes de la page nommée (filtre par page, pages/__init__.py)."""
     return [Prise(str(execution / "prise"), bureau.commander, log=log),
-            Prise(str(execution / "fenetre" / "prise"), bureau.commander_fenetre, log=log)]
+            Prise(str(execution / "fenetre" / "prise"), bureau.commander_fenetre, log=log),
+            Prise(str(execution / "pages" / "prise"), bureau.commander_pages, log=log)]
 
 
 def _journal(ligne: str) -> None:

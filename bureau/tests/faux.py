@@ -229,3 +229,27 @@ class Journal:
 
     def tout(self):
         return "\n".join(self.lignes)
+
+
+class FauxSitePages(FauxSite):
+    """Le faux site des pages en fenêtre : `page()` note (méthode, chemin, corps) et rend la réponse prévue pour
+    (méthode, chemin sans sa question), une exception posée étant levée. `/me` dit le PC administrateur ou borné."""
+
+    def __init__(self, admin=True, **kw):
+        super().__init__(**kw)
+        self.admin = admin
+        self.pages = {}
+        self.demandes = []
+
+    def moi(self):
+        self._geste("moi")
+        return {"admin": self.admin, "role": "pc"}
+
+    def page(self, methode, chemin, corps=None, maxi=None, delai=None):
+        self.demandes.append((methode, chemin, corps))
+        if self.erreur:
+            raise self.erreur
+        r = self.pages.get((methode, chemin.split("?")[0]), {})
+        if isinstance(r, Exception):
+            raise r
+        return r(corps) if callable(r) else r

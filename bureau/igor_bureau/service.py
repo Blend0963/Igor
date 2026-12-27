@@ -86,6 +86,8 @@ class Bureau:
         self._une_voix = threading.Lock()
         self._session = session                    # l'état de la session relu À L'INSTANT (actif, verrouille, veille), ou rien
         self._derniere = DerniereVue()             # la dernière vue de la maison : en mémoire seulement, jamais sur le disque
+        from .pages import Pages                   # (ici : pages/ lit des bornes de ce module-ci)
+        self._pages = Pages(site, self, code_erreur, horloge)
         self.ordres = Ordres(site, actions, self._poser_concentration, log=self._log)
 
     # --- le lien avec le site -----------------------------------------------
@@ -303,6 +305,20 @@ class Bureau:
         if not isinstance(commande, str) or commande not in COMMANDES_FENETRE:
             return {"ok": False, "erreur": "commande_inconnue"}
         return self.commander(requete, ecrire)
+
+    def commander_pages(self, requete, ecrire) -> dict:
+        """La prise RÉSERVÉE à la fenêtre des pages d'Igor (`igor-fenetre pages`) : « session » pour son hôte, et les
+        commandes de la page que la demande nomme, filtrées PAR PAGE ici même (pages/__init__.py). Rien d'autre :
+        ni `parler`, ni la voix, ni la maison, ni l'état du bureau. Ne lève jamais."""
+        try:
+            if isinstance(requete, dict) and requete.get("commande") == "session" and "page" not in requete:
+                return self._c_session(requete, ecrire)
+            if not isinstance(requete, dict):
+                return {"ok": False, "erreur": "commande_inconnue"}
+            return self._pages.commander(requete, ecrire)
+        except Exception as e:  # noqa: BLE001
+            self._noter_erreur(e)
+            return {"ok": False, "erreur": code_erreur(e)}
 
     def _c_etat(self, requete, ecrire) -> dict:
         return {"ok": True, "etat": self._contenu()}
