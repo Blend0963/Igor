@@ -53,7 +53,7 @@ Comment c'est tenu :
 
 - **La page est embarquée** (`fenetre/page/`, copiée dans le magasin Nix). L'hôte la sert par un schéma interne, depuis une table fixe de fichiers ; toute autre demande du moteur web est bloquée ; politique de contenu stricte, pas d'`eval`, pas de navigation, pas de fenêtre fille, pas de téléchargement. Les données du site n'y entrent que comme des données (textes posés par `textContent`).
 - **Le pont** (`igor_fenetre/pont.py`) ne relaie que les huit commandes de la maison, à arguments de forme fixe ; le service borne et nettoie le reste. Le code de l'alarme le traverse et n'est gardé nulle part.
-- **La cloison** (`fenetre/igor-fenetre.sh`, bubblewrap) : ni réseau, ni dossier personnel, ni clés ; seulement le magasin, la prise du service, l'affichage. **Le bac à sable de Chromium reste actif à l'intérieur** ; l'hôte refuse de démarrer si l'environnement veut le couper.
+- **La cloison** (`fenetre/igor-fenetre.sh`, bubblewrap) : ni réseau, ni dossier personnel, ni clés ; seulement le magasin, la prise réservée à la fenêtre (`$XDG_RUNTIME_DIR/igor/fenetre/prise`, qui n'accepte que les commandes de la maison et « session » : ni `parler`, ni les fils, ni la voix, ni le téléphone), l'affichage. **Le bac à sable de Chromium reste actif à l'intérieur** ; l'hôte refuse de démarrer si l'environnement veut le couper.
 - **Sans tunnel** : la dernière vue, estompée, gardée en mémoire seulement ; aucun geste, un bouton « Réessayer ». **Écran verrouillé** : la fenêtre se vide.
 - `fenetre/page/maquette.js` est **fabriqué** (`node bureau/fenetre/assembler.mjs`) à partir du moteur du mur (`cards/src/wall/toile/toile-maquette.js`) : ne pas le modifier à la main ; `--check` dit s'il est à jour.
 

@@ -1,3 +1,16 @@
+## 0.112.0 — La fenêtre « Maison » du portable
+
+- **La maquette de la maison sur le PC** (Super + M) : la même maquette que le mur, couchée en paysage, avec une pastille par appareil. Un clic allume ou éteint, le clic droit ouvre la fiche (luminosité, blanc, couleur). Une touche de 1 à 9 choisit une pièce : la maquette s'en approche et ses appareils s'affichent à droite ; Échap revient à la maison entière. En bas : « Tout éteindre » (Ctrl + E, sans confirmation), les ambiances, le volet. « ? » rappelle la souris et le clavier.
+- **Pour l'ouvrir** : Super + M (qui ramène la fenêtre si elle est déjà ouverte), « Maison » dans le lanceur, « Toute la maison » dans le volet, ou le clic du milieu ou droit sur la pastille lampe de la barre. Le clic simple sur cette pastille allume ou éteint maintenant la lampe de la pièce.
+- **L'alarme, avec le code** : armer demande une confirmation ; désarmer demande le code de l'alarme, tapé à chaque fois, jamais gardé, vérifié par le site. Trois codes faux bloquent ce PC. Il faut que le rôle du PC en ait le droit.
+- **Depuis le portable, la serrure se lit mais ne se commande pas** : ni par la fenêtre, ni par le volet, ni en le demandant à Igor depuis le PC, même administrateur. Le téléphone ne change pas.
+- **Les actions lourdes** (un garage, un portail) posent une question avant d'agir dans la fenêtre ; le volet et le lanceur, eux, les refusent en le disant.
+- **Sans tunnel** : la fenêtre montre la dernière vue, estompée, avec son heure, et ne commande rien. Cette dernière vue n'est gardée qu'en mémoire, jamais sur le disque. Écran verrouillé, la fenêtre se vide.
+- **« Placer »** (PC administrateur) : glisser les pastilles et les meubles là où ils sont vraiment ; le mur prend les mêmes places.
+- **Sans plan déposé**, la fenêtre marche quand même : les pièces en tuiles.
+- **Ce que cela coûte** : un moteur web embarqué, environ 0,9 Go de plus sur le disque du portable. Il est enfermé : pas de réseau, pas d'accès à vos fichiers, et il ne peut joindre du service d'Igor que les commandes de la maison (ni vos fils, ni la voix, ni le téléphone). Pour s'en passer : `igor.bureau.maison.enable = false;`.
+- **Ce qui est essayé, et ce qui ne l'est pas** : tout a été essayé sur des bancs (une maison inventée, un faux Home Assistant, un compositeur sans écran, le vrai moteur web dans sa cloison) et le service du PC a été essayé devant les vraies routes du site. **Rien n'a encore tourné sur un vrai portable** : le dessin de la maquette par la carte graphique à travers la cloison, Super + M qui ramène la fenêtre, et le refus de capture d'écran posé dans Hyprland restent à vérifier chez vous (le guide dit comment).
+
 ## 0.111.0 — Igor sur NixOS : le bureau du portable
 
 - **Un seul fichier à ajouter à votre configuration** : sur un portable sous NixOS, `igor.nix` (le nom de votre compte, la pièce, vos Wi-Fi) suffit à décrire tout le bureau d'Igor. Le pas à pas, écrit pour qui débute sur NixOS, est dans `bureau/nixos/INSTALLER.md`.

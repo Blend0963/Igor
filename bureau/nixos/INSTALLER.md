@@ -149,9 +149,37 @@ Rien ne se met à jour tout seul. Mais le portable vous dit quand il y a du nouv
 
 ### La fenêtre « Maison » (`maison.enable`, allumée par défaut)
 
-**Super + M** ouvre la maquette de la maison sur le PC (voir `bureau/README.md`). Elle ajoute un moteur web embarqué, Qt WebEngine : **environ 0,9 Go** de plus sur le disque. Ce moteur est enfermé : pas de réseau, pas d'accès à votre dossier personnel ; il ne parle qu'au service d'Igor. Pour vous en passer, dans votre `configuration.nix` : `igor.bureau.maison.enable = false;` (les pastilles de la barre et le volet restent).
+La maquette de la maison sur le PC (voir `bureau/README.md`). Elle ajoute un moteur web embarqué, Qt WebEngine : **environ 0,9 Go** de plus sur le disque.
 
-À vérifier sur le portable, car cela n'a pas pu l'être sans lui : que la maquette se dessine (carte graphique à travers la cloison), que Super + M ramène bien devant une fenêtre déjà ouverte, et que l'heure affichée est la vôtre. Si la maquette ne se dessine pas, la fenêtre montre les pièces en tuiles et le dit.
+**L'ouvrir** : **Super + M** (qui ramène la fenêtre si elle est déjà ouverte), « Maison » dans le lanceur, « Toute la maison » dans le volet, ou le clic du milieu ou droit sur la pastille lampe de la barre.
+
+**Ce qu'on y fait** :
+
+| Geste | Effet |
+|---|---|
+| clic sur une pastille | allumer, éteindre |
+| clic droit | la fiche de l'appareil (luminosité, blanc, couleur) |
+| glisser, molette | tourner, zoomer |
+| `1` à `9`, Échap | une pièce, la maison entière |
+| Ctrl + E | éteindre la pièce affichée (ou toute la maison), sans confirmation |
+| `?` | l'aide |
+| la ligne « Alarme » | armer (une confirmation) ; désarmer (le code de l'alarme, tapé à chaque fois, jamais gardé) |
+
+La serrure s'y lit, elle ne s'y commande pas : depuis un PC, même administrateur, le site refuse de commander une serrure. Un garage ou un portail posent une question avant d'agir. « Placer » (les pastilles et les meubles) demande un PC administrateur.
+
+**Ce que la fenêtre ne peut pas faire.** Son moteur web est enfermé : pas de réseau, pas d'accès à votre dossier personnel. Du service d'Igor il ne reçoit qu'une prise à part, qui n'accepte que les commandes de la maison : ni vos fils, ni la voix, ni le téléphone. Hyprland lui refuse la capture d'écran et la position du pointeur (`igor.bureau.maison.permissions`, allumé par défaut). Deux limites, dites franchement : ce refus vise l'interprète Python du système, donc aussi tout autre programme Python qui voudrait capturer l'écran (pour l'éviter : `igor.bureau.maison.permissions = false;`) ; et le clavier virtuel ne peut pas être refusé à un seul programme dans cette version de Hyprland.
+
+**Dépannage** :
+
+- *Super + M ne fait rien* : `igor-fenetre maison` dans un terminal dit pourquoi (le service d'Igor arrêté : `systemctl --user status igor-bureau`).
+- *La maquette ne se dessine pas* : la fenêtre montre alors les pièces en tuiles et le dit ; tout le reste marche.
+- *« La maison est injoignable »* : le tunnel n'est pas monté (le cadenas de la barre) ; la fenêtre montre la dernière vue et ne commande rien.
+- *La fenêtre est vide* : l'écran était verrouillé, ou la session n'a pas pu être lue ; elle se remplit au déverrouillage.
+- *Une capture d'écran est refusée à un de vos programmes Python* : voir la limite ci-dessus.
+
+**S'en passer** : `igor.bureau.maison.enable = false;` dans votre `configuration.nix` (les pastilles de la barre et le volet restent ; le lanceur et le volet ne proposent plus « Maison »).
+
+**À vérifier sur le portable**, car cela n'a pas pu l'être sans lui : que la maquette se dessine (carte graphique à travers la cloison), que Super + M ramène bien devant une fenêtre déjà ouverte, que l'heure affichée est la vôtre, et qu'une capture d'écran marche toujours (`grim`) alors que la fenêtre, elle, n'en obtient pas.
 
 ## 5. Appairer le portable avec Igor
 
@@ -194,7 +222,7 @@ Ce que cela donne : le volet écrit dans **les mêmes fils que le téléphone** 
 
 **Une clé de PC administrateur volée vaut celle du téléphone.** La clé est un fichier de votre dossier personnel (`~/.config/igor/`) : un PC volé et ouvert, ou un programme malveillant dans votre session (une extension, un paquet, une pièce jointe ouverte), peut s'en servir. Voici, sans rien omettre, ce qu'elle permet :
 
-- **Toute la maison** : lire et commander chaque appareil, serrures, alarme et caméras comprises.
+- **Toute la maison** : lire chaque appareil, serrures, alarme et caméras comprises, et les commander, **sauf la serrure** : depuis un PC, le site refuse de la commander (directement, ou en le demandant à Igor). Cette règle ne voit pas un script ou une automatisation de Home Assistant qui ouvrirait eux-mêmes la porte : si vous en avez, ne les mettez pas à portée du rôle du PC. Un garage, un portail, l'armement de l'alarme et les scripts restent commandables avec cette clé, comme au téléphone.
 - **Parler à Igor comme vous**, avec les mêmes outils et la même mémoire : vos notes, votre agenda, ce qu'Igor sait de vous (il peut aussi lui faire retenir des choses), le carnet de la montre (lu : résumés, séances, tracés des sorties).
 - **Votre téléphone, par Igor** : lire les SMS, les notifications et les contacts, **envoyer un SMS, passer un appel**, demander la position du téléphone. Igor demande une confirmation avant un envoi, mais elle se donne dans la même conversation : celui qui tient la clé la donne lui-même.
 - **La voiture et le mur** : envoyer une destination à la voiture, afficher quelque chose sur le mur.
