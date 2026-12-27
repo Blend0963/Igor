@@ -40,13 +40,12 @@ class Banc:
     def lire(self):
         env = {"PATH": f"{self.t / 'bin'}:{os.environ['PATH']}", "FAUX": str(self.t), "IGOR_WHONIX_IMAGE": str(self.t / "image"),
                "IGOR_WHONIX_RESEAU": str(self.t / "net"), "IGOR_WHONIX_TCP": str(self.t / "tcp"), "IGOR_WHONIX_UID": "791",
-               "IGOR_WHONIX_POSTES": "p1.service p2.service", "IGOR_WHONIX_VEILLE": str(self.t / "veille"), "IGOR_WHONIX_MAJ": str(self.t / "etat")}
+               "IGOR_WHONIX_POSTES": "p1.service p2.service", "IGOR_WHONIX_VEILLE": str(self.t / "veille")}
         r = subprocess.run(["bash", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=20)
         assert r.returncode == 0 and r.stderr == "", r.stderr
         lu = dict(l.split("=") for l in r.stdout.splitlines())
         self.age, self.veille = lu.pop("age", None), lu.pop("veille", None)
         self.heure = lu.pop("posteheure", None)
-        self.maj = (lu.pop("majpasserelle", None), lu.pop("majposte", None))
         return lu
 
 
@@ -119,19 +118,6 @@ def test_l_age_et_le_mot_de_la_veille(banc):
 
 
 @avec_bash
-def test_les_jours_depuis_la_derniere_mise_a_jour_dite_faite(banc):
-    banc.lire()
-    assert banc.maj == ("999", "999")
-    (banc.t / "etat").mkdir()
-    for quoi, jours in (("passerelle", 9), ("poste", 0)):
-        f = banc.t / "etat" / f"whonix-maj-{quoi}"
-        f.touch()
-        os.utime(f, (time.time() - jours * 86400 - 60,) * 2)
-    banc.lire()
-    assert banc.maj == ("9", "0")
-
-
-@avec_bash
 def test_l_heure_fausse_d_un_navigateur_ouvert(banc):
     (banc.t / "postes").write_text("heure\n")
     banc.lire()
@@ -146,27 +132,6 @@ def test_une_passerelle_qui_s_eteint_tourne_encore(banc):
     banc.unite("igor-whonix-passerelle.service", "deactivating")
     (banc.t / "tcp").write_text(ENTETE + prise("08080808:01BB"))
     assert banc.lire() == {"passerelle": "fin", "pont": "oui", "liaisons": "1", "postes": "0"}
-
-
-def test_la_mise_a_jour_est_annoncee_apres_une_semaine_ou_si_jamais_notee():
-    from test_surcouche_js import js
-    base = "passerelle=marche\npont=oui\nliaisons=1\npostes=0\n"
-    lu = js("whonix.js", "lire", base + "majpasserelle=6\nmajposte=0\n")
-    assert js("whonix.js", "rappel", lu) == "" and js("whonix.js", "vueMaj", "reliee", lu)["mot"] == ""
-    lu = js("whonix.js", "lire", base + "majpasserelle=7\nmajposte=999\n")
-    assert js("whonix.js", "enRetard", lu) == ["passerelle", "poste"]
-    assert "Tapez updatecheck dans la passerelle, puis" in js("whonix.js", "rappel", lu)
-    assert js("whonix.js", "vueMaj", "reliee", lu)["mot"] == "Whonix à vérifier"
-    # Une panne passe avant ; sans Whonix, aucun rappel.
-    assert js("whonix.js", "vueMaj", "bloquee", lu)["mot"] == "Tor bloqué"
-    assert js("whonix.js", "rappel", js("whonix.js", "lire", "passerelle=absente\nmajpasserelle=999\nmajposte=999\n")) == ""
-
-
-def test_la_commande_de_mise_a_jour_ne_note_que_ce_que_l_on_dit_fait():
-    n = (RACINE / "nixos" / "whonix.nix").read_text()
-    maj = n[n.index("      maj)\n"):n.index("      etat)\n")]
-    assert maj.index('= fait ] || exit 0') < maj.index("whonix-maj-$2")
-    assert "sudo" not in maj and "pkexec" not in maj
 
 
 def test_le_repli_du_tunnel_ne_prend_pas_les_cartes_de_whonix_pour_le_tunnel():
@@ -207,7 +172,7 @@ def test_l_etat_montre(texte, tunnel, voulu):
 @avec_node
 def test_un_releve_abime_ne_dit_rien():
     from test_surcouche_js import js
-    assert js("whonix.js", "lire", "passerelle=<b>\nliaisons=-4\npostes=999999\n") == {"passerelle": "", "pont": False, "liaisons": 0, "postes": 0, "age": 9999, "veille": "rien", "majpasserelle": 0, "majposte": 0, "posteheure": False}
+    assert js("whonix.js", "lire", "passerelle=<b>\nliaisons=-4\npostes=999999\n") == {"passerelle": "", "pont": False, "liaisons": 0, "postes": 0, "age": 9999, "veille": "rien", "posteheure": False}
 
 
 def test_la_surcouche_ne_lance_que_le_releve():
@@ -220,3 +185,11 @@ def test_la_surcouche_ne_lance_que_le_releve():
 def test_le_module_donne_le_releve_a_la_surcouche():
     assert "export IGOR_WHONIX=" in (RACINE / "nixos" / "outils.nix").read_text()
     assert "igor-whonix-etat.sh" in (RACINE / "nixos" / "whonix.nix").read_text()
+
+
+def test_le_rappel_ne_vient_qu_a_l_ouverture_du_navigateur_tor():
+    q = (RACINE / "surcouche" / "services" / "Whonix.qml").read_text()
+    assert "_postes === 0 && lu.postes > 0" in q and "updatecheck" in q
+    n = (RACINE / "nixos" / "whonix.nix").read_text()
+    maj = n[n.index("      maj)\n"):n.index("      etat)\n")]
+    assert "updatecheck" in maj and "sudo" not in maj and "pkexec" not in maj

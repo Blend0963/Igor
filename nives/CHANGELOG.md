@@ -1,8 +1,13 @@
-## 0.119.1 — Whonix : un rappel plus juste
+## 0.119.1 — Igor répond enfin sur le portable
 
 Le bureau du portable seulement.
 
-- **Le rappel de Whonix dit ce qu'il sait.** Il annonçait « à mettre à jour » chaque semaine, sans savoir si une mise à jour existait. Il rappelle maintenant de vérifier, avec la commande à taper dans la machine : `updatecheck`. La fenêtre qui s'ouvre dit aussi quoi faire s'il en trouve.
+- **« Igor ne répond pas sur ce PC » est réparé.** Le service d'Igor ne démarrait jamais sur le portable, même appairé : sa protection lui cachait un dossier dont il a besoin. L'appairage déjà fait reste bon.
+- **Les signes de la barre parlent, puis se taisent.** Quand quelque chose change, quelques mots sortent de l'icône, le temps de les lire, puis elle les ravale : il ne reste que sa couleur. Le pointeur dessus les fait revenir. Une question, ou le micro ouvert, reste affiché.
+- **L'arche de Whonix ne dit plus « à mettre à jour ».** À la place, une notification à chaque ouverture du navigateur Tor rappelle de vérifier, avec la commande à taper : `updatecheck`.
+- **Tout se fait depuis l'arche** : un clic montre le détail, avec « Vérifier » pour la passerelle et pour le client, « Éteindre » et « Redémarrer ».
+- **Plus de message « Heure à recaler ».** Après une veille, la passerelle se remet à l'heure en redémarrant seule. Si sa fenêtre est ouverte, elle attend sa fermeture, puis deux minutes (une demi-heure avant). Gardez-la donc ouverte pendant une mise à jour.
+- **Moins de fenêtres floues.** Les logiciels de type Electron venus du magasin s'affichent directement à la finesse de l'écran, s'ils y sont autorisés. Un logiciel encore flou : dans Flatseal, cochez « Wayland » pour lui, puis rouvrez-le.
 
 ## 0.119.0 — Tor est prêt dès l'allumage du portable
 

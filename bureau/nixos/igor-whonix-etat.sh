@@ -9,7 +9,6 @@
 #   age        : depuis combien de secondes elle tourne (9999 au plus) ;
 #   veille     : ce que la veille automatique vient de faire (igor-whonix-veille.py) : rien, horloge, reconnexion, remis,
 #                repos ou abandon ;
-#   majpasserelle, majposte : jours depuis la dernière mise à jour que vous avez dite faite (999 : jamais) ;
 #   postes     : les navigateurs jetables ouverts.
 # LIMITE : c'est un bon signe, pas une preuve. Seule une page de vérification de Tor, ouverte dans le navigateur
 # jetable, dit que tout le chemin marche.
@@ -22,7 +21,6 @@ RESEAU="${IGOR_WHONIX_RESEAU:-/sys/class/net}"
 TCP="${IGOR_WHONIX_TCP:-/proc/net/tcp}"
 COMPTE="${IGOR_WHONIX_UID:-791}"
 POSTES="${IGOR_WHONIX_POSTES:-}"
-MAJ="${IGOR_WHONIX_MAJ:-${XDG_STATE_HOME:-${HOME:-/nonexistent}/.local/state}/igor}"
 VEILLE="${IGOR_WHONIX_VEILLE:-/run/igor-whonix-veille/etat}"
 
 [ -e "$IMAGE" ] || { echo "passerelle=absente"; exit 0; }
@@ -33,16 +31,6 @@ etat() { systemctl show -P ActiveState "$1" 2> /dev/null; }
 postes=0
 for u in $POSTES; do [ "$(etat "$u")" = active ] && postes=$((postes + 1)); done
 
-# Avant l'état : une passerelle éteinte se met à jour aussi.
-for quoi in passerelle poste; do
-    jours=999
-    if fait="$(stat -c %Y "$MAJ/whonix-maj-$quoi" 2> /dev/null)"; then
-        jours=$((($(date +%s) - fait) / 86400))
-        [ "$jours" -ge 0 ] || jours=0
-        [ "$jours" -le 998 ] || jours=998
-    fi
-    echo "maj$quoi=$jours"
-done
 # Un navigateur jetable ouvert pendant une veille : son heure est fausse (igor-whonix-veille.py).
 mot=""
 [ ! -r "${VEILLE%/*}/postes" ] || read -r mot < "${VEILLE%/*}/postes" || true

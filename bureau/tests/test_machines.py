@@ -54,11 +54,11 @@ def test_la_passerelle_s_allume_ou_s_eteint_selon_ce_qu_elle_fait(poste, tmp_pat
     try:
         for i in ("passerelle", "poste"):
             (tmp_path / f"{i}.qcow2").touch()
-        for code, voulu in ((0, "tor-arreter"), (3, "tor-allumer")):
+        for code, voulu in ((0, ["tor-arreter", "tor-redemarrer"]), (3, ["tor-allumer"])):
             f = tmp_path / "bin" / "systemctl"
             f.write_text(f"#!/bin/sh\nexit {code}\n")
             f.chmod(0o755)
-            assert [m["id"] for m in json.loads(poste("liste", installes="tor")[0].stdout)] == ["tor", voulu, "tor-maj-passerelle", "tor-maj-poste"]
+            assert [m["id"] for m in json.loads(poste("liste", installes="tor")[0].stdout)] == ["tor", *voulu, "tor-maj-passerelle", "tor-maj-poste"]
     finally:
         del os.environ["IGOR_MACHINES_IMAGES"]
 
@@ -69,7 +69,7 @@ def test_seul_ce_qui_est_installe_est_montre_et_se_lance(poste):
     assert r.returncode == 2 and lance == []
 
 
-@pytest.mark.parametrize("ident, attendu", [("jetable", ["igor-jetable"]), ("jetable-reseau", ["igor-jetable", "--reseau"]), ("tor", ["igor-jetable-tor"]), ("tor-allumer", ["igor-whonix", "demarrer"]), ("tor-arreter", ["igor-whonix", "arreter"]), ("tor-maj-poste", ["igor-whonix", "maj", "poste"]),
+@pytest.mark.parametrize("ident, attendu", [("jetable", ["igor-jetable"]), ("jetable-reseau", ["igor-jetable", "--reseau"]), ("tor", ["igor-jetable-tor"]), ("tor-allumer", ["igor-whonix", "demarrer"]), ("tor-arreter", ["igor-whonix", "arreter"]), ("tor-redemarrer", ["igor-whonix", "redemarrer"]), ("tor-maj-poste", ["igor-whonix", "maj", "poste"]),
                                             ("banque", ["igor-navigateur-banque"]), ("creer", ["gnome-boxes"]), (A, ["gnome-boxes", "--open-uuid", A])])
 def test_chaque_machine_a_sa_commande_fixe(poste, ident, attendu):
     assert poste("ouvrir", ident)[1] == attendu

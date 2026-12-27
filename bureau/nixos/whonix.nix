@@ -494,6 +494,9 @@ let
       arreter)
         ${systemctl} stop ${lib.concatMapStringsSep " " unitePoste numeros} ${unitePasserelle} \
           && echo "Postes jetables détruits, passerelle éteinte." ;;
+      redemarrer)
+        # Les postes jetables ferment aussi : leur heure et leur liaison sont celles d'avant.
+        "$0" arreter && exec "$0" demarrer ;;
       ecran)
         actif ${unitePasserelle} || { echo "La passerelle est arrêtée : igor-whonix demarrer" >&2; exit 1; }
         # Fermer cette fenêtre (Super + Q) n'éteint rien : la visionneuse n'a pas à demander « close the session? ».
@@ -516,8 +519,8 @@ let
         trap 'exit 143' HUP INT TERM
         fenetre modele "MODÈLE du poste Whonix — EN ÉCRITURE" ;;
       maj)
-        # La mise à jour reste votre geste, dans la machine : rien n'y entre d'ici. Cette commande ouvre la bonne
-        # fenêtre, dit quoi taper, et note le jour quand vous dites que c'est fait (c'est ce que lit le rappel).
+        # La mise à jour reste votre geste, dans la machine : rien n'y entre d'ici. Cette commande ouvre la bonne fenêtre
+        # et dit quoi taper.
         case "''${2:-}" in
           passerelle) titre="Vérifier la passerelle" ; quoi="Dans son terminal : updatecheck. S'il en annonce : redémarrez-la, ligne SYSMAINT, puis « Install Updates »" ; geste=ecran ;;
           poste) titre="Vérifier le navigateur Tor" ; quoi="Dans son terminal : updatecheck. S'il en annonce : redémarrez, ligne SYSMAINT, puis « Install Updates ». Navigateur Tor périmé : update-torbrowser, en session normale" ; geste=modele ;;
@@ -525,14 +528,7 @@ let
         esac
         if [ "$geste" = ecran ] && ! actif ${unitePasserelle}; then "$0" demarrer || exit 1; fi
         ${pkgs.libnotify}/bin/notify-send -a Igor "$titre" "$quoi. Gardez la fenêtre ouverte jusqu'à la fin." || true
-        debut="$(${pkgs.coreutils}/bin/date +%s)"
-        "$0" "$geste" || exit 1
-        # Ouverte moins de vingt secondes : elle n'a pas pu servir, on ne demande rien.
-        [ $(($(${pkgs.coreutils}/bin/date +%s) - debut)) -ge 20 ] || exit 0
-        reponse="$(${pkgs.libnotify}/bin/notify-send -a Igor -u critical -A "fait=Oui, à jour" -A "non=Pas encore" "$titre" "updatecheck dit-il « No updates available » ?")" || exit 0
-        [ "$reponse" = fait ] || exit 0
-        dossier="''${XDG_STATE_HOME:-$HOME/.local/state}/igor"
-        ${pkgs.coreutils}/bin/mkdir -p "$dossier" && ${pkgs.coreutils}/bin/touch "$dossier/whonix-maj-$2" ;;
+        exec "$0" "$geste" ;;
       etat)
         dit() { if actif "$2"; then echo "  $1 : en marche"; else echo "  $1 : à l'arrêt"; fi; }
         image() { if [ -e "$2" ]; then echo "  image $1 : installée"; else echo "  image $1 : absente (igor-whonix-installer $1 <fichier.qcow2>)"; fi; }
@@ -606,7 +602,7 @@ let
     export PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.gawk config.systemd.package ]}
     export IGOR_WHONIX_IMAGE=${images.passerelle} IGOR_WHONIX_UID=${toString comptes.passerelle.uid}
     export IGOR_WHONIX_POSTES="${lib.concatMapStringsSep " " unitePoste numeros}"
-    unset IGOR_WHONIX_RESEAU IGOR_WHONIX_TCP IGOR_WHONIX_VEILLE IGOR_WHONIX_MAJ
+    unset IGOR_WHONIX_RESEAU IGOR_WHONIX_TCP IGOR_WHONIX_VEILLE
     exec ${pkgs.bash}/bin/bash ${builtins.path { path = ./igor-whonix-etat.sh; name = "igor-whonix-etat.sh"; }}
   '';
   jetableTorBureau = pkgs.makeDesktopItem {

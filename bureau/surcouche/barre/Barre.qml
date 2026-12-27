@@ -52,6 +52,7 @@ PanelWindow {
                 icone: "micro"
                 texte: Voix.ecoute ? "Igor écoute" : Voix.etat === "envoi" ? "Un instant…" : Voix.avis
                 ton: Voix.ecoute ? "rouge" : ""
+                tenu: true
                 onActive: Voix.fin()
             }
             Loader {
@@ -94,7 +95,7 @@ PanelWindow {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 1
             // Le téléphone ne se montre ici que lorsqu'il sonne.
-            Pastille { presente: Igor.telephone !== null && Igor.telephone.sonne === true; icone: "mobile"; texte: "Il sonne"; ton: "ambre"; onActive: fenetre.basculer("volet") }
+            Pastille { presente: Igor.telephone !== null && Igor.telephone.sonne === true; icone: "mobile"; texte: "Il sonne"; tenu: true; ton: "ambre"; onActive: fenetre.basculer("volet") }
             // Hors tunnel (rouge) : la pause du coupe-circuit, tout sort à découvert. Un bouton à part, car il agit : un appui
             // propose « Reprendre », un second le demande (le système réclame le mot de passe).
             Pastille {
@@ -105,6 +106,7 @@ PanelWindow {
                 onPauseChanged: propose = false
                 icone: "cadenasOuvert"
                 texte: propose ? "Reprendre le tunnel ?" : "Hors tunnel"
+                tenu: propose
                 ton: "rouge"
                 onActive: {
                     if (!pause) return;
@@ -113,8 +115,8 @@ PanelWindow {
                 Timer { id: oubli; interval: 6000; onTriggered: tunnel.propose = false }
             }
             // Rester éveillé : la tasse reste en vue tant que c'est allumé ; un appui l'éteint.
-            Pastille { presente: Session.eveil; icone: "tasse"; ton: "ambre"; onActive: Session.basculerEveil() }
-            // La passerelle Whonix, si elle est installée : verte quand Tor tient une liaison par le tunnel, ambre (et deux mots)
+            Pastille { presente: Session.eveil; icone: "tasse"; texte: "Éveil"; ton: "ambre"; onActive: Session.basculerEveil() }
+            // La passerelle Whonix, si elle est installée : verte quand Tor tient une liaison par le tunnel, ambre
             // quand elle démarre, se recale, s'éteint ou attend, rouge quand Tor reste bloqué, pâle éteinte. Un bouton à part : un appui montre son détail.
             Pastille {
                 presente: Whonix.present
@@ -145,7 +147,7 @@ PanelWindow {
                         ton: Reseau.tunnel === 1 ? "vert" : Reseau.tunnel === 2 ? "ambre" : ""
                     }
                     // Le câble, quand il est relié. Le Wi-Fi s'efface alors, sauf s'il est relié lui aussi.
-                    Pastille { presente: Reseau.cable; icone: "ethernet" }
+                    Pastille { presente: Reseau.cable; icone: "ethernet"; texte: "Câble relié" }
                     Pastille {
                         readonly property int force: Reseau.wifiForce
                         presente: Reseau.wifiPresent && !(Reseau.cable && force === 0)
