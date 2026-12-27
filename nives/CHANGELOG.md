@@ -1,3 +1,9 @@
+## 0.116.1 — La mise à jour du portable recommence toute seule
+
+Le bureau du portable seulement.
+
+- **`igor-maj` ne s'arrête plus en chemin** quand une nouvelle version arrive pendant qu'elle prépare la mise à jour (une fusion faite au même moment, par exemple). Elle remet tout comme avant, montre le nouvel état et vous demande de nouveau de confirmer. Rien ne s'installe sans que vous l'ayez vu.
+
 ## 0.116.0 — Le tunnel se coupe d'un appui, et Whonix se voit dans la barre
 
 Le bureau du portable seulement. Rien ne change pour la maison, le téléphone ni le mur.
