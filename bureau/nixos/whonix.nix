@@ -15,8 +15,8 @@
 #
 # - Les images ne sont ni dans le dépôt ni fabriquées par Nix : vous les téléchargez et les vérifiez vous-même,
 #   puis `igor-whonix-installer` les range dans /var/lib/igor/whonix (voir WHONIX.md).
-# - Chaque machine est un QEMU lancé par systemd sous un compte sans droits, à lui (jamais root, jamais votre
-#   compte), dans un bac : pas de dossier personnel, pas de /run/user (donc ni clés, ni prise d'Igor), système en
+# - Chaque machine est un QEMU lancé par systemd sous un compte sans droits, à elle seule (jamais root, jamais
+#   votre compte, jamais celui d'une autre machine), dans un bac : pas de dossier personnel, pas de /run/user (donc ni clés, ni prise d'Igor), système en
 #   lecture seule, aucune capacité, pour tout périphérique /dev/kvm et /dev/net/tun, plus le filtre d'appels
 #   système de QEMU (`-sandbox on`).
 # - Périphériques virtuels au minimum : un disque, une carte réseau virtio (deux pour la passerelle), un écran,
@@ -38,7 +38,8 @@
 #     avec de fausses interfaces (essai-whonix.sh) ; les lignes de commande de QEMU et les bacs sont vérifiés à la
 #     lecture, pas à l'exécution. WHONIX.md donne les essais à faire sur le vrai portable.
 #   - Tor passe PAR-DESSUS le tunnel de la maison : le premier relais Tor voit l'adresse de la maison.
-#   - Une faille de KVM ou du noyau sort de tout ; une faille de QEMU donne un compte sans droits dans un bac.
+#   - Une faille de KVM ou du noyau sort de tout ; une faille de QEMU donne un compte sans droits dans un bac,
+#     qui n'a ni la carte réseau ni la prise d'affichage (écran et clavier) d'une autre machine.
 #   - La passerelle ne sort que vers des adresses publiques, par le tunnel : ni le portable, ni le réseau de la
 #     maison. Les postes ne joignent que la passerelle.
 #   - Si le module « br_netfilter » est branché (Docker), le réseau interne ne passe pas : fermé, pas ouvert ; le
@@ -59,20 +60,32 @@ let
     poste = "${dossier}/poste.qcow2";
   };
 
-  # Trois comptes sans droits, aux numéros fixes : les règles nftables les nomment par leur numéro (elles sont
-  # vérifiées à la construction, là où les noms de compte n'existent pas).
+  numeros = lib.range 1 cfg.postes;
+  nomPoste = n: "poste-${toString n}";
+
+  # Un compte sans droits PAR MACHINE, aux numéros fixes : les règles nftables les nomment par leur numéro (elles
+  # sont vérifiées à la construction, là où les noms de compte n'existent pas). Un QEMU compromis n'a donc ni le
+  # compte, ni la carte réseau, ni la prise d'affichage d'une autre machine.
   comptes = {
-    passerelle = { nom = "igor-whonix-passerelle"; uid = 791; }; # le seul des trois qui ait du réseau
-    poste = { nom = "igor-whonix-poste"; uid = 792; }; # lit le modèle, ne peut pas l'écrire
+    passerelle = { nom = "igor-whonix-passerelle"; uid = 791; }; # le seul qui ait du réseau
     modele = { nom = "igor-whonix-modele"; uid = 793; }; # le seul à écrire le modèle (mise à jour)
-  };
-  groupeEcran = "igor-whonix-ecran"; # qui peut ouvrir la fenêtre d'une machine : votre compte
+  } // lib.listToAttrs (map (n: lib.nameValuePair (nomPoste n) {
+    nom = "igor-whonix-poste-${toString n}"; # lit le modèle, ne peut pas l'écrire
+    uid = 793 + n;
+  }) numeros);
+  uidsSansReseau = [ comptes.modele.uid ] ++ map (n: comptes.${nomPoste n}.uid) numeros;
+  # Le groupe qui LIT le modèle : les comptes des postes, et personne d'autre.
+  groupeLecture = { nom = "igor-whonix-poste"; gid = 792; };
+  # La prise d'affichage d'une machine, c'est son écran ET son clavier. Un groupe PAR MACHINE : votre compte est
+  # dans tous, chaque QEMU dans le sien seulement (sinon une faille de QEMU dans le poste jetable donnerait le
+  # clavier de la passerelle, donc les réglages de Tor).
+  machines = lib.attrNames comptes;
+  groupeEcran = machine: "igor-whonix-ecran-${machine}";
 
   # Les interfaces du réseau interne. Elles n'ont jamais d'adresse sur le portable.
   pont = "wx-int";
   ifPasserelle = "wx-gw";
   ifModele = "wx-modele";
-  numeros = lib.range 1 cfg.postes;
   ifPoste = n: "wx-p${toString n}";
   ifPostes = map ifPoste numeros ++ [ ifModele ];
   ifToutes = [ ifPasserelle ] ++ ifPostes;
@@ -90,13 +103,9 @@ let
   # Le tunnel est reconnu comme dans tunnel.nix : à son nom ET à son genre.
   tunnelSortant = ''oifname "maison" meta oifkind "${tun.genreInterface}"'';
   refus = "counter reject with icmpx type admin-prohibited";
-  # Tout ce qui n'est pas une adresse publique d'Internet.
-  # (La plage partagée des opérateurs, 100.64/10, et la diffusion de groupe et au-delà, 224/3, sont écrites en deux
-  # morceaux : le contrôle du dépôt public prend toute adresse entière hors des plages privées pour celle d'un serveur.)
-  adressesPrivees = [
-    "0.0.0.0/8" "10.0.0.0/8" "127.0.0.0/8" "169.254.0.0/16" "172.16.0.0/12" "192.168.0.0/16"
-    ("100.64" + ".0.0/10") ("224.0" + ".0.0/3")
-  ];
+  # Tout ce qui n'est pas une adresse publique d'Internet : la même liste que pour la machine jetable
+  # (cloisons.nix), et les plages que vous y avez ajoutées (un réseau de la maison aux adresses publiques).
+  adressesPrivees = config.igor.portable.cloisons.plagesReservees ++ config.igor.portable.machineJetable.plagesInterdites;
 
   reglesInet = ''
     # Rien de ce qui vient du réseau interne n'arrive au portable lui-même.
@@ -111,7 +120,7 @@ let
       # Le portable ne parle pas au réseau interne.
       oifname { ${liste ([ pont ] ++ ifToutes)} } ${refus}
       # Les QEMU des postes et du modèle n'ouvrent aucune connexion : leur seul réseau est leur carte virtuelle.
-      meta skuid { ${toString comptes.poste.uid}, ${toString comptes.modele.uid} } ${refus}
+      meta skuid { ${lib.concatMapStringsSep ", " toString uidsSansReseau} } ${refus}
       # Le QEMU de la passerelle (c'est par lui que Tor sort) : par le tunnel, et rien d'autre. Ni le portable
       # lui-même (« lo »), ni le réseau local, ni le portail d'un Wi-Fi, ni l'obtention d'une adresse.
       # « accept » ne vaut que pour cette table : le coupe-circuit juge ensuite, comme pour tout le monde.
@@ -183,7 +192,7 @@ let
     }
     prise ${ifPasserelle} ${toString comptes.passerelle.uid} off
     prise ${ifModele} ${toString comptes.modele.uid} on
-    ${lib.concatMapStringsSep "\n" (n: "prise ${ifPoste n} ${toString comptes.poste.uid} on") numeros}
+    ${lib.concatMapStringsSep "\n" (n: "prise ${ifPoste n} ${toString comptes.${nomPoste n}.uid} on") numeros}
     ${ip} link set ${pont} up
   '';
   reseauDefaire = pkgs.writeShellScript "igor-whonix-reseau-defaire" ''
@@ -270,11 +279,17 @@ let
   '';
 
   # ----- le bac de chaque QEMU (systemd) -----
-  bac = compte: {
-    User = compte.nom;
-    # Le groupe de la fenêtre : la prise d'affichage est créée à ce groupe, et rien d'autre ne lui est ouvert.
-    Group = groupeEcran;
-    SupplementaryGroups = [ "kvm" compte.nom ]; # KVM, et le groupe de son image
+  # Ce qu'une machine ne doit pas voir des autres : leur prise d'affichage, leur prise d'extinction. C'est un
+  # complément : la barrière, ce sont les groupes (un dossier créé APRÈS le démarrage de l'unité n'est pas caché).
+  cheminsDesAutres = machine:
+    map (m: "-/run/igor-whonix/${m}") (lib.remove machine machines)
+    ++ map (m: "-/run/igor-whonix-${m}") (lib.remove machine [ "passerelle" "modele" ]);
+  bac = machine: {
+    User = comptes.${machine}.nom;
+    # Le groupe de SA fenêtre : la prise d'affichage est créée à ce groupe, et rien d'autre ne lui est ouvert.
+    Group = groupeEcran machine;
+    # KVM ; et, pour un poste, le groupe qui lit le modèle.
+    SupplementaryGroups = [ "kvm" ] ++ lib.optional (lib.hasPrefix "poste-" machine) groupeLecture.nom;
     UMask = "0007";
     NoNewPrivileges = true;
     CapabilityBoundingSet = "";
@@ -282,7 +297,7 @@ let
     # Le système en lecture seule ; ni /home, ni /root, ni /run/user (clés, prise et réglages d'Igor compris).
     ProtectSystem = "strict";
     ProtectHome = true;
-    InaccessiblePaths = [ "-/etc/igor" "-/etc/nixos" ];
+    InaccessiblePaths = [ "-/etc/igor" "-/etc/nixos" ] ++ cheminsDesAutres machine;
     # Pour tout périphérique : KVM et la carte réseau virtuelle. Ni disque, ni USB, ni caméra, ni son de l'hôte.
     DevicePolicy = "closed";
     DeviceAllow = [ "/dev/kvm rw" "/dev/net/tun rw" ];
@@ -330,7 +345,7 @@ let
       requires = [ "igor-whonix-reseau.service" ];
       after = [ "igor-whonix-reseau.service" ];
       unitConfig.ConditionPathExists = images.passerelle;
-      serviceConfig = bac comptes.passerelle // {
+      serviceConfig = bac "passerelle" // {
         ExecStart = "${lancer "passerelle"}";
         ExecStop = "${eteindre "passerelle"}";
         TimeoutStopSec = 120;
@@ -345,7 +360,7 @@ let
       wants = [ unitePasserelle ];
       after = [ "igor-whonix-reseau.service" unitePasserelle ];
       unitConfig.ConditionPathExists = images.poste;
-      serviceConfig = bac comptes.modele // {
+      serviceConfig = bac "modele" // {
         ExecStart = "${lancer "modele"}";
         ExecStop = "${eteindre "modele"}";
         TimeoutStopSec = 120;
@@ -360,15 +375,18 @@ let
     # La passerelle démarre avec le premier poste ; l'arrêter ne ferme pas le poste : il reste sans réseau.
     wants = [ unitePasserelle ];
     after = [ "igor-whonix-reseau.service" unitePasserelle ];
+    # Jamais en même temps que le modèle ouvert en écriture : démarrer l'un arrête l'autre (systemd y veille, même
+    # pour un « systemctl start » tapé à la main ; les commandes, elles, refusent avant d'en arriver là).
+    conflicts = [ uniteModele ];
     unitConfig.ConditionPathExists = images.poste;
-    serviceConfig = bac comptes.poste // {
+    serviceConfig = bac (nomPoste n) // {
       ExecStart = "${lancerPoste n}";
       RuntimeDirectory = "igor-whonix/poste-${toString n}";
       # /tmp et /var/tmp du bac : de la mémoire, bornée, propre à ce lancement, perdue à l'arrêt.
       TemporaryFileSystem = [ "/tmp:rw,nodev,nosuid,noexec,mode=1777,size=${cfg.surcouche}" "/var/tmp:ro" ];
       # Le poste n'écrit nulle part ailleurs : ni l'image du modèle, ni celle de la passerelle.
       ReadOnlyPaths = [ dossier ];
-      InaccessiblePaths = [ "-/etc/igor" "-/etc/nixos" "-${images.passerelle}" ];
+      InaccessiblePaths = (bac (nomPoste n)).InaccessiblePaths ++ [ "-${images.passerelle}" ];
     };
   }) numeros);
 
@@ -513,7 +531,7 @@ let
     case "$role" in
       passerelle) cible=${images.passerelle}; proprietaire=${toString comptes.passerelle.uid}; groupe=0; droits=0600
                   unites="${unitePasserelle}" ;;
-      poste) cible=${images.poste}; proprietaire=${toString comptes.modele.uid}; groupe=${toString comptes.poste.uid}; droits=0640
+      poste) cible=${images.poste}; proprietaire=${toString comptes.modele.uid}; groupe=${toString groupeLecture.gid}; droits=0640
              unites="${uniteModele} ${lib.concatMapStringsSep " " unitePoste numeros}" ;;
       *) usage ;;
     esac
@@ -623,24 +641,28 @@ in
 
     igor.portable.whonix.essai = {
       inherit lignes comptes;
+      groupes = { ${groupeLecture.nom} = groupeLecture.gid; };
+      groupesUtilisateur = map groupeEcran machines;
+      conflits = lib.mapAttrs (_: u: u.conflicts or [ ]) unites;
       bacs = lib.mapAttrs (_: u: u.serviceConfig) (lib.filterAttrs (n: _: n != "igor-whonix-reseau") unites);
       interfaces = { inherit pont; passerelle = ifPasserelle; postes = ifPostes; };
       commandes = { inherit installer reseauMonter reseauDefaire igorWhonix jetableTor; };
       lancerPoste = lancerPoste 1;
     };
 
-    # Les trois comptes des machines, et le groupe de la fenêtre (votre compte seulement).
-    users.users = lib.mapAttrs' (_: c: lib.nameValuePair c.nom {
+    # Un compte par machine ; un groupe de fenêtre par machine (votre compte est dans tous, aucun QEMU dans celui
+    # d'une autre) ; le groupe qui lit le modèle (les postes).
+    users.users = lib.mapAttrs' (machine: c: lib.nameValuePair c.nom {
       isSystemUser = true;
       uid = c.uid;
-      group = c.nom;
+      group = if lib.hasPrefix "poste-" machine then groupeLecture.nom else c.nom;
       description = "Machine Whonix (QEMU)";
     }) comptes // {
-      ${utilisateur}.extraGroups = [ groupeEcran ];
+      ${utilisateur}.extraGroups = map groupeEcran machines;
     };
-    users.groups = lib.mapAttrs' (_: c: lib.nameValuePair c.nom { gid = c.uid; }) comptes // {
-      ${groupeEcran} = { };
-    };
+    users.groups = { ${groupeLecture.nom}.gid = groupeLecture.gid; }
+      // lib.listToAttrs (map (m: lib.nameValuePair comptes.${m}.nom { gid = comptes.${m}.uid; }) [ "passerelle" "modele" ])
+      // lib.genAttrs (map groupeEcran machines) (_: { });
 
     # Les images (à root ; chaque image a ensuite son compte, posé par igor-whonix-installer), et la prise
     # d'extinction de la passerelle et du modèle, fermée à tout autre compte que le leur.

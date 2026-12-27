@@ -58,7 +58,7 @@ echo "  ok   les mêmes règles, au caractère près, avec et sans Whonix"
 echo "  ok   Whonix n'ajoute que des refus (une seule acceptation : la passerelle, vers le tunnel)"
 
 # ---------- 2. les lignes de commande de QEMU et les bacs ----------
-variante "igor.portable.whonix.postes = 2;" igor.portable.whonix.essai --json --apply 'e: { inherit (e) lignes bacs comptes; }' > "$T/defaut.json"
+variante "igor.portable.whonix.postes = 2;" igor.portable.whonix.essai --json --apply 'e: { inherit (e) lignes bacs comptes groupes groupesUtilisateur conflits; }' > "$T/defaut.json"
 variante "igor.portable.whonix.pressePapiers = true; igor.portable.whonix.son = true;" igor.portable.whonix.essai --json --apply 'e: { inherit (e) lignes bacs comptes; }' > "$T/options.json"
 echo "Les lignes de commande de QEMU et les bacs :"
 python3 - "$T/defaut.json" "$T/options.json" <<'PY'
@@ -112,9 +112,23 @@ for nom, ligne in sorted(defaut["lignes"].items()):
         f"{nom} : " + ("pas de moniteur" if poste else "moniteur sur une prise locale fermée (pour éteindre proprement)"))
 
     b = defaut["bacs"]["igor-whonix-" + nom]
-    compte = defaut["comptes"]["poste" if poste else nom]
-    dit(b["User"] == compte["nom"] and compte["uid"] not in (0, None) and b["User"] != "root" and b["Group"] == "igor-whonix-ecran",
-        f"{nom} : lancé sous le compte sans droits {compte['nom']}, jamais root")
+    compte = defaut["comptes"][nom]
+    autres = [m for m in defaut["lignes"] if m != nom]
+    dit(b["User"] == compte["nom"] and compte["uid"] not in (0, None) and b["User"] != "root"
+        and not [m for m in autres if defaut["comptes"][m]["uid"] == compte["uid"] or defaut["comptes"][m]["nom"] == compte["nom"]],
+        f"{nom} : lancé sous un compte sans droits à elle seule ({compte['nom']}), jamais root")
+    ecrans = {m: defaut["bacs"]["igor-whonix-" + m]["Group"] for m in defaut["lignes"]}
+    dit(b["Group"] == "igor-whonix-ecran-" + nom and not [m for m in autres if ecrans[m] == b["Group"]]
+        and not [g for g in b["SupplementaryGroups"] if g in ecrans.values()]
+        and sorted(defaut["groupesUtilisateur"]) == sorted(ecrans.values())
+        and b["UMask"] == "0007" and b["RuntimeDirectoryMode"] == "0750",
+        f"{nom} : sa prise d'affichage a son propre groupe (vous y êtes, aucune autre machine)")
+    dit(all(("-/run/igor-whonix/" + m) in b["InaccessiblePaths"] for m in autres)
+        and ("-/run/igor-whonix/" + nom) not in b["InaccessiblePaths"],
+        f"{nom} : les dossiers des prises des autres machines lui sont cachés (complément)")
+    if poste:
+        dit(defaut["conflits"]["igor-whonix-" + nom] == ["igor-whonix-modele.service"],
+            f"{nom} : jamais en même temps que le modèle ouvert en écriture (Conflicts)")
     dit(b["NoNewPrivileges"] is True and b["CapabilityBoundingSet"] == "" and b["AmbientCapabilities"] == "" and b["RestrictSUIDSGID"] is True,
         f"{nom} : aucune capacité, aucune montée en droits")
     dit(b["ProtectSystem"] == "strict" and b["ProtectHome"] is True and "-/etc/igor" in b["InaccessiblePaths"],
@@ -126,7 +140,7 @@ for nom, ligne in sorted(defaut["lignes"].items()):
         f"{nom} : noyau, autres processus, trousseau et espaces de noms fermés")
     if poste:
         dit(b.get("ReadWritePaths") is None and b["ReadOnlyPaths"] == ["/var/lib/igor/whonix"]
-            and "-/var/lib/igor/whonix/passerelle.qcow2" in b["InaccessiblePaths"]
+            and "-/var/lib/igor/whonix/passerelle.qcow2" in b["InaccessiblePaths"] and b["SupplementaryGroups"] == ["kvm", "igor-whonix-poste"]
             and any(t.startswith("/tmp:") and "size=" in t and "noexec" in t for t in b["TemporaryFileSystem"]),
             f"{nom} : n'écrit que dans sa surcouche en mémoire (bornée) ; images en lecture seule, celle de la passerelle invisible")
     else:
@@ -170,8 +184,8 @@ chmod -R a+rX "$T"
 cat > "$T/reseau.sh" <<'SH'
 set -euo pipefail
 T="$1"
-PASSERELLE=791; POSTE=792; MODELE=793   # les comptes du module (vérifiés ci-dessous)
-grep -q "meta skuid $PASSERELLE oifname \"maison\" meta oifkind \"veth\" accept" "$T/whonix.nft" && grep -q "meta skuid { $POSTE, $MODELE }" "$T/whonix.nft" \
+PASSERELLE=791; MODELE=793; POSTE=794; POSTE2=795   # les comptes du module (vérifiés ci-dessous)
+grep -q "meta skuid $PASSERELLE oifname \"maison\" meta oifkind \"veth\" accept" "$T/whonix.nft" && grep -q "meta skuid { $MODELE, $POSTE, $POSTE2 }" "$T/whonix.nft" \
   || { echo "  RATÉ les numéros de compte de l essai ne sont plus ceux du module"; exit 1; }
 vivants=()
 trap 'for p in "${vivants[@]}"; do kill "$p" 2>/dev/null || true; done' EXIT
@@ -182,6 +196,8 @@ ip addr add 10.8.8.2/24 dev maison; ip neigh add 10.8.8.9 lladdr 02:00:00:00:00:
 ip addr add 10.9.9.2/24 dev wlfaux; ip neigh add 10.9.9.9 lladdr 02:00:00:00:00:02 dev wlfaux
 # Une adresse publique (de documentation) au bout du tunnel : un relais Tor. 10.8.8.9, elle, joue le réseau de la maison.
 ip route add 203.0.113.0/24 dev maison; ip neigh add 203.0.113.9 lladdr 02:00:00:00:00:01 dev maison
+# Des plages réservées qui ne sont pas « privées » au sens courant (essais de réseau, opérateurs) : par le tunnel aussi.
+for plage in 198.18.0.0/15 192.0.0.0/24 100.64.0.0/10; do ip route add "$plage" dev maison; done
 
 # Le pont, sans adresse, et trois machines : la passerelle et deux postes, chacune dans son propre réseau.
 ip link add wx-int address 02:00:00:00:10:01 type bridge stp_state 0; ip link set wx-int up
@@ -253,6 +269,7 @@ bridge link set dev wx-p1 isolated on; bridge link set dev wx-p2 isolated on
 python3 "$T/ecouter.py" & e=$!; sleep 0.3; compte "$PASSERELLE" 127.0.0.1 4000; wait "$e" && bien "compte de la passerelle → le portable lui-même" "reçu" || rate "compte de la passerelle → le portable lui-même" "perdu"
 sort   "compte d un poste → tunnel" maisonp "$POSTE" 10.8.8.9 4000
 sort   "compte de la passerelle → réseau de la maison" maisonp "$PASSERELLE" 10.8.8.9 443 tcp
+sort   "compte de la passerelle → plage réservée (198.18)" maisonp "$PASSERELLE" 198.18.0.1 4000
 
 # --- avec les tables de Whonix ---
 nft -f "$T/whonix.nft"
@@ -295,6 +312,9 @@ sort   "le reste du portable, portail ouvert → web"  wlfauxp 0 10.9.9.9 443 tc
 echo "Le compte de la passerelle (c est par lui que Tor sort), portail ouvert :"
 sort   "→ Internet, par le tunnel"           maisonp "$PASSERELLE" 203.0.113.9 9001 tcp
 reste  "→ réseau de la maison, par le tunnel" "$PASSERELLE" 10.8.8.9 443 tcp
+for a in 198.18.0.1 198.19.255.254 192.0.0.1 100.64.0.1 100.127.255.254 240.0.0.1; do
+  reste "→ plage réservée, par le tunnel ($a)" "$PASSERELLE" "$a" 4000
+done
 reste  "→ dehors, hors tunnel (web)"         "$PASSERELLE" 10.9.9.9 443 tcp
 reste  "→ dehors, hors tunnel (DNS)"         "$PASSERELLE" 10.9.9.9 53
 reste  "→ le portable lui-même"              "$PASSERELLE" 127.0.0.1 4000
@@ -302,7 +322,7 @@ reste  "→ réseau interne"                    "$PASSERELLE" 10.152.152.11 4000
 nft flush set inet igor_coupe_circuit portail
 reste  "→ dehors, hors tunnel, portail refermé" "$PASSERELLE" 10.9.9.9 443 tcp
 echo "Les comptes des postes et du modèle (leur QEMU n ouvre aucune connexion) :"
-for c in "$POSTE" "$MODELE"; do
+for c in "$POSTE" "$POSTE2" "$MODELE"; do
   reste "compte $c → tunnel"                 "$c" 10.8.8.9 4000
   reste "compte $c → dehors"                 "$c" 10.9.9.9 443 tcp
   reste "compte $c → le portable lui-même"   "$c" 127.0.0.1 4000
@@ -334,6 +354,30 @@ if monter="$(variante "igor.portable.whonix.postes = 2;" "$commandes.reseauMonte
    && installer="$(construire "$exemple.config.$commandes.installer")" \
    && qemu="$(construire "$exemple.pkgs.qemu_kvm")"; then
   jq -c '.lignes' "$T/defaut.json" > "$T/lignes.json"
+  # Chaque machine telle que systemd la lancerait : son compte, le groupe de sa prise d'affichage (un numéro de
+  # groupe par NOM de groupe du module : deux machines au même groupe auraient ici le même numéro), ses groupes en plus.
+  python3 - "$T/defaut.json" > "$T/machines" <<'PY'
+import json, sys
+e = json.load(open(sys.argv[1]))
+fixes = {c["nom"]: c["uid"] for c in e["comptes"].values()}
+fixes.update(e.get("groupes", {}))
+ecrans = sorted({b["Group"] for b in e["bacs"].values()})
+for nom in sorted(e["lignes"]):
+    b = e["bacs"]["igor-whonix-" + nom]
+    plus = [str(fixes[g]) for g in b["SupplementaryGroups"] if g != "kvm"]
+    print(nom, fixes[b["User"]], 7900 + ecrans.index(b["Group"]), ",".join(plus) or "-", b["UMask"], b["RuntimeDirectoryMode"])
+# Vous : le compte du bureau, avec les groupes que le module lui donne.
+print("vous", 1000, 1000, ",".join(str(7900 + ecrans.index(g)) for g in e.get("groupesUtilisateur", ecrans) if g in ecrans) or "-", "-", "-")
+PY
+  cat > "$T/ouvrir.py" <<'PY'
+# Se branche sur une prise locale ; 0 : branché, 1 : refusé.
+import socket, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+try:
+    s.connect(sys.argv[1])
+except OSError:
+    sys.exit(1)
+PY
   cat > "$T/qemu.sh" <<'SH'
 set -euo pipefail
 MONTER="$1"; QEMU="$2"; ORIGINE="$3"
@@ -362,7 +406,7 @@ bien "le vrai script monte le pont sans adresse ni IPv6, postes isolés entre eu
 mkdir -p /var/lib/igor/whonix /run/igor-whonix-passerelle /run/igor-whonix-modele
 "$QEMU/bin/qemu-img" create -q -f qcow2 /var/lib/igor/whonix/poste.qcow2 64M
 "$QEMU/bin/qemu-img" create -q -f qcow2 /var/lib/igor/whonix/passerelle.qcow2 64M
-chown 793:792 /var/lib/igor/whonix/poste.qcow2; chmod 0640 /var/lib/igor/whonix/poste.qcow2
+chown 793:792 /var/lib/igor/whonix/poste.qcow2   # comme igor-whonix-installer : au compte du modèle, lisible du groupe des postes; chmod 0640 /var/lib/igor/whonix/poste.qcow2
 chown 791:0 /var/lib/igor/whonix/passerelle.qcow2; chmod 0600 /var/lib/igor/whonix/passerelle.qcow2
 chown 791 /run/igor-whonix-passerelle; chown 793 /run/igor-whonix-modele; chmod 0700 /run/igor-whonix-passerelle /run/igor-whonix-modele
 chmod 1777 /tmp
@@ -372,9 +416,17 @@ if [ "$(stat -c %a /dev/net/tun)" != 666 ]; then
   mknod "$T/tun" c 10 200; chmod 666 "$T/tun"; mount --bind "$T/tun" /dev/net/tun
 fi
 
-lancer() { # nom de la ligne, compte, interface
-  local nom="$1" uid="$2" carte="$3" pid
-  mkdir -p "/run/igor-whonix/$nom"; chown "$uid" "/run/igor-whonix/$nom"
+fiche() { grep "^$1 " "$T/machines"; }   # nom, compte, groupe de l écran, groupes en plus, masque, droits du dossier
+sous() { # nom de la machine (ou « vous »), commande… : lancée avec le compte et les groupes de cette machine
+  local nom uid gid plus masque droits; read -r nom uid gid plus masque droits < <(fiche "$1"); shift
+  if [ "$plus" = - ]; then setpriv --reuid "$uid" --regid "$gid" --clear-groups "$@"; else setpriv --reuid "$uid" --regid "$gid" --groups "$plus" "$@"; fi
+}
+[ "$(fiche poste-1 | cut -d" " -f2)" != "$(fiche passerelle | cut -d" " -f2)" ] || rate "le poste et la passerelle ont le même compte"
+lancer() { # nom de la ligne, interface
+  local nom="$1" carte="$2" pid uid gid plus masque droits autre
+  read -r nom uid gid plus masque droits < <(fiche "$1")
+  # Le dossier de la prise d affichage, comme systemd le crée (RuntimeDirectory) : au compte et au groupe de l unité.
+  mkdir -p "/run/igor-whonix/$nom"; chown "$uid:$gid" "/run/igor-whonix/$nom"; chmod "$droits" "/run/igor-whonix/$nom"
   # La ligne du module, à ceci près : émulation au lieu de KVM (il n y en a pas ici), et peu de mémoire.
   mapfile -d '' -t ligne < <(python3 - "$T/lignes.json" "$nom" <<'PY'
 import json, sys
@@ -386,31 +438,48 @@ for i, a in enumerate(ligne):
 sys.stdout.write("\0".join(ligne) + "\0")
 PY
   )
-  if [ "$nom" = poste-1 ]; then
-    setpriv --reuid "$uid" --regid "$uid" --clear-groups "$QEMU/bin/qemu-img" create -q -f qcow2 -F qcow2 -b /var/lib/igor/whonix/poste.qcow2 /tmp/surcouche.qcow2
+  if [ "${nom#poste-}" != "$nom" ]; then   # chaque poste a son /tmp à lui (ici : on vide celui du poste d avant)
+    rm -f /tmp/surcouche.qcow2
+    sous "$nom" "$QEMU/bin/qemu-img" create -q -f qcow2 -F qcow2 -b /var/lib/igor/whonix/poste.qcow2 /tmp/surcouche.qcow2
   fi
-  setpriv --reuid "$uid" --regid "$uid" --clear-groups --no-new-privs "${ligne[@]}" > "$T/qemu-$nom.log" 2>&1 &
-  pid=$!
+  ( umask "$masque"; sous "$nom" --no-new-privs "${ligne[@]}" > "$T/qemu-$nom.log" 2>&1 ) &
   sleep 4
+  pid="$(pgrep -n -U "$uid" -f "igor-whonix-$nom" || true)"
+  [ -n "$pid" ] || { cat "$T/qemu-$nom.log"; rate "$nom : QEMU refuse sa ligne de commande"; }
   kill -0 "$pid" 2>/dev/null || { cat "$T/qemu-$nom.log"; rate "$nom : QEMU refuse sa ligne de commande"; }
   [ -S "/run/igor-whonix/$nom/ecran.sock" ] || { kill "$pid"; rate "$nom : pas de prise d affichage"; }
   [ "$(sed -n 's/^Seccomp:[[:space:]]*//p' "/proc/$pid/status")" = 2 ] || { kill "$pid"; rate "$nom : le filtre d appels système n est pas actif"; }
   [ "$(sed -n 's/^Uid:[[:space:]]*\([0-9]*\).*/\1/p' "/proc/$pid/status")" = "$uid" ] || { kill "$pid"; rate "$nom : mauvais compte"; }
   ls -l "/proc/$pid/fd" | grep -q /dev/net/tun || { kill "$pid"; rate "$nom : pas branché sur sa carte"; }
   ip -d link show "$carte" | grep -q "LOWER_UP" || { kill "$pid"; rate "$nom : la carte $carte n est pas tenue par QEMU"; }
-  kill "$pid"; wait "$pid" 2>/dev/null || true
-  bien "$nom : le vrai QEMU (en émulation) accepte sa ligne sous le compte $uid, se branche sur $carte sans droit, ouvre sa prise d affichage, filtre actif"
+  # La prise d affichage (écran ET clavier de la machine) : vous l ouvrez ; le QEMU d une AUTRE machine, non ; un
+  # compte quelconque non plus.
+  sous vous python3 "$T/ouvrir.py" "/run/igor-whonix/$nom/ecran.sock" || { kill "$pid"; rate "$nom : votre compte ne peut pas ouvrir sa fenêtre"; }
+  for autre in $(cut -d" " -f1 "$T/machines"); do
+    [ "$autre" != "$nom" ] && [ "$autre" != vous ] || continue
+    if sous "$autre" python3 "$T/ouvrir.py" "/run/igor-whonix/$nom/ecran.sock"; then kill "$pid"; rate "$nom : le QEMU de « $autre » peut ouvrir sa prise d affichage (écran et clavier)"; fi
+  done
+  if setpriv --reuid 1001 --regid 1001 --clear-groups python3 "$T/ouvrir.py" "/run/igor-whonix/$nom/ecran.sock"; then kill "$pid"; rate "$nom : un compte quelconque ouvre sa prise d affichage"; fi
+  kill "$pid"; while kill -0 "$pid" 2>/dev/null; do sleep 0.1; done
+  bien "$nom : le vrai QEMU (en émulation) accepte sa ligne sous le compte $uid, se branche sur $carte sans droit, filtre actif ; sa prise d affichage s ouvre à vous, à aucune autre machine"
 }
-lancer poste-1 792 wx-p1
-lancer modele 793 wx-modele
-lancer passerelle 791 wx-gw
+lancer poste-1 wx-p1
+lancer poste-2 wx-p2
+lancer modele wx-modele
+lancer passerelle wx-gw
 # Le poste ne peut pas écrire le modèle, ni lire l image de la passerelle ; un autre compte ne se branche pas sur sa carte.
-setpriv --reuid 792 --regid 792 --clear-groups sh -c ': >> /var/lib/igor/whonix/poste.qcow2' 2>/dev/null && rate "le compte des postes peut écrire le modèle"
-setpriv --reuid 792 --regid 792 --clear-groups sh -c ': < /var/lib/igor/whonix/passerelle.qcow2' 2>/dev/null && rate "le compte des postes peut lire l image de la passerelle"
-bien "le compte des postes ne peut ni écrire le modèle ni lire l image de la passerelle"
+for p in poste-1 poste-2; do
+  sous "$p" sh -c ': < /var/lib/igor/whonix/poste.qcow2' 2>/dev/null || rate "le compte de $p ne peut pas lire le modèle"
+  sous "$p" sh -c ': >> /var/lib/igor/whonix/poste.qcow2' 2>/dev/null && rate "le compte de $p peut écrire le modèle"
+  sous "$p" sh -c ': < /var/lib/igor/whonix/passerelle.qcow2' 2>/dev/null && rate "le compte de $p peut lire l image de la passerelle"
+done
+bien "les comptes des postes lisent le modèle, ne peuvent ni l écrire ni lire l image de la passerelle"
 mapfile -d '' -t ligne < <(python3 -c 'import json,sys; l=json.load(open(sys.argv[1]))["poste-1"]; l=[a.replace("accel=kvm","accel=tcg").replace("wx-p1","wx-gw") for a in l]; l[l.index("-cpu")+1]="max"; sys.stdout.write("\0".join(l)+"\0")' "$T/lignes.json")
-if timeout 4 setpriv --reuid 792 --regid 792 --clear-groups "${ligne[@]}" > "$T/qemu-vol.log" 2>&1; [ $? = 124 ]; then rate "le compte des postes se branche sur la carte de la passerelle"; fi
-bien "le compte des postes ne peut pas se brancher sur la carte de la passerelle"
+if timeout 4 setpriv --reuid "$(fiche poste-1 | cut -d" " -f2)" --regid 792 --clear-groups "${ligne[@]}" > "$T/qemu-vol.log" 2>&1; [ $? = 124 ]; then rate "le compte d un poste se branche sur la carte de la passerelle"; fi
+bien "le compte d un poste ne peut pas se brancher sur la carte de la passerelle"
+mapfile -d '' -t ligne < <(python3 -c 'import json,sys; l=json.load(open(sys.argv[1]))["poste-1"]; l=[a.replace("accel=kvm","accel=tcg").replace("wx-p1","wx-p2") for a in l]; l[l.index("-cpu")+1]="max"; sys.stdout.write("\0".join(l)+"\0")' "$T/lignes.json")
+if timeout 4 setpriv --reuid "$(fiche poste-1 | cut -d" " -f2)" --regid 792 --clear-groups "${ligne[@]}" > "$T/qemu-vol.log" 2>&1; [ $? = 124 ]; then rate "le compte d un poste se branche sur la carte d un autre poste"; fi
+bien "le compte d un poste ne peut pas se brancher sur la carte d un autre poste"
 SH
   echo "Le vrai réseau interne et le vrai QEMU (émulation, disque vide) :"
   unshare -n -m bash "$T/qemu.sh" "$monter" "$qemu" "$T"

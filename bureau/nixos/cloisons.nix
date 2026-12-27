@@ -367,10 +367,7 @@ let
   carteReseau = "-nic user,model=virtio-net-pci,ipv6=off";
 
   # Les destinations refusées à la machine jetable (IPv4 ; toute l'IPv6 l'est aussi).
-  plagesInterdites = [
-    "0.0.0.0/8" "10.0.0.0/8" "100.64.0.0/10" "127.0.0.0/8" "169.254.0.0/16" "172.16.0.0/12"
-    "192.0.0.0/24" "192.168.0.0/16" "198.18.0.0/15" "224.0.0.0/4" "240.0.0.0/4"
-  ] ++ jet.plagesInterdites;
+  plagesInterdites = config.igor.portable.cloisons.plagesReservees ++ jet.plagesInterdites;
   reglesReseau = pkgs.writeText "igor-jetable.nft" ''
     table inet igor_jetable {
       chain sortie {
@@ -654,6 +651,16 @@ in
       };
     };
 
+    cloisons.plagesReservees = lib.mkOption {
+      internal = true;
+      readOnly = true;
+      type = lib.types.listOf lib.types.str;
+      default = [
+        "0.0.0.0/8" "10.0.0.0/8" "100.64.0.0/10" "127.0.0.0/8" "169.254.0.0/16" "172.16.0.0/12"
+        "192.0.0.0/24" "192.168.0.0/16" "198.18.0.0/15" "224.0.0.0/4" "240.0.0.0/4"
+      ];
+      description = "Tout ce qui n'est pas une adresse publique d'Internet (IPv4) : une seule liste, pour la machine jetable et pour Whonix.";
+    };
     cloisons.invitee = lib.mkOption {
       internal = true;
       type = lib.types.attrs;
