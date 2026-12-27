@@ -112,7 +112,9 @@ def test_le_service_ouvre_les_deux_prises():
 def test_la_cloison_monte_le_dossier_de_la_prise_de_la_fenetre_et_rien_d_autre_du_service():
     gabarit = (BUREAU / "fenetre" / "igor-fenetre.sh").read_text()
     code = "\n".join(l for l in gabarit.splitlines() if not l.startswith("#"))
-    assert '--ro-bind-try "$execution/igor/fenetre" "$execution/igor/fenetre"' in code
+    assert '--ro-bind-try "$execution/igor/$prise" "$execution/igor/$prise"' in code
+    # $prise ne prend que deux valeurs, fixées par le premier mot : « fenetre » (Maison) ou « pages ».
+    assert set(re.findall(r"prise=(\w+)", code)) == {"fenetre", "pages"} and set(re.findall(r"instance=([\w-]+)", code)) == {"igor-fenetre", "igor-fenetre-pages"}
     assert "igor/prise" not in code
     assert len(re.findall(r'"\$execution/igor[/"]', code)) == 2          # la source et la cible de ce seul montage
 

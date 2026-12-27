@@ -55,10 +55,13 @@ def declarer_schema() -> None:
     QWebEngineUrlScheme.registerScheme(s)
 
 
-def lire_fichiers(dossier: str) -> dict:
-    """Les fichiers de la table, lus une fois. Un fichier manquant arrête le démarrage (rien n'est servi à moitié)."""
-    contenu = {}
-    for chemin in FICHIERS:
+def lire_fichiers(dossier: str, table=None, fabriques=None) -> dict:
+    """Les fichiers de la table, lus une fois. Un fichier manquant arrête le démarrage (rien n'est servi à moitié).
+    `table` : une autre table fixe que celle de Maison (les pages d'Igor) ; `fabriques` : chemin -> octets déjà prêts."""
+    contenu = dict(fabriques or {})
+    for chemin in (FICHIERS if table is None else table):
+        if chemin in contenu:
+            continue
         if chemin == "/qwebchannel.js":
             f = QFile(":/qtwebchannel/qwebchannel.js")
             if not f.open(QIODevice.OpenModeFlag.ReadOnly):
@@ -72,45 +75,52 @@ def lire_fichiers(dossier: str) -> dict:
 
 
 class Fichiers(QWebEngineUrlSchemeHandler):
-    def __init__(self, contenu: dict, parent=None):
+    def __init__(self, contenu: dict, parent=None, hote: str = HOTE, types=None, politique: bytes = POLITIQUE):
         super().__init__(parent)
         self._contenu = contenu
+        self._hote, self._types, self._politique = hote, (FICHIERS if types is None else types), politique
+        self.document = None        # le dernier document (.html) servi : le pont des pages filtre ses commandes d'après lui
 
     def requestStarted(self, job):
         url = job.requestUrl()
         chemin = url.path()
-        if bytes(job.requestMethod()) != b"GET" or url.host() != HOTE or url.hasQuery() or chemin not in FICHIERS:
+        if bytes(job.requestMethod()) != b"GET" or url.host() != self._hote or url.hasQuery() or chemin not in self._types or chemin not in self._contenu:
             job.fail(QWebEngineUrlRequestJob.Error.UrlNotFound)
             return
+        if chemin.endswith(".html"):
+            self.document = chemin[1:]
         tampon = QBuffer(job)
         tampon.setData(QByteArray(self._contenu[chemin]))
         tampon.open(QIODevice.OpenModeFlag.ReadOnly)
         try:
-            job.setAdditionalResponseHeaders({QByteArray(b"Content-Security-Policy"): QByteArray(POLITIQUE),
+            job.setAdditionalResponseHeaders({QByteArray(b"Content-Security-Policy"): QByteArray(self._politique),
                                               QByteArray(b"X-Content-Type-Options"): QByteArray(b"nosniff"),
                                               QByteArray(b"Cache-Control"): QByteArray(b"no-store")})
         except (TypeError, AttributeError):
             pass        # la politique est aussi dans la page (balise meta) : c'est elle qui vaut alors
-        job.reply(QByteArray(FICHIERS[chemin].encode()), tampon)
+        job.reply(QByteArray(self._types[chemin].encode()), tampon)
 
 
 class Barrage(QWebEngineUrlRequestInterceptor):
     """Tout ce qui n'est pas `igor://maison/…` est bloqué avant de partir."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, hote: str = HOTE):
         super().__init__(parent)
         self.bloquees = 0
+        self._hote = hote
 
     def interceptRequest(self, info):
         url = info.requestUrl()
-        if url.scheme() != "igor" or url.host() != HOTE:
+        if url.scheme() != "igor" or url.host() != self._hote:
             self.bloquees += 1
             info.block(True)
 
 
 class Page(QWebEnginePage):
+    permises = (ACCUEIL, VIDE)      # les seules adresses où la page peut aller (les pages d'Igor : leurs documents)
+
     def acceptNavigationRequest(self, url, genre, cadre_principal):
-        return bool(cadre_principal) and url in (ACCUEIL, VIDE)
+        return bool(cadre_principal) and url in self.permises
 
     def createWindow(self, genre):
         return None
@@ -129,6 +139,41 @@ class Page(QWebEnginePage):
 
     def chooseFiles(self, mode, anciens, types):
         return []
+
+
+def moteur(fenetre, fichiers, barrage, classe_page):
+    """Le moteur web d'une fenêtre d'Igor, durci : un profil qui ne garde rien, le barrage, la table fixe de fichiers,
+    aucune permission, aucun téléchargement. Rend `(profil, barrage, page)`. Le même pour Maison et pour les pages."""
+    self = fenetre
+    profil = QWebEngineProfile(self)   # sans nom : rien n'est gardé sur le disque
+    profil.setHttpCacheType(QWebEngineProfile.HttpCacheType.NoCache)
+    profil.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.NoPersistentCookies)
+    profil.setSpellCheckEnabled(False)
+    profil.setUrlRequestInterceptor(barrage)
+    profil.installUrlSchemeHandler(SCHEMA, fichiers)
+    profil.downloadRequested.connect(lambda telechargement: telechargement.cancel())
+
+    page = classe_page(profil, self)
+    page.setBackgroundColor(QColor(FOND))
+    r, A = page.settings(), QWebEngineSettings.WebAttribute
+    for nom, valeur in (("JavascriptCanOpenWindows", False), ("JavascriptCanAccessClipboard", False), ("JavascriptCanPaste", False),
+                        ("LocalContentCanAccessRemoteUrls", False), ("LocalContentCanAccessFileUrls", False), ("LocalStorageEnabled", False),
+                        ("PluginsEnabled", False), ("HyperlinkAuditingEnabled", False), ("ScreenCaptureEnabled", False),
+                        ("AllowRunningInsecureContent", False), ("AllowWindowActivationFromJavaScript", False), ("PdfViewerEnabled", False),
+                        ("NavigateOnDropEnabled", False), ("WebRTCPublicInterfacesOnly", True), ("DnsPrefetchEnabled", False),
+                        ("FullScreenSupportEnabled", False), ("AutoLoadImages", True), ("ErrorPageEnabled", False),
+                        ("ReadingFromCanvasEnabled", False), ("WebGLEnabled", True), ("Accelerated2dCanvasEnabled", True)):
+        if hasattr(A, nom):
+            r.setAttribute(getattr(A, nom), valeur)
+    # Toute permission demandée par la page est refusée.
+    if hasattr(page, "permissionRequested"):
+        page.permissionRequested.connect(lambda permission: permission.deny())
+    if hasattr(page, "featurePermissionRequested"):
+        page.featurePermissionRequested.connect(lambda origine, quoi: page.setFeaturePermission(origine, quoi, QWebEnginePage.PermissionPolicy.PermissionDeniedByUser))
+    for signal in ("fullScreenRequested", "registerProtocolHandlerRequested", "fileSystemAccessRequested", "desktopMediaRequested"):
+        if hasattr(page, signal):
+            getattr(page, signal).connect(lambda demande: demande.reject() if hasattr(demande, "reject") else None)
+    return profil, barrage, page
 
 
 class Relais(QObject):
@@ -192,35 +237,7 @@ class Fenetre(QMainWindow):
         self._ferme = False
         self._lecture = threading.Lock()
 
-        self.profil = QWebEngineProfile(self)   # sans nom : rien n'est gardé sur le disque
-        self.profil.setHttpCacheType(QWebEngineProfile.HttpCacheType.NoCache)
-        self.profil.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.NoPersistentCookies)
-        self.profil.setSpellCheckEnabled(False)
-        self.barrage = Barrage(self)
-        self.profil.setUrlRequestInterceptor(self.barrage)
-        self.profil.installUrlSchemeHandler(SCHEMA, Fichiers(lire_fichiers(dossier_page), self))
-        self.profil.downloadRequested.connect(lambda telechargement: telechargement.cancel())
-
-        self.page = Page(self.profil, self)
-        self.page.setBackgroundColor(QColor(FOND))
-        r, A = self.page.settings(), QWebEngineSettings.WebAttribute
-        for nom, valeur in (("JavascriptCanOpenWindows", False), ("JavascriptCanAccessClipboard", False), ("JavascriptCanPaste", False),
-                            ("LocalContentCanAccessRemoteUrls", False), ("LocalContentCanAccessFileUrls", False), ("LocalStorageEnabled", False),
-                            ("PluginsEnabled", False), ("HyperlinkAuditingEnabled", False), ("ScreenCaptureEnabled", False),
-                            ("AllowRunningInsecureContent", False), ("AllowWindowActivationFromJavaScript", False), ("PdfViewerEnabled", False),
-                            ("NavigateOnDropEnabled", False), ("WebRTCPublicInterfacesOnly", True), ("DnsPrefetchEnabled", False),
-                            ("FullScreenSupportEnabled", False), ("AutoLoadImages", True), ("ErrorPageEnabled", False),
-                            ("ReadingFromCanvasEnabled", False), ("WebGLEnabled", True), ("Accelerated2dCanvasEnabled", True)):
-            if hasattr(A, nom):
-                r.setAttribute(getattr(A, nom), valeur)
-        # Toute permission demandée par la page est refusée.
-        if hasattr(self.page, "permissionRequested"):
-            self.page.permissionRequested.connect(lambda permission: permission.deny())
-        if hasattr(self.page, "featurePermissionRequested"):
-            self.page.featurePermissionRequested.connect(lambda origine, quoi: self.page.setFeaturePermission(origine, quoi, QWebEnginePage.PermissionPolicy.PermissionDeniedByUser))
-        for signal in ("fullScreenRequested", "registerProtocolHandlerRequested", "fileSystemAccessRequested", "desktopMediaRequested"):
-            if hasattr(self.page, signal):
-                getattr(self.page, signal).connect(lambda demande: demande.reject() if hasattr(demande, "reject") else None)
+        self.profil, self.barrage, self.page = moteur(self, Fichiers(lire_fichiers(dossier_page), self), Barrage(self), Page)
 
         self.passerelle = Passerelle(self._pont, piece, self)
         # Une page compromise peut détruire son pont (`deleteLater`, que Qt offre toujours) : la fenêtre n'aurait plus
