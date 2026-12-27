@@ -21,6 +21,7 @@ import { OrigineFaits } from "../memory/origine.js";
 import { InMemoryConversationStore } from "../memory/conversation-memory.js";
 import { RunningTurns } from "../api/running-turns.js";
 import { mountActualites } from "./actualites-routes.js";
+import { mountBourse } from "./bourse-routes.js";
 import { mountCouts } from "./couts-routes.js";
 import { Compteur } from "./couts.js";
 import { ReglagesStore } from "../settings/store.js";
@@ -55,6 +56,12 @@ describe("les routes des pages d'Igor en fenêtre, par la porte signée", () => 
         mountNotes(router, { store: () => notes, proprietaire: () => "camille", log: () => {} }, "app");
         mountMemoire(router, { memoire: fausseMemoire(), origines: new OrigineFaits(":memory:"), conversations: magasin, proprietaire: () => "camille", log: () => {} }, "app");
         mountActualites(router, { proprietaire: () => "camille", log: () => {}, actualites: async () => ({ titres: [{ titre: "Un titre inventé", source: "Journal fictif", lien: "https://exemple.invalid/a" }] }) as never }, "app");
+        mountBourse(router, {
+          proprietaire: () => "camille", log: () => {},
+          serie: async (nom, periode) => ({ nom, symbole: "X", devise: "EUR", cours: 10, variation_pct: 1, ouvert: true, periode, points: [{ t: 1, o: 1, h: 1, l: 1, c: 1 }] }) as never,
+          chercher: async (q) => [{ valeur: "FICT.PA", nom: q, place: "Paris", type: "action" }] as never,
+          actus: async () => [{ titre: "Un titre inventé", source: "Journal fictif", quand: null, lien: "https://exemple.invalid/b" }],
+        }, "app");
         mountCouts(router, { compteur: new Compteur({ reglages: reglagesCouts, log: () => undefined }), reglages: reglagesCouts, proprietaire: () => "camille", log: () => undefined }, "app");
       },
     });
@@ -69,7 +76,10 @@ describe("les routes des pages d'Igor en fenêtre, par la porte signée", () => 
     expect((await json(await borne("GET", "/me"))).admin).not.toBe(true);
   });
 
-  const LECTURES = ["/fils", "/memoire", "/notes?depuis=0", "/actualites", "/couts", "/couts/tarifs", "/reglages/coeur"];
+  // La Bourse dit les valeurs que le propriétaire suit : fermée au PC borné par le site lui-même (0.113.0), sans rien
+  // changer pour le téléphone ni pour le PC administrateur.
+  const LECTURES = ["/fils", "/memoire", "/notes?depuis=0", "/actualites", "/couts", "/couts/tarifs", "/reglages/coeur",
+    "/bourse", "/bourse/serie?nom=Fictive&periode=mois", "/bourse/chercher?q=fictive", "/bourse/actus?nom=Fictive"];
 
   it("chaque lecture du lot : le PC administrateur est admis comme le téléphone, le PC borné reçoit 403", async () => {
     for (const chemin of LECTURES) {
