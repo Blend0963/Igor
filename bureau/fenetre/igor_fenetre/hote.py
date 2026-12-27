@@ -42,7 +42,7 @@ FICHIERS = {
 }
 POLITIQUE = (b"default-src 'none'; script-src igor://maison; style-src igor://maison; img-src igor://maison; font-src igor://maison; "
              b"connect-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'")
-FOND = "#202020"
+FOND = "#1d1d1d"
 EN_COURS_MAX = 4            # demandes de la page en même temps
 MESSAGE = re.compile(rb"^maison(?: ([1-9]))?\n$")
 

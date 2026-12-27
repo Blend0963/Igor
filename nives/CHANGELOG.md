@@ -1,3 +1,18 @@
+## 0.115.0 — Le bureau du portable : verre clair et fond en relief
+
+La nouvelle apparence du bureau d'Igor sur le portable (croquis 223). Rien ne change pour la maison, le téléphone ni le mur.
+
+- **Un fond en relief** : des collines gris très sombre, la même image pour tous, remplacent l'ancien fond en bosses grises.
+- **La barre, allégée** : plus de bandeau sous la barre ; l'œil, le titre, les espaces, l'heure au centre, et à droite le Wi-Fi, le son et la pile. La pile et ses pictogrammes sont redessinés plus nets (fini le petit éclair à côté).
+- **Le verre liquide** : les panneaux (réglages, heure, lanceur, volet, notifications) sont posés comme des plaques de verre clair sur le fond — un fond flouté et un bord poli, à la place de l'ancien relief gris. Sur un portable sans carte graphique, un simple fond mat sombre prend le relais, sans casse.
+- **Des fenêtres mates et sans contour**, accordées au bureau.
+- **Les réglages rapides** : huit ronds (Wi-Fi, Bluetooth, tunnel, concentration, lampe, nuit, écran, avion), les glissières lumière/son/clavier, le son, le lecteur, l'énergie, et le pied de session (verrouiller, veille, redémarrer, éteindre). La lampe a quitté la barre pour les réglages : un appui l'allume, son nom ouvre la pièce.
+- **Les notifications à boutons** : chaque notification peut porter ses actions (Ouvrir, Réessayer, Autoriser, Ignorer…).
+- **Le bouton « Autoriser cette fois » des appareils USB** : il ne faisait rien et il fallait passer par le terminal. La demande de mot de passe (ou de doigt) s'ouvre maintenant comme prévu.
+- **L'appairage du portable ne plante plus** : le paquet du service oubliait tout un dossier (les pages agenda, rappels, notes…), ce qui faisait échouer « Présenter ce portable à Igor » avec une erreur. Le paquet est complet, et une vérification à la construction empêchera que ça revienne.
+- **L'accent ambre** marque ce qui est allumé ; le reste reste gris et calme.
+- **L'écran de verrouillage, refait** : le même fond en relief, un champ mat sans contour qui ne se montre qu'à la réponse (ambre pendant la vérification, rouge à l'échec). Et surtout, un message sobre et en français quand l'empreinte ou le mot de passe n'est pas reconnu — « Non reconnu, réessayez » — au lieu de l'ancien « Ce n'est pas ça ». Aucun texte anglais ne peut plus apparaître.
+
 ## 0.114.0 — Le bureau du portable, après son premier vrai démarrage
 
 Les premiers retours du bureau d'Igor sur un vrai portable. Rien ne change pour la maison ni pour le téléphone.
@@ -929,6 +944,10 @@ Les premiers retours du bureau d'Igor sur un vrai portable. Rien ne change pour 
 - **Les sondages** : quand Igor a besoin de votre avis avant d'agir (un réglage, un plan, une préférence), il vous propose des choix à toucher : un seul, ou plusieurs avec « Envoyer », et « Autre… » pour écrire votre propre réponse. Votre choix part comme un message normal, gardé dans le fil ; ensuite le sondage se fige et montre ce que vous avez choisi.
 - Tout cela seulement dans les fils écrits : jamais à la voix de la maison, à l'autoradio ni dans l'assistant vocal du téléphone. « Lire à voix haute » lit la question d'un sondage et ses choix, et saute les graphiques.
 - L'application Android affiche la même chose à partir de sa prochaine version.
+
+### La voiture sans webhook
+
+- **Plus besoin de l'identifiant secret du webhook de la voiture.** Sans lui, Igor remet les mesures de l'autoradio à Home Assistant par sa propre liaison, sous la forme de l'événement `igor_voiture`. Il faut seulement adapter le paquet `voiture` de Home Assistant (le déclencheur `webhook` devient un déclencheur d'événement). Si un webhook est encore réglé, il reste utilisé : rien ne change tant que vous ne l'enlevez pas.
 
 ## 0.70.1 — À l'oral, Igor parle comme quelqu'un qui parle
 

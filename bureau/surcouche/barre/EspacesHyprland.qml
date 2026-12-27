@@ -9,7 +9,7 @@ import qs.services
 Row {
     id: espaces
     property string ecran: ""          // le nom de l'écran de cette barre
-    spacing: 6
+    spacing: 7
 
     // Les panneaux s'ouvrent sur l'écran qui a le clavier.
     Binding { target: Bureau; property: "ecran"; value: Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "" }
@@ -24,8 +24,8 @@ Row {
             Rectangle {
                 id: forme
                 anchors.verticalCenter: parent.verticalCenter
-                width: point.modelData.active ? 26 : 8; height: 8; radius: 4
-                color: point.modelData.active ? Theme.texte : point.modelData.urgent ? Theme.rouge : zone.containsMouse ? Theme.doux : Theme.muet
+                width: point.modelData.active ? 22 : 7; height: 7; radius: 3.5
+                color: point.modelData.active ? Theme.texte : point.modelData.urgent ? Theme.rouge : zone.containsMouse ? Theme.doux : Qt.rgba(236 / 255, 231 / 255, 222 / 255, 0.34)
                 Behavior on width { NumberAnimation { duration: Theme.moyen; easing.type: Theme.courbe } }
                 Behavior on color { ColorAnimation { duration: Theme.court } }
             }

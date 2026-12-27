@@ -7,12 +7,15 @@
 #      « essai »). Lire cette heure demande un droit du système (CAP_NET_ADMIN) : c'est le SEUL qu'a l'unité, sous
 #      un compte à elle, système en lecture seule. Elle ne monte, ne coupe ni ne règle rien.
 #   2. l'avis (« igor-tunnel-avis », unité de votre session) : lit ce fichier et envoie « Tunnel de la maison
-#      connecté » (première connexion, puis chaque retour) et « Le tunnel n'arrive pas à se connecter » (après
-#      30 secondes d'essai, une fois par épisode).
+#      connecté » (première connexion, puis chaque retour) et « Le tunnel ne répond pas » (après 30 secondes
+#      d'essai, une fois par épisode), avec deux boutons : « Réessayer » lance « igor-tunnel relance », « Portail
+#      Wi-Fi » lance « igor-portail ». Ce sont les commandes de tunnel.nix, sans argument libre : votre compte demande
+#      une unité fixe du système, polkit ouvre la fenêtre d'administrateur. Aucun droit de plus ; jamais la pause.
 # La surcouche lit le même fichier pour le cadenas de la barre : elle n'appelle jamais « wg ».
 #
 # NON ESSAYÉ ICI : l'unité sous systemd (le droit CAP_NET_ADMIN donné à un compte sans privilège suffit-il à
-# « wg show » ? Sinon le cadenas reste sur « Connexion… » : dites-le), et tout cela avec un vrai tunnel.
+# « wg show » ? Sinon le cadenas reste sur « Connexion… » : dites-le), la fenêtre d'administrateur ouverte depuis
+# l'unité de session, et tout cela avec un vrai tunnel.
 { config, lib, pkgs, ... }:
 
 let
@@ -28,7 +31,9 @@ let
     exec ${pkgs.bash}/bin/bash ${script} ${argument}
   '';
   releve = envelopper "igor-tunnel-etat" [ pkgs.wireguard-tools ] "--releve";
-  avis = envelopper "igor-tunnel-avis" [ pkgs.libnotify ] "--avis";
+  # Les deux boutons n'existent qu'avec le coupe-circuit : sans lui, ces commandes ne sont pas là, et l'avis n'en a pas.
+  boutons = lib.optionals cfg.coupeCircuit [ cfg.commandes.tunnel cfg.commandes.portail config.systemd.package ];
+  avis = envelopper "igor-tunnel-avis" ([ pkgs.libnotify ] ++ boutons) "--avis";
 in
 {
   config = lib.mkIf (cfg.enable && config.igor.bureau.enable) {

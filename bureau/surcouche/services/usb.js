@@ -97,9 +97,12 @@ function encoreLeMeme(sortie, v, empreinte) {
 // Le compte n'a PAS le droit d'autoriser un appareil : la commande passe par polkit (pkexec), qui demande le mot de
 // passe d'administrateur ou le doigt. Aucun programme de la session ne peut donc autoriser un appareil en silence.
 // (Sans « -p » : rien n'est écrit dans les règles ; « pour toujours » reste un geste de terminal, documenté.)
-function commandeAutoriser(v) {
+// `bin` est le chemin ABSOLU d'usbguard (donné par le module NixOS) : pkexec remet un PATH « sûr » qui ne contient
+// pas le profil Nix, donc un simple « usbguard » y serait introuvable et l'autorisation échouerait en silence.
+function commandeAutoriser(v, bin) {
     var n = numero(v);
-    return n < 0 ? null : ["pkexec", "usbguard", "allow-device", String(n)];
+    var exe = typeof bin === "string" && bin !== "" ? bin : "usbguard";
+    return n < 0 ? null : ["pkexec", exe, "allow-device", String(n)];
 }
 
 // Le texte de la notification.

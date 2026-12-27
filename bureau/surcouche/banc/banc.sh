@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Le banc d'essai de la surcouche : un compositeur sans écran (sway, rendu logiciel), la surcouche en mode
-# démonstration, une capture. Ni flou ni Hyprland ici.
+# Le banc d'essai de la surcouche : un compositeur sans écran (sway), la surcouche en mode démonstration, une capture.
+# Ni Hyprland ni son flou ici. Et sans vraie carte graphique, Quickshell ne copie pas l'écran : les panneaux s'ouvrent avec
+# la simple teinte de repli. Pour voir la copie déviée, donnez dans IGOR_BANC_QUICKSHELL un quickshell bâti par banc/verre.nix.
 #
 #   nix shell nixpkgs#quickshell nixpkgs#sway nixpkgs#grim -c bash bureau/surcouche/banc/banc.sh [panneau] [fichier.png]
 #   … banc.sh tout        # toutes les captures, dans banc/captures/
@@ -57,7 +58,15 @@ polices="$(nix build --no-link --print-out-paths nixpkgs#barlow nixpkgs#rubik 2>
 export FONTCONFIG_FILE="$travail/fonts.conf"
 
 export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
-export LC_ALL=C.UTF-8 QT_QUICK_BACKEND=software QT_QPA_PLATFORM=wayland
+export LC_ALL=C.UTF-8 QT_QPA_PLATFORM=wayland
+# Le verre est un dessin de carte graphique : on en imite une par le logiciel (Mesa). IGOR_BANC_SANS_CARTE=1 : sans, comme
+# sur une machine qui n'en a pas (le verre devient un aplat sombre).
+if [ -n "${IGOR_BANC_SANS_CARTE:-}" ]; then
+    export QT_QUICK_BACKEND=software
+else
+    mesa="$(nix build --no-link --print-out-paths nixpkgs#mesa 2>/dev/null | head -1)"
+    export __EGL_VENDOR_LIBRARY_DIRS="$mesa/share/glvnd/egl_vendor.d" LIBGL_DRIVERS_PATH="$mesa/lib/dri" GBM_BACKENDS_PATH="$mesa/lib/gbm" LIBGL_ALWAYS_SOFTWARE=1
+fi
 unset HYPRLAND_INSTANCE_SIGNATURE
 printf 'output HEADLESS-1 resolution %s\noutput * bg #141416 solid_color\n' "$ecran" > "$travail/sway.conf"
 # Le banc arrête SON compositeur quoi qu'il arrive (fin normale, échec, interruption) : il le reconnaît à son fichier de
@@ -69,15 +78,18 @@ sleep 4
 export WAYLAND_DISPLAY="$(ls "$XDG_RUNTIME_DIR" | grep -m1 '^wayland-[0-9]*$')"
 [ -n "$WAYLAND_DISPLAY" ] || { echo "sway n'a pas démarré :" >&2; cat "$travail/sway.log" >&2; kill $S 2>/dev/null; exit 1; }
 
-IGOR_DEMO=1 IGOR_OUVRIR="$ouvrir" quickshell -p "$surcouche/shell.qml" > "$travail/qs.log" 2>&1 & Q=$!
+IGOR_DEMO=1 IGOR_OUVRIR="$ouvrir" ${IGOR_BANC_QUICKSHELL:-quickshell} -p "$surcouche/shell.qml" > "$travail/qs.log" 2>&1 & Q=$!
 sleep "${IGOR_BANC_ATTENTE:-7}"
 mkdir -p "$(dirname "$sortie")"
 grim "$sortie"; code=$?
 kill $Q $S 2>/dev/null; wait $Q $S 2>/dev/null
 
 cp "$travail/qs.log" "$ici/qs.log"
-# Le journal doit être propre : aucune erreur ni avertissement.
-if grep -E "WARN|ERROR|warning|error|Error" "$travail/qs.log"; then
+# Le journal doit être propre : aucune erreur ni avertissement. On tolère la seule plainte propre au banc sans vraie
+# carte graphique (dmabuf absent, repli SHM) : sur le portable, elle n'arrive pas.
+bruit='quickshell.wayland.buffer(\.dmabuf)?: (Failed to (find render device|query render formats)|Render format initialization failed)'
+# Le journal est colorisé (codes ANSI) : on les retire avant de filtrer, sinon « .dmabuf<ANSI>: » ne correspond pas.
+if sed 's/\x1b\[[0-9;]*m//g' "$travail/qs.log" | grep -E "WARN|ERROR|warning|error|Error" | grep -vE "$bruit"; then
     echo "→ le journal de quickshell n'est pas propre (voir $ici/qs.log)" >&2; code=1
 fi
 rm -rf "$travail"

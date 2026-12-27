@@ -13,6 +13,8 @@ let chromium;
 try { ({ chromium } = require("playwright")); } catch (e) { console.error("Playwright est absent : npm install -g playwright && npx playwright install chromium ; puis NODE_PATH=$(npm root -g)"); process.exit(2); }
 
 const ici = dirname(fileURLToPath(import.meta.url)), PAGE = join(ici, "..", "page"), SORTIE = join(ici, "..", "banc", "captures");
+// Barlow et Rubik du dépôt, ajoutées pour les captures seulement : sur le portable, ce sont celles du système.
+const POLICES = join(ici, "..", "..", "..", "nives", "rootfs", "opt", "nives", "frontend", "fonts");
 mkdirSync(SORTIE, { recursive: true });
 const TYPES = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8" };
 const POLITIQUE = /POLITIQUE = \(b"([^"]+)"\s+b"([^"]+)"\)/.exec(readFileSync(join(ici, "..", "igor_fenetre", "hote.py"), "utf8"));
@@ -84,6 +86,7 @@ async function ouvrir(S, taille) {
     const u = new URL(route.request().url());
     if (u.origin !== "http://maison.essai") { dehors.push(u.href); return route.abort(); }
     const nom = u.pathname.slice(1) || "index.html";
+    if (nom.startsWith("__polices/") && /^__polices\/[a-z0-9-]+\.woff2$/.test(nom)) return route.fulfill({ status: 200, contentType: "font/woff2", body: readFileSync(join(POLICES, nom.slice(10))) });
     if (nom === "qwebchannel.js") return route.fulfill({ status: 200, contentType: TYPES.js, body: FAUX_PONT, headers: { "Content-Security-Policy": CSP } });
     if (!/^[a-z]+\.(html|js|css)$/.test(nom)) { dehors.push(u.href); return route.abort(); }
     let corps; try { corps = readFileSync(join(PAGE, nom)); } catch (e) { dehors.push(u.href); return route.abort(); }
@@ -94,6 +97,8 @@ async function ouvrir(S, taille) {
   await page.exposeFunction("__service", (texte) => JSON.stringify(S.repondre(texte)));
   await page.goto("http://maison.essai/index.html");
   await page.waitForFunction("window.__pret === true");
+    await page.evaluate(async (liste) => { for (const [famille, fichier, poids] of liste) { const f = new FontFace(famille, "url(/__polices/" + fichier + ")", { weight: poids }); document.fonts.add(await f.load()); } },
+      [["Barlow", "barlow-latin-300-normal.woff2", "300"], ["Barlow", "barlow-latin-400-normal.woff2", "400"], ["Barlow", "barlow-latin-500-normal.woff2", "500"], ["Rubik", "rubik-latin-400-normal.woff2", "400"], ["Rubik", "rubik-latin-500-normal.woff2", "500"]]).catch(() => {});
   return { page, dehors, erreurs, contexte };
 }
 const calme = async (page) => { await page.waitForTimeout(250); await page.evaluate("new Promise((ok) => { let a = -1, n = 0; const m = document.querySelector('#maq canvas'); if (!m) return ok(); const t = setInterval(() => { const b = m.toDataURL().length; n = a === b ? n + 1 : 0; a = b; if (n >= 3) { clearInterval(t); ok(); } }, 250); setTimeout(() => { clearInterval(t); ok(); }, 9000); })"); };

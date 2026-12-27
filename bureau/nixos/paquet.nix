@@ -28,7 +28,9 @@ python3Packages.buildPythonApplication {
 
   # Les essais se lancent depuis le dépôt (python3 -m pytest -q bureau/tests), pas pendant la construction.
   doCheck = false;
-  pythonImportsCheck = [ "igor_bureau" ];
+  # On importe aussi un sous-paquet : si l'empaquetage oubliait « igor_bureau.pages », la construction échouerait
+  # ici au lieu de laisser le service planter au démarrage (ModuleNotFoundError à l'appairage).
+  pythonImportsCheck = [ "igor_bureau" "igor_bureau.pages" ];
 
   meta = {
     description = "Igor sur le PC : le service de session, la commande igor et l'appairage";

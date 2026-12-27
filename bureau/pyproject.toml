@@ -16,5 +16,5 @@ essais = ["pytest>=7"]
 igor = "igor_bureau.cli:main"
 igor-bureau = "igor_bureau.__main__:main"
 
-[tool.setuptools]
-packages = ["igor_bureau"]
+[tool.setuptools.packages.find]
+include = ["igor_bureau*"]

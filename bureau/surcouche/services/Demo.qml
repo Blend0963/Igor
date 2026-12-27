@@ -26,7 +26,6 @@ Singleton {
         { chemin: "", nom: "plan-bureau.pdf", dossier: "Documents", estDossier: false }
     ]
     readonly property string titreFenetre: "igor.nix"
-    readonly property string heure: "21:14 • sam. 26 déc."
     // Le panneau de l'heure : des rendez-vous, des rappels et un temps inventés.
     function _a(jour, h, m) { return new Date(2026, 11, jour, h, m || 0).getTime(); }
     readonly property var occurrences: [

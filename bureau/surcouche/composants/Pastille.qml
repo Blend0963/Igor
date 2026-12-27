@@ -1,47 +1,42 @@
 import QtQuick
 import qs
 
-// Une pastille de la barre : un pictogramme et quelques mots. ton : "" (doux), "ambre", "vert", "clair", "rouge".
+// Un signe de la barre : un pictogramme, et quelques mots seulement quand il y a quelque chose à dire.
+// ton : "" (clair), "ambre", "vert", "rouge".
 Item {
     id: pastille
     property string icone: ""
+    property string fond: ""          // un second pictogramme, pâle, dessous (les arcs éteints du signal)
     property string texte: ""
     property string ton: ""
+    property bool eteint: false
     signal active()
     signal autre()      // clic du milieu ou clic droit
+    signal molette(real sens)
 
-    readonly property color _couleur: ton === "rouge" ? Theme.rougeClair : ton === "ambre" ? Theme.ambreClair : ton === "vert" ? Theme.vertClair : ton === "clair" ? Theme.texte : Theme.doux
+    readonly property color _couleur: ton === "rouge" ? Theme.rougeClair : ton === "ambre" ? Theme.ambreClair : ton === "vert" ? Theme.vert : Theme.texte
     height: 30
-    width: rang.width + 22
-    opacity: zone.pressed ? 0.7 : 1
+    width: rang.width + 14
+    opacity: zone.pressed ? 0.6 : eteint ? 0.45 : 1
     Behavior on opacity { NumberAnimation { duration: Theme.court } }
 
-    Rectangle {
-        anchors.fill: parent
-        radius: 15
-        visible: pastille.ton === "ambre" || pastille.ton === "rouge" || zone.containsMouse
-        color: pastille.ton === "ambre" ? Qt.rgba(226 / 255, 169 / 255, 74 / 255, 0.14) : pastille.ton === "rouge" ? Qt.rgba(229 / 255, 50 / 255, 59 / 255, 0.16) : Qt.rgba(1, 1, 1, 0.05)
-        border.width: pastille.ton === "ambre" || pastille.ton === "rouge" ? 1 : 0
-        border.color: pastille.ton === "rouge" ? Qt.rgba(229 / 255, 50 / 255, 59 / 255, 0.5) : Qt.rgba(226 / 255, 169 / 255, 74 / 255, 0.35)
-        antialiasing: true
-    }
+    Matiere { anchors.fill: parent; genre: "rien"; rayon: 15; survol: zone.containsMouse }
     Row {
         id: rang
         anchors.centerIn: parent
         spacing: 7
-        Icone { nom: pastille.icone; taille: 15; couleur: pastille._couleur; anchors.verticalCenter: parent.verticalCenter }
-        Texte {
-            text: pastille.texte
-            color: pastille._couleur
-            font.family: Theme.chiffres
-            font.pixelSize: 13
-            font.weight: Font.Medium
+        Item {
+            width: 19; height: 19
             anchors.verticalCenter: parent.verticalCenter
+            Icone { taille: 19; nom: pastille.fond; couleur: Qt.rgba(236 / 255, 231 / 255, 222 / 255, 0.3) }
+            Icone { taille: 19; nom: pastille.icone; couleur: pastille._couleur }
         }
+        Texte { visible: text !== ""; text: pastille.texte; color: pastille._couleur; font.pixelSize: 14; font.weight: Font.Medium; anchors.verticalCenter: parent.verticalCenter }
     }
     MouseArea {
         id: zone; anchors.fill: parent; hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
         onClicked: mouse => { if (mouse.button === Qt.LeftButton) pastille.active(); else pastille.autre(); }
+        onWheel: wheel => { if (wheel.angleDelta.y !== 0) pastille.molette(wheel.angleDelta.y > 0 ? 1 : -1); }
     }
 }

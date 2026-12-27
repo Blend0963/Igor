@@ -92,7 +92,7 @@ Le dossier `bureau/surcouche/` est le bureau visible : la barre, le volet d'Igor
 
 Les raccourcis de Hyprland n'appellent que cette commande. **À la construction, le module vérifie que chaque geste demandé par un raccourci existe dans la surcouche** (il lit `surcouche/Commandes.qml`) : sinon la construction s'arrête avec un message. Les touches de son et de luminosité passent par la surcouche pour que son indicateur apparaisse ; **si elle ne répond pas, la commande règle le son ou l'écran elle-même** (`wpctl`, `brightnessctl`).
 
-Le flou de Hyprland est demandé pour les quatre calques de la surcouche, par leur nom : `igor-barre`, `igor-panneaux`, `igor-notifications`, `igor-indicateur`.
+Le flou de Hyprland est demandé calque par calque, par leur nom : `igor-notifications` et `igor-indicateur` (le verre vivant), et `igor-panneaux` en secours (la surcouche dessine elle-même le verre de ses panneaux). `igor-barre` n'a pas de matière, donc pas de flou.
 
 **La lumière de nuit** est le service de session `hyprsunset.service`, fourni par le module ; il ne démarre pas seul, c'est la tuile des réglages rapides qui le démarre et l'arrête. Sa couleur : `igor.bureau.nuit.temperature` (4000 par défaut).
 

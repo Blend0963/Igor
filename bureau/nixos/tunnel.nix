@@ -215,10 +215,30 @@ let
     rm -f ${etatPause}
     timeout 20 systemctl start ${unite} || true
   '';
+  # ----- igor-tunnel relance : le tunnel redémarre, le coupe-circuit RESTE FERMÉ -----
+  # C'est aussi le bouton « Réessayer » de l'avis « Le tunnel ne répond pas » (tunnel-etat.nix). Une unité fixe, sans
+  # argument, demandée par votre compte comme les deux autres (polkit). Pendant une pause ou un portail, elle ne fait
+  # rien : ces deux-là relancent le tunnel eux-mêmes en se refermant.
+  uniteRelance = "igor-tunnel-relance.service";
+  # Lancé en root par l'unité, sans argument. Elle n'ouvre jamais rien : elle vérifie d'abord que les deux listes
+  # qui ouvrent le coupe-circuit sont vides ; si les règles ne sont pas là, elle ne touche pas au tunnel.
+  relancer = pkgs.writeShellScript "igor-tunnel-relancer" ''
+    set -u
+    if [ -e ${etatPause} ]; then echo "Coupe-circuit en pause : rien à relancer."; exit 0; fi
+    for u in ${unitePause} igor-portail.service; do
+      case "$(systemctl is-active "$u")" in
+        active|activating|deactivating|reloading) echo "$u est en cours : rien à relancer."; exit 0 ;;
+      esac
+    done
+    ${nft} flush set inet ${table} portail || exit 1
+    ${nft} flush set inet ${table} pause || exit 1
+    exec timeout 45 systemctl restart ${unite}
+  '';
   tunnel = pkgs.writeShellScriptBin "igor-tunnel" ''
     usage() {
       echo "Usage : igor-tunnel pause     suspend le coupe-circuit (panne de la maison) : tout sort à découvert" >&2
       echo "        igor-tunnel reprise   remet le coupe-circuit, puis relance le tunnel" >&2
+      echo "        igor-tunnel relance   redémarre le tunnel, coupe-circuit fermé" >&2
       echo "        igor-tunnel etat      dit où l'on en est" >&2
       exit 2
     }
@@ -249,6 +269,11 @@ let
           echo "(« systemctl status ${unite} » ; « igor-tunnel pause » pour ressortir à découvert.)" >&2
           exit 3
         fi ;;
+      relance)
+        if [ -e ${etatPause} ]; then echo "Le coupe-circuit est en pause : igor-tunnel reprise le referme et relance le tunnel." >&2; exit 1; fi
+        # Le mot de passe administrateur (ou l'empreinte) est demandé par polkit.
+        systemctl start ${uniteRelance} || { echo "Le tunnel n'a pas pu être relancé ; le coupe-circuit est toujours fermé." >&2; exit 1; }
+        echo "Tunnel relancé, coupe-circuit fermé. Le cadenas de la barre passe au vert quand la maison répond." ;;
       etat)
         if [ -e ${etatPause} ]; then
           echo "HORS TUNNEL : le coupe-circuit est en pause, tout le portable sort à découvert. Pour reprendre : igor-tunnel reprise"
@@ -351,7 +376,17 @@ in
 
       # --- igor-portail : desserrer deux minutes pour la page d'accueil d'un Wi-Fi ; igor-tunnel : la pause ---
       environment.systemPackages = [ portail tunnel ];
-      igor.tunnel.commandes = { inherit suspendre reprendre tunnel; };
+      igor.tunnel.commandes = { inherit suspendre reprendre relancer tunnel portail; };
+      systemd.services.igor-tunnel-relance = {
+        description = "Redémarre le tunnel de la maison, coupe-circuit fermé";
+        path = [ pkgs.coreutils config.systemd.package ];
+        after = [ "nftables.service" ];
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = "${relancer}";
+          TimeoutStartSec = 60;
+        };
+      };
       systemd.services.igor-tunnel-pause = {
         description = "Pause du coupe-circuit (panne de la maison) : tout sort à découvert jusqu'à la reprise";
         path = [ pkgs.coreutils config.systemd.package ];

@@ -11,8 +11,7 @@ import qs.services
 // et rien de la maison n'est choisi sans les flèches ou la souris (Entrée ne bascule pas un appareil par surprise).
 Panneau {
     id: lanceur
-    rayon: 30
-    bord: 16
+    bord: 12
     height: colonne.height + 2 * bord
     property real hauteurMax: 700          // la place sous le champ, donnée par le calque
 
@@ -30,24 +29,19 @@ Panneau {
     readonly property var fils: actif && texte.length >= 2 && Fils.pour === texte.slice(0, 200) ? Fils.resultats : []
     onTexteChanged: { cle = ""; if (actif) { Maison.chercher(texte); Fichiers.chercher(texte); Fils.chercher(texte); } }
 
-    // Les lignes, dans l'ordre de l'écran : { genre: "titre" | "appli" | "maison" | "fichier" | "igor", cle, … }
+    // Les lignes, dans l'ordre de l'écran : { genre: "fenetre" | "page" | "appli" | "maison" | "fichier" | "fil" | "igor", cle, … }
     readonly property var lignes: {
         var l = [], i;
-        if (fenetre || pagesIgor.length > 0) l.push({ genre: "titre", cle: "", titre: "Igor" });
         if (fenetre) l.push({ genre: "fenetre", cle: "fenetre", objet: null });
         for (i = 0; i < pagesIgor.length; i++) l.push({ genre: "page", cle: "p:" + pagesIgor[i].nom, objet: pagesIgor[i] });
-        if (applis.length > 0) l.push({ genre: "titre", cle: "", titre: "Applications" });
         for (i = 0; i < applis.length; i++) l.push({ genre: "appli", cle: "a:" + i + ":" + applis[i].name, objet: applis[i] });
-        if (maison.length > 0) l.push({ genre: "titre", cle: "", titre: "Maison" });
         for (i = 0; i < maison.length; i++) l.push({ genre: "maison", cle: "m:" + maison[i].id, objet: maison[i] });
-        if (fichiers.length > 0) l.push({ genre: "titre", cle: "", titre: "Fichiers" });
         for (i = 0; i < fichiers.length; i++) l.push({ genre: "fichier", cle: "f:" + i + ":" + fichiers[i].chemin, objet: fichiers[i] });
-        if (fils.length > 0) l.push({ genre: "titre", cle: "", titre: "Fils" });
         for (i = 0; i < fils.length; i++) l.push({ genre: "fil", cle: "t:" + fils[i].id, objet: fils[i] });
-        if (igor) { l.push({ genre: "titre", cle: "", titre: fenetre || pagesIgor.length > 0 ? "Demander" : "Igor" }); l.push({ genre: "igor", cle: "igor", objet: null }); }
+        if (igor) l.push({ genre: "igor", cle: "igor", objet: null });
         return l;
     }
-    readonly property var choix: lignes.filter(l => l.genre !== "titre")
+    readonly property var choix: lignes
     property string cle: ""                // la ligne choisie ; "" : la fenêtre « Maison », la première application, sinon « Demander à Igor »
     readonly property string cleParDefaut: fenetre ? "fenetre" : pagesIgor.length > 0 ? "p:" + pagesIgor[0].nom : applis.length > 0 ? "a:0:" + applis[0].name : igor ? "igor" : ""
     readonly property string choisie: {
@@ -89,7 +83,7 @@ Panneau {
         if (t.texte !== "") morceaux.push(t.texte);
         if (t.piece !== "") morceaux.push(t.piece);
         if (choisi && t.commandable) morceaux.push("Entrée pour " + (t.type === "volet" ? "basculer" : t.actif ? "éteindre" : "allumer"));
-        return morceaux.join(" · ");
+        return morceaux.join(", ");
     }
 
     Column {
@@ -98,22 +92,21 @@ Panneau {
 
         Item {
             width: parent.width; height: 58
-            Matiere { anchors.fill: parent; genre: "creux"; rayon: 22 }
-            Oeil { id: oeil; x: 20; anchors.verticalCenter: parent.verticalCenter; taille: 24 }
+            Oeil { id: oeil; x: 14; anchors.verticalCenter: parent.verticalCenter; taille: 24 }
             Texte {
-                anchors.left: oeil.right; anchors.leftMargin: 14; anchors.verticalCenter: parent.verticalCenter
+                x: 52; anchors.verticalCenter: parent.verticalCenter
                 visible: saisie.text === ""
-                text: "Chercher, lancer, demander…"; color: Theme.muet
-                font.pixelSize: 24; font.weight: Font.Light
+                text: "Chercher, lancer, demander"; color: Theme.doux
+                font.pixelSize: 23
             }
             TextInput {
                 id: saisie
-                anchors.left: oeil.right; anchors.leftMargin: 14
-                anchors.right: parent.right; anchors.rightMargin: 20
+                x: 52; width: parent.width - x - 14
                 anchors.verticalCenter: parent.verticalCenter
                 clip: true
+                cursorDelegate: Curseur {}
                 color: Theme.texte
-                font.family: Theme.police; font.pixelSize: 24; font.weight: Font.Light
+                font.family: Theme.police; font.pixelSize: 23
                 renderType: Text.NativeRendering
                 selectionColor: Theme.muet; selectedTextColor: Theme.texte
                 maximumLength: 2000
@@ -123,6 +116,7 @@ Panneau {
                 Keys.onTabPressed: lanceur.demanderIgor()
             }
         }
+        Item { visible: lanceur.choix.length > 0; width: 1; height: 8 }
 
         Flickable {
             id: liste
@@ -132,7 +126,7 @@ Panneau {
             clip: contentHeight > height
             boundsBehavior: Flickable.StopAtBounds
             function montrer(item) {
-                if (item.y < contentY) contentY = Math.max(0, item.y - 38);
+                if (item.y < contentY) contentY = Math.max(0, item.y);
                 else if (item.y + item.height > contentY + height) contentY = item.y + item.height - height;
             }
             Column {
@@ -143,26 +137,24 @@ Panneau {
                     Item {
                         id: rangee
                         required property var modelData
-                        readonly property bool titre: modelData.genre === "titre"
-                        readonly property bool choisi: !titre && lanceur.choisie === modelData.cle
+                        readonly property bool choisi: lanceur.choisie === modelData.cle
                         readonly property var o: modelData.objet
                         width: rangees.width
-                        height: titre ? 38 : 50
+                        height: 54
                         onChoisiChanged: if (choisi) liste.montrer(rangee)
-                        Etiquette { visible: rangee.titre; x: 14; y: 16; text: rangee.titre ? rangee.modelData.titre : ""; font.pixelSize: 11 }
                         Resultat {
-                            visible: !rangee.titre
                             anchors.fill: parent
+                            igor: rangee.modelData.genre === "igor"
                             choisi: rangee.choisi
-                            titre: rangee.titre ? "" : rangee.modelData.genre === "igor" ? "Demander à Igor : « " + lanceur.texte + " »" : rangee.modelData.genre === "fenetre" ? "Maison" : rangee.modelData.genre === "page" ? rangee.o.libelle : rangee.modelData.genre === "appli" ? rangee.o.name : rangee.modelData.genre === "fil" ? rangee.o.titre : rangee.o.nom
+                            titre: rangee.modelData.genre === "igor" ? "Demander à Igor : « " + lanceur.texte + " »" : rangee.modelData.genre === "fenetre" ? "Maison" : rangee.modelData.genre === "page" ? rangee.o.libelle : rangee.modelData.genre === "appli" ? rangee.o.name : rangee.modelData.genre === "fil" ? rangee.o.titre : rangee.o.nom
                             detail: {
                                 var g = rangee.modelData.genre;
-                                if (g === "appli") return rangee.o.genericName || rangee.o.comment || "application";
+                                if (g === "appli") return "Application";
                                 if (g === "maison") return lanceur.detailMaison(rangee.o, rangee.choisi);
-                                if (g === "fichier") return rangee.o.dossier;
-                                if (g === "fil") return rangee.o.extrait;
-                                if (g === "fenetre") return "la maquette et toutes les pièces";
-                                if (g === "page") return "une page d'Igor, en fenêtre";
+                                if (g === "fichier") return rangee.o.dossier || "Fichier";
+                                if (g === "fil") return "Fil de discussion";
+                                if (g === "fenetre") return "La maquette et les pièces";
+                                if (g === "page") return "Page d'Igor";
                                 return "";
                             }
                             picto: {
@@ -176,7 +168,7 @@ Panneau {
                             }
                             image: rangee.modelData.genre !== "appli" || rangee.o.picto || !rangee.o.icon ? "" : Quickshell.iconPath(rangee.o.icon, true)
                             allume: rangee.modelData.genre === "maison" && rangee.o.actif
-                            touche: rangee.modelData.genre === "igor" ? "Tab" : rangee.choisi ? "Entrée" : ""
+                            touche: rangee.modelData.genre === "igor" ? "Tab" : ""
                             onSurvol: lanceur.cle = rangee.modelData.cle
                             onActive: lanceur.valider(rangee.modelData.cle)
                         }
@@ -189,12 +181,12 @@ Panneau {
             width: parent.width; height: 50
             Texte { x: 14; anchors.verticalCenter: parent.verticalCenter; color: Theme.doux; text: "Rien de ce nom." }
         }
-        Item { width: 1; height: 4 }
     }
 
     component Resultat: Item {
         id: resultat
         property bool choisi: false
+        property bool igor: false
         property string titre: ""
         property string detail: ""
         property string picto: ""
@@ -203,37 +195,33 @@ Panneau {
         property bool allume: false
         signal active()
         signal survol()
-        height: 50
 
         Rectangle {
-            anchors.fill: parent; radius: 16; color: "white"
-            opacity: resultat.choisi ? 0.08 : 0
+            anchors.fill: parent; radius: 18; color: "white"; antialiasing: true
+            opacity: resultat.choisi ? 0.12 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.court } }
         }
         Item {
             id: rond
             x: 14; anchors.verticalCenter: parent.verticalCenter
-            width: 32; height: 32
-            Matiere { anchors.fill: parent; genre: "bosse"; rayon: 10 }
-            Icone { anchors.centerIn: parent; taille: 16; nom: resultat.image === "" ? (resultat.picto || "grille") : ""; couleur: resultat.allume ? Theme.ambreClair : Theme.doux }
-            Image { anchors.centerIn: parent; width: 20; height: 20; sourceSize: Qt.size(40, 40); visible: resultat.image !== ""; source: resultat.image; asynchronous: true }
+            width: 34; height: 34
+            Matiere { anchors.fill: parent; visible: !resultat.igor && resultat.image === ""; genre: resultat.allume ? "ambre" : ""; rayon: 11 }
+            Oeil { visible: resultat.igor; anchors.centerIn: parent; taille: 20 }
+            Icone { anchors.centerIn: parent; taille: 20; nom: resultat.igor || resultat.image !== "" ? "" : (resultat.picto || "grille"); couleur: resultat.allume ? Theme.surAmbre : Theme.texte }
+            Image { anchors.centerIn: parent; width: 32; height: 32; sourceSize: Qt.size(64, 64); visible: resultat.image !== ""; source: resultat.image; asynchronous: true }
         }
-        Row {
+        Texte {
             anchors.left: rond.right; anchors.leftMargin: 14
-            anchors.right: clef.left; anchors.rightMargin: 10
+            anchors.right: details.left; anchors.rightMargin: 14
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 8
-            clip: true
-            Texte { id: nom; text: resultat.titre; font.weight: Font.Medium; width: Math.min(implicitWidth, parent.width) }
-            Texte { text: resultat.detail; color: Theme.doux; font.pixelSize: 13; anchors.baseline: nom.baseline; width: Math.max(0, Math.min(implicitWidth, parent.width - nom.width - 8)) }
+            text: resultat.titre; font.pixelSize: 16; font.weight: Font.Medium
+            color: resultat.igor && !resultat.choisi ? Theme.doux : Theme.texte
         }
-        Rectangle {
-            id: clef
-            visible: resultat.touche !== ""
-            anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
-            width: visible ? motClef.implicitWidth + 16 : 0; height: 20; radius: 8
-            color: Qt.rgba(1, 1, 1, 0.07)
-            Texte { id: motClef; anchors.centerIn: parent; text: resultat.touche; color: Theme.doux; font.family: Theme.chiffres; font.pixelSize: 11; font.weight: Font.Medium }
+        Texte {
+            id: details
+            anchors.right: parent.right; anchors.rightMargin: 16; anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(implicitWidth, resultat.width * 0.45)
+            text: resultat.touche !== "" ? resultat.touche : resultat.detail; color: Theme.doux; font.pixelSize: 14
         }
         MouseArea { anchors.fill: parent; hoverEnabled: true; onPositionChanged: resultat.survol(); onClicked: resultat.active() }
     }

@@ -56,3 +56,12 @@ function ciel(code) {
     if (code >= 51 && code <= 82) return "pluie";
     return "nuage";
 }
+var MOTS = { soleil: "du soleil", nuage: "des nuages", pluie: "de la pluie", neige: "de la neige", orage: "de l'orage", brouillard: "du brouillard" };
+function mot(code) { return code === 2 ? "des éclaircies" : MOTS[ciel(code)]; }
+// Le temps en une ligne : « des nuages, de la pluie demain ». Demain n'est dit que s'il change.
+function temps(jours, aujourdhui) {
+    var a = null, d = null, demain = jourVoisin(aujourdhui, 1);
+    (jours || []).forEach(function (j) { if (j.date === aujourdhui) a = j; else if (j.date === demain) d = j; });
+    if (!a) return "";
+    return mot(a.code) + (!d ? "" : mot(d.code) === mot(a.code) ? ", demain aussi" : ", " + mot(d.code) + " demain");
+}

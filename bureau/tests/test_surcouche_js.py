@@ -163,3 +163,8 @@ def test_la_commande_est_fixe_sans_permanence_et_passe_par_la_confirmation_d_adm
     assert js("usb.js", "commandeAutoriser", 12) == ["pkexec", "usbguard", "allow-device", "12"]
     assert js("usb.js", "commandeAutoriser", "007") == ["pkexec", "usbguard", "allow-device", "7"]
     assert "-p" not in js("usb.js", "commandeAutoriser", 999999)
+    # Le chemin absolu d'usbguard (donné par le module NixOS) est utilisé tel quel : pkexec remet un PATH « sûr »
+    # sans le profil Nix, où un simple « usbguard » serait introuvable et l'autorisation échouerait en silence.
+    assert js("usb.js", "commandeAutoriser", 12, "/nix/store/abc-usbguard/bin/usbguard") == \
+        ["pkexec", "/nix/store/abc-usbguard/bin/usbguard", "allow-device", "12"]
+    assert js("usb.js", "commandeAutoriser", 12, "") == ["pkexec", "usbguard", "allow-device", "12"]
