@@ -417,6 +417,7 @@ faire_vm() {
   garder || return 1
   proposer igor.portable navigateurIsole.enable "le navigateur isolé, pour la banque (igor-navigateur-banque)"
   proposer igor.portable machineJetable.enable "la machine jetable, pour ouvrir un fichier ou un lien douteux (igor-jetable ; environ 1,2 Go)"
+  proposer igor.portable machines.enable "les machines que l'on garde, avec le système de votre choix (GNOME Boxes ; environ 1,5 Go)"
   if est_allume igor.tunnel enable; then proposer igor.portable whonix.enable "Whonix, un navigateur jetable où tout passe par Tor (compter 8 Go de mémoire libre)"
   else dire "Whonix ne sort que par le tunnel de la maison : allumez-le d'abord (sudo igor-suite tunnel), puis revenez ici."; fi
   appliquer || return 1
@@ -501,6 +502,7 @@ faire_etat() {
   dit "USBGuard" est_allume igor.portable usbguard.enable
   dit "le navigateur isolé" est_allume igor.portable navigateurIsole.enable
   dit "la machine jetable" est_allume igor.portable machineJetable.enable
+  dit "les machines que l'on garde" est_allume igor.portable machines.enable
   dit "Whonix" est_allume igor.portable whonix.enable
   if est_allume igor.portable whonix.enable; then dit "les images de Whonix" images_la; fi
   dit "la clé FIDO2 au démarrage" est_allume igor.portable.demarrage cleFido.enable

@@ -23,7 +23,7 @@ let
     else map (m: builtins.elemAt m 0)
       (builtins.filter builtins.isList (builtins.split "function ([A-Za-z]+)\\(\\)" (builtins.readFile commandes)));
   # Ceux que la commande « igor-surcouche » laisse passer (voir outils.nix) ; « lancer » démarre la surcouche.
-  gestesPermis = [ "parler" "volet" "lanceur" "concentration" "telephone" "reglages" "aide" "ecran" "fermer"
+  gestesPermis = [ "parler" "volet" "lanceur" "concentration" "telephone" "reglages" "aide" "ecran" "machines" "fermer"
                    "sonPlus" "sonMoins" "muet" "lumierePlus" "lumiereMoins" "voixDebut" "voixFin" ];
   surcouche = geste:
     assert lib.assertMsg (geste == "lancer" || lib.elem geste gestesPermis)
@@ -208,6 +208,7 @@ let
     hl.bind("SUPER + C", lancer(${surcouche "concentration"}))
     hl.bind("SUPER + T", lancer(${surcouche "telephone"}))
     hl.bind("SUPER + R", lancer(${surcouche "reglages"}))
+    hl.bind("SUPER + O", lancer(${surcouche "machines"}))
     hl.bind("SUPER + F1", lancer(${surcouche "aide"}))
     ${lib.optionalString (cfg.maison.commande != null) ''
     -- La fenêtre « Maison » : une commande fixe, sans argument libre. Déjà ouverte, elle revient devant : Hyprland
@@ -356,6 +357,15 @@ let
     end)
     -- F10 (mode avion) est traité par le noyau ; F11 envoie « Impr » (capture, plus haut) ;
     -- Fn + Espace (clavier éclairé) est traité par le portable lui-même.
+
+    ---------------------------------------------------------------- les écrans choisis dans les réglages rapides
+    -- Fabriqué par « igor-ecrans » (place, résolution, taille, recopie de chaque écran) ; vos réglages, eux, passent après.
+    local ecrans = (os.getenv("HOME") or "") .. "/.config/hypr/igor-ecrans.lua"
+    local e = io.open(ecrans, "r")
+    if e then
+      e:close()
+      sur("les écrans choisis", function() dofile(ecrans) end)
+    end
 
     ---------------------------------------------------------------- vos réglages
     local perso = (os.getenv("HOME") or "") .. "/.config/hypr/perso.lua"

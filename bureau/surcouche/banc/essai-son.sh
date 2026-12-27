@@ -23,6 +23,7 @@ wireplumber -c "$wp/share/wireplumber/wireplumber.conf" > "$t/wp.log" 2>&1 & pid
 pipewire-pulse > "$t/pp.log" 2>&1 & pids="$pids $!"; sleep 2
 pactl load-module module-null-sink sink_name=factice > "$t/node.log" 2>&1; sleep 2
 wpctl set-volume @DEFAULT_AUDIO_SINK@ 40% 2>>"$t/node.log"
+pactl load-module module-null-sink sink_name=hdmi sink_properties=device.description=HDMI >> "$t/node.log" 2>&1; pactl set-default-sink factice; sleep 1
 printf 'output HEADLESS-1 resolution 800x600\n' > "$t/sway.conf"
 sway -c "$t/sway.conf" > "$t/sway.log" 2>&1 & pids="$pids $!"; sleep 3
 export WAYLAND_DISPLAY="$(ls "$XDG_RUNTIME_DIR" | grep -m1 '^wayland-[0-9]*$')"
@@ -33,15 +34,16 @@ import Quickshell
 ShellRoot {
     AudioReel { id: a }
     Timer { interval: 2500; running: true; onTriggered: { console.log("LU pret=" + a.pret + " volume=" + a.volume.toFixed(2)); a.regler(0.70); } }
-    Timer { interval: 4000; running: true; onTriggered: { console.log("APRES volume=" + a.volume.toFixed(2)); Qt.quit(); } }
+    Timer { interval: 4000; running: true; onTriggered: { console.log("APRES volume=" + a.volume.toFixed(2)); console.log("LU sorties=" + a.sorties.map(s => s.nom + (s.courant ? "*" : "")).sort().join("|") + " entrees=" + a.entrees.length); for (var s of a.sorties) if (s.nom === "HDMI") a.choisir(s.id, true); } }
+    Timer { interval: 5500; running: true; onTriggered: { console.log("APRES sortie=" + a.sortie); Qt.quit(); } }
 }
 QML
 timeout 12 quickshell -p "$t/q" > "$t/qs.log" 2>&1
 lu="$(grep -E "LU |APRES |TypeError|ReferenceError|Cannot" "$t/qs.log" | sed 's/^.*qml[^:]*: //')"
 echo "$lu"
-dit="$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>&1)"
-echo "PipeWire dit : $dit"
-if echo "$lu" | grep -q "LU pret=true volume=0.40" && echo "$lu" | grep -q "APRES volume=0.70" && [ "$dit" = "Volume: 0.70" ]; then
+dit="$(pactl get-sink-volume factice 2>&1 | grep -o "[0-9]*%" | head -1)"; choisie="$(pactl get-default-sink)"
+echo "PipeWire dit : $dit, sortie choisie : $choisie"
+if echo "$lu" | grep -q "LU pret=true volume=0.40" && echo "$lu" | grep -q "APRES volume=0.70" && [ "$dit" = "70%" ] && [ "$choisie" = hdmi ] && echo "$lu" | grep -q "APRES sortie=HDMI"; then
     echo "essai du son : passé"; exit 0
 fi
 echo "ÉCHEC : le volume n'est pas lu ou pas réglé"; exit 1

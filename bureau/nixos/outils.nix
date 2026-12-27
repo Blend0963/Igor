@@ -1,5 +1,5 @@
 # Les petites commandes du bureau. Chacune fait une seule chose et se lit en entier.
-{ lib, pkgs, cfg, systemd, usbguard ? null, tunnel ? null, maj ? null, fenetre ? null, whonix ? null }:
+{ lib, pkgs, cfg, systemd, usbguard ? null, tunnel ? null, maj ? null, fenetre ? null, whonix ? null, machines ? null, hyprland ? null }:
 
 let
   # La surcouche copiée dans le magasin Nix, sans son banc d'essai ni ses notices (ou rien du tout).
@@ -29,19 +29,27 @@ let
     maj # igor-maj-terminal : le bouton « Mettre à jour » du volet ouvre un terminal sur « igor-maj » (aucun argument)
   ] ++ lib.optionals (fenetre != null) [
     fenetre # igor-fenetre maison [--piece N] : la fenêtre « Maison » (liste d'arguments fixe, voir services/ouvrir.js)
+  ] ++ lib.optionals (machines != null) [
+    machines # igor-machines liste | ouvrir ID : le lanceur (identifiant vérifié, voir services/machines.js)
+  ] ++ lib.optionals (hyprland != null) [
+    ecrans # igor-ecrans liste | regler | garder : la page « Écrans » (liste d'arguments vérifiée, voir services/ecrans.js)
   ] ++ lib.optionals (usbguard != null) [
     usbguard # usbguard watch | list-devices --blocked ; « pkexec <chemin>/usbguard allow-device <numéro> » : la surcouche
     # reçoit le chemin ABSOLU d'usbguard par IGOR_USBGUARD (pkexec remet un PATH « sûr » sans le profil Nix ; un simple
     # « usbguard » y serait introuvable). pkexec est celui du système (/run/wrappers/bin), déjà sur le chemin ; voir services/Usb.qml.
     pkgs.procps # pgrep : l'écran est-il verrouillé, au moment d'autoriser un appareil USB
   ];
+  ecrans = pkgs.writeShellScriptBin "igor-ecrans" ''
+    export PATH=${lib.makeBinPath (lib.optional (hyprland != null) hyprland)}:"$PATH"
+    exec ${pkgs.python3}/bin/python3 -I ${builtins.path { path = ./machines/igor-ecrans.py; name = "igor-ecrans.py"; }} "$@"
+  '';
   wpctl = "${pkgs.wireplumber}/bin/wpctl";
   lumiere = lib.getExe pkgs.brightnessctl;
 in
 {
   # igor-surcouche            lance la surcouche Quickshell (au démarrage du bureau)
   # igor-surcouche <geste>    lui demande un geste, c'est-à-dire « quickshell ipc call igor <geste> » :
-  #                           parler, volet, lanceur, concentration, telephone, reglages, aide, ecran, fermer,
+  #                           parler, volet, lanceur, machines, concentration, telephone, reglages, aide, ecran, fermer,
   #                           sonPlus, sonMoins, muet, lumierePlus, lumiereMoins,
   #                           voixDebut, voixFin (la touche d'Igor enfoncée, puis relâchée)
   # Un geste n'est jamais qu'un mot de cette liste : rien d'autre n'est transmis.
@@ -59,7 +67,7 @@ in
         muet) exec ${wpctl} set-mute @DEFAULT_AUDIO_SINK@ toggle ;;
         lumierePlus) exec ${lumiere} -e4 -n2 set 5%+ ;;
         lumiereMoins) exec ${lumiere} -e4 -n2 set 5%- ;;
-        lanceur) exec ${lib.getExe pkgs.fuzzel} ;;
+        lanceur | machines) exec ${lib.getExe pkgs.fuzzel} ;;
         fermer | voixFin) exit 0 ;;
         *) exec ${pkgs.libnotify}/bin/notify-send --app-name=Igor "Igor" "La surcouche du bureau ne répond pas." ;;
       esac
@@ -73,11 +81,13 @@ in
           ${if usbguard != null then "export IGOR_USBGUARD='${usbguard}/bin/usbguard'" else "unset IGOR_USBGUARD"}
           ${if tunnel != null then "export IGOR_TUNNEL=1" else "unset IGOR_TUNNEL"}
           ${if whonix != null then "export IGOR_WHONIX='${whonix}/bin/igor-whonix-etat'" else "unset IGOR_WHONIX"}
+          ${if machines != null then "export IGOR_MACHINES_LA=1" else "unset IGOR_MACHINES_LA"}
+          ${if hyprland != null then "export IGOR_ECRANS=1" else "unset IGOR_ECRANS"}
           ${if maj != null then "export IGOR_MAJ=1" else "unset IGOR_MAJ"}
           exec ${lib.getExe pkgs.quickshell}
         fi
         exec ${lib.getExe pkgs.mako} ;;
-      parler|volet|lanceur|concentration|telephone|reglages|aide|ecran|fermer|sonPlus|sonMoins|muet|lumierePlus|lumiereMoins|voixDebut|voixFin)
+      parler|volet|lanceur|machines|concentration|telephone|reglages|aide|ecran|fermer|sonPlus|sonMoins|muet|lumierePlus|lumiereMoins|voixDebut|voixFin)
         if [ -n "$dossier" ] && [ -f "$dossier/shell.qml" ]; then
           QS_CONFIG_PATH="$dossier" ${lib.getExe pkgs.quickshell} ipc call igor "$geste" >/dev/null 2>&1 && exit 0
         fi

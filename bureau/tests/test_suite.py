@@ -263,7 +263,7 @@ def test_le_fichier_en_place_ne_se_perd_pas(poste):
 def test_les_modules_choisis_s_allument_et_eux_seuls(poste):
     code, vu = lancer(poste, SUITE, "modules", reponses=[("igor-maj", "oui"), ("USBGuard, un appareil", "non")])
     assert code == 0, vu
-    code, vu = lancer(poste, SUITE, "vm", reponses=[("banque", "oui"), ("machine jetable", "")])
+    code, vu = lancer(poste, SUITE, "vm", reponses=[("banque", "oui"), ("machine jetable", ""), ("que l.on garde", "")])
     assert code == 0 and "Whonix ne sort que par le tunnel" in vu
     attendu = igor_nix().replace("miseAJour.enable = false;", "miseAJour.enable = true;").replace("navigateurIsole.enable = false;", "navigateurIsole.enable = true;")
     assert (poste / "nixos/igor.nix").read_text() == attendu
@@ -377,7 +377,7 @@ def test_whonix_ne_s_installe_qu_avec_la_signature_de_la_cle_donnee():
 
 def test_tout_passer_ne_change_rien(poste):
     code, vu = lancer(poste, SUITE, reponses=[("de « camille »", ""), ("root", ""), ("doigt maintenant", "non"), ("Où est ce fichier", ""), ("sous les yeux", ""), *([("Ajouter Flathub", "non")] if shutil.which("flatpak") else []),
-                                              ("igor-maj", ""), ("USBGuard, un appareil", ""), ("banque", ""), ("machine jetable", ""), ("BIOS et du lecteur", "")])
+                                              ("igor-maj", ""), ("USBGuard, un appareil", ""), ("banque", ""), ("machine jetable", ""), ("que l.on garde", ""), ("BIOS et du lecteur", "")])
     assert code == 0, vu
     assert "Ce qui reste à la main" in vu and appels(poste) == "" and (poste / "nixos/igor.nix").read_text() == igor_nix()
 

@@ -70,7 +70,7 @@ Tant que les images ne sont pas installées, rien ne démarre : les commandes vo
 Les images ne sont ni dans ce dépôt ni fabriquées par Nix. Ce dépôt ne contient **ni adresse de fichier ni empreinte de clé**, exprès : une empreinte recopiée ici ne vaudrait rien. Lisez-les sur le site.
 
 1. Allez sur le **site officiel de Whonix** (whonix.org), à la page de la version **KVM**. Prenez la version **LXQt** (avec un bureau), pas la version CLI : le poste jetable ouvre Tor Browser dans une fenêtre, il lui faut un bureau graphique. Téléchargez l'archive et sa signature. *À vérifier sur le site officiel* : le nom exact du fichier (de mémoire, une archive `Whonix-…​.Intel_AMD64.qcow2.libvirt.xz` et sa signature `.asc`), et l'adresse.
-2. **Vérifiez la signature.** Récupérez la clé de signature indiquée sur la page de vérification du site (*à vérifier sur le site officiel* : laquelle ; de mémoire, la version KVM est signée par une clé propre à son mainteneur, différente de celle des autres versions). Puis, par exemple :
+2. **Vérifiez la signature.** Récupérez la clé de signature (`derivative.asc`) à la page **« Project Signing Key »** du site : c'est là qu'est écrite l'empreinte de 40 caractères, après « Key fingerprint = » (les espaces ne comptent pas). Depuis que la clé propre à la version KVM a été retirée, c'est la clé principale du projet qui signe aussi les images KVM (*à vérifier sur le site officiel*). Si gpg dit la clé expirée, c'est une ancienne copie : reprenez-la sur le site. Puis, par exemple :
 
    ```sh
    gpg --import la-cle-telechargee.asc

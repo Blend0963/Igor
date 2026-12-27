@@ -7,7 +7,7 @@ import qs.services
 // sur la machine s'efface. Redémarrer et éteindre demandent une confirmation.
 Panneau {
     id: rapide
-    // page : "" (les réglages), "wifi", "bluetooth" (croquis 220) ou "whonix" (le détail) : à la place des réglages
+    // page : "" (les réglages), "wifi", "bluetooth" (croquis 220), "whonix" (le détail), "ecrans" ou "son" : à la place des réglages
     property string page: ""
     height: (page !== "" && liste.item ? liste.item.height : colonne.height) + 2 * bord
     Behavior on height { enabled: rapide.ouvert; NumberAnimation { duration: Theme.long_; easing.type: Easing.OutCubic } }
@@ -17,7 +17,7 @@ Panneau {
         Reseau.btChercher(page === "bluetooth");
         if (page === "" && ouvert) foyer.forceActiveFocus();   // Échap referme de nouveau le panneau
     }
-    Component.onCompleted: if (Bureau.demande.indexOf("rapide-wifi") === 0) page = "wifi"; else if (Bureau.demande === "rapide-bluetooth") page = "bluetooth"; else if (Bureau.demande === "rapide-whonix") page = "whonix"; else if (Bureau.demande === "rapide-tunnel") aConfirmer = "tunnel"
+    Component.onCompleted: if (Bureau.demande.indexOf("rapide-wifi") === 0) page = "wifi"; else if (Bureau.demande === "rapide-bluetooth") page = "bluetooth"; else if (Bureau.demande === "rapide-whonix") page = "whonix"; else if (Bureau.demande.indexOf("rapide-ecrans") === 0) page = "ecrans"; else if (Bureau.demande === "rapide-son") page = "son"; else if (Bureau.demande === "rapide-tunnel") aConfirmer = "tunnel"
     // La barre demande une page précise, panneau ouvert ou non.
     function suivreDemande() { if (ouvert && Bureau.page !== "") { page = Bureau.page; Bureau.page = ""; } }
     Connections { target: Bureau; function onPageChanged() { rapide.suivreDemande(); } }
@@ -26,7 +26,7 @@ Panneau {
         id: liste
         width: parent.width
         active: rapide.page !== ""
-        source: rapide.page === "wifi" ? "ListeWifi.qml" : rapide.page === "bluetooth" ? "ListeBluetooth.qml" : rapide.page === "whonix" ? "DetailWhonix.qml" : ""
+        source: rapide.page === "wifi" ? "ListeWifi.qml" : rapide.page === "bluetooth" ? "ListeBluetooth.qml" : rapide.page === "whonix" ? "DetailWhonix.qml" : rapide.page === "ecrans" ? "ListeEcrans.qml" : rapide.page === "son" ? "ListeSon.qml" : ""
         onLoaded: { item.width = Qt.binding(() => liste.width); item.forceActiveFocus(); }
         opacity: rapide.page !== "" ? 1 : 0
         x: rapide.page !== "" ? 0 : 28
@@ -106,7 +106,7 @@ Panneau {
                 onOuvre: { Bureau.fermer(); Fenetre.ouvrir(0); }
             }
             Rond { visible: Ecran.nuit >= 0; width: grille.pas; icone: "lune"; nom: "Nuit"; detail: Ecran.nuit === 1 ? "oui" : "non"; allume: Ecran.nuit === 1; onActive: Ecran.basculerNuit() }
-            Rond { width: grille.pas; inerte: true; icone: "ecran"; nom: "Écran"; detail: Ecran.externes === 0 ? "aucun" : Ecran.externes === 1 ? "1 relié" : Ecran.externes + " reliés"; allume: Ecran.externes > 0 }
+            Rond { width: grille.pas; inerte: !Ecrans.la; liste: Ecrans.la; onActive: rapide.page = "ecrans"; onOuvre: rapide.page = "ecrans"; icone: "ecran"; nom: "Écran"; detail: Ecran.externes === 0 ? "aucun" : Ecran.externes === 1 ? "1 relié" : Ecran.externes + " reliés"; allume: Ecran.externes > 0 }
             Rond { visible: Reseau.wifiPresent || Reseau.bluetoothPresent; width: grille.pas; icone: "avion"; nom: "Avion"; detail: Reseau.avion ? "oui" : "non"; allume: Reseau.avion; onActive: Reseau.basculerAvion() }
         }
 
@@ -139,7 +139,7 @@ Panneau {
             MouseArea { id: zoneMot; anchors.fill: parent; hoverEnabled: mot.geste !== ""; enabled: mot.geste !== ""; onClicked: mot.active() }
         }
         Item { width: 1; height: 8 }
-        Mot { visible: Audio.pret; icone: "casque"; titre: Audio.sortie; detail: Audio.micro !== "" ? "micro : " + Audio.micro : ""; geste: "chevron"; onActive: Audio.sortieSuivante() }
+        Mot { visible: Audio.pret; icone: "casque"; titre: Audio.sortie; detail: Audio.micro !== "" ? "micro : " + Audio.micro : ""; geste: "chevron"; onActive: rapide.page = "son" }
         Mot { visible: Lecteur.present; icone: "enceinte"; titre: "Musique"; detail: Lecteur.texte; geste: Lecteur.joue ? "pause" : "lire"; onActive: Lecteur.basculer() }
         // Ce que le service d'Igor voit de la caméra et du micro : montré seulement quand ils servent.
         Mot { visible: Igor.present && Igor.etat.visio === true; icone: "micro"; couleur: Theme.ambreClair; titre: "Caméra ou micro en service" }

@@ -146,7 +146,9 @@ Au redémarrage, l'accueil demande votre mot de passe, puis le bureau s'ouvre : 
 | Touches | Effet |
 |---|---|
 | **Super** (la touche du logo), seule | le lanceur d'applications |
+| **Super + O** | les machines : jetables, Tor, navigateur isolé, et celles que vous gardez |
 | **Super + Entrée** | un terminal |
+| **Super + P** (F9) | les écrans : place, résolution, taille, recopie |
 | **Super + V** | le volet d'Igor |
 | **Super + R** | les réglages rapides (Wi-Fi, Bluetooth, son, luminosité, lumière de nuit, énergie) |
 | **Super + ?** ou **Super + F1** | toutes les touches |
@@ -159,6 +161,10 @@ Au redémarrage, l'accueil demande votre mot de passe, puis le bureau s'ouvre : 
 | tirer **le bord** d'une fenêtre, sans touche | la redimensionner (la prise dépasse un peu autour du bord ; le pointeur change de forme) |
 
 **Dans la barre, en haut à droite** : le **cadenas** du tunnel (fermé et vert, « Maison » : le tunnel est monté et la maison a répondu il y a moins de quelques minutes ; ouvert et ambre, « Connexion… » : il essaie sans y arriver, et rien ne sort du portable ; ouvert et rouge, « Hors tunnel » : la pause du coupe-circuit), et la **pile** de la batterie, dont le remplissage suit le niveau (un éclair quand elle charge, ambre sous 20 %, rouge sous 10 %).
+
+**Les écrans** : un écran branché prolonge le bureau à droite, tout seul. Pour le reste, **Super + P** (ou le rond « Écran » de Super + R) : prolonger ou recopier le portable, le placer à gauche, à droite, dessus ou dessous, choisir sa résolution et la taille de ce qu'il affiche. Chaque écran garde ses choix et les retrouve quand on le rebranche ; il peut y en avoir autant que le portable en accepte, un par ligne à partir de trois (deux écrans du même côté se suivent dans l'ordre où Hyprland les trouve). Une résolution, une taille ou une recopie est **essayée 15 secondes** : sans « Garder », l'affichage d'avant revient tout seul, même si l'écran est noir. *Non essayé sur un vrai écran.* En cas d'ennui : effacez `~/.config/hypr/igor-ecrans.lua` et le dossier `~/.config/igor-ecrans`, puis rouvrez la session. Vos propres lignes de `~/.config/hypr/perso.lua` passent après et l'emportent.
+
+**Le son** : dans Super + R, la ligne au casque ouvre la liste des sorties (haut-parleurs, casque, écran HDMI) et des micros ; un appui choisit.
 
 Si la barre n'apparaît pas, le bureau marche quand même (terminal, verrouillage, fenêtres) : voir « Revenir en arrière ».
 
@@ -422,6 +428,16 @@ Deux ouvertures, chacune derrière une option (l'exemple les allume ; `false` le
 **Le disque chiffré au démarrage** (clé FIDO2, déverrouillage à la maison) : un guide à part, **[DEMARRAGE.md](DEMARRAGE.md)**. Installez d'abord avec le mot de passe du disque seul ; la clé vient ensuite, la voie « maison » en dernier, et seulement avec le démarrage sécurisé.
 
 - La première construction de la machine jetable télécharge environ 1,2 Go. Elle prend 2 Go de mémoire (`igor.portable.machineJetable.memoire`). Pour lire d'autres formats : `igor.portable.machineJetable.paquets = pkgs: [ pkgs.libreoffice ];`.
+
+**Les machines d'un geste** : **Super + O**, ou « machine », « vm », « tor », « banque » dans le lanceur. Dans **Fichiers**, clic droit sur un fichier : « Ouvrir dans une machine jetable ». Dans **Firefox**, clic droit sur un lien : « Ouvrir le lien dans une machine jetable » (le Firefox du portable, pas une version Flatpak). Si une machine refuse de s'ouvrir, une notification dit pourquoi.
+
+**Les machines que l'on garde** (`machines.enable = true;`, ou `sudo igor-suite vm`) : « Créer une machine » ouvre GNOME Boxes. Le bouton **+** télécharge un système de sa liste (Debian, Fedora, Ubuntu…) ou prend une image ISO que vous avez (Windows compris). Une fois créée, elle apparaît par son nom dans Super + O.
+
+- *Pour la banque*, le plus simple reste le **navigateur isolé**. Si vous préférez une vraie machine : **Debian** (stable, bureau GNOME), avec Firefox et rien d'autre, tenue à jour, et jamais utilisée pour le reste.
+- *Ce qu'elle protège* : votre portable de ce qui se passe dedans, et elle de vos autres navigateurs. *Ce qu'elle ne protège pas* : un programme malveillant déjà dans votre session peut lire son disque (`~/.local/share/gnome-boxes`), voire la piloter.
+- **Elle n'est pas enfermée comme la machine jetable** : elle joint Internet par le tunnel, mais aussi la maison et les services du portable lui-même. N'y ouvrez pas ce qui est douteux : c'est le rôle de la machine jetable.
+- Le presse-papiers est partagé avec le bureau quand le système invité a l'agent SPICE (Debian et Fedora l'installent souvent d'eux-mêmes) : Boxes n'a pas de cloison là-dessus.
+- *Essayé ici* : création, démarrage UEFI et ouverture directe d'une machine vide, sans accélération. *Pas essayé* : l'installation d'un vrai système, Windows, l'accélération du portable.
 
 ## Revenir en arrière
 

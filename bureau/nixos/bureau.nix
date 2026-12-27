@@ -15,6 +15,9 @@ let
     # Le bouton « Mettre à jour » du volet : la commande qui ouvre le terminal, si la mise à jour assistée est là.
     maj = config.igor.bureau.miseAJour.terminal;
     fenetre = config.igor.bureau.maison.commande;
+    # Les machines (jetables, Tor, isolée, persistantes) dans le lanceur, si au moins une sorte est installée.
+    machines = config.igor.portable.machines.commande;
+    hyprland = config.programs.hyprland.package; # hyprctl, pour la page « Écrans »
     usbguard = if config.igor.portable.usbguard.enable && config.igor.portable.usbguard.autoriserALEcran then config.igor.portable.usbguard.paquet else null;
   };
 

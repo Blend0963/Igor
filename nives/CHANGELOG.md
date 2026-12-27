@@ -1,3 +1,13 @@
+## 0.118.0 — Les machines virtuelles, les écrans et le son d'un geste
+
+Le bureau du portable seulement.
+
+- **Toutes les machines au même endroit** : Super + O, ou « machine », « vm », « tor », « banque » dans le lanceur. La machine jetable, avec ou sans Internet, le navigateur Tor, le navigateur isolé, et les machines que vous gardez. Si l'une refuse de s'ouvrir, une notification dit pourquoi.
+- **Clic droit, « Ouvrir dans une machine jetable »** : sur un fichier dans Fichiers, et sur un lien dans Firefox.
+- **Des machines que l'on garde, avec le système de votre choix** : « Créer une machine » ouvre GNOME Boxes ; une fois créée, la machine est dans le lanceur, par son nom. À allumer par `sudo igor-suite vm`.
+- **Une page « Écrans »** (Super + P, F9, ou le rond « Écran ») : prolonger ou recopier, placer l'écran à gauche, à droite, dessus ou dessous, choisir sa résolution et la taille de l'affichage. Chaque écran retrouve ses réglages quand on le rebranche. Une résolution qui ne convient pas s'annule toute seule au bout de 15 secondes.
+- **Une page « Son »** (la ligne au casque de Super + R) : choisir la sortie, écran HDMI compris, et maintenant aussi le micro.
+
 ## 0.117.0 — Le bureau du portable bouge en douceur, et ses fenêtres se voient
 
 Le bureau du portable seulement.
