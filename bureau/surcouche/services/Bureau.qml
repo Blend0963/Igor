@@ -9,10 +9,11 @@ Singleton {
     readonly property var panneaux: ["volet", "rapide", "lanceur", "aide", "heure"]
     property string panneau: ""
     property string ecran: ""              // nom de l'écran qui porte les panneaux ("" : le premier)
+    property string page: ""               // la page des réglages rapides à montrer à l'ouverture ("whonix"), une seule fois
     property string amorce: ""             // texte à poser dans le lanceur ou le volet à l'ouverture
 
-    function ouvrir(nom) { if (panneaux.indexOf(nom) >= 0) panneau = nom; }
-    function fermer() { panneau = ""; }
+    function ouvrir(nom) { if (panneaux.indexOf(nom) < 0) return; if (nom !== "rapide") page = ""; panneau = nom; }
+    function fermer() { page = ""; panneau = ""; }
     function basculer(nom) { if (panneau === nom) fermer(); else ouvrir(nom); }
     function porte(nomEcran, rang) { return ecran === "" ? rang === 0 : ecran === nomEcran; }
 
@@ -32,7 +33,7 @@ Singleton {
     Component.onCompleted: {
         if (["conversation", "voix", "reglage", "volet-fil", "volet-fils", "volet-maj", "volet-maj-pause"].indexOf(demande) >= 0) ouvrir("volet");
         else if (demande === "lanceur-fils" || demande === "lanceur-maison") ouvrir("lanceur");
-        else if (demande === "rapide-wifi" || demande === "rapide-wifi-cle" || demande === "rapide-bluetooth") ouvrir("rapide");
+        else if (demande === "rapide-wifi" || demande === "rapide-wifi-cle" || demande === "rapide-bluetooth" || demande === "rapide-whonix" || demande === "rapide-tunnel" || demande === "rapide-hors-tunnel") ouvrir("rapide");
         else if (demande === "indicateur") { indicVisible = true; }
         else ouvrir(demande);
     }

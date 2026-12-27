@@ -7,7 +7,7 @@ import qs.services
 // sur la machine s'efface. Redémarrer et éteindre demandent une confirmation.
 Panneau {
     id: rapide
-    // page : "" (les réglages), "wifi" ou "bluetooth" (la liste, à la place des réglages : croquis 220)
+    // page : "" (les réglages), "wifi", "bluetooth" (croquis 220) ou "whonix" (le détail) : à la place des réglages
     property string page: ""
     height: (page !== "" && liste.item ? liste.item.height : colonne.height) + 2 * bord
     Behavior on height { enabled: rapide.ouvert; NumberAnimation { duration: Theme.long_; easing.type: Easing.OutCubic } }
@@ -17,13 +17,16 @@ Panneau {
         Reseau.btChercher(page === "bluetooth");
         if (page === "" && ouvert) foyer.forceActiveFocus();   // Échap referme de nouveau le panneau
     }
-    Component.onCompleted: if (Bureau.demande.indexOf("rapide-wifi") === 0) page = "wifi"; else if (Bureau.demande === "rapide-bluetooth") page = "bluetooth"
+    Component.onCompleted: if (Bureau.demande.indexOf("rapide-wifi") === 0) page = "wifi"; else if (Bureau.demande === "rapide-bluetooth") page = "bluetooth"; else if (Bureau.demande === "rapide-whonix") page = "whonix"; else if (Bureau.demande === "rapide-tunnel") aConfirmer = "tunnel"
+    // La barre demande une page précise, panneau ouvert ou non.
+    function suivreDemande() { if (ouvert && Bureau.page !== "") { page = Bureau.page; Bureau.page = ""; } }
+    Connections { target: Bureau; function onPageChanged() { rapide.suivreDemande(); } }
     Item { id: foyer }
     Loader {
         id: liste
         width: parent.width
         active: rapide.page !== ""
-        source: rapide.page === "wifi" ? "ListeWifi.qml" : rapide.page === "bluetooth" ? "ListeBluetooth.qml" : ""
+        source: rapide.page === "wifi" ? "ListeWifi.qml" : rapide.page === "bluetooth" ? "ListeBluetooth.qml" : rapide.page === "whonix" ? "DetailWhonix.qml" : ""
         onLoaded: { item.width = Qt.binding(() => liste.width); item.forceActiveFocus(); }
         opacity: rapide.page !== "" ? 1 : 0
         x: rapide.page !== "" ? 0 : 28
@@ -33,7 +36,8 @@ Panneau {
     }
 
     onOuvertChanged: {
-        aConfirmer = "";
+        if (Bureau.demande !== "rapide-tunnel") aConfirmer = "";
+        suivreDemande();
         if (!ouvert && Bureau.demande.indexOf("rapide-") !== 0) page = "";
         if (ouvert) { Ecran.rafraichir(); Reseau.rafraichir(); Maison.rafraichir(); }
     }
@@ -42,7 +46,13 @@ Panneau {
         if (quoi === "verrouiller") { Bureau.fermer(); Session.verrouiller(); }
         else if (quoi === "veille") { Bureau.fermer(); Session.veille(); }
         else if (aConfirmer !== quoi) { aConfirmer = quoi; oubli.restart(); }
-        else { aConfirmer = ""; Bureau.fermer(); if (quoi === "redemarrer") Session.redemarrer(); else Session.eteindre(); }
+        else {
+            // Le panneau se ferme d'abord : la fenêtre du mot de passe doit pouvoir prendre le clavier.
+            aConfirmer = ""; Bureau.fermer();
+            if (quoi === "redemarrer") Session.redemarrer();
+            else if (quoi === "eteindre") Session.eteindre();
+            else if (quoi === "tunnel") Igor.suspendreTunnel();
+        }
     }
 
     Column {
@@ -63,7 +73,24 @@ Panneau {
             readonly property real pas: (width - 18) / 4
             Rond { visible: Reseau.wifiPresent; width: grille.pas; icone: "wifi"; nom: "Wi-Fi"; detail: Reseau.wifiDetail; allume: Reseau.wifi; liste: true; onActive: Reseau.basculerWifi(); onOuvre: rapide.page = "wifi" }
             Rond { visible: Reseau.bluetoothPresent; width: grille.pas; icone: "bluetooth"; nom: "Bluetooth"; detail: Reseau.bluetoothDetail; allume: Reseau.bluetooth; liste: true; onActive: Reseau.basculerBluetooth(); onOuvre: rapide.page = "bluetooth" }
-            Rond { visible: Reseau.tunnel >= 0; width: grille.pas; inerte: true; icone: Reseau.tunnel === 1 ? "cadenas" : "cadenasOuvert"; nom: "Tunnel"; detail: Reseau.tunnel === 1 ? "maison" : Reseau.tunnel === 2 ? "connexion…" : "absent"; allume: Reseau.tunnel === 1 }
+            // Le tunnel : le couper demande une confirmation (tout sortira à découvert) ; le reprendre, non. Dans les deux cas,
+            // le système réclame ensuite le mot de passe ou le doigt.
+            Rond {
+                readonly property bool monte: Reseau.tunnel === 1 && !Igor.horsTunnel
+                visible: Igor.horsTunnel || Reseau.tunnel >= 0
+                width: grille.pas
+                inerte: !Igor.tunnelReglable || Igor.tunnelEnCours
+                icone: monte ? "cadenas" : "cadenasOuvert"
+                nom: "Tunnel"
+                detail: Igor.tunnelEnCours ? "un instant…" : Igor.horsTunnel ? "coupé" : monte ? "maison" : Reseau.tunnel === 2 ? "connexion…" : "absent"
+                allume: monte
+                // Le rond pose la question ou la retire ; il ne la confirme jamais (un double clic non plus) : seul « Oui » le fait.
+                onActive: {
+                    if (Igor.horsTunnel) { Bureau.fermer(); Igor.reprendreTunnel(); }
+                    else if (rapide.aConfirmer === "tunnel") rapide.aConfirmer = "";
+                    else rapide.agir("tunnel");
+                }
+            }
             Rond { visible: Igor.present; width: grille.pas; icone: "calme"; nom: "Calme"; detail: Igor.concentration ? "oui" : "non"; allume: Igor.concentration; onActive: Igor.concentrer(!Igor.concentration) }
             // La lampe de la pièce : un appui l'allume ou l'éteint ; son nom (ou un clic droit) ouvre la fenêtre « Maison ».
             Rond {
@@ -131,7 +158,7 @@ Panneau {
             id: bas
             width: parent.width; height: 40
             property string survole: ""
-            readonly property var noms: ({ verrouiller: "Verrouiller", veille: "Mettre en veille", redemarrer: "Redémarrer", eteindre: "Éteindre" })
+            readonly property var noms: ({ verrouiller: "Verrouiller", veille: "Mettre en veille", redemarrer: "Redémarrer", eteindre: "Éteindre", tunnel: "Couper le tunnel" })
             Column {
                 visible: rapide.aConfirmer === ""
                 anchors.verticalCenter: parent.verticalCenter
@@ -161,7 +188,12 @@ Panneau {
                     }
                 }
             }
-            Texte { visible: rapide.aConfirmer !== ""; anchors.verticalCenter: parent.verticalCenter; text: (bas.noms[rapide.aConfirmer] || "") + " maintenant ?"; font.pixelSize: 14; font.weight: Font.Medium }
+            Column {
+                visible: rapide.aConfirmer !== ""
+                anchors.verticalCenter: parent.verticalCenter
+                Texte { text: (bas.noms[rapide.aConfirmer] || "") + (rapide.aConfirmer === "tunnel" ? " ?" : " maintenant ?"); font.pixelSize: 14; font.weight: Font.Medium }
+                Texte { visible: rapide.aConfirmer === "tunnel"; text: "Tout sortira à découvert."; color: Theme.rougeClair; font.pixelSize: 12 }
+            }
             Row {
                 visible: rapide.aConfirmer !== ""
                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter

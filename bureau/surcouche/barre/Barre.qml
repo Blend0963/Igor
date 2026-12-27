@@ -112,6 +112,15 @@ PanelWindow {
                 }
                 Timer { id: oubli; interval: 6000; onTriggered: tunnel.propose = false }
             }
+            // La passerelle Whonix, si elle est installée : verte quand Tor tient une liaison par le tunnel, ambre quand elle
+            // tourne sans y arriver, pâle quand elle est éteinte. Un appui montre le détail.
+            Pastille {
+                visible: Whonix.present
+                icone: "passerelle"
+                eteint: Whonix.etat === "arret"
+                ton: Whonix.etat === "reliee" ? "vert" : Whonix.etat === "arret" ? "" : "ambre"
+                onActive: { Bureau.ecran = fenetre.nomEcran; Bureau.ouvrir("rapide"); Bureau.page = "whonix"; }
+            }
             Pastille {
                 readonly property int force: Reseau.wifiForce
                 visible: Reseau.wifiPresent

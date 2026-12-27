@@ -126,7 +126,7 @@ sudo ls -l /etc/igor/maison.conf
   - **Réessayer** redémarre le tunnel (la commande `igor-tunnel relance`) ; **le coupe-circuit reste fermé** pendant ce temps ;
   - **Portail Wi-Fi** lance `igor-portail` (étape 7), pour la page d'accueil d'un Wi-Fi d'hôtel ou de train.
 
-  Les deux demandent votre mot de passe (ou le doigt) par la fenêtre du système. Si le tunnel ne répond toujours pas ensuite, la notification peut revenir. Elle ne propose jamais de suspendre le coupe-circuit : cela reste une commande à taper (`igor-tunnel pause`, voir « La sortie de secours »).
+  Les deux demandent votre mot de passe (ou le doigt) par la fenêtre du système. Si le tunnel ne répond toujours pas ensuite, la notification peut revenir. Elle ne propose jamais de suspendre le coupe-circuit : cela se demande par le rond « Tunnel » des réglages rapides, avec une confirmation, ou par la commande `igor-tunnel pause` (voir « La sortie de secours »).
 
 Ce que le cadenas mesure : une petite unité du système (`igor-tunnel-etat`, sous un compte à elle, avec le seul droit d'interroger WireGuard) regarde toutes les 5 secondes l'heure de la dernière poignée de main avec la maison, et l'écrit dans `/run/igor-tunnel-etat/etat` ; la barre et les notifications ne font que lire ce fichier. « Monté » veut dire : la maison a répondu il y a moins de 200 secondes. **Rien de cela n'a été essayé avec un vrai tunnel** (de faux outils seulement) : si le cadenas reste sur « Connexion… » alors que tout marche, regardez `systemctl status igor-tunnel-etat` et `cat /run/igor-tunnel-etat/etat`, et dites-le.
 
@@ -450,7 +450,7 @@ Le coupe-circuit ne laisse rien sortir hors du tunnel. Si le fichier WireGuard e
 
 1. **Corriger le tunnel** : `sudo nano /etc/igor/maison.conf`, puis `igor-tunnel relance` (il redémarre, coupe-circuit fermé). Vérifiez : `sudo wg show` doit montrer une « latest handshake » récente.
 2. **Un Wi-Fi à page d'accueil** (hôtel, train) : `igor-portail` ouvre le web deux minutes (voir étape 7).
-3. **La maison est en panne pour un moment** (le tunnel ne monte plus, donc plus d'Internet) : mettez le coupe-circuit en pause.
+3. **La maison est en panne pour un moment** (le tunnel ne monte plus, donc plus d'Internet) : mettez le coupe-circuit en pause, par le rond « Tunnel » des réglages rapides (il demande de confirmer, puis le mot de passe ou le doigt ; un nouvel appui reprend le tunnel), ou dans un terminal :
 
    ```sh
    igor-tunnel pause      # le tunnel descend, tout sort à découvert ; la fenêtre du système demande votre mot de passe

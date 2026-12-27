@@ -159,14 +159,15 @@ Item {
     function rafraichir() { if (!sonde.running) sonde.running = true; }
     Process {
         id: sonde
-        command: ["nmcli", "-t", "-f", "TYPE,STATE", "device"]
+        command: ["nmcli", "-t", "-f", "TYPE,STATE,DEVICE", "device"]
         stdout: StdioCollector {
             onStreamFinished: {
                 var monte = false;
                 var lignes = text.split("\n");
                 for (var i = 0; i < lignes.length; i++) {
                     var champs = lignes[i].split(":");
-                    if ((champs[0] === "wireguard" || champs[0] === "tun" || champs[0] === "vpn")
+                    // Par son nom : les cartes virtuelles de Whonix (« wx-… ») sont, pour nmcli, des tunnels elles aussi.
+                    if (champs[2] === "maison" && (champs[0] === "wireguard" || champs[0] === "tun" || champs[0] === "vpn")
                         && champs.length > 1 && (champs[1].indexOf("connect") === 0 && champs[1].indexOf("connecting") !== 0 || champs[1] === "unmanaged"))
                         monte = true;
                 }

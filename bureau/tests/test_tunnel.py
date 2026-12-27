@@ -1,7 +1,7 @@
 """La pause du coupe-circuit (« igor-tunnel pause ») : le service ne fait que LIRE son état, pour la pastille de la barre.
 
 Ni le service ni le site ne peuvent la lancer : pas de commande de prise, pas d'ordre, pas d'appel dans le paquet.
-Dans la surcouche, le seul geste possible est « reprise » (refermer), jamais « pause »."""
+Dans la surcouche, deux gestes : « pause » (réglages rapides, après confirmation) et « reprise » ; polkit garde les deux."""
 import ast
 import json
 import re
@@ -89,13 +89,33 @@ def test_le_paquet_ne_lance_ni_pause_ni_reprise_il_lit_un_fichier():
     assert "open(" not in corps and "write" not in corps and "unlink" not in corps and "subprocess" not in corps
 
 
-def test_la_surcouche_ne_peut_que_reprendre_jamais_mettre_en_pause():
+def appels_du_tunnel():
     appels = []
     for nom, texte in SURCOUCHE.items():
         code = "\n".join(l.split("//", 1)[0] for l in texte.replace('"/run/igor-tunnel/pause"', '"(le fichier lu)"').replace("Panne de la maison : igor-tunnel pause.", "(phrase affichée)").replace('"/run/igor-tunnel-etat/etat"', '"(le relevé lu)"').splitlines())
         for m in re.finditer(r"\[([^\]]*igor-tunnel[^\]]*)\]", code):
             appels.append((nom, [mot.strip().strip("\"'") for mot in m.group(1).split(",")]))
         assert code.count("igor-tunnel") == len(re.findall(r"\[[^\]]*igor-tunnel[^\]]*\]", code)), nom
-    assert appels, "la pastille « Hors tunnel » doit proposer de reprendre"
-    for nom, mots in appels:
-        assert mots == ["igor-tunnel", "reprise"], (nom, mots)
+    return appels
+
+
+def test_la_surcouche_ne_connait_que_deux_commandes_fixes_du_tunnel():
+    # La pause depuis les réglages rapides : demande du propriétaire (27 décembre 2026). Les deux passent par polkit.
+    appels = appels_du_tunnel()
+    assert sorted(mots for _, mots in appels) == [["igor-tunnel", "pause"], ["igor-tunnel", "reprise"]], appels
+    assert {Path(nom).name for nom, _ in appels} == {"Igor.qml"}
+
+
+def test_la_pause_ne_part_que_des_reglages_rapides_apres_confirmation():
+    code = {nom: "\n".join(l.split("//", 1)[0] for l in texte.splitlines()) for nom, texte in SURCOUCHE.items()}
+    qui = [Path(nom).name for nom, texte in code.items() if "suspendreTunnel()" in texte]
+    assert sorted(qui) == ["Igor.qml", "Rapide.qml"]
+    rapide = next(t for n, t in code.items() if Path(n).name == "Rapide.qml")
+    assert rapide.count("Igor.suspendreTunnel()") == 1
+    agir = rapide.split("function agir(quoi)", 1)[1].split("\n    }", 1)[0]
+    # La première demande ne fait que poser la question ; la commande est dans la branche de la seconde.
+    assert agir.index("aConfirmer !== quoi") < agir.index("Igor.suspendreTunnel()")
+    # Le rond pose ou retire la question, il ne la confirme jamais (un double clic non plus) : seul « Oui » le fait.
+    rond = rapide.split("readonly property bool monte", 1)[1].split("\n            }", 1)[0]
+    assert 'rapide.aConfirmer === "tunnel") rapide.aConfirmer = ""' in rond
+    assert "suspendreTunnel" not in rond
