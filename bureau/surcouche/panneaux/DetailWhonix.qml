@@ -1,0 +1,75 @@
+import QtQuick
+import qs
+import qs.composants
+import qs.services
+
+// Le détail de la passerelle Whonix : de la machine jusqu'à Tor, chaque maillon et son état. Rien ne s'y presse.
+FocusScope {
+    id: detail
+    signal retour()
+    height: colonne.height
+    Keys.onEscapePressed: retour()
+    readonly property bool marche: Whonix.etat !== "arret" && Whonix.etat !== "absent"
+    Component.onCompleted: Whonix.suivi = true
+    Component.onDestruction: Whonix.suivi = false
+
+    component Maillon: Item {
+        id: maillon
+        property string icone: ""
+        property string nom: ""
+        property string etat: ""
+        property string ton: ""        // "vert", "ambre", "rouge" ou "" (rien à dire)
+        width: colonne.width; height: 42
+        Icone { x: 12; anchors.verticalCenter: parent.verticalCenter; taille: 20; nom: maillon.icone; couleur: Theme.texte }
+        Texte { x: 44; anchors.verticalCenter: parent.verticalCenter; text: maillon.nom; font.pixelSize: 14 }
+        Texte {
+            anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+            text: maillon.etat; font.pixelSize: 13
+            color: maillon.ton === "vert" ? Theme.vert : maillon.ton === "ambre" ? Theme.ambreClair : maillon.ton === "rouge" ? Theme.rougeClair : Theme.doux
+        }
+    }
+
+    Column {
+        id: colonne
+        width: parent.width
+        spacing: 2
+        Item {
+            width: parent.width; height: 40
+            Item {
+                width: 36; height: 36; anchors.verticalCenter: parent.verticalCenter
+                Icone { anchors.centerIn: parent; nom: "retour"; taille: 20; couleur: Theme.texte }
+                MouseArea { anchors.fill: parent; onClicked: detail.retour() }
+            }
+            Texte { x: 44; anchors.verticalCenter: parent.verticalCenter; text: "Whonix"; font.pixelSize: 17; font.weight: Font.DemiBold }
+        }
+        Maillon {
+            icone: "passerelle"; nom: "Passerelle"
+            etat: !detail.marche ? "éteinte" : Whonix.lu.passerelle === "demarre" ? "démarre…" : Whonix.lu.passerelle === "fin" ? "s'éteint…" : "en marche"
+            ton: !detail.marche ? "" : Whonix.lu.passerelle === "marche" ? "vert" : "ambre"
+        }
+        Maillon {
+            icone: "pont"; nom: "Pont interne"
+            etat: !detail.marche ? "au repos" : Whonix.lu.pont ? "branché" : "débranché"
+            ton: !detail.marche ? "" : Whonix.lu.pont ? "vert" : "ambre"
+        }
+        Maillon {
+            icone: Whonix.tunnel ? "cadenas" : "cadenasOuvert"; nom: "Tunnel de la maison"
+            etat: Igor.horsTunnel ? "coupé" : Whonix.tunnel ? "monté" : "connexion…"
+            ton: Igor.horsTunnel ? "rouge" : Whonix.tunnel ? "vert" : "ambre"
+        }
+        Maillon {
+            icone: "calme"; nom: "Tor"
+            etat: !detail.marche ? "au repos" : !Whonix.tunnel ? "ne sort pas" : Whonix.lu.liaisons === 0 ? "se connecte…" : Whonix.lu.liaisons === 1 ? "relié, 1 liaison" : "relié, " + Whonix.lu.liaisons + " liaisons"
+            ton: !detail.marche ? "" : Whonix.tunnel && Whonix.lu.liaisons > 0 ? "vert" : "ambre"
+        }
+        Maillon {
+            icone: "web"; nom: "Navigateurs jetables"
+            etat: Whonix.lu.postes === 0 ? "aucun" : Whonix.lu.postes === 1 ? "1 ouvert" : Whonix.lu.postes + " ouverts"
+        }
+        Texte {
+            width: parent.width; leftPadding: 12; rightPadding: 12; topPadding: 8; bottomPadding: 4
+            wrapMode: Text.WordWrap; color: Theme.doux; font.pixelSize: 12
+            text: detail.marche ? "Vu de l'extérieur : un bon signe, pas une preuve. Pour en être sûr : la page de vérification de Tor, dans le navigateur jetable." : "Elle démarre avec le navigateur Tor jetable."
+        }
+    }
+}

@@ -4,7 +4,7 @@ import Quickshell
 import qs
 
 // Le Wi-Fi (NetworkManager, par Quickshell), le Bluetooth (BlueZ) et l'état du tunnel (lecture seule : la
-// surcouche ne monte ni ne coupe jamais le tunnel, c'est l'affaire du système).
+// pause et la reprise se demandent au système, voir Igor.qml).
 Singleton {
     readonly property bool wifiPresent: Theme.demo || (reel.item !== null && reel.item.wifiPresent)
     readonly property bool wifi: Theme.demo ? demoWifi : (reel.item ? reel.item.wifi : false)

@@ -20,13 +20,15 @@
 #           barre-pile-80, barre-pile-15, barre-pile-7, barre-pile-45c : la pile de la barre à plusieurs niveaux (« c » : en charge) ;
 #           barre-tunnel-essai : le cadenas ouvert, ambre, « Connexion… » ; notifs-tunnel : les deux notifications du tunnel ;
 #           barre-hors-tunnel : la barre pendant la pause du coupe-circuit (pastille rouge « Hors tunnel »).
+#           rapide-tunnel : la question avant de couper le tunnel ; rapide-hors-tunnel : les réglages pendant la pause ;
+#           rapide-whonix : le détail de la passerelle ; barre-whonix-attente, barre-whonix-arret : son témoin ambre, puis pâle.
 # IGOR_BANC_ECRAN=1280x720 change la taille de l'écran pour n'importe quel panneau.
 set -u
 ici="$(cd "$(dirname "$0")" && pwd)"
 surcouche="$(dirname "$ici")"
 
 if [ "${1:-}" = "tout" ]; then
-    for p in barre barre-pile-80 barre-pile-15 barre-pile-7 barre-pile-45c barre-tunnel-essai notifs-tunnel barre-hors-tunnel volet volet-petit conversation volet-fil volet-fils rapide rapide-wifi rapide-wifi-cle rapide-bluetooth indicateur lanceur lanceur-fils lanceur-maison notifs aide heure voix reglage volet-maj volet-maj-pause notif-maj; do
+    for p in barre barre-pile-80 barre-pile-15 barre-pile-7 barre-pile-45c barre-tunnel-essai notifs-tunnel barre-hors-tunnel volet volet-petit conversation volet-fil volet-fils rapide rapide-wifi rapide-wifi-cle rapide-bluetooth rapide-tunnel rapide-hors-tunnel rapide-whonix barre-whonix-attente barre-whonix-arret indicateur lanceur lanceur-fils lanceur-maison notifs aide heure voix reglage volet-maj volet-maj-pause notif-maj; do
         bash "$0" "$p" "$ici/captures/$p.png" || exit 1
     done
     exit 0
@@ -36,6 +38,7 @@ ecran="${IGOR_BANC_ECRAN:-1440x900}"
 [ "$panneau" = "volet-petit" ] && { ouvrir="volet"; ecran="1280x720"; }
 [ "$panneau" = "barre-hors-tunnel" ] && ouvrir="hors-tunnel"
 [ "$panneau" = "barre-tunnel-essai" ] && ouvrir="tunnel-essai"
+case "$panneau" in barre-whonix-*) export IGOR_DEMO_WHONIX="${panneau#barre-whonix-}"; ouvrir="" ;; esac
 case "$panneau" in barre-pile-*) export IGOR_DEMO_BATTERIE="${panneau#barre-pile-}"; ouvrir="" ;; esac
 case "$ecran" in *[!0-9x]*|"") echo "IGOR_BANC_ECRAN : une taille comme 1280x720" >&2; exit 2 ;; esac
 sortie="${2:-$ici/captures/$panneau.png}"

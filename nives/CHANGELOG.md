@@ -1,3 +1,10 @@
+## 0.116.0 — Le tunnel se coupe d'un appui, et Whonix se voit dans la barre
+
+Le bureau du portable seulement. Rien ne change pour la maison, le téléphone ni le mur.
+
+- **Couper et reprendre le tunnel** : le rond « Tunnel » des réglages rapides, à côté du Wi-Fi et du Bluetooth, n'est plus un simple témoin. Un appui propose de couper le tunnel, en rappelant que tout sortira à découvert ; un autre, plus tard, le reprend. Le mot de passe ou le doigt est demandé dans les deux cas.
+- **La passerelle Whonix dans la barre** : une petite arche, à côté du cadenas. Verte quand Tor est relié à travers le tunnel, ambre quand la passerelle tourne sans y arriver, pâle quand elle est éteinte. Un appui montre le détail : la passerelle, le pont interne, le tunnel, Tor et les navigateurs jetables ouverts. Elle n'apparaît que si Whonix est installé.
+
 ## 0.115.0 — Le bureau du portable : verre clair et fond en relief
 
 La nouvelle apparence du bureau d'Igor sur le portable (croquis 223). Rien ne change pour la maison, le téléphone ni le mur.

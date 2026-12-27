@@ -7,8 +7,10 @@ let
   outils = import ./outils.nix {
     inherit lib pkgs cfg;
     systemd = config.systemd.package;
-    # La pastille « Hors tunnel » propose de reprendre : la commande du tunnel, si le coupe-circuit est là.
+    # Le rond « Tunnel » et la pastille « Hors tunnel » : la commande du tunnel, si le coupe-circuit est là.
     tunnel = config.igor.tunnel.commandes.tunnel or null;
+    # Le témoin de Whonix dans la barre : un relevé en lecture seule, si Whonix est allumé.
+    whonix = config.igor.portable.whonix.releve;
     # USBGuard : la surcouche n'annonce les appareils bloqués que si le portable l'a, et vous laisse autoriser.
     # Le bouton « Mettre à jour » du volet : la commande qui ouvre le terminal, si la mise à jour assistée est là.
     maj = config.igor.bureau.miseAJour.terminal;

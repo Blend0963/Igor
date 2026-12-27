@@ -18,12 +18,18 @@ Singleton {
     readonly property var machine: present && etat.machine ? etat.machine : null
     readonly property bool concentration: present && etat.concentration && etat.concentration.active === true
     // La pause du coupe-circuit (« igor-tunnel pause ») : lue dans l'état du service, et dans le fichier du système
-    // lui-même (la pastille doit se voir même si le service d'Igor est arrêté). La surcouche ne la lance jamais ;
-    // elle peut seulement demander la reprise, par la même commande que vous, qui demande le mot de passe.
+    // lui-même (la pastille doit se voir même si le service d'Igor est arrêté). La surcouche n'y touche pas elle-même ;
+    // elle peut seulement demander la pause (réglages rapides, après confirmation) et la reprise, par la même commande que
+    // vous : c'est le système qui demande le mot de passe ou le doigt, et rien ne change sans lui.
     property bool _pauseLue: false
-    readonly property bool horsTunnel: Theme.demo ? ["hors-tunnel", "volet-maj-pause"].indexOf(Quickshell.env("IGOR_OUVRIR")) >= 0 : (_pauseLue || (present && etat.horsTunnel === true))
-    function reprendreTunnel() { if (!Theme.demo && !reprise.running) reprise.running = true; }
+    readonly property bool horsTunnel: Theme.demo ? ["hors-tunnel", "volet-maj-pause", "rapide-hors-tunnel"].indexOf(Quickshell.env("IGOR_OUVRIR")) >= 0 : (_pauseLue || (present && etat.horsTunnel === true))
+    // Sans coupe-circuit (le lanceur de la surcouche ne pose pas IGOR_TUNNEL), ces commandes n'existent pas.
+    readonly property bool tunnelReglable: Theme.demo || Quickshell.env("IGOR_TUNNEL") === "1"
+    readonly property bool tunnelEnCours: suspension.running || reprise.running
+    function reprendreTunnel() { if (!Theme.demo && tunnelReglable && !tunnelEnCours) reprise.running = true; }
+    function suspendreTunnel() { if (!Theme.demo && tunnelReglable && !tunnelEnCours) suspension.running = true; }
     Process { id: reprise; command: ["igor-tunnel", "reprise"] }
+    Process { id: suspension; command: ["igor-tunnel", "pause"] }
     Loader {
         active: !Theme.demo
         sourceComponent: Component {

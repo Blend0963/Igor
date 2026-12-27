@@ -520,6 +520,14 @@ let
     # Fermer la fenêtre détruit le poste.
     fenetre "poste-$n" "Navigateur Tor jetable $n"
   '';
+  # Le témoin de la barre : ce que votre compte peut voir de dehors, en lecture seule (rien n'entre dans la passerelle).
+  releve = pkgs.writeShellScriptBin "igor-whonix-etat" ''
+    export PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.gawk config.systemd.package ]}
+    export IGOR_WHONIX_IMAGE=${images.passerelle} IGOR_WHONIX_UID=${toString comptes.passerelle.uid}
+    export IGOR_WHONIX_POSTES="${lib.concatMapStringsSep " " unitePoste numeros}"
+    unset IGOR_WHONIX_RESEAU IGOR_WHONIX_TCP
+    exec ${pkgs.bash}/bin/bash ${builtins.path { path = ./igor-whonix-etat.sh; name = "igor-whonix-etat.sh"; }}
+  '';
   jetableTorBureau = pkgs.makeDesktopItem {
     name = "igor-jetable-tor";
     desktopName = "Navigateur Tor jetable";
@@ -640,6 +648,12 @@ in
       default = false;
       description = "Le son des machines Whonix, en sortie seulement (jamais de micro). Coupé par défaut.";
     };
+    releve = lib.mkOption {
+      internal = true;
+      type = lib.types.nullOr lib.types.package;
+      default = null;
+      description = "Le relevé en lecture seule du témoin de la barre (`igor-whonix-etat`).";
+    };
     essai = lib.mkOption {
       internal = true;
       type = lib.types.attrs;
@@ -664,6 +678,7 @@ in
       }
     ];
 
+    igor.portable.whonix.releve = releve;
     igor.portable.whonix.essai = {
       inherit lignes comptes;
       groupes = { ${groupeLecture.nom} = groupeLecture.gid; };
