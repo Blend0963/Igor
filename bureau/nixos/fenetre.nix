@@ -63,6 +63,23 @@ in
         fenêtre, pas de moteur web ; les pastilles et le volet de la surcouche restent.
       '';
     };
+    permissions = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Les permissions de Hyprland pour la fenêtre « Maison » : son programme ne peut ni capturer l'écran ni lire la
+        position du pointeur. Tout le reste garde le comportement d'avant (captures par Impr, partage d'écran,
+        verrouillage). `false` : Hyprland ne tient aucune permission, comme avant la 0.112.0. Non essayé sur un vrai
+        Hyprland (seulement accepté par « Hyprland --verify-config ») : si une capture d'écran se met à demander
+        une confirmation ou rend une image noire, mettez `false` et signalez-le.
+      '';
+    };
+    binaires = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      readOnly = true;
+      internal = true;
+      description = "Les programmes de la fenêtre tels que Hyprland les voit (expressions régulières sur leur chemin réel).";
+    };
     commande = lib.mkOption {
       type = lib.types.nullOr lib.types.package;
       readOnly = true;
@@ -73,6 +90,8 @@ in
 
   config = {
     igor.bureau.maison.commande = if cfg.enable && cfg.maison.enable then commande else null;
+    # L'interprète réel (celui que lance l'enveloppe « withPackages » : c'est lui que Hyprland voit) et le moteur web.
+    igor.bureau.maison.binaires = [ (lib.escapeRegex pkgs.python3.interpreter) ".*/libexec/QtWebEngineProcess" ];
     environment.systemPackages = lib.mkIf (cfg.enable && cfg.maison.enable) [ commande ];
   };
 }

@@ -195,8 +195,42 @@ let
     hl.bind("SUPER + R", lancer(${surcouche "reglages"}))
     hl.bind("SUPER + F1", lancer(${surcouche "aide"}))
     ${lib.optionalString (cfg.maison.commande != null) ''
-    -- La fenêtre « Maison » : une commande fixe, sans argument libre. Déjà ouverte, elle revient devant.
-    hl.bind("SUPER + M", lancer(${q "${cfg.maison.commande}/bin/igor-fenetre maison"}))
+    -- La fenêtre « Maison » : une commande fixe, sans argument libre. Déjà ouverte, elle revient devant : Hyprland
+    -- la cherche et y va (bureau compris), puis la commande est lancée quand même ; elle ne fait alors que
+    -- redemander la même fenêtre (une seule à la fois), jamais une seconde.
+    local maison = ${q "${cfg.maison.commande}/bin/igor-fenetre maison"}
+    local ramene = false
+    sur("Super + M ramène la fenêtre Maison", function()
+      hl.bind("SUPER + M", function()
+        pcall(function()
+          local deja = hl.get_window("class:^igor-maison$")
+          if deja then hl.dispatch(hl.dsp.focus({ window = deja })) end
+        end)
+        hl.exec_cmd(maison)
+      end)
+      ramene = true
+    end)
+    if not ramene then hl.bind("SUPER + M", lancer(maison)) end
+    ${lib.optionalString cfg.maison.permissions ''
+    -- Les permissions de Hyprland. La fenêtre Maison tient la prise Wayland de la session : sans ces lignes, son
+    -- programme, s'il était pris, pourrait demander une capture de l'écran. On le lui refuse, ainsi que la position
+    -- du pointeur. Les refus d'abord ; puis « tout le reste comme avant » (sans quoi Hyprland demanderait une
+    -- confirmation à chaque capture) ; la mise en vigueur en dernier, pour ne jamais rester à mi-chemin.
+    -- Ce que Hyprland n'offre pas par programme : le clavier virtuel (sa permission porte sur le nom du clavier).
+    sur("la fenêtre Maison ne capture pas l'écran", function()
+      for _, binaire in ipairs({
+        ${lib.concatMapStringsSep "\n        " (b: "${q b},") cfg.maison.binaires}
+      }) do
+        for _, sorte in ipairs({ "screencopy", "cursorpos" }) do
+          hl.permission({ binary = binaire, type = sorte, mode = "deny" })
+        end
+      end
+      for _, sorte in ipairs({ "screencopy", "cursorpos", "plugin", "keyboard" }) do
+        hl.permission({ binary = ".*", type = sorte, mode = "allow" })
+      end
+      hl.config({ ecosystem = { enforce_permissions = true } })
+    end)
+    ''}
     sur("la fenêtre Maison revient devant", function()
       hl.window_rule({ name = "igor-maison", match = { class = "^igor-maison$" }, focus_on_activate = true })
     end)

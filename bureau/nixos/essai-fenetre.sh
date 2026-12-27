@@ -14,7 +14,26 @@ code=0
 rate() { echo "ÉCHEC : $1"; code=1; }
 
 lua="$(nix eval --raw "$machine.environment.etc.\"igor/hyprland.lua\".text")" || exit 1
-echo "$lua" | grep -qE '^ *hl\.bind\("SUPER \+ M", lancer\("/nix/store/[a-z0-9]+-igor-fenetre/bin/igor-fenetre maison"\)\)$' || rate "Super + M ne lance pas la commande fixe"
+echo "$lua" | grep -qE '^ *local maison = "/nix/store/[a-z0-9]+-igor-fenetre/bin/igor-fenetre maison"$' || rate "Super + M ne lance pas la commande fixe"
+# Super + M est lié deux fois plutôt qu'une : d'abord en ramenant la fenêtre déjà ouverte (Hyprland la cherche lui-même),
+# et, si cette écriture était refusée, par le simple lancement. Dans les deux cas, la même commande fixe part.
+echo "$lua" | grep -q 'hl.get_window("class:^igor-maison\$")' || rate "Super + M ne cherche pas la fenêtre déjà ouverte"
+[ "$(echo "$lua" | grep -c 'hl.exec_cmd(maison)')" = 1 ] || rate "Super + M, fenêtre retrouvée ou non, doit lancer la commande fixe"
+echo "$lua" | grep -qE '^ *if not ramene then hl\.bind\("SUPER \+ M", lancer\(maison\)\) end$' || rate "Super + M n'a pas de liaison de secours"
+# Les permissions de Hyprland : la fenêtre (son interprète Python, son moteur web) ne capture ni l'écran ni la position
+# du pointeur ; ces refus sont écrits AVANT les lignes « tout le reste comme avant », et la mise en vigueur vient en dernier.
+ligne() { echo "$lua" | grep -n -m1 -- "$1" | cut -d: -f1; }
+refus="$(ligne 'type = sorte, mode = "deny"')"; reste="$(ligne 'binary = ".\*", type = sorte, mode = "allow"')"; vigueur="$(ligne 'enforce_permissions = true')"
+[ -n "$refus" ] && [ -n "$reste" ] && [ -n "$vigueur" ] && [ "$refus" -lt "$reste" ] && [ "$reste" -lt "$vigueur" ] || rate "les permissions de Hyprland manquent ou sont dans le mauvais ordre ($refus, $reste, $vigueur)"
+interprete="$(echo "$lua" | grep -m1 -oE '"/nix/store/[a-z0-9]+-python3-[^"]*"')"
+[ -n "$interprete" ] || rate "le refus de capture ne vise pas l'interprète de la fenêtre"
+echo "$lua" | grep -q 'libexec/QtWebEngineProcess' || rate "le refus de capture ne vise pas le moteur web"
+# Sans la fenêtre, ou sans ses permissions : rien de tout cela (Hyprland reste comme il était).
+for sans in 'maison.enable = false' 'maison.permissions = false'; do
+    autre="$(nix eval --raw --impure --expr "((builtins.getFlake \"path:$PWD\").nixosConfigurations.exemple.extendModules { modules = [ { igor.bureau.$sans; } ]; }).config.environment.etc.\"igor/hyprland.lua\".text")" || rate "la machine d'exemple ne s'évalue plus avec « $sans »"
+    echo "$autre" | grep -q 'enforce_permissions\|hl.permission' && rate "avec « $sans », des permissions restent posées"
+done
+[ "$(echo "$lua" | grep -c 'igor-fenetre')" = 1 ] || rate "« igor-fenetre » est écrit ailleurs que dans la commande fixe"
 echo "$lua" | grep -q 'match = { class = "^igor-maison\$" }' || rate "la règle de fenêtre manque"
 echo "$lua" | grep 'igor-fenetre' | grep -q 'locked' && rate "la fenêtre Maison s'ouvrirait écran verrouillé"
 [ "$(nix eval "$machine.igor.bureau.maison.enable")" = true ] || rate "la fenêtre devrait être allumée dans l'exemple"
@@ -36,26 +55,53 @@ if [ -f ../cards/build.mjs ] && command -v node > /dev/null; then node fenetre/a
 codepy="$(grep -o '/nix/store/[a-z0-9]*-igor-fenetre-code' "$commande" | head -n 1)"
 [ "$(cd "$codepy" && find . -type f | sort | tr '\n' ' ')" = "./igor_fenetre/__init__.py ./igor_fenetre/__main__.py ./igor_fenetre/arguments.py ./igor_fenetre/hote.py ./igor_fenetre/pont.py " ] || rate "le paquet contient autre chose que le code de l'hôte : $(cd "$codepy" && find . -type f | tr '\n' ' ')"
 
+# L'expression du refus doit désigner le programme tel que le noyau le nomme (c'est ce que Hyprland compare) : on lance
+# l'interprète du paquet et on compare son chemin réel.
+python_du_paquet="$(grep -o '/nix/store/[a-z0-9]*-python3-[0-9.]*-env/bin/python3' "$commande" | head -n 1)"
+"$python_du_paquet" -c 'import json, os, re, sys; sys.exit(0 if re.fullmatch(json.loads(sys.argv[1]), os.readlink("/proc/self/exe")) else 1)' "$interprete" || rate "le refus de capture ne désigne pas l'interprète réel de la fenêtre ($interprete)"
+
 # --- la sonde, dans la cloison construite ---
 t="$(mktemp -d /tmp/igor-essai-fenetre.XXXXXX)"; trap 'rm -rf "$t"' EXIT
-chmod 755 "$t"; mkdir -p "$t/run/igor" "$t/maison"; echo secret > "$t/maison/secret"; echo autre > "$t/run/autre-prise"
+chmod 755 "$t"; mkdir -p "$t/run" "$t/maison"; echo secret > "$t/maison/secret"; echo autre > "$t/run/autre-prise"
 SONDE="$(cat fenetre/banc/sonde.py)"
 { head -n 1 "$commande"; echo 'SONDE="$(cat "$IGOR_SONDE")"'; tail -n +2 "$commande" | sed 's|-P -m igor_fenetre "\$@"|-P -c "$SONDE" 47999 "$IGOR_SECRETS_1" "$IGOR_SECRETS_2"|'; } > "$t/sonde"; chmod 755 "$t/sonde"
 cp fenetre/banc/sonde.py "$t/sonde.py"; chmod 644 "$t/sonde.py"
-python3 - "$t/run" <<'PYEOF' &
-import os, socket, sys
-os.makedirs(sys.argv[1] + "/igor", exist_ok=True)
-for nom in ("wayland-9", "igor/prise"):
-    s = socket.socket(socket.AF_UNIX); s.bind(sys.argv[1] + "/" + nom); s.listen(2); os.chmod(sys.argv[1] + "/" + nom, 0o666)
-    if nom == "igor/prise": prise = s
+# Le VRAI service (ses deux prises, un faux site derrière) : la sonde, dans la cloison, ne doit joindre que la prise de la
+# fenêtre, et y voir refuser « parler », les fils, la position du téléphone. Chaque commande reçue par la prise ENTIÈRE est notée.
+# (Lancés en administrateur dans un conteneur d'essai, le service et la sonde tournent sous le compte « nobody ».)
+sous=(); if [ "$(id -u)" -eq 0 ]; then chown -R nobody "$t/run" "$t/maison"; sous=(setpriv --reuid=nobody --regid="$(id -g nobody)" --clear-groups); fi
+chmod 700 "$t/run"
+"${sous[@]}" env PYTHONPATH="$PWD:$PWD/tests" PYTHONDONTWRITEBYTECODE=1 python3 - "$t/run" "$t/run/entiere.log" <<'PYEOF' &
+import os, socket, sys, time
+from pathlib import Path
+from faux import FaussesActions, FauxCapteurs, FauxSite, Journal
+from igor_bureau.__main__ import prises
+from igor_bureau.capteurs import Releveur
+from igor_bureau.config import Reglages
+from igor_bureau.etat import FichierEtat
+from igor_bureau.service import Bureau
+execution = Path(sys.argv[1]) / "igor"
+bureau = Bureau(FauxSite(), Releveur(FauxCapteurs(), horloge=lambda: 0.0), Reglages(), FichierEtat(execution / "etat.json"), FaussesActions(), log=Journal(), horloge=lambda: 1000.0, session=lambda: "actif")
+entiere = bureau.commander
+def notee(requete, ecrire):
+    open(sys.argv[2], "a").write(str(requete.get("commande")) + "\n")
+    return entiere(requete, ecrire)
+bureau.commander = notee
+bureau.tic()
+for p in prises(execution, bureau):
+    p.ouvrir()
+s = socket.socket(socket.AF_UNIX); s.bind(sys.argv[1] + "/wayland-9"); s.listen(2)
 ecoute = socket.socket(); ecoute.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); ecoute.bind(("127.0.0.1", 47999)); ecoute.listen(2)
-prise.settimeout(30)
-c, _ = prise.accept(); c.recv(100); c.sendall(b'{"ok": true, "presence": "actif"}\n'); c.close()
+os.chmod(sys.argv[1] + "/wayland-9", 0o666)
+time.sleep(60)
 PYEOF
-faux=$!; sleep 1
+faux=$!; sleep 2
 lancer=(env XDG_RUNTIME_DIR="$t/run" WAYLAND_DISPLAY=wayland-9 HOME="$t/maison" IGOR_SONDE="$t/sonde.py" IGOR_SECRETS_1="$t/maison/secret" IGOR_SECRETS_2="$t/run/autre-prise" SECRET_DU_BANC=oui "$t/sonde" maison)
-if [ "$(id -u)" -eq 0 ]; then chown -R nobody "$t/run" "$t/maison"; chmod 700 "$t/run"; setpriv --reuid=nobody --regid="$(id -g nobody)" --clear-groups "${lancer[@]}" > "$t/vu.json"; else chmod 700 "$t/run"; "${lancer[@]}" > "$t/vu.json"; fi
+"${sous[@]}" "${lancer[@]}" > "$t/vu.json"
 kill $faux 2>/dev/null
+# Rien de ce que la sonde a tenté n'a atteint le service au-delà de la prise de la fenêtre.
+if grep -qvx 'session' "$t/run/entiere.log" 2>/dev/null; then rate "des commandes ont traversé la prise de la fenêtre : $(grep -vx session "$t/run/entiere.log" | sort -u | tr '\n' ' ')"; fi
+grep -qx 'session' "$t/run/entiere.log" 2>/dev/null || rate "la sonde n'a pas joint le service par la prise de la fenêtre"
 python3 - "$t/vu.json" <<'PYEOF' || code=1
 import json, sys
 try:
@@ -67,7 +113,9 @@ if v["interfaces"] not in ([], ["lo"]): faux.append("interfaces " + str(v["inter
 if v["boucle_locale"]: faux.append("la boucle locale de la machine est joignable")
 if v["home"] is not None or v["root"] is not None or v["secrets"]: faux.append("un dossier personnel ou une autre prise est visible")
 if sorted(v["execution"]) != ["igor", "igor-fenetre", "wayland-9"]: faux.append("dossier d'exécution : " + str(v["execution"]))
-if v["igor"] != ["prise"]: faux.append("dossier du service : " + str(v["igor"]))
+if v["igor"] != ["fenetre"] or v["fenetre"] != ["prise"]: faux.append("dossier du service : " + str(v["igor"]) + " " + str(v["fenetre"]))
+if v["prise_entiere"] is not None: faux.append("la prise entière du service est joignable depuis la cloison")
+if v["passes"]: faux.append("par la prise de la fenêtre, le vrai service laisse passer : " + " ".join(v["passes"]))
 if not v["service"]: faux.append("la prise du service ne répond pas")
 if v["ecrit_magasin"]: faux.append("le magasin est inscriptible")
 if v["etc"] not in (None, [], ["localtime"]): faux.append("/etc : " + str(v["etc"]))
