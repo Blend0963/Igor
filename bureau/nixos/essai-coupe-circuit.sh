@@ -2,23 +2,65 @@
 # Essai du coupe-circuit dans un réseau isolé (rien ne touche le réseau de la machine).
 # Il charge les vraies règles du module dans le noyau, avec deux fausses interfaces (« maison » pour le
 # tunnel, « wlfaux » pour le Wi-Fi), et vérifie ce qui sort et ce qui est refusé, portail ouvert puis refermé ;
+# le tunnel est reconnu à son NOM ET à son GENRE : une interface d'un autre genre simplement nommée « maison »
+# (ce qu'un programme de la session peut créer par NetworkManager, tunnel descendu) ne laisse rien sortir ;
 # puis le point d'accès épinglé (un paquet marqué ne sort que vers lui), avec la vraie commande du module nourrie
 # de fausses lignes de « wg show » ; puis ce qui traverse la machine (un faux invité, comme une machine virtuelle).
 # À lancer en root, depuis bureau/ :
 #   sudo nix shell nixpkgs#nftables nixpkgs#python3 nixpkgs#iproute2 nixpkgs#util-linux -c bash nixos/essai-coupe-circuit.sh
+# Le noyau d'ici n'a pas WireGuard : les règles du portable (genre « wireguard ») ne servent qu'au premier essai,
+# celui du refus ; pour tout le reste, les mêmes règles sont évaluées avec le genre de la fausse interface
+# (« veth », option interne igor.tunnel.genreInterface), et l'usurpation y est rejouée avec un autre genre.
 # Ce que cet essai ne dit pas : le comportement avec un vrai tunnel WireGuard et un vrai Wi-Fi (en particulier,
-# que les paquets de WireGuard portent bien la marque et partent bien vers l'adresse que « wg show » annonce).
+# que l'interface de wg-quick est bien du genre « wireguard » pour le noyau, que les paquets de WireGuard portent
+# bien la marque et partent bien vers l'adresse que « wg show » annonce), ni la création d'une interface par
+# NetworkManager lui-même.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-regles="$(mktemp)"
-trap 'rm -f "$regles"' EXIT
+regles="$(mktemp)"; portable="$(mktemp)"
+trap 'rm -f "$regles" "$portable"' EXIT
+# Les règles du portable, telles quelles (le tunnel est du genre « wireguard »).
 {
   echo "table inet igor_coupe_circuit {"
   nix eval --raw "path:$PWD#nixosConfigurations.exemple.config.networking.nftables.tables.igor_coupe_circuit.content"
   echo "}"
+} > "$portable"
+grep -q 'oifname "maison" meta oifkind "wireguard" accept' "$portable" || { echo "RATÉ : les règles du portable ne reconnaissent pas le tunnel à son genre (wireguard)"; exit 1; }
+grep 'ifname "maison"' "$portable" | grep -vq 'kind "wireguard"' && { echo "RATÉ : une règle fait confiance au seul nom « maison »"; exit 1; }
+# Les mêmes, pour un faux tunnel du genre « veth » (le seul que ce noyau sache créer).
+{
+  echo "table inet igor_coupe_circuit {"
+  nix eval --raw --impure --expr "((builtins.getFlake \"path:$PWD\").nixosConfigurations.exemple.extendModules { modules = [ { igor.tunnel.genreInterface = \"veth\"; } ]; }).config.networking.nftables.tables.igor_coupe_circuit.content"
+  echo "}"
 } > "$regles"
 remplir="$(nix build --no-link --print-out-paths "path:$PWD#nixosConfigurations.exemple.config.igor.tunnel.commandes.remplir")/bin/igor-point-acces-remplir"
+
+# --- une interface simplement nommée « maison » : rien ne sort, rien ne traverse ---
+PORTABLE="$portable" REGLES="$regles" unshare -n bash -euo pipefail -c '
+ip link set lo up
+ip link add wlfaux type veth peer name wlfauxp; ip link set wlfaux up; ip link set wlfauxp up
+sorti() { ip -j -s link show "$1" | python3 -c "import json,sys; print(json.load(sys.stdin)[0][\"stats64\"][\"tx\"][\"packets\"])"; }
+usurper() { # $1 : les règles ; $2 : le genre de la fausse interface « maison » ; le reste : sa création
+  local regles="$1" genre="$2"; shift 2
+  nft flush ruleset; nft -f "$regles"
+  "$@"
+  ip link set maison up; ip addr add 10.8.8.2/24 dev maison; ip neigh replace 10.8.8.9 lladdr 02:00:00:00:00:01 dev maison
+  local avant; avant="$(sorti maison)"
+  if python3 -c "import socket; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b\"x\", (\"10.8.8.9\", 4000))" 2>/dev/null || [ "$(sorti maison)" != "$avant" ]; then
+    printf "  RATÉ %-52s sort\n" "une interface « $genre » nommée « maison »"; exit 1
+  fi
+  nft list chain inet igor_coupe_circuit transit | grep -q "oifname \"maison\" meta oifkind" || { echo "  RATÉ le transit fait confiance au seul nom"; exit 1; }
+  printf "  ok   %-52s refusé\n" "une interface « $genre » nommée « maison »"
+  ip link del maison
+}
+echo "Une interface simplement nommée « maison » (tunnel descendu) :"
+# Avec les règles du portable : ni une paire veth, ni un macvlan posé sur le Wi-Fi.
+usurper "$PORTABLE" veth ip link add maison type veth peer name maisonp
+usurper "$PORTABLE" macvlan ip link add maison link wlfaux type macvlan mode bridge
+# Avec les règles de l essai (genre attendu : veth), le même refus pour un autre genre : c est bien le genre qui compte.
+usurper "$REGLES" macvlan ip link add maison link wlfaux type macvlan mode bridge
+'
 
 REGLES="$regles" REMPLIR="$remplir" unshare -n bash -euo pipefail -c '
 ip link set lo up

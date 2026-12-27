@@ -98,12 +98,20 @@ let
     }
   '';
 
+  # Verrouiller, une seule fois : hyprlock n'est pas relancé s'il tourne déjà POUR CE COMPTE. Un programme du même
+  # nom lancé par un autre compte ne compte pas (il empêcherait sinon tout verrouillage). Un programme de votre
+  # propre session nommé « hyprlock » le peut encore : il n'y a pas de parade simple, et il peut déjà bien plus.
+  verrouiller = pkgs.writeShellScript "igor-verrouiller" ''
+    ${pkgs.procps}/bin/pgrep -u "$(${pkgs.coreutils}/bin/id -u)" -x '\.?hyprlock(-wrap.*)?' > /dev/null && exit 0
+    exec ${hyprlock} --config /etc/igor/hyprlock.conf
+  '';
+
   # --- hypridle : verrouiller avant la veille, verrouiller sans activité, éteindre l'écran ---
   hypridleConf = ''
     # Fabriqué par le module NixOS d'Igor.
     general {
       # « loginctl lock-session » (Super + L, le service d'Igor, la veille) arrive ici : une seule serrure.
-      lock_cmd = ${pkgs.procps}/bin/pidof hyprlock || ${hyprlock} --config /etc/igor/hyprlock.conf
+      lock_cmd = ${verrouiller}
       # Le capot qui se ferme, la veille : l'écran est verrouillé avant que la machine ne s'endorme.
       # « inhibit_sleep = 3 » : hypridle retient la mise en veille jusqu'à ce que Hyprland annonce l'écran
       # verrouillé (lu dans le code de hypridle 0.1.8, la version empaquetée). C'est une retenue, pas un blocage :

@@ -31,6 +31,25 @@ for f in hyprland strict; do
     fi
 done
 
+# Le navigateur isolé partage le réseau du portable : XWayland ne doit pas ouvrir de prise abstraite.
+grep -q 'create_abstract_socket = false' "$t/hyprland.lua" || { echo "ÉCHEC : la prise abstraite de XWayland n'est pas fermée"; code=1; }
+
+# Le verrouillage ne se laisse pas empêcher par un programme d'un autre compte nommé « hyprlock » : un vrai et un
+# faux tournent ici sous un autre nom de compte (impossible sans second compte : on vérifie la commande, et qu'elle
+# ne lance rien quand un hyprlock de CE compte tourne déjà).
+verrouiller="$(nix eval --raw "$machine.environment.etc.\"igor/hypridle.conf\".text" | sed -n 's/^ *lock_cmd = //p')"
+case "$verrouiller" in /nix/store/*-igor-verrouiller) ;; *) echo "ÉCHEC : lock_cmd n'est pas la commande d'Igor : $verrouiller"; code=1 ;; esac
+nix build --no-link "$machine.system.build.etc" > /dev/null 2>&1 || true
+if [ -x "$verrouiller" ] || nix-store --realise "$verrouiller" > /dev/null 2>&1; then
+    grep -q -- '-u "\$(.*id -u)" -x' "$verrouiller" || { echo "ÉCHEC : le verrouillage ne se limite pas aux programmes de ce compte"; code=1; }
+else echo "(la commande de verrouillage n'a pas pu être construite ici : son texte n'est pas vérifié)"; fi
+# Le droit USBGuard du compte : lister et écouter, jamais autoriser.
+droits="$(nix eval --raw "$machine.systemd.services.igor-usb-preparer.serviceConfig.ExecStart" 2>/dev/null)"
+if [ -n "$droits" ] && nix-store --realise "$droits" > /dev/null 2>&1; then
+    fichier="$(grep -o '/nix/store/[a-z0-9]*-igor-usbguard-droits' "$droits" | head -n 1)"
+    [ -n "$fichier" ] && nix-store --realise "$fichier" > /dev/null 2>&1 && [ "$(cat "$fichier")" = "Devices=list,listen" ] || { echo "ÉCHEC : le compte reçoit d'autres droits USBGuard que lister et écouter : $(cat "$fichier" 2>/dev/null)"; code=1; }
+else echo "ÉCHEC : les droits USBGuard du compte n'ont pas pu être lus"; code=1; fi
+
 # --- 2. la commande igor-surcouche, telle que le module la construit ---
 commande="$(nix build --no-link --print-out-paths "$machine.igor.bureau.outils.surcouche")/bin/igor-surcouche" || exit 1
 gestes="$(grep -o 'igor-surcouche [A-Za-z]*' "$t/hyprland.lua" | cut -d' ' -f2 | grep -v '^lancer$' | sort -u)"

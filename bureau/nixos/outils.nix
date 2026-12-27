@@ -24,7 +24,8 @@ let
     pkgs.bash # sh : seulement pour poser « umask 177 » devant pw-record (texte constant, voir services/Voix.qml)
     pkgs.pipewire # pw-record : la voix (touche tenue), mono 16 kHz, 30 s au plus, vers $XDG_RUNTIME_DIR/igor/voix.wav
   ] ++ lib.optionals (usbguard != null) [
-    usbguard # usbguard watch | list-devices --blocked | allow-device <numéro> (voir services/Usb.qml)
+    usbguard # usbguard watch | list-devices --blocked ; « pkexec usbguard allow-device <numéro> » (pkexec : celui du
+    # système, /run/wrappers/bin, déjà sur le chemin de la session ; voir services/Usb.qml)
     pkgs.procps # pgrep : l'écran est-il verrouillé, au moment d'autoriser un appareil USB
   ];
   wpctl = "${pkgs.wireplumber}/bin/wpctl";

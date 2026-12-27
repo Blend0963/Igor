@@ -2,7 +2,8 @@
 # dont on se méfie). Deux commandes locales, lancées par vous ; ni le service d'Igor ni le site ne les lancent, et
 # aucun ordre à distance ne s'y ajoute.
 #
-# CE N'EST PAS QUBES. Le navigateur isolé partage le noyau, l'écran et le presse-papiers du bureau ; la machine
+# CE N'EST PAS QUBES. Le navigateur isolé partage le noyau et le réseau du portable, et s'affiche dans une fenêtre
+# de votre bureau (par un compositeur à lui : il ne reçoit ni l'écran ni le presse-papiers du bureau) ; la machine
 # jetable est une machine virtuelle ordinaire (QEMU), lancée par votre compte. Ce que chacune promet exactement est
 # écrit au-dessus de sa commande, et dans INSTALLER.md.
 { config, lib, pkgs, ... }:
@@ -13,28 +14,39 @@ let
   clavier = config.igor.bureau.clavier; # la machine jetable a le même clavier que le bureau
 
   # ----- le navigateur isolé -----
-  # Bubblewrap, à la main : pas de programme privilégié (firejail en est un), pas de dépendance de plus, et la
-  # liste de ce que le navigateur voit tient en une page, ci-dessous. Tout ce qui n'y est pas n'existe pas pour lui.
+  # Bubblewrap, à la main : pas de programme privilégié (firejail en est un), et la liste de ce que le navigateur
+  # voit tient en une page, ci-dessous. Tout ce qui n'y est pas n'existe pas pour lui.
+  #
+  # SON PROPRE ÉCRAN. Le navigateur ne reçoit pas la prise Wayland du bureau (Hyprland donne à tout programme qui la
+  # tient un clavier virtuel, la capture de l'écran et le presse-papiers : un navigateur compromis taperait à votre
+  # place dans un terminal). Il tourne dans un petit compositeur à lui, « cage », lancé HORS de la cloison : cage
+  # est une fenêtre ordinaire de votre bureau, et seule SA prise entre dans la cloison. Le clavier virtuel, la
+  # capture et le presse-papiers qu'un navigateur compromis y trouverait sont ceux de cage : sa propre fenêtre.
   #
   # Il voit : le magasin Nix (les logiciels, en lecture seule), son propre dossier (profil et téléchargements),
-  # l'écran (Wayland), la carte graphique, le réseau (le même que le reste du portable : par le tunnel).
+  # la prise de cage, la carte graphique, le réseau (le même que le reste du portable : par le tunnel).
   # Il ne voit pas : votre dossier personnel, ~/.ssh, ~/.gnupg, la configuration et la prise d'Igor, le profil du
-  # navigateur de tous les jours (ni ses extensions), le bus de session (D-Bus), Hyprland, le son et le micro.
-  # LIMITES : même noyau (une faille du noyau en sort) ; même écran et même presse-papiers (un navigateur compromis
-  # peut lire le presse-papiers et, sous Hyprland, demander une capture de l'écran) ; pas de son ; le navigateur de
-  # tous les jours, lui, n'est pas enfermé et peut lire le dossier du navigateur isolé.
-  navigateur = pkgs.writeShellScriptBin "igor-navigateur-banque" ''
+  # navigateur de tous les jours (ni ses extensions), la prise Wayland du bureau, XWayland (ni DISPLAY, ni
+  # /tmp/.X11-unix), le bus de session (D-Bus), Hyprland, PipeWire : ni son, ni micro, ni caméra (choix : la banque
+  # n'en a pas besoin, et PipeWire ouvrirait le micro et la capture d'écran).
+  # LIMITES : même noyau (une faille du noyau en sort) ; même réseau, donc ce qui écoute sur le portable lui-même
+  # et les prises « abstraites » restent joignables (Hyprland n'en ouvre pas pour XWayland : hyprland.nix le fixe) ;
+  # cage et la carte graphique sont du code de plus face au navigateur ; pas de copier-coller entre le bureau et ce
+  # navigateur (c'est le prix de la séparation) ; pas de son ; le navigateur de tous les jours, lui, n'est pas
+  # enfermé et peut lire le dossier du navigateur isolé.
+  #
+  # Deux temps : `igor-navigateur-banque` (hors cloison) vérifie, prépare le dossier et lance cage ; cage lance
+  # `cloison`, qui ne reçoit que la prise de cage et s'enferme.
+  cloison = pkgs.writeShellScript "igor-navigateur-cloison" ''
     set -eu
-    uid="$(id -u)"
-    base="''${XDG_DATA_HOME:-$HOME/.local/share}/igor/navigateur-isole"
-    courant="''${XDG_RUNTIME_DIR:-/run/user/$uid}"
-    ecran="''${WAYLAND_DISPLAY:-wayland-0}"
-    case "$ecran" in */*) echo "igor-navigateur-banque : écran Wayland inattendu." >&2; exit 1 ;; esac
-    [ -S "$courant/$ecran" ] || { echo "igor-navigateur-banque : pas d'écran Wayland (à lancer depuis le bureau)." >&2; exit 1; }
-    umask 077
-    mkdir -p "$base/profil/.config" "$base/Téléchargements"
-    # Les téléchargements vont dans le seul dossier prévu pour eux.
-    printf 'XDG_DOWNLOAD_DIR="$HOME/Téléchargements"\n' > "$base/profil/.config/user-dirs.dirs"
+    uid="$(${pkgs.coreutils}/bin/id -u)"
+    base="$IGOR_NAVIGATEUR_BASE"
+    courant="$XDG_RUNTIME_DIR"
+    ecran="''${WAYLAND_DISPLAY:-}"
+    # La prise reçue doit être celle de cage : jamais celle du bureau, jamais un chemin.
+    case "$ecran" in ""|*/*) echo "igor-navigateur-banque : le compositeur du navigateur n'a pas donné d'écran." >&2; exit 1 ;; esac
+    [ "$ecran" != "$IGOR_ECRAN_BUREAU" ] && [ -S "$courant/$ecran" ] && [ ! "$courant/$ecran" -ef "$courant/$IGOR_ECRAN_BUREAU" ] \
+      || { echo "igor-navigateur-banque : l'écran reçu est celui du bureau ; rien n'est lancé." >&2; exit 1; }
 
     exec ${lib.getExe pkgs.bubblewrap} \
       --unshare-all --share-net --die-with-parent --new-session --clearenv \
@@ -74,13 +86,45 @@ let
       --setenv LOCALE_ARCHIVE /run/current-system/sw/lib/locale/locale-archive \
       --setenv LANG "''${LANG:-fr_FR.UTF-8}" \
       --setenv XCURSOR_SIZE "''${XCURSOR_SIZE:-24}" \
-      -- ${lib.escapeShellArgs nav.commande} "$@"
+      -- ${dedans} ${lib.escapeShellArgs nav.commande} "$@"
+  '';
+  # Le premier programme DANS la cloison : il range les téléchargements dans le seul dossier prévu pour eux, puis
+  # devient le navigateur. Ce fichier s'écrit ici, dedans, et jamais avant d'entrer : le profil appartient au
+  # navigateur, qui a pu y poser un lien vers un fichier de votre dossier personnel ; vu d'ici, un tel lien ne
+  # mène nulle part.
+  dedans = pkgs.writeShellScript "igor-navigateur-dedans" ''
+    ${pkgs.coreutils}/bin/mkdir -p "$HOME/.config" 2>/dev/null \
+      && ${pkgs.coreutils}/bin/rm -f "$HOME/.config/user-dirs.dirs" 2>/dev/null \
+      && printf 'XDG_DOWNLOAD_DIR="$HOME/Téléchargements"\n' > "$HOME/.config/user-dirs.dirs" 2>/dev/null || true
+    exec "$@"
+  '';
+  navigateur = pkgs.writeShellScriptBin "igor-navigateur-banque" ''
+    set -eu
+    uid="$(id -u)"
+    base="''${XDG_DATA_HOME:-$HOME/.local/share}/igor/navigateur-isole"
+    courant="''${XDG_RUNTIME_DIR:-/run/user/$uid}"
+    ecran="''${WAYLAND_DISPLAY:-wayland-0}"
+    case "$ecran" in */*) echo "igor-navigateur-banque : écran Wayland inattendu." >&2; exit 1 ;; esac
+    [ -S "$courant/$ecran" ] || { echo "igor-navigateur-banque : pas d'écran Wayland (à lancer depuis le bureau)." >&2; exit 1; }
+    umask 077
+    mkdir -p "$base/profil" "$base/Téléchargements"
+    # Rien n'est écrit dans le profil depuis l'extérieur. Et un profil où le navigateur aurait remplacé un dossier
+    # attendu par un lien n'est pas lancé.
+    for attendu in "$base" "$base/profil" "$base/Téléchargements" "$base/profil/Téléchargements" "$base/profil/.config"; do
+      if [ -L "$attendu" ]; then echo "igor-navigateur-banque : « $attendu » est un lien : rien n'est lancé (supprimez-le)." >&2; exit 1; fi
+    done
+
+    # Le compositeur du navigateur : une fenêtre de votre bureau. Lui parle au bureau ; le navigateur ne parle qu'à lui.
+    exec ${pkgs.coreutils}/bin/env -u DISPLAY -u WAYLAND_SOCKET \
+      WLR_BACKENDS=wayland XDG_RUNTIME_DIR="$courant" WAYLAND_DISPLAY="$ecran" \
+      IGOR_ECRAN_BUREAU="$ecran" IGOR_NAVIGATEUR_BASE="$base" \
+      ${lib.getExe pkgs.cage} -d -- ${cloison} "$@"
   '';
   navigateurBureau = pkgs.makeDesktopItem {
     name = "igor-navigateur-isole";
     desktopName = "Navigateur isolé";
     genericName = "navigateur enfermé, sans accès à vos fichiers";
-    comment = "Un navigateur à part : son propre profil, ses propres téléchargements, rien d'autre";
+    comment = "Un navigateur à part, dans sa propre fenêtre : son profil, ses téléchargements, rien d'autre";
     exec = "igor-navigateur-banque";
     icon = "web-browser";
     categories = [ "Network" ];

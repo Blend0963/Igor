@@ -171,6 +171,12 @@ in
         '';
       };
 
+      genreInterface = mkOption {
+        internal = true;
+        type = types.strMatching "[a-z0-9_]+";
+        default = "wireguard";
+        description = "Le genre d'interface (pour le noyau) du tunnel ; ne change que dans les essais, dont le noyau n'a pas WireGuard.";
+      };
       commandes = mkOption {
         internal = true;
         type = types.attrsOf types.package;

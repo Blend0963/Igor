@@ -95,6 +95,12 @@ let
       })
     end)
 
+    -- XWayland (les logiciels X11) n'ouvre pas de prise « abstraite » : une telle prise se joint de tout programme
+    -- qui partage le réseau du portable, navigateur isolé compris (cloisons.nix). C'est déjà le défaut ; on le fixe.
+    sur("XWayland sans prise abstraite", function()
+      hl.config({ xwayland = { create_abstract_socket = false } })
+    end)
+
     -- Le flou derrière la surcouche, calque par calque (les noms sont ceux que la surcouche donne aux siens).
     -- « ignore_alpha » : pas de flou sous ce qui est presque transparent. La matière des panneaux est opaque à
     -- plus de 80 % et leurs ombres à 52 % au plus : à 0.6, le verre est flouté, pas son ombre.

@@ -12,13 +12,18 @@
 # - écran verrouillé : rien de nouveau n'est accepté, puisque rien n'est accepté sans vous. (Un appareil déjà
 #   nommé dans vos règles, lui, est accepté à tout moment : c'est ce qui permet de rebrancher votre clavier.)
 #
-# Igor : la surcouche montre « Appareil USB bloqué » avec « Autoriser cette fois ». Pour cela, et seulement pour
-# cela, votre compte reçoit le droit de lister, d'écouter et d'autoriser les appareils (pas celui de lire ni de
-# changer les règles). Le service d'Igor et le site n'en savent rien et n'y peuvent rien.
+# Igor : la surcouche montre « Appareil USB bloqué » avec « Autoriser cette fois ». Pour cela, votre compte reçoit
+# le strict nécessaire auprès du démon : LISTER et ÉCOUTER les appareils. Il ne reçoit PAS le droit d'autoriser
+# (dans USBGuard, ce droit vaut aussi pour « autoriser pour toujours », donc pour écrire une règle) : le bouton
+# lance `pkexec usbguard allow-device <numéro>`, et polkit demande le mot de passe d'administrateur ou le doigt.
+# Ni un programme de votre session, ni le service d'Igor (même compte), ni le site ne peuvent donc autoriser un
+# appareil en silence.
 #
 # LIMITES : USBGuard n'authentifie pas un appareil (une marque et un numéro de série s'imitent) ; il ne protège
-# pas de ce qui est branché avant le démarrage ; un programme de votre session peut, comme vous, autoriser un
-# appareil bloqué. Non essayé sur une vraie machine (voir INSTALLER.md).
+# pas de ce qui est branché avant le démarrage ; tout programme de votre session peut LIRE la liste de vos
+# appareils USB, et faire apparaître une demande de mot de passe (à vous de ne confirmer que ce que vous avez
+# demandé : avec l'empreinte, un doigt posé au mauvais moment confirme). Non essayé sur une vraie machine
+# (voir INSTALLER.md).
 { config, lib, pkgs, ... }:
 
 let
@@ -27,8 +32,9 @@ let
   dossier = "/var/lib/usbguard";
   regles = "${dossier}/rules.conf";
   auBureau = bureau.enable && cfg.autoriserALEcran;
-  # Les droits de votre compte auprès du démon : les appareils seulement (lister, écouter, autoriser ou bloquer).
-  droits = pkgs.writeText "igor-usbguard-droits" "Devices=modify,list,listen\n";
+  # Les droits de votre compte auprès du démon : lister et écouter les appareils, rien d'autre (ni autoriser, ni
+  # bloquer, ni lire ou changer les règles).
+  droits = pkgs.writeText "igor-usbguard-droits" "Devices=list,listen\n";
 
   preparer = pkgs.writeShellScript "igor-usb-preparer" ''
     set -u
@@ -74,7 +80,8 @@ in
       default = true;
       description = ''
         La surcouche annonce un appareil bloqué et propose « Autoriser cette fois » ; votre compte reçoit pour
-        cela le droit d'autoriser un appareil auprès de USBGuard. `false` : seul `sudo usbguard` autorise.
+        cela le droit de lister et d'écouter les appareils auprès de USBGuard, et le bouton demande le mot de
+        passe d'administrateur (ou le doigt) par polkit. `false` : aucune annonce, seul `sudo usbguard` autorise.
       '';
     };
 
@@ -101,6 +108,10 @@ in
       IPCAllowedGroups = [ ];
       dbus.enable = false;
     };
+
+    # Les droits du compte sont lus par le démon à son démarrage : s'ils changent (ou si le bouton est retiré), le
+    # démon redémarre à la reconstruction, sans attendre le prochain démarrage du portable.
+    systemd.services.usbguard.restartTriggers = [ preparer ];
 
     # Avant le démon : les premières règles et les droits de votre compte. Un échec ici n'empêche rien.
     systemd.services.igor-usb-preparer = {

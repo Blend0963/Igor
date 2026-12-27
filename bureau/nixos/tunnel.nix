@@ -23,6 +23,11 @@
 #     pas ailleurs. Revers : si l'adresse de la maison change pendant que le tunnel est monté, il faut le
 #     relancer (« sudo systemctl restart wg-quick-maison »). Ce relevé n'a été essayé qu'avec un faux « wg » ;
 #     « igor.tunnel.pointAccesEpingle = false » revient à la marque seule.
+#   - Le tunnel est reconnu à son nom et à son genre (« wireguard » pour le noyau) : une interface d'un autre
+#     genre simplement nommée « maison » ne laisse rien sortir (essayé). Une AUTRE interface WireGuard nommée
+#     « maison », créée par NetworkManager quand le vrai tunnel est descendu, serait reconnue : ses paquets
+#     chiffrés, eux, ne sortent que vers le point d'accès épinglé, dont les listes sont vides tant que le vrai
+#     tunnel n'est pas monté (raisonné, pas essayé ; ne vaut plus avec « pointAccesEpingle = false »).
 #   - Ce qui traverse le portable (machine virtuelle, conteneur, partage de connexion) ne sort que par le
 #     tunnel ; pendant « igor-portail », seul le portable lui-même sort à découvert.
 #   - L'obtention d'une adresse (DHCP) et la découverte des voisins (IPv6) sortent hors du tunnel : sans
@@ -34,6 +39,10 @@
 let
   cfg = config.igor.tunnel;
   nom = "maison"; # le nom de l'interface du tunnel
+  # Le tunnel est reconnu à son nom ET à son genre : une interface d'un autre genre (macvlan, pont, veth…) qu'un
+  # programme de la session ferait nommer « maison » par NetworkManager, tunnel descendu, ne laisse rien sortir.
+  tunnelSortant = ''oifname "${nom}" meta oifkind "${cfg.genreInterface}"'';
+  tunnelEntrant = ''iifname "${nom}" meta iifkind "${cfg.genreInterface}"'';
   unite = "wg-quick-${nom}.service";
   table = "igor_coupe_circuit";
   nft = "${pkgs.nftables}/bin/nft";
@@ -59,8 +68,8 @@ let
 
       # La machine se parle à elle-même.
       oifname "lo" accept
-      # Tout ce qui entre dans le tunnel.
-      oifname "${nom}" accept
+      # Tout ce qui entre dans le tunnel (une interface WireGuard nommée « ${nom} », pas seulement ce nom).
+      ${tunnelSortant} accept
       # Les paquets chiffrés de WireGuard lui-même : c'est la seule sortie vers Internet. Ils sont reconnus à
       # leur marque${if cfg.pointAccesEpingle then " ET à leur destination (le point d'accès relevé sur le tunnel) : la marque seule ne suffit pas" else ""}.
       ${if cfg.pointAccesEpingle then ''
@@ -90,9 +99,9 @@ let
       type filter hook forward priority filter; policy drop;
 
       # Vers le tunnel.
-      oifname "${nom}" accept
+      ${tunnelSortant} accept
       # Les réponses qui en reviennent, pour une connexion sortie par lui.
-      iifname "${nom}" ct state established,related accept
+      ${tunnelEntrant} ct state established,related accept
       counter reject with icmpx type admin-prohibited
     }
   '';
