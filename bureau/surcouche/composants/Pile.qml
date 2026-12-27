@@ -1,27 +1,38 @@
 import QtQuick
 import qs
 
-// La pile de la barre, au trait comme les autres pictogrammes (croquis 220, dessin A) : un contour, une borne, et le
-// niveau en trait épais à l'intérieur. En charge, le niveau est vert et un petit éclair se pose à sa gauche. Ambre sous 20 %, rouge d'Igor sous 10 %.
-Image {
+// La pile de la barre (croquis 223) : une pilule qui se remplit, le chiffre dedans. En charge, elle est verte et un éclair
+// tient à côté du chiffre, à l'intérieur. Ambre sous 20 %, rouge d'Igor sous 10 %.
+Item {
     id: pile
     property int niveau: 0              // 0 à 100
     property bool enCharge: false
-    readonly property real part: Math.max(0, Math.min(1, niveau / 100))
-    readonly property color ton: niveau < 10 ? Theme.rouge : niveau < 20 ? Theme.ambre : enCharge ? Theme.vert : Theme.texte
-    readonly property color trait: niveau < 10 ? Theme.rougeClair : niveau < 20 ? Theme.ambreClair : Theme.texte
-    function rvb(c) { return "rgb(" + Math.round(c.r * 255) + "," + Math.round(c.g * 255) + "," + Math.round(c.b * 255) + ")"; }
+    readonly property real corps: enCharge ? 44 : niveau >= 100 ? 36 : 32
+    readonly property color plein: enCharge ? Theme.vert : niveau < 10 ? Theme.rouge : niveau < 20 ? Theme.ambre : Theme.plein
+    // Le chiffre se lit sur les deux parties : sombre sur le plein, clair sur le vide.
+    readonly property real _bord: Math.round(corps * Math.max(0.06, Math.min(1, niveau / 100)))
+    width: corps + 4
+    height: 18
 
-    readonly property int avance: enCharge ? 9 : 0     // la place de l'éclair
-    width: 24 + avance
-    height: 24
-    sourceSize: Qt.size(width * 3, 72)
-    smooth: true
-    // au moins un trait visible, pour qu'une pile presque vide ne paraisse pas absente
-    source: "data:image/svg+xml;utf8," + encodeURIComponent(
-        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='" + (-avance) + " 0 " + (24 + avance) + " 24' fill='none' stroke-linecap='round' stroke-linejoin='round'>"
-        + "<g stroke='" + rvb(trait) + "' stroke-width='1.6'><rect x='3' y='8' width='16' height='8' rx='2.5'/><path d='M21.5 10.8v2.4'/></g>"
-        + "<path d='M6.3 12h" + Math.max(0.6, 9.4 * part).toFixed(2) + "' stroke='" + rvb(ton) + "' stroke-width='3.4'/>"
-        + (enCharge ? "<path d='M-3 7.4l-3.4 5.2h3.2l-.9 4' stroke='" + rvb(ton) + "' stroke-width='1.6'/>" : "")
-        + "</svg>")
+    Rectangle { width: pile.corps; height: 18; radius: 6; color: Qt.rgba(236 / 255, 231 / 255, 222 / 255, 0.30); antialiasing: true }
+    Item { width: pile._bord; height: 18; clip: true; Rectangle { width: pile.corps; height: 18; radius: 6; color: pile.plein; antialiasing: true } }
+    Item { x: pile.corps + 1.4; width: 2.4; height: 18; clip: true; Rectangle { x: -3.6; y: 6; width: 6; height: 6; radius: 3; color: Qt.rgba(236 / 255, 231 / 255, 222 / 255, 0.45); antialiasing: true } }
+    component Dedans: Item {
+        id: dedans
+        property color encre: "#161514"
+        width: pile.corps; height: 18
+        Row {
+            anchors.centerIn: parent
+            spacing: 3
+            Text { text: pile.niveau; textFormat: Text.PlainText; color: dedans.encre; font.family: Theme.chiffres; font.pixelSize: 12; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
+            Image {
+                visible: pile.enCharge
+                width: 9; height: 12; sourceSize: Qt.size(27, 36)
+                anchors.verticalCenter: parent.verticalCenter
+                source: "data:image/svg+xml;utf8," + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 12'><path d='M5.600.8L1 6.800h3.200L3.200 11.200 7.900 5.100H4.700z' fill='" + dedans.encre + "' stroke='" + dedans.encre + "' stroke-width='.6' stroke-linejoin='round'/></svg>")
+            }
+        }
+    }
+    Item { x: pile._bord; width: pile.corps - x; height: 18; clip: true; Dedans { x: -parent.x; encre: "#ffffff" } }
+    Item { width: pile._bord; height: 18; clip: true; Dedans { encre: pile.niveau < 10 && !pile.enCharge ? "#ffffff" : "#161514" } }
 }

@@ -1,7 +1,7 @@
 import QtQuick
 import qs
 
-// Un interrupteur : allumé, il prend le rouge d'Igor.
+// Un interrupteur : allumé, il devient clair, comme les ronds des réglages.
 Item {
     id: inter
     property bool allume: false
@@ -13,7 +13,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: 11
-        color: inter.allume ? Theme.rouge : "#55555a"
+        color: inter.allume ? Theme.plein : Theme.aplatFort
         Behavior on color { ColorAnimation { duration: Theme.moyen } }
     }
     Rectangle {
@@ -22,7 +22,7 @@ Item {
         width: zone.pressed ? 20 : 18
         height: 18
         radius: 9
-        color: zone.containsMouse ? "#ffffff" : "#f6f2ee"
+        color: inter.allume ? Theme.surPlein : Theme.texte
         Behavior on x { NumberAnimation { duration: Theme.moyen; easing.type: Theme.courbe } }
         Behavior on width { NumberAnimation { duration: Theme.court } }
     }

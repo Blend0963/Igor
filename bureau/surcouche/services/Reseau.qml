@@ -31,6 +31,8 @@ Singleton {
     // ----- les listes (croquis 220) -----
     // Un réseau : { nom, force (1 à 4, 0 hors de portée), ferme, entreprise, relie, connu, enCours }.
     readonly property var wifiReseaux: Theme.demo ? (demoWifi ? demoReseaux : []) : (reel.item ? reel.item.wifiReseaux : [])
+    // La force du réseau relié, pour la barre (1 à 4 ; 0 : non relié). Reliée sans force connue : pleine.
+    readonly property int wifiForce: { var r = wifiReseaux.filter(x => x.relie); return r.length === 0 ? 0 : r[0].force > 0 ? r[0].force : 4; }
     readonly property string wifiErreur: Theme.demo ? "" : (reel.item ? reel.item.wifiErreur : "")
     readonly property string wifiEchec: Theme.demo ? "" : (reel.item ? reel.item.wifiEchec : "")
     // Le mot de passe ne fait que passer : il n'est ni gardé ici, ni écrit dans un journal.

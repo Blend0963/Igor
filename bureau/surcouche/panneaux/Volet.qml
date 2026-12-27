@@ -11,7 +11,7 @@ Panneau {
     readonly property bool conversation: Fils.vue !== ""      // un fil ou la liste des fils : toute la hauteur
     readonly property bool enFil: Fils.vue === "fil"
     readonly property bool enListe: Fils.vue === "liste"
-    readonly property real hauteurVoulue: tete.height + 12 + colonne.height + 2 * bord + 8
+    readonly property real hauteurVoulue: tete.height + 16 + colonne.height + 2 * bord
 
     onOuvertChanged: {
         if (!ouvert) return;
@@ -56,7 +56,7 @@ Panneau {
         anchors.top: tete.bottom; anchors.topMargin: 12
         anchors.bottom: parent.bottom
         anchors.left: parent.left; anchors.right: parent.right
-        anchors.leftMargin: -volet.bord; anchors.rightMargin: -volet.bord      // la place des reliefs
+        anchors.leftMargin: -volet.bord; anchors.rightMargin: -volet.bord      // on défile d'un bord à l'autre du verre
         contentHeight: colonne.height + 8
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -112,7 +112,7 @@ Panneau {
             Item {
                 visible: Maison.grille.length > 0
                 width: parent.width; height: titrePiece.height
-                Etiquette { id: titrePiece; text: "La pièce" + (Maison.nom !== "" ? " · " + Maison.nom : ""); topPadding: 4; x: 2; width: Math.min(implicitWidth, parent.width - (toute.visible ? toute.width + 12 : 0) - 2) }
+                Etiquette { id: titrePiece; text: "La pièce" + (Maison.nom !== "" ? ", " + Maison.nom.toLowerCase() : ""); topPadding: 4; x: 2; width: Math.min(implicitWidth, parent.width - (toute.visible ? toute.width + 12 : 0) - 2) }
                 Item {
                     id: toute
                     visible: Fenetre.presente
@@ -181,7 +181,6 @@ Panneau {
                 ecart: 4
                 Ligne {
                     width: parent.width
-                    filet: false
                     point: Igor.telephone && Igor.telephone.joignable ? "vert" : "eteint"
                     titre: !Igor.telephone ? "" : Igor.telephone.sonne ? "Il sonne" : Igor.telephone.joignable ? "Joignable" : "Injoignable"
                     detail: {
@@ -239,10 +238,9 @@ Panneau {
                 Ligne {
                     visible: Systeme.courante >= 0
                     width: parent.width
-                    filet: false
                     titre: "Version " + Systeme.courante + " du système"
                     detail: Systeme.quand === "" ? "" : "mise en place " + Systeme.quand
-                    Etiquette { text: "En service"; color: Theme.vertClair; font.pixelSize: 11; font.letterSpacing: 1.5; anchors.verticalCenter: parent.verticalCenter }
+                    Etiquette { text: "En service"; color: Theme.vertClair; font.letterSpacing: 1.5; anchors.verticalCenter: parent.verticalCenter }
                 }
                 // Les mises à jour : ce que dit le relevé quotidien, et le bouton qui ouvre un terminal sur « igor-maj »
                 // (rien ne s'installe d'ici : la commande montre ce qui change, puis le système demande le mot de passe).
@@ -290,7 +288,6 @@ Panneau {
                         required property var modelData
                         required property int index
                         width: parent.width
-                        filet: index > 0
                         titre: modelData.summary || modelData.body || modelData.appName
                         detail: modelData.summary ? (modelData.appName || "") : ""
                     }
@@ -299,25 +296,14 @@ Panneau {
         }
     }
 
-    // ----- l'indice de défilement : quand le contenu dépasse l'écran, un fondu en bas tant qu'il reste à lire,
-    // et une barre fine à droite qui dit où l'on en est. Ni l'un ni l'autre ne prend les clics.
+    // ----- l'indice de défilement : quand le contenu dépasse l'écran, une barre fine à droite dit où l'on en est.
+    // Elle ne prend pas les clics.
     Item {
         id: indice
         readonly property real cache: Math.max(0, accueil.contentHeight - accueil.height)      // ce qui ne tient pas
         readonly property bool utile: cache > 1 && !volet.conversation
         anchors.fill: accueil
         visible: accueil.visible && utile
-        Rectangle {
-            anchors.bottom: parent.bottom
-            x: volet.bord - 4; width: parent.width - 2 * volet.bord + 8
-            height: 44
-            opacity: accueil.contentY < indice.cache - 4 ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Theme.moyen; easing.type: Theme.courbe } }
-            gradient: Gradient {
-                GradientStop { position: 0; color: Qt.rgba(Theme.fond.r, Theme.fond.g, Theme.fond.b, 0) }
-                GradientStop { position: 1; color: Qt.rgba(Theme.fond.r, Theme.fond.g, Theme.fond.b, 0.96) }
-            }
-        }
         Rectangle {
             x: parent.width - 9; width: 3; radius: 1.5
             height: Math.max(28, parent.height * parent.height / Math.max(1, accueil.contentHeight))
@@ -401,14 +387,14 @@ Panneau {
                 width: fil.width
                 height: moi ? dit.height : Math.max(22, recu.height)
 
-                // ce que l'on a demandé : une bulle en gorge, à droite
+                // ce que l'on a demandé : une bulle, à droite
                 Item {
                     id: dit
                     visible: bulle.moi
                     anchors.right: parent.right
                     width: Math.min(texteDit.implicitWidth + 32, bulle.width * 0.86)
                     height: texteDit.height + 22
-                    Matiere { anchors.fill: parent; genre: "creux"; rayon: 20 }
+                    Matiere { anchors.fill: parent; rayon: 20 }
                     Texte { id: texteDit; x: 16; y: 11; width: parent.width - 32; text: bulle.moi ? bulle.texte : ""; wrapMode: Text.Wrap; elide: Text.ElideNone; font.pixelSize: 14 }
                 }
                 // ce qu'Igor répond : l'œil, les étapes (ce qu'il a fait), puis le texte, brut
@@ -524,7 +510,6 @@ Panneau {
                 width: ListView.view.width
                 height: 58
                 Rectangle { anchors.fill: parent; radius: 16; color: "white"; opacity: zoneFil.containsMouse ? 0.06 : 0; Behavior on opacity { NumberAnimation { duration: Theme.court } } }
-                Rectangle { visible: rangFil.index > 0; x: 12; width: parent.width - 24; height: 1; color: Theme.ligne }
                 Texte {
                     id: quand
                     width: Math.ceil(implicitWidth) + 1

@@ -25,7 +25,7 @@ FocusScope {
                 Icone { anchors.centerIn: parent; nom: "retour"; taille: 20; couleur: Theme.texte }
                 MouseArea { anchors.fill: parent; onClicked: liste.retour() }
             }
-            Texte { x: 44; anchors.verticalCenter: parent.verticalCenter; text: "Bluetooth"; font.pixelSize: 18; font.weight: Font.Medium }
+            Texte { x: 44; anchors.verticalCenter: parent.verticalCenter; text: "Bluetooth"; font.pixelSize: 17; font.weight: Font.DemiBold }
             Interrupteur { anchors.right: parent.right; anchors.rightMargin: 4; anchors.verticalCenter: parent.verticalCenter; allume: Reseau.bluetooth; onBascule: Reseau.basculerBluetooth() }
         }
         Texte { visible: !Reseau.bluetooth; width: parent.width; text: "Le Bluetooth est éteint."; color: Theme.doux; font.pixelSize: 13; leftPadding: 12; topPadding: 6; bottomPadding: 6 }
@@ -47,12 +47,12 @@ FocusScope {
                 id: suite
                 width: parent.width
                 spacing: 2
-                Etiquette { visible: liste.miens.length > 0; text: "Mes appareils"; font.pixelSize: 11; leftPadding: 12; topPadding: 8; bottomPadding: 2 }
+                Etiquette { visible: liste.miens.length > 0; text: "Mes appareils"; leftPadding: 12; topPadding: 8; bottomPadding: 2 }
                 Repeater {
                     model: liste.miens
                     LigneListe { width: suite.width; icone: modelData.icone; nom: modelData.nom; etat: "relier"; onActive: Reseau.btRelier(modelData.adresse) }
                 }
-                Etiquette { visible: Reseau.bluetooth; text: Reseau.btCherche ? "Nouveaux · recherche en cours…" : "Nouveaux"; font.pixelSize: 11; leftPadding: 12; topPadding: 8; bottomPadding: 2 }
+                Etiquette { visible: Reseau.bluetooth; text: Reseau.btCherche ? "Nouveaux · recherche en cours…" : "Nouveaux"; leftPadding: 12; topPadding: 8; bottomPadding: 2 }
                 Repeater {
                     model: liste.nouveaux
                     LigneListe { width: suite.width; icone: modelData.icone; nom: modelData.nom; etat: modelData.enCours ? "appairage…" : "appairer"; attend: modelData.enCours; onActive: Reseau.btRelier(modelData.adresse) }

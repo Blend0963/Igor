@@ -36,7 +36,7 @@ FocusScope {
                 Icone { anchors.centerIn: parent; nom: "retour"; taille: 20; couleur: Theme.texte }
                 MouseArea { anchors.fill: parent; onClicked: liste.retour() }
             }
-            Texte { x: 44; anchors.verticalCenter: parent.verticalCenter; text: "Wi-Fi"; font.pixelSize: 18; font.weight: Font.Medium }
+            Texte { x: 44; anchors.verticalCenter: parent.verticalCenter; text: "Wi-Fi"; font.pixelSize: 17; font.weight: Font.DemiBold }
             Interrupteur { anchors.right: parent.right; anchors.rightMargin: 4; anchors.verticalCenter: parent.verticalCenter; allume: Reseau.wifi; onBascule: Reseau.basculerWifi() }
         }
         Texte { visible: !Reseau.wifi; width: parent.width; text: "Le Wi-Fi est éteint."; color: Theme.doux; font.pixelSize: 13; leftPadding: 12; topPadding: 6; bottomPadding: 6 }
@@ -73,7 +73,7 @@ FocusScope {
                 id: suite
                 width: parent.width
                 spacing: 2
-                Etiquette { visible: liste.aPortee.length > 0; text: "À portée"; font.pixelSize: 11; leftPadding: 12; topPadding: 8; bottomPadding: 2 }
+                Etiquette { visible: liste.aPortee.length > 0; text: "À portée"; leftPadding: 12; topPadding: 8; bottomPadding: 2 }
                 Repeater {
                     model: liste.aPortee
                     LigneListe {
@@ -85,7 +85,7 @@ FocusScope {
                         onActive: liste.toucher(modelData)
                     }
                 }
-                Etiquette { visible: liste.connus.length > 0; text: "Déjà connus"; font.pixelSize: 11; leftPadding: 12; topPadding: 8; bottomPadding: 2 }
+                Etiquette { visible: liste.connus.length > 0; text: "Déjà connus"; leftPadding: 12; topPadding: 8; bottomPadding: 2 }
                 Repeater {
                     model: liste.connus
                     LigneListe { width: suite.width; icone: "wifi1"; fond: "wifi"; nom: modelData.nom; etat: "hors de portée"; iconeDroite: modelData.ferme ? "cadenas" : "" }

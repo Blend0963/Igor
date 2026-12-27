@@ -3,15 +3,14 @@ import qs
 import qs.composants
 import qs.services
 
-// Les réglages rapides : les radios, la lumière, le son, l'énergie, la session. Chaque chose qui n'existe pas
+// Les réglages rapides (croquis 223) : huit ronds, les glissières, l'énergie, la session. Chaque chose qui n'existe pas
 // sur la machine s'efface. Redémarrer et éteindre demandent une confirmation.
 Panneau {
     id: rapide
-    bord: 18
     // page : "" (les réglages), "wifi" ou "bluetooth" (la liste, à la place des réglages : croquis 220)
     property string page: ""
     height: (page !== "" && liste.item ? liste.item.height : colonne.height) + 2 * bord
-    Behavior on height { enabled: rapide.ouvert; NumberAnimation { duration: Theme.long_; easing.type: Easing.OutBack; easing.overshoot: 0.6 } }
+    Behavior on height { enabled: rapide.ouvert; NumberAnimation { duration: Theme.long_; easing.type: Easing.OutCubic } }
     property string aConfirmer: ""
     onPageChanged: {
         Reseau.wifiChercher(page === "wifi");
@@ -36,103 +35,140 @@ Panneau {
     onOuvertChanged: {
         aConfirmer = "";
         if (!ouvert && Bureau.demande.indexOf("rapide-") !== 0) page = "";
-        if (ouvert) { Ecran.rafraichir(); Reseau.rafraichir(); }
+        if (ouvert) { Ecran.rafraichir(); Reseau.rafraichir(); Maison.rafraichir(); }
     }
-    Timer { id: oubli; interval: 5000; onTriggered: rapide.aConfirmer = "" }
-    function confirmer(quoi, action) {
-        if (aConfirmer === quoi) { aConfirmer = ""; Bureau.fermer(); action(); }
-        else { aConfirmer = quoi; oubli.restart(); }
+    Timer { id: oubli; interval: 6000; onTriggered: rapide.aConfirmer = "" }
+    function agir(quoi) {
+        if (quoi === "verrouiller") { Bureau.fermer(); Session.verrouiller(); }
+        else if (quoi === "veille") { Bureau.fermer(); Session.veille(); }
+        else if (aConfirmer !== quoi) { aConfirmer = quoi; oubli.restart(); }
+        else { aConfirmer = ""; Bureau.fermer(); if (quoi === "redemarrer") Session.redemarrer(); else Session.eteindre(); }
     }
 
     Column {
         id: colonne
         width: parent.width
-        spacing: 12
         visible: opacity > 0.001
         opacity: rapide.page === "" ? 1 : 0
         x: rapide.page === "" ? 0 : -28
         Behavior on opacity { NumberAnimation { duration: Theme.moyen; easing.type: Theme.courbe } }
         Behavior on x { NumberAnimation { duration: Theme.long_; easing.type: Theme.courbe } }
 
-        // ----- les tuiles -----
+        // ----- les ronds -----
         Grid {
             id: grille
             width: parent.width
-            columns: 2
-            spacing: 10
-            readonly property real pas: (width - 10) / 2
-            Tuile { visible: Reseau.wifiPresent; width: grille.pas; rang: 0; montre: rapide.ouvert; enLigne: true; icone: "wifi"; nom: "Wi-Fi"; detail: Reseau.wifiDetail; allumee: Reseau.wifi; onActive: Reseau.basculerWifi(); fleche: true; onOuvre: rapide.page = "wifi" }
-            Tuile { visible: Reseau.tunnel >= 0; width: grille.pas; rang: 1; montre: rapide.ouvert; enLigne: true; inerte: true; icone: "cadenas"; nom: "Tunnel"; detail: Reseau.tunnel === 1 ? "monté" : Reseau.tunnel === 2 ? "connexion…" : "absent"; allumee: Reseau.tunnel === 1 }
-            Tuile { visible: Reseau.bluetoothPresent; width: grille.pas; rang: 2; montre: rapide.ouvert; enLigne: true; icone: "bluetooth"; nom: "Bluetooth"; detail: Reseau.bluetoothDetail; allumee: Reseau.bluetooth; onActive: Reseau.basculerBluetooth(); fleche: true; onOuvre: rapide.page = "bluetooth" }
-            Tuile { visible: Ecran.nuit >= 0; width: grille.pas; rang: 3; montre: rapide.ouvert; enLigne: true; icone: "lune"; nom: "Lumière de nuit"; detail: Ecran.nuit === 1 ? "allumée" : "éteinte"; allumee: Ecran.nuit === 1; onActive: Ecran.basculerNuit() }
-            Tuile { width: grille.pas; rang: 4; montre: rapide.ouvert; enLigne: true; inerte: true; icone: "ecran"; nom: "Écran externe"; detail: Ecran.externes === 0 ? "aucun" : Ecran.externes === 1 ? "1 relié" : Ecran.externes + " reliés"; allumee: Ecran.externes > 0 }
-            Tuile { visible: Reseau.wifiPresent || Reseau.bluetoothPresent; width: grille.pas; rang: 5; montre: rapide.ouvert; enLigne: true; icone: "avion"; nom: "Mode avion"; detail: Reseau.avion ? "allumé" : "éteint"; allumee: Reseau.avion; onActive: Reseau.basculerAvion() }
+            columns: 4
+            columnSpacing: 6; rowSpacing: 18
+            readonly property real pas: (width - 18) / 4
+            Rond { visible: Reseau.wifiPresent; width: grille.pas; icone: "wifi"; nom: "Wi-Fi"; detail: Reseau.wifiDetail; allume: Reseau.wifi; liste: true; onActive: Reseau.basculerWifi(); onOuvre: rapide.page = "wifi" }
+            Rond { visible: Reseau.bluetoothPresent; width: grille.pas; icone: "bluetooth"; nom: "Bluetooth"; detail: Reseau.bluetoothDetail; allume: Reseau.bluetooth; liste: true; onActive: Reseau.basculerBluetooth(); onOuvre: rapide.page = "bluetooth" }
+            Rond { visible: Reseau.tunnel >= 0; width: grille.pas; inerte: true; icone: Reseau.tunnel === 1 ? "cadenas" : "cadenasOuvert"; nom: "Tunnel"; detail: Reseau.tunnel === 1 ? "maison" : Reseau.tunnel === 2 ? "connexion…" : "absent"; allume: Reseau.tunnel === 1 }
+            Rond { visible: Igor.present; width: grille.pas; icone: "calme"; nom: "Calme"; detail: Igor.concentration ? "oui" : "non"; allume: Igor.concentration; onActive: Igor.concentrer(!Igor.concentration) }
+            // La lampe de la pièce : un appui l'allume ou l'éteint ; son nom (ou un clic droit) ouvre la fenêtre « Maison ».
+            Rond {
+                visible: Maison.lampe !== null
+                width: grille.pas
+                icone: "lampe"; maison: true
+                nom: Maison.nom !== "" ? Maison.nom : Maison.lampe ? Maison.lampe.nom : ""
+                detail: !Maison.lampe ? "" : !Maison.lampe.actif ? "éteinte" : Maison.lampe.valeur !== null ? Math.round(Maison.lampe.valeur) + " %" : "allumée"
+                allume: Maison.lampe !== null && Maison.lampe.actif
+                liste: Fenetre.presente
+                onActive: { if (Maison.lampe) Maison.basculer(Maison.lampe.id); }
+                onOuvre: { Bureau.fermer(); Fenetre.ouvrir(0); }
+            }
+            Rond { visible: Ecran.nuit >= 0; width: grille.pas; icone: "lune"; nom: "Nuit"; detail: Ecran.nuit === 1 ? "oui" : "non"; allume: Ecran.nuit === 1; onActive: Ecran.basculerNuit() }
+            Rond { width: grille.pas; inerte: true; icone: "ecran"; nom: "Écran"; detail: Ecran.externes === 0 ? "aucun" : Ecran.externes === 1 ? "1 relié" : Ecran.externes + " reliés"; allume: Ecran.externes > 0 }
+            Rond { visible: Reseau.wifiPresent || Reseau.bluetoothPresent; width: grille.pas; icone: "avion"; nom: "Avion"; detail: Reseau.avion ? "oui" : "non"; allume: Reseau.avion; onActive: Reseau.basculerAvion() }
         }
 
         // ----- les glissières -----
-        Carte {
-            visible: Ecran.luminosite >= 0 || Ecran.clavier >= 0 || Audio.pret
+        Item { width: 1; height: 22 }
+        Column {
             width: parent.width
-            bordH: 14; bordV: 10
+            spacing: 10
             Glissiere { visible: Ecran.luminosite >= 0; width: parent.width; icone: "soleil"; valeur: Math.max(0, Ecran.luminosite); onRegle: v => Ecran.reglerLuminosite(v) }
-            Glissiere { visible: Ecran.clavier >= 0; width: parent.width; icone: "clavier"; valeur: Math.max(0, Ecran.clavier); onRegle: v => Ecran.reglerClavier(v) }
             Glissiere { visible: Audio.pret; width: parent.width; icone: Audio.muet ? "sonCoupe" : "son"; valeur: Audio.muet ? 0 : Audio.volume; onRegle: v => Audio.regler(v) }
-            Item { visible: Audio.pret; width: 1; height: 4 }
-            Item {
-                visible: Audio.pret
-                width: parent.width; height: sortie.height
-                Ligne { id: sortie; width: parent.width; titre: "Sortie : " + Audio.sortie; detail: Audio.micro !== "" ? "micro : " + Audio.micro : "" }
-                MouseArea { anchors.fill: parent; onClicked: Audio.sortieSuivante() }
-            }
+            Glissiere { visible: Ecran.clavier >= 0; width: parent.width; icone: "clavier"; valeur: Math.max(0, Ecran.clavier); onRegle: v => Ecran.reglerClavier(v) }
         }
+
+        // ----- d'où sort le son, ce qui joue, qui écoute -----
+        component Mot: Item {
+            id: mot
+            property string icone: ""
+            property string titre: ""
+            property string detail: ""
+            property string geste: ""
+            property color couleur: Theme.doux
+            signal active()
+            width: colonne.width; height: 34
+            Matiere { anchors.fill: parent; genre: "rien"; rayon: 17; survol: zoneMot.containsMouse }
+            Icone { x: 16; anchors.verticalCenter: parent.verticalCenter; taille: 19; nom: mot.icone; couleur: mot.couleur }
+            Texte { x: 50; width: parent.width - x - (gesteMot.visible ? 50 : 16); anchors.verticalCenter: parent.verticalCenter; text: mot.titre + (mot.detail !== "" ? ", " + mot.detail : ""); color: Theme.texte; font.pixelSize: 14 }
+            Icone { id: gesteMot; visible: mot.geste !== ""; anchors.right: parent.right; anchors.rightMargin: 16; anchors.verticalCenter: parent.verticalCenter; taille: 18; nom: mot.geste; couleur: Theme.texte }
+            MouseArea { id: zoneMot; anchors.fill: parent; hoverEnabled: mot.geste !== ""; enabled: mot.geste !== ""; onClicked: mot.active() }
+        }
+        Item { width: 1; height: 8 }
+        Mot { visible: Audio.pret; icone: "casque"; titre: Audio.sortie; detail: Audio.micro !== "" ? "micro : " + Audio.micro : ""; geste: "chevron"; onActive: Audio.sortieSuivante() }
+        Mot { visible: Lecteur.present; icone: "enceinte"; titre: "Musique"; detail: Lecteur.texte; geste: Lecteur.joue ? "pause" : "lire"; onActive: Lecteur.basculer() }
+        // Ce que le service d'Igor voit de la caméra et du micro : montré seulement quand ils servent.
+        Mot { visible: Igor.present && Igor.etat.visio === true; icone: "micro"; couleur: Theme.ambreClair; titre: "Caméra ou micro en service" }
 
         // ----- l'énergie -----
-        Carte {
-            visible: Energie.batterie || Energie.profil >= 0
+        Item { visible: segments.visible; width: 1; height: 8 }
+        Segments {
+            id: segments
+            visible: Energie.profil >= 0
             width: parent.width
-            bordH: 14; bordV: 12
-            ecart: 10
-            Etiquette { text: Energie.batterie ? "Énergie · " + Energie.resume : "Énergie"; font.pixelSize: 11 }
-            Segments {
-                visible: Energie.profil >= 0
-                width: parent.width
-                choix: Energie.performance ? ["Économie", "Équilibré", "Performance"] : ["Économie", "Équilibré"]
-                courant: Energie.profil
-                onChoisi: rang => Energie.reglerProfil(rang)
-            }
-            Ligne {
-                visible: Systeme.limiteCharge > 0
-                width: parent.width
-                point: "vert"
-                titre: "Charge limitée à " + Systeme.limiteCharge + " %"
-                detail: "ménage la batterie quand il reste branché"
-            }
-        }
-
-        // ----- la caméra et le micro : ce que le service d'Igor en voit (en service ou au repos) -----
-        Carte {
-            visible: Igor.present && typeof Igor.etat.visio === "boolean"
-            width: parent.width
-            bordH: 14; bordV: 4
-            Ligne {
-                width: parent.width
-                filet: false
-                point: Igor.present && Igor.etat.visio === true ? "ambre" : "vert"
-                titre: "Caméra et micro"
-                detail: Igor.present && Igor.etat.visio === true ? "en service en ce moment" : "au repos"
-            }
+            choix: Energie.performance ? ["Économie", "Équilibré", "Performance"] : ["Économie", "Équilibré"]
+            courant: Energie.profil
+            onChoisi: rang => Energie.reglerProfil(rang)
         }
 
         // ----- la session -----
-        Row {
-            id: session
-            width: parent.width
-            spacing: 8
-            readonly property real pas: (width - 24) / 4
-            Bouton { plein: true; width: session.pas; texte: "Verrouiller"; onActive: { Bureau.fermer(); Session.verrouiller(); } }
-            Bouton { plein: true; width: session.pas; texte: "Veille"; onActive: { Bureau.fermer(); Session.veille(); } }
-            Bouton { plein: true; width: session.pas; texte: rapide.aConfirmer === "redemarrer" ? "Confirmer ?" : "Redémarrer"; ton: rapide.aConfirmer === "redemarrer" ? "rouge" : ""; onActive: rapide.confirmer("redemarrer", Session.redemarrer) }
-            Bouton { plein: true; width: session.pas; texte: rapide.aConfirmer === "eteindre" ? "Confirmer ?" : "Éteindre"; ton: rapide.aConfirmer === "eteindre" ? "rouge" : ""; onActive: rapide.confirmer("eteindre", Session.eteindre) }
+        Item { width: 1; height: 14 }
+        Item {
+            id: bas
+            width: parent.width; height: 40
+            property string survole: ""
+            readonly property var noms: ({ verrouiller: "Verrouiller", veille: "Mettre en veille", redemarrer: "Redémarrer", eteindre: "Éteindre" })
+            Column {
+                visible: rapide.aConfirmer === ""
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - gestes.width - 10
+                Texte { width: parent.width; text: bas.survole !== "" ? bas.noms[bas.survole] : Energie.batterie ? Energie.resume : ""; font.pixelSize: 14 }
+                Texte { width: parent.width; visible: bas.survole === "" && Systeme.limiteCharge > 0 && Systeme.limiteCharge < 100; text: "limitée à " + Systeme.limiteCharge + " %, pour la ménager"; color: Theme.doux; font.pixelSize: 12 }
+            }
+            Row {
+                id: gestes
+                visible: rapide.aConfirmer === ""
+                anchors.right: parent.right; anchors.rightMargin: -8
+                anchors.verticalCenter: parent.verticalCenter
+                Repeater {
+                    model: [{ quoi: "verrouiller", icone: "cadenas" }, { quoi: "veille", icone: "lune" }, { quoi: "redemarrer", icone: "relancer" }, { quoi: "eteindre", icone: "marche" }]
+                    Item {
+                        id: geste
+                        required property var modelData
+                        width: 38; height: 38
+                        Matiere { anchors.fill: parent; genre: "rien"; rayon: 19; survol: zoneGeste.containsMouse; presse: zoneGeste.pressed }
+                        Icone { anchors.centerIn: parent; taille: 20; nom: geste.modelData.icone; couleur: Theme.texte }
+                        MouseArea {
+                            id: zoneGeste
+                            anchors.fill: parent; hoverEnabled: true
+                            onContainsMouseChanged: if (containsMouse) bas.survole = geste.modelData.quoi; else if (bas.survole === geste.modelData.quoi) bas.survole = ""
+                            onClicked: rapide.agir(geste.modelData.quoi)
+                        }
+                    }
+                }
+            }
+            Texte { visible: rapide.aConfirmer !== ""; anchors.verticalCenter: parent.verticalCenter; text: (bas.noms[rapide.aConfirmer] || "") + " maintenant ?"; font.pixelSize: 14; font.weight: Font.Medium }
+            Row {
+                visible: rapide.aConfirmer !== ""
+                anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                spacing: 8
+                Bouton { texte: "Non"; onActive: rapide.aConfirmer = "" }
+                Bouton { texte: "Oui"; ton: "rouge"; onActive: rapide.agir(rapide.aConfirmer) }
+            }
         }
     }
 }

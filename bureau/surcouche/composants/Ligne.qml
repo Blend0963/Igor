@@ -2,19 +2,17 @@ import QtQuick
 import qs
 
 // Une ligne de carte : un point d'état facultatif, un titre, un détail dessous, et à droite un texte ou
-// n'importe quel objet (bouton, interrupteur). Un filet la sépare de la précédente.
+// n'importe quel objet (bouton, interrupteur).
 Item {
     id: ligne
     property string titre: ""
     property string detail: ""
     property string droite: ""
     property string point: ""          // "", "vert", "ambre", "eteint"
-    property bool filet: true
     default property alias contenu: fin.data
 
     implicitHeight: Math.max(42, textes.height + 12)
     height: implicitHeight
-    Rectangle { visible: ligne.filet; width: parent.width; height: 1; color: Theme.ligne }
     Rectangle {
         id: pt
         visible: ligne.point !== ""

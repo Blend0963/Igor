@@ -2,7 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 
-// Les jetons de la matière d'Igor (croquis 214 à 216) : un seul endroit pour les couleurs, les rayons, les polices
+// Les jetons du bureau d'Igor (croquis 223 : verre clair, aplats mats, aucun relief) : un seul endroit pour les couleurs, les rayons, les polices
 // et les durées. Rien d'autre dans la surcouche n'écrit une couleur en dur.
 Singleton {
     // ----- modes -----
@@ -10,6 +10,8 @@ Singleton {
     readonly property bool demo: Quickshell.env("IGOR_DEMO") === "1"
     // IGOR_SANS_ANIMATION=1 : tout apparaît d'un coup (machine lente, goût, captures).
     property bool animations: Quickshell.env("IGOR_SANS_ANIMATION") !== "1"
+    // IGOR_VERRE=simple : pas de copie de l'écran ni de déviation, seulement une teinte que Hyprland floute (repli, économie).
+    readonly property bool verreLiquide: Quickshell.env("IGOR_VERRE") !== "simple"
     // La seule durée de la surcouche : tout le reste en est une fraction ou un multiple.
     property int duree: 200
     readonly property int court: animations ? Math.round(duree * 0.6) : 0
@@ -18,25 +20,24 @@ Singleton {
     readonly property int courbe: Easing.OutCubic
 
     // ----- couleurs -----
-    readonly property color fond: "#202020"
-    readonly property color bosseHaut: "#343434"
-    readonly property color bosseBas: "#292929"
-    readonly property color creux: "#171717"
+    readonly property color fond: "#1d1d1d"            // les fenêtres, mates et pleines
+    readonly property color verreSombre: "#232221"     // le verre quand il n'y a pas de carte graphique
+    readonly property color aplat: Qt.rgba(1, 1, 1, 0.10)        // un bouton rond, une glissière, une tuile
+    readonly property color aplatDoux: Qt.rgba(1, 1, 1, 0.07)    // un bloc, un champ
+    readonly property color aplatFort: Qt.rgba(1, 1, 1, 0.17)    // le choisi
+    readonly property color plein: "#ece7de"           // allumé
+    readonly property color surPlein: "#1b1a18"
     readonly property color texte: "#ece7de"
-    readonly property color doux: "#a29c92"
-    readonly property color muet: "#767168"
+    readonly property color doux: "#b5afa5"
+    readonly property color muet: "#8f897f"
     readonly property color ligne: Qt.rgba(1, 1, 1, 0.075)
     readonly property color rouge: "#e5323b"
     readonly property color rougeClair: "#ff6b73"
     readonly property color ambre: Qt.rgba(226 / 255, 169 / 255, 74 / 255, 1)
     readonly property color ambreClair: "#f0bd63"
-    readonly property color ambreSombre: "#c98f33"
     readonly property color surAmbre: "#1a1408"
     readonly property color vert: Qt.rgba(127 / 255, 199 / 255, 154 / 255, 1)
     readonly property color vertClair: "#9fcf9a"
-    readonly property color jauge: Qt.rgba(236 / 255, 231 / 255, 222 / 255, 0.75)
-    readonly property color ombre: Qt.rgba(0, 0, 0, 0.52)
-    readonly property color lueur: Qt.rgba(1, 1, 1, 0.055)
 
     // ----- polices -----
     readonly property string police: "Barlow"
@@ -53,11 +54,11 @@ Singleton {
     readonly property color marqueCouleur: doux
 
     // ----- mesures -----
-    readonly property int marge: 10          // entre le bord de l'écran et la barre ou un panneau
-    readonly property int barreHaut: 8
-    readonly property int barreHauteur: 42
+    readonly property int marge: 14          // entre le bord de l'écran et la barre ou un panneau
+    readonly property int barreHaut: 10
+    readonly property int barreHauteur: 38
     readonly property int sousBarre: 58      // le haut des panneaux
-    readonly property int rayonPanneau: 28
-    readonly property int rayonCarte: 20
-    readonly property int rayonTuile: 18
+    readonly property int rayonPanneau: 34
+    readonly property int rayonCarte: 22
+    readonly property int rayonTuile: 20
 }

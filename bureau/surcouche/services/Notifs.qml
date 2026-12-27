@@ -25,18 +25,18 @@ Singleton {
     }
     property var demoToutes: [
         faux("il y a 20 min", "", "Sauvegarde terminée", "", [], false),
-        faux("09:30 · place du Lavoir", "", "Marché demain", "", [], false)
+        faux("09:30, place du Lavoir", "", "Marché demain", "", [], false)
     ]
     Component.onCompleted: {
         // Les deux notifications du tunnel, telles que « igor-tunnel-etat --avis » les envoie.
         if (Theme.demo && Quickshell.env("IGOR_OUVRIR") === "notifs-tunnel")
             surgies = [
-                faux("Igor · système", "cadenas", "Tunnel de la maison connecté", "Tout ce qui sort du portable passe par la maison.", [], false),
-                faux("Igor · système", "cadenasOuvert", "Le tunnel n'arrive pas à se connecter", "Sans lui, rien ne sort du portable (c'est voulu). Portail d'un Wi-Fi : igor-portail. Panne de la maison : igor-tunnel pause.", [], false)
+                faux("Igor", "cadenas", "Tunnel connecté", "Tout ce qui sort du portable passe par la maison.", [], false),
+                faux("Igor", "cadenasOuvert", "Le tunnel ne répond pas", "Rien ne sort du portable tant qu'il n'est pas revenu.", ["Réessayer", "Portail Wi-Fi"], true)
             ];
         // La notification locale des mises à jour, telle que « igor-maj --avis » l'envoie.
         if (Theme.demo && Quickshell.env("IGOR_OUVRIR") === "notif-maj")
-            surgies = [faux("Igor · système", "bulle", "Mises à jour", "Des mises à jour sont disponibles depuis 3 jours. Rien ne s'installe tout seul : le volet d'Igor (« Mettre à jour ») ou la commande igor-maj.", [], false)];
+            surgies = [faux("Igor", "bulle", "Mises à jour", "Des mises à jour sont disponibles depuis 3 jours. Rien ne s'installe tout seul : le volet d'Igor (« Mettre à jour ») ou la commande igor-maj.", [], false)];
         if (Theme.demo && Quickshell.env("IGOR_OUVRIR") === "notifs")
             // Seulement ce qui existe : une notification d'une application, une d'Igor, un appareil USB bloqué.
             surgies = [

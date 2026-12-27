@@ -1,7 +1,7 @@
 import QtQuick
 import qs
 
-// Une carte en relief qui range son contenu en colonne.
+// Un bloc mat qui range son contenu en colonne.
 Item {
     id: carte
     property real bordH: 16
@@ -10,7 +10,7 @@ Item {
     default property alias contenu: colonne.data
     implicitHeight: colonne.height + 2 * bordV
     height: implicitHeight
-    Matiere { anchors.fill: parent; genre: "bosse"; relief: "fort"; rayon: Theme.rayonCarte }
+    Matiere { anchors.fill: parent; genre: "doux"; rayon: Theme.rayonCarte }
     Column {
         id: colonne
         x: carte.bordH

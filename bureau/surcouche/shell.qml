@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import qs.barre
+import qs.fond
 import qs.panneaux
 
 // La surcouche du bureau d'Igor. Elle habille, elle ne protège rien : l'écran de verrouillage et les demandes de
@@ -13,6 +14,7 @@ ShellRoot {
             id: parEcran
             required property var modelData
             readonly property int rang: Quickshell.screens.indexOf(modelData)
+            Fond { screen: parEcran.modelData }
             Barre { screen: parEcran.modelData; rang: parEcran.rang }
             Calque { screen: parEcran.modelData; rang: parEcran.rang }
             LazyLoader {

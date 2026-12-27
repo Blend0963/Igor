@@ -1,7 +1,7 @@
 import QtQuick
 import qs
 
-// Le champ de saisie en gorge, avec son bouton rond à droite. Le texte saisi reste du texte brut.
+// Le champ de saisie, une pilule mate, avec son bouton rond à droite. Le texte saisi reste du texte brut.
 // Avec `micro`, le bouton devient un micro tant que le champ est vide : appui maintenu = `voixDebut`, relâché =
 // `voixFin` (c'est le volet qui décide quoi en faire).
 Item {
@@ -22,12 +22,12 @@ Item {
     function vider() { saisie.text = ""; }
     height: 52
 
-    Matiere { anchors.fill: parent; genre: "creux"; rayon: 26 }
+    Matiere { anchors.fill: parent; genre: "doux"; rayon: 26 }
     Texte {
         anchors.left: parent.left; anchors.leftMargin: 22
         anchors.verticalCenter: parent.verticalCenter
         text: champ.invite
-        color: Theme.muet
+        color: Theme.doux
         visible: saisie.text === ""
     }
     TextInput {
@@ -36,6 +36,7 @@ Item {
         anchors.right: rond.left; anchors.rightMargin: 10
         anchors.verticalCenter: parent.verticalCenter
         clip: true
+        cursorDelegate: Curseur {}
         color: Theme.texte
         font.family: Theme.police
         font.pixelSize: 15
@@ -56,7 +57,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         scale: zone.pressed ? 0.94 : 1
         Behavior on scale { NumberAnimation { duration: Theme.court } }
-        Matiere { anchors.fill: parent; genre: "bosse"; rayon: 19; enfonce: zone.pressed ? 1 : 0 }
+        Matiere { anchors.fill: parent; rayon: 19; presse: zone.pressed }
         Rectangle { anchors.fill: parent; radius: 19; color: Theme.rouge; opacity: champ.ecoute ? 0.22 : 0; Behavior on opacity { NumberAnimation { duration: Theme.court } } }
         Icone {
             anchors.centerIn: parent; taille: 18

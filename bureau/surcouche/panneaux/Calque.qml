@@ -4,32 +4,46 @@ import Quickshell.Wayland
 import qs
 import qs.composants
 import qs.services
+import qs.verre
 
 // Le calque des panneaux : une seule fenêtre par écran, au-dessus de tout, qui n'existe que le temps d'un
 // panneau. Un clic à côté ou Échap referme. Elle ne garde le clavier que tant qu'un panneau est ouvert.
+// Avant de se montrer, elle prend une image de l'écran (CopieEcran) : c'est elle que le verre dévie.
 PanelWindow {
     id: calque
     property int rang: 0
     readonly property string nomEcran: screen ? screen.name : ""
     readonly property string voulu: Bureau.porte(nomEcran, rang) ? Bureau.panneau : ""
-    readonly property bool sombre: voulu === "lanceur" || voulu === "aide"
+    property bool pret: false
+    readonly property string montre: pret ? voulu : ""
 
     anchors { top: true; bottom: true; left: true; right: true }
     exclusionMode: ExclusionMode.Ignore
     color: "transparent"
-    visible: voulu !== "" || volet.visible || rapide.visible || lanceur.visible || aide.visible || heure.visible || voile.opacity > 0.001
+    visible: montre !== "" || volet.visible || rapide.visible || lanceur.visible || aide.visible || heure.visible
     WlrLayershell.namespace: "igor-panneaux"
     WlrLayershell.layer: WlrLayer.Overlay
     // La fenêtre n'existe que le temps d'un panneau : elle prend le clavier tant qu'elle est là, pas plus.
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
-    Rectangle {
-        id: voile
-        anchors.fill: parent
-        color: "black"
-        opacity: calque.sombre ? 0.5 : 0
-        Behavior on opacity { NumberAnimation { duration: Theme.moyen; easing.type: Theme.courbe } }
+    // L'image ne se prend que calque absent (il se verrait lui-même), un instant après que l'heure et les notifications
+    // se sont effacées. Si elle tarde, le panneau s'ouvre sans elle : simple teinte, floutée par Hyprland.
+    onVouluChanged: {
+        if (voulu === "") { effacement.stop(); garde.stop(); pret = false; if (!visible) copie.voulue = false; return; }
+        if (visible) pret = true;                                  // d'un panneau à l'autre : la même image
+        else if (!pret && !effacement.running && !garde.running) effacement.restart();
     }
+    onVisibleChanged: if (!visible) copie.voulue = false
+    function montrerSans() { garde.stop(); if (!copie.prete) copie.voulue = false; pret = voulu !== ""; }
+    Timer { id: effacement; interval: 45; onTriggered: if (copie.possible) { garde.restart(); copie.voulue = true; } else calque.montrerSans() }
+    Timer { id: garde; interval: 250; onTriggered: calque.montrerSans() }
+    CopieEcran {
+        id: copie
+        anchors.fill: parent
+        ecran: calque.screen
+        onPreteChanged: if (prete && calque.voulu !== "") { garde.stop(); calque.pret = true; }
+    }
+
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onClicked: Bureau.fermer() }
 
     FocusScope {
@@ -39,8 +53,9 @@ PanelWindow {
 
         Volet {
             id: volet
-            ouvert: calque.voulu === "volet"
-            anchors.right: parent.right; anchors.rightMargin: Theme.marge
+            copie: copie
+            ouvert: calque.montre === "volet"
+            x: parent.width - width - Theme.marge
             y: Theme.sousBarre
             width: 400
             // à la hauteur de son contenu, jusqu'au bas de l'écran ; toute la hauteur pour une conversation
@@ -48,31 +63,36 @@ PanelWindow {
         }
         Rapide {
             id: rapide
-            ouvert: calque.voulu === "rapide"
-            anchors.right: parent.right; anchors.rightMargin: Theme.marge
+            copie: copie
+            ouvert: calque.montre === "rapide"
+            x: parent.width - width - Theme.marge
             y: Theme.sousBarre
-            width: 420
+            width: 388
         }
         Lanceur {
             id: lanceur
-            ouvert: calque.voulu === "lanceur"
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 150
-            width: 680
-            hauteurMax: parent.height - 150 - 58 - 2 * bord - 4 - 40
+            copie: copie
+            ouvert: calque.montre === "lanceur"
+            x: Math.round((parent.width - width) / 2)
+            y: Math.round(Math.min(190, parent.height * 0.2))
+            width: 660
+            hauteurMax: parent.height - y - 58 - 2 * bord - 8 - 40
         }
         Heure {
             id: heure
-            ouvert: calque.voulu === "heure"
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: Theme.sousBarre
-            width: Math.min(820, parent.width - 2 * Theme.marge)
+            copie: copie
+            ouvert: calque.montre === "heure"
+            x: Math.round((parent.width - width) / 2)
+            y: Theme.barreHaut
+            width: Math.min(740, parent.width - 2 * Theme.marge)
+            depart: Qt.rect((width - 170) / 2, 0, 170, Theme.barreHauteur)
         }
         Aide {
             id: aide
-            ouvert: calque.voulu === "aide"
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 76
+            copie: copie
+            ouvert: calque.montre === "aide"
+            x: Math.round((parent.width - width) / 2)
+            y: Theme.sousBarre
             width: Math.min(1180, parent.width - 40)
         }
     }
