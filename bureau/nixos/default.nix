@@ -21,6 +21,7 @@ in
     ./usb.nix # USBGuard : les appareils USB branchés après le démarrage
     ./cloisons.nix # le navigateur isolé et la machine jetable
     ./habillage.nix # les couleurs et les polices d'Igor pour le terminal, les fichiers et le navigateur
+    ./demarrage.nix # le disque chiffré au démarrage : la maison (puce et Tang), une clé FIDO2, le mot de passe
   ];
 
   options.igor = {
