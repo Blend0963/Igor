@@ -13,7 +13,7 @@ import time
 
 from .capteurs import Releve
 from .client import Refuse, Silence, SiteErreur
-from .etat import concentration_propre, contenu_fichier, corps_etat, position_propre, reponse_position_propre, telephone_propre
+from .etat import concentration_propre, contenu_fichier, corps_etat, hors_tunnel as lire_hors_tunnel, position_propre, reponse_position_propre, telephone_propre
 from .fils import ERREUR_MAX, FILS_MAX, evenement_propre, fil_propre, id_fil_valide, recherche_propre, resumes_propres
 from .maison import RESULTATS_MAX, action_propre, question_propre, reponse_piece_propre, tuile_propre, tuiles_propres, une_ligne
 from .ordres import Ordres
@@ -50,8 +50,9 @@ def code_erreur(e: Exception) -> str:
 
 
 class Bureau:
-    def __init__(self, site, releveur, reglages, fichier, actions, log=None, horloge=time.monotonic, enregistrement=None, session=None):
+    def __init__(self, site, releveur, reglages, fichier, actions, log=None, horloge=time.monotonic, enregistrement=None, session=None, hors_tunnel=lire_hors_tunnel):
         self._site = site
+        self._hors_tunnel = hors_tunnel            # la pause du coupe-circuit : seulement LUE (un fichier de /run)
         self._releveur = releveur
         self._reglages = reglages
         self._fichier = fichier
@@ -191,8 +192,12 @@ class Bureau:
                 self._concentration = {"active": False, "jusqua": None}
 
     def _contenu(self) -> dict:
+        try:
+            pause = self._hors_tunnel() is True
+        except Exception:
+            pause = False
         with self._verrou:
-            return contenu_fichier(self._releve, self._reglages, self._lien, self._concentration, self._telephone, self._site.maintenant_ms())
+            return contenu_fichier(self._releve, self._reglages, self._lien, self._concentration, self._telephone, self._site.maintenant_ms(), pause)
 
     def _ecrire_fichier(self) -> None:
         with self._verrou:

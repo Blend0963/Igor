@@ -34,6 +34,9 @@
 #     elles, pas de réseau du tout. Le nom du portable peut donc être vu du réseau local.
 #   - Pendant « igor-portail », tous les programmes du portable (pas seulement le navigateur) peuvent
 #     sortir à découvert par le DNS et les ports du web, pendant deux minutes.
+#   - Pendant « igor-tunnel pause », il n'y a plus de coupe-circuit pour ce qui part du portable : tout sort à
+#     découvert, navigateur isolé et machines jetables compris, jusqu'à « igor-tunnel reprise », une reconstruction
+#     ou un redémarrage. Ce qui TRAVERSE le portable (partage de connexion, machine en pont) reste refusé.
 { config, lib, pkgs, ... }:
 
 let
@@ -53,6 +56,13 @@ let
     set portail {
       type ifname
       flags timeout
+    }
+
+    # Les interfaces ouvertes par « igor-tunnel pause » (une panne de la maison qui dure) : tout ce qui part du
+    # portable y sort à découvert, jusqu'à « igor-tunnel reprise ». Vide au chargement des règles : au démarrage et
+    # après chaque reconstruction, le coupe-circuit est donc toujours fermé.
+    set pause {
+      type ifname
     }
 
     # Le point d'accès du tunnel (adresse et port), relevé à chaque montée : la seule destination d'un paquet marqué.
@@ -89,6 +99,8 @@ let
       # Le portail d'un Wi-Fi public, pendant « igor-portail » seulement : DNS et pages web.
       oifname @portail meta l4proto { tcp, udp } th dport 53 accept
       oifname @portail tcp dport { ${ports} } accept
+      # La pause du coupe-circuit (« igor-tunnel pause ») : tout sort par ces interfaces, à découvert.
+      oifname @pause accept
 
       # Tout le reste est refusé tout de suite (un programme le sait aussitôt, au lieu d'attendre).
       counter reject with icmpx type admin-prohibited
@@ -162,11 +174,89 @@ let
     ${nft} flush set inet ${table} portail || true
   '';
 
+  # ----- igor-tunnel pause | reprise | etat : une panne de la maison qui dure -----
+  # Le tunnel ne monte plus, donc plus d'Internet (c'est le rôle du coupe-circuit). « pause » le suspend : le tunnel
+  # descend et tout sort à découvert, jusqu'à « reprise », une reconstruction, ou le prochain redémarrage. Rien n'est
+  # écrit sur le disque : l'état vit dans /run (en mémoire) et dans une liste des règles, vide à leur chargement.
+  # Les règles ne sont ni vidées ni retirées : elles consultent la liste « pause ».
+  # QUI PEUT LE FAIRE : comme « igor-portail », c'est une unité du système que votre compte demande à démarrer ;
+  # polkit ouvre la fenêtre d'administrateur (mot de passe, ou le doigt si igor.portable.empreinte). Ni le service
+  # d'Igor ni le site ne la lancent : le service ne fait que LIRE le fichier d'état (essai : tests/test_tunnel.py).
+  unitePause = "igor-tunnel-pause.service";
+  etatPause = "/run/igor-tunnel/pause";
+  # Lancé en root par l'unité, sans argument.
+  suspendre = pkgs.writeShellScript "igor-tunnel-suspendre" ''
+    set -u
+    # Le tunnel descend d'abord : le DNS et la route redeviennent ceux du réseau où l'on est.
+    systemctl stop ${unite} || true
+    # Puis on ouvre les seules interfaces matérielles (Wi-Fi, Ethernet), sans limite de temps.
+    for chemin in /sys/class/net/*; do
+      [ -e "$chemin/device" ] || continue
+      ${nft} add element inet ${table} pause "{ \"$(basename "$chemin")\" }" || true
+    done
+    umask 022
+    printf 'depuis=%s\n' "$(date +%s)" > ${etatPause}
+  '';
+  # Quoi qu'il arrive à la commande d'avant, et à chaque rechargement des règles : d'abord refermer, ensuite le tunnel.
+  reprendre = pkgs.writeShellScript "igor-tunnel-reprendre" ''
+    ${nft} flush set inet ${table} pause || true
+    rm -f ${etatPause}
+    timeout 20 systemctl start ${unite} || true
+  '';
+  tunnel = pkgs.writeShellScriptBin "igor-tunnel" ''
+    usage() {
+      echo "Usage : igor-tunnel pause     suspend le coupe-circuit (panne de la maison) : tout sort à découvert" >&2
+      echo "        igor-tunnel reprise   remet le coupe-circuit, puis relance le tunnel" >&2
+      echo "        igor-tunnel etat      dit où l'on en est" >&2
+      exit 2
+    }
+    [ $# -eq 1 ] || usage
+    case "$1" in
+      pause)
+        if [ -e ${etatPause} ]; then echo "Le coupe-circuit est déjà en pause : le portable sort hors tunnel. Pour reprendre : igor-tunnel reprise"; exit 0; fi
+        echo "Le tunnel va descendre et le coupe-circuit être suspendu : TOUT le portable sortira à découvert, sans la"
+        echo "maison (le réseau où vous êtes voit votre trafic, les sites voient son adresse), y compris le navigateur"
+        echo "isolé et les machines jetables. Cela dure jusqu'à « igor-tunnel reprise », ou au prochain redémarrage."
+        # Le mot de passe administrateur (ou l'empreinte) est demandé par polkit.
+        systemctl start ${unitePause} || { echo "Rien n'a changé : le coupe-circuit est toujours fermé." >&2; exit 1; }
+        if [ -e ${etatPause} ]; then
+          ${pkgs.libnotify}/bin/notify-send -a Igor -u critical "Hors tunnel" "Le coupe-circuit est en pause : tout le portable sort à découvert. Pour reprendre : igor-tunnel reprise" 2>/dev/null || true
+          echo "Coupe-circuit en pause. Pour reprendre : igor-tunnel reprise"
+        else
+          echo "La pause n'a pas pris : le coupe-circuit est toujours fermé." >&2; exit 1
+        fi ;;
+      reprise)
+        if [ ! -e ${etatPause} ] && ! systemctl is-active --quiet ${unitePause}; then echo "Le coupe-circuit n'est pas en pause."; exit 0; fi
+        systemctl stop ${unitePause} || { echo "Rien n'a changé : le coupe-circuit est toujours en pause." >&2; exit 1; }
+        if [ -e ${etatPause} ]; then echo "La reprise n'a pas pris : le coupe-circuit est toujours en pause." >&2; exit 1; fi
+        if systemctl is-active --quiet ${unite}; then
+          echo "Coupe-circuit refermé, tunnel relancé. Si la maison ne répond pas encore, il n'y a pas de réseau : c'est voulu."
+        else
+          echo "Coupe-circuit refermé, mais le tunnel n'est PAS monté : il n'y a plus de réseau tant qu'il ne monte pas." >&2
+          echo "(« systemctl status ${unite} » ; « igor-tunnel pause » pour ressortir à découvert.)" >&2
+          exit 3
+        fi ;;
+      etat)
+        if [ -e ${etatPause} ]; then
+          echo "HORS TUNNEL : le coupe-circuit est en pause, tout le portable sort à découvert. Pour reprendre : igor-tunnel reprise"
+        elif systemctl is-active --quiet ${unite}; then
+          echo "Coupe-circuit fermé, tunnel monté : rien ne sort hors du tunnel."
+        else
+          echo "Coupe-circuit fermé, tunnel descendu : il n'y a pas de réseau."
+        fi ;;
+      *) usage ;;
+    esac
+  '';
+
   portail = pkgs.writeShellScriptBin "igor-portail" ''
     case "''${1:-}" in
       fin)
         exec systemctl stop igor-portail.service ;;
       "")
+        if [ -e ${etatPause} ]; then
+          echo "Le coupe-circuit est déjà en pause (igor-tunnel etat) : le portable sort hors tunnel, le portail s'ouvre tel quel."
+          exit 0
+        fi
         echo "Pendant 2 minutes, le tunnel est descendu et le coupe-circuit laisse passer le DNS et le web,"
         echo "pour ouvrir la page d'accueil du Wi-Fi. Tout le portable est alors à découvert sur ces ports."
         echo "Ensuite tout se referme seul et le tunnel remonte. Pour refermer avant : igor-portail fin"
@@ -246,8 +336,29 @@ in
         content = regles;
       };
 
-      # --- igor-portail : desserrer deux minutes pour la page d'accueil d'un Wi-Fi ---
-      environment.systemPackages = [ portail ];
+      # --- igor-portail : desserrer deux minutes pour la page d'accueil d'un Wi-Fi ; igor-tunnel : la pause ---
+      environment.systemPackages = [ portail tunnel ];
+      igor.tunnel.commandes = { inherit suspendre reprendre tunnel; };
+      systemd.services.igor-tunnel-pause = {
+        description = "Pause du coupe-circuit (panne de la maison) : tout sort à découvert jusqu'à la reprise";
+        path = [ pkgs.coreutils config.systemd.package ];
+        # Jamais au démarrage : cette unité n'est voulue par rien, et son état vit dans /run.
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          RuntimeDirectory = "igor-tunnel";
+          RuntimeDirectoryMode = "0755";
+          ExecStart = "${suspendre}";
+          ExecStopPost = "${reprendre}";
+          TimeoutStopSec = 40;
+        };
+      };
+      # Les règles rechargées (reconstruction du système) repartent d'une liste « pause » vide : la pause s'arrête
+      # avec elles, pour que l'état affiché dise toujours vrai.
+      systemd.services.nftables.serviceConfig = {
+        ExecStartPost = lib.mkAfter [ "${config.systemd.package}/bin/systemctl stop --no-block ${unitePause}" ];
+        ExecReload = lib.mkAfter [ "${config.systemd.package}/bin/systemctl stop --no-block ${unitePause}" ];
+      };
       systemd.services.igor-portail = {
         description = "Ouvre le coupe-circuit deux minutes (portail d'un Wi-Fi), puis le referme";
         path = [ pkgs.coreutils config.systemd.package ];

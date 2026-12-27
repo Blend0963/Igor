@@ -17,11 +17,13 @@ ni position, ni nom de réseau, ni pièce, ni texte de notification. Sa forme (v
      "machine": {"disqueLibre": octets | null, "disqueTotal": octets | null,
                  "generation": {"numero": n, "date": ms | null} | null,     la version du système en service (NixOS)
                  "generations": n | null} | null,                           le nombre de versions gardées
+     "horsTunnel": true | false,              la pause du coupe-circuit (« igor-tunnel pause »), LUE dans /run
      "ligne": "Igor est là"}                  une ligne toute faite pour l'écran verrouillé
 """
 import json
 import math
 import os
+import stat
 import time
 from pathlib import Path
 
@@ -143,7 +145,20 @@ def machine_propre(m) -> dict | None:
             "generation": {"numero": g.numero, "date": g.date} if g else None, "generations": m.generations}
 
 
-def contenu_fichier(releve: Releve, reglages: Reglages, lien: str, concentration: dict, telephone, maintenant_ms: int) -> dict:
+# La pause du coupe-circuit : un fichier que le système écrit (unité root « igor-tunnel-pause ») et que ce service ne
+# fait que lire. Il ne peut ni la lancer ni l'arrêter : ni commande de prise, ni ordre du site (tests/test_tunnel.py).
+CHEMIN_PAUSE_TUNNEL = "/run/igor-tunnel/pause"
+
+
+def hors_tunnel(chemin=CHEMIN_PAUSE_TUNNEL) -> bool:
+    """Vrai si le coupe-circuit est en pause (un vrai fichier est là ; ni lien, ni dossier)."""
+    try:
+        return stat.S_ISREG(os.lstat(chemin).st_mode)
+    except OSError:
+        return False
+
+
+def contenu_fichier(releve: Releve, reglages: Reglages, lien: str, concentration: dict, telephone, maintenant_ms: int, hors_tunnel: bool = False) -> dict:
     return {
         "version": VERSION,
         "maj": maintenant_ms,
@@ -156,6 +171,7 @@ def contenu_fichier(releve: Releve, reglages: Reglages, lien: str, concentration
         "concentration": concentration_propre(concentration),
         "telephone": telephone_propre(telephone),
         "machine": machine_propre(releve.machine),
+        "horsTunnel": hors_tunnel is True,
         "ligne": ligne(lien, concentration_propre(concentration)),
     }
 

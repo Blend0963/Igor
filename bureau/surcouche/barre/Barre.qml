@@ -82,7 +82,20 @@ PanelWindow {
             anchors.right: parent.right; anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
             spacing: 6
-            Pastille { visible: Reseau.tunnel >= 0; icone: "cadenas"; texte: Reseau.tunnel === 1 ? "Maison" : "Hors tunnel"; ton: Reseau.tunnel === 1 ? "vert" : ""; onActive: fenetre.basculer("rapide") }
+            // Le coupe-circuit en pause (« igor-tunnel pause ») : une pastille rouge tant que cela dure. Un appui
+            // propose « Reprendre », un second le demande (la fenêtre du système réclame alors le mot de passe).
+            Pastille {
+                id: horsTunnel
+                property bool propose: false
+                visible: Igor.horsTunnel
+                onVisibleChanged: propose = false
+                icone: "cadenas"
+                texte: propose ? "Reprendre le tunnel ?" : "Hors tunnel"
+                ton: "rouge"
+                onActive: { if (propose) { propose = false; Igor.reprendreTunnel(); } else { propose = true; oubli.restart(); } }
+                Timer { id: oubli; interval: 6000; onTriggered: horsTunnel.propose = false }
+            }
+            Pastille { visible: Reseau.tunnel >= 0 && !Igor.horsTunnel; icone: "cadenas"; texte: Reseau.tunnel === 1 ? "Maison" : "Hors tunnel"; ton: Reseau.tunnel === 1 ? "vert" : ""; onActive: fenetre.basculer("rapide") }
             Pastille {
                 visible: Maison.lampe !== null
                 icone: "lampe"

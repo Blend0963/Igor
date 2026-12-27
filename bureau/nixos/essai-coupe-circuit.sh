@@ -5,16 +5,21 @@
 # le tunnel est reconnu à son NOM ET à son GENRE : une interface d'un autre genre simplement nommée « maison »
 # (ce qu'un programme de la session peut créer par NetworkManager, tunnel descendu) ne laisse rien sortir ;
 # puis le point d'accès épinglé (un paquet marqué ne sort que vers lui), avec la vraie commande du module nourrie
-# de fausses lignes de « wg show » ; puis ce qui traverse la machine (un faux invité, comme une machine virtuelle).
+# de fausses lignes de « wg show » ; puis ce qui traverse la machine (un faux invité, comme une machine virtuelle) ;
+# puis un conteneur sans privilège (podman, distrobox, la machine jetable : leur trafic sort par un relais qui est un
+# programme ordinaire du portable, ici slirp4netns) ; puis la pause (« igor-tunnel pause ») : tout sort, la reprise
+# referme (avec la vraie commande de reprise du module), et des règles rechargées, comme à un redémarrage, sont fermées.
 # À lancer en root, depuis bureau/ :
-#   sudo nix shell nixpkgs#nftables nixpkgs#python3 nixpkgs#iproute2 nixpkgs#util-linux -c bash nixos/essai-coupe-circuit.sh
+#   sudo nix shell nixpkgs#nftables nixpkgs#python3 nixpkgs#iproute2 nixpkgs#util-linux nixpkgs#slirp4netns -c bash nixos/essai-coupe-circuit.sh
 # Le noyau d'ici n'a pas WireGuard : les règles du portable (genre « wireguard ») ne servent qu'au premier essai,
 # celui du refus ; pour tout le reste, les mêmes règles sont évaluées avec le genre de la fausse interface
 # (« veth », option interne igor.tunnel.genreInterface), et l'usurpation y est rejouée avec un autre genre.
 # Ce que cet essai ne dit pas : le comportement avec un vrai tunnel WireGuard et un vrai Wi-Fi (en particulier,
 # que l'interface de wg-quick est bien du genre « wireguard » pour le noyau, que les paquets de WireGuard portent
 # bien la marque et partent bien vers l'adresse que « wg show » annonce), ni la création d'une interface par
-# NetworkManager lui-même.
+# NetworkManager lui-même ; ni un vrai conteneur podman ou distrobox (seulement le chemin que prend leur trafic) ; ni
+# l'unité « igor-tunnel-pause » elle-même (systemd, polkit, la descente du tunnel) : ici la liste « pause » est
+# remplie à la main, comme le fait la commande de l'unité, dont seul le texte est vérifié.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -34,6 +39,15 @@ grep 'ifname "maison"' "$portable" | grep -vq 'kind "wireguard"' && { echo "RAT�
   nix eval --raw --impure --expr "((builtins.getFlake \"path:$PWD\").nixosConfigurations.exemple.extendModules { modules = [ { igor.tunnel.genreInterface = \"veth\"; } ]; }).config.networking.nftables.tables.igor_coupe_circuit.content"
   echo "}"
 } > "$regles"
+reprendre="$(nix build --no-link --print-out-paths "path:$PWD#nixosConfigurations.exemple.config.igor.tunnel.commandes.reprendre")"
+suspendre="$(nix build --no-link --print-out-paths "path:$PWD#nixosConfigurations.exemple.config.igor.tunnel.commandes.suspendre")"
+# La pause ne retire rien des règles : elle remplit une liste qu'elles consultent, vide à leur chargement ; la reprise
+# referme AVANT de relancer le tunnel.
+grep -q 'oifname @pause accept' "$portable" || { echo "RATÉ : les règles ne consultent pas la liste « pause »"; exit 1; }
+grep -A3 'set pause' "$portable" | grep -q 'elements' && { echo "RATÉ : la liste « pause » n est pas vide au chargement"; exit 1; }
+grep -q 'add element inet igor_coupe_circuit pause' "$suspendre" && ! grep -Eq 'flush ruleset|delete table|flush table|flush chain' "$suspendre" || { echo "RATÉ : la pause ne passe pas par la liste « pause »"; exit 1; }
+[ "$(grep -n 'flush set inet igor_coupe_circuit pause' "$reprendre" | cut -d: -f1)" -lt "$(grep -n 'systemctl start' "$reprendre" | cut -d: -f1)" ] || { echo "RATÉ : la reprise ne referme pas avant de relancer le tunnel"; exit 1; }
+[ "$(nix eval --json "path:$PWD#nixosConfigurations.exemple.config.systemd.services.igor-tunnel-pause.wantedBy")" = "[]" ] || { echo "RATÉ : la pause serait lancée au démarrage"; exit 1; }
 remplir="$(nix build --no-link --print-out-paths "path:$PWD#nixosConfigurations.exemple.config.igor.tunnel.commandes.remplir")/bin/igor-point-acces-remplir"
 
 # --- une interface simplement nommée « maison » : rien ne sort, rien ne traverse ---
@@ -62,7 +76,7 @@ usurper "$PORTABLE" macvlan ip link add maison link wlfaux type macvlan mode bri
 usurper "$REGLES" macvlan ip link add maison link wlfaux type macvlan mode bridge
 '
 
-REGLES="$regles" REMPLIR="$remplir" unshare -n bash -euo pipefail -c '
+REGLES="$regles" REMPLIR="$remplir" REPRENDRE="$reprendre" unshare -n bash -euo pipefail -c '
 ip link set lo up
 for n in maison wlfaux; do
   ip link add "$n" type veth peer name "${n}p"
@@ -89,6 +103,7 @@ def sort(ip, port, tcp=False, marque=None, source=None):
         return False         # refusé par le coupe-circuit
     return True
 portail = sys.argv[1] == "ouvert"
+pause = sys.argv[1] == "pause"       # « igor-tunnel pause » : tout sort par le Wi-Fi
 epingle = len(sys.argv) > 2          # le point d acces DEHORS:4000 a été relevé
 attendu = [
     ("par le tunnel",                   sort(TUNNEL, 4000),               True),
@@ -105,6 +120,7 @@ attendu = [
 ]
 rate = False
 for nom, obtenu, voulu in attendu:
+    voulu = voulu or pause
     ok = obtenu == voulu
     rate |= not ok
     print("  %-4s %-34s %s" % ("ok" if ok else "RATÉ", nom, "sort" if obtenu else "refusé"))
@@ -157,6 +173,39 @@ transit "invité, hors tunnel, portail ouvert" 10.9.9.9 1
 nft flush set inet igor_coupe_circuit portail
 printf "%s\n" "cle1 10.9.9.9:4000" | "$REMPLIR"
 transit "invité, vers le point d accès" 10.9.9.9 1
+
+# --- un conteneur sans privilège : son trafic sort par un relais, programme ordinaire du portable ---
+if command -v slirp4netns > /dev/null && [ -c /dev/net/tun ]; then
+  sorti() { ip -j -s link show "$1" | python3 -c "import json,sys; print(json.load(sys.stdin)[0][\"stats64\"][\"tx\"][\"packets\"])"; }
+  f="$(mktemp -u)"; mkfifo "$f.ns" "$f.pret"
+  unshare --user --map-root-user --net -- bash -c "echo ici > $f.ns; read -r _ < $f.pret; sleep 60" & conteneur=$!
+  read -r _ < "$f.ns"
+  slirp4netns --configure --mtu=65520 --disable-host-loopback --ready-fd=3 "$conteneur" tap0 3> "$f.pret" > /dev/null 2>&1 & relais=$!
+  sleep 1
+  du_conteneur() { nsenter -t "$conteneur" -U -n --preserve-credentials python3 -c "import socket,sys; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b\"x\", (sys.argv[1], 4000))" "$1"; sleep 0.5; }
+  echo "Un conteneur sans privilège (relais slirp4netns) :"
+  avant="$(sorti wlfaux)"; du_conteneur 10.9.9.9
+  [ "$(sorti wlfaux)" = "$avant" ] && printf "  ok   %-36s %s\n" "conteneur, hors tunnel" "refusé" || { printf "  RATÉ %-36s sort\n" "conteneur, hors tunnel"; kill "$conteneur" "$relais" "$invite"; exit 1; }
+  avant="$(sorti maison)"; du_conteneur 10.8.8.9
+  [ "$(sorti maison)" -gt "$avant" ] && printf "  ok   %-36s %s\n" "conteneur, vers le tunnel" "sort" || { printf "  RATÉ %-36s\n" "conteneur, vers le tunnel"; kill "$conteneur" "$relais" "$invite"; exit 1; }
+  kill "$conteneur" "$relais" 2>/dev/null || true; rm -f "$f.ns" "$f.pret"
+else
+  echo "Un conteneur sans privilège : NON ESSAYÉ (il faut slirp4netns et /dev/net/tun)."
+fi
+
+# --- la pause du coupe-circuit : tout sort ; ce qui traverse reste refusé ; la reprise et le rechargement referment ---
+nft add element inet igor_coupe_circuit pause "{ \"wlfaux\" }"
+echo "Coupe-circuit en pause (« igor-tunnel pause ») :"; essayer pause
+transit "invité, hors tunnel, en pause" 10.9.9.9 1
+# La vraie commande de reprise du module (son « systemctl » est remplacé : il n y a pas de tunnel à relancer ici).
+faux="$(mktemp -d)"; printf "#!/bin/sh\necho \"\$*\" >> %s/appels\n" "$faux" > "$faux/systemctl"; chmod +x "$faux/systemctl"
+PATH="$faux:$PATH" bash "$REPRENDRE"
+grep -q "^start wg-quick-maison.service" "$faux/appels" || { echo "  RATÉ la reprise ne relance pas le tunnel"; exit 1; }
+rm -f "$faux/systemctl" "$faux/appels"; rmdir "$faux"
+echo "Après la reprise (la vraie commande) :"; essayer ferme epingle
+nft add element inet igor_coupe_circuit pause "{ \"wlfaux\" }"
+nft delete table inet igor_coupe_circuit; nft -f "$REGLES"
+echo "En pause, puis règles rechargées (comme à un redémarrage) :"; essayer ferme
 kill "$invite"
 echo "Tout est conforme."
 '

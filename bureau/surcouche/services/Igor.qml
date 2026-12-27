@@ -17,6 +17,30 @@ Singleton {
     readonly property var telephone: present && etat.telephone ? etat.telephone : null
     readonly property var machine: present && etat.machine ? etat.machine : null
     readonly property bool concentration: present && etat.concentration && etat.concentration.active === true
+    // La pause du coupe-circuit (« igor-tunnel pause ») : lue dans l'état du service, et dans le fichier du système
+    // lui-même (la pastille doit se voir même si le service d'Igor est arrêté). La surcouche ne la lance jamais ;
+    // elle peut seulement demander la reprise, par la même commande que vous, qui demande le mot de passe.
+    property bool _pauseLue: false
+    readonly property bool horsTunnel: Theme.demo ? Quickshell.env("IGOR_OUVRIR") === "hors-tunnel" : (_pauseLue || (present && etat.horsTunnel === true))
+    function reprendreTunnel() { if (!Theme.demo && !reprise.running) reprise.running = true; }
+    Process { id: reprise; command: ["igor-tunnel", "reprise"] }
+    Loader {
+        active: !Theme.demo
+        sourceComponent: Component {
+            Item {
+                FileView {
+                    id: pause
+                    path: "/run/igor-tunnel/pause"
+                    watchChanges: true
+                    printErrors: false
+                    onFileChanged: reload()
+                    onLoaded: igor._pauseLue = true
+                    onLoadFailed: igor._pauseLue = false
+                }
+                Timer { interval: 5000; running: true; repeat: true; onTriggered: pause.reload() }
+            }
+        }
+    }
     // La pièce (lampe, son, volet, température) n'est pas dans le fichier d'état : elle se demande à la prise
     // (voir Maison.qml).
     readonly property double maintenant: Theme.demo ? 0 : _horloge

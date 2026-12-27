@@ -11,13 +11,14 @@
 #           voix : le volet pendant qu'Igor écoute (témoin de micro dans la barre, œil ouvert) ;
 #           reglage : le volet avec la glissière de la lampe ;
 #           volet-petit : le volet sur un écran de 1280×720, où son contenu dépasse (indice de défilement).
+#           barre-hors-tunnel : la barre pendant la pause du coupe-circuit (pastille rouge « Hors tunnel »).
 # IGOR_BANC_ECRAN=1280x720 change la taille de l'écran pour n'importe quel panneau.
 set -u
 ici="$(cd "$(dirname "$0")" && pwd)"
 surcouche="$(dirname "$ici")"
 
 if [ "${1:-}" = "tout" ]; then
-    for p in barre volet volet-petit conversation volet-fil volet-fils rapide indicateur lanceur lanceur-fils notifs aide voix reglage; do
+    for p in barre barre-hors-tunnel volet volet-petit conversation volet-fil volet-fils rapide indicateur lanceur lanceur-fils notifs aide voix reglage; do
         bash "$0" "$p" "$ici/captures/$p.png" || exit 1
     done
     exit 0
@@ -25,6 +26,7 @@ fi
 panneau="${1:-barre}"; [ "$panneau" = "barre" ] && ouvrir="" || ouvrir="$panneau"
 ecran="${IGOR_BANC_ECRAN:-1440x900}"
 [ "$panneau" = "volet-petit" ] && { ouvrir="volet"; ecran="1280x720"; }
+[ "$panneau" = "barre-hors-tunnel" ] && ouvrir="hors-tunnel"
 case "$ecran" in *[!0-9x]*|"") echo "IGOR_BANC_ECRAN : une taille comme 1280x720" >&2; exit 2 ;; esac
 sortie="${2:-$ici/captures/$panneau.png}"
 

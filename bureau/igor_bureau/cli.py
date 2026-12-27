@@ -148,6 +148,8 @@ def _dire_etat(e: dict) -> list:
     lignes = [str(e.get("ligne") or "")]
     presence = {"actif": "session ouverte", "verrouille": "écran verrouillé", "veille": "en veille"}.get(e.get("presence"), "présence inconnue")
     lignes.append(f"Ce PC : {presence}, {'à la maison' if e.get('maison') else 'hors de la maison'}" + (", en visio" if e.get("visio") else "") + ".")
+    if e.get("horsTunnel") is True:
+        lignes.append("HORS TUNNEL : le coupe-circuit est en pause, tout sort à découvert (« igor-tunnel reprise » pour reprendre).")
     batterie = _dire_batterie(e.get("batterie"), e.get("enCharge"))
     if batterie:
         lignes.append(_maj(batterie) + ".")

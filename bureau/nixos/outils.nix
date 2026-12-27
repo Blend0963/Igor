@@ -1,5 +1,5 @@
 # Les petites commandes du bureau. Chacune fait une seule chose et se lit en entier.
-{ lib, pkgs, cfg, systemd, usbguard ? null }:
+{ lib, pkgs, cfg, systemd, usbguard ? null, tunnel ? null }:
 
 let
   # La surcouche copiée dans le magasin Nix, sans son banc d'essai ni ses notices (ou rien du tout).
@@ -23,6 +23,8 @@ let
     pkgs.xdg-utils # xdg-open : ouvrir le fichier choisi avec l'application par défaut
     pkgs.bash # sh : seulement pour poser « umask 177 » devant pw-record (texte constant, voir services/Voix.qml)
     pkgs.pipewire # pw-record : la voix (touche tenue), mono 16 kHz, 30 s au plus, vers $XDG_RUNTIME_DIR/igor/voix.wav
+  ] ++ lib.optionals (tunnel != null) [
+    tunnel # igor-tunnel reprise : le seul geste de la pastille « Hors tunnel » (la fenêtre du système demande le mot de passe)
   ] ++ lib.optionals (usbguard != null) [
     usbguard # usbguard watch | list-devices --blocked ; « pkexec usbguard allow-device <numéro> » (pkexec : celui du
     # système, /run/wrappers/bin, déjà sur le chemin de la session ; voir services/Usb.qml)
