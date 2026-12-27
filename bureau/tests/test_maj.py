@@ -179,6 +179,14 @@ def test_le_module_donne_a_la_commande_un_chemin_et_des_dossiers_fixes():
 
 # ----- igor-maj à blanc -----
 
+def test_la_mise_en_service_trouve_ses_outils():
+    # « nixos-rebuild switch » appelle « systemd-run » par son nom : sans lui dans le PATH fixe, la version est créée
+    # mais n'est pas mise en service (vu sur le vrai portable, le 27 décembre 2026).
+    chemin = (RACINE / "nixos" / "maj.nix").read_text().split("lib.makeBinPath [", 1)[1].split("];", 1)[0]
+    paquets = {l.split("#")[0].strip() for l in chemin.splitlines()} - {""}
+    assert {"config.systemd.package", "config.nix.package", "config.system.build.nixos-rebuild", "pkgs.coreutils"} <= paquets
+
+
 def verrou(igor=A, nixpkgs=B, extra=None, archive=False):
     noeuds = {
         "root": {"inputs": {"igor": "igor", "nixpkgs": "nixpkgs"}},

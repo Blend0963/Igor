@@ -1,3 +1,9 @@
+## 0.116.2 — La mise à jour du portable va jusqu'au bout
+
+Le bureau du portable seulement.
+
+- **`igor-maj` met enfin la nouvelle version en service.** Il la construisait et la rangeait, puis s'arrêtait sur « No such file or directory: 'systemd-run' » : un outil du système lui manquait.
+
 ## 0.116.1 — La mise à jour du portable recommence toute seule
 
 Le bureau du portable seulement.

@@ -43,6 +43,7 @@ let
     pkgs.libnotify # notify-send : la notification locale
     config.nix.package
     config.system.build.nixos-rebuild
+    config.systemd.package # systemd-run : nixos-rebuild met la nouvelle version en service par lui
   ];
 
   # Les chemins sont fixés ici : une variable IGOR_MAJ_* posée dans la session n'y change rien.
