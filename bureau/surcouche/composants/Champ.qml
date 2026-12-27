@@ -12,6 +12,8 @@ Item {
     property bool actif: true
     property bool micro: false
     property bool ecoute: false
+    property bool secret: false        // un mot de passe : des points à la place des lettres
+    property bool montre: false        // … sauf si l'on demande à le voir
     readonly property bool vide: saisie.text.trim() === ""
     signal valide(string texte)
     signal voixDebut()
@@ -41,8 +43,11 @@ Item {
         selectionColor: Theme.muet
         selectedTextColor: Theme.texte
         maximumLength: 2000
+        echoMode: champ.secret && !champ.montre ? TextInput.Password : TextInput.Normal
+        passwordCharacter: "•"
+        inputMethodHints: champ.secret ? Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase : Qt.ImhNone
         enabled: champ.actif
-        onAccepted: if (text.trim() !== "") champ.valide(text.trim())
+        onAccepted: if (text.trim() !== "") champ.valide(champ.secret ? text : text.trim())
     }
     Item {
         id: rond
@@ -65,7 +70,7 @@ Item {
             onPressed: if (champ.micro && champ.vide) { parle = true; champ.voixDebut(); }
             onReleased: if (parle) { parle = false; champ.voixFin(); }
             onCanceled: if (parle) { parle = false; champ.voixFin(); }
-            onClicked: if (!champ.vide) champ.valide(saisie.text.trim()); else if (!champ.micro) champ.prendre()
+            onClicked: if (!champ.vide) champ.valide(champ.secret ? saisie.text : saisie.text.trim()); else if (!champ.micro) champ.prendre()
         }
     }
 }

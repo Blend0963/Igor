@@ -117,12 +117,17 @@ class Pages:
         commande, page = requete.get("commande"), requete.get("page")
         if not isinstance(commande, str) or not isinstance(page, str) or commande not in PAGES.get(page, ()):
             return {"ok": False, "erreur": "commande_inconnue"}
+        return self.garder(MODULES[page].COMMANDES[commande], requete, ecrire)
+
+    def garder(self, faire, requete: dict, ecrire) -> dict:
+        """Les gardes communes, puis `faire(pages, requete, ecrire)` : écran ouvert, PC administrateur, erreurs en codes
+        courts. Sert aussi au panneau de l'heure (journee.py), qui lit les mêmes choses."""
         if self.bureau._ecran_verrouille():
             return {"ok": False, "erreur": "verrouille"}
         try:
             if not self._admin():
                 return {"ok": False, "erreur": "pas_le_droit"}
-            return MODULES[page].COMMANDES[commande](self, requete, ecrire)
+            return faire(self, requete, ecrire)
         except Refus as e:
             return {"ok": False, "erreur": e.code}
         except ValueError:

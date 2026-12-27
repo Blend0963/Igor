@@ -43,9 +43,25 @@ in
     # --- Hyprland, son portail (partage d'écran, choix de fichiers) et l'agent du mot de passe ---
     programs.hyprland.enable = true;
     xdg.portal.enable = true;
+    # La fenêtre « Ouvrir un fichier » des logiciels (Firefox, LibreOffice) : sans ce portail, il n'y en a pas de
+    # correcte sous Hyprland.
+    xdg.portal.extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
+    # Ce qu'un gestionnaire de fichiers attend d'un bureau : la corbeille, les clés USB et disques externes (montés
+    # à la demande, d'un clic, jamais tout seuls), les dossiers du réseau.
+    services.gvfs.enable = true;
+    services.udisks2.enable = true;
     security.polkit.enable = true;
     # L'agent polkit de Hyprland : son unité est fournie par le paquet, Hyprland la démarre (voir hyprland.nix).
     systemd.packages = [ pkgs.hyprpolkitagent ];
+
+    # --- Le clavier hors du bureau : la phrase du disque et l'écran de connexion ---
+    # La carte « fr » de la console est une vieille carte sans accents : la touche « é » y écrit « { ». Un mot de passe
+    # avec un accent, choisi dans le bureau, y est donc refusé. « fr-latin9 » est la carte complète. Elle passe devant
+    # le « fr » que l'installateur graphique écrit dans configuration.nix (un « mkForce » à vous passe devant elle).
+    console = lib.mkIf (cfg.clavier.disposition == "fr" && cfg.clavier.variante == "") {
+      keyMap = lib.mkOverride 90 "fr-latin9";
+      earlySetup = lib.mkDefault true;
+    };
 
     # --- L'ouverture de session : greetd, avec l'accueil tuigreet (sobre, en mode texte) ---
     services.greetd = {
@@ -111,10 +127,13 @@ in
       ])
       ++ [ cfg.terminal cfg.fichiers ]
       ++ lib.optional cfg.applications.distrobox pkgs.distrobox
+      ++ lib.optional cfg.applications.flatpak pkgs.bazaar
       ++ lib.attrValues outils;
 
     # --- Les applications de base (le terminal et le gestionnaire de fichiers sont ci-dessus) ---
     programs.firefox.enable = lib.mkIf cfg.applications.firefox true;
+    # Flatpak : Bazaar est son magasin (ci-dessus) ; Flathub s'ajoute par « sudo igor-suite applis ».
+    services.flatpak.enable = lib.mkIf cfg.applications.flatpak true;
     # distrobox, avec podman sans privilège. Ses conteneurs partagent le réseau du portable : leur trafic est celui
     # d'un programme ordinaire, il passe donc par le coupe-circuit (essayé : essai-coupe-circuit.sh).
     virtualisation.podman.enable = lib.mkIf cfg.applications.distrobox true;

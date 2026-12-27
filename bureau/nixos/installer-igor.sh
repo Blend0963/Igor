@@ -2,24 +2,27 @@
 # Pose Igor sur un NixOS fraîchement installé par l'installateur graphique.
 #
 #   sudo bash installer-igor.sh            pose les fichiers, vérifie, construit le bureau d'Igor
-#   sudo bash installer-igor.sh tunnel     allume le tunnel et le coupe-circuit (fichier WireGuard déjà déposé)
+#   sudo bash installer-igor.sh maj        sur un portable déjà installé : corrige le clavier du démarrage, suit la
+#                                          version publiée d'Igor, met Igor à jour
 #   sudo bash installer-igor.sh etat       dit où en est l'installation, sans rien changer
 #
 # Ce que ce script ne fait PAS, et ne fera jamais : effacer ou chiffrer un disque, écrire un secret, toucher au
-# démarrage sécurisé ou au déverrouillage du disque, redémarrer la machine. Le fichier WireGuard, l'empreinte, le
-# code d'appairage à Igor et la clé FIDO restent des gestes à vous (INSTALLER.md, DEMARRAGE.md).
+# démarrage sécurisé ou au déverrouillage du disque, redémarrer la machine. La suite (mots de passe, phrase du
+# disque, empreinte, tunnel, appairage, modules, clé FIDO2) est la commande « sudo igor-suite », installée avec Igor.
 #
 # Au premier passage, tout ce qui est risqué est ÉTEINT (tunnel, USBGuard, cloisons, Whonix, déverrouillage) :
 # chaque module s'allume ensuite d'une ligne dans /etc/nixos/igor.nix.
 #
-# Jamais essayé sur un vrai portable. Le script a tourné sur un banc, avec un dossier à la place de /etc/nixos.
+# La pose a servi sur un vrai portable. « maj » n'a tourné que sur un banc, avec un dossier à la place de /etc/nixos.
 set -euo pipefail
 
 # Pour les essais seulement : un autre dossier que /etc/nixos, une autre source, et pas de construction.
 dossier="${IGOR_DOSSIER:-/etc/nixos}"
 conf_tunnel="${IGOR_FICHIER_TUNNEL:-/etc/igor/maison.conf}"
-branche="${IGOR_BRANCHE:-claude/igor-pages-fenetre}"
+branche="${IGOR_BRANCHE:-master}"
 depot="Blend0963/Igor"
+construit=""
+garde=""
 
 dire() { printf '%s\n' "$*"; }
 titre() { printf '\n== %s ==\n' "$*"; }
@@ -34,9 +37,14 @@ demander() { # demander "question" "valeur par défaut"
 # Une valeur qui ira entre guillemets dans un fichier .nix : ni guillemet, ni barre oblique inverse, ni « $ ».
 propre() { case "$1" in *'"'*|*'\'*|*'$'*) return 1 ;; *) return 0 ;; esac; }
 
-construire() { # construire boot|switch
+construire() { # construire boot|switch. Rend 1 si la construction échoue : rien n'a alors changé.
   if [ -n "${IGOR_SANS_CONSTRUIRE:-}" ]; then dire "(essai : pas de construction)"; return 0; fi
-  NIX_CONFIG="experimental-features = nix-command flakes" nixos-rebuild "$1" --flake "$dossier#portable"
+  local ici; ici="$(mktemp -d)"   # « build » pose un lien « result » dans le dossier courant
+  export NIX_CONFIG="experimental-features = nix-command flakes"
+  if ! (cd "$ici" && nixos-rebuild build --flake "$dossier#portable"); then rm -rf "$ici"; return 1; fi
+  rm -rf "$ici"
+  construit=1   # la version existe : les fichiers restent accordés à elle
+  nixos-rebuild "$1" --flake "$dossier#portable" || arret "la nouvelle version est construite, mais sa mise en service a échoué en partie : les lignes ci-dessus disent où. Les fichiers de $dossier gardent le changement. Avant de redémarrer, réglez cela puis relancez : sudo nixos-rebuild $1 --flake $dossier#portable"
 }
 
 sauvegarder() { # garde une copie datée d'un fichier qu'on va réécrire
@@ -137,8 +145,9 @@ poser() {
 # Aucun secret ici : ni clé, ni mot de passe, ni adresse du tunnel.
 { lib, ... }:
 {
-  # Le clavier dès le tout début du démarrage (la phrase de passe du disque).
-  console.keyMap = lib.mkDefault "fr";
+  # Le clavier dès le tout début du démarrage (la phrase de passe du disque). « fr-latin9 » et non « fr », qui n'a
+  # pas les accents.
+  console.keyMap = lib.mkForce "fr-latin9";
   console.earlySetup = lib.mkDefault true;
 
   igor.bureau = {
@@ -149,13 +158,14 @@ poser() {
     clavier.disposition = "fr";
     versionsGardees = 10;
     applications.firefox = true;
+    applications.flatpak = true;             # Bazaar, le magasin ; Flathub s'ajoute par « sudo igor-suite applis »
     applications.distrobox = true;
     habillage.enable = true;
     miseAJour.enable = false;                # « true » quand tout marche : dit quand des mises à jour existent
   };
 
-  # Le tunnel de la maison et son coupe-circuit : « sudo bash installer-igor.sh tunnel » l'allume,
-  # une fois le fichier WireGuard déposé par vous dans /etc/igor/maison.conf.
+  # Le tunnel de la maison et son coupe-circuit : « sudo igor-suite tunnel » dépose votre fichier
+  # WireGuard dans /etc/igor/maison.conf et l'allume.
   igor.tunnel = {
     enable = false;
     fichier = "/etc/igor/maison.conf";
@@ -185,54 +195,67 @@ FIN
   dire "Le bureau d'Igor démarrera au prochain redémarrage : sudo reboot"
   dire "Si l'écran reste noir : au démarrage, tapotez Espace et choisissez la ligne juste en dessous (la version d'avant)."
   dire ""
-  dire "Ensuite, à la main (INSTALLER.md) : l'empreinte (fprintd-enroll), le fichier WireGuard dans $conf_tunnel,"
-  dire "puis : sudo bash installer-igor.sh tunnel"
+  dire "Ensuite, dans un terminal du bureau : sudo igor-suite"
+  dire "Il passe avec vous les mots de passe, la phrase du disque, l'empreinte, le tunnel, l'appairage et les modules."
   dire "TANT QUE LE TUNNEL N'EST PAS ALLUMÉ, le portable sort à découvert, sans coupe-circuit."
 }
 
-tunnel() {
-  [ "$(id -u)" = 0 ] || arret "lancez-moi avec sudo : sudo bash installer-igor.sh tunnel"
-  [ -e "$dossier/igor.nix" ] || arret "$dossier/igor.nix n'existe pas : lancez d'abord « sudo bash installer-igor.sh »."
-  [ -f "$conf_tunnel" ] || arret "le fichier du tunnel n'est pas déposé dans $conf_tunnel (INSTALLER.md, partie 3). Sans lui, allumer le coupe-circuit couperait tout le réseau."
+maj() {
+  [ "$(id -u)" = 0 ] || arret "lancez-moi avec sudo : sudo bash installer-igor.sh maj"
+  [ -e "$dossier/flake.nix" ] && [ -e "$dossier/igor.nix" ] || arret "Igor n'est pas encore posé ici : lancez d'abord « sudo bash installer-igor.sh »."
+  local f; garde="$(mktemp -d)"
+  for f in flake.nix flake.lock igor.nix; do [ ! -e "$dossier/$f" ] || cp -p "$dossier/$f" "$garde/"; done
+  # Échec, Ctrl + C ou terminal fermé avant que la version soit construite : tout revient comme avant.
+  revenir() {
+    [ -n "$garde" ] || return 0
+    if [ -z "$construit" ]; then
+      if ! { cp -p "$garde"/*.nix "$dossier/" && { [ ! -e "$garde/flake.lock" ] || cp -p "$garde/flake.lock" "$dossier/"; }; }; then
+        local ou="$garde"; garde=""
+        arret "je n'ai pas pu remettre les fichiers d'avant (disque plein ?). Ils sont dans $ou : recopiez-les dans $dossier avant tout redémarrage de la machine."
+      fi
+      [ -e "$garde/flake.lock" ] || rm -f "$dossier/flake.lock"
+    fi
+    rm -rf "$garde"; garde=""
+  }
+  trap revenir EXIT
+  annuler() { revenir; arret "$1 Tout est revenu comme avant, rien n'a changé."; }
 
-  titre "1. Le fichier du tunnel"
-  # On ne l'affiche jamais : on compte seulement les lignes attendues.
-  if [ -z "${IGOR_DOSSIER:-}" ]; then
-    chown root:root "$conf_tunnel"
+  titre "1. Le clavier du démarrage"
+  # « fr » n'a pas les accents : une phrase du disque ou un mot de passe avec un « é » y serait refusé.
+  if grep -qE '^[[:space:]]*console\.keyMap[[:space:]]*=.*"fr"' "$dossier/igor.nix"; then
+    sed -i 's/^\([[:space:]]*\)console\.keyMap[[:space:]]*=.*"fr".*/\1console.keyMap = lib.mkForce "fr-latin9";/' "$dossier/igor.nix"
+    dire "Corrigé : la carte française complète, avec les accents."
+  else
+    dire "Rien à corriger dans igor.nix."
   fi
-  chmod 600 "$conf_tunnel"
-  local manque=0
-  verifier() { if grep -qiE "$1" "$conf_tunnel"; then dire "  présent : $2"; else dire "  MANQUE  : $2"; manque=1; fi; }
-  verifier '^\s*PrivateKey\s*=' "PrivateKey (dans [Interface])"
-  verifier '^\s*Address\s*=' "Address (dans [Interface])"
-  verifier '^\s*DNS\s*=' "DNS (dans [Interface]) : le DNS de la maison"
-  verifier '^\s*FwMark\s*=\s*51820\s*$' "FwMark = 51820 (dans [Interface]) : la marque du coupe-circuit"
-  verifier '^\s*PublicKey\s*=' "PublicKey (dans [Peer])"
-  verifier '^\s*AllowedIPs\s*=.*0\.0\.0\.0/0' "AllowedIPs = 0.0.0.0/0, ::/0 (dans [Peer])"
-  verifier '^\s*Endpoint\s*=\s*[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:[0-9]+\s*$' "Endpoint en chiffres, avec le port (dans [Peer])"
-  verifier '^\s*PersistentKeepalive\s*=' "PersistentKeepalive = 25 (dans [Peer]) : pour le cadenas de la barre"
-  [ "$manque" = 0 ] || arret "complétez le fichier (sudo nano $conf_tunnel), puis relancez-moi. Je n'ai rien changé."
-  dire "Le fichier a la forme attendue, et n'est lisible que de l'administrateur."
 
-  titre "2. Allumer le tunnel"
-  grep -qE '^\s*igor\.tunnel\s*=\s*\{' "$dossier/igor.nix" || arret "je ne retrouve pas le bloc « igor.tunnel = { » dans igor.nix : allumez-le à la main (enable = true)."
-  sauvegarder "$dossier/igor.nix"
-  # Seule la ligne « enable » du bloc igor.tunnel change.
-  sed -i '/^\s*igor\.tunnel\s*=\s*{/,/^\s*};/ s/^\(\s*enable\s*=\s*\)false;/\1true;/' "$dossier/igor.nix"
-  sed -n '/^\s*igor\.tunnel\s*=\s*{/,/^\s*};/p' "$dossier/igor.nix" | grep -qE '^\s*enable\s*=\s*true;' || arret "je n'ai pas réussi à allumer le tunnel dans igor.nix."
-  dire "Si le fichier est faux, le portable n'aura PLUS DE RÉSEAU DU TOUT après le redémarrage : c'est le rôle du"
-  dire "coupe-circuit. Le retour : au démarrage, tapotez Espace et choisissez la version d'avant."
-  [ "$(demander "Construire maintenant ? (oui/non)" "oui")" = "oui" ] || { dire "igor.nix est prêt ; rien n'est construit."; return 0; }
-  construire boot || arret "la construction a échoué : rien n'a changé sur le portable."
+  titre "2. La version d'Igor suivie"
+  local voulue="github:$depot?dir=bureau"
+  [ "$branche" = master ] || voulue="$voulue\\&ref=$branche"
+  grep -q 'igor\.url = "github:Blend0963/Igor?dir=bureau' "$dossier/flake.nix" || annuler "flake.nix n'a pas la ligne « igor.url » attendue."
+  sed -i "s|igor\.url = \"github:Blend0963/Igor?dir=bureau[^\"]*\";|igor.url = \"$voulue\";|" "$dossier/flake.nix"
+  dire "Ce portable suit : $(grep -o 'igor\.url = "[^"]*"' "$dossier/flake.nix")"
+
+  titre "3. Mise à jour d'Igor et construction"
+  if [ -n "${IGOR_SANS_CONSTRUIRE:-}" ]; then dire "(essai : pas de mise à jour)"; else
+    NIX_CONFIG="experimental-features = nix-command flakes" nix flake update igor --flake "$dossier" || annuler "Igor n'a pas pu être téléchargé (réseau ?)."
+  fi
+  construire switch || annuler "La construction a échoué : les dernières lignes ci-dessus disent pourquoi."
 
   titre "Terminé"
-  dire "Redémarrez : sudo reboot"
-  dire "Ce que vous devez voir : le cadenas de la barre fermé et vert, « Maison ». Puis : igor-tunnel etat"
+  dire "Fermez puis rouvrez la session (ou redémarrez) pour voir le nouveau bureau. Puis, pour la suite : sudo igor-suite"
+}
+
+suite() {
+  command -v igor-suite >/dev/null || arret "cette étape est maintenant dans « igor-suite », absente d'ici. Faites d'abord : sudo bash installer-igor.sh maj"
+  exec igor-suite "$@"
 }
 
 case "${1:-installer}" in
   installer) poser ;;
-  tunnel) tunnel ;;
+  maj) maj ;;
+  tunnel) suite tunnel ;;
+  suite) suite ;;
   etat) etat ;;
-  *) dire "Usage : sudo bash installer-igor.sh [installer|tunnel|etat]"; exit 2 ;;
+  *) dire "Usage : sudo bash installer-igor.sh [installer|maj|suite|etat]"; exit 2 ;;
 esac

@@ -12,6 +12,7 @@
     clavier.disposition = "fr"; # français AZERTY ; sinon « us », « ch », « be »…
     versionsGardees = 10; # les versions du système proposées au démarrage, pour revenir en arrière
     applications.firefox = true; # avec Nautilus (fichiers) et foot (terminal), toujours installés
+    applications.flatpak = true; # Flatpak et son magasin, Bazaar ; puis « sudo igor-suite applis » pour ajouter Flathub
     applications.distrobox = true; # distrobox et podman : d'autres distributions, dans des conteneurs (pas une cloison)
     miseAJour.enable = true; # dit quand des mises à jour existent ; rien ne s'installe sans vous (« igor-maj »)
     habillage.enable = true; # le terminal, les fichiers et Firefox aux couleurs d'Igor (rien de téléchargé)

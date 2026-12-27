@@ -5,12 +5,13 @@
 #   nix shell nixpkgs#quickshell nixpkgs#sway nixpkgs#grim -c bash bureau/surcouche/banc/banc.sh [panneau] [fichier.png]
 #   … banc.sh tout        # toutes les captures, dans banc/captures/
 #
-# panneau : barre (rien d'ouvert), volet, conversation, rapide, indicateur, lanceur, notifs, aide ;
+# panneau : barre (rien d'ouvert), volet, conversation, rapide, indicateur, lanceur, notifs, aide, heure ;
 #           volet-fil : un fil de discussion pendant qu'Igor répond ; volet-fils : la liste des fils ;
 #           lanceur-fils : le lanceur qui propose aussi les fils ;
 #           lanceur-maison : le lanceur quand on tape « maison » (la ligne qui ouvre la fenêtre Maison) ;
 #           voix : le volet pendant qu'Igor écoute (témoin de micro dans la barre, œil ouvert) ;
 #           reglage : le volet avec la glissière de la lampe ;
+#           rapide-wifi, rapide-wifi-cle (le mot de passe), rapide-bluetooth : les listes ouvertes par la flèche des tuiles (croquis 220) ;
 #           volet-petit : le volet sur un écran de 1280×720, où son contenu dépasse (indice de défilement).
 #           volet-maj : le volet quand des mises à jour sont disponibles depuis 3 jours ;
 #           volet-maj-pause : le volet pendant la pause du coupe-circuit (« relevé suspendu ») ;
@@ -24,7 +25,7 @@ ici="$(cd "$(dirname "$0")" && pwd)"
 surcouche="$(dirname "$ici")"
 
 if [ "${1:-}" = "tout" ]; then
-    for p in barre barre-pile-80 barre-pile-15 barre-pile-7 barre-pile-45c barre-tunnel-essai notifs-tunnel barre-hors-tunnel volet volet-petit conversation volet-fil volet-fils rapide indicateur lanceur lanceur-fils lanceur-maison notifs aide voix reglage volet-maj volet-maj-pause notif-maj; do
+    for p in barre barre-pile-80 barre-pile-15 barre-pile-7 barre-pile-45c barre-tunnel-essai notifs-tunnel barre-hors-tunnel volet volet-petit conversation volet-fil volet-fils rapide rapide-wifi rapide-wifi-cle rapide-bluetooth indicateur lanceur lanceur-fils lanceur-maison notifs aide heure voix reglage volet-maj volet-maj-pause notif-maj; do
         bash "$0" "$p" "$ici/captures/$p.png" || exit 1
     done
     exit 0

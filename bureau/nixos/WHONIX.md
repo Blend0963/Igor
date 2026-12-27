@@ -64,6 +64,8 @@ Tant que les images ne sont pas installées, rien ne démarre : les commandes vo
 
 ## 2. Télécharger et vérifier les images (c'est vous qui le faites)
 
+> **Plus court :** téléchargez l'archive, sa signature et la clé (point 1 et 2 ci-dessous), puis `sudo igor-suite vm`. La commande vous demande l'empreinte lue sur le site, vérifie la signature, décompresse et range les deux images. Elle ne télécharge rien et ne connaît aucune empreinte.
+
 Les images ne sont ni dans ce dépôt ni fabriquées par Nix. Ce dépôt ne contient **ni adresse de fichier ni empreinte de clé**, exprès : une empreinte recopiée ici ne vaudrait rien. Lisez-les sur le site.
 
 1. Allez sur le **site officiel de Whonix** (whonix.org), à la page de la version **KVM**. Téléchargez l'archive et sa signature. *À vérifier sur le site officiel* : le nom exact du fichier (de mémoire, une archive `Whonix-…​.Intel_AMD64.qcow2.libvirt.xz` et sa signature `.asc`), et l'adresse.

@@ -1,3 +1,28 @@
+## 0.114.0 — Le bureau du portable, après son premier vrai démarrage
+
+Les premiers retours du bureau d'Igor sur un vrai portable. Rien ne change pour la maison ni pour le téléphone.
+
+- **Le son se règle** : la glissière du son restait à 0 et les touches du clavier ne faisaient rien. La surcouche ne recevait pas le volume de PipeWire ; c'est réparé, et un essai avec un vrai PipeWire le garde.
+- **Les ombres sans rayures** : les ombres des tuiles et des panneaux montraient des traits fins. Elles sont repeintes autrement, en dégradé continu.
+- **Après l'installation, une seule commande** : `sudo igor-suite` passe avec vous les mots de passe, la phrase du disque (ajouter la nouvelle, retirer l'ancienne une fois la nouvelle essayée au démarrage), l'empreinte, le tunnel, l'appairage, les logiciels, les modules, les machines virtuelles (jetable et Whonix, images vérifiées par leur signature), la clé FIDO2 et le micrologiciel. Chaque étape se saute ou se relance seule.
+- **Un magasin de logiciels** : Bazaar, avec Flatpak et la source Flathub. On cherche, on clique, c'est installé ; Flatseal montre et réduit les droits de chaque logiciel.
+- **Mettre à jour un portable déjà installé** : `sudo bash installer-igor.sh maj` corrige le clavier, fait suivre la version publiée d'Igor (les premiers portables suivaient une branche de travail et n'auraient rien reçu) et remet tout comme avant si la construction échoue.
+- **Les accents à la connexion et au démarrage** : la phrase du disque et l'écran de connexion utilisaient une vieille carte de clavier où la touche « é » écrit « { ». Un mot de passe avec un accent, choisi dans le bureau, y était refusé. Ils utilisent maintenant la carte française complète.
+- **L'œil d'Igor est centré** : sa pupille pouvait partir d'un demi-pixel de côté dans l'anneau.
+- **Le pointeur** : la flèche noire classique, la même dans tous les logiciels.
+- **Plus de croix dans les barres de titre** : les boutons « fermer » et « agrandir » des fenêtres sont retirés. Une fenêtre se ferme avec Super + Q.
+- **Les pictogrammes des logiciels** : Nautilus affichait un carré flou à la place de ses pictogrammes ; le jeu de pictogrammes manquait, il est installé.
+- **Ce qui manquait à un bureau** : la corbeille, les clés USB et disques externes dans le gestionnaire de fichiers (montés d'un clic, jamais tout seuls), et la fenêtre « Ouvrir un fichier » des logiciels.
+- **Des effets plus soignés** : un flou plus large et plus fin derrière la barre et les panneaux (avec un grain léger qui évite les paliers), y compris derrière les menus des logiciels, et une ombre large et douce sous les fenêtres.
+- **Wi-Fi et Bluetooth, sans quitter le panneau** : une flèche au bout de chaque tuile ouvre la liste. Choisir un réseau, taper son mot de passe, couper, oublier ; relier un casque ou une souris, voir sa batterie.
+- **Un clic sur l'heure** ouvre le mois et la journée : les rendez-vous du jour choisi, les prochains rappels, la météo de quatre jours. Les flèches ou la molette changent de mois. « Rendez-vous » et « Ouvrir l'agenda » ouvrent la page Agenda ; rien ne s'écrit depuis ce panneau, et tout y est oublié quand l'écran se verrouille. Il faut un PC administrateur, présenté à Igor ; sinon le calendrier reste, sans les rendez-vous.
+- **Le verre fumé** : les panneaux, les menus et les fenêtres posées par-dessus les autres laissent voir un fond flouté et assombri, avec un bord poli. Un reflet suit le pointeur sur les tuiles. Les vidéos et les images restent opaques.
+- **Des mouvements à ressort** : fenêtres, bureaux, panneaux et tuiles.
+- **La batterie redessinée** : un trait fin comme les autres pictogrammes, verte avec un petit éclair pendant la charge.
+- **Ce que les listes ne font pas** : un appareil Bluetooth qui réclame un code s'appaire avec `bluetoothctl`, un Wi-Fi d'entreprise avec `nmtui`. Un réseau caché n'apparaît pas.
+- **Ce qui est essayé** : le son avec un vrai PipeWire et une sortie factice ; le panneau de l'heure à la souris et au clavier, face à un faux service ; les listes Wi-Fi et Bluetooth face à un faux NetworkManager et un faux BlueZ (le mot de passe lui parvient et n'apparaît pas dans le journal de la surcouche) ; les ombres et l'œil sur le banc sans écran ; la configuration par Hyprland lui-même ; la phrase du disque avec le vrai `cryptsetup` sur des disques de test. la signature des images de Whonix avec une clé et une archive de test. **Pas essayé sur le portable** : `igor-suite` et `maj` en vrai, Flathub, les machines virtuelles, la vraie archive de Whonix ; une vraie connexion Wi-Fi ou Bluetooth depuis les listes, le verre, les ressorts, le flou, l'ombre des fenêtres, le pointeur, les barres de titre et les pictogrammes ne se voient que sur un vrai écran.
+- **Pour l'avoir sur le portable** : téléchargez à nouveau `installer-igor.sh` (guide `bureau/nixos/INSTALLER.md`), lancez `sudo bash installer-igor.sh maj`, fermez et rouvrez la session, puis `sudo igor-suite`.
+
 ## 0.113.0 — Les pages d'Igor en fenêtre, sur le portable
 
 - **Un script d'installation pour le portable** (`bureau/nixos/installer-igor.sh`) : après l'installateur graphique de NixOS, il pose les fichiers d'Igor, vérifie ce que l'installateur a fait (disque chiffré, pas de bureau concurrent), pose vos réglages et construit le bureau, tout ce qui est risqué éteint. `… tunnel` allume ensuite le tunnel après avoir vérifié la forme du fichier WireGuard, sans jamais l'afficher. Il n'efface aucun disque, n'écrit aucun secret et ne redémarre pas. Essayé sur un banc (dossier à la place de `/etc/nixos`, configuration évaluée), jamais sur un vrai portable.

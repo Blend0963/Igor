@@ -211,6 +211,9 @@ Deux choses dans `$XDG_RUNTIME_DIR/igor/` (dossier en 700) ; elles disparaissent
 | `{"commande":"maison_action","id":"…","action":"regler","valeur":40}` | idem (`valeur` : 0 à 100 ; lampes et volets) |
 | `{"commande":"voix"}` | `{"ok":true,"texte":"…"}` (`""` : rien compris, ou aucun son) |
 | `{"commande":"voix","annuler":true}` | `{"ok":true,"texte":""}` : l'enregistrement est supprimé, rien ne part |
+| `{"commande":"heure","quoi":"agenda","de":"2026-12-01","a":"2026-12-31"}` | `{"ok":true,"occurrences":[{"titre","debut","fin","journee","lieu","couleur"}]}` (le panneau de l'heure ; 100 jours au plus) |
+| `{"commande":"heure","quoi":"rappels"}` | `{"ok":true,"rappels":[{"texte","quand"}]}` (les actifs, 20 au plus) |
+| `{"commande":"heure","quoi":"meteo"}` | `{"ok":true,"jours":[{"date","min","max","code"}]}` (la maison, 4 jours) ; les trois : `verrouille` écran verrouillé, `pas_le_droit` pour un PC borné |
 
 `Tuile` : `{"id","type","nom","piece","actif","valeur","texte","commandable"}` et rien d'autre. `type` vaut `lampe`, `volet`, `prise`, `son` ou `thermo` (liste fermée : une serrure, une alarme ou une caméra que le site rendrait est écartée) ; `id` est opaque (80 caractères au plus), il n'est ni lu ni montré, seulement renvoyé pour une action ; `nom` (60), `piece` (40) et `texte` (40) sont nettoyés et tiennent sur une ligne ; `valeur` va de 0 à 100 (des degrés pour `thermo`) ou vaut `null`. Tout autre champ rendu par le site est jeté.
 

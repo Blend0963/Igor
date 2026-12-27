@@ -142,6 +142,17 @@ wtype -s 400 -k Return; sleep 1.5
 [ "$(fenetres)" = "$(( ${lampe:+2} + 2 ))" ] || rate "Entrée sur la ligne « Maison » du lanceur n'a pas ouvert la fenêtre"
 [ "$(wc -l < "$t/fenetre.log")" = "$(fenetres)" ] || rate "« igor-fenetre » a reçu autre chose que « maison » : $(grep -v '^1 argument(s) : maison$' "$t/fenetre.log" | head -3)"
 
+# --- le panneau de l'heure (croquis 221) : un clic sur l'heure l'ouvre, il lit l'agenda, les rappels, la météo ---
+journees() { grep "'commande': 'heure'" "$t/faux.log" | grep -c "'quoi': '$1'"; }
+python3 "$ici/pointeur.py" 1440 900 720 29 gauche; sleep 2
+grim "$ici/captures/reel-heure.png"
+[ "$(journees agenda) $(journees rappels) $(journees meteo)" = "1 1 1" ] || rate "à l'ouverture, le panneau de l'heure devait lire une fois l'agenda, les rappels et la météo"
+wtype -s 400 -k Next -s 60 -k Next -s 60 -k Next; sleep 1.5
+[ "$(journees agenda)" = 2 ] || rate "trois mois passés vite devaient faire une seule lecture de plus"
+avant="$(wc -l < "$t/fenetre.log")"
+wtype -s 400 -k Escape; sleep 1
+[ "$(wc -l < "$t/fenetre.log")" = "$avant" ] || rate "refermer le panneau de l'heure a lancé quelque chose"
+
 # --- le lanceur : la maison et les fichiers ---
 deja="$(grep -c "'commande': 'maison_action'" "$t/faux.log")"      # les clics sur la pastille, juste avant
 geste lanceur; sleep 1

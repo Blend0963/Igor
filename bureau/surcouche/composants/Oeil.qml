@@ -15,6 +15,7 @@ Item {
     Rectangle {
         id: halo
         anchors.centerIn: parent
+        anchors.alignWhenCentered: false
         width: oeil.taille + 10; height: width; radius: width / 2
         color: oeil.couleur
         visible: oeil.ecoute
@@ -39,6 +40,8 @@ Item {
     Rectangle {
         id: pupille
         anchors.centerIn: parent
+        // sans cela, Qt cale la pupille sur un pixel entier : elle part d'un demi-pixel de côté dans l'anneau
+        anchors.alignWhenCentered: false
         width: oeil.taille - 2 * Math.round(oeil.taille * 0.18 * 2) / 2 - 2 * Math.round(oeil.taille * 0.16)
         height: width
         radius: width / 2

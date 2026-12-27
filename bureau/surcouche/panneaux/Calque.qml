@@ -17,7 +17,7 @@ PanelWindow {
     anchors { top: true; bottom: true; left: true; right: true }
     exclusionMode: ExclusionMode.Ignore
     color: "transparent"
-    visible: voulu !== "" || volet.visible || rapide.visible || lanceur.visible || aide.visible || voile.opacity > 0.001
+    visible: voulu !== "" || volet.visible || rapide.visible || lanceur.visible || aide.visible || heure.visible || voile.opacity > 0.001
     WlrLayershell.namespace: "igor-panneaux"
     WlrLayershell.layer: WlrLayer.Overlay
     // La fenêtre n'existe que le temps d'un panneau : elle prend le clavier tant qu'elle est là, pas plus.
@@ -60,6 +60,13 @@ PanelWindow {
             y: 150
             width: 680
             hauteurMax: parent.height - 150 - 58 - 2 * bord - 4 - 40
+        }
+        Heure {
+            id: heure
+            ouvert: calque.voulu === "heure"
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: Theme.sousBarre
+            width: Math.min(820, parent.width - 2 * Theme.marge)
         }
         Aide {
             id: aide

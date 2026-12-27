@@ -28,5 +28,37 @@ Singleton {
     }
     function rafraichir() { if (reel.item) reel.item.rafraichir(); }
 
+    // ----- les listes (croquis 220) -----
+    // Un réseau : { nom, force (1 à 4, 0 hors de portée), ferme, entreprise, relie, connu, enCours }.
+    readonly property var wifiReseaux: Theme.demo ? (demoWifi ? demoReseaux : []) : (reel.item ? reel.item.wifiReseaux : [])
+    readonly property string wifiErreur: Theme.demo ? "" : (reel.item ? reel.item.wifiErreur : "")
+    readonly property string wifiEchec: Theme.demo ? "" : (reel.item ? reel.item.wifiEchec : "")
+    // Le mot de passe ne fait que passer : il n'est ni gardé ici, ni écrit dans un journal.
+    function wifiRelier(nom, motDePasse) { if (!Theme.demo && reel.item) reel.item.wifiRelier(nom, motDePasse); }
+    function wifiCouper(nom) { if (!Theme.demo && reel.item) reel.item.wifiCouper(nom); }
+    function wifiOublier(nom) { if (!Theme.demo && reel.item) reel.item.wifiOublier(nom); }
+    function wifiChercher(oui) { if (!Theme.demo && reel.item) reel.item.wifiChercher(oui); }
+    // Un appareil : { adresse, nom, icone, relie, appaire, pile (-1 : inconnue), enCours }.
+    readonly property var btAppareils: Theme.demo ? (demoBluetooth ? demoAppareils : []) : (reel.item ? reel.item.btAppareils : [])
+    readonly property bool btCherche: Theme.demo ? demoBluetooth : (reel.item ? reel.item.btCherche : false)
+    function btRelier(adresse) { if (!Theme.demo && reel.item) reel.item.btRelier(adresse); }
+    function btCouper(adresse) { if (!Theme.demo && reel.item) reel.item.btCouper(adresse); }
+    function btOublier(adresse) { if (!Theme.demo && reel.item) reel.item.btOublier(adresse); }
+    function btChercher(oui) { if (!Theme.demo && reel.item) reel.item.btChercher(oui); }
+    readonly property var demoReseaux: [
+        { nom: "maison", force: 4, ferme: true, relie: true, connu: true, enCours: false },
+        { nom: "Reseau-4F2A", force: 3, ferme: true, relie: false, connu: false, enCours: false },
+        { nom: "Gare · Wi-Fi gratuit", force: 2, ferme: false, relie: false, connu: false, enCours: false },
+        { nom: "Reseau-91C0", force: 1, ferme: true, relie: false, connu: false, enCours: false },
+        { nom: "bureau", force: 0, ferme: true, relie: false, connu: true, enCours: false }
+    ]
+    readonly property var demoAppareils: [
+        { adresse: "00:00:00:00:00:01", nom: "Casque", icone: "casque", relie: true, appaire: true, pile: 80, enCours: false },
+        { adresse: "00:00:00:00:00:02", nom: "Souris", icone: "souris", relie: false, appaire: true, pile: -1, enCours: false },
+        { adresse: "00:00:00:00:00:03", nom: "Téléphone", icone: "mobile", relie: false, appaire: true, pile: -1, enCours: false },
+        { adresse: "00:00:00:00:00:04", nom: "Enceinte", icone: "enceinte", relie: false, appaire: true, pile: -1, enCours: false },
+        { adresse: "00:00:00:00:00:05", nom: "Clavier", icone: "clavier", relie: false, appaire: false, pile: -1, enCours: false }
+    ]
+
     Loader { id: reel; active: !Theme.demo; source: "reel/ReseauReel.qml" }
 }

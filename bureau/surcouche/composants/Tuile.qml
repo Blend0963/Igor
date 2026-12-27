@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 import qs
 
 // Une tuile : un pictogramme, un nom, un état. Allumée, elle prend l'ambre.
@@ -13,6 +14,8 @@ Item {
     property bool inerte: false       // montre un état, ne se presse pas
     property bool attend: false       // une action est en cours : la tuile pâlit
     property bool choisie: false      // sa glissière est montrée sous la rangée
+    property bool fleche: false       // une flèche à droite, qui ouvre une liste (Wi-Fi, Bluetooth)
+    signal ouvre()
     signal active()
     signal appuiLong()                // appui maintenu ou clic droit
 
@@ -21,7 +24,19 @@ Item {
     opacity: attend ? 0.6 : 1
     Behavior on opacity { NumberAnimation { duration: Theme.court } }
     scale: zone.pressed && !inerte ? 0.975 : 1
-    Behavior on scale { NumberAnimation { duration: Theme.court; easing.type: Theme.courbe } }
+    Behavior on scale { NumberAnimation { duration: Theme.moyen; easing.type: Easing.OutBack; easing.overshoot: 2.2 } }
+    // l'arrivée en cascade : chaque tuile monte à sa place un peu après la précédente
+    property int rang: 0
+    property bool montre: true
+    property real descente: montre ? 0 : 12
+    Behavior on descente {
+        enabled: tuile.montre && Theme.animations
+        SequentialAnimation {
+            PauseAnimation { duration: tuile.rang * 20 }
+            NumberAnimation { duration: Theme.long_; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
+        }
+    }
+    transform: Translate { y: tuile.descente }
 
     Matiere {
         anchors.fill: parent
@@ -33,8 +48,28 @@ Item {
         anchors.fill: parent
         radius: Theme.rayonTuile
         color: "white"
-        opacity: zone.containsMouse && !tuile.inerte ? 0.035 : 0
+        opacity: (zone.containsMouse || zoneFleche.containsMouse) && !tuile.inerte ? 0.035 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.court } }
+    }
+    // le reflet qui suit le pointeur, coupé net aux bords arrondis de la tuile
+    Shape {
+        id: reflet
+        readonly property bool vu: (zone.containsMouse || zoneFleche.containsMouse) && !tuile.inerte
+        readonly property real px: zoneFleche.containsMouse ? zoneFleche.x + zoneFleche.mouseX : zone.mouseX
+        readonly property real py: zoneFleche.containsMouse ? zoneFleche.mouseY : zone.mouseY
+        anchors.fill: parent
+        opacity: vu ? 1 : 0
+        visible: opacity > 0.001
+        Behavior on opacity { NumberAnimation { duration: Theme.moyen } }
+        ShapePath {
+            strokeWidth: -1
+            fillGradient: RadialGradient {
+                centerX: reflet.px; centerY: reflet.py; focalX: reflet.px; focalY: reflet.py; centerRadius: 90
+                GradientStop { position: 0; color: tuile.allumee ? "#33f0bd62" : "#1effffff" }
+                GradientStop { position: 1; color: tuile.allumee ? "#00f0bd62" : "#00ffffff" }
+            }
+            PathRectangle { width: tuile.width; height: tuile.height; radius: Theme.rayonTuile }
+        }
     }
     Icone {
         id: picto
@@ -46,7 +81,7 @@ Item {
     }
     Column {
         x: tuile.enLigne ? 46 : 14
-        width: tuile.width - x - 10
+        width: tuile.width - x - (tuile.fleche ? 44 : 10)
         y: tuile.enLigne ? (tuile.height - height) / 2 : tuile.height - height - 9
         spacing: tuile.enLigne ? 1 : 0
         Texte {
@@ -73,5 +108,27 @@ Item {
             if (tuile.inerte || long_) return;
             if (mouse.button === Qt.RightButton) tuile.appuiLong(); else tuile.active();
         }
+    }
+    // la flèche : un filet, un chevron, et sa propre zone (le corps de la tuile garde son geste)
+    Rectangle {
+        visible: tuile.fleche
+        x: tuile.width - 40; y: 12
+        width: 1; height: tuile.height - 24
+        color: tuile.allumee ? Qt.rgba(226 / 255, 169 / 255, 74 / 255, 0.32) : Theme.ligne
+    }
+    Icone {
+        visible: tuile.fleche
+        nom: "chevron"; taille: 16
+        couleur: tuile.allumee ? Theme.ambreClair : Theme.doux
+        x: tuile.width - 28 + (zoneFleche.containsMouse ? 2 : 0)
+        y: (tuile.height - height) / 2
+        Behavior on x { NumberAnimation { duration: Theme.court; easing.type: Theme.courbe } }
+    }
+    MouseArea {
+        id: zoneFleche
+        visible: tuile.fleche
+        x: tuile.width - 40; width: 40; height: tuile.height
+        hoverEnabled: true
+        onClicked: tuile.ouvre()
     }
 }

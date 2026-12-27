@@ -12,7 +12,7 @@ Elle **habille, elle ne protège rien** : l'écran de verrouillage reste celui d
 | `Theme.qml` | les jetons (couleurs, polices, mesures) et **la** durée des animations |
 | `Commandes.qml` | les gestes reçus de l'extérieur (`quickshell ipc call igor <geste>`) |
 | `composants/` | la matière (`Matiere`, peinte sans nuanceur), pictogrammes, pastille, tuile, glissière, interrupteur, bouton, ligne, carte, segments, champ, panneau |
-| `services/` | des objets simples derrière lesquels se cachent les sources : `Igor` (fichier d'état et prise), `Fils` (les fils de discussion : le courant, la réponse qui arrive, la liste), `Usb` (appareil USB bloqué, règles pures dans `usb.js`), `Maison` (tuiles de la pièce, recherche, actions), `Fichiers` (recherche locale), `Voix` (le micro, sur un geste), `Audio`, `Energie`, `Reseau`, `Ecran`, `Session`, `Lecteur`, `Notifs`, `Applis`, `Systeme`, `Horloge`, `Bureau` (quel panneau est ouvert), `Demo` |
+| `services/` | des objets simples derrière lesquels se cachent les sources : `Igor` (fichier d'état et prise), `Fils` (les fils de discussion : le courant, la réponse qui arrive, la liste), `Usb` (appareil USB bloqué, règles pures dans `usb.js`), `Maison` (tuiles de la pièce, recherche, actions), `Fichiers` (recherche locale), `Voix` (le micro, sur un geste), `Audio`, `Energie`, `Reseau`, `Ecran`, `Session`, `Lecteur`, `Notifs`, `Applis`, `Systeme`, `Horloge`, `Journee` (le panneau de l'heure), `Bureau` (quel panneau est ouvert), `Demo` |
 | `services/reel/` | les vraies sources (services natifs de Quickshell, commandes) : chargées seulement hors démonstration |
 | `barre/` | la barre ; `EspacesHyprland.qml` est **le seul fichier qui parle à Hyprland** |
 | `panneaux/` | le calque et ses panneaux (volet, réglages rapides, lanceur, touches), les notifications, l'indicateur |
@@ -23,7 +23,7 @@ Elle **habille, elle ne protège rien** : l'écran de verrouillage reste celui d
 ```sh
 quickshell -p /chemin/vers/bureau/surcouche        # ou QS_CONFIG_PATH=… quickshell (c'est ce que fait « igor-surcouche »)
 quickshell -p … ipc call igor volet                # les gestes : parler, volet, lanceur, concentration, telephone,
-                                                   # reglages, aide, ecran, fermer ; sonPlus, sonMoins, muet,
+                                                   # reglages, aide, ecran, heure, fermer ; sonPlus, sonMoins, muet,
                                                    # lumierePlus, lumiereMoins (ceux-ci montrent l'indicateur) ;
                                                    # voixDebut, voixFin (touche d'Igor enfoncée, puis relâchée)
 ```
@@ -39,6 +39,8 @@ Les calques s'appellent `igor-barre`, `igor-panneaux`, `igor-notifications`, `ig
 Polices attendues : **Barlow** et **Rubik**. Outils appelés, tous par liste d'arguments fixe ; chacun peut manquer, sa partie s'efface : `brightnessctl` (luminosité de l'écran et du clavier), `nmcli` (savoir si le tunnel est monté, lecture seule), `systemctl --user … hyprsunset.service` (lumière de nuit, si ce service existe), `loginctl lock-session`, `systemctl suspend|reboot|poweroff`, `fd` (chercher un fichier), `xdg-open` (l'ouvrir), `igor-maj-terminal` (le bouton « Mettre à jour » : un terminal sur la commande `igor-maj`, sans argument ; seulement si `IGOR_MAJ=1`), `pw-record` (la voix, lancé par `sh -c` avec un texte constant qui ne fait que poser `umask 177`). Sous NixOS, le module met ces outils sur le chemin de la surcouche (commande `igor-surcouche`) et fournit `hyprsunset.service`. Le reste passe par les services natifs de Quickshell : PipeWire, UPower et profils d'énergie, réseau (NetworkManager), Bluetooth, MPRIS, notifications, entrées de bureau, fenêtres (titre), Hyprland (espaces de travail).
 
 ## La maison, les fichiers, la voix
+
+**L'heure.** Un clic sur l'heure de la barre ouvre le mois et la journée (`Heure.qml`, `Journee`, règles pures dans `heure.js`) : rendez-vous du jour choisi, rappels à venir, météo de quatre jours. Tout est lu par la prise (`heure`), une fois à l'ouverture puis à chaque mois regardé, et oublié quand l'écran se verrouille. Rien ne s'y écrit : « Rendez-vous » et « Ouvrir l'agenda » ouvrent la page Agenda. Au clavier : les flèches changent de jour, Page précédente et suivante de mois, Début revient à aujourd'hui.
 
 **La maison.** Les tuiles « la pièce » du volet et les pastilles de la barre (lampe, température) viennent de la prise du service (`piece`), jamais du fichier d'état. Un appui sur une tuile bascule l'appareil ; pour une lampe ou un volet dont le site donne une valeur, la glissière vient sous la rangée (un appui maintenu ou un clic droit la montre sans rien basculer) et ne part qu'une fois le doigt posé. Après une action, la tuile montre l'état attendu, puis la pièce est redemandée. La pièce n'est demandée qu'à l'ouverture du volet et toutes les 30 secondes pour la barre, jamais plus d'une fois par 10 secondes. Le lanceur cherche dans toute la maison à partir de 2 caractères, 0,3 seconde après la dernière touche. Si le site refuse ou est absent, tuiles et section s'effacent. L'identifiant d'une tuile est opaque : il n'est jamais montré, seulement renvoyé.
 

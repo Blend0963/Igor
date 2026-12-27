@@ -38,7 +38,7 @@ sudo nixos-rebuild switch
 
 ## 2. Poser les deux fichiers d'Igor
 
-> **Plus court : le script.** `installer-igor.sh` fait les étapes 1, 2 et 4 à votre place, avec le tunnel et les modules risqués éteints, puis `sudo bash installer-igor.sh tunnel` allume le tunnel une fois le fichier de l'étape 3 déposé :
+> **Plus court : le script.** `installer-igor.sh` fait les étapes 1, 2 et 4 à votre place, avec le tunnel et les modules risqués éteints :
 >
 > ```sh
 > curl -fsSL -o installer-igor.sh https://raw.githubusercontent.com/Blend0963/Igor/master/bureau/nixos/installer-igor.sh
@@ -46,7 +46,34 @@ sudo nixos-rebuild switch
 > sudo bash installer-igor.sh
 > ```
 >
-> Il n'efface aucun disque, n'écrit aucun secret et ne redémarre pas. Jamais essayé sur un vrai portable. La suite de ce guide décrit les mêmes étapes à la main.
+> Il n'efface aucun disque, n'écrit aucun secret et ne redémarre pas. **Après le redémarrage, `sudo igor-suite` fait le reste avec vous** (voir juste après). La suite de ce guide décrit les mêmes étapes à la main.
+>
+> **Sur un portable déjà installé**, `sudo bash installer-igor.sh maj` corrige le clavier du démarrage (les accents), suit la version publiée d'Igor et la met en service. Si la construction échoue, tout revient comme avant.
+
+### `sudo igor-suite` : tout ce qui vient après l'installation
+
+La commande passe les étapes dans l'ordre. Chacune se saute (Entrée), et se relance seule : `sudo igor-suite disque`, par exemple. `sudo igor-suite etat` dit ce qui est fait.
+
+| Étape | Ce qu'elle fait |
+|---|---|
+| `motdepasse` | le mot de passe du compte et celui de l'administrateur |
+| `disque` | ajoute votre nouvelle phrase sur **chaque** volume chiffré et la vérifie ; **après un redémarrage ouvert avec elle**, propose de retirer l'ancienne |
+| `empreinte` | enregistre un doigt et le vérifie |
+| `tunnel` | copie votre fichier WireGuard à sa place, ajoute les deux lignes que le routeur n'écrit pas, le contrôle, allume le tunnel et son coupe-circuit |
+| `appairer` | présente le portable à Igor, avec le code créé sur le site |
+| `applis` | installe Flatpak et **Bazaar** (le magasin graphique), ajoute **Flathub** (la source des logiciels) et propose Flatseal (les droits de chaque logiciel) |
+| `modules` | l'avis de mise à jour et USBGuard |
+| `vm` | le navigateur isolé, la machine jetable et Whonix ; pour Whonix, **vérifie la signature** des images que vous avez téléchargées (vous tapez l'empreinte lue sur le site officiel), les décompresse et les range |
+| `cle` | prépare le démarrage pour une clé FIDO2, puis l'inscrit après un redémarrage |
+| `micrologiciel` | le BIOS et le lecteur d'empreinte |
+
+**Choisissez une phrase du disque sans accent si vous pouvez** : les versions du système d'avant la 0.114.0, gardées au menu de démarrage comme secours, ne savent pas les écrire.
+
+Les mots de passe et les phrases sont demandés par les outils du système : la commande ne les lit pas et ne les garde pas. Retirer l'ancienne phrase du disque est définitif : elle vérifie d'abord les deux phrases sur tous les volumes, et ne retire rien au moindre doute. Le démarrage sécurisé, le mot de passe du BIOS et l'ouverture du disque à la maison restent à la main (`DEMARRAGE.md`).
+
+**Essayé** avec le vrai `cryptsetup` sur des disques de test et de fausses commandes pour le reste ; **pas sur un vrai portable**.
+
+### À la main
 
 ```sh
 cd /etc/nixos
@@ -66,7 +93,7 @@ Le tunnel relie le portable à la maison, où qu'il soit. Son fichier contient u
 Branchez la clé USB qui le porte (et **débranchez-la avant l'étape 4** : au premier démarrage, USBGuard accepte pour toujours tout ce qui est branché à ce moment-là, voir l'étape 8), repérez son chemin (`lsblk` montre les disques ; un fichier copié dans votre dossier personnel fait aussi l'affaire), puis :
 
 ```sh
-sudo install -d -m 700 /etc/igor
+sudo install -d -m 755 /etc/igor      # 755, pas 700 : la configuration du bureau est aussi dans ce dossier
 sudo install -m 600 /chemin/vers/votre-fichier.conf /etc/igor/maison.conf
 sudo nano /etc/igor/maison.conf
 ```
