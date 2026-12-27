@@ -46,7 +46,7 @@ PanelWindow {
             // Le témoin de micro : visible tant qu'Igor écoute (et le temps de dire ce qu'il en a fait). Un appui arrête.
             Pastille {
                 anchors.verticalCenter: parent.verticalCenter
-                visible: Voix.visible_
+                presente: Voix.visible_
                 icone: "micro"
                 texte: Voix.ecoute ? "Igor écoute" : Voix.etat === "envoi" ? "Un instant…" : Voix.avis
                 ton: Voix.ecoute ? "rouge" : ""
@@ -74,6 +74,7 @@ PanelWindow {
             anchors.centerIn: parent
             width: rangHeure.width + 30; height: 38
             opacity: ouverte ? 0 : zoneHeure.pressed ? 0.6 : 1
+            Behavior on opacity { enabled: !heure.ouverte; NumberAnimation { duration: Theme.moyen } }       // (elle s'efface d'un coup, revient en douceur)
             Matiere { anchors.fill: parent; anchors.topMargin: 4; anchors.bottomMargin: 4; genre: "rien"; rayon: 15; survol: zoneHeure.containsMouse && !heure.ouverte }
             Row {
                 id: rangHeure
@@ -91,54 +92,75 @@ PanelWindow {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 1
             // Le téléphone ne se montre ici que lorsqu'il sonne.
-            Pastille { visible: Igor.telephone !== null && Igor.telephone.sonne === true; icone: "mobile"; texte: "Il sonne"; ton: "ambre"; onActive: fenetre.basculer("volet") }
-            // Le tunnel de la maison, toujours visible :
-            //   cadenas fermé, vert              : le tunnel est monté et la maison a répondu récemment ;
-            //   cadenas ouvert, ambre, « Tunnel… » : il essaie sans y arriver (rien ne sort du portable) ;
-            //   cadenas ouvert, rouge, « Hors tunnel » : la pause du coupe-circuit, tout sort à découvert.
-            // Pendant la pause, un appui propose « Reprendre », un second le demande (le système réclame le mot de passe).
+            Pastille { presente: Igor.telephone !== null && Igor.telephone.sonne === true; icone: "mobile"; texte: "Il sonne"; ton: "ambre"; onActive: fenetre.basculer("volet") }
+            // Hors tunnel (rouge) : la pause du coupe-circuit, tout sort à découvert. Un bouton à part, car il agit : un appui
+            // propose « Reprendre », un second le demande (le système réclame le mot de passe).
             Pastille {
                 id: tunnel
                 property bool propose: false
                 readonly property bool pause: Igor.horsTunnel
-                visible: pause || Reseau.tunnel >= 0
+                presente: pause
                 onPauseChanged: propose = false
-                icone: !pause && Reseau.tunnel === 1 ? "cadenas" : "cadenasOuvert"
-                texte: pause ? (propose ? "Reprendre le tunnel ?" : "Hors tunnel") : Reseau.tunnel === 1 ? "" : Reseau.tunnel === 2 ? "Tunnel…" : "Sans tunnel"
-                ton: pause ? "rouge" : Reseau.tunnel === 1 ? "vert" : Reseau.tunnel === 2 ? "ambre" : ""
+                icone: "cadenasOuvert"
+                texte: propose ? "Reprendre le tunnel ?" : "Hors tunnel"
+                ton: "rouge"
                 onActive: {
-                    if (!pause) { fenetre.basculer("rapide"); return; }
+                    if (!pause) return;
                     if (propose) { propose = false; Igor.reprendreTunnel(); } else { propose = true; oubli.restart(); }
                 }
                 Timer { id: oubli; interval: 6000; onTriggered: tunnel.propose = false }
             }
             // La passerelle Whonix, si elle est installée : verte quand Tor tient une liaison par le tunnel, ambre quand elle
-            // tourne sans y arriver, pâle quand elle est éteinte. Un appui montre le détail.
+            // tourne sans y arriver, pâle quand elle est éteinte. Un bouton à part : un appui montre son détail.
             Pastille {
-                visible: Whonix.present
+                presente: Whonix.present
                 icone: "passerelle"
                 eteint: Whonix.etat === "arret"
                 ton: Whonix.etat === "reliee" ? "vert" : Whonix.etat === "arret" ? "" : "ambre"
                 onActive: { Bureau.ecran = fenetre.nomEcran; Bureau.ouvrir("rapide"); Bureau.page = "whonix"; }
             }
-            Pastille {
-                readonly property int force: Reseau.wifiForce
-                visible: Reseau.wifiPresent
-                eteint: !Reseau.wifi || force === 0
-                fond: eteint ? "" : "wifi"
-                icone: eteint || force >= 4 ? "wifi" : force === 3 ? "wifi3" : force === 2 ? "wifi2" : "wifi1"
-                onActive: fenetre.basculer("rapide")
-            }
-            // Le son : la molette le règle, le clic du milieu le coupe.
-            Pastille { visible: Audio.pret; icone: Audio.muet ? "sonCoupe" : "son"; eteint: Audio.muet; onActive: fenetre.basculer("rapide"); onAutre: Audio.basculerMuet(); onMolette: sens => Audio.pas(0.05 * sens) }
-            Pastille { visible: !Energie.batterie; icone: "reglages"; onActive: fenetre.basculer("rapide") }
+            // Le reste ouvre un seul et même volet, les réglages rapides : un seul bouton, qui s'éclaire et se presse d'un bloc.
+            // Le cadenas : fermé et vert, le tunnel est monté et la maison a répondu récemment ; ouvert et ambre, « Tunnel… »,
+            // il essaie sans y arriver (rien ne sort du portable). Sur le son, la molette le règle et le clic du milieu le coupe.
             Item {
-                visible: Energie.batterie
-                height: 30; width: pile.width + 16
-                opacity: zonePile.pressed ? 0.6 : 1
-                Matiere { anchors.fill: parent; genre: "rien"; rayon: 15; survol: zonePile.containsMouse }
-                Pile { id: pile; anchors.centerIn: parent; niveau: Energie.pourcent; enCharge: Energie.enCharge }
-                MouseArea { id: zonePile; anchors.fill: parent; hoverEnabled: true; onClicked: fenetre.basculer("rapide") }
+                id: reglages
+                width: signes.width; height: 30
+                opacity: zoneReglages.pressed ? 0.6 : 1
+                Behavior on opacity { NumberAnimation { duration: Theme.court } }
+                Matiere { anchors.fill: parent; genre: "rien"; rayon: 15; survol: zoneReglages.containsMouse }
+                Row {
+                    id: signes
+                    enabled: false          // des signes, pas des boutons : c'est la zone du dessus qui répond
+                    spacing: 1
+                    Pastille {
+                        presente: !Igor.horsTunnel && Reseau.tunnel >= 0
+                        icone: Reseau.tunnel === 1 ? "cadenas" : "cadenasOuvert"
+                        texte: Reseau.tunnel === 1 ? "" : Reseau.tunnel === 2 ? "Tunnel…" : "Sans tunnel"
+                        ton: Reseau.tunnel === 1 ? "vert" : Reseau.tunnel === 2 ? "ambre" : ""
+                    }
+                    Pastille {
+                        readonly property int force: Reseau.wifiForce
+                        presente: Reseau.wifiPresent
+                        eteint: !Reseau.wifi || force === 0
+                        fond: eteint ? "" : "wifi"
+                        icone: eteint || force >= 4 ? "wifi" : force === 3 ? "wifi3" : force === 2 ? "wifi2" : "wifi1"
+                    }
+                    Pastille { id: son; presente: Audio.pret; icone: Audio.muet ? "sonCoupe" : "son"; eteint: Audio.muet }
+                    Pastille { presente: !Energie.batterie; icone: "reglages" }
+                    Item {
+                        visible: Energie.batterie
+                        height: 30; width: pile.width + 16
+                        Pile { id: pile; anchors.centerIn: parent; niveau: Energie.pourcent; enCharge: Energie.enCharge }
+                    }
+                }
+                MouseArea {
+                    id: zoneReglages
+                    anchors.fill: parent; hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+                    function surSon(x) { return Audio.pret && x >= son.x && x < son.x + son.width; }
+                    onClicked: mouse => { if (mouse.button === Qt.LeftButton) fenetre.basculer("rapide"); else if (surSon(mouse.x)) Audio.basculerMuet(); }
+                    onWheel: wheel => { if (wheel.angleDelta.y !== 0 && surSon(wheel.x)) Audio.pas(wheel.angleDelta.y > 0 ? 0.05 : -0.05); }
+                }
             }
         }
     }

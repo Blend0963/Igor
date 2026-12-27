@@ -1,3 +1,20 @@
+## 0.117.0 — Le bureau du portable bouge en douceur, et ses fenêtres se voient
+
+Le bureau du portable seulement.
+
+- **Les fenêtres se détachent du fond d'écran**, terminaux compris, même quand elles n'ont pas la main : le fond d'écran est plus sombre, les fenêtres un peu plus claires, et celles que vous n'utilisez pas sont moins assombries. Toujours sans contour.
+- **La pile est plus petite** : elle a maintenant la taille des autres signes de la barre.
+- **Les notifications entrent par le bord droit et ressortent par là**, puis les autres remontent. La première et la dernière aussi, qui apparaissaient et disparaissaient d'un coup.
+- **Les boutons répondent en douceur** : la question « Couper le tunnel ? » monte à la place de la ligne du bas, puis s'efface ; les pictogrammes et les couleurs se fondent au lieu de sauter ; les signes de la barre s'ouvrent et se referment ; dans les volets, ce qui apparaît pousse le reste. « Oui » ne se presse qu'une fois la question en place : un double clic sur « Éteindre » n'éteint plus rien par mégarde.
+- **Le cadenas, le Wi-Fi, le son et la pile ne font plus qu'un seul bouton** : ils ouvrent le même volet, ils s'éclairent donc d'un bloc au passage de la souris. La molette et le clic du milieu sur le son marchent toujours. L'arche de Whonix (qui montre son détail) et « Hors tunnel » (qui propose de reprendre) restent à part, à gauche du groupe.
+- **Les points des bureaux, en haut à gauche, ne clignotent plus** quand vous allez sur un bureau qui n'existait pas encore.
+
+## 0.116.2 — La mise à jour du portable va jusqu'au bout
+
+Le bureau du portable seulement.
+
+- **`igor-maj` met enfin la nouvelle version en service.** Il la construisait et la rangeait, puis s'arrêtait sur « No such file or directory: 'systemd-run' » : un outil du système lui manquait.
+
 ## 0.116.1 — La mise à jour du portable recommence toute seule
 
 Le bureau du portable seulement.

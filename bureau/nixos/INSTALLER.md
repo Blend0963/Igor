@@ -192,7 +192,7 @@ Rien ne se met à jour tout seul. Mais le portable vous dit quand il y a du nouv
 
 La maquette de la maison sur le PC (voir `bureau/README.md`). Elle ajoute un moteur web embarqué, Qt WebEngine : **environ 0,9 Go** de plus sur le disque.
 
-**L'ouvrir** : **Super + M** (qui ramène la fenêtre si elle est déjà ouverte), « Maison » dans le lanceur, « Toute la maison » dans le volet, ou le clic du milieu ou droit sur la pastille lampe de la barre.
+**L'ouvrir** : **Super + M** (qui ramène la fenêtre si elle est déjà ouverte), « Maison » dans le lanceur, ou « Toute la maison » dans le volet.
 
 **Ce qu'on y fait** :
 

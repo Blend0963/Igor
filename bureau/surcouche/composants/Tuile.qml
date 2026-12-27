@@ -35,7 +35,8 @@ Item {
         Texte { width: parent.width; text: tuile.detail; font.pixelSize: 13; color: tuile.allumee ? Theme.surAmbre : Theme.doux; visible: text !== "" }
     }
     Rectangle {
-        visible: tuile.choisie
+        opacity: tuile.choisie ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: Theme.moyen } }
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom; anchors.bottomMargin: -7
         width: 18; height: 3; radius: 1.5

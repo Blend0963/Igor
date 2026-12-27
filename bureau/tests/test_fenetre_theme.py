@@ -35,7 +35,7 @@ def test_les_couleurs_sont_celles_de_theme_qml():
 
 def verifier_la_matiere(feuille):
     """Croquis 223 : fond mat plein, simples aplats. Ni relief, ni dégradé gris, ni filet clair ; le focus se voit."""
-    assert "--fond: #1d1d1d;" in feuille and "--doux: #b5afa5;" in feuille
+    assert "--fond: #272727;" in feuille and "--doux: #b5afa5;" in feuille
     assert not re.search(r"--(bosse|creux|relief|gorge|ligne)|\binset\b.*rgba|text-shadow|backdrop-filter", feuille)
     assert set(re.findall(r"box-shadow:\s*([^;]+);", feuille)) <= {"var(--flotte)"}      # une ombre diffuse, sous ce qui flotte seulement
     for ligne in feuille.splitlines():
@@ -48,7 +48,7 @@ def verifier_la_matiere(feuille):
 
 def test_la_matiere_est_celle_du_croquis_223():
     verifier_la_matiere(CSS)
-    assert 'FOND = "#1d1d1d"' in (BUREAU / "fenetre" / "igor_fenetre" / "hote.py").read_text()      # avant la page, la même couleur
+    assert 'FOND = "#272727"' in (BUREAU / "fenetre" / "igor_fenetre" / "hote.py").read_text()      # avant la page, la même couleur
 
 
 def test_les_polices_et_les_rayons_sont_ceux_de_theme_qml():

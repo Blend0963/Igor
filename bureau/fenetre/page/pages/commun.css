@@ -3,10 +3,10 @@
    polices et les rayons communs sont ceux de la surcouche (Theme.qml) : un essai compare (test_fenetre_pages_page.py).
    Ambre pour l'action, rouge pour Igor et le danger ; Barlow, Rubik pour les chiffres. Jamais de bleu nuit. */
 :root {
-  --fond: #1d1d1d; --texte: #ece7de; --doux: #b5afa5; --muet: #8f897f;      /* « muet » : points, pictos éteints ; pas de texte utile */
+  --fond: #272727; --texte: #ece7de; --doux: #b5afa5; --muet: #8f897f;      /* « muet » : points, pictos éteints ; pas de texte utile */
   --plat: rgba(255, 255, 255, 0.05); --plat-survol: rgba(255, 255, 255, 0.09); --tuile: rgba(255, 255, 255, 0.08); --tuile-survol: rgba(255, 255, 255, 0.12);
   --champ: rgba(255, 255, 255, 0.07); --choisi: rgba(255, 255, 255, 0.11); --bouton: rgba(255, 255, 255, 0.13); --bouton-survol: rgba(255, 255, 255, 0.17);
-  --pose: #2a2a29; --clair: #ece7de; --sur-clair: #1b1a18;
+  --pose: #353534; --clair: #ece7de; --sur-clair: #1b1a18;
   --rouge: #e5323b; --rouge-clair: #ff6b73; --ambre: rgb(226, 169, 74); --ambre-clair: #f0bd63; --sur-ambre: #1a1408;
   --vert: rgb(127, 199, 154);
   --police: "Barlow", sans-serif; --chiffres: "Rubik", sans-serif;

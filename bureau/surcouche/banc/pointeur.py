@@ -1,6 +1,8 @@
 """Un pointeur pour le banc : pose la souris en (x, y) et clique, par le protocole « virtual pointer » de wlroots.
 
-    python3 pointeur.py LARGEUR HAUTEUR X Y gauche|milieu|droit
+    python3 pointeur.py LARGEUR HAUTEUR X Y gauche|milieu|droit|survol
+
+« survol » : la souris reste trois secondes sans cliquer.
 
 Le compositeur sans écran du banc n'a aucune souris : ce petit client en déclare une, le temps d'un clic. Il parle
 le protocole Wayland à la main (aucune bibliothèque) et ne sert qu'aux essais."""
@@ -51,7 +53,9 @@ def main(largeur, hauteur, x, y, bouton):
     for dx in (3, 0):                                                                          # un petit mouvement, puis l'endroit voulu
         s.sendall(message(5, 1, struct.pack("<IIIII", ms(), x + dx, y, largeur, hauteur)) + message(5, 4))
         time.sleep(0.3)
-    for etat in (1, 0):
+    if bouton == "survol":
+        time.sleep(3)
+    for etat in (1, 0) if bouton in BOUTONS else ():
         s.sendall(message(5, 2, struct.pack("<III", ms(), BOUTONS[bouton], etat)) + message(5, 4))
         time.sleep(0.15)
     time.sleep(0.3)

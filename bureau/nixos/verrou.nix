@@ -82,8 +82,8 @@ let
       # Au repos, le bord a la couleur du champ : on ne le voit pas. Il ne sert qu'à répondre (ambre : on vérifie ;
       # rouge : ce n'est pas ça).
       outline_thickness = 2
-      outer_color = rgb(1d1d1d)
-      inner_color = rgb(1d1d1d)
+      outer_color = rgb(272727)
+      inner_color = rgb(272727)
       font_color = $clair
       check_color = rgb(e2a94a)
       fail_color = rgb(e5323b)

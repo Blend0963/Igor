@@ -15,12 +15,13 @@ let
 
   # Les jetons de Theme.qml (sans le « # »).
   c = {
-    fond = "202020"; bosseHaut = "343434"; bosseBas = "292929"; creux = "171717";
+    fond = "202020"; bosseHaut = "404040"; bosseBas = "333333"; creux = "171717";
     # Le mat des fenêtres (croquis 223) : barres, pages d'Igor et terminal, une seule surface unie ; ce qui est posé
-    # dessus (champ, onglet choisi, menu) est à peine plus clair. Ni contour, ni relief.
-    mat = "1d1d1d"; pose = "2a2a2a"; menu = "262626";
+    # dessus (champ, onglet choisi, menu) est à peine plus clair. Ni contour, ni relief. Le mat est plus clair que le plus
+    # clair du fond d'écran, même assombri (fenêtre sans la main) : c'est ce qui détache une fenêtre du fond.
+    mat = "272727"; pose = "353535"; menu = "303030";
     surAmbre = "1a1408";
-    texte = "ece7de"; doux = "a29c92"; muet = "767168";
+    texte = "ece7de"; doux = "a29c92"; muet = "8a847a";
     rouge = "e5323b"; rougeClair = "ff6b73";
     ambre = "e2a94a"; ambreClair = "f0bd63";
     vert = "7fc79a"; vertClair = "9fcf9a";

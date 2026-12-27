@@ -69,6 +69,8 @@ Panneau {
             x: volet.bord
             width: accueil.width - 2 * volet.bord
             spacing: 16
+            // Ce qui apparaît ou s'en va pousse le reste en douceur (jamais pendant que le volet s'ouvre).
+            move: Transition { enabled: volet.ouverture === 1; NumberAnimation { property: "y"; duration: Theme.long_; easing.type: Theme.courbe } }
 
             Champ {
                 id: question
@@ -120,6 +122,7 @@ Panneau {
                     anchors.verticalCenter: titrePiece.verticalCenter; anchors.verticalCenterOffset: 2
                     width: motToute.implicitWidth + 20; height: 22
                     opacity: zoneToute.pressed ? 0.6 : 1
+                    Behavior on opacity { NumberAnimation { duration: Theme.court } }
                     Texte { id: motToute; anchors.verticalCenter: parent.verticalCenter; text: "Toute la maison"; font.pixelSize: 13; color: zoneToute.containsMouse ? Theme.texte : Theme.doux }
                     Icone { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; taille: 13; nom: "chevron"; couleur: zoneToute.containsMouse ? Theme.texte : Theme.doux }
                     MouseArea { id: zoneToute; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true; onClicked: { Bureau.fermer(); Fenetre.ouvrir(0); } }
@@ -156,6 +159,8 @@ Panneau {
                 readonly property var tuile: Maison.reglee === "" ? null : Maison.trouver(Maison.reglee)
                 visible: Maison.grille.length > 0 && Maison.reglable(tuile)
                 width: parent.width; height: 34
+                opacity: visible ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: Theme.long_ } }
                 Texte {
                     id: nomRegle
                     x: 4; width: 104
@@ -546,7 +551,8 @@ Panneau {
         property bool inerte: false
         signal active()
         width: rangLien.width; height: rangLien.height
-        opacity: inerte ? 0.4 : zoneLien.containsMouse ? 1 : 0.75
+        opacity: inerte ? 0.4 : zoneLien.pressed ? 0.5 : zoneLien.containsMouse ? 1 : 0.75
+        Behavior on opacity { NumberAnimation { duration: Theme.court } }
         Row {
             id: rangLien
             spacing: 6
