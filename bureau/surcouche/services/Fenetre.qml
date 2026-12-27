@@ -1,0 +1,14 @@
+pragma Singleton
+import QtQuick
+import Quickshell
+import qs
+import "fenetre.js" as Regles
+
+// La fenêtre « Maison » (Super + M) : la surcouche ne fait que la demander. Le programme « igor-fenetre » est fourni
+// par le module (nixos/fenetre.nix), enfermé sans réseau ni dossier personnel ; déjà ouverte, la fenêtre revient
+// devant. S'il n'est pas installé (igor.bureau.maison.enable = false), rien ne se passe.
+// Écran verrouillé : la surcouche ne reçoit pas de clic ; la fenêtre, elle, se vide d'elle-même (voir son hôte).
+Singleton {
+    // rang : 0 pour toute la maison, 1 à 9 pour une pièce. Rien d'autre n'atteint la ligne de commande.
+    function ouvrir(rang) { if (Theme.demo) return; Quickshell.execDetached(Regles.commande(rang)); }
+}

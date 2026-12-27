@@ -8,6 +8,7 @@ Item {
     property string texte: ""
     property string ton: ""
     signal active()
+    signal autre()      // clic du milieu ou clic droit
 
     readonly property color _couleur: ton === "rouge" ? Theme.rougeClair : ton === "ambre" ? Theme.ambreClair : ton === "vert" ? Theme.vertClair : ton === "clair" ? Theme.texte : Theme.doux
     height: 30
@@ -38,5 +39,9 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
         }
     }
-    MouseArea { id: zone; anchors.fill: parent; hoverEnabled: true; onClicked: pastille.active() }
+    MouseArea {
+        id: zone; anchors.fill: parent; hoverEnabled: true
+        acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+        onClicked: mouse => { if (mouse.button === Qt.LeftButton) pastille.active(); else pastille.autre(); }
+    }
 }

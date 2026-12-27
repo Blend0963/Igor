@@ -107,6 +107,7 @@ PanelWindow {
                 }
                 ton: Maison.lampe && Maison.lampe.actif ? "ambre" : ""
                 onActive: fenetre.basculer("volet")
+                onAutre: Fenetre.ouvrir(0)      // clic du milieu ou droit : la fenêtre « Maison »
             }
             Pastille { visible: Lecteur.present; icone: "enceinte"; texte: Lecteur.texte; onActive: Lecteur.basculer() }
             Pastille {
