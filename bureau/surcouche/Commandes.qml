@@ -5,7 +5,7 @@ import qs.services
 
 // Les gestes que le reste du bureau peut demander à la surcouche (raccourcis de Hyprland, par la commande
 // « igor-surcouche <geste> », c'est-à-dire « quickshell ipc call igor <geste> ») :
-//   parler, volet, lanceur, maison, concentration, telephone, reglages, aide, ecran
+//   parler, volet, lanceur, maison, concentration, telephone, reglages, aide, ecran, heure
 // et, pour des touches qui voudraient l'indicateur : sonPlus, sonMoins, muet, lumierePlus, lumiereMoins ;
 // voixDebut et voixFin : la touche d'Igor enfoncée, puis relâchée (il écoute entre les deux, 30 s au plus).
 // Aucun geste ne prend de texte : rien ici ne peut faire exécuter quoi que ce soit.
@@ -22,6 +22,8 @@ IpcHandler {
     // La fenêtre « Maison » : toute la maison, par la commande fixe ; déjà ouverte, elle revient devant.
     function maison(): void { Fenetre.ouvrir(0); }
     function reglages(): void { Bureau.basculer("rapide"); }
+    // Le panneau de l'heure : le mois, la journée, les rappels, la météo.
+    function heure(): void { Bureau.basculer("heure"); }
     function aide(): void { Bureau.basculer("aide"); }
     // Les écrans : leur page viendra plus tard ; en attendant, les réglages rapides.
     function ecran(): void { Bureau.ouvrir("rapide"); }

@@ -69,12 +69,24 @@ PanelWindow {
         }
 
         // ----- au centre -----
-        Texte {
+        // L'heure : un clic ouvre le mois et la journée (croquis 221), un second les referme.
+        Item {
+            id: heure
+            readonly property bool ouverte: Bureau.panneau === "heure" && Bureau.porte(fenetre.nomEcran, fenetre.rang)
             anchors.centerIn: parent
-            text: Horloge.texte
-            font.family: Theme.chiffres
-            font.pixelSize: 14
-            font.weight: Font.Medium
+            width: libelleHeure.implicitWidth + 32; height: 30
+            Matiere { anchors.fill: parent; visible: heure.ouverte; genre: "creux"; relief: "aucun"; rayon: 15; contour: Qt.rgba(226 / 255, 169 / 255, 74 / 255, 0.38) }
+            Rectangle { anchors.fill: parent; radius: 15; color: "white"; opacity: zoneHeure.containsMouse && !heure.ouverte ? 0.05 : 0 }
+            Texte {
+                id: libelleHeure
+                anchors.centerIn: parent
+                text: Horloge.texte
+                color: heure.ouverte ? Theme.ambreClair : Theme.texte
+                font.family: Theme.chiffres
+                font.pixelSize: 14
+                font.weight: Font.Medium
+            }
+            MouseArea { id: zoneHeure; anchors.fill: parent; hoverEnabled: true; onClicked: fenetre.basculer("heure") }
         }
 
         // ----- à droite -----

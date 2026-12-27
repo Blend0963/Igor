@@ -51,6 +51,16 @@ def servir(c):
     def dire(o): c.sendall((json.dumps(o, ensure_ascii=False) + "\n").encode())
     if r["commande"] == "session":
         dire({"ok": True, "presence": "verrouille" if frais["verrouille"] else etat["presence"]})
+    elif r["commande"] == "heure":
+        # Le panneau de l'heure : des rendez-vous de l'instant, aux textes « sales » ; PC borné : pas le droit.
+        ici = int(time.time()*1000)
+        if borne: dire({"ok": False, "erreur": "pas_le_droit"})
+        elif r.get("quoi") == "agenda" and not r["de"] <= time.strftime("%Y-%m-%d") <= r["a"]: dire({"ok": True, "occurrences": []})
+        elif r.get("quoi") == "agenda": dire({"ok": True, "occurrences": [
+            {"titre": "Point <b>d'équipe</b> $(rien)", "debut": ici, "fin": ici + 60000, "journee": False, "lieu": "en visio", "couleur": "#a29c92"}] +
+            [{"titre": f"Rendez-vous {i}", "debut": ici, "fin": None, "journee": True, "lieu": "", "couleur": None} for i in range(5)]})
+        elif r.get("quoi") == "rappels": dire({"ok": True, "rappels": [{"texte": "Sortir les <i>poubelles</i>", "quand": ici + 86400000*2}]})
+        else: dire({"ok": False, "erreur": "igor_indisponible"})
     elif borne and r["commande"] in ("fils", "fil", "fil_nouveau", "fil_message", "fil_arreter"):
         dire({"ok": False, "erreur": "pas_le_droit"})
     elif r["commande"] == "parler":

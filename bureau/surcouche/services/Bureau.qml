@@ -6,7 +6,7 @@ import qs
 // L'état de la surcouche : quel panneau est ouvert, sur quel écran, et l'indicateur de volume ou de luminosité.
 Singleton {
     id: bureau
-    readonly property var panneaux: ["volet", "rapide", "lanceur", "aide"]
+    readonly property var panneaux: ["volet", "rapide", "lanceur", "aide", "heure"]
     property string panneau: ""
     property string ecran: ""              // nom de l'écran qui porte les panneaux ("" : le premier)
     property string amorce: ""             // texte à poser dans le lanceur ou le volet à l'ouverture

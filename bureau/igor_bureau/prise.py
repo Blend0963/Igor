@@ -29,6 +29,7 @@ dernière porte toujours `ok` (vrai ou faux, avec `erreur`), puis la connexion s
                                                              puis {"ok":true,"reponse":"…","interrompu":bool}
                                                              ou {"ok":false,"erreur":"igor_a_refuse","message":"…"} (ce qu'Igor dit lui-même)
     {"commande":"fil_arreter","id":"<uuid>"}              -> {"ok":true}
+    {"commande":"heure","quoi":"agenda|rappels|meteo"}  -> le panneau de l'heure, en lecture (journee.py ; PC administrateur, écran ouvert)
 
 La fenêtre « Maison » (igor-fenetre, PC administrateur ; écran verrouillé : `verrouille` pour toutes) :
     {"commande":"maison_vue"}                             -> {"ok":true,"fraiche":bool,"a":ms|null,"vue":Vue|null}   (pas fraîche : la dernière

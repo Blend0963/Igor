@@ -27,6 +27,22 @@ Singleton {
     ]
     readonly property string titreFenetre: "igor.nix"
     readonly property string heure: "21:14 • sam. 26 déc."
+    // Le panneau de l'heure : des rendez-vous, des rappels et un temps inventés.
+    function _a(jour, h, m) { return new Date(2026, 11, jour, h, m || 0).getTime(); }
+    readonly property var occurrences: [
+        { titre: "Point d'équipe", debut: _a(26, 14), fin: _a(26, 15), journee: false, lieu: "en visio", couleur: "#a29c92" },
+        { titre: "Dîner chez Camille", debut: _a(26, 19, 30), fin: null, journee: false, lieu: "", couleur: null },
+        { titre: "Dentiste", debut: _a(29, 9, 30), fin: _a(29, 10, 15), journee: false, lieu: "12 rue des Lilas", couleur: null },
+        { titre: "Marché", debut: _a(8, 9), fin: _a(8, 10), journee: false, lieu: "", couleur: null },
+        { titre: "Atelier", debut: _a(17, 18), fin: _a(17, 20), journee: false, lieu: "", couleur: null },
+        { titre: "Courses", debut: _a(17, 12), fin: _a(17, 13), journee: false, lieu: "", couleur: null },
+        { titre: "Congés", debut: _a(31, 0), fin: _a(33, 0), journee: true, lieu: "", couleur: null }
+    ]
+    readonly property var rappels: [{ texte: "Sortir les poubelles", quand: _a(26, 22) }, { texte: "Rappeler le garage", quand: _a(29, 9) }]
+    readonly property var meteo: [
+        { date: "2026-12-26", min: 2, max: 6, code: 3 }, { date: "2026-12-27", min: 4, max: 8, code: 61 },
+        { date: "2026-12-28", min: -1, max: 5, code: 0 }, { date: "2026-12-29", min: -2, max: 4, code: 73 }
+    ]
     readonly property var espaces: [false, true, false, false]
     // Un fil de discussion (le même que sur le téléphone), une question en cours, et la liste des fils.
     readonly property var fil: ({ id: "00000000-0000-4000-8000-000000000001", titre: "La lampe du bureau", code: false, enCours: false, partiel: "", avant: 0, messages: [
