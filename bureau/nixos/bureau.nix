@@ -149,6 +149,10 @@ in
 
     # Les applications Electron et Chromium en Wayland natif.
     environment.sessionVariables.NIXOS_OZONE_WL = "1";
+    # NIXOS_OZONE_WL ne parle qu'aux logiciels de nixpkgs. Celle-ci, Electron la lit lui-même : elle vaut aussi pour ceux de
+    # Flatpak, qui passaient sinon par XWayland et paraissaient flous (l'écran agrandit leur image). « auto » : X11 si
+    # Wayland ne lui est pas ouvert. Electron 38 et suivants s'en passent.
+    environment.sessionVariables.ELECTRON_OZONE_PLATFORM_HINT = "auto";
 
     # Les « flakes » restent allumés (c'est par eux que cette configuration est construite).
     nix.settings.experimental-features = [ "nix-command" "flakes" ];

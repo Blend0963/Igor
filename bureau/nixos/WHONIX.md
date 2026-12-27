@@ -23,7 +23,7 @@ Ce qui reste différent, et qui le voit :
 - **Tor passe par la maison** : c'est l'adresse de la maison que voit le premier relais. Les sites ne voient que la sortie de Tor.
 - **Le port série** ne mène nulle part, et **la carte son** est muette.
 - **L'écran** garde sa taille de départ, au lieu de prendre celle de votre fenêtre. Ne passez pas Tor Browser en plein écran, et n'y ajoutez ni extension ni réglage.
-- **La veille** : Whonix déconseille de suspendre ses machines. La passerelle redémarre après toute veille d'une minute ou plus, sauf si sa fenêtre est ouverte (pour ne pas couper une mise à jour) : l'arche dit alors « Heure à recaler » ; un navigateur resté ouvert est signalé : fermez-le et rouvrez-en un.
+- **La veille** : Whonix déconseille de suspendre ses machines. La passerelle redémarre après toute veille d'une minute ou plus, sauf si sa fenêtre est ouverte (pour ne pas couper une mise à jour) : l'arche est alors ambre, et la passerelle redémarre seule deux minutes après la fermeture ; un navigateur resté ouvert est signalé : fermez-le et rouvrez-en un.
 - **Le processeur** reste celui de votre portable, comme dans la définition officielle : un programme malveillant *dans* la machine le verrait, un site non.
 - **Vos habitudes** (comptes, heures, façon d'écrire) : aucune machine ne les cache.
 
@@ -136,7 +136,7 @@ Puis le **modèle** du poste, une première fois, pour le mettre à jour et vér
 - si l'heure a décroché d'une minute ou plus (une veille), la passerelle est redémarrée proprement et reprend l'heure du portable (on ne règle pas l'heure de l'intérieur : elle est close, exprès) ;
 - si la maison répond mais que Tor n'a réussi aucune liaison depuis son allumage, au bout de cinq minutes, elle est redémarrée aussi, deux fois au plus.
 
-Jamais pendant que sa fenêtre ou celle du modèle est ouverte, ni dans la demi-heure qui suit. **Pendant une mise à jour, gardez la fenêtre ouverte** et ne mettez pas le portable en veille. Un poste jetable resté ouvert pendant la veille garde, lui, une heure fausse : fermez-le et rouvrez-en un.
+Jamais pendant que sa fenêtre ou celle du modèle est ouverte, ni dans les deux minutes qui suivent. **Pendant une mise à jour, gardez la fenêtre ouverte** et ne mettez pas le portable en veille. Un poste jetable resté ouvert pendant la veille garde, lui, une heure fausse : fermez-le et rouvrez-en un.
 
 **L'arche de la barre** : verte, Tor est relié ; ambre avec « Tor démarre… », « Tor se recale… », « Tor s'éteint… » ou « Tor attend » ; ambre sans mots, le tunnel est coupé ; blanche, elle tourne et Tor se repose faute d'usage ; rouge, « Tor bloqué » ; pâle, éteinte.
 
@@ -152,7 +152,13 @@ Jamais pendant que sa fenêtre ou celle du modèle est ouverte, ni dans la demi-
 
 **Rien ne s'installe tout seul** : Whonix prévient (son contrôle, `systemcheck`, passe de lui-même après l'ouverture), mais c'est vous qui installez. Pour vérifier d'une commande, dans un terminal de la passerelle ou du modèle : `systemcheck`. Dans un poste jetable, une mise à jour serait perdue à la fermeture : c'est le **modèle** qu'il faut mettre à jour. Sur les versions récentes, installer peut demander de redémarrer la machine en session de maintenance (« SYSMAINT », au menu de démarrage) : *à vérifier sur le site officiel*.
 
-**Le rappel.** Une semaine après la dernière mise à jour (ou tout de suite si aucune n'a été notée), une notification et la barre disent « Whonix à mettre à jour ». Le bouton, l'arche de la barre et Super + O lancent `igor-whonix maj passerelle` ou `igor-whonix maj poste` : la bonne fenêtre s'ouvre, et à sa fermeture on vous demande si c'est fait ; « C'est fait » note le jour. Rien ne regarde dans la machine : c'est un calendrier, pas une détection.
+**Savoir s'il y a des mises à jour.** Dans un terminal de la machine : `updatecheck`. « No updates available » : rien à faire. « Software updates available », avec un nombre de paquets : il y en a. « Software updates check failure » : la vérification n'a pas abouti, on ne sait pas. Whonix le lance aussi seul, deux minutes après l'ouverture de la session puis toutes les six heures, et l'affiche une centaine de secondes **dans l'écran de la machine** ; le portable ne peut pas le voir. Si la commande manque (version plus ancienne) : `systemcheck`, ligne « Debian Package Update Check ».
+
+**Les installer.** Redémarrer la machine, choisir « PERSISTENT Mode | SYSMAINT Session | system maintenance tasks », puis « Install Updates » dans le panneau d'entretien (ou « Open Terminal » et `upgrade-nonroot`). Redémarrer ensuite en session normale. (Relu dans le code officiel de `systemcheck`, décembre 2026 ; pas essayé ici sur une vraie image.)
+
+**D'un clic.** L'arche de la barre, dans les réglages rapides : « Vérifier » ouvre la passerelle ou le modèle du client, « Redémarrer » relance la passerelle.
+
+**Le rappel.** À chaque ouverture du navigateur Tor jetable, une notification rappelle de taper `updatecheck`, dans le client puis dans la passerelle. Cela ne veut pas dire qu'une mise à jour attend : seul `updatecheck`, dans la machine, le sait. `igor-whonix maj passerelle` et `igor-whonix maj poste` ouvrent la bonne fenêtre et disent quoi faire.
 
 - **La passerelle** : `igor-whonix demarrer`, `igor-whonix ecran`, puis dans son terminal la commande de mise à jour de Whonix (*à vérifier sur le site officiel* ; de mémoire `upgrade-nonroot`, ou `sudo apt update && sudo apt full-upgrade`).
 - **Le modèle du poste** : `igor-whonix modele`. La commande demande le **mot de passe d'administrateur**, refuse s'il reste un poste jetable ouvert, et ouvre le modèle **en écriture** (le titre de la fenêtre le dit). N'y faites que la mise à jour du système et celle de Tor Browser (*à vérifier sur le site officiel* ; de mémoire `update-torbrowser`), puis **éteignez-le** depuis son menu, ou fermez la fenêtre (il s'éteint proprement). N'y naviguez pas : ce qui s'y passe reste.

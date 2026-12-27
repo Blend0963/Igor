@@ -65,7 +65,7 @@ def test_la_securite_est_reduite_a_ses_champs():
                      "serrures": [{"nom": "Porte", "etat": "ouverte", "id": "lock.porte", "jeton": "x"}, {"nom": "", "etat": "ouverte"}, "x"] + [{"nom": f"P{i}", "etat": "?"} for i in range(9)],
                      "cameras": ["x"]}
     s = vue_propre(v)["securite"]
-    assert set(s) == {"alarme", "serrures"}
+    assert set(s) == {"alarme", "serrures", "alertes"} and s["alertes"] == []
     assert s["alarme"] == {"etat": "inconnue", "mode": None, "modes": ["absence", "nuit", "a", "b"], "desarmable": True}
     assert s["serrures"][0] == {"nom": "Porte", "etat": "ouverte"} and len(s["serrures"]) == 6 and s["serrures"][1]["etat"] == "inconnue"
     assert alarme_propre("x") is None
@@ -85,7 +85,7 @@ def test_les_comptes_sont_bornes_et_sans_doublon():
 
 @pytest.mark.parametrize("pas_une_vue", [None, [], "x", 3, {"pieces": "x", "securite": [], "ambiances": {}, "dehors": "4", "jour": 1}])
 def test_autre_chose_qu_une_vue_est_une_maison_vide(pas_une_vue):
-    assert vue_propre(pas_une_vue) == {"pieces": [], "ailleurs": [], "securite": {"alarme": None, "serrures": []}, "ambiances": [], "dehors": None, "jour": False}
+    assert vue_propre(pas_une_vue) == {"pieces": [], "ailleurs": [], "securite": {"alarme": None, "serrures": [], "alertes": []}, "ambiances": [], "dehors": None, "jour": False}
 
 
 def test_les_appareils_a_placer_sont_reduits_a_trois_champs():
@@ -446,3 +446,10 @@ def test_le_journal_ne_dit_rien_de_la_maison(tmp_path):
     for requete in COMMANDES:
         b.bureau.commander(dict(requete), lambda o: None)
     assert not any(mot in b.journal.tout() for mot in ("Lampe", "Salon", "light.", "absence", "ambiance", "rev1"))
+
+
+def test_les_alertes_des_detecteurs_sont_bornees_et_connues():
+    brut = [{"genre": "fumee", "nom": "Cuisine\n<b>", "id": "binary_sensor.x"}, {"genre": "autre", "nom": "x"}, "x", {"genre": ["eau"]}, {"genre": "eau"}]
+    lues = vue_propre({"securite": {"alertes": brut}})["securite"]["alertes"]
+    assert [a["genre"] for a in lues] == ["fumee", "eau"] and set(lues[0]) == {"genre", "nom"} and "\n" not in lues[0]["nom"]
+    assert len(vue_propre({"securite": {"alertes": [{"genre": "gaz", "nom": "x"}] * 9}})["securite"]["alertes"]) == 6

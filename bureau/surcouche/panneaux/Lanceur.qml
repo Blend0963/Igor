@@ -5,7 +5,7 @@ import qs.composants
 import qs.services
 
 // Le lanceur : on tape, on choisit la fenêtre « Maison » (en tapant le début de son nom), une application, un appareil de la maison, un fichier, un fil de discussion, ou
-// l'on pose la question à Igor (Tab). Les applications et « Demander à Igor » sont là tout de suite ; la maison (par la prise du service
+// l'on pose la question à Igor (Tab). Tant que rien n'est tapé, il montre tout : les applications, ou les réglages (Tout.qml). Les applications et « Demander à Igor » sont là tout de suite ; la maison (par la prise du service
 // d'Igor) et les fichiers (recherche locale) arrivent un instant après, à partir de 2 caractères.
 // Le choix suit la ligne, pas son rang : une section qui arrive ou s'efface ne déplace jamais ce qu'Entrée va faire,
 // et rien de la maison n'est choisi sans les flèches ou la souris (Entrée ne bascule pas un appareil par surprise).
@@ -13,11 +13,13 @@ Panneau {
     id: lanceur
     bord: 12
     height: colonne.height + 2 * bord
+    Behavior on height { enabled: lanceur.ouverture === 1; NumberAnimation { duration: Theme.moyen; easing.type: Easing.OutCubic } }
     property real hauteurMax: 700          // la place sous le champ, donnée par le calque
 
     readonly property string texte: saisie.text.trim()
     readonly property bool actif: ouvert || visible
-    readonly property var applis: actif ? Applis.chercher(texte, 5) : []
+    readonly property bool vide: texte === ""
+    readonly property var applis: actif && !vide ? Applis.chercher(texte, 5) : []
     readonly property bool igor: Igor.present && texte !== ""
     // La fenêtre « Maison » : proposée quand on tape le début de son nom (et seulement si elle est installée).
     readonly property bool fenetre: actif && Fenetre.repond(texte)
@@ -27,13 +29,15 @@ Panneau {
     // texte nomme, après les applications.
     readonly property bool machinesDabord: actif && Machines.toutes(texte)
     readonly property var machines: actif ? Machines.pour(texte) : []
+    // Les réglages : taper cherche aussi parmi eux.
+    readonly property var reglages: actif ? Reglages.chercher(texte) : []
     // La maison et les fichiers ne sont montrés que s'ils répondent au texte tel qu'il est écrit maintenant.
     readonly property var maison: actif && texte.length >= 2 && Maison.pour === texte.slice(0, 60) ? Maison.resultats : []
     readonly property var fichiers: actif && texte.length >= 2 && Fichiers.pour === texte.slice(0, 100) ? Fichiers.resultats : []
     readonly property var fils: actif && texte.length >= 2 && Fils.pour === texte.slice(0, 200) ? Fils.resultats : []
     onTexteChanged: { cle = ""; if (actif) { Maison.chercher(texte); Fichiers.chercher(texte); Fils.chercher(texte); } }
 
-    // Les lignes, dans l'ordre de l'écran : { genre: "fenetre" | "page" | "appli" | "machine" | "maison" | "fichier" | "fil" | "igor", cle, … }
+    // Les lignes, dans l'ordre de l'écran : { genre: "fenetre" | "page" | "appli" | "machine" | "reglage" | "maison" | "fichier" | "fil" | "igor", cle, … }
     readonly property var lignes: {
         var l = [], i;
         if (fenetre) l.push({ genre: "fenetre", cle: "fenetre", objet: null });
@@ -42,29 +46,36 @@ Panneau {
         if (machinesDabord) lesMachines();
         for (i = 0; i < applis.length; i++) l.push({ genre: "appli", cle: "a:" + i + ":" + applis[i].name, objet: applis[i] });
         if (!machinesDabord) lesMachines();
+        for (i = 0; i < reglages.length; i++) l.push({ genre: "reglage", cle: "r:" + reglages[i].id, objet: reglages[i] });
         for (i = 0; i < maison.length; i++) l.push({ genre: "maison", cle: "m:" + maison[i].id, objet: maison[i] });
         for (i = 0; i < fichiers.length; i++) l.push({ genre: "fichier", cle: "f:" + i + ":" + fichiers[i].chemin, objet: fichiers[i] });
         for (i = 0; i < fils.length; i++) l.push({ genre: "fil", cle: "t:" + fils[i].id, objet: fils[i] });
         if (igor) l.push({ genre: "igor", cle: "igor", objet: null });
         return l;
     }
-    readonly property var choix: lignes
+    readonly property var choix: vide ? tout.lignes : lignes
     property string cle: ""                // la ligne choisie ; "" : la fenêtre « Maison », la première application, sinon « Demander à Igor »
-    readonly property string cleParDefaut: fenetre ? "fenetre" : pagesIgor.length > 0 ? "p:" + pagesIgor[0].nom : machinesDabord && machines.length > 0 ? "v:" + machines[0].id : applis.length > 0 ? "a:0:" + applis[0].name : machines.length > 0 ? "v:" + machines[0].id : igor ? "igor" : ""
+    readonly property var machineSure: Machines.parDefaut(machines)
+    readonly property string cleParDefaut: vide ? (tout.lignes.length > 0 ? tout.lignes[0].cle : "") : fenetre ? "fenetre" : pagesIgor.length > 0 ? "p:" + pagesIgor[0].nom : machinesDabord && machineSure ? "v:" + machineSure.id : applis.length > 0 ? "a:0:" + applis[0].name : machineSure ? "v:" + machineSure.id : reglages.length > 0 ? "r:" + reglages[0].id : igor ? "igor" : ""
     readonly property string choisie: {
         for (var i = 0; i < choix.length; i++) if (choix[i].cle === cle) return cle;
         return cleParDefaut;
     }
     function pas(sens) {
         if (choix.length === 0) return;
+        if (vide) { aller(0, sens); return; }
         var rang = -1;
         for (var i = 0; i < choix.length; i++) if (choix[i].cle === choisie) rang = i;
         cle = choix[rang < 0 ? (sens > 0 ? 0 : choix.length - 1) : (rang + sens + choix.length) % choix.length].cle;
     }
 
+    function aller(dx, dy) { tout.auClavier = true; cle = tout.voisine(dx, dy); }
+    function changerOnglet(rang) { tout.onglet = rang; cle = ""; }
+
     onOuvertChanged: {
         if (!ouvert) { Maison.chercher(""); Fichiers.chercher(""); Fils.chercher(""); return; }
-        saisie.text = Theme.demo && Bureau.demande === "lanceur-maison" ? "maison" : Theme.demo && Bureau.demande === "lanceur-machines" ? "machines" : Theme.demo && (Bureau.demande === "lanceur" || Bureau.demande === "lanceur-fils") ? "bureau" : Bureau.amorce;
+        tout.onglet = Bureau.demande === "lanceur-reglages" ? 1 : 0;
+        saisie.text = Theme.demo && Bureau.demande === "lanceur-maison" ? "maison" : Theme.demo && Bureau.demande === "lanceur-machines" ? "machines" : Theme.demo && Bureau.demande === "lanceur-tout" ? "" : Theme.demo && (Bureau.demande === "lanceur" || Bureau.demande === "lanceur-fils") ? "bureau" : Bureau.amorce;
         Machines.rafraichir();
         // Le mot posé par un raccourci est choisi d'avance : ce qu'on tape le remplace.
         if (Bureau.amorce !== "") saisie.selectAll();
@@ -74,11 +85,15 @@ Panneau {
         saisie.forceActiveFocus();
     }
     function demanderIgor() { if (!igor) return; Bureau.amorce = texte; Bureau.ouvrir("volet"); }
+    // La liste vient de changer sous la touche Entrée (les machines) : une touche tenue ou un double appui n'en ouvre pas une.
+    Timer { id: retenue; interval: 700 }
     function valider(laCle) {
+        if (retenue.running) { retenue.restart(); return; }
         for (var i = 0; i < choix.length; i++) {
             if (choix[i].cle !== laCle) continue;
             var l = choix[i];
             if (l.genre === "appli") { Bureau.fermer(); Applis.lancer(l.objet); }
+            else if (l.genre === "reglage") { if (l.objet.id === "machines") { retenue.restart(); Machines.rafraichir(); saisie.text = "machines"; saisie.selectAll(); } else Reglages.ouvrir(l.objet.id); }
             else if (l.genre === "machine") { Bureau.fermer(); Machines.ouvrir(l.objet.id); }
             else if (l.genre === "fenetre") { Bureau.fermer(); Fenetre.ouvrir(0); }
             else if (l.genre === "page") { Bureau.fermer(); Fenetre.pages(l.objet.nom, null); }
@@ -124,13 +139,36 @@ Panneau {
                 onAccepted: if (lanceur.choisie !== "") lanceur.valider(lanceur.choisie)
                 Keys.onDownPressed: lanceur.pas(1)
                 Keys.onUpPressed: lanceur.pas(-1)
-                Keys.onTabPressed: lanceur.demanderIgor()
+                // Rien de tapé : les flèches parcourent la grille, et Tab passe d'un onglet à l'autre.
+                Keys.onLeftPressed: event => { if (text === "") lanceur.aller(-1, 0); else event.accepted = false; }
+                Keys.onRightPressed: event => { if (text === "") lanceur.aller(1, 0); else event.accepted = false; }
+                Keys.onTabPressed: if (lanceur.vide) lanceur.changerOnglet(1 - tout.onglet); else lanceur.demanderIgor()
             }
         }
         Item { visible: lanceur.choix.length > 0; width: 1; height: 8 }
 
+        Segments {
+            visible: lanceur.vide
+            width: parent.width
+            choix: ["Applications", "Réglages"]
+            courant: tout.onglet
+            onChoisi: rang => { lanceur.changerOnglet(rang); saisie.forceActiveFocus(); }
+        }
+        Item { visible: lanceur.vide; width: 1; height: 6 }
+        Tout {
+            id: tout
+            visible: lanceur.vide
+            width: parent.width
+            height: Math.min(470, Math.max(150, lanceur.hauteurMax - 46))
+            actif: lanceur.actif && lanceur.vide
+            choisie: lanceur.choisie
+            onSurvol: laCle => { auClavier = false; lanceur.cle = laCle; }
+            onActive: laCle => lanceur.valider(laCle)
+        }
+
         Flickable {
             id: liste
+            visible: !lanceur.vide
             width: parent.width
             height: Math.min(contentHeight, Math.max(100, lanceur.hauteurMax))
             contentHeight: rangees.height
@@ -165,6 +203,7 @@ Panneau {
                                 if (g === "fichier") return rangee.o.dossier || "Fichier";
                                 if (g === "fil") return "Fil de discussion";
                                 if (g === "machine") return rangee.o.detail;
+                                if (g === "reglage") return Reglages.etat(rangee.o.id) || "Réglage";
                                 if (g === "fenetre") return "La maquette et les pièces";
                                 if (g === "page") return "Page d'Igor";
                                 return "";
@@ -175,7 +214,7 @@ Panneau {
                                 if (g === "maison") return Maison.pictos[rangee.o.type] || "";
                                 if (g === "fichier") return rangee.o.estDossier ? "pages" : "notes";
                                 if (g === "fenetre") return "maison";
-                                if (g === "machine") return rangee.o.picto;
+                                if (g === "machine" || g === "reglage") return rangee.o.picto;
                                 if (g === "page") return "pages";
                                 return g === "igor" || g === "fil" ? "bulle" : "";
                             }

@@ -8,7 +8,7 @@ var colonnes = [
         ["Le volet d'Igor", ["Super", "V"]],
         ["La fenêtre Maison", ["Super", "M"]],
         ["La fenêtre Igor (les pages)", ["Super", "G"]],
-        ["Le lanceur", ["Super"]],
+        ["Applications et réglages", ["Super"]],
         ["Les machines", ["Super", "O"]],
         ["Navigateur Tor jetable", ["Super", "Maj", "T"]],
         ["Concentration", ["Super", "C"]],

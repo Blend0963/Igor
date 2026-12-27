@@ -9,7 +9,7 @@ restent) :
                du portable, puis Whonix l'affine lui-même.
   reconnexion  la maison répond par le tunnel, et Tor n'a réussi AUCUNE liaison depuis que la passerelle tourne, pendant
                cinq minutes. Deux essais au plus, puis on le dit et l'on n'insiste pas.
-Jamais pendant que sa fenêtre est ouverte, ni dans la demi-heure qui suit, ni quand le modèle est en écriture (une mise à
+Jamais pendant que sa fenêtre est ouverte, ni dans les deux minutes qui suivent, ni quand le modèle est en écriture (une mise à
 jour serait coupée) : c'est remis.
 Une passerelle que vous avez éteinte reste éteinte.
 
@@ -39,7 +39,7 @@ ECRAN = "/run/igor-whonix/passerelle/ecran.sock"
 ECART = 60          # secondes. Whonix déconseille de suspendre ses machines : une heure en retard se voit de dehors, et vous distingue
 SANS_LIAISON = 300
 ESSAIS = 2
-APRES_FENETRE = 1800
+APRES_FENETRE = 120
 
 
 def commande(*args, delai=20):
@@ -131,7 +131,7 @@ def main():
         m.update(depart=depart, sans=None, vue=False, fenetre=None, nous=False)
     if fenetre_ouverte():
         m["fenetre"] = montre
-    # Une mise à jour peut continuer sans sa fenêtre : on attend une demi-heure après l'avoir vue ouverte.
+    # Fenêtre fermée puis rouverte aussitôt : on laisse deux minutes après l'avoir vue ouverte.
     occupee = (m["fenetre"] is not None and montre - m["fenetre"] < APRES_FENETRE) or unite(MODELE).get("ActiveState") in ("active", "activating", "deactivating")
     raison = None
     if liaisons() > 0:

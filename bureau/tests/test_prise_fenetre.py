@@ -180,3 +180,10 @@ def test_l_hote_vide_la_page_avant_d_emettre_et_n_offre_rien_d_interne():
     assert re.findall(r"@Slot\([^)]*\)\s+def (\w+)", passerelle) == ["demander", "pret"]
     assert re.findall(r"^    (\w+) = Signal", passerelle, re.M) == ["repondu", "session", "montrer"]
     assert "destroyed.connect" in source          # un pont détruit par la page : la fenêtre se ferme
+
+
+def test_l_enfermement_rend_au_service_le_dossier_de_la_session():
+    # « ProtectHome = tmpfs » vide aussi /run/user : sans « %t », le service ne démarre pas (essai-service.nix le montre).
+    n = (BUREAU / "nixos" / "service.nix").read_text()
+    assert 'BindPaths = [ "%h/.config/igor" "%t" ];' in n
+    assert 'InaccessiblePaths = [ "%t/igor-cloisons" "%t/libvirt" "-/run/igor-whonix" ];' in n

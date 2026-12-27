@@ -32,39 +32,81 @@ PanelWindow {
         height: Theme.barreHauteur
 
         // ----- à gauche -----
+        // Igor parle : sa phrase sort de l'œil et pousse la suite ; le nom de la fenêtre se referme d'autant, et revient après.
+        // Ni l'un ni l'autre ne va jamais jusqu'à l'heure.
         Row {
+            id: gauche
+            readonly property real place: heure.x - 14 - 20
+            // où commence le nom de la fenêtre quand Igor se tait
+            readonly property real repos: 18 + 18 + espaces.width + 3 * spacing + (micro.width > 0 ? micro.width + spacing : 0)
             anchors.left: parent.left; anchors.leftMargin: 14
             anchors.verticalCenter: parent.verticalCenter
             spacing: 15
+            Row {
+            anchors.verticalCenter: parent.verticalCenter
             Item {
                 width: 18; height: 18
                 anchors.verticalCenter: parent.verticalCenter
                 opacity: Igor.present ? 1 : 0.45
                 scale: zoneOeil.pressed ? 0.9 : zoneOeil.containsMouse ? 1.08 : 1
                 Behavior on scale { NumberAnimation { duration: Theme.court; easing.type: Theme.courbe } }
-                Oeil { taille: 18; pense: Fils.occupe; ecoute: Voix.ecoute; couleur: Igor.present && !Igor.relie ? Theme.doux : Theme.rouge }
+                Oeil { taille: 18; pense: Fils.occupe || Paroles.danger; ecoute: Voix.ecoute; couleur: Igor.present && !Igor.relie ? Theme.doux : Theme.rouge }
                 MouseArea { id: zoneOeil; anchors.fill: parent; anchors.margins: -10; hoverEnabled: true; onClicked: fenetre.basculer("volet") }
+            }
+            Bulle {
+                id: parole
+                anchors.verticalCenter: parent.verticalCenter
+                dehors: Paroles.dehors
+                texte: Paroles.dite ? Paroles.dite.texte : ""
+                couleur: Paroles.ton === "rouge" ? Theme.rougeClair : Paroles.ton === "ambre" ? Theme.ambreClair : Paroles.ton === "vert" ? Theme.vert : Theme.texte
+                largeurMax: Math.max(60, gauche.place - 18 - 7 - 18 - espaces.width - 3 * gauche.spacing)
+                MouseArea {
+                    anchors.fill: parent; hoverEnabled: true
+                    onContainsMouseChanged: Paroles.tenue = containsMouse
+                    onClicked: { Bureau.ecran = fenetre.nomEcran; Paroles.cliquer(); }
+                }
+            }
+            }
+            // Tout : le lanceur, avec toutes les applications et tous les réglages (croquis 225).
+            Item {
+                width: 18; height: 18
+                anchors.verticalCenter: parent.verticalCenter
+                opacity: zoneTout.pressed ? 0.6 : 1
+                Matiere { anchors.fill: parent; anchors.margins: -6; genre: "rien"; rayon: 15; survol: zoneTout.containsMouse }
+                Icone { anchors.centerIn: parent; taille: 18; nom: "grille"; couleur: Theme.texte }
+                MouseArea { id: zoneTout; anchors.fill: parent; anchors.margins: -7; hoverEnabled: true; onClicked: fenetre.basculer("lanceur") }
             }
             // Le témoin de micro : visible tant qu'Igor écoute (et le temps de dire ce qu'il en a fait). Un appui arrête.
             Pastille {
+                id: micro
                 anchors.verticalCenter: parent.verticalCenter
                 presente: Voix.visible_
                 icone: "micro"
                 texte: Voix.ecoute ? "Igor écoute" : Voix.etat === "envoi" ? "Un instant…" : Voix.avis
                 ton: Voix.ecoute ? "rouge" : ""
+                tenu: true
                 onActive: Voix.fin()
             }
             Loader {
+                id: espaces
                 anchors.verticalCenter: parent.verticalCenter
                 source: Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") && !Theme.demo ? "EspacesHyprland.qml" : "EspacesInertes.qml"
                 onLoaded: if (item.hasOwnProperty("ecran")) item.ecran = Qt.binding(() => fenetre.nomEcran)
             }
-            Texte {
+            Item {
+                readonly property real reste: Math.max(0, 1 - 2.5 * parole.sortie)
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.min(implicitWidth, 360)
-                text: Theme.demo ? Demo.titreFenetre : (ToplevelManager.activeToplevel ? ToplevelManager.activeToplevel.title : "")
-                color: Theme.doux
-                font.pixelSize: 14
+                width: reste * titre.width; height: titre.height
+                opacity: reste
+                visible: reste > 0
+                clip: reste < 1
+                Texte {
+                    id: titre
+                    width: Math.min(implicitWidth, 360, Math.max(0, gauche.place - gauche.repos))
+                    text: Theme.demo ? Demo.titreFenetre : (ToplevelManager.activeToplevel ? ToplevelManager.activeToplevel.title : "")
+                    color: Theme.doux
+                    font.pixelSize: 14
+                }
             }
         }
 
@@ -94,7 +136,7 @@ PanelWindow {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 1
             // Le téléphone ne se montre ici que lorsqu'il sonne.
-            Pastille { presente: Igor.telephone !== null && Igor.telephone.sonne === true; icone: "mobile"; texte: "Il sonne"; ton: "ambre"; onActive: fenetre.basculer("volet") }
+            Pastille { presente: Igor.telephone !== null && Igor.telephone.sonne === true; icone: "mobile"; texte: "Il sonne"; tenu: true; ton: "ambre"; onActive: fenetre.basculer("volet") }
             // Hors tunnel (rouge) : la pause du coupe-circuit, tout sort à découvert. Un bouton à part, car il agit : un appui
             // propose « Reprendre », un second le demande (le système réclame le mot de passe).
             Pastille {
@@ -105,6 +147,7 @@ PanelWindow {
                 onPauseChanged: propose = false
                 icone: "cadenasOuvert"
                 texte: propose ? "Reprendre le tunnel ?" : "Hors tunnel"
+                tenu: propose
                 ton: "rouge"
                 onActive: {
                     if (!pause) return;
@@ -113,8 +156,8 @@ PanelWindow {
                 Timer { id: oubli; interval: 6000; onTriggered: tunnel.propose = false }
             }
             // Rester éveillé : la tasse reste en vue tant que c'est allumé ; un appui l'éteint.
-            Pastille { presente: Session.eveil; icone: "tasse"; ton: "ambre"; onActive: Session.basculerEveil() }
-            // La passerelle Whonix, si elle est installée : verte quand Tor tient une liaison par le tunnel, ambre (et deux mots)
+            Pastille { presente: Session.eveil; icone: "tasse"; texte: "Éveil"; ton: "ambre"; onActive: Session.basculerEveil() }
+            // La passerelle Whonix, si elle est installée : verte quand Tor tient une liaison par le tunnel, ambre
             // quand elle démarre, se recale, s'éteint ou attend, rouge quand Tor reste bloqué, pâle éteinte. Un bouton à part : un appui montre son détail.
             Pastille {
                 presente: Whonix.present
@@ -145,7 +188,7 @@ PanelWindow {
                         ton: Reseau.tunnel === 1 ? "vert" : Reseau.tunnel === 2 ? "ambre" : ""
                     }
                     // Le câble, quand il est relié. Le Wi-Fi s'efface alors, sauf s'il est relié lui aussi.
-                    Pastille { presente: Reseau.cable; icone: "ethernet" }
+                    Pastille { presente: Reseau.cable; icone: "ethernet"; texte: "Câble relié" }
                     Pastille {
                         readonly property int force: Reseau.wifiForce
                         presente: Reseau.wifiPresent && !(Reseau.cable && force === 0)

@@ -41,6 +41,10 @@ FocusScope {
                 MouseArea { anchors.fill: parent; onClicked: detail.retour() }
             }
             Texte { x: 44; anchors.verticalCenter: parent.verticalCenter; text: "Whonix"; font.pixelSize: 17; font.weight: Font.DemiBold }
+            Texte {                     // ce que dit sa couleur dans la barre
+                anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+                text: Whonix.vue.mot; font.pixelSize: 13; color: Whonix.vue.ton === "rouge" ? Theme.rougeClair : Theme.ambreClair
+            }
         }
         Maillon {
             icone: "passerelle"; nom: "Passerelle"
@@ -71,18 +75,25 @@ FocusScope {
             icone: "web"; nom: "Navigateurs jetables"
             etat: Whonix.lu.postes === 0 ? "aucun" : Whonix.lu.postes === 1 ? "1 ouvert" : Whonix.lu.postes + " ouverts"
         }
-        // Les mises à jour : le jour de la dernière que vous avez dite faite ; un appui ouvre la bonne fenêtre.
+        // Les mises à jour : le bouton ouvre la bonne fenêtre, où l'on
+        // tape « updatecheck » (rien n'entre dans une machine Whonix depuis le portable, exprès).
         Repeater {
-            model: [{ quoi: "passerelle", nom: "Mise à jour, passerelle" }, { quoi: "poste", nom: "Mise à jour, navigateur Tor" }]
-            Maillon {
+            model: [{ quoi: "passerelle", nom: "Mises à jour, passerelle" }, { quoi: "poste", nom: "Mises à jour, client" }]
+            Item {
                 id: maj
                 required property var modelData
-                readonly property bool tard: Whonix.enRetard.indexOf(modelData.quoi) >= 0
-                icone: "relancer"; nom: modelData.nom
-                etat: Whonix.depuis(Whonix.lu["maj" + modelData.quoi])
-                ton: tard ? "ambre" : ""
-                Matiere { anchors.fill: parent; z: -1; genre: "rien"; rayon: 14; survol: zoneMaj.containsMouse; presse: zoneMaj.pressed }
-                MouseArea { id: zoneMaj; anchors.fill: parent; hoverEnabled: true; enabled: Machines.la; onClicked: { Bureau.fermer(); Machines.ouvrir("tor-maj-" + maj.modelData.quoi); } }
+                width: colonne.width; height: 48
+                Icone { x: 12; anchors.verticalCenter: parent.verticalCenter; taille: 20; nom: "relancer"; couleur: Theme.texte }
+                Texte { x: 44; y: 6; text: maj.modelData.nom; font.pixelSize: 14 }
+                Texte {
+                    x: 44; y: 26; font.pixelSize: 12
+                    text: "commande : updatecheck"; color: Theme.doux
+                }
+                Bouton {
+                    anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+                    visible: Machines.la; texte: "Vérifier"; hauteur: 30
+                    onActive: { Bureau.fermer(); Machines.ouvrir("tor-maj-" + maj.modelData.quoi); }
+                }
             }
         }
         Item {
@@ -90,14 +101,16 @@ FocusScope {
             visible: Machines.la
             Row {
                 x: 12; spacing: 8; anchors.verticalCenter: parent.verticalCenter
-                Bouton { texte: "Navigateur Tor"; ton: "or"; actif: Whonix.lu.postes === 0; onActive: { Machines.ouvrir("tor"); Bureau.fermer(); } }
-                Bouton { texte: !detail.marche ? "Allumer" : Whonix.lu.postes > 0 ? "Éteindre, et fermer Tor" : "Éteindre"; actif: Whonix.etat !== "fin" && Whonix.etat !== "recale"; onActive: { Machines.ouvrir(detail.marche ? "tor-arreter" : "tor-allumer"); Whonix.rafraichir(); } }
+                Bouton { texte: "Ouvrir Tor"; ton: "or"; actif: Whonix.lu.postes === 0; onActive: { Machines.ouvrir("tor"); Bureau.fermer(); } }
+                Bouton { texte: !detail.marche ? "Allumer" : "Éteindre"; actif: Whonix.etat !== "fin" && Whonix.etat !== "recale"; onActive: { Machines.ouvrir(detail.marche ? "tor-arreter" : "tor-allumer"); Whonix.rafraichir(); } }
+                Bouton { visible: detail.marche; texte: "Redémarrer"; actif: Whonix.etat !== "fin" && Whonix.etat !== "recale"; onActive: { Machines.ouvrir("tor-redemarrer"); Whonix.rafraichir(); } }
             }
         }
         Texte {
             width: parent.width; leftPadding: 12; rightPadding: 12; topPadding: 8; bottomPadding: 4
             wrapMode: Text.WordWrap; color: Theme.doux; font.pixelSize: 12
-            text: Whonix.lu.veille === "remis" && detail.marche ? "Son heure a décroché. Elle redémarrera seule, une demi-heure après la fermeture de sa fenêtre, pour ne pas couper une mise à jour." : Whonix.etat === "bloquee" ? "Tor ne se relie pas, même après deux redémarrages. Ouvrez sa fenêtre pour voir pourquoi : igor-whonix ecran." : detail.marche ? "Vu de l'extérieur : un bon signe, pas une preuve. Pour en être sûr : la page de vérification de Tor, dans le navigateur jetable." : "Elle s'allume avec le portable, ou avec le navigateur Tor jetable."
+            readonly property string ferme: Whonix.lu.postes > 0 && detail.marche ? "Éteindre ou redémarrer ferme aussi le navigateur Tor ouvert." : ""
+            text: (ferme !== "" ? ferme + "\n" : "") + (Whonix.lu.veille === "remis" && detail.marche ? "Elle redémarrera seule pour se remettre à l'heure, deux minutes après la fermeture de sa fenêtre." : Whonix.etat === "bloquee" ? "Tor ne se relie pas, même après deux redémarrages. Ouvrez sa fenêtre pour voir pourquoi : igor-whonix ecran." : ferme !== "" ? "" : detail.marche ? "Vu de l'extérieur : un bon signe, pas une preuve. Pour en être sûr : la page de vérification de Tor, dans le navigateur jetable." : "Elle s'allume avec le portable, ou avec le navigateur Tor jetable.").trim()
         }
     }
 }

@@ -130,8 +130,8 @@ def test_tor_au_repos_n_est_pas_en_panne(banc):
     assert banc.lancer() == ([], "repos")
 
 
-@pytest.mark.parametrize("depuis, attendu", [(600, ([], "remis")), (2400, (REDEMARRE, "horloge"))])
-def test_fenetre_fermee_la_mise_a_jour_a_une_demi_heure(banc, depuis, attendu):
+@pytest.mark.parametrize("depuis, attendu", [(60, ([], "remis")), (180, (REDEMARRE, "horloge"))])
+def test_fenetre_fermee_elle_redemarre_seule_deux_minutes_apres(banc, depuis, attendu):
     banc.passerelle(ecart=9000)
     banc.memoire(fenetre=time.monotonic() - depuis)
     assert banc.lancer() == attendu

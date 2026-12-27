@@ -145,7 +145,7 @@ Au redémarrage, l'accueil demande votre mot de passe, puis le bureau s'ouvre : 
 
 | Touches | Effet |
 |---|---|
-| **Super** (la touche du logo), seule | le lanceur d'applications |
+| **Super** (la touche du logo), seule | le lanceur : toutes les applications et tous les réglages ; tapez pour chercher |
 | **Super + O** | les machines : jetables, Tor, navigateur isolé, et celles que vous gardez |
 | **Super + Maj + T** | le navigateur Tor jetable, si Whonix est installé |
 | **Super + Entrée** | un terminal |

@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import qs
+import "notifs.js" as Regles
 
 // Les notifications : `toutes` (gardées pour le volet) et `surgies` (affichées en ce moment en haut à droite).
 // Leur texte vient d'autres programmes : il est toujours montré en texte brut, jamais interprété.
@@ -25,7 +26,7 @@ Singleton {
         property bool urgente: n !== null && n.urgency === 2
         property real duree: n ? n.expireTimeout || 0 : 0          // en secondes ; 0 : à nous de choisir
         property bool actionOr: n !== null && n.actionOr === true
-        property var gestes: n ? (n.actions || []).map(a => a.text) : []
+        property var gestes: Regles.boutons(n ? n.actions : null)       // { texte, rang }
         function figer() {
             qui = qui; picto = picto; titre = titre; corps = corps; urgente = urgente; duree = duree; actionOr = actionOr; gestes = gestes;
             n = null; part = true;
@@ -33,7 +34,12 @@ Singleton {
     }
     Component { id: fabrique; Carte {} }
 
-    function surgir(n) { if (!cartes.some(c => c.n === n)) cartes = cartes.concat([fabrique.createObject(notifs, { n: n })]); }
+    function surgir(n) {
+        if (cartes.some(c => c.n === n)) return;
+        var c = fabrique.createObject(notifs);
+        c.n = n;          // (donnée à createObject, une notification locale serait recopiée, et `retirer` ne la reconnaîtrait plus)
+        cartes = cartes.concat([c]);
+    }
     // Elle s'en va : la fenêtre la fait sortir de l'écran, puis dit `finie`.
     function retirer(n) {
         var c = n ? cartes.find(c => c.n === n) : null;
@@ -51,6 +57,11 @@ Singleton {
         if (!n || !n.actions[rang]) return;
         n.actions[rang].invoke();
         retirer(n);
+    }
+    // Un clic sur la notification : ce que son programme a prévu (souvent, montrer sa fenêtre) ; sinon elle s'efface, sans plus.
+    function cliquer(carte) {
+        var rang = carte.n ? Regles.auClic(carte.n.actions) : -1;
+        if (rang >= 0) agir(carte, rang); else retirer(carte.n);
     }
     function fermer(n) { if (!n) return; retirer(n); if (Theme.demo) demoToutes = demoToutes.filter(x => x !== n); else n.dismiss(); }
     // (Une notification locale, comme celle d'un appareil USB bloqué, a la même forme et son propre `dismiss`.)

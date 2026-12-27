@@ -18,7 +18,7 @@
 # prises ; et par la prise de Hyprland il voit déjà tout l'écran. Cela ferme le chemin direct, pas tous les chemins.
 # À contrôler sur la machine :
 #   systemd-analyze --user security igor-bureau
-# NON ESSAYÉ sur une vraie machine (les réglages sont évalués par Nix, pas lancés par systemd).
+# ESSAYÉ dans une machine NixOS entière, sous un vrai systemd : nixos/essai-service.nix (démarrage, prises, ce qui reste caché).
 { config, lib, pkgs, ... }:
 
 let
@@ -66,7 +66,9 @@ let
     # --- le système de fichiers ---
     ProtectSystem = "strict"; # tout le système en lecture seule…
     ProtectHome = "tmpfs"; # … le dossier personnel est remplacé par un dossier vide…
-    BindPaths = [ "%h/.config/igor" ]; # … où seul le dossier d'Igor est remis (et $XDG_RUNTIME_DIR/igor, plus bas, hors de lui)
+    # … où seul le dossier d'Igor est remis. « ProtectHome » vide AUSSI /run/user : sans « %t » ici, le service ne
+    # voit plus rien de la session (ni son propre dossier, ni D-Bus, ni PipeWire) et ne démarre même pas (226/NAMESPACE).
+    BindPaths = [ "%h/.config/igor" "%t" ];
     PrivateTmp = true;
     # Les prises des cloisons (voir en haut) : celles du navigateur isolé et de la machine jetable, créées par la
     # préparation ci-dessus (sans tiret : si le dossier manque, le service ne démarre pas plutôt que de les voir) ;

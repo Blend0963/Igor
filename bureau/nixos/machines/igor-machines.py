@@ -31,8 +31,9 @@ TABLE = {
     "tor": ("tor", "Navigateur Tor jetable", "Whonix, tout par Tor", "tor", ["igor-jetable-tor"]),
     "tor-allumer": ("tor", "Allumer la passerelle Tor", "Whonix", "tor", ["igor-whonix", "demarrer"]),
     "tor-arreter": ("tor", "Éteindre la passerelle Tor", "Ferme aussi le navigateur Tor", "tor", ["igor-whonix", "arreter"]),
-    "tor-maj-passerelle": ("tor", "Mettre à jour la passerelle Tor", "Whonix, mise à jour", "tor", ["igor-whonix", "maj", "passerelle"]),
-    "tor-maj-poste": ("tor", "Mettre à jour le navigateur Tor", "Whonix, mise à jour", "tor", ["igor-whonix", "maj", "poste"]),
+    "tor-redemarrer": ("tor", "Redémarrer la passerelle Tor", "Ferme aussi le navigateur Tor", "tor", ["igor-whonix", "redemarrer"]),
+    "tor-maj-passerelle": ("tor", "Vérifier la passerelle Tor", "Whonix, mises à jour", "tor", ["igor-whonix", "maj", "passerelle"]),
+    "tor-maj-poste": ("tor", "Vérifier le navigateur Tor", "Whonix, mises à jour", "tor", ["igor-whonix", "maj", "poste"]),
     "banque": ("banque", "Navigateur isolé", "Banque, impôts", "banque", ["igor-navigateur-banque"]),
     "creer": ("boxes", "Créer une machine", "Elle se garde, avec le système de votre choix", "creer", ["gnome-boxes"]),
 }
@@ -81,7 +82,7 @@ def liste():
         if il_faut not in la:
             continue
         if cle.startswith("tor-") and (not (IMAGES_WHONIX / "passerelle.qcow2").exists()
-                or (cle in ("tor-allumer", "tor-arreter") and passerelle_allumee() != (cle == "tor-arreter"))):
+                or (cle in ("tor-allumer", "tor-arreter", "tor-redemarrer") and passerelle_allumee() != (cle != "tor-allumer"))):
             continue
         if cle == "tor" and not all((IMAGES_WHONIX / f"{i}.qcow2").exists() for i in ("passerelle", "poste")):
             detail = "Images à installer : sudo igor-suite vm"
