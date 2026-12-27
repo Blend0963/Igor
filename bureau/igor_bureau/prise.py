@@ -30,6 +30,22 @@ dernière porte toujours `ok` (vrai ou faux, avec `erreur`), puis la connexion s
                                                              ou {"ok":false,"erreur":"igor_a_refuse","message":"…"} (ce qu'Igor dit lui-même)
     {"commande":"fil_arreter","id":"<uuid>"}              -> {"ok":true}
 
+La fenêtre « Maison » (igor-fenetre, PC administrateur ; écran verrouillé : `verrouille` pour toutes) :
+    {"commande":"maison_vue"}                             -> {"ok":true,"fraiche":bool,"a":ms|null,"vue":Vue|null}   (pas fraîche : la dernière
+                                                             vue, gardée en mémoire seulement ; `hors_tunnel` dit la pause du coupe-circuit)
+    {"commande":"maison_plan"}                            -> {"ok":true,"fraiche":bool,"plan":Plan|null,"rev":"…"|null,"modifiable":bool}
+    {"commande":"maison_action","id","action","quoi"?,"valeur"?,"confirme"?} -> {"ok":true,"tuile":Tuile|null}
+                                                             (quoi : niveau 0 à 100, blanc en kelvins, couleur 0 à 6)
+    {"commande":"maison_ambiance","id":"…","confirme"?}   -> {"ok":true}
+    {"commande":"maison_eteindre"}                        -> {"ok":true,"eteintes":n}
+    {"commande":"maison_alarme","action":"armer","mode":"…","confirme"?}  -> {"ok":true,"alarme":Alarme|null}
+    {"commande":"maison_alarme","action":"desarmer","code":"…"}           -> {"ok":true} ; `code_faux` (avec `reste`), `bloque`
+                                                             (4 à 12 chiffres ; jamais gardé, jamais journalisé)
+    {"commande":"maison_appareils"}                       -> {"ok":true,"appareils":[{"id","nom","type"}]}
+    {"commande":"maison_placer","rev":"…","emplacements":{id:{x,y,z}|null},"meubles":[{"m","b","boite":[x0,y0,x1,y1]}]} -> {"ok":true,"rev":"…"|null}
+Vue, Alarme : maison.py (`vue_propre`) ; Plan : plan.py (`plan_propre`, la forme de site/mur/plan.ts).
+`a_confirmer` porte `question` et `confirme` (le jeton du site, à renvoyer dans le second appel).
+
 Résumé : {"id","titre","maj":ms|null,"enCours":bool,"extrait","epingle":bool,"code":bool,"messages":n}, et rien d'autre (fils.py).
 Les fils sont ceux du téléphone du même propriétaire (mêmes routes du site). Le PC n'y envoie que du texte et n'exécute
 jamais rien de ce qu'un fil contient.
@@ -38,7 +54,8 @@ Tuile : {"id","type":"lampe|volet|prise|son|thermo","nom","piece"|null,"actif":b
 et rien d'autre (maison.py).
 
 Erreurs : `{"ok":false,"erreur":code}`, code parmi commande_inconnue, requete_invalide, aucun_telephone, hors_ligne,
-refuse, pas_le_droit, trop_de_demandes, igor_indisponible, occupe, aucun_enregistrement, introuvable, igor_a_refuse, erreur.
+refuse, pas_le_droit, trop_de_demandes, igor_indisponible, occupe, aucun_enregistrement, introuvable, igor_a_refuse, erreur,
+a_confirmer, conflit, code_faux, bloque, verrouille.
 """
 import json
 import os

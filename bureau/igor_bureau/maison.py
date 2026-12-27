@@ -104,3 +104,201 @@ def reponse_piece_propre(r) -> dict:
     """`{piece, tuiles}` de forme sûre ; toute autre forme : pas de pièce, aucune tuile."""
     r = r if isinstance(r, dict) else {}
     return {"piece": une_ligne(r.get("piece"), PIECE_MAX) or None, "tuiles": tuiles_propres(r.get("tuiles"), TUILES_MAX)}
+
+
+# --- la fenêtre « Maison » : toute la maison en une vue (GET …/bureau/maison/vue) ---------------------------------
+# Même règle : forme fermée, comptes bornés, textes nettoyés ; tout autre champ est jeté. `tuile_propre` (la pièce, la
+# recherche) n'est pas touché : la vue a sa propre tuile, plus riche, et ses propres types.
+
+TYPES_VUE = TYPES + ("ventilateur", "humidificateur", "aspirateur")
+QUOI = ("niveau", "blanc", "couleur")
+PIECES_MAX = 30
+TUILES_VUE_MAX = 40
+SERRURES_MAX = 6
+AMBIANCES_MAX = 20
+MODES_MAX = 4
+MODE_MAX = 24
+KELVIN = (1000, 12000)
+PALETTE = 7                     # les sept couleurs de la fiche : un rang de 0 à 6, jamais une couleur libre
+CONFIRME_MAX = 200
+ETATS_ALARME = ("desarmee", "armee", "en_cours", "declenchee", "inconnue")
+ETATS_SERRURE = ("verrouillee", "ouverte", "inconnue")
+DEPUIS_MAX = 4_102_444_800_000  # l'an 2100, en millisecondes
+
+
+def _nombre(v, mini, maxi):
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        return None
+    return v if mini <= v <= maxi else None
+
+
+def _couleur(v):
+    if not isinstance(v, list) or len(v) != 3 or any(_nombre(c, 0, 255) is None for c in v):
+        return None
+    return [int(round(c)) for c in v]
+
+
+def _blanc(v):
+    if not isinstance(v, dict):
+        return None
+    k, mini, maxi = (_nombre(v.get(c), *KELVIN) for c in ("k", "min", "max"))
+    if k is None or mini is None or maxi is None or not mini <= k <= maxi or mini == maxi:
+        return None
+    return {"k": int(round(k)), "min": int(round(mini)), "max": int(round(maxi))}
+
+
+def tuile_vue_propre(t) -> dict | None:
+    """Une tuile de la vue : les huit champs de toujours, plus `couleur`, `blanc`, `sait`, `depuis`. Sinon None."""
+    if not isinstance(t, dict):
+        return None
+    genre = t.get("type")
+    if not isinstance(genre, str) or genre not in TYPES_VUE or not id_valide(t.get("id")):
+        return None
+    nom = une_ligne(t.get("nom"), NOM_MAX)
+    if not nom:
+        return None
+    sait = t.get("sait") if isinstance(t.get("sait"), list) else []
+    depuis = _nombre(t.get("depuis"), 0, DEPUIS_MAX)
+    return {
+        "id": t["id"],
+        "type": genre,
+        "nom": nom,
+        "piece": une_ligne(t.get("piece"), PIECE_MAX) or None,
+        "actif": t.get("actif") is True,
+        "valeur": _valeur(t.get("valeur"), genre),
+        "texte": une_ligne(t.get("texte"), TEXTE_MAX),
+        "commandable": t.get("commandable") is True,
+        "couleur": _couleur(t.get("couleur")),
+        "blanc": _blanc(t.get("blanc")),
+        "sait": [q for q in QUOI if q in [s for s in sait[:8] if isinstance(s, str)]],
+        "depuis": None if depuis is None else int(depuis),
+    }
+
+
+def _tuiles_vue(liste, vus: set) -> list:
+    propres = []
+    if not isinstance(liste, list):
+        return propres
+    for t in liste[:4 * TUILES_VUE_MAX]:
+        t = tuile_vue_propre(t)
+        if t is not None and t["id"] not in vus:
+            vus.add(t["id"])
+            propres.append(t)
+            if len(propres) >= TUILES_VUE_MAX:
+                break
+    return propres
+
+
+def alarme_propre(a) -> dict | None:
+    """`{etat, mode, modes, desarmable}` ; un état inconnu se dit « inconnue ». Autre chose qu'un objet : pas d'alarme."""
+    if not isinstance(a, dict):
+        return None
+    etat = a.get("etat")
+    modes = []
+    for m in (a.get("modes") if isinstance(a.get("modes"), list) else [])[:4 * MODES_MAX]:
+        if isinstance(m, str) and m and une_ligne(m, MODE_MAX) == m and m not in modes:
+            modes.append(m)
+            if len(modes) >= MODES_MAX:
+                break
+    return {"etat": etat if isinstance(etat, str) and etat in ETATS_ALARME else "inconnue",
+            "mode": une_ligne(a.get("mode"), MODE_MAX) or None, "modes": modes, "desarmable": a.get("desarmable") is True}
+
+
+def _securite(s) -> dict:
+    s = s if isinstance(s, dict) else {}
+    serrures = []
+    for x in (s.get("serrures") if isinstance(s.get("serrures"), list) else [])[:4 * SERRURES_MAX]:
+        nom = une_ligne(x.get("nom"), NOM_MAX) if isinstance(x, dict) else ""
+        if nom:
+            etat = x.get("etat")
+            serrures.append({"nom": nom, "etat": etat if isinstance(etat, str) and etat in ETATS_SERRURE else "inconnue"})
+            if len(serrures) >= SERRURES_MAX:
+                break
+    return {"alarme": alarme_propre(s.get("alarme")), "serrures": serrures}
+
+
+def vue_propre(r) -> dict:
+    """Toute la maison, réduite à la forme du contrat. Une réponse qui n'en a pas la forme : une maison vide."""
+    r = r if isinstance(r, dict) else {}
+    vus: set = set()
+    pieces = []
+    for p in (r.get("pieces") if isinstance(r.get("pieces"), list) else [])[:4 * PIECES_MAX]:
+        nom = une_ligne(p.get("nom"), PIECE_MAX) if isinstance(p, dict) else ""
+        if nom:
+            pieces.append({"nom": nom, "temperature": _nombre(p.get("temperature"), -60, 80), "tuiles": _tuiles_vue(p.get("tuiles"), vus)})
+            if len(pieces) >= PIECES_MAX:
+                break
+    ambiances, ids = [], set()
+    for a in (r.get("ambiances") if isinstance(r.get("ambiances"), list) else [])[:4 * AMBIANCES_MAX]:
+        nom = une_ligne(a.get("nom"), NOM_MAX) if isinstance(a, dict) else ""
+        if nom and id_valide(a.get("id")) and a["id"] not in ids:
+            ids.add(a["id"])
+            ambiances.append({"id": a["id"], "nom": nom, "piece": une_ligne(a.get("piece"), PIECE_MAX) or None})
+            if len(ambiances) >= AMBIANCES_MAX:
+                break
+    return {"pieces": pieces, "ailleurs": _tuiles_vue(r.get("ailleurs"), vus), "securite": _securite(r.get("securite")),
+            "ambiances": ambiances, "dehors": _nombre(r.get("dehors"), -90, 70), "jour": r.get("jour") is True}
+
+
+def confirme_propre(jeton):
+    """Le jeton de confirmation rendu par le site (opaque, court) : rendu tel quel s'il est de bonne forme, sinon `ValueError`."""
+    if jeton is None:
+        return None
+    if not isinstance(jeton, str) or not 0 < len(jeton) <= CONFIRME_MAX or not jeton.isascii() or not jeton.isprintable() or " " in jeton:
+        raise ValueError("jeton de confirmation invalide")
+    return jeton
+
+
+def action_vue_propre(identifiant, action, quoi=None, valeur=None, confirme=None) -> dict:
+    """Le corps de `POST …/maison/action` étendu, ou `ValueError`. Sans `quoi` ni `confirme` : le corps de toujours."""
+    if quoi is None:
+        corps = action_propre(identifiant, action, valeur)
+    else:
+        if not id_valide(identifiant) or action != "regler" or not isinstance(quoi, str) or quoi not in QUOI:
+            raise ValueError("réglage inconnu")
+        if quoi == "niveau":
+            v = valeur_reglage(valeur)
+        else:
+            mini, maxi = KELVIN if quoi == "blanc" else (0, PALETTE - 1)
+            if _nombre(valeur, mini, maxi) is None or (quoi == "couleur" and valeur != int(valeur)):
+                raise ValueError("valeur hors bornes")
+            v = int(round(valeur))
+        corps = {"id": identifiant, "action": "regler", "quoi": quoi, "valeur": v}
+    jeton = confirme_propre(confirme)
+    if jeton is not None:
+        corps["confirme"] = jeton
+    return corps
+
+
+def mode_propre(mode) -> str:
+    """Un mode d'alarme, tel que la vue l'a rendu : un texte court d'une ligne, sinon `ValueError`."""
+    if not isinstance(mode, str) or not mode or une_ligne(mode, MODE_MAX) != mode:
+        raise ValueError("mode inconnu")
+    return mode
+
+
+def code_alarme_propre(code) -> str:
+    """Le code de l'alarme : de 4 à 12 chiffres. L'erreur ne dit jamais ce qui a été tapé."""
+    if not isinstance(code, str) or not 4 <= len(code) <= 12 or not code.isascii() or not code.isdigit():
+        raise ValueError("le code a de 4 à 12 chiffres")
+    return code
+
+
+DOMAINES = {"light": "lampe", "switch": "prise", "fan": "ventilateur", "cover": "volet", "media_player": "son",
+            "climate": "thermo", "humidifier": "humidificateur", "vacuum": "aspirateur", "igor": "voix"}
+APPAREILS_MAX = 121             # ce que le plan peut porter, et la voix d'Igor
+
+
+def appareils_propres(r) -> list:
+    """Ce qui se pose sur la maquette : `[{id, nom, type}]`, sans doublon, borné."""
+    propres, vus = [], set()
+    for a in (r.get("appareils") if isinstance(r, dict) and isinstance(r.get("appareils"), list) else [])[:4 * APPAREILS_MAX]:
+        if not isinstance(a, dict) or not id_valide(a.get("entite")) or a["entite"] in vus:
+            continue
+        nom, genre = une_ligne(a.get("nom"), NOM_MAX), DOMAINES.get(a.get("domaine") if isinstance(a.get("domaine"), str) else "")
+        if nom and genre:
+            vus.add(a["entite"])
+            propres.append({"id": a["entite"], "nom": nom, "type": genre})
+            if len(propres) >= APPAREILS_MAX:
+                break
+    return propres

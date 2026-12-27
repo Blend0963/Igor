@@ -64,6 +64,7 @@ class FauxSite:
         self.reponse_chercher = {"resultats": [dict(tuile)]}
         self.reponse_action = {"ok": True, "tuile": dict(tuile)}
         self.reponse_voix = {"texte": "allume la lampe"}
+        self.reponses = {}            # la fenêtre « Maison » : nom de la méthode -> réponse ou exception
         self.reponse_fils = {"fils": []}
         self.reponse_fil = {}
         self.flux_fil = []
@@ -139,6 +140,41 @@ class FauxSite:
     def voix(self, son):
         self._geste("voix", son)
         return self.reponse_voix
+
+    # --- la fenêtre « Maison » : chaque réponse est posée par l'essai (`reponses["maison_vue"] = …`, ou une exception)
+    def _fenetre(self, nom, *args):
+        self._geste(nom, *args)
+        r = self.reponses.get(nom, {"ok": True})
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+    def maison_vue(self):
+        return self._fenetre("maison_vue")
+
+    def maison_action_vue(self, corps):
+        return self._fenetre("maison_action_vue", dict(corps))
+
+    def maison_ambiance(self, identifiant, confirme=None):
+        return self._fenetre("maison_ambiance", identifiant, confirme)
+
+    def maison_eteindre(self):
+        return self._fenetre("maison_eteindre")
+
+    def maison_alarme(self, mode, confirme=None):
+        return self._fenetre("maison_alarme", mode, confirme)
+
+    def alarme_desarmer(self, code):
+        return self._fenetre("alarme_desarmer", code)
+
+    def plan(self):
+        return self._fenetre("plan")
+
+    def plan_appareils(self):
+        return self._fenetre("plan_appareils")
+
+    def plan_ecrire(self, corps):
+        return self._fenetre("plan_ecrire", corps)
 
     def fils(self, q="", n=50):
         self._geste("fils", q, n)
