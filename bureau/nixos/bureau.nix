@@ -105,7 +105,18 @@ in
         networkmanagerapplet # nm-connection-editor, pour un réseau compliqué
       ])
       ++ [ cfg.terminal cfg.fichiers ]
+      ++ lib.optional cfg.applications.distrobox pkgs.distrobox
       ++ lib.attrValues outils;
+
+    # --- Les applications de base (le terminal et le gestionnaire de fichiers sont ci-dessus) ---
+    programs.firefox.enable = lib.mkIf cfg.applications.firefox true;
+    # distrobox, avec podman sans privilège. Ses conteneurs partagent le réseau du portable : leur trafic est celui
+    # d'un programme ordinaire, il passe donc par le coupe-circuit (essayé : essai-coupe-circuit.sh).
+    virtualisation.podman.enable = lib.mkIf cfg.applications.distrobox true;
+
+    # --- Les versions du système gardées au démarrage (voir « Revenir en arrière » dans INSTALLER.md) ---
+    boot.loader.systemd-boot.configurationLimit = lib.mkDefault cfg.versionsGardees;
+    boot.loader.grub.configurationLimit = lib.mkDefault cfg.versionsGardees;
 
     # Les applications Electron et Chromium en Wayland natif.
     environment.sessionVariables.NIXOS_OZONE_WL = "1";

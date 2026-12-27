@@ -20,6 +20,7 @@ in
     ./tunnel.nix # le tunnel de la maison et son coupe-circuit
     ./usb.nix # USBGuard : les appareils USB branchés après le démarrage
     ./cloisons.nix # le navigateur isolé et la machine jetable
+    ./habillage.nix # les couleurs et les polices d'Igor pour le terminal, les fichiers et le navigateur
   ];
 
   options.igor = {
@@ -86,6 +87,32 @@ in
         description = ''
           Le dossier de la surcouche Quickshell (barre, lanceur, volet, notifications).
           `null` : pas de surcouche ; un lanceur et des notifications de secours la remplacent.
+        '';
+      };
+
+      applications = {
+        firefox = mkOption {
+          type = types.bool;
+          default = true;
+          description = "Installe Firefox, le navigateur de tous les jours (sans extension ni réglage ajouté par Igor, hors habillage).";
+        };
+        distrobox = mkOption {
+          type = types.bool;
+          default = false;
+          description = ''
+            Installe distrobox et podman (sans privilège) : d'autres distributions dans des conteneurs. Ce n'est PAS
+            une cloison : un conteneur distrobox voit votre dossier personnel et partage le réseau du portable.
+          '';
+        };
+      };
+
+      versionsGardees = mkOption {
+        type = types.ints.between 2 100;
+        default = 10;
+        description = ''
+          Le nombre de versions du système proposées au démarrage (pour revenir en arrière). C'est la limite du
+          chargeur de démarrage ; les versions plus anciennes restent sur le disque jusqu'au prochain ménage
+          (`nix-collect-garbage`).
         '';
       };
 
