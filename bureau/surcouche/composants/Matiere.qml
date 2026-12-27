@@ -61,6 +61,23 @@ Item {
             ctx.fillRule = Qt.WindingFill;
         }
 
+        // La lumière sur la tranche du verre : un éclat au bord du haut, un retour plus faible au bord du bas, et un
+        // voile clair qui s'éteint dans l'épaisseur. C'est ce qui donne un bord poli et non une simple transparence.
+        function lumiere(ctx, m, w, h, r) {
+            ctx.save();
+            rond(ctx, m, m, w, h, r); ctx.clip();
+            var fond = Math.min(h * 0.5, 90);
+            var d = ctx.createLinearGradient(0, m, 0, m + fond);
+            d.addColorStop(0, "rgba(255,255,255,0.075)"); d.addColorStop(1, "rgba(255,255,255,0)");
+            ctx.fillStyle = d; ctx.fillRect(m, m, w, fond);
+            ctx.restore();
+            d = ctx.createLinearGradient(m, m, m + w * 0.35, m + h);
+            d.addColorStop(0, "rgba(255,255,255,0.42)"); d.addColorStop(0.35, "rgba(255,255,255,0.10)");
+            d.addColorStop(0.7, "rgba(255,255,255,0.04)"); d.addColorStop(1, "rgba(255,255,255,0.20)");
+            ctx.lineWidth = 1; ctx.strokeStyle = d;
+            rond(ctx, m + 1.5, m + 1.5, w - 3, h - 3, r - 1.5); ctx.stroke();
+        }
+
         onPaint: {
             var ctx = getContext("2d");
             ctx.reset();
@@ -104,14 +121,18 @@ Item {
                 ctx.restore();
             } else if (g === "verre" || g === "notif") {
                 d = ctx.createLinearGradient(0, m, 0, m + h);
-                d.addColorStop(0, g === "notif" ? "rgba(58,58,58,0.86)" : "rgba(54,54,54,0.84)");
-                d.addColorStop(1, g === "notif" ? "rgba(26,26,26,0.94)" : "rgba(24,24,24,0.94)");
+                // Verre fumé : sombre et translucide, le flou de Hyprland fait le reste. Jamais sous 0,64 : en dessous
+                // de 0,6 Hyprland ne floute plus (« ignore_alpha », hyprland.nix).
+                d.addColorStop(0, "rgba(40,40,40,0.68)");
+                d.addColorStop(1, "rgba(16,16,16,0.80)");
                 ctx.fillStyle = d; ctx.fill();
+                lumiere(ctx, m, w, h, r);
             } else if (g === "barre") {
-                ctx.fillStyle = "rgba(30,30,30,0.82)"; ctx.fill();
+                ctx.fillStyle = "rgba(24,24,24,0.68)"; ctx.fill();
                 d = ctx.createLinearGradient(m, m, m + w, m + h);
-                d.addColorStop(0, "rgba(255,255,255,0.15)"); d.addColorStop(1, "rgba(255,255,255,0.04)");
+                d.addColorStop(0, "rgba(255,255,255,0.09)"); d.addColorStop(1, "rgba(255,255,255,0.03)");
                 ctx.fillStyle = d; ctx.fill();
+                lumiere(ctx, m, w, h, r);
             } else if (g === "ambre") {
                 ctx.fillStyle = "#202020"; ctx.fill();
                 d = ctx.createLinearGradient(m, m, m + w * 0.6, m + h);

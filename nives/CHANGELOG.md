@@ -11,7 +11,12 @@ Les premiers retours du bureau d'Igor sur un vrai portable. Rien ne change pour 
 - **Les pictogrammes des logiciels** : Nautilus affichait un carré flou à la place de ses pictogrammes ; le jeu de pictogrammes manquait, il est installé.
 - **Ce qui manquait à un bureau** : la corbeille, les clés USB et disques externes dans le gestionnaire de fichiers (montés d'un clic, jamais tout seuls), et la fenêtre « Ouvrir un fichier » des logiciels.
 - **Des effets plus soignés** : un flou plus large et plus fin derrière la barre et les panneaux (avec un grain léger qui évite les paliers), y compris derrière les menus des logiciels, et une ombre large et douce sous les fenêtres.
-- **Ce qui est essayé** : le son avec un vrai PipeWire et une sortie factice ; les ombres et l'œil sur le banc sans écran ; la configuration par Hyprland lui-même. **Pas essayé sur le portable** : le flou, l'ombre des fenêtres, le pointeur, les barres de titre et les pictogrammes ne se voient que sur un vrai écran.
+- **Wi-Fi et Bluetooth, sans quitter le panneau** : une flèche au bout de chaque tuile ouvre la liste. Choisir un réseau, taper son mot de passe, couper, oublier ; relier un casque ou une souris, voir sa batterie.
+- **Le verre fumé** : les panneaux, les menus et les fenêtres posées par-dessus les autres laissent voir un fond flouté et assombri, avec un bord poli. Un reflet suit le pointeur sur les tuiles. Les vidéos et les images restent opaques.
+- **Des mouvements à ressort** : fenêtres, bureaux, panneaux et tuiles.
+- **La batterie redessinée** : un trait fin comme les autres pictogrammes, verte avec un petit éclair pendant la charge.
+- **Ce que les listes ne font pas** : un appareil Bluetooth qui réclame un code s'appaire avec `bluetoothctl`, un Wi-Fi d'entreprise avec `nmtui`. Un réseau caché n'apparaît pas.
+- **Ce qui est essayé** : le son avec un vrai PipeWire et une sortie factice ; les listes Wi-Fi et Bluetooth face à un faux NetworkManager et un faux BlueZ (le mot de passe lui parvient et n'apparaît pas dans le journal de la surcouche) ; les ombres et l'œil sur le banc sans écran ; la configuration par Hyprland lui-même. **Pas essayé sur le portable** : une vraie connexion Wi-Fi ou Bluetooth depuis les listes, le verre, les ressorts, le flou, l'ombre des fenêtres, le pointeur, les barres de titre et les pictogrammes ne se voient que sur un vrai écran.
 - **Pour l'avoir sur le portable** : `sudo nix flake update --flake /etc/nixos`, puis `sudo nixos-rebuild switch --flake /etc/nixos#portable`, puis fermer et rouvrir la session.
 
 ## 0.113.0 — Les pages d'Igor en fenêtre, sur le portable

@@ -85,8 +85,8 @@ let
           rounding = 14,
           -- Le verre : un flou large en quatre passes, un grain très fin (il casse les paliers des dégradés) et un
           -- peu de couleur gardée à travers. Les menus et bulles des logiciels y ont droit aussi.
-          blur = { enabled = true, size = 10, passes = 4, noise = 0.018, contrast = 1.0, brightness = 0.9,
-                   vibrancy = 0.18, vibrancy_darkness = 0.3, popups = true },
+          blur = { enabled = true, size = 10, passes = 4, noise = 0.018, contrast = 1.0, brightness = 0.7,
+                   vibrancy = 0.18, vibrancy_darkness = 0.3, popups = true, popups_ignorealpha = 0.6 },
           -- L'ombre des fenêtres : large, douce, portée vers le bas, comme celle des panneaux de la surcouche.
           shadow = { enabled = true, range = 36, render_power = 3, color = "rgba(00000070)",
                      color_inactive = "rgba(00000040)", offset = "0 10", scale = 0.97 },
@@ -108,12 +108,21 @@ let
 
     -- Le flou derrière la surcouche, calque par calque (les noms sont ceux que la surcouche donne aux siens).
     -- « ignore_alpha » : pas de flou sous ce qui est presque transparent. La matière des panneaux est opaque à
-    -- plus de 80 % et leurs ombres à 52 % au plus : à 0.6, le verre est flouté, pas son ombre.
+    -- plus de 64 % et leurs ombres à 52 % au plus : à 0.6, le verre est flouté, pas son ombre.
     for _, calque in ipairs({ "igor-barre", "igor-panneaux", "igor-notifications", "igor-indicateur" }) do
       sur("flou de la surcouche (" .. calque .. ")", function()
         hl.layer_rule({ name = calque .. "-flou", match = { namespace = "^" .. calque .. "$" }, blur = true, ignore_alpha = 0.6 })
       end)
     end
+    -- Le verre fumé des fenêtres posées par-dessus les autres (flottantes : boîtes de dialogue, Super + Maj + F) : on
+    -- devine, flou et assombri, ce qu'il y a dessous. Restent pleines : l'image dans l'image et les lecteurs de vidéo
+    -- ou d'images (les couleurs seraient faussées), et la question d'Igor (une confirmation se lit sans doute possible).
+    sur("verre fumé des fenêtres flottantes", function()
+      hl.window_rule({ name = "igor-verre", match = { float = true }, opacity = "0.90 0.84" })
+      hl.window_rule({ name = "igor-verre-video", match = { float = true, title = "^(Picture-in-Picture|Incrustation vidéo|Image dans l.image)$" }, opacity = "1.0 1.0" })
+      hl.window_rule({ name = "igor-verre-images", match = { float = true, class = "^(mpv|vlc|imv|org.gnome.Loupe)$" }, opacity = "1.0 1.0" })
+      hl.window_rule({ name = "igor-verre-question", match = { class = "^igor-question$" }, opacity = "1.0 1.0" })
+    end)
     -- Les panneaux, l'indicateur et les notifications s'animent eux-mêmes (glissement et fondu de la surcouche) :
     -- Hyprland n'y ajoute pas son propre glissement. La barre, elle, garde l'animation de Hyprland.
     for _, calque in ipairs({ "igor-panneaux", "igor-notifications", "igor-indicateur" }) do
@@ -150,11 +159,13 @@ let
       hl.curve("igorDoux",   { type = "bezier", points = { {0.22, 1},   {0.36, 1} } })   -- arrive vite, se pose doucement
       hl.curve("igorSortie", { type = "bezier", points = { {0.4, 0},    {1, 1}    } })   -- part sans traîner
       hl.curve("igorEgal",   { type = "bezier", points = { {0.4, 0.1},  {0.3, 1}  } })   -- déplacements
+      -- Le ressort : ce qui arrive dépasse à peine sa place puis s'y pose (amorti à 0,7 : un seul dépassement, léger).
+      hl.curve("igorRessort", { type = "spring", mass = 1, stiffness = 260, damping = 22 })
 
       -- Ouverture et fermeture d'une fenêtre : un léger zoom et un fondu.
-      hl.animation({ leaf = "windowsIn",   enabled = true, speed = 2.4, bezier = "igorDoux",   style = "popin 92%" })
-      hl.animation({ leaf = "windowsOut",  enabled = true, speed = 1.6, bezier = "igorSortie", style = "popin 94%" })
-      hl.animation({ leaf = "windowsMove", enabled = true, speed = 2.6, bezier = "igorEgal" })
+      hl.animation({ leaf = "windowsIn",   enabled = true, speed = 2.6, spring = "igorRessort", style = "popin 88%" })
+      hl.animation({ leaf = "windowsOut",  enabled = true, speed = 1.6, bezier = "igorSortie", style = "popin 90%" })
+      hl.animation({ leaf = "windowsMove", enabled = true, speed = 2.6, spring = "igorRessort" })
       hl.animation({ leaf = "fadeIn",      enabled = true, speed = 2,   bezier = "igorDoux" })
       hl.animation({ leaf = "fadeOut",     enabled = true, speed = 1.5, bezier = "igorSortie" })
       -- D'une fenêtre à l'autre : la bordure active et l'atténuation des autres passent en fondu.
@@ -162,7 +173,7 @@ let
       hl.animation({ leaf = "fadeDim",     enabled = true, speed = 2.5, bezier = "igorDoux" })
       hl.animation({ leaf = "fadeSwitch",  enabled = true, speed = 2,   bezier = "igorDoux" })
       -- D'un bureau à l'autre : un glissement de côté (le geste à trois doigts suit le doigt).
-      hl.animation({ leaf = "workspaces",  enabled = true, speed = 3,   bezier = "igorEgal", style = "slide" })
+      hl.animation({ leaf = "workspaces",  enabled = true, speed = 3.2, spring = "igorRessort", style = "slidefade 12%" })
       -- La barre, les volets, le lanceur : glissement à l'arrivée, fondu au départ.
       hl.animation({ leaf = "layersIn",      enabled = true, speed = 2.2, bezier = "igorDoux",   style = "slide" })
       hl.animation({ leaf = "layersOut",     enabled = true, speed = 1.5, bezier = "igorSortie", style = "fade" })

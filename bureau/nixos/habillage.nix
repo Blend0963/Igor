@@ -5,8 +5,8 @@
 # téléchargé à l'exécution, aucune extension ni aucun thème tiers n'est installé, aucun réglage de sécurité n'est
 # touché. L'apparence est celle d'Igor : elle ne copie celle d'aucune marque.
 #
-# Rien ici n'a été VU à l'écran : la configuration de foot est vérifiée par foot lui-même (essai-habillage.sh), le
-# reste (Nautilus, Firefox) n'est qu'évalué. Si un détail gêne : `igor.bureau.habillage.enable = false;`.
+# Rien ici n'a été VU à l'écran : la configuration de foot, comme le
+# reste (Nautilus, Firefox), n'est qu'évaluée. Si un détail gêne : `igor.bureau.habillage.enable = false;`.
 { config, lib, pkgs, ... }:
 
 let
@@ -42,7 +42,8 @@ let
     @define-color sidebar_backdrop_color #${c.bosseBas};
     @define-color card_bg_color rgba(255, 255, 255, 0.055);
     @define-color card_fg_color #${c.texte};
-    @define-color popover_bg_color #${c.bosseBas};
+    /* les menus, en verre fumé : Hyprland floute derrière (« popups », hyprland.nix) */
+    @define-color popover_bg_color rgba(28, 28, 28, 0.76);
     @define-color popover_fg_color #${c.texte};
     @define-color dialog_bg_color #${c.bosseBas};
     @define-color dialog_fg_color #${c.texte};

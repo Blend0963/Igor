@@ -32,7 +32,15 @@ var TRAITS = {
     bluetooth: "<path d='M7 7.500l10 9-5 4.500V3l5 4.500-10 9'/>",
     avion: "<path d='M12 2.500c.9 0 1.600 1 1.600 2.500v4.300l7.400 4.700v2l-7.400-2.300v4.100l2.100 1.600v1.600l-3.700-1-3.700 1v-1.600l2.100-1.600v-4.100l-7.400 2.300v-2l7.400-4.700V5c0-1.500.7-2.500 1.600-2.500z'/>",
     maison: "<path d='M4 11l8-6.5 8 6.5v8.5h-5.500v-5.500h-5v5.500H4z'/>",
-    retour: "<path d='M15 5.5L8.500 12l6.500 6.500'/>"
+    retour: "<path d='M15 5.5L8.500 12l6.500 6.500'/>",
+    // la force du signal : le point, puis un, deux arcs (le pictogramme « wifi » entier est le plus fort)
+    wifi1: "<path d='M12 19.500h.01'/>",
+    wifi2: "<path d='M8.700 16.300a4.800 4.800 0 0 1 6.600 0M12 19.500h.01'/>",
+    wifi3: "<path d='M5.500 13a9.500 9.500 0 0 1 13 0M8.700 16.300a4.800 4.800 0 0 1 6.600 0M12 19.500h.01'/>",
+    casque: "<path d='M4.500 15v-3a7.500 7.500 0 0 1 15 0v3'/><rect x='3.500' y='14' width='4' height='6.500' rx='1.600'/><rect x='16.500' y='14' width='4' height='6.500' rx='1.600'/>",
+    souris: "<rect x='7' y='3' width='10' height='18' rx='5'/><path d='M12 7v3'/>",
+    loupe: "<circle cx='10.800' cy='10.800' r='6.300'/><path d='M15.500 15.500l5 5'/>",
+    voir: "<path d='M3 12c2.500-4.200 5.500-6.300 9-6.300s6.500 2.100 9 6.300c-2.500 4.200-5.500 6.300-9 6.300S5.500 16.200 3 12z'/><circle cx='12' cy='12' r='2.600'/>"
 };
 
 function svg(nom, rouge, vert, bleu, opacite, trait) {

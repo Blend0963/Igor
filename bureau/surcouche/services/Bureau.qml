@@ -32,6 +32,7 @@ Singleton {
     Component.onCompleted: {
         if (["conversation", "voix", "reglage", "volet-fil", "volet-fils", "volet-maj", "volet-maj-pause"].indexOf(demande) >= 0) ouvrir("volet");
         else if (demande === "lanceur-fils" || demande === "lanceur-maison") ouvrir("lanceur");
+        else if (demande === "rapide-wifi" || demande === "rapide-wifi-cle" || demande === "rapide-bluetooth") ouvrir("rapide");
         else if (demande === "indicateur") { indicVisible = true; }
         else ouvrir(demande);
     }
