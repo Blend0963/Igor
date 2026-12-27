@@ -1,5 +1,6 @@
 ## 0.113.0 — Les pages d'Igor en fenêtre, sur le portable
 
+- **Un script d'installation pour le portable** (`bureau/nixos/installer-igor.sh`) : après l'installateur graphique de NixOS, il pose les fichiers d'Igor, vérifie ce que l'installateur a fait (disque chiffré, pas de bureau concurrent), pose vos réglages et construit le bureau, tout ce qui est risqué éteint. `… tunnel` allume ensuite le tunnel après avoir vérifié la forme du fichier WireGuard, sans jamais l'afficher. Il n'efface aucun disque, n'écrit aucun secret et ne redémarre pas. Essayé sur un banc (dossier à la place de `/etc/nixos`, configuration évaluée), jamais sur un vrai portable.
 - **Une fenêtre « Igor » sur le PC** (Super + G) : les pages que vous connaissez du téléphone, dans une vraie fenêtre, avec une colonne à gauche pour passer de l'une à l'autre. Il faut un PC administrateur.
 - **Fils** : lire, écrire (la réponse s'écrit sous vos yeux, avec « Arrêter »), chercher, renommer, épingler, supprimer. Igor Code s'y lit et s'y continue, en texte seulement : il travaille chez Igor, jamais sur le portable.
 - **Mémoire** : lire, chercher, corriger, ajouter, oublier et rétablir un souvenir.

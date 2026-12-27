@@ -38,6 +38,16 @@ sudo nixos-rebuild switch
 
 ## 2. Poser les deux fichiers d'Igor
 
+> **Plus court : le script.** `installer-igor.sh` fait les étapes 1, 2 et 4 à votre place, avec le tunnel et les modules risqués éteints, puis `sudo bash installer-igor.sh tunnel` allume le tunnel une fois le fichier de l'étape 3 déposé :
+>
+> ```sh
+> curl -fsSL -o installer-igor.sh https://raw.githubusercontent.com/Blend0963/Igor/master/bureau/nixos/installer-igor.sh
+> less installer-igor.sh      # lisez-le avant de le lancer
+> sudo bash installer-igor.sh
+> ```
+>
+> Il n'efface aucun disque, n'écrit aucun secret et ne redémarre pas. Jamais essayé sur un vrai portable. La suite de ce guide décrit les mêmes étapes à la main.
+
 ```sh
 cd /etc/nixos
 sudo curl -L -o flake.nix https://raw.githubusercontent.com/Blend0963/Igor/master/bureau/nixos/EXEMPLE-flake.nix
