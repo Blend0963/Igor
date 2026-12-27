@@ -107,6 +107,8 @@ export interface Personne {
    * (fils-routes.ts) : la borne reste ici pour que, si une porte en rouvrait un jour, le tour ne soit jamais entier.
    */
   portee?: DeviceReach;
+  /** La demande vient d'un PC (rôle `bureau`), même administrateur : le tour ne commande jamais la serrure (llm/serrure-pc.ts). */
+  sansSerrure?: boolean;
 }
 
 export const FILS_LIMITES = {
@@ -730,6 +732,7 @@ export class Fils {
       codeMode: proprio && f.mode === "code" && !p.portee,
       // Le PC : un tour d'appareil, à la portée de son rôle (liste courte d'outils, rien d'appris).
       ...(p.portee ? { fromDevice: p.portee } : {}),
+      ...(p.sansSerrure ? { sansSerrure: true } : {}),
       threadMemory: f.memoire === "partagee" ? "shared" : "isolated",
       signal: live.signal,
       ...(persona ? { customPrompt: persona } : {}),

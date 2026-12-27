@@ -18,6 +18,8 @@ Nice=5
 MemoryHigh=128M
 MemoryMax=256M
 TasksMax=64
+# Aucune image mémoire en cas de plantage : ce que le service garde en mémoire seulement n'ira pas au disque.
+LimitCORE=0
 
 [Install]
 WantedBy=default.target

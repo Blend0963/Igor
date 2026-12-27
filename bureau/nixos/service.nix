@@ -122,6 +122,8 @@ in
         # Le service n'a besoin d'aucun privilège et n'en gagne aucun.
         NoNewPrivileges = true;
         UMask = "0077";
+        # Aucune image mémoire en cas de plantage : la dernière vue de la maison n'est gardée qu'en mémoire.
+        LimitCORE = 0;
         Nice = 5;
         # Le dossier de configuration est toujours ~/.config/igor, celui que l'unité d'avant a préparé et que
         # l'enfermement laisse voir, quel que soit le XDG_CONFIG_HOME de la session.

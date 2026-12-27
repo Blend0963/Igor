@@ -16,7 +16,7 @@ import urllib.request
 from typing import Iterator
 
 from .fils import FILS_MAX, id_fil_valide, recherche_propre
-from .maison import action_propre, question_propre
+from .maison import action_propre, code_alarme_propre, confirme_propre, id_valide, mode_propre, question_propre
 from .signature import Cle, entetes
 from .sse import Lecteur
 
@@ -37,6 +37,9 @@ TOUR_DUREE_S = 180              # et sa durée (le cœur s'arrête à 90 s)
 MORCEAU = 4096
 VOIX_MAX = 2 * 1024 * 1024      # un enregistrement de la voix (≈ 60 s en 16 kHz mono 16 bits)
 DELAI_VOIX_S = 45               # l'envoi du son et sa transcription
+VUE_MAX = 512 * 1024            # toute la maison en une vue (30 pièces de 40 tuiles au plus)
+PLAN_MAX = 320 * 1024           # le plan (256 Kio au plus côté site) et son enveloppe
+PLAN_ECRITURE_MAX = 64 * 1024   # la borne du site pour une écriture du plan
 FIL_MAX = 2 * 1024 * 1024       # un fil relu en entier (le service n'en garde que les derniers messages)
 FIL_LIGNE_MAX = 512 * 1024      # une ligne du flux d'un fil (la dernière porte la réponse entière)
 FIL_TOUR_MAX = 2 * 1024 * 1024  # le flux d'une réponse en entier
@@ -308,6 +311,51 @@ class Site:
     def maison_action(self, identifiant: str, action: str, valeur=None) -> dict:
         """`basculer`, ou `regler` avec une valeur de 0 à 100 (lampes et volets) : `{ok, tuile}`."""
         return self._appel("POST", "/site/app/bureau/maison/action", _corps(action_propre(identifiant, action, valeur)))
+
+    # --- la fenêtre « Maison » (PC administrateur) -----------------------------
+    # Mêmes règles : ce que ces routes rendent est brut, le service le réduit (maison.py, plan.py) avant la prise.
+    # Un 409 du site (« à confirmer », « le plan a changé ») arrive comme `SiteErreur(409, corps)` : rendu tel quel.
+
+    def maison_vue(self) -> dict:
+        """Toute la maison en une réponse : pièces, tuiles, sécurité (lecture), ambiances, dehors, jour."""
+        return self._appel("GET", "/site/app/bureau/maison/vue", maxi=VUE_MAX)
+
+    def maison_action_vue(self, corps: dict) -> dict:
+        """`POST …/maison/action` étendu (`quoi`, `confirme`) ; le corps vient de `maison.action_vue_propre`."""
+        return self._appel("POST", "/site/app/bureau/maison/action", _corps(corps))
+
+    def maison_ambiance(self, identifiant: str, confirme=None) -> dict:
+        if not id_valide(identifiant):
+            raise ValueError("ambiance inconnue")
+        jeton = confirme_propre(confirme)
+        return self._appel("POST", "/site/app/bureau/maison/ambiance", _corps({"id": identifiant, **({"confirme": jeton} if jeton else {})}))
+
+    def maison_eteindre(self) -> dict:
+        """« Tout éteindre » : le site choisit les lampes ; aucune liste ne part du PC."""
+        return self._appel("POST", "/site/app/bureau/maison/eteindre", b"{}")
+
+    def maison_alarme(self, mode: str, confirme=None) -> dict:
+        """Armer, dans un mode que la vue a rendu. Jamais désarmer par ici."""
+        jeton = confirme_propre(confirme)
+        return self._appel("POST", "/site/app/bureau/maison/alarme", _corps({"mode": mode_propre(mode), **({"confirme": jeton} if jeton else {})}))
+
+    def alarme_desarmer(self, code: str) -> dict:
+        """La route comptée du téléphone. Le code est tapé à chaque fois ; il n'est ni gardé ni écrit ici."""
+        return self._appel("POST", "/site/app/alarme/desarmer", _corps({"code": code_alarme_propre(code)}))
+
+    def plan(self) -> dict:
+        """`{plan, rev, modifiable}` ; 256 Kio de plan au plus."""
+        return self._appel("GET", "/site/app/toile/plan", maxi=PLAN_MAX)
+
+    def plan_appareils(self) -> dict:
+        return self._appel("GET", "/site/app/toile/plan/appareils")
+
+    def plan_ecrire(self, corps: dict) -> dict:
+        """`PUT /site/app/toile/plan {rev, emplacements, meubles}` (64 Kio au plus côté site) : `{ok, rev}`."""
+        octets = _corps(corps)
+        if len(octets) > PLAN_ECRITURE_MAX:
+            raise ValueError("le plan à écrire est trop gros")
+        return self._appel("PUT", "/site/app/toile/plan", octets)
 
     def voix(self, son: bytes) -> dict:
         """Un enregistrement WAV (16 kHz, mono, 16 bits), 2 Mo au plus, à transcrire : `{texte}`."""

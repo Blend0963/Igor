@@ -108,7 +108,23 @@ Panneau {
 
             // la pièce : un appui bascule ; pour une lampe ou un volet, la glissière vient dessous
             // (un appui maintenu ou un clic droit la montre sans rien basculer)
-            Etiquette { visible: Maison.grille.length > 0; text: "La pièce" + (Maison.nom !== "" ? " · " + Maison.nom : ""); topPadding: 4; x: 2 }
+            // (à droite du titre : « Toute la maison », qui ouvre la fenêtre Maison si elle est installée)
+            Item {
+                visible: Maison.grille.length > 0
+                width: parent.width; height: titrePiece.height
+                Etiquette { id: titrePiece; text: "La pièce" + (Maison.nom !== "" ? " · " + Maison.nom : ""); topPadding: 4; x: 2; width: Math.min(implicitWidth, parent.width - (toute.visible ? toute.width + 12 : 0) - 2) }
+                Item {
+                    id: toute
+                    visible: Fenetre.presente
+                    anchors.right: parent.right; anchors.rightMargin: 2
+                    anchors.verticalCenter: titrePiece.verticalCenter; anchors.verticalCenterOffset: 2
+                    width: motToute.implicitWidth + 20; height: 22
+                    opacity: zoneToute.pressed ? 0.6 : 1
+                    Texte { id: motToute; anchors.verticalCenter: parent.verticalCenter; text: "Toute la maison"; font.pixelSize: 13; color: zoneToute.containsMouse ? Theme.texte : Theme.doux }
+                    Icone { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; taille: 13; nom: "chevron"; couleur: zoneToute.containsMouse ? Theme.texte : Theme.doux }
+                    MouseArea { id: zoneToute; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true; onClicked: { Bureau.fermer(); Fenetre.ouvrir(0); } }
+                }
+            }
             Grid {
                 id: piece
                 visible: Maison.grille.length > 0

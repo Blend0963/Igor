@@ -1,0 +1,97 @@
+# La fenêtre « Maison » d'Igor : la commande « igor-fenetre », son moteur web, sa cloison.
+#
+# CE QUE C'EST : une fenêtre ordinaire (Super + M) qui montre la maquette de la maison, la même que celle du mur, et
+# permet d'allumer, d'éteindre, de régler. Le code est dans bureau/fenetre/ : un petit hôte (Python, Qt WebEngine) et
+# une page EMBARQUÉE, copiée ici dans le magasin Nix. Elle ne parle qu'au service d'Igor de la session, par sa prise.
+#
+# CE QUI L'ENFERME (bureau/fenetre/igor-fenetre.sh, le gabarit rempli ci-dessous) : bubblewrap. Dedans, ni réseau
+# (pas même la boucle locale), ni dossier personnel, ni clés, ni bus de session ; le magasin en lecture seule, la
+# prise du service, l'affichage Wayland, la carte graphique. Le bac à sable de Chromium reste actif à l'intérieur,
+# et l'hôte refuse de démarrer si on tente de le couper.
+#
+# LE POIDS : Qt WebEngine pèse environ 0,9 Go sur le disque. `igor.bureau.maison.enable = false` l'évite : la
+# surcouche garde alors ses pastilles et son volet, sans la fenêtre.
+#
+# ESSAYÉ (bureau/fenetre/banc/banc.sh, compositeur sans écran, compte sans droits) : la fenêtre dans cette même
+# cloison, le bac à sable de Chromium actif, une page hostile qui ne sort pas, une seule fenêtre, l'écran verrouillé.
+# NON ESSAYÉ ICI : la construction de ce paquet par Nix (seulement son évaluation), la carte graphique d'un vrai
+# portable à travers la cloison (les trois lignes « dri » et « /sys » du gabarit), Hyprland lui-même.
+{ config, lib, pkgs, ... }:
+
+let
+  cfg = config.igor.bureau;
+
+  # Le code de l'hôte, et la page : deux dossiers du dépôt copiés tels quels (ni les essais, ni le banc).
+  code = builtins.path {
+    path = ../fenetre;
+    name = "igor-fenetre-code";
+    filter = chemin: type:
+      let relatif = lib.removePrefix (toString ../fenetre + "/") (toString chemin); in
+      relatif == "igor_fenetre" || (lib.hasPrefix "igor_fenetre/" relatif && (lib.hasSuffix ".py" relatif));
+  };
+  page = builtins.path { path = ../fenetre/page; name = "igor-fenetre-page"; };
+
+  python = pkgs.python3.withPackages (p: [ p.pyside6 ]);
+  # Les polices de la page : Barlow et Rubik, plus Noto pour les signes qu'elles n'ont pas. Rien d'autre n'est lu.
+  polices = pkgs.makeFontsConf { fontDirectories = [ pkgs.barlow pkgs.rubik pkgs.noto-fonts ]; };
+
+  gabarit = builtins.readFile ../fenetre/igor-fenetre.sh;
+  commande = pkgs.writeTextFile {
+    name = "igor-fenetre";
+    executable = true;
+    destination = "/bin/igor-fenetre";
+    text = builtins.replaceStrings
+      [ "#!/bin/sh" "@chemin@" "@bwrap@" "@python@" "@paquet@" "@page@" "@polices@" " @plus@" ]
+      [ "#!${pkgs.runtimeShell}" "${pkgs.coreutils}/bin" (lib.getExe pkgs.bubblewrap) "${python}/bin/python3" "${code}" "${page}" "${polices}" "" ]
+      gabarit;
+    checkPhase = ''
+      ${pkgs.stdenv.shellDryRun} "$target"
+      if grep -q '@[a-z]*@' "$target"; then echo "igor-fenetre : un mot du gabarit n'a pas été rempli" >&2; exit 1; fi
+      if grep -q -- 'no-sandbox\|DISABLE_SANDBOX' "$target"; then echo "igor-fenetre : le bac à sable ne se coupe pas" >&2; exit 1; fi
+    '';
+    meta.mainProgram = "igor-fenetre";
+  };
+in
+{
+  options.igor.bureau.maison = {
+    enable = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        La fenêtre « Maison » (Super + M) : la maquette de la maison sur le PC. Elle ajoute un moteur web embarqué
+        (Qt WebEngine, environ 0,9 Go sur le disque), enfermé sans réseau ni dossier personnel. `false` : pas de
+        fenêtre, pas de moteur web ; les pastilles et le volet de la surcouche restent.
+      '';
+    };
+    permissions = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Les permissions de Hyprland pour la fenêtre « Maison » : son programme ne peut ni capturer l'écran ni lire la
+        position du pointeur. Tout le reste garde le comportement d'avant (captures par Impr, partage d'écran,
+        verrouillage). `false` : Hyprland ne tient aucune permission, comme avant la 0.112.0. Non essayé sur un vrai
+        Hyprland (seulement accepté par « Hyprland --verify-config ») : si une capture d'écran se met à demander
+        une confirmation ou rend une image noire, mettez `false` et signalez-le.
+      '';
+    };
+    binaires = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      readOnly = true;
+      internal = true;
+      description = "Les programmes de la fenêtre tels que Hyprland les voit (expressions régulières sur leur chemin réel).";
+    };
+    commande = lib.mkOption {
+      type = lib.types.nullOr lib.types.package;
+      readOnly = true;
+      internal = true;
+      description = "La commande « igor-fenetre » (ou rien si la fenêtre est éteinte) : pour Hyprland et la surcouche.";
+    };
+  };
+
+  config = {
+    igor.bureau.maison.commande = if cfg.enable && cfg.maison.enable then commande else null;
+    # L'interprète réel (celui que lance l'enveloppe « withPackages » : c'est lui que Hyprland voit) et le moteur web.
+    igor.bureau.maison.binaires = [ (lib.escapeRegex pkgs.python3.interpreter) ".*/libexec/QtWebEngineProcess" ];
+    environment.systemPackages = lib.mkIf (cfg.enable && cfg.maison.enable) [ commande ];
+  };
+}

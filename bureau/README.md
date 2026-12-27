@@ -29,6 +29,8 @@ Le portable visé est un Framework 13 (AMD 7040) sous NixOS, avec le bureau Hypr
 | `nixos/outils.nix` | les petites commandes : `igor-surcouche`, `igor-capture`, `igor-presse-papiers`, `igor-ligne-verrou` |
 | `nixos/essai-coupe-circuit.sh` | l'essai des règles du coupe-circuit, dans un réseau isolé |
 | `nixos/essai-surcouche.sh` | l'essai du branchement : Hyprland vérifie la configuration produite, la surcouche accepte chaque geste des raccourcis |
+| `nixos/fenetre.nix`, `nixos/essai-fenetre.sh` | la fenêtre « Maison » : la commande `igor-fenetre`, sa cloison (bubblewrap), l'option `igor.bureau.maison.enable` ; l'essai du branchement et de la cloison construite |
+| `fenetre/` | la fenêtre « Maison » (Super + M) : un hôte Qt WebEngine (`igor_fenetre/`), une page embarquée (`page/`), le gabarit de la cloison (`igor-fenetre.sh`), les essais (`test/`, `banc/`) : voir plus bas |
 | `surcouche/` | la surcouche du bureau (barre, volet, réglages rapides, lanceur, notifications), en QML pour Quickshell : voir [`surcouche/README.md`](surcouche/README.md) |
 
 Le module fournit les outils dont le service a besoin (`notify-send`, `iw`, `pactl`, `loginctl`) ; un outil qui manque n'arrête jamais le service, la valeur manque, c'est tout. Sous NixOS il n'y a pas de « mises à jour en attente » : le service dit à la place **la version du système en service** (son numéro, sa date) et **le nombre de versions gardées**, lus sans privilège ni commande dans `/nix/var/nix/profiles`.
@@ -42,6 +44,29 @@ nix eval .#nixosConfigurations.exemple.config.system.build.toplevel.drvPath
 nix eval --raw '.#nixosConfigurations.exemple.config.environment.etc."igor/hyprland.lua".text'   # ce que lira Hyprland
 nix shell nixpkgs#hyprland nixpkgs#sway -c bash nixos/essai-surcouche.sh                          # Hyprland la vérifie, la surcouche répond aux gestes
 ```
+
+### La fenêtre « Maison » (`fenetre/`)
+
+**Super + M** ouvre une fenêtre ordinaire qui montre la maquette de la maison, la même que celle du mur : une pastille par appareil (clic : allumer ou éteindre ; clic droit ou clic long : la fiche), les pièces (touches 1 à 9, Échap), les ambiances, l'alarme (armer d'un clic, désarmer avec le code tapé à chaque fois), et un mode « Placer » réservé à l'administrateur. Rien de la maison n'est dans ce dépôt : le plan, les pièces et les appareils arrivent du site d'Igor, par le service du PC.
+
+Comment c'est tenu :
+
+- **La page est embarquée** (`fenetre/page/`, copiée dans le magasin Nix). L'hôte la sert par un schéma interne, depuis une table fixe de fichiers ; toute autre demande du moteur web est bloquée ; politique de contenu stricte, pas d'`eval`, pas de navigation, pas de fenêtre fille, pas de téléchargement. Les données du site n'y entrent que comme des données (textes posés par `textContent`).
+- **Le pont** (`igor_fenetre/pont.py`) ne relaie que les huit commandes de la maison, à arguments de forme fixe ; le service borne et nettoie le reste. Le code de l'alarme le traverse et n'est gardé nulle part.
+- **La cloison** (`fenetre/igor-fenetre.sh`, bubblewrap) : ni réseau, ni dossier personnel, ni clés ; seulement le magasin, la prise réservée à la fenêtre (`$XDG_RUNTIME_DIR/igor/fenetre/prise`, qui n'accepte que les commandes de la maison et « session » : ni `parler`, ni les fils, ni la voix, ni le téléphone), l'affichage. **Le bac à sable de Chromium reste actif à l'intérieur** ; l'hôte refuse de démarrer si l'environnement veut le couper.
+- **Sans tunnel** : la dernière vue, estompée, gardée en mémoire seulement ; aucun geste, un bouton « Réessayer ». **Écran verrouillé** : la fenêtre se vide.
+- `fenetre/page/maquette.js` est **fabriqué** (`node bureau/fenetre/assembler.mjs`) à partir du moteur du mur (`cards/src/wall/toile/toile-maquette.js`) : ne pas le modifier à la main ; `--check` dit s'il est à jour.
+
+Les essais, et ce qu'ils prouvent :
+
+```sh
+python3 -m pytest -q bureau/tests                                   # le service, le pont, le thème, la page sans rien d'interdit
+NODE_PATH=$(npm root -g) node bureau/fenetre/test/page.mjs         # la page dans Chromium, faux pont, maison inventée ; captures dans fenetre/banc/captures/
+nix shell nixpkgs#sway nixpkgs#grim nixpkgs#bubblewrap nixpkgs#nodejs -c bash bureau/fenetre/banc/banc.sh   # le vrai hôte dans sa cloison (IGOR_BANC_PYTHON : un Python avec PySide6)
+cd bureau && bash nixos/essai-fenetre.sh                           # le raccourci, la commande construite, une sonde dans la cloison construite
+```
+
+**Non essayé ici** : la maquette en 3D dans Qt WebEngine (le conteneur d'essai n'a ni carte graphique ni EGL : le banc de l'hôte tourne avec `--disable-gpu`, drapeau du banc seulement, et la fenêtre y montre ses tuiles ; la maquette est essayée dans Chromium par `page.mjs`), la carte graphique à travers la cloison, Hyprland en vrai, le site réel. **Le poids** : Qt WebEngine pèse environ 0,9 Go ; `igor.bureau.maison.enable = false;` l'évite.
 
 ### La surcouche (Quickshell)
 

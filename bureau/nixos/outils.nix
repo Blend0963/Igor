@@ -1,5 +1,5 @@
 # Les petites commandes du bureau. Chacune fait une seule chose et se lit en entier.
-{ lib, pkgs, cfg, systemd, usbguard ? null, tunnel ? null, maj ? null }:
+{ lib, pkgs, cfg, systemd, usbguard ? null, tunnel ? null, maj ? null, fenetre ? null }:
 
 let
   # La surcouche copiée dans le magasin Nix, sans son banc d'essai ni ses notices (ou rien du tout).
@@ -27,6 +27,8 @@ let
     tunnel # igor-tunnel reprise : le seul geste de la pastille « Hors tunnel » (la fenêtre du système demande le mot de passe)
   ] ++ lib.optionals (maj != null) [
     maj # igor-maj-terminal : le bouton « Mettre à jour » du volet ouvre un terminal sur « igor-maj » (aucun argument)
+  ] ++ lib.optionals (fenetre != null) [
+    fenetre # igor-fenetre maison [--piece N] : la fenêtre « Maison » (liste d'arguments fixe, voir services/ouvrir.js)
   ] ++ lib.optionals (usbguard != null) [
     usbguard # usbguard watch | list-devices --blocked ; « pkexec usbguard allow-device <numéro> » (pkexec : celui du
     # système, /run/wrappers/bin, déjà sur le chemin de la session ; voir services/Usb.qml)

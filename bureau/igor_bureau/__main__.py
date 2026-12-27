@@ -21,6 +21,24 @@ ATTENTE_CONFIRMATION_S = 600
 PAUSE_CONFIRMATION_S = 3
 
 
+def sans_image_memoire() -> None:
+    """Aucune image mémoire en cas de plantage : la dernière vue de la maison, le plan et le code de l'alarme, gardés
+    en mémoire seulement, n'iraient pas au disque par ce chemin (en plus de LimitCORE=0 de l'unité systemd)."""
+    try:
+        import resource
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    except (ImportError, OSError, ValueError):
+        pass
+
+
+def prises(execution, bureau, log=None) -> list:
+    """Les deux prises du service : l'entière (la surcouche, la commande `igor`), et celle de la fenêtre « Maison »,
+    seule dans son dossier `fenetre/` (c'est ce dossier, et lui seul, que la cloison de la fenêtre reçoit) et où le
+    service ne sert que les commandes de la fenêtre."""
+    return [Prise(str(execution / "prise"), bureau.commander, log=log),
+            Prise(str(execution / "fenetre" / "prise"), bureau.commander_fenetre, log=log)]
+
+
 def _journal(ligne: str) -> None:
     print(ligne, file=sys.stderr, flush=True)     # journald, par systemd
 
@@ -84,6 +102,7 @@ def appairer(args, creer_site, dormir, sortie, monotone, saisir, env, saisir_cod
 
 def service(creer_site, sortie, env) -> int:
     from .capteurs_reels import CapteursReels
+    sans_image_memoire()
     try:
         dossier = config.dossier_config(env)
         hote, device_id = config.lire_appareil(dossier)
@@ -106,12 +125,13 @@ def service(creer_site, sortie, env) -> int:
     actions = Actions(env=env, verrouille=lambda: capteurs.session() == "verrouille")
     bureau = Bureau(site, Releveur(capteurs, log=_journal), reglages, FichierEtat(execution / "etat.json"), actions, log=_journal,
                     enregistrement=Enregistrement(execution / NOM_VOIX), session=capteurs.session)
-    prise = Prise(str(execution / "prise"), bureau.commander, log=_journal)
+    les_prises = prises(execution, bureau, log=_journal)
     arret = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: arret.set())
     Enregistrement(execution / NOM_VOIX).effacer()       # un enregistrement resté d'une session d'avant
-    prise.ouvrir()
+    for prise in les_prises:
+        prise.ouvrir()
     _journal(f"igor-bureau {__version__} : service lancé" + ("" if reglages.wifi_maison else " (aucun Wi-Fi de la maison réglé : ce PC ne sera jamais dit « à la maison »)"))
     threading.Thread(target=bureau.boucle_etat, args=(arret,), daemon=True, name="igor-etat").start()
     # Le flux attend le site dans son propre fil : l'arrêt (SIGTERM) n'a pas à attendre la fin d'une lecture.
@@ -119,7 +139,8 @@ def service(creer_site, sortie, env) -> int:
     try:
         arret.wait()
     finally:
-        prise.fermer()
+        for prise in les_prises:
+            prise.fermer()
         bureau.fermer()
     return 0
 

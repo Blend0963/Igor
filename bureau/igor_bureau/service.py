@@ -15,8 +15,11 @@ from .capteurs import Releve
 from .client import Refuse, Silence, SiteErreur
 from .etat import concentration_propre, contenu_fichier, corps_etat, hors_tunnel as lire_hors_tunnel, lire_mise_a_jour, position_propre, reponse_position_propre, telephone_propre
 from .fils import ERREUR_MAX, FILS_MAX, evenement_propre, fil_propre, id_fil_valide, recherche_propre, resumes_propres
-from .maison import RESULTATS_MAX, action_propre, question_propre, reponse_piece_propre, tuile_propre, tuiles_propres, une_ligne
+from .derniere_vue import DerniereVue
+from .maison import (RESULTATS_MAX, action_vue_propre, alarme_propre, appareils_propres, code_alarme_propre, confirme_propre, id_valide,
+                     mode_propre, question_propre, reponse_piece_propre, tuile_propre, tuile_vue_propre, tuiles_propres, une_ligne, vue_propre)
 from .ordres import Ordres
+from .plan import PlanFaux, appliquer, changements_propres, plan_propre, rev_propre
 from .texte import texte_net
 from .voix import PasDEnregistrement, finaliser
 
@@ -32,6 +35,7 @@ ATTENTES_S = (5, 10, 30, 60)
 TEXTE_MAX = 2000
 DUREES = (60, 120)
 VOIX_TEXTE_MAX = 500       # la borne du contrat pour une transcription
+QUESTION_CONFIRME_MAX = 200  # la question d'une action à confirmer
 
 
 def code_erreur(e: Exception) -> str:
@@ -47,6 +51,12 @@ def code_erreur(e: Exception) -> str:
     if isinstance(e, ValueError):
         return "requete_invalide"
     return "erreur"
+
+
+# Ce que sert la prise réservée à la fenêtre « Maison » (`Bureau.commander_fenetre`) : ses huit commandes, et
+# « session » (son hôte vide la page écran verrouillé). La même liste que le pont de l'hôte (fenetre/igor_fenetre/pont.py).
+COMMANDES_FENETRE = ("maison_vue", "maison_plan", "maison_action", "maison_ambiance", "maison_eteindre", "maison_alarme",
+                     "maison_appareils", "maison_placer", "session")
 
 
 class Bureau:
@@ -75,6 +85,7 @@ class Bureau:
         self._enregistrement = enregistrement      # le seul fichier de voix que le service accepte de lire (voix.py)
         self._une_voix = threading.Lock()
         self._session = session                    # l'état de la session relu À L'INSTANT (actif, verrouille, veille), ou rien
+        self._derniere = DerniereVue()             # la dernière vue de la maison : en mémoire seulement, jamais sur le disque
         self.ordres = Ordres(site, actions, self._poser_concentration, log=self._log)
 
     # --- le lien avec le site -----------------------------------------------
@@ -273,13 +284,25 @@ class Bureau:
                      "silence": self._c_silence, "attente": self._c_attente, "concentration": self._c_concentration,
                      "piece": self._c_piece, "maison": self._c_maison, "maison_action": self._c_maison_action, "voix": self._c_voix,
                      "fils": self._c_fils, "fil": self._c_fil, "fil_nouveau": self._c_fil_nouveau, "fil_message": self._c_fil_message,
-                     "fil_arreter": self._c_fil_arreter, "session": self._c_session}.get(commande if isinstance(commande, str) else "")
+                     "fil_arreter": self._c_fil_arreter, "session": self._c_session,
+                     "maison_vue": self._c_maison_vue, "maison_plan": self._c_maison_plan, "maison_ambiance": self._c_maison_ambiance,
+                     "maison_eteindre": self._c_maison_eteindre, "maison_alarme": self._c_maison_alarme,
+                     "maison_appareils": self._c_maison_appareils, "maison_placer": self._c_maison_placer}.get(commande if isinstance(commande, str) else "")
             if faire is None:
                 return {"ok": False, "erreur": "commande_inconnue"}
             return faire(requete, ecrire)
         except Exception as e:  # noqa: BLE001
             self._noter_erreur(e)
             return {"ok": False, "erreur": code_erreur(e)}
+
+    def commander_fenetre(self, requete, ecrire) -> dict:
+        """La prise RÉSERVÉE à la fenêtre « Maison » (celle, et la seule, que sa cloison reçoit) : les commandes de la
+        fenêtre et « session », rien d'autre. Un hôte compromis n'y trouve ni `parler`, ni les fils, ni la voix, ni le
+        téléphone, ni l'état du bureau : le refus est ici, dans le service, pas seulement dans le pont de l'hôte."""
+        commande = requete.get("commande") if isinstance(requete, dict) else None
+        if not isinstance(commande, str) or commande not in COMMANDES_FENETRE:
+            return {"ok": False, "erreur": "commande_inconnue"}
+        return self.commander(requete, ecrire)
 
     def _c_etat(self, requete, ecrire) -> dict:
         return {"ok": True, "etat": self._contenu()}
@@ -340,7 +363,7 @@ class Bureau:
             code = code_erreur(e)
             if code in ("hors_ligne", "refuse"):
                 self._noter_erreur(e)
-            raise _Dit(code) from None
+            raise _Dit(code, getattr(e, "statut", 0), getattr(e, "corps", None)) from None
 
     def _c_piece(self, requete, ecrire) -> dict:
         try:
@@ -361,15 +384,186 @@ class Bureau:
         return {"ok": True, "resultats": tuiles_propres(reponse.get("resultats") if isinstance(reponse, dict) else None, RESULTATS_MAX)}
 
     def _c_maison_action(self, requete, ecrire) -> dict:
+        if self._ecran_verrouille():
+            return {"ok": False, "erreur": "verrouille"}
         try:
-            corps = action_propre(requete.get("id"), requete.get("action"), requete.get("valeur"))
+            corps = action_vue_propre(requete.get("id"), requete.get("action"), requete.get("quoi"), requete.get("valeur"), requete.get("confirme"))
         except ValueError:
             return {"ok": False, "erreur": "requete_invalide"}
         try:
-            reponse = self._maison(lambda: self._site.maison_action(corps["id"], corps["action"], corps.get("valeur")))
+            if "quoi" in corps or "confirme" in corps:
+                reponse = self._maison(lambda: self._site.maison_action_vue(corps))
+            else:
+                reponse = self._maison(lambda: self._site.maison_action(corps["id"], corps["action"], corps.get("valeur")))
         except _Dit as e:
-            return {"ok": False, "erreur": e.code}
-        return {"ok": True, "tuile": tuile_propre(reponse.get("tuile") if isinstance(reponse, dict) else None)}
+            return e.reponse()
+        tuile = reponse.get("tuile") if isinstance(reponse, dict) else None
+        # Le site de la fenêtre « Maison » rend la tuile riche (elle porte `sait`) ; l'ancien, la tuile de toujours.
+        return {"ok": True, "tuile": tuile_vue_propre(tuile) if isinstance(tuile, dict) and "sait" in tuile else tuile_propre(tuile)}
+
+    # --- la fenêtre « Maison » : toute la maison, le plan, les gestes, l'alarme ---------------
+    # Écran verrouillé (ou en veille) : tout est refusé, lecture comprise. Hors ligne : la dernière vue, dite « pas
+    # fraîche », et aucune action n'est gardée pour plus tard. Le PC borné reçoit « pas_le_droit » du site.
+
+    def _ecran_verrouille(self) -> bool:
+        with self._verrou:
+            presence = self._releve.presence
+        if presence in ("verrouille", "veille"):
+            return True
+        # Relue à l'instant. Illisible (logind muet, aucune session graphique trouvée) : tenue pour verrouillée, on
+        # préfère refuser. Sans sonde du tout (aucune n'a été donnée au service), le relevé seul fait foi.
+        maintenant = self._session_maintenant()
+        return maintenant in ("verrouille", "veille") or (self._session is not None and maintenant is None)
+
+    def _maison_lue(self, appeler):
+        """Une lecture pour la fenêtre : `(reponse, None)`, ou `(None, code)` ; « pas le droit » et « refusé » oublient la
+        dernière vue (ce PC n'a plus à la montrer)."""
+        try:
+            return self._maison(appeler), None
+        except _Dit as e:
+            if e.code in ("pas_le_droit", "refuse"):
+                self._derniere.oublier()
+            return None, e.code
+
+    def _pause(self) -> bool:
+        try:
+            return self._hors_tunnel() is True
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _c_maison_vue(self, requete, ecrire) -> dict:
+        if self._ecran_verrouille():
+            return {"ok": False, "erreur": "verrouille"}
+        reponse, code = self._maison_lue(self._site.maison_vue)
+        if code is None:
+            vue, a = vue_propre(reponse), self._site.maintenant_ms()
+            self._derniere.garder_vue(vue, a)
+            return {"ok": True, "fraiche": True, "a": a, "vue": vue}
+        if code not in ("hors_ligne", "igor_indisponible"):
+            return {"ok": False, "erreur": code}
+        vue, a = self._derniere.vue()
+        return {"ok": True, "fraiche": False, "a": a, "vue": vue, "hors_tunnel": self._pause()}
+
+    def _c_maison_plan(self, requete, ecrire) -> dict:
+        if self._ecran_verrouille():
+            return {"ok": False, "erreur": "verrouille"}
+        reponse, code = self._maison_lue(self._site.plan)
+        if code is None:
+            reponse = reponse if isinstance(reponse, dict) else {}
+            plan = plan_propre(reponse.get("plan"))
+            try:
+                rev = rev_propre(reponse.get("rev")) if plan is not None else None
+            except PlanFaux:
+                plan = rev = None
+            self._derniere.garder_plan(plan, rev)
+            return {"ok": True, "fraiche": True, "plan": plan, "rev": rev, "modifiable": plan is not None and reponse.get("modifiable") is True}
+        if code not in ("hors_ligne", "igor_indisponible"):
+            return {"ok": False, "erreur": code}
+        plan, rev = self._derniere.plan()
+        return {"ok": True, "fraiche": False, "plan": plan, "rev": rev, "modifiable": False}
+
+    def _c_maison_ambiance(self, requete, ecrire) -> dict:
+        if self._ecran_verrouille():
+            return {"ok": False, "erreur": "verrouille"}
+        try:
+            if not id_valide(requete.get("id")):
+                raise ValueError("ambiance")
+            jeton = confirme_propre(requete.get("confirme"))
+        except ValueError:
+            return {"ok": False, "erreur": "requete_invalide"}
+        try:
+            self._maison(lambda: self._site.maison_ambiance(requete["id"], jeton))
+        except _Dit as e:
+            return e.reponse()
+        return {"ok": True}
+
+    def _c_maison_eteindre(self, requete, ecrire) -> dict:
+        if self._ecran_verrouille():
+            return {"ok": False, "erreur": "verrouille"}
+        try:
+            reponse = self._maison(self._site.maison_eteindre)
+        except _Dit as e:
+            return e.reponse()
+        n = reponse.get("eteintes") if isinstance(reponse, dict) else None
+        return {"ok": True, "eteintes": n if isinstance(n, int) and not isinstance(n, bool) and 0 <= n <= 1000 else 0}
+
+    def _c_maison_alarme(self, requete, ecrire) -> dict:
+        if self._ecran_verrouille():
+            return {"ok": False, "erreur": "verrouille"}
+        action = requete.get("action")
+        if action == "armer":
+            try:
+                mode, jeton = mode_propre(requete.get("mode")), confirme_propre(requete.get("confirme"))
+            except ValueError:
+                return {"ok": False, "erreur": "requete_invalide"}
+            try:
+                reponse = self._maison(lambda: self._site.maison_alarme(mode, jeton))
+            except _Dit as e:
+                return e.reponse()
+            return {"ok": True, "alarme": alarme_propre(reponse.get("alarme") if isinstance(reponse, dict) else None)}
+        if action == "desarmer":
+            return self._desarmer(requete)
+        return {"ok": False, "erreur": "requete_invalide"}
+
+    def _desarmer(self, requete) -> dict:
+        """Le code de l'alarme, tapé à chaque fois : il va au site et nulle part ailleurs. Il n'est ni gardé, ni
+        journalisé, ni rendu dans une erreur ; le site compte les essais (trois), Home Assistant seul le vérifie."""
+        try:
+            code = code_alarme_propre(requete.pop("code", None))
+        except ValueError:
+            return {"ok": False, "erreur": "requete_invalide"}
+        try:
+            self._site.alarme_desarmer(code)
+        except (SiteErreur, Silence) as e:
+            statut, corps = getattr(e, "statut", 0), getattr(e, "corps", None) or {}
+            if statut == 403 and corps.get("error") == "wrong code":
+                reste = corps.get("left")
+                return {"ok": False, "erreur": "code_faux", "reste": reste if isinstance(reste, int) and not isinstance(reste, bool) and 0 <= reste <= 3 else 0}
+            if statut == 423:
+                return {"ok": False, "erreur": "bloque"}
+            erreur = code_erreur(e)
+            if erreur in ("hors_ligne", "refuse"):
+                self._noter_erreur(e)
+            return {"ok": False, "erreur": erreur}
+        except Exception:  # noqa: BLE001 - rien d'une erreur inattendue ne remonte : son texte pourrait porter le code
+            return {"ok": False, "erreur": "erreur"}
+        finally:
+            del code
+        return {"ok": True}
+
+    def _c_maison_appareils(self, requete, ecrire) -> dict:
+        if self._ecran_verrouille():
+            return {"ok": False, "erreur": "verrouille"}
+        try:
+            return {"ok": True, "appareils": appareils_propres(self._maison(self._site.plan_appareils))}
+        except _Dit as e:
+            return e.reponse()
+
+    def _c_maison_placer(self, requete, ecrire) -> dict:
+        """« Placer » : ce qui a bougé est posé sur le dernier plan LU ICI, et le plan part entier avec son `rev`.
+        Le plan a changé ailleurs (le mur, le téléphone) : « conflit », rien n'est écrasé, la fenêtre relit."""
+        if self._ecran_verrouille():
+            return {"ok": False, "erreur": "verrouille"}
+        try:
+            changements = changements_propres({k: requete.get(k) for k in ("rev", "emplacements", "meubles") if k in requete})
+        except PlanFaux:
+            return {"ok": False, "erreur": "requete_invalide"}
+        plan, rev = self._derniere.plan()
+        if plan is None or rev != changements["rev"]:
+            return {"ok": False, "erreur": "conflit"}
+        try:
+            corps = appliquer(plan, changements)
+        except PlanFaux:
+            return {"ok": False, "erreur": "requete_invalide"}
+        try:
+            reponse = self._maison(lambda: self._site.plan_ecrire(corps))
+        except _Dit as e:
+            return {"ok": False, "erreur": "conflit" if e.statut == 409 else e.code}
+        self._derniere.garder_plan(None, None)      # à relire : le site a arrondi, et son `rev` a changé
+        try:
+            return {"ok": True, "rev": rev_propre(reponse.get("rev") if isinstance(reponse, dict) else None)}
+        except PlanFaux:
+            return {"ok": True, "rev": None}
 
     def _c_voix(self, requete, ecrire) -> dict:
         """Transcrit l'enregistrement que la surcouche vient de poser. Le service n'ouvre jamais le micro, ne lit
@@ -498,6 +692,21 @@ class Bureau:
 class _Dit(Exception):
     """Une erreur du site déjà traduite en code court."""
 
-    def __init__(self, code: str):
+    def __init__(self, code: str, statut: int = 0, corps=None):
         super().__init__(code)
         self.code = code
+        self.statut = statut
+        self.corps = corps if isinstance(corps, dict) else {}
+
+    def reponse(self) -> dict:
+        """La dernière ligne de la prise. Un 409 du site qui porte une question et un jeton : « à confirmer »."""
+        if self.statut == 409:
+            question = une_ligne(self.corps.get("question"), QUESTION_CONFIRME_MAX)
+            try:
+                jeton = confirme_propre(self.corps.get("confirme"))
+            except ValueError:
+                jeton = None
+            if question and jeton:
+                return {"ok": False, "erreur": "a_confirmer", "question": question, "confirme": jeton}
+            return {"ok": False, "erreur": "igor_indisponible"}
+        return {"ok": False, "erreur": self.code}
