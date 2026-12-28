@@ -132,3 +132,13 @@ def test_un_tunnel_coupe_ne_remonte_pas_pendant_la_pause():
     reprendre = nix[nix.index("reprendre = pkgs"):nix.index("uniteRelance =")]
     assert suspendre.index("systemctl stop") < suspendre.index("> ${etatPause}")
     assert reprendre.index("rm -f ${etatPause}") < reprendre.index("systemctl start")
+
+
+def test_seuls_la_reprise_et_un_redemarrage_terminent_la_pause():
+    nix = (RACINE / "nixos" / "tunnel.nix").read_text()
+    assert "sleep.target" not in nix and "stop --no-block" not in nix
+    unite = nix[nix.index("systemd.services.igor-tunnel-pause = {"):nix.index("systemd.services.igor-portail = {")]
+    assert "restartIfChanged = false;" in unite and unite.count("${garderPause}") == 2
+    # Sans fichier d'état, rien ne s'ouvre ; et si la reprise passe pendant ce temps, on referme.
+    garder = nix[nix.index("garderPause = pkgs"):nix.index("reprendre = pkgs")]
+    assert garder.index("|| exit 0") < garder.index("${ouvrirPause}") < garder.index("flush set")

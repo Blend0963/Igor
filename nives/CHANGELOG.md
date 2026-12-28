@@ -21,7 +21,7 @@ Le bureau du portable, et le cœur d'Igor, pour son bouton « Arrêter » et la 
 - **Copier-coller avec le navigateur isolé : Super + Maj + C.** Copiez sur le bureau, faites Super + Maj + C, puis Ctrl + V dans le navigateur isolé. Dans l'autre sens, copiez dans le navigateur isolé et refaites Super + Maj + C sans changer de fenêtre (c'est celle sous la souris qui compte). Du texte seulement ; `navigateurIsole.pressePapiers` doit être allumé.
 - **Ce qui est isolé porte un liseré de couleur** : vert pour le navigateur isolé, rouge pour la machine jetable, ambre pour Whonix, blanc pour vos machines (Boxes). En plein écran, il disparaît.
 - **Les applications X11 sont nettes.** La plupart se mettent d'elles-mêmes à la bonne taille ; une vieille application peut s'afficher petite. Avec un second écran moins agrandi, elles y paraissent plus grosses. Pour revenir en arrière : `igor.bureau.x11Net = false;`. Fermez puis rouvrez la session après la mise à jour.
-- **Le tunnel coupé reste coupé pendant une mise à jour.** Elle le remontait sans rien dire, et l'écran l'affichait toujours « Désactivé ». Une mise en veille, elle, le remet toujours en place, par sécurité.
+- **Le tunnel coupé reste coupé** jusqu'à ce que vous le repreniez, ou jusqu'au redémarrage : ni une mise à jour ni une mise en veille ne le remontent plus. La barre continue de l'afficher en rouge.
 - La page Téléphone donne la position en texte ; il n'y a pas encore de carte.
 
 ## 0.119.2 — Les applications se rouvrent, et le micro marche d'un clic
