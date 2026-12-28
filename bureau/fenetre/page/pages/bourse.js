@@ -4,11 +4,15 @@
   "use strict";
   var I = window.Igor, el = I.el, NS = "http://www.w3.org/2000/svg";
   var PERIODES = [["jour", "1 j"], ["3jours", "3 j"], ["semaine", "1 sem"], ["mois", "1 mois"], ["6mois", "6 mois"], ["an", "1 an"], ["5ans", "5 ans"]];
-  var dom = {}, etat = { valeurs: [], favoris: [], introuvables: [], choisie: null, periode: "mois", serie: null, actus: [], portefeuille: null, ajout: false, trouvees: null };
+  var dom = {}, etat = { valeurs: [], favoris: [], introuvables: [], choisie: null, periode: "mois", serie: null, actus: [], portefeuille: null, ajout: false, trouvees: null, panne: false };
 
   function pct(v) { return v === null || v === undefined ? "–" : (v >= 0 ? "+" : "−") + I.nombre(Math.abs(v), 2) + " %"; }
   function sens(v) { return v === null || v === undefined ? "" : v >= 0 ? "vert" : "rge"; }
   function prix(v, devise) { return I.nombre(v, 2) + (devise === "EUR" ? " €" : devise === "USD" ? " $" : devise && devise !== "PTS" ? " " + devise : ""); }
+  // Un fonds non coté : le jour de sa dernière valeur, à la place d'une variation qu'il n'a pas.
+  function dateFonds(v) { return v.valeur_du ? "au " + v.valeur_du.split("-").reverse().join("/") : ""; }
+  // Une valeur suivie par un code (fonds) s'affiche par son nom ; le réglage, lui, garde le code.
+  function nomDe(cle) { var v = etat.valeurs.filter(function (x) { return x.nom === cle || x.symbole === cle; })[0]; return v ? v.nom : cle; }
   function valeur() { return etat.valeurs.filter(function (v) { return v.nom === etat.choisie; })[0] || null; }
 
   function construire() {
@@ -21,8 +25,10 @@
   function charger() {
     I.demander("bourse_portefeuille").then(function (r) { if (r.ok) { etat.portefeuille = r.portefeuille; dessinerPorte(); } });
     return I.demander("bourse").then(function (r) {
-      if (!r.ok) return;
+      etat.panne = !r.ok;
+      if (!r.ok) { if (!etat.valeurs.length) dessiner(); return; }
       etat.valeurs = r.valeurs || []; etat.favoris = r.favoris || []; etat.introuvables = r.introuvables || [];
+      if (etat.choisie) etat.choisie = nomDe(etat.choisie);
       if (!valeur()) { etat.choisie = etat.valeurs.length ? etat.valeurs[0].nom : null; etat.serie = null; etat.actus = []; }
       dessiner(); if (etat.choisie) serie();
     });
@@ -51,13 +57,13 @@
       return;
     }
     c.appendChild(I.entete("Valeurs"));
-    if (!etat.valeurs.length) l.appendChild(I.rien("Aucune valeur"));
+    if (!etat.valeurs.length && !etat.introuvables.length) l.appendChild(I.rien(etat.panne ? "Cours indisponibles" : "Aucune valeur suivie"));
     etat.valeurs.forEach(function (v) {
-      var b = I.ligne({ nom: v.nom, sous: prix(v.cours, v.devise), droite: el("span", "d " + sens(v.variation), pct(v.variation)), classe: "sel valeur", choisie: v.nom === etat.choisie, action: function () { etat.choisie = v.nom; etat.serie = null; etat.actus = []; dessiner(); serie(); } });
-      b.title = v.ouvert ? "Marché ouvert" : "Marché fermé";
+      var b = I.ligne({ nom: v.nom, sous: [prix(v.cours, v.devise), dateFonds(v)].filter(Boolean).join(" · "), droite: v.valeur_du ? null : el("span", "d " + sens(v.variation), pct(v.variation)), classe: "sel valeur", choisie: v.nom === etat.choisie, action: function () { etat.choisie = v.nom; etat.serie = null; etat.actus = []; dessiner(); serie(); } });
+      b.title = v.valeur_du ? "Fonds" : v.ouvert ? "Marché ouvert" : "Marché fermé";
       l.appendChild(b);
     });
-    etat.introuvables.forEach(function (n) { l.appendChild(I.ligne({ nom: n, sous: "Introuvable", classe: "sel" })); });
+    etat.introuvables.forEach(function (n) { l.appendChild(I.ligne({ nom: n, sous: "Cours indisponible", classe: "sel" })); });
     c.appendChild(l);
   }
   function courbe(points) {
@@ -71,14 +77,14 @@
   }
   function dessinerTrace() {
     var c = I.vider(dom.trace), v = valeur();
-    if (!v) { c.appendChild(el("div", "seul", null, [I.rien("Aucune valeur")])); return; }
+    if (!v) { c.appendChild(el("div", "seul", null, [I.rien(etat.panne || etat.introuvables.length ? "Cours indisponibles" : "Aucune valeur suivie")])); return; }
     var periodes = I.segments(PERIODES, etat.periode, function (k) { etat.periode = k; etat.serie = null; dessinerTrace(); serie(); });
     periodes.classList.add("periodes"); periodes.setAttribute("aria-label", "Période");
     var retirer = I.deuxTemps(I.bouton("", "", null, "corbeille"), "Ne plus suivre ?", function () {
-      I.demander("bourse_suivre", { valeurs: etat.favoris.filter(function (n) { return n !== v.nom; }) }).then(function (r) { if (!r.ok) return I.erreur(r); etat.choisie = null; charger(); });
+      I.demander("bourse_suivre", { valeurs: etat.favoris.filter(function (n) { return n !== v.nom && n !== v.symbole; }) }).then(function (r) { if (!r.ok) return I.erreur(r); etat.choisie = null; charger(); });
     });
     retirer.title = "Ne plus suivre";
-    var t = el("div", null, null, [el("b", null, v.nom), el("div", "gros", prix(v.cours, v.devise), [el("em", sens(v.variation), pct(v.variation))])]);
+    var t = el("div", null, null, [el("b", null, v.nom), el("div", "gros", prix(v.cours, v.devise), v.valeur_du ? [] : [el("em", sens(v.variation), pct(v.variation))]), v.valeur_du ? el("div", null, dateFonds(v)) : null]);
     t.firstChild.title = v.symbole || "";
     var tete = I.entete(t, [el("div", "act", null, [periodes, retirer])]); tete.classList.add("cours");
     c.appendChild(tete);
@@ -90,8 +96,8 @@
     function rang(nom, v, devise, plus) { return I.ligne({ nom: nom, classe: "nu avoir", droite: el("span", "d", null, [el("em", sens(plus), plus === null || plus === undefined ? "" : pct(plus)), el("span", null, prix(v, devise))]) }); }
     if (p && p.lignes.length) {
       if (p.total) l.appendChild(rang("Total", p.total.valeur, p.devise, p.total.plusValuePct));
-      p.lignes.forEach(function (x) { l.appendChild(rang(x.valeur, x.valeurActuelle, x.devise, x.plusValuePct)); });
-    } else l.appendChild(I.rien("Aucune valeur"));
+      p.lignes.forEach(function (x) { l.appendChild(rang(nomDe(x.valeur), x.valeurActuelle, x.devise, x.plusValuePct)); });
+    } else l.appendChild(I.rien("Aucune part indiquée"));
     c.appendChild(l);
   }
   function dessinerActus() {

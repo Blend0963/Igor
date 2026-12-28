@@ -58,6 +58,7 @@ import { setConfigEdits } from "./llm/tool-policy.js";
 import { createDiagnostics } from "./api/diagnostics.js";
 import { createModelLister } from "./llm/model-list.js";
 import { MemoryCleanupJob } from "./jobs/memory-cleanup.js";
+import { ouvrirFonds } from "./sources/bourse-fonds.js";
 import { BalanceWatchJob } from "./jobs/balance-watch.js";
 
 // Les réglages du cœur (« Réglages d'Igor », /data/reglages.json) passent dans l'environnement
@@ -337,6 +338,7 @@ app.use((req, res, next) => {
 // merge's own duplicate check keeps a repeat from copying anything.
 // Projects and the cost counter, next to the conversation database.
 const dataDir = config.conversationStorage === "sqlite" ? path.dirname(config.conversationDbPath) : undefined;
+ouvrirFonds(dataDir ? path.join(dataDir, "fonds.json") : undefined);
 // Original files attached to threads, kept for download next to the database.
 const attachments = new AttachmentStore(dataDir ? path.join(dataDir, "attachments") : undefined);
 const workspace = new WorkspaceStore(dataDir ? path.join(dataDir, "workspace.db") : ":memory:");

@@ -10,8 +10,8 @@
  * `valeur` est ce que l'on garde dans le réglage `bourse_valeurs` : le nom français de la table (« CAC 40 »), sinon
  * le symbole exact (« AI.PA »), pour retrouver toujours la même cotation. Rien d'une réponse n'est suivi ni exécuté.
  */
-import { HOTE, json, lireParDefaut, normaliser, SYMBOLE, symboleDe, TABLE_SYMBOLES, type DepsBourse } from "./bourse.js";
-import { fondsDe, isinDe } from "./bourse-fonds.js";
+import { HOTE, json, lireParDefaut, normaliser, parIsin, SYMBOLE, symboleDe, TABLE_SYMBOLES, type DepsBourse } from "./bourse.js";
+import { isinDe } from "./bourse-fonds.js";
 
 export const RESULTATS_MAX = 6;
 export const ACTUS_MAX = 6;
@@ -85,9 +85,13 @@ export async function chercherValeurs(entree: unknown, d: DepsBourse = {}): Prom
     if (!r.length && !isinDe(q)) return { erreur: "recherche indisponible" };
   }
   // Un code ISIN que Yahoo n'a pas : un fonds non coté, trouvé par sa page publique.
-  const isin = r.length ? undefined : isinDe(q);
-  const f = isin ? await fondsDe(isin, { ...(d.lirePage ? { lire: d.lirePage } : {}), maintenant: () => now }) : undefined;
+  // Un code ISIN que Yahoo nomme sans en donner le cours : le fonds prend sa place.
+  const code = isinDe(q);
+  const isin = r.length ? undefined : code;
+  const trouve = code ? await parIsin(code, d) : undefined;
+  const f = trouve && "fonds" in trouve ? trouve.fonds : undefined;
   if (f) {
+    r.length = 0;
     const j = new Date(f.date).toISOString().slice(0, 10).split("-").reverse().join("/");
     r.push({ valeur: f.isin, nom: f.nom, place: `${f.cours.toLocaleString("fr-FR", { minimumFractionDigits: 2 })} ${f.devise === "EUR" ? "€" : f.devise} au ${j}`, type: "fonds" });
   }
