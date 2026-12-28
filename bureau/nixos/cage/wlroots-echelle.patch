@@ -84,7 +84,7 @@
  		output->requested_height = 0;
  	}
  
-@@ -1110,7 +1134,20 @@
+@@ -1110,7 +1134,22 @@
  
  	struct wlr_output_state state;
  	wlr_output_state_init(&state);
@@ -100,7 +100,9 @@
 +	}
 +	wlr_output_state_set_custom_mode(&state, (int32_t)round(1280 * output->scale),
 +		(int32_t)round(720 * output->scale), 0);
-+	if (output->scale != 1) {
++	/* IGOR_POINTS: clients see every pixel and handle the scale themselves */
++	const char *points = getenv("IGOR_POINTS");
++	if (output->scale != 1 && (points == NULL || points[0] == '\0')) {
 +		wlr_output_state_set_scale(&state, (float)output->scale);
 +	}
  

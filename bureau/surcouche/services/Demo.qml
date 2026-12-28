@@ -61,6 +61,16 @@ Singleton {
         { moi: true, texte: "Baisse la lampe du bureau.", etapes: [] },
         { moi: false, texte: "C'est fait : la lampe du bureau est à 40 %.", etapes: [{ outil: "Maison", resume: "lampe du bureau à 40 %" }] }
     ] })
+    // Des réponses mises en page : un tableau et un graphe écrits dans le texte, puis une composition.
+    readonly property var filCompose: ({ id: "00000000-0000-4000-8000-000000000001", titre: "La maison en chiffres", code: false, enCours: false, partiel: "", avant: 0, messages: [
+        { moi: true, texte: "Compare l'électricité des deux semaines", etapes: [] },
+        { moi: false, etapes: [], texte: "Vous avez consommé **un peu plus** que la semaine d'avant :\n\n| Semaine | Total | Coût |\n|---|--:|--:|\n| Celle-ci | 100 kWh | 21,50 € |\n| Avant | 92 kWh | 19,80 € |\n\n```chart\n"
+            + JSON.stringify({ type: "bar", title: "Par jour", unit: "kWh", labels: ["Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."], series: [{ name: "Celle-ci", data: [12, 14, 9, 11, 15, 21, 18] }, { name: "Avant", data: [10, 12, 13, 12, 12, 17, 16] }] }) + "\n```" },
+        { moi: true, texte: "Et maintenant ?", etapes: [] },
+        { moi: false, etapes: [], texte: "- [x] Chauffage baissé\n- [ ] Volets à fermer", composition: { suite: [{ libelle: "Par pièce", texte: "Montre-moi par pièce" }], blocs: [
+            { t: "graphe", titre: "Par usage", genre: "pie", unite: "kWh", reperes: ["Chauffage", "Eau", "Cuisine"], series: [{ nom: "", valeurs: [60, 25, 15] }], boutons: [] },
+            { t: "lignes", titre: "Encore allumé", grand: "", sous: "", lignes: [{ nom: "Lampe du bureau", detail: "40 %", etat: "Allumé", actif: true, jeton: "abcdefghijklmnopqrstuv" }], boutons: [] }] } }
+    ] })
     readonly property var echanges: [          // la conversation générale : au téléphone, puis au mur
         { moi: true, texte: "Ajoute du café à la liste de courses.", ou: null, il: 8000000 },
         { moi: false, texte: "C'est noté, le café est dans la liste de courses.", ou: null, il: 7990000 },

@@ -1,4 +1,4 @@
-# La mise à jour assistée : rien ne se met à jour tout seul, mais le portable dit quand il y a du nouveau, et une
+# La mise à jour assistée : le système ne se met pas à jour tout seul (les cloisons, si : cloisons-maj.nix), mais le portable dit quand il y a du nouveau, et une
 # commande (« igor-maj », ou le bouton « Mettre à jour » du volet, qui ouvre un terminal) montre ce qui change avant
 # de l'installer. La commande elle-même est dans igor-maj.sh (essayée à blanc par tests/test_maj.py).
 #

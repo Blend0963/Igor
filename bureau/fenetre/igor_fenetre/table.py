@@ -13,6 +13,7 @@ NOM = re.compile(r"\A[a-z]{3,12}\Z")
 COMMANDE = re.compile(r"\A[a-z_]{3,40}\Z")
 GROUPES = ("Maison", "Dehors", "Igor", "Vous", "Système")
 COMMUNS = {"/vide.html": "text/html", "/commun.css": "text/css", "/commun.js": "text/javascript", "/riche.js": "text/javascript",
+           "/graphe.js": "text/javascript", "/blocs.js": "text/javascript",
            "/table.js": "text/javascript", "/qwebchannel.js": "text/javascript"}
 
 Table = namedtuple("Table", "entrees documents commandes fichiers")

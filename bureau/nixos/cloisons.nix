@@ -11,6 +11,12 @@
 let
   nav = config.igor.portable.navigateurIsole;
   jet = config.igor.portable.machineJetable;
+  inherit (config.igor.portable.cloisons) installees; # ces deux commandes, tenues à jour (cloisons-maj.nix)
+  # L'échelle de l'écran où la fenêtre s'ouvre, dans « echelle » ; 1 dans le doute.
+  lireEchelle = ''
+    echelle="''${IGOR_ESSAI_ECHELLE:-$(LC_ALL=C ${pkgs.coreutils}/bin/timeout 2 ${hyprctl} monitors -j 2> /dev/null | ${pkgs.jq}/bin/jq -r '([.[] | select(.focused)] + .)[0].scale' 2> /dev/null)}" || echelle=1
+    case "$echelle" in [1-4]|[1-4].[0-9]*) ;; *) echelle=1 ;; esac
+  '';
   clavier = config.igor.bureau.clavier; # le navigateur isolé et la machine jetable ont le même clavier que le bureau
   cage = pkgs.callPackage ./cage { }; # retouché : il dessine à l'échelle de l'écran, et la fenêtre a un nom
   hyprctl = "${config.programs.hyprland.package}/bin/hyprctl";
@@ -236,8 +242,7 @@ let
     # Le compositeur du navigateur : une fenêtre de votre bureau. Lui parle au bureau (dont la prise lui est donnée
     # par son chemin complet) ; le navigateur ne parle qu'à lui. Son dossier de session est « $etat » : sa prise y naît.
     # Il dessine à l'échelle de l'écran où il s'ouvre (sinon le bureau étire l'image, et tout est flou). 1 dans le doute.
-    echelle="''${IGOR_ESSAI_ECHELLE:-$(LC_ALL=C ${pkgs.coreutils}/bin/timeout 2 ${hyprctl} monitors -j 2> /dev/null | ${pkgs.jq}/bin/jq -r '([.[] | select(.focused)] + .)[0].scale' 2> /dev/null)}" || echelle=1
-    case "$echelle" in [1-4]|[1-4].[0-9]*) ;; *) echelle=1 ;; esac
+    ${lireEchelle}
     code=0
     ${pkgs.coreutils}/bin/env -u DISPLAY -u WAYLAND_SOCKET \
       IGOR_ECHELLE="$echelle" IGOR_NOM_FENETRE=igor-navigateur-isole \
@@ -343,6 +348,12 @@ let
   # LIMITES : une faille de QEMU, de virtiofsd ou de KVM donne le bac, pas votre session ; il faut encore sortir du
   # bac (même noyau : une faille du noyau en sort). Le trafic de la machine sort PAR LE TUNNEL de la maison quand il
   # est monté : le site visité voit l'adresse de la maison.
+  # Le navigateur de la machine jetable : Mullvad Browser (celui du projet Tor, sans Tor). Tous ses utilisateurs se
+  # ressemblent, ce que l'on veut pour un lien douteux ; il ne garde rien d'une fois sur l'autre, comme la machine.
+  # Fermer le navigateur éteint la machine : rien d'autre n'y tourne.
+  #
+  # LA NETTETÉ : QEMU montre les points de la machine un pour un (jamais étirés) ; la machine prend la taille de sa
+  # fenêtre et l'échelle de l'écran où elle s'ouvre (dite au démarrage par « igor.echelle= »).
   invitee = pkgs.nixos ({ modulesPath, pkgs, lib, ... }: {
     imports = [ "${modulesPath}/virtualisation/qemu-vm.nix" ];
 
@@ -371,7 +382,14 @@ let
     # Un compte sans mot de passe ni droit d'administrateur, ouvert tout seul sur un bureau minimal.
     users.users.jetable = { isNormalUser = true; description = "Machine jetable"; };
     security.sudo.enable = false;
+    security.polkit.enable = true; # le compte peut éteindre SA machine (à la fermeture du navigateur), rien de plus
     hardware.graphics.enable = true;
+    # Le bureau attend que la carte graphique soit confiée à la session (logind) : ouvert trop tôt, il échoue, et après
+    # cinq échecs rapprochés systemd renonce : la fenêtre resterait noire. Au bout d'une minute, on essaie quand même.
+    systemd.services.greetd.preStart = ''
+      n=0
+      until [ "$(${pkgs.systemd}/bin/loginctl show-seat seat0 -P CanGraphical 2>/dev/null)" = yes ] || [ "$n" -ge 600 ]; do n=$((n + 1)); sleep 0.1; done
+    '';
     services.greetd = {
       enable = true;
       settings.default_session = {
@@ -379,24 +397,38 @@ let
         # Rendu logiciel (pas besoin d'accélération) ; et l'on n'attend pas le clavier ni la souris pour démarrer :
         # ils sont reconnus dès qu'ils se présentent.
         command = "${pkgs.coreutils}/bin/env WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 XKB_DEFAULT_LAYOUT=${lib.escapeShellArg clavier.disposition} XKB_DEFAULT_VARIANT=${lib.escapeShellArg clavier.variante} ${pkgs.labwc}/bin/labwc -s ${pkgs.writeShellScript "jetable-accueil" ''
+          export PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.gnugrep pkgs.gnused pkgs.wlr-randr ]}:"$PATH"
+          param() { sed -n "s/^\(.* \)\{0,1\}igor[.]$1=\([0-9.]*\)\( .*\)\{0,1\}$/\2/p" /proc/cmdline; }
+          echelle="$(param echelle)"; case "$echelle" in [1-4]|[1-4].[0-9]*) ;; *) echelle=1 ;; esac
+          # La taille de la fenêtre, suivie quand elle change (la carte virtuelle l'annonce).
+          ( vu=""
+            while sleep 0.5; do
+              for c in /sys/class/drm/card*-*; do [ "$(cat "$c/status" 2>/dev/null)" = connected ] && break; done
+              taille="$(head -n 1 "$c/modes" 2>/dev/null)"; [ -n "$taille" ] && [ "$taille" != "$vu" ] || continue
+              sortie="$(basename "$c")"
+              wlr-randr --output "''${sortie#card*-}" --custom-mode "$taille" --scale "$echelle" > /dev/null 2>&1 && vu="$taille"
+            done ) &
+          naviguer() { ${lib.getExe pkgs.mullvad-browser} "$@" || true; exec ${pkgs.systemd}/bin/systemctl poweroff; }
           # Un lien à visiter : relu et revérifié ici, donné tel quel au navigateur (jamais à un interpréteur).
           if [ -f /echange/${fichierLien} ]; then
             lien=""; IFS= read -r lien < /echange/${fichierLien} || true
             if [ "''${#lien}" -le ${toString longueurLien} ] && printf '%s\n' "$lien" | LC_ALL=C ${pkgs.gnugrep}/bin/grep -Eqx -e ${lib.escapeShellArg motifLien} \
               && [ "$(printf '%s\n' "$lien" | ${pkgs.coreutils}/bin/wc -l)" = 1 ]; then
-              exec ${pkgs.firefox}/bin/firefox --no-remote --private-window "$lien"
+              naviguer "$lien"
             fi
             exit 1
           fi
           # Le dossier d'échange ; s'il ne contient qu'un fichier, il s'ouvre aussi.
           set -- /echange/*
+          # Une machine avec Internet et sans fichier : le navigateur, tout de suite.
+          if [ "$(param reseau)" = 1 ] && [ ! -e "$1" ]; then naviguer; fi
           ${pkgs.pcmanfm}/bin/pcmanfm /echange &
           if [ "$#" = 1 ] && [ -f "$1" ]; then ${pkgs.xdg-utils}/bin/xdg-open "$1" & fi
           wait
         ''}";
       };
     };
-    environment.systemPackages = [ pkgs.pcmanfm pkgs.zathura pkgs.imv pkgs.mousepad pkgs.xdg-utils pkgs.foot pkgs.firefox ] ++ jet.paquets pkgs;
+    environment.systemPackages = [ pkgs.pcmanfm pkgs.zathura pkgs.imv pkgs.mousepad pkgs.xdg-utils pkgs.foot pkgs.mullvad-browser ] ++ jet.paquets pkgs;
     xdg.mime.defaultApplications = {
       "application/pdf" = "org.pwmt.zathura.desktop";
       "image/png" = "imv.desktop";
@@ -404,6 +436,7 @@ let
       "image/gif" = "imv.desktop";
       "image/webp" = "imv.desktop";
       "text/plain" = "org.xfce.mousepad.desktop";
+      "text/html" = "mullvad-browser.desktop";
     };
     fonts.packages = [ pkgs.dejavu_fonts ];
     networking.firewall.enable = true;
@@ -418,7 +451,7 @@ let
   motifLien = "https?://[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(:[0-9]{1,5})?([/?#][]A-Za-z0-9._~:/?#@!$&()*+,;=%[-]*)?";
 
   # Ce que QEMU reçoit toujours : le moins de périphériques possible, et son propre filtre d'appels système.
-  optionsQemu = "-display gtk -serial none -parallel none -monitor none -audio none -sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny";
+  optionsQemu = "-vga virtio -display gtk,zoom-to-fit=off,show-menubar=off -serial none -parallel none -monitor none -audio none -sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny";
   carteReseau = "-nic user,model=virtio-net-pci,ipv6=off";
 
   # Les destinations refusées à la machine jetable (IPv4 ; toute l'IPv6 l'est aussi).
@@ -483,6 +516,7 @@ let
       --setenv USE_TMPDIR 1 \
       --setenv IGOR_JETABLE_ECHANGE /echange \
       --setenv QEMU_OPTS "$options" \
+      --setenv QEMU_KERNEL_PARAMS "igor.echelle=$IGOR_ECHELLE igor.reseau=$([ "$IGOR_JETABLE_RESEAU" = oui ] && echo 1 || echo 0)" \
       -- ${lanceurVm}
   '';
   # Dans le réseau à part (où ce programme a tous les droits, et le bac aucun) : attendre que slirp4netns ait
@@ -587,8 +621,9 @@ let
     if [ "$reseau" = oui ]; then
       echo "igor-jetable : réseau ouvert pour cette machine, vers l'extérieur seulement (ni le portable, ni la maison)." >&2
     fi
+    ${lireEchelle}
     # Rien de l'environnement ne passe : le bac repart d'un environnement vide. cage est le compositeur de la machine.
-    ${pkgs.coreutils}/bin/env -u DISPLAY -u WAYLAND_SOCKET IGOR_NOM_FENETRE=igor-machine-jetable \
+    ${pkgs.coreutils}/bin/env -u DISPLAY -u WAYLAND_SOCKET IGOR_NOM_FENETRE=igor-machine-jetable IGOR_ECHELLE="$echelle" IGOR_POINTS=1 \
       WLR_BACKENDS=wayland XDG_RUNTIME_DIR="$session" WAYLAND_DISPLAY="$courant/$ecran" \
       IGOR_ECRAN_BUREAU="$courant/$ecran" IGOR_JETABLE_TRAVAIL="$t" IGOR_JETABLE_RESEAU="$reseau" \
       IGOR_JETABLE_UID="$uid" IGOR_JETABLE_GID="$(${pkgs.coreutils}/bin/id -g)" \
@@ -609,7 +644,7 @@ let
       lien="$(${pkgs.coreutils}/bin/timeout 5 ${pkgs.wl-clipboard}/bin/wl-paste --no-newline --type text 2>/dev/null | ${pkgs.coreutils}/bin/head -c ${toString (longueurLien + 1)} | ${pkgs.coreutils}/bin/tr -d '\000')" || lien=""
     fi
     code=0
-    ${jetable}/bin/igor-jetable --lien "$lien" || code=$?
+    ${installees.jetable}/bin/igor-jetable --lien "$lien" || code=$?
     if [ "$code" = 2 ]; then
       ${annoncer} -a Igor "Machine jetable" "Pas de lien http ou https à ouvrir : copiez d'abord le lien, puis relancez." 2>/dev/null || true
     fi
@@ -754,7 +789,7 @@ in
       };
     }
     (lib.mkIf nav.enable {
-      environment.systemPackages = [ navigateur navigateurBureau ]
+      environment.systemPackages = [ installees.navigateur navigateurBureau ]
         ++ lib.optionals nav.pressePapiers [
           pressePapiers
           (pressePapiersBureau "vers" "Coller dans le navigateur isolé (copier le texte du bureau vers lui)")
@@ -762,7 +797,7 @@ in
         ];
     })
     (lib.mkIf jet.enable {
-      environment.systemPackages = [ jetable jetableBureau jetableLien jetableLienBureau ];
+      environment.systemPackages = [ installees.jetable jetableBureau jetableLien jetableLienBureau ];
       assertions = [{
         assertion = pkgs.stdenv.hostPlatform.isx86_64 || pkgs.stdenv.hostPlatform.isAarch64;
         message = "igor.portable.machineJetable : seulement sur x86_64 et aarch64.";

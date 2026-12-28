@@ -61,12 +61,24 @@
     });
   }
 
+  // Ce qu'on peut presser dans une réponse : renvoyer une phrase, ou lancer une action que le SITE a préparée (il la
+  // revérifie ; une action sensible se confirme sur le téléphone, jamais d'ici).
+  var gestes = {
+    libre: function () { if (fil && (enEnvoi[fil.id] || fil.enCours)) { I.dire("Réponse en cours"); return false; } return !!fil; },
+    envoyer: function (texte) { envoyer(texte); },
+    agir: function (jeton, b) {
+      if (b.disabled) return;
+      b.disabled = true;
+      I.demander("piece_agir", { jeton: jeton }).then(function (r) { b.disabled = false; if (r.ok) I.dire(r.message || "Fait", "bon"); else I.erreur(r); });
+    },
+  };
   function bulle(m) {
     var b = el("div", "msg " + (m.moi ? "moi" : "igor"));
     if (m.moi) b.appendChild(document.createTextNode(m.texte));
     else {
       if (m.etapes && m.etapes.length) b.appendChild(el("div", "etapes", null, m.etapes.map(etape)));
-      b.appendChild(el("div", "riche", null, [I.riche(m.texte)]));
+      b.appendChild(el("div", "riche", null, [I.riche(m.texte, { gestes: gestes, enCours: m.enCours })]));
+      if (m.composition) b.appendChild(I.blocs.composition(m.composition, gestes));
     }
     if (m.a) b.title = I.quand(m.a);
     return b;
@@ -115,7 +127,7 @@
     else if (fil.avant > 0) dom.fil.appendChild(I.rien(precedents + (fil.avant > 1 ? " non affichés" : " non affiché")));
     else if (fil.coupe) dom.fil.appendChild(I.rien("Messages précédents non affichés"));
     fil.messages.forEach(function (m) { dom.fil.appendChild(bulle(m)); });
-    if (fil.enCours && !enEnvoi[fil.id]) dom.fil.appendChild(bulle({ moi: false, texte: fil.partiel || "…", etapes: [] }));
+    if (fil.enCours && !enEnvoi[fil.id]) dom.fil.appendChild(bulle({ moi: false, texte: fil.partiel || "…", etapes: [], enCours: true }));
     d.appendChild(dom.fil);
     dom.etat = el("div", "etat"); d.appendChild(dom.etat);
     etat(fil.enCours ? "Réponse en cours" : "");
@@ -133,10 +145,11 @@
   function hauteur() { dom.texte.style.height = "44px"; dom.texte.style.height = Math.min(144, Math.max(44, dom.texte.scrollHeight)) + "px"; }
   function occupe(oui) { dom.envoyer.hidden = oui; dom.arreter.hidden = !oui; }
 
-  function envoyer() {
-    var texte = dom.texte.value.trim(), id = fil && fil.id;
+  function envoyer(phrase) {
+    var choisie = typeof phrase === "string", texte = (choisie ? phrase : dom.texte.value).trim(), id = fil && fil.id;
     if (!texte || !id || enEnvoi[id]) return;
-    enEnvoi[id] = true; dom.texte.value = ""; hauteur(); delete brouillons[id];
+    enEnvoi[id] = true;
+    if (!choisie) { dom.texte.value = ""; hauteur(); delete brouillons[id]; }        // une phrase choisie ne touche pas au brouillon
     fil.messages.push({ moi: true, texte: texte, a: Date.now(), etapes: [] });
     dom.fil.appendChild(bulle(fil.messages[fil.messages.length - 1]));
     var reponse = { moi: false, texte: "", etapes: [] }, b = bulle({ moi: false, texte: "…", etapes: [] }), boite = dom.fil;
@@ -144,7 +157,7 @@
     boite.scrollTop = boite.scrollHeight;
     function redessiner() {
       if (ouvert !== id || !b.isConnected) return;
-      var bas = boite.scrollHeight - boite.scrollTop - boite.clientHeight < 60, n = bulle({ moi: false, texte: reponse.texte || "…", etapes: reponse.etapes, a: reponse.a });
+      var bas = boite.scrollHeight - boite.scrollTop - boite.clientHeight < 60, n = bulle({ moi: false, texte: reponse.texte || "…", etapes: reponse.etapes, a: reponse.a, composition: reponse.composition, enCours: !reponse.a });
       b.replaceWith(n); b = n;
       if (bas) boite.scrollTop = boite.scrollHeight;
     }
@@ -156,7 +169,7 @@
       if (reponse.texte.length < 40000) redessiner();
     }).then(function (r) {
       delete enEnvoi[id];
-      if (r.ok) { reponse.texte = typeof r.reponse === "string" && r.reponse ? r.reponse : reponse.texte; reponse.a = Date.now(); if (r.interrompu) reponse.texte += "\n\n*Réponse interrompue*"; }
+      if (r.ok) { reponse.texte = typeof r.reponse === "string" && r.reponse ? r.reponse : reponse.texte; reponse.a = Date.now(); if (r.composition) reponse.composition = r.composition; if (r.interrompu) reponse.texte += "\n\n*Réponse interrompue*"; }
       else {
         // Rien n'est renvoyé tout seul : le message revient dans la zone d'écriture.
         reponse.texte = reponse.texte || ("*" + (r.erreur === "igor_a_refuse" && typeof r.message === "string" && r.message ? r.message : (I.ERREURS[r.erreur] || I.ERREURS.erreur)) + "*");

@@ -3,7 +3,7 @@
 // élément <a> n'est créé. Une image n'est jamais chargée : on écrit « [image : …] ». Aucun style ne vient des données.
 (function () {
   "use strict";
-  var el = window.Igor.el;
+  var I = window.Igor, el = I.el, G = I.graphe;
   var TEXTE_MAX = 200000;     // au-delà, le texte est coupé (et la page le dit) : rien de ce que le service rend n'en approche
 
   // Le texte d'une ligne, lu UNE fois de gauche à droite (linéaire : aucun motif qui revient en arrière). Pour chaque
@@ -54,6 +54,7 @@
     return parent;
   }
 
+  // `options.gestes` : ce que presser une réponse ou un bouton déclenche (blocs.js) ; `options.enCours` : le texte arrive encore.
   // `options.cocher(numéro de ligne, cochée)` : rend les cases d'une liste cliquables (les notes) ; sinon elles sont inertes.
   function riche(texte, options) {
     var entier = String(texte || ""), coupe = entier.length > TEXTE_MAX;
@@ -62,9 +63,20 @@
     for (; i < lignes.length; i++) {
       var l = lignes[i], m;
       if (/^\s*```/.test(l)) {
-        var code = [];
+        var code = [], sorte = l.trim().slice(3).trim().toLowerCase(), bloc = null, lu;
         for (i++; i < lignes.length && !/^\s*```/.test(lignes[i]); i++) code.push(lignes[i]);
-        racine.appendChild(el("pre", null, code.join("\n")));
+        // Un graphe ou une question écrits par Igor ; pas encore fini d'arriver : on le dit ; illisible : le texte tel quel.
+        if (sorte === "chart" || sorte === "sondage") {
+          if (i >= lignes.length && !coupe && options && options.enCours) bloc = el("div", "mini", sorte === "chart" ? "Graphe en préparation" : "Question en préparation");
+          else if ((lu = sorte === "chart" ? G.lireGraphe(code.join("\n")) : G.lireSondage(code.join("\n")))) bloc = sorte === "chart" ? I.blocs.graphe(lu) : I.blocs.question(lu, options && options.gestes);
+        }
+        racine.appendChild(bloc || el("pre", null, code.join("\n")));
+        fermer();
+      } else if (l.indexOf("|") >= 0 && i + 1 < lignes.length && lignes[i + 1].indexOf("-") >= 0 && G.filet(lignes[i + 1]) && G.cellules(l).length === G.cellules(lignes[i + 1]).length) {
+        var tete = G.cellules(l), rangs = [];
+        for (i += 2; i < lignes.length && lignes[i].indexOf("|") >= 0 && rangs.length < 200; i++) rangs.push(G.cellules(lignes[i]));
+        i--;
+        racine.appendChild(I.blocs.tableau(tete, rangs, enLigne));
         fermer();
       } else if ((m = /^(#{1,4})\s+(.*)$/.exec(l))) {
         racine.appendChild(enLigne(el("h" + (m[1].length + 1)), m[2]));

@@ -188,6 +188,36 @@ button.li.sel:not(.on):hover { background: rgba(255, 255, 255, .04); }
 .riche pre { font: 14px/1.45 ui-monospace, monospace; background: var(--creux); box-shadow: var(--gorge); border-radius: 14px; padding: 12px 14px; margin: 0 0 8px; overflow-x: auto; white-space: pre; }
 .riche .lien { color: var(--doux); text-decoration: underline dotted; }
 .mini { font-size: 14px; color: var(--doux); }
+.tableau { overflow-x: auto; margin: 0 0 10px; border-radius: 14px; background: var(--creux); box-shadow: var(--gorge); padding: 4px 14px; }
+.tableau table { border-collapse: collapse; width: 100%; font-size: 15px; }
+.tableau th, .tableau td { text-align: left; padding: 8px 14px 8px 0; vertical-align: top; overflow-wrap: normal; }
+.tableau th:last-child, .tableau td:last-child { padding-right: 0; }
+.tableau th { font-weight: 500; color: var(--doux); }
+.tableau tbody tr { border-top: 1px solid var(--carte); }
+.tableau .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.blocs { display: flex; flex-direction: column; gap: 16px; margin-top: 12px; }
+.bloc { min-width: 0; margin: 0 0 10px; display: flex; flex-direction: column; gap: 8px; }
+.blocs > .bloc { margin: 0; }
+.bloc > b, .bloc > .titre b { font-weight: 500; font-size: 17px; }
+.bloc > .tableau, .bloc > ol { margin: 0; }
+.bloc .grand { font: 500 34px/1 var(--chiffres); }
+.bloc .li .d.vif { color: var(--ambre-clair); }
+.bloc .titre { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.bloc .titre .b { height: 32px; border-radius: 16px; padding: 0 13px; font-size: 14px; flex: none; }
+.graphe { width: 560px; max-width: 100%; }
+.graphe canvas { display: block; width: 100%; height: 220px; }
+.graphe .rond { display: flex; align-items: center; gap: 22px; }
+.graphe .rond canvas { width: 170px; height: 170px; flex: none; }
+.legende { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; color: var(--doux); min-height: 22px; }
+.legende > span { display: inline-flex; align-items: center; gap: 7px; }
+.legende > .quoi:empty { display: none; }
+.legende i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.legende b { font-weight: 500; color: var(--texte); font-variant-numeric: tabular-nums; }
+.rond .legende { flex-direction: column; gap: 6px; }
+.question .choix, .suite { display: flex; flex-wrap: wrap; gap: 10px; }
+.question .choix .b { height: auto; min-height: 44px; flex-wrap: wrap; }
+.question .choix em { font-style: normal; font-size: 14px; color: var(--doux); }
+.question > .b { align-self: flex-start; }
 
 /* Conversations */
 .msgs { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 12px; margin: 0 -18px; padding: 0 18px 14px; }

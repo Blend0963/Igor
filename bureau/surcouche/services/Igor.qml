@@ -75,6 +75,7 @@ Singleton {
         commande_inconnue: "Commande inconnue",
         // Une action lourde (portail, garage…) : le volet et le lanceur ne posent pas la question, ils le disent.
         a_confirmer: "Confirmation nécessaire, dans la page Maison ou sur le téléphone",
+        expire: "Bouton périmé, à redemander à Igor",
         verrouille: "Écran verrouillé",
         erreur: "Échec de l'action"
     })

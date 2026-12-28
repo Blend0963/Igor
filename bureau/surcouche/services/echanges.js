@@ -18,7 +18,7 @@ function lignes(messages, maintenant) {
     return (Array.isArray(messages) ? messages : []).filter(function (m) { return m && typeof m === "object" && typeof m.texte === "string"; }).map(function (m) {
         var ou = LIEUX[m.ou] || "", neuf = avant === null || avant.ou !== ou || (m.a || 0) - (avant.a || 0) > PAUSE;
         avant = { ou: ou, a: m.a };
-        return { moi: m.moi === true, a: typeof m.a === "number" ? m.a : 0, texte: m.texte, erreur: false, etapes: m.coupe === true ? "Réponse arrêtée" : "",
+        return { moi: m.moi === true, a: typeof m.a === "number" ? m.a : 0, texte: m.texte, erreur: false, etapes: m.coupe === true ? "Réponse arrêtée" : "", compo: "",
                  repere: neuf ? [quand(m.a, maintenant), ou].filter(function (x) { return x !== ""; }).join(" · ") : "" };
     });
 }

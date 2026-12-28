@@ -310,6 +310,7 @@ Panneau {
                 readonly property bool moi: message ? message.moi : false
                 readonly property string texte: message ? message.texte : ""
                 readonly property string etapes: message ? message.etapes : ""
+                readonly property string compo: message ? message.compo || "" : ""
                 readonly property bool enCours: Fils.occupe && index === 0
                 width: fil.width
                 readonly property string repere: message ? message.repere || "" : ""
@@ -330,7 +331,7 @@ Panneau {
                     Matiere { anchors.fill: parent; rayon: 20 }
                     Texte { id: texteDit; x: 16; y: 11; width: parent.width - 32; text: bulle.moi ? bulle.texte : ""; wrapMode: Text.Wrap; elide: Text.ElideNone; font.pixelSize: 14 }
                 }
-                // ce qu'Igor répond : l'œil, les étapes (ce qu'il a fait), puis le texte, brut
+                // ce qu'Igor répond : l'œil, les étapes (ce qu'il a fait), puis sa réponse mise en page (Riche.qml)
                 Oeil { visible: !bulle.moi; y: bulle.haut + 2; taille: 18; pense: bulle.enCours }
                 Column {
                     id: recu
@@ -345,14 +346,15 @@ Panneau {
                         wrapMode: Text.Wrap; elide: Text.ElideNone
                         color: Theme.muet; font.pixelSize: 12; lineHeight: 1.25
                     }
-                    Texte {
+                    Riche {
                         width: parent.width
-                        visible: !(bulle.moi || (bulle.texte === "" && bulle.etapes !== "" && !bulle.enCours))
-                        text: bulle.moi ? "" : (bulle.texte === "" ? "…" : bulle.texte)
-                        wrapMode: Text.Wrap; elide: Text.ElideNone
-                        font.pixelSize: 14
-                        lineHeight: 1.3
-                        color: bulle.message && bulle.message.erreur ? Theme.ambreClair : Theme.texte
+                        visible: !bulle.moi && (bulle.texte !== "" || bulle.compo !== "" || bulle.etapes === "" || bulle.enCours)
+                        texte: bulle.moi ? "" : (bulle.texte === "" && bulle.compo === "" ? "…" : bulle.texte)
+                        compo: bulle.moi ? "" : bulle.compo
+                        enCours: bulle.enCours
+                        couleur: bulle.message && bulle.message.erreur ? Theme.ambreClair : Theme.texte
+                        onPhrase: t => Fils.repondre(t)
+                        onGeste: j => Fils.agir(j)
                     }
                 }
             }

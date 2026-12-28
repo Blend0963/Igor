@@ -297,6 +297,57 @@ await page.evaluate((id) => window.__pont.montrer("fils", id), S.D.fils.find((f)
 check("« montrer » (un second lancement avec --fil) ouvre ce fil", (await page.locator(".detail .ct > b").innerText()) === "Recette de soupe au potiron");
 check("Conversations : aucune requête sortie, aucune erreur, aucune commande hors de la page", dehors.length === 0 && erreurs.length === 0 && S.refuses.length === 1, { dehors, erreurs, refuses: S.refuses });
 await contexte.close();
+// Une réponse mise en page : tableau, graphes, question, composition.
+S = fauxService();
+const compose = S.D.fils.find((f) => f.titre.startsWith("Recette"));
+const chart = (o) => "```chart\n" + JSON.stringify(o) + "\n```";
+S.D.fils = [compose]; compose.titre = "La maison en chiffres";
+S.D.messages[compose.id] = [
+  { moi: true, texte: "Montre-moi l'électricité de la semaine", a: MAINTENANT, etapes: [] },
+  { moi: false, a: MAINTENANT, etapes: [], texte: "Voici, avec **le détail** :\n\n| Jour | Consommation | Note |\n|---|--:|---|\n| Lundi | 12,4 kWh | *normal* |\n| Mardi | 1 204 kWh | <img src=x onerror=alert(1)> |\n\n" +
+    chart({ type: "bar", title: "Consommation", unit: "kWh", labels: ["Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."], series: [{ name: "Cette semaine", data: [12, 14, 9, 11, 15, 21, 18] }, { name: "Avant", data: [10, 12, 13, 12, null, 17, 16] }] }) + "\n\n" +
+    chart({ type: "chaise", labels: "non" }) + "\n\n```sondage\n" + JSON.stringify({ question: "On continue ?", choix: ["Par pièce", "Par heure"] }) + "\n```" },
+  { moi: false, a: MAINTENANT, etapes: [], texte: "Le reste :", composition: { suite: [{ libelle: "Et hier ?", texte: "Montre-moi hier" }], blocs: [
+    { t: "graphe", titre: "Température", genre: "area", unite: "°", reperes: ["0 h", "6 h", "12 h", "18 h", "24 h"], series: [{ nom: "Dehors", valeurs: [2, 1, 7, null, 3] }, { nom: "Dedans", valeurs: [19, 18.5, 20, 21, 20] }], boutons: [] },
+    { t: "graphe", titre: "Par usage", genre: "pie", unite: "kWh", reperes: ["Chauffage", "Eau", "Cuisine"], series: [{ nom: "", valeurs: [60, 25, 15] }], boutons: [] },
+    { t: "graphe", titre: "Production", genre: "stacked", unite: "kWh", reperes: ["Lun.", "Mar.", "Mer."], series: [{ nom: "Toit", valeurs: [3, 5, 2] }, { nom: "Réseau", valeurs: [9, 7, 11] }], boutons: [] },
+    { t: "graphe", titre: "Une seule courbe", genre: "line", unite: "W", reperes: ["a", "b", "c"], series: [{ nom: "", valeurs: [1000, 2500, 1800] }], boutons: [] },
+    { t: "lignes", titre: "Lampes", grand: "", sous: "", lignes: [{ nom: "Lampe <b>x</b>", detail: "Bureau", etat: "Allumé", actif: true, jeton: "abcdefghijklmnopqrstuv" }, { nom: "Autre", detail: "", etat: "Éteint", actif: false, jeton: "" }], boutons: [] },
+    { t: "inconnu", boutons: [] },
+    { t: "question", question: "Lesquelles ?", multiple: true, choix: [{ texte: "Salon", detail: "2 lampes" }, { texte: "Cuisine", detail: "" }], boutons: [] }] } },
+];
+({ page, dehors, erreurs, contexte } = await ouvrir(S, "fils.html"));
+const m1 = page.locator(".msg.igor").nth(0), m2 = page.locator(".msg.igor").nth(1);
+check("un tableau écrit par Igor devient un tableau, les nombres à droite, rien d'interprété", await m1.locator("thead th").count() === 3 && await m1.locator("tbody tr").count() === 2 && await m1.locator("tbody td.n").count() === 2 && await m1.locator("td em").count() === 1 && (await m1.locator("tbody").innerText()).includes("<img") && await hostile(page) === 0);
+check("un graphe écrit par Igor est dessiné ; un graphe illisible reste du texte", await m1.locator("canvas").count() === 1 && await m1.locator("pre").count() === 1);
+const teintes = (l) => l.evaluate((c) => { const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, v = {}; for (let i = 0; i < d.length; i += 4) if (d[i + 3] === 255) { const k = [d[i], d[i + 1], d[i + 2]].join(); v[k] = (v[k] || 0) + 1; } return v; });
+let vues = await teintes(m1.locator("canvas"));
+check("les deux séries ont leur couleur, et leur nom en légende", vues["201,133,0"] > 200 && vues["25,158,112"] > 200 && (await m1.locator(".legende").innerText()).replace(/\s+/g, " ").includes("Cette semaine"), Object.keys(vues).length);
+check("les quatre autres formes se dessinent aussi", (await Promise.all([0, 1, 2, 3].map(async (i) => Object.entries(await teintes(m2.locator("canvas").nth(i))).reduce((a, [k, v]) => { const [r, g, b] = k.split(","); return a + (r > 180 && g > 115 && g < 140 && b < 25 ? v : 0); }, 0)))).every((x) => x > 40));
+check("le camembert dit ses parts", (await m2.locator(".rond .legende").innerText()).replace(/\s+/g, " ").includes("Chauffage 60 kWh · 60 %"));
+await m1.locator("canvas").scrollIntoViewIfNeeded();
+const boite = await m1.locator("canvas").boundingBox();
+await page.mouse.move(boite.x + boite.width - 20, boite.y + 60);
+check("la souris sur le graphe donne les valeurs du jour", /Dim\. Cette semaine 18\s?kWh Avant 16\s?kWh/.test((await m1.locator(".legende").innerText()).replace(/\s+/g, " ")), await m1.locator(".legende").innerText());
+await page.mouse.move(5, 5);
+await m1.locator(".graphe .titre .b").click();
+check("« Afficher les valeurs » montre les mêmes nombres en tableau", await m1.locator(".graphe tbody tr").count() === 7 && !await m1.locator(".graphe canvas").isVisible() && (await m1.locator(".graphe tbody tr").nth(4).innerText()).includes("–"));
+await m1.locator(".graphe .titre .b").click();
+await page.locator(".msgs").evaluate((e) => { e.scrollTop = 0; }); await capture(page, "fils-compose-1");
+await page.locator(".msgs").evaluate((e) => { e.scrollTop = 620; }); await capture(page, "fils-compose-2");
+await page.locator(".msgs").evaluate((e) => { e.scrollTop = e.scrollHeight; }); await capture(page, "fils-compose-3");
+check("rien ne déborde avec une réponse mise en page", (await deborde(page)).length === 0, await deborde(page));
+n = S.appels.length;
+await m2.locator("button.li").click(); await attendre(page);
+check("une ligne qui commande envoie son seul jeton", JSON.stringify(S.depuis(n, "fils", "fil")) === JSON.stringify([{ page: "fils", commande: "piece_agir", jeton: "abcdefghijklmnopqrstuv" }]) && await m2.locator("button.li").count() === 1, S.depuis(n, "fils", "fil"));
+await m2.locator(".question .choix .b").nth(1).click(); await m2.locator(".question .choix .b").nth(0).click();
+n = S.appels.length; await page.locator(".saisie textarea").fill("mon brouillon");
+await m2.locator(".question > .b").click(); await attendre(page);
+check("une question à plusieurs réponses les envoie ensemble, le brouillon reste", S.depuis(n, "fils", "fil")[0].texte === "Cuisine, Salon" && (await page.locator(".saisie textarea").inputValue()) === "mon brouillon", S.depuis(n, "fils", "fil"));
+n = S.appels.length; await m1.locator(".question .choix .b").first().click(); await attendre(page);
+check("une question simple répond au premier choix, une seule fois", S.depuis(n, "fils", "fil").length === 1 && S.depuis(n, "fils", "fil")[0].texte === "Par pièce" && await m1.locator(".question .choix .b:enabled").count() === 0);
+check("Réponse composée : aucune requête sortie, aucune erreur", dehors.length === 0 && erreurs.length === 0, { dehors, erreurs });
+await contexte.close();
 await autresTailles(fauxService(), "fils.html", "fils");
 
 // ===== 3. Mémoire =====
