@@ -45,8 +45,8 @@ Singleton {
         onStarted: relire.restart()
         onExited: (code, statut) => {
             ecrans.reste = 0;
-            if (code === 4) ecrans.refus = "L'affichage d'avant est revenu.";
-            else if (code !== 0) ecrans.refus = "Ce réglage n'a pas pu être posé.";
+            if (code === 4) ecrans.refus = "Affichage précédent rétabli";
+            else if (code !== 0) ecrans.refus = "Réglage non appliqué";
             ecrans.rafraichir(); relire.restart();
         }
     }

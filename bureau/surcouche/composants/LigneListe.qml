@@ -1,7 +1,8 @@
 import QtQuick
 import qs
 
-// Une ligne de liste (réseaux, appareils) : un pictogramme, un nom, un état à droite. Choisie, elle est en creux.
+// Une ligne de liste : un pictogramme, un nom (et une précision dessous), un état à droite, ou ce qu'on y pose (un bouton,
+// un interrupteur). Choisie, elle est en creux.
 Item {
     id: ligne
     property string icone: ""
@@ -11,28 +12,34 @@ Item {
     property string iconeDroite: ""
     property bool choisie: false
     property bool attend: false
+    property bool inerte: false       // montre un état, ne se presse pas
+    property string detail: ""
+    property bool allumee: false      // l'appareil est en marche : son pictogramme prend l'ambre
+    property color couleurEtat: Theme.doux
+    default property alias contenu: fin.data
     signal active()
+    signal survol()
     height: 52
     opacity: attend ? 0.55 : 1
     Behavior on opacity { NumberAnimation { duration: Theme.court } }
     Matiere { anchors.fill: parent; genre: ligne.choisie ? "creux" : "rien"; rayon: 18 }
-    Rectangle { anchors.fill: parent; radius: 18; color: "white"; opacity: zone.containsMouse && !ligne.choisie ? 0.05 : 0; Behavior on opacity { NumberAnimation { duration: Theme.court } } }
+    Rectangle { anchors.fill: parent; radius: 18; color: "white"; opacity: zone.containsMouse && !ligne.choisie && !ligne.inerte ? 0.05 : 0; Behavior on opacity { NumberAnimation { duration: Theme.court } } }
     Matiere { x: 10; anchors.verticalCenter: parent.verticalCenter; width: 34; height: 34; rayon: 11; petit: true }
     Icone { x: 17; anchors.verticalCenter: parent.verticalCenter; taille: 20; nom: ligne.fond; couleur: Qt.rgba(236 / 255, 231 / 255, 222 / 255, 0.18) }
-    Icone { x: 17; anchors.verticalCenter: parent.verticalCenter; taille: 20; nom: ligne.icone; couleur: Theme.texte }
-    Texte {
+    Icone { x: 17; anchors.verticalCenter: parent.verticalCenter; taille: 20; nom: ligne.icone; couleur: ligne.allumee ? Theme.ambreClair : Theme.texte }
+    MouseArea { id: zone; anchors.fill: parent; hoverEnabled: true; onPositionChanged: ligne.survol(); onClicked: if (!ligne.inerte) ligne.active() }
+    Column {
         x: 58; anchors.verticalCenter: parent.verticalCenter
         width: parent.width - x - fin.width - 22
-        text: ligne.nom; textFormat: Text.PlainText; elide: Text.ElideRight
-        font.pixelSize: 15; font.weight: Font.Medium; color: Theme.texte
+        Texte { width: parent.width; text: ligne.nom; font.pixelSize: 15; font.weight: Font.Medium }
+        Texte { visible: text !== ""; width: parent.width; text: ligne.detail; color: Theme.doux; font.pixelSize: 13 }
     }
     Row {
         id: fin
-        anchors.right: parent.right; anchors.rightMargin: 16
+        anchors.right: parent.right; anchors.rightMargin: 12
         anchors.verticalCenter: parent.verticalCenter
-        spacing: 8
-        Texte { text: ligne.etat; font.pixelSize: 14; color: Theme.doux; anchors.verticalCenter: parent.verticalCenter }
-        Icone { nom: ligne.iconeDroite; taille: 15; couleur: Theme.doux; anchors.verticalCenter: parent.verticalCenter }
+        spacing: 12
+        Texte { visible: text !== ""; text: ligne.etat; font.pixelSize: 14; color: ligne.couleurEtat; anchors.verticalCenter: parent.verticalCenter }
+        Icone { visible: ligne.iconeDroite !== ""; nom: ligne.iconeDroite; taille: 15; couleur: Theme.doux; anchors.verticalCenter: parent.verticalCenter }
     }
-    MouseArea { id: zone; anchors.fill: parent; hoverEnabled: true; onClicked: ligne.active() }
 }

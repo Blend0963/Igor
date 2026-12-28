@@ -67,7 +67,7 @@ Singleton {
         ranger();
         function vu() { paroles._carte = null; paroles.dehors = false; }
         var n = { appName: "Igor", picto: "bulle", summary: dite.texte, body: "", urgency: 2, expireTimeout: 0, actionOr: false, locale: true,
-                  actions: [{ identifier: "default", text: "", invoke: vu }, { identifier: "vu", text: "Compris", invoke: vu }], dismiss: vu };
+                  actions: [{ identifier: "default", text: "", invoke: vu }, { identifier: "vu", text: "Fermer", invoke: vu }], dismiss: vu };
         _carte = n;
         Notifs.surgir(n);
     }

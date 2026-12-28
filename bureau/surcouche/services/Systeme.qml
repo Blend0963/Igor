@@ -38,18 +38,18 @@ Singleton {
         : Igor.present && Igor.etat.miseAJour && typeof Igor.etat.miseAJour === "object" ? Igor.etat.miseAJour : null
     readonly property bool majVerifiee: maj !== null && typeof maj.verifie === "number"
     readonly property bool majDisponibles: maj !== null && typeof maj.depuis === "number"
-    // Des entrées du verrou que le relevé n'a pas su vérifier : on ne dit alors jamais « Système à jour ».
+    // Des entrées du verrou que le relevé n'a pas su vérifier : on ne dit alors jamais « À jour ».
     readonly property int majNonSuivies: maj !== null && typeof maj.nonSuivies === "number" && maj.nonSuivies > 0 ? Math.round(maj.nonSuivies) : 0
     // Pendant la pause du coupe-circuit, le relevé ne se fait pas (il sortirait hors tunnel).
     readonly property bool majEnPause: Theme.demo ? Quickshell.env("IGOR_OUVRIR") === "volet-maj-pause" : Igor.horsTunnel
     readonly property int majJours: majDisponibles ? Math.max(0, Math.floor((Igor.maintenant - maj.depuis) / 86400000)) : 0
-    readonly property string majTitre: majDisponibles ? "Mises à jour disponibles" : majVerifiee && majNonSuivies === 0 && !majEnPause ? "Système à jour" : "Mises à jour"
+    readonly property string majTitre: majDisponibles ? "Mises à jour disponibles" : majVerifiee && majNonSuivies === 0 && !majEnPause ? "À jour" : "Mises à jour"
     readonly property string majDetail: {
-        var verifie = majVerifiee ? "vérifié " + ilYA(maj.verifie) : "pas encore vérifié";
-        if (majEnPause) verifie = "relevé suspendu (hors tunnel)";
-        if (!majDisponibles && majNonSuivies > 0) return (majNonSuivies === 1 ? "1 entrée non vérifiée" : majNonSuivies + " entrées non vérifiées") + " · " + verifie;
+        var verifie = majVerifiee ? "Vérifié " + ilYA(maj.verifie) : "Jamais vérifié";
+        if (majEnPause) verifie = "Vérification suspendue";
+        if (!majDisponibles && majNonSuivies > 0) return (majNonSuivies === 1 ? "1 source non vérifiée" : majNonSuivies + " sources non vérifiées") + " · " + verifie;
         if (!majDisponibles) return verifie;
-        return (majJours === 0 ? "depuis aujourd'hui" : majJours === 1 ? "depuis 1 jour" : "depuis " + majJours + " jours") + " · " + verifie;
+        return (majJours === 0 ? "Depuis aujourd'hui" : majJours === 1 ? "Depuis 1 jour" : "Depuis " + majJours + " jours") + " · " + verifie;
     }
     function ilYA(ms) {
         var s = Math.max(0, Math.round((Igor.maintenant - ms) / 1000));

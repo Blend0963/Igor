@@ -24,15 +24,8 @@ FocusScope {
         id: colonne
         width: parent.width
         spacing: 4
-        Item {
-            width: parent.width; height: 40
-            Item {
-                width: 36; height: 36; anchors.verticalCenter: parent.verticalCenter
-                Matiere { anchors.fill: parent; genre: "rien"; rayon: 18; survol: zoneRetour.containsMouse; presse: zoneRetour.pressed }
-                Icone { anchors.centerIn: parent; nom: "retour"; taille: 20; couleur: Theme.texte }
-                MouseArea { id: zoneRetour; anchors.fill: parent; hoverEnabled: true; onClicked: page.retour() }
-            }
-            Texte { x: 44; anchors.verticalCenter: parent.verticalCenter; text: "Écrans"; font.pixelSize: 17; font.weight: Font.DemiBold }
+        EnTete {
+            width: parent.width; titre: "Écrans"; onRetour: page.retour()
         }
 
         // L'essai en cours prend toute la place : une seule question à la fois.
@@ -41,9 +34,9 @@ FocusScope {
             width: parent.width
             spacing: 14
             topPadding: 10; bottomPadding: 6
-            Texte { x: 12; width: parent.width - 24; text: "Cet affichage vous convient ?"; font.pixelSize: 16; font.weight: Font.Medium }
-            Texte { x: 12; width: parent.width - 24; text: "Sans réponse, l'ancien revient dans " + Ecrans.reste + " s."; color: Theme.doux; font.pixelSize: 13 }
-            Bouton { x: 12; texte: "Garder"; ton: "or"; onActive: Ecrans.garder() }
+            Texte { x: 12; width: parent.width - 24; text: "Conserver cet affichage ?"; font.pixelSize: 16; font.weight: Font.Medium }
+            Texte { x: 12; width: parent.width - 24; text: "Retour à l'affichage précédent dans " + Ecrans.reste + " s."; color: Theme.doux; font.pixelSize: 13 }
+            Bouton { x: 12; texte: "Conserver"; ton: "or"; onActive: Ecrans.garder() }
         }
 
         Column {
@@ -51,7 +44,7 @@ FocusScope {
             width: parent.width
             spacing: 6
             Texte { visible: Ecrans.refus !== ""; x: 12; width: parent.width - 24; text: Ecrans.refus; color: Theme.ambreClair; font.pixelSize: 13; bottomPadding: 4 }
-            Texte { visible: Ecrans.liste.length < 2; x: 12; width: parent.width - 24; wrapMode: Text.WordWrap; text: "Aucun autre écran. Branchez-en un : il prolonge le bureau tout seul."; color: Theme.doux; font.pixelSize: 13; bottomPadding: 4 }
+            Texte { visible: Ecrans.liste.length < 2; x: 12; width: parent.width - 24; wrapMode: Text.WordWrap; text: "Aucun écran externe"; color: Theme.doux; font.pixelSize: 13; bottomPadding: 4 }
             // À partir de trois, une ligne par écran : leurs noms ne tiendraient pas côte à côte.
             Repeater {
                 model: Ecrans.liste.length > 2 ? Ecrans.liste : []
@@ -59,7 +52,7 @@ FocusScope {
                     required property var modelData
                     required property int index
                     width: parent.width; icone: "ecran"; nom: modelData.titre; choisie: index === page.rang
-                    etat: modelData.interne ? "" : modelData.recopie ? "recopie" : ["à gauche", "à droite", "dessus", "dessous"][page.places.indexOf(modelData.place)]
+                    etat: modelData.interne ? "" : modelData.recopie ? "Dupliqué" : ["À gauche", "À droite", "Au-dessus", "En dessous"][page.places.indexOf(modelData.place)]
                     onActive: page.choisi = modelData.nom
                 }
             }
@@ -73,20 +66,20 @@ FocusScope {
             Segments {
                 visible: page.e !== null && !page.e.interne
                 width: parent.width
-                choix: ["Prolonger", "Recopier"]
+                choix: ["Étendre", "Dupliquer"]
                 courant: page.e && page.e.recopie ? 1 : 0
                 onChoisi: r => { if (page.e && (r === 1) !== page.e.recopie) Ecrans.regler(page.e.nom, r === 1 ? "recopie=oui" : "recopie=non"); }
             }
-            Etiquette { visible: place.visible; text: "Par rapport au portable"; leftPadding: 12; topPadding: 6 }
+            Etiquette { visible: place.visible; text: "Position"; leftPadding: 12; topPadding: 6 }
             Segments {
                 id: place
                 visible: page.e !== null && !page.e.interne && !page.e.recopie
                 width: parent.width
-                choix: ["À gauche", "À droite", "Dessus", "Dessous"]
+                choix: ["À gauche", "À droite", "Au-dessus", "En dessous"]
                 courant: page.e ? page.places.indexOf(page.e.place) : -1
                 onChoisi: r => { if (page.e) Ecrans.regler(page.e.nom, "place=" + page.places[r]); }
             }
-            Etiquette { visible: echelle.visible; text: "Taille de l'affichage"; leftPadding: 12; topPadding: 6 }
+            Etiquette { visible: echelle.visible; text: "Échelle"; leftPadding: 12; topPadding: 6 }
             Segments {
                 id: echelle
                 visible: page.e !== null && page.e.echelles.length > 1
@@ -107,7 +100,7 @@ FocusScope {
                     id: resolutions
                     width: parent.width
                     spacing: 2
-                    LigneListe { visible: page.e !== null; width: resolutions.width; icone: "ecran"; nom: "Automatique"; etat: "conseillée"; choisie: page.e !== null && page.e.modeAuto; onActive: if (!page.e.modeAuto) Ecrans.regler(page.e.nom, "mode=auto") }
+                    LigneListe { visible: page.e !== null; width: resolutions.width; icone: "ecran"; nom: "Automatique"; etat: "Conseillée"; choisie: page.e !== null && page.e.modeAuto; onActive: if (!page.e.modeAuto) Ecrans.regler(page.e.nom, "mode=auto") }
                     Repeater {
                         model: page.e ? page.e.modes : []
                         LigneListe {

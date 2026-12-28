@@ -55,7 +55,7 @@ Singleton {
     // Le micro s'ouvre : la touche est toujours tenue, et le service vient de dire la session ouverte.
     function ouvrir() {
         if (etat !== "attente" || _session === "") return;
-        if (_session !== "actif" || !possible) { etat = ""; if (_session !== "actif") dire("Écran verrouillé : le micro reste fermé."); return; }
+        if (_session !== "actif" || !possible) { etat = ""; if (_session !== "actif") dire("Écran verrouillé, micro désactivé"); return; }
         etat = "ecoute";
         duree.restart();
         enregistreur.running = true;
@@ -79,7 +79,7 @@ Singleton {
         dernier.restart();
         if (mot !== "") dire(mot);
     }
-    readonly property string verrouille: "Écran verrouillé : l'écoute est arrêtée, rien n'est envoyé."
+    readonly property string verrouille: "Écran verrouillé. Écoute arrêtée, rien n'est envoyé."
     readonly property string presence: Igor.present && typeof Igor.etat.presence === "string" ? Igor.etat.presence : ""
     onPresenceChanged: if (presence !== "actif") couper(verrouille)
     Timer {
@@ -93,7 +93,7 @@ Singleton {
         }
     }
     // Au bout de la durée : tenu, ce qui est dit part ; ouvert d'un clic (peut-être par erreur), rien ne part tout seul.
-    function tropLong() { if (libre) couper("Écoute arrêtée au bout de 30 secondes. Rien n'est envoyé."); else fin(); }
+    function tropLong() { if (libre) couper("Écoute arrêtée après 30 secondes. Rien n'est envoyé."); else fin(); }
     // Le geste local « touche relâchée ».
     function fin() {
         if (etat === "attente") { avant.stop(); _tour++; etat = ""; if (!_echu) Bureau.ouvrir("volet"); return; }      // un simple appui : écrire
@@ -137,11 +137,11 @@ Singleton {
             etat = "";
             if (!o.ok) {
                 // 403 : le rôle de ce PC n'a pas le droit « parler », ou le PC n'a pas de propriétaire sur le site.
-                dire(o.erreur === "pas_le_droit" ? "Ce PC n'a pas le droit de parler à Igor" : o.erreur === "requete_invalide" ? "Enregistrement refusé" : o.erreur === "aucun_enregistrement" && Audio.entrees.length === 0 ? "Aucun micro détecté" : Igor.phrase(o.erreur));
+                dire(o.erreur === "pas_le_droit" ? "Accès à Igor non autorisé" : o.erreur === "requete_invalide" ? "Enregistrement refusé" : o.erreur === "aucun_enregistrement" && Audio.entrees.length === 0 ? "Aucun micro détecté" : Igor.phrase(o.erreur));
                 return;
             }
             var texte = typeof o.texte === "string" ? o.texte.trim().slice(0, 500) : "";
-            if (texte === "") { dire("Je n'ai rien entendu."); return; }
+            if (texte === "") { dire("Aucune parole détectée"); return; }
             Bureau.ouvrir("volet");
             Fils.demander(texte);          // une question ordinaire : affichée, puis la réponse d'Igor
         });

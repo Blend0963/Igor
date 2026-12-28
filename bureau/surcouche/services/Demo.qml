@@ -9,13 +9,13 @@ Singleton {
         concentration: { active: false, jusqua: null },
         telephone: { joignable: true, batterie: 64, enCharge: false, sonnerie: "silencieux", vuA: -120000, sonne: false, attente: false },
         machine: { disqueLibre: 195000000000, disqueTotal: 500000000000, generation: { numero: 43, date: null }, generations: 3 },
-        ligne: "Igor est là"
+        ligne: ""
     })
     // La pièce, en tuiles comme le site les rend (contrat « fichiers, maison, voix »).
     readonly property var piece: ({ nom: "Bureau", tuiles: [
         { id: "demo-lampe", type: "lampe", nom: "Lampe", piece: "Bureau", actif: true, valeur: 40, texte: "40 %", commandable: true },
-        { id: "demo-son", type: "son", nom: "Son", piece: "Bureau", actif: false, valeur: null, texte: "en pause", commandable: true },
-        { id: "demo-volet", type: "volet", nom: "Volet", piece: "Bureau", actif: false, valeur: 0, texte: "fermé", commandable: true },
+        { id: "demo-son", type: "son", nom: "Son", piece: "Bureau", actif: false, valeur: null, texte: "En pause", commandable: true },
+        { id: "demo-volet", type: "volet", nom: "Volet", piece: "Bureau", actif: false, valeur: 0, texte: "Fermé", commandable: true },
         { id: "demo-thermo", type: "thermo", nom: "Dehors", piece: "", actif: false, valeur: 4, texte: "4°", commandable: false }
     ] })
     // Ce que le lanceur trouve dans la maison et dans les fichiers.
@@ -29,7 +29,7 @@ Singleton {
     // Le panneau de l'heure : des rendez-vous, des rappels et un temps inventés.
     function _a(jour, h, m) { return new Date(2026, 11, jour, h, m || 0).getTime(); }
     readonly property var occurrences: [
-        { titre: "Point d'équipe", debut: _a(26, 14), fin: _a(26, 15), journee: false, lieu: "en visio", couleur: "#a29c92" },
+        { titre: "Point d'équipe", debut: _a(26, 14), fin: _a(26, 15), journee: false, lieu: "Visioconférence", couleur: "#a29c92" },
         { titre: "Dîner chez Camille", debut: _a(26, 19, 30), fin: null, journee: false, lieu: "", couleur: null },
         { titre: "Dentiste", debut: _a(29, 9, 30), fin: _a(29, 10, 15), journee: false, lieu: "12 rue des Lilas", couleur: null },
         { titre: "Marché", debut: _a(8, 9), fin: _a(8, 10), journee: false, lieu: "", couleur: null },
@@ -51,10 +51,10 @@ Singleton {
     readonly property string question: "Quel temps fera-t-il demain matin ?"
     readonly property string reponse: "Demain matin, du soleil et 4° au lever du jour. Le vent se lève vers midi, puis la pluie arrive en fin d'après-midi."
     readonly property string etape: "Météo · prévisions de demain"
-    readonly property string etatIgor: "Igor écrit sa réponse…"
+    readonly property string etatIgor: "Réponse en cours"
     readonly property var fils: [
         { id: "00000000-0000-4000-8000-000000000001", titre: "La lampe du bureau", extrait: "C'est fait : la lampe du bureau est à 40 %.", maj: -120000, enCours: false, epingle: false, code: false },
-        { id: "00000000-0000-4000-8000-000000000002", titre: "Le bureau à ranger", extrait: "Voici la liste, par ordre d'urgence.", maj: -5400000, enCours: false, epingle: true, code: false },
+        { id: "00000000-0000-4000-8000-000000000002", titre: "Ranger le bureau", extrait: "Voici la liste, par ordre d'urgence.", maj: -5400000, enCours: false, epingle: true, code: false },
         { id: "00000000-0000-4000-8000-000000000003", titre: "Les vacances d'été", extrait: "Trois semaines en août, donc.", maj: -90000000, enCours: false, epingle: false, code: false },
         { id: "00000000-0000-4000-8000-000000000004", titre: "Le plan du jardin", extrait: "Les tomates au sud, les fraises le long du mur.", maj: -260000000, enCours: false, epingle: false, code: false }
     ]

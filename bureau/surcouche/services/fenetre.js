@@ -23,8 +23,8 @@ function repond(texte) {
 // Les pages que la surcouche peut demander : celles de la table de la fenêtre (fenetre/page/pages/pages.json ; un
 // essai compare). Une liste écrite ici, pour que rien d'autre qu'un de ces noms n'atteigne la ligne de commande.
 var PAGES = [
-    {"nom": "telephone", "libelle": "Retrouver mon téléphone"},
-    {"nom": "fils", "libelle": "Fils de discussion"},
+    {"nom": "telephone", "libelle": "Téléphone"},
+    {"nom": "fils", "libelle": "Conversations"},
     {"nom": "memoire", "libelle": "Mémoire"},
     {"nom": "agenda", "libelle": "Agenda"},
     {"nom": "notes", "libelle": "Notes"},

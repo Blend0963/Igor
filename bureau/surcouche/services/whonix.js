@@ -38,8 +38,8 @@ var VUES = {
     arret: { ton: "", mot: "", souffle: false }, reliee: { ton: "vert", mot: "", souffle: false },
     repos: { ton: "", mot: "", souffle: false },
     heure: { ton: "ambre", mot: "", souffle: false },
-    coupee: { ton: "ambre", mot: "", souffle: false }, attente: { ton: "ambre", mot: "Tor attend", souffle: false },
-    demarre: { ton: "ambre", mot: "Tor démarre…", souffle: true }, recale: { ton: "ambre", mot: "Tor se recale…", souffle: true },
-    fin: { ton: "ambre", mot: "Tor s'éteint…", souffle: true }, bloquee: { ton: "rouge", mot: "Tor bloqué", souffle: false }
+    coupee: { ton: "ambre", mot: "", souffle: false }, attente: { ton: "ambre", mot: "Tor en attente", souffle: false },
+    demarre: { ton: "ambre", mot: "Connexion à Tor…", souffle: true }, recale: { ton: "ambre", mot: "Correction de l'heure…", souffle: true },
+    fin: { ton: "ambre", mot: "Arrêt de Tor…", souffle: true }, bloquee: { ton: "rouge", mot: "Tor bloqué", souffle: false }
 };
 function vue(e) { return Object.prototype.hasOwnProperty.call(VUES, e) ? VUES[e] : { ton: "", mot: "", souffle: false }; }

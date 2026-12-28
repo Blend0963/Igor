@@ -33,7 +33,7 @@ Singleton {
     property bool sansFils: false
     readonly property bool _relie: Igor.relie
     on_RelieChanged: sansFils = false
-    readonly property string phraseSansFils: "Sur ce PC, Igor répond aux questions simples. Les fils de discussion restent sur le téléphone et le site."
+    readonly property string phraseSansFils: "Questions simples uniquement. Conversations disponibles sur le téléphone et le site."
     // Les messages : { moi: bool, texte: string, erreur: bool, etapes: string (une étape par ligne) }
     readonly property ListModel messages: ListModel {}
 
@@ -109,7 +109,7 @@ Singleton {
                 if (o.ok) {
                     if (typeof o.reponse === "string" && o.reponse !== "" && rang < messages.count) messages.setProperty(rang, "texte", o.reponse.slice(0, 32000));
                     finir(rang, "", false);
-                } else finir(rang, o.erreur === "pas_le_droit" ? "Ce PC n'a pas le droit de parler à Igor." : Igor.phrase(o.erreur), true);
+                } else finir(rang, o.erreur === "pas_le_droit" ? "Accès à Igor non autorisé" : Igor.phrase(o.erreur), true);
             }, 630000);
     }
     function fermerLesFils() {
@@ -176,7 +176,7 @@ Singleton {
         // Une réponse encore en cours, lancée d'un autre appareil : on montre ce qui est déjà écrit, sans la suivre.
         if (f.enCours === true) {
             messages.append({ moi: false, texte: borne(f.partiel, 32000), erreur: false, etapes: "" });
-            dire("Igor répond encore à ce fil depuis un autre appareil : rouvrez-le dans un instant.");
+            dire("Réponse en cours depuis un autre appareil");
         }
     }
 
@@ -185,7 +185,7 @@ Singleton {
     // « Trop de demandes » ne vide rien : le dernier résultat reste.
     function resume(f) {
         if (!f || typeof f !== "object" || !uuid(f.id)) return null;
-        return { id: f.id, titre: borne(f.titre, 120) || "Nouveau fil", extrait: borne(f.extrait, 140), maj: typeof f.maj === "number" ? f.maj : null,
+        return { id: f.id, titre: borne(f.titre, 120) || "Nouvelle conversation", extrait: borne(f.extrait, 140), maj: typeof f.maj === "number" ? f.maj : null,
                  enCours: f.enCours === true, epingle: f.epingle === true, code: f.code === true };
     }
     function resumes(brut, combien) {

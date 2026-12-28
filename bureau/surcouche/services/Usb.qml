@@ -75,7 +75,7 @@ Singleton {
         };
         n.dismiss = function () { usb.connus[appareil.numero] = true; };
         n.actions = [
-            { text: "Autoriser cette fois", invoke: function () { usb.autoriser(appareil.numero, appareil.empreinte, n); } },
+            { text: "Autoriser une fois", invoke: function () { usb.autoriser(appareil.numero, appareil.empreinte, n); } },
             { text: "Ignorer", invoke: function () { Notifs.fermer(n); } }
         ];
         Notifs.surgir(n);

@@ -15,13 +15,8 @@ Singleton {
     readonly property bool performance: Theme.demo || (reel.item !== null && reel.item.performance)
     property int demoProfil: 1
 
-    readonly property string resume: {
-        if (!batterie) return "";
-        var t = pourcent + " %";
-        if (enCharge) return t + ", en charge";
-        if (reste > 60) t += ", environ " + Math.floor(reste / 3600) + " h " + ("0" + Math.floor(reste % 3600 / 60)).slice(-2);
-        return t;
-    }
+    // Sous le pourcentage : « En charge », ou le temps qui reste.
+    readonly property string detail: !batterie ? "" : enCharge ? "En charge" : reste <= 60 ? "" : reste < 3600 ? Math.round(reste / 60) + " min" : Math.floor(reste / 3600) + " h " + ("0" + Math.floor(reste % 3600 / 60)).slice(-2)
     function reglerProfil(rang) { if (Theme.demo) demoProfil = rang; else if (reel.item) reel.item.reglerProfil(rang); }
 
     Loader { id: reel; active: !Theme.demo; source: "reel/EnergieReel.qml" }
