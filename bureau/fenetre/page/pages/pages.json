@@ -1,7 +1,7 @@
 [
   {"nom": "maison", "libelle": "Maison", "titre": "Maison", "rang": 1, "groupe": "Maison", "renvoi": "Super + M"},
   {"nom": "telephone", "libelle": "Téléphone", "titre": "Téléphone", "rang": 2, "groupe": "Dehors", "document": "telephone.html", "commandes": ["telephone", "sonner", "silence", "attente"]},
-  {"nom": "fils", "libelle": "Conversations", "titre": "Conversations", "rang": 3, "groupe": "Igor", "document": "fils.html", "commandes": ["fils", "fil", "fil_nouveau", "fil_message", "fil_arreter", "fil_regler", "fil_supprimer"]},
+  {"nom": "fils", "libelle": "Conversations", "titre": "Conversations", "rang": 3, "groupe": "Igor", "document": "fils.html", "commandes": ["fils", "fil", "fil_nouveau", "fil_message", "piece_agir", "fil_arreter", "fil_regler", "fil_supprimer"]},
   {"nom": "parler", "libelle": "Parler à Igor", "titre": "Parler", "rang": 0, "groupe": "Igor", "renvoi": "Super + I"},
   {"nom": "memoire", "libelle": "Mémoire", "titre": "Mémoire", "rang": 9, "groupe": "Igor", "document": "memoire.html", "commandes": ["memoire", "memoire_ajouter", "memoire_corriger", "memoire_oublier", "memoire_rendre", "memoire_effacer", "memoire_effacer_confirmer"]},
   {"nom": "agenda", "libelle": "Agenda", "titre": "Agenda", "rang": 4, "groupe": "Vous", "document": "agenda.html", "commandes": ["agenda_calendriers", "agenda", "agenda_ajouter", "agenda_modifier", "agenda_supprimer"]},

@@ -12,6 +12,7 @@ import threading
 import time
 
 from . import echanges, journee
+from .blocs import JETON, composition_propre
 from .capteurs import Releve
 from .client import Interrompu, Refuse, Silence, SiteErreur
 from .etat import concentration_propre, contenu_fichier, corps_etat, hors_tunnel as lire_hors_tunnel, lire_mise_a_jour, position_propre, reponse_position_propre, telephone_propre
@@ -320,7 +321,7 @@ class Bureau:
                      "maison_eteindre": self._c_maison_eteindre, "maison_alarme": self._c_maison_alarme,
                      "maison_appareils": self._c_maison_appareils, "maison_placer": self._c_maison_placer,
                      "ouvrir_page": lambda r, e: self._c_ouvrir_page(r, e, self._noms_pages), "heure": self._c_heure,
-                     "conversation": self._c_conversation}.get(commande if isinstance(commande, str) else "")
+                     "conversation": self._c_conversation, "piece_agir": self._c_piece_agir}.get(commande if isinstance(commande, str) else "")
             if faire is None:
                 return {"ok": False, "erreur": "commande_inconnue"}
             return faire(requete, ecrire)
@@ -387,11 +388,29 @@ class Bureau:
         if not isinstance(texte, str) or not texte.strip() or len(texte) > TEXTE_MAX:
             return {"ok": False, "erreur": "requete_invalide"}
         # Le texte vient du réseau : nettoyé ici (texte.py) avant la prise, et encore une fois par la commande.
+        composee = []
         try:
-            reponse = self._site.parler(texte, lambda morceau: ecrire({"texte": texte_net(morceau)}), voix=requete.get("voix") is True)
+            reponse = self._site.parler(texte, lambda morceau: ecrire({"texte": texte_net(morceau)}), voix=requete.get("voix") is True, compose=composee.append)
         except Interrompu:
             return {"ok": True, "reponse": "", "interrompu": True}
-        return {"ok": True, "reponse": texte_net(reponse)}
+        blocs = composition_propre(composee[0], reponse) if composee else None
+        return {"ok": True, "reponse": texte_net(reponse), **({"composition": blocs} if blocs else {})}
+
+    def _c_piece_agir(self, requete, ecrire) -> dict:
+        """Un bouton ⚡ d'une réponse d'Igor. Le PC n'envoie que le jeton que le site a fabriqué pour lui ; le site revérifie
+        tout. Une action lourde (le portail, une machine à éteindre) n'est jamais confirmée d'ici : `a_confirmer`."""
+        jeton = requete.get("jeton")
+        if not isinstance(jeton, str) or JETON.match(jeton) is None or set(requete) - {"commande", "jeton", "page"}:
+            return {"ok": False, "erreur": "requete_invalide"}
+        if self._ecran_verrouille():
+            return {"ok": False, "erreur": "verrouille"}
+        try:
+            r = self._fils(lambda: self._site.piece_agir(jeton))
+        except _Dit as e:
+            return {"ok": False, "erreur": "expire" if e.code == "introuvable" else e.code}
+        if not isinstance(r, dict) or r.get("ok") is not True:
+            return {"ok": False, "erreur": "a_confirmer" if isinstance(r, dict) and r.get("confirmer") else "igor_indisponible"}
+        return {"ok": True, "message": une_ligne(r.get("message"), 160)}
 
     def _c_parler_arreter(self, requete, ecrire) -> dict:
         return {"ok": True} if self._site.parler_arreter() else {"ok": False, "erreur": "introuvable"}
@@ -799,7 +818,7 @@ class Bureau:
         if "erreur" in fin:
             # Ce qu'Igor dit lui-même (« Igor n'a pas pu répondre », « réservé au propriétaire ») : montré tel quel, en texte.
             return {"ok": False, "erreur": "igor_a_refuse", "message": une_ligne(fin.get("erreur"), ERREUR_MAX)}
-        return {"ok": True, "reponse": texte_net(fin.get("texte"), 4 * 8000), "interrompu": fin.get("interrompu") is True}
+        return {"ok": True, "reponse": texte_net(fin.get("texte"), 4 * 8000), "interrompu": fin.get("interrompu") is True, **({"composition": blocs} if (blocs := composition_propre(fin.get("composition"), fin.get("texte"))) else {})}
 
 
 class _Dit(Exception):

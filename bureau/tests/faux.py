@@ -207,11 +207,17 @@ class FauxSite:
         self._geste("parler_arreter")
         return self.question_en_cours
 
-    def parler(self, texte, au_fil, voix=False):
+    def parler(self, texte, au_fil, voix=False, compose=None):
         self._geste("parler", texte, *(["voix"] if voix else []))
         for m in self.morceaux:
             au_fil(m)
+        if compose is not None and getattr(self, "composition", None) is not None:
+            compose(self.composition)
         return "".join(self.morceaux)
+
+    def piece_agir(self, jeton):
+        self._geste("piece_agir", jeton)
+        return self.reponse_agir
 
 
 class FaussesActions:

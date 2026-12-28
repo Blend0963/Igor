@@ -15,6 +15,7 @@ import urllib.parse
 import urllib.request
 from typing import Iterator
 
+from .blocs import ENTETE as PIECES_DU_PC, JETON as JETON_PIECE
 from .fils import FILS_MAX, id_fil_valide, recherche_propre
 from .maison import action_propre, code_alarme_propre, confirme_propre, id_valide, mode_propre, question_propre
 from .signature import Cle, entetes
@@ -170,7 +171,7 @@ class Site:
 
     # --- demandes ---------------------------------------------------------
 
-    def _requete(self, methode: str, chemin: str, corps: bytes, signe: bool, genre: str = "application/json"):
+    def _requete(self, methode: str, chemin: str, corps: bytes, signe: bool, genre: str = "application/json", pieces: bool = False):
         h = {"Accept": "application/json", "User-Agent": "igor-bureau"}
         if corps:
             h["Content-Type"] = genre
@@ -178,13 +179,15 @@ class Site:
             if not self.cle or not self.device_id:
                 raise SiteErreur(0, None, "appareil non appairé")
             h.update(entetes(self.cle, self.device_id, methode, self.hote, chemin, self.maintenant_ms(), corps))
+        if pieces:
+            h = {**h, "X-Igor-Pieces": PIECES_DU_PC}      # ce que ce PC sait dessiner (blocs.py) : Igor peut composer sa réponse
         return urllib.request.Request(f"https://{self.hote}{chemin}", data=corps if methode != "GET" else None, headers=h, method=methode)
 
-    def _ouvrir_signe(self, methode: str, chemin: str, corps: bytes, timeout: float, genre: str = "application/json"):
+    def _ouvrir_signe(self, methode: str, chemin: str, corps: bytes, timeout: float, genre: str = "application/json", pieces: bool = False):
         """Ouvre la demande ; une seule nouvelle tentative si l'horloge est fausse. Rend la réponse ouverte."""
         for essai in (0, 1):
             try:
-                return self._bonne(self._ouvrir(self._requete(methode, chemin, corps, True, genre), timeout=timeout))
+                return self._bonne(self._ouvrir(self._requete(methode, chemin, corps, True, genre, pieces), timeout=timeout))
             except urllib.error.HTTPError as e:
                 contenu = _json_borne(e)
                 if e.code == 401 and contenu.get("error") == "clock" and essai == 0 and isinstance(contenu.get("serverTime"), (int, float)):
@@ -432,7 +435,7 @@ class Site:
         if not isinstance(texte, str) or not texte.strip() or len(texte) > TEXTE_MAX:
             raise ValueError("le texte est vide ou trop long")
         try:
-            with self._ouvrir_signe("POST", chemin, _corps({"texte": texte.strip()}), SILENCE_S) as r:
+            with self._ouvrir_signe("POST", chemin, _corps({"texte": texte.strip()}), SILENCE_S, pieces=True) as r:
                 echeance = self._horloge() + FIL_TOUR_DUREE_S
                 for brute in _lignes(r, FIL_LIGNE_MAX, FIL_TOUR_MAX, echeance, self._horloge):
                     ligne = brute.strip()
@@ -441,7 +444,7 @@ class Site:
                     e = _json(ligne[5:].strip())
                     genre = e.get("type")
                     if genre == "fin":
-                        return {"texte": e["texte"] if isinstance(e.get("texte"), str) else "", "interrompu": e.get("interrompu") is True}
+                        return {"texte": e["texte"] if isinstance(e.get("texte"), str) else "", "interrompu": e.get("interrompu") is True, **({"composition": e["composition"]} if e.get("composition") is not None else {})}
                     if genre == "erreur":
                         return {"erreur": e["message"] if isinstance(e.get("message"), str) else ""}
                     if isinstance(genre, str) and au_fil(e) is False:
@@ -451,6 +454,13 @@ class Site:
         except (TimeoutError, OSError) as e:
             raise SiteErreur(0, None, f"connexion coupée ({type(e).__name__})") from e
         raise SiteErreur(502, None, "réponse coupée avant la fin")
+
+    def piece_agir(self, jeton: str) -> dict:
+        """Le toucher d'un bouton ⚡ d'une réponse composée : le site revérifie le jeton (fait pour CE PC), le droit, puis agit.
+        Aucune confirmation ne part d'ici : une action que le site veut faire confirmer revient `{ok: false, confirmer}`."""
+        if not isinstance(jeton, str) or JETON_PIECE.match(jeton) is None:
+            raise ValueError("jeton invalide")
+        return self._appel("POST", "/site/app/pieces/agir", _corps({"jeton": jeton}))
 
     # --- les pages d'Igor en fenêtre (igor_bureau/pages/) ----------------------
     # Chaque commande de page appelle UNE route fixe, écrite dans son module. Ici : la forme de l'adresse (rien qui
@@ -463,14 +473,15 @@ class Site:
 
     # --- parler à Igor au clavier : la route du téléphone -----------------
 
-    def parler(self, texte: str, au_fil, voix: bool = False) -> str:
+    def parler(self, texte: str, au_fil, voix: bool = False, compose=None) -> str:
         """Un tour de la conversation générale (celle de l'assistant du téléphone, pour un PC administrateur), écrit ou dit
         (`voix` : Igor répond alors comme on parle, sans mise en forme), en flux : `au_fil(morceau)` au fil de l'écriture ; rend la réponse entière.
+        `compose(composition)` reçoit, juste avant, la réponse composée brute du site s'il y en a une (le service la réduit : blocs.py).
         Un site qui répond d'un bloc est lu aussi. La réponse est bornée : 512 Kio et 3 minutes en tout."""
         if not isinstance(texte, str) or not texte.strip() or len(texte) > TEXTE_MAX:
             raise ValueError("le texte est vide ou trop long")
         try:
-            with self._ouvrir_signe("POST", "/site/app/igor/ask", _corps({"text": texte.strip(), "flux": True, **({"voix": True} if voix is True else {})}), DELAI_TOUR_S) as r:
+            with self._ouvrir_signe("POST", "/site/app/igor/ask", _corps({"text": texte.strip(), "flux": True, **({"voix": True} if voix is True else {})}), DELAI_TOUR_S, pieces=compose is not None) as r:
                 echeance = self._horloge() + TOUR_DUREE_S
                 for brute in _lignes(r, LIGNE_TOUR_MAX, TOUR_MAX, echeance, self._horloge):
                     ligne = _json(brute.strip()) if brute.strip() else {}
@@ -479,6 +490,8 @@ class Site:
                     elif ligne.get("arrete") is True or (isinstance(ligne.get("fin"), dict) and ligne["fin"].get("arrete") is True):
                         raise Interrompu()
                     elif isinstance(ligne.get("fin"), dict) and isinstance(ligne["fin"].get("answer"), str):
+                        if compose is not None and ligne["fin"].get("composition") is not None:
+                            compose(ligne["fin"]["composition"])
                         return ligne["fin"]["answer"]
                     elif isinstance(ligne.get("answer"), str):
                         return ligne["answer"]

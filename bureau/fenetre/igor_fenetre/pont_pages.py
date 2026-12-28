@@ -43,7 +43,7 @@ _EVENEMENT = {"titre": _texte(400), "debut": _T, "fin": _T, "lieu": _texte(400),
 # commande -> {argument: forme}. Rien d'autre ne passe.
 FORMES = {
     "fils": {"q": _T}, "fil": {"id": _T, "avant": _N}, "fil_nouveau": {"mode": lambda v: v == "code"}, "fil_message": {"id": _T, "texte": _texte(2000)},
-    "fil_arreter": {"id": _T}, "fil_regler": {"id": _T, "titre": _T, "epingle": _B}, "fil_supprimer": {"id": _T},
+    "fil_arreter": {"id": _T}, "piece_agir": {"jeton": _T}, "fil_regler": {"id": _T, "titre": _T, "epingle": _B}, "fil_supprimer": {"id": _T},
     "memoire": {"q": _T, "categorie": _T}, "memoire_ajouter": {"texte": _texte(500), "categorie": _T}, "memoire_corriger": {"id": _T, "texte": _texte(500), "categorie": _T},
     "memoire_oublier": {"id": _T}, "memoire_rendre": {"id": _T}, "memoire_effacer": {}, "memoire_effacer_confirmer": {},
     "agenda_calendriers": {}, "agenda": {"de": _T, "a": _T}, "agenda_ajouter": {**_EVENEMENT, "journee": _B, "calendrier": _T, "alerteMin": _N},

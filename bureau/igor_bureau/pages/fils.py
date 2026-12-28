@@ -6,10 +6,11 @@ contient n'est exécuté sur ce portable. `fil_supprimer` : le SERVICE pose lui-
 de la fenêtre (question.py), en nommant le fil par le titre qu'il vient de lire au site ; aucun argument de la prise
 ne vaut accord (ni `accord`, ni rien d'autre : la forme est fermée).
 """
+from ..blocs import JETON
 from ..client import TEXTE_MAX
 from ..fils import TITRE_MAX, fil_propre, id_fil_valide
 from ..question import titre_court
-from .commun import Refus, arguments, booleen, texte
+from .commun import Refus, arguments, booleen, motif, texte
 
 TRANCHE = 50                # messages par lecture
 ANCIENS_MAX = 200           # et jamais plus loin que les 200 derniers : au-delà, le site ou le téléphone
@@ -69,6 +70,11 @@ def _arreter(p, requete, ecrire):
     return p.bureau._c_fil_arreter(requete, ecrire)
 
 
+def _agir(p, requete, ecrire):
+    arguments(requete, jeton=motif(JETON))
+    return p.bureau._c_piece_agir(requete, ecrire)
+
+
 def _regler(p, requete, ecrire):
     a = arguments(requete, id=_fil, titre=texte(TITRE_MAX), epingle=booleen)
     corps = {k: a[k] for k in ("titre", "epingle") if k in a}
@@ -90,5 +96,5 @@ def _supprimer(p, requete, ecrire):
     return {"ok": True}
 
 
-COMMANDES = {"fils": _liste, "fil": _lire, "fil_nouveau": _nouveau, "fil_message": _message, "fil_arreter": _arreter,
+COMMANDES = {"fils": _liste, "fil": _lire, "fil_nouveau": _nouveau, "fil_message": _message, "piece_agir": _agir, "fil_arreter": _arreter,
              "fil_regler": _regler, "fil_supprimer": _supprimer}

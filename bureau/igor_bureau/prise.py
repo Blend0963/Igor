@@ -29,9 +29,11 @@ dernière porte toujours `ok` (vrai ou faux, avec `erreur`), puis la connexion s
                                                              "messages":[{"moi":bool,"texte","a":ms|null,"etapes":[{"outil","resume"}]}]}}   (30 derniers)
     {"commande":"fil_nouveau"}                            -> {"ok":true,"id":"<uuid>"}
     {"commande":"fil_message","id":"<uuid>","texte":"…"}  -> {"texte":"morceau"} | {"etape":{"outil","resume"}} | {"etat":"…"} | {"titre":"…"} …
-                                                             puis {"ok":true,"reponse":"…","interrompu":bool}
+                                                             puis {"ok":true,"reponse":"…","interrompu":bool,"composition"?:Composition}
                                                              ou {"ok":false,"erreur":"igor_a_refuse","message":"…"} (ce qu'Igor dit lui-même)
     {"commande":"fil_arreter","id":"<uuid>"}              -> {"ok":true}
+    {"commande":"piece_agir","jeton":"…"}                 -> {"ok":true,"message":"…"} : un bouton d'une réponse composée (blocs.py), que le site
+                                                             a préparé pour ce PC et revérifie ; `expire`, ou `a_confirmer` (jamais confirmé d'ici)
     {"commande":"conversation"}                           -> {"ok":true,"messages":[{"moi":bool,"texte","a":ms|null,"ou":"mur|maison"|null,"coupe":bool}]}
                                                              la conversation générale, 30 derniers (echanges.py ; PC administrateur, écran ouvert)
     {"commande":"heure","quoi":"agenda|rappels|meteo"}  -> le panneau de l'heure, en lecture (journee.py ; PC administrateur, écran ouvert)
@@ -61,6 +63,7 @@ et leurs réponses). Écran verrouillé : `verrouille` ; PC borné : `pas_le_dro
 `fil_supprimer` et `memoire_effacer_confirmer` ne prennent aucun accord de la prise : le service pose lui-même la
 question, dans sa fenêtre native (question.py) ; `annule`, `occupe`, ou `sans_confirmation` s'il n'a pas ce programme.
 
+Composition : {"blocs":[Bloc],"suite":[Bouton]} (blocs.py) ; « parler », « fil_message » et les messages d'un « fil » peuvent en porter une.
 Résumé : {"id","titre","maj":ms|null,"enCours":bool,"extrait","epingle":bool,"code":bool,"messages":n}, et rien d'autre (fils.py).
 Les fils sont ceux du téléphone du même propriétaire (mêmes routes du site). Le PC n'y envoie que du texte et n'exécute
 jamais rien de ce qu'un fil contient.

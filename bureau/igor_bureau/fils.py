@@ -3,11 +3,12 @@
 Le site n'est pas cru sur parole, et un fil porte ce qu'Igor a lu ailleurs (une page, un courriel) : rien de tout cela
 n'est exécuté ni interprété ici. Un identifiant de fil est un UUID, rien d'autre (il entre dans une adresse). Un fil
 n'est rendu qu'avec ses champs connus, textes nettoyés (texte.py) et bornés ; tout le reste est jeté : ni action, ni
-pièce jointe, ni composition, ni réglage de modèle ne passent la prise. Le volet n'affiche que du texte.
+pièce jointe, ni réglage de modèle ne passent la prise. Une réponse composée est réduite à des blocs simples (blocs.py).
 """
 import math
 import re
 
+from .blocs import composition_propre
 from .maison import une_ligne
 from .texte import texte_net
 
@@ -89,7 +90,8 @@ def _etapes(liste) -> list:
 def _message(m) -> dict | None:
     if not isinstance(m, dict) or m.get("role") not in ("user", "assistant") or not isinstance(m.get("texte"), str):
         return None
-    return {"moi": m["role"] == "user", "texte": texte_net(m["texte"], MESSAGE_MAX).strip(), "a": _nombre(m.get("a")), "etapes": _etapes(m.get("etapes"))}
+    blocs = composition_propre(m.get("composition"), m["texte"]) if m["role"] == "assistant" else None
+    return {**({"composition": blocs} if blocs else {}), "moi": m["role"] == "user", "texte": texte_net(m["texte"], MESSAGE_MAX).strip(), "a": _nombre(m.get("a")), "etapes": _etapes(m.get("etapes"))}
 
 
 def fil_propre(r, maxi: int = MESSAGES_MAX) -> dict | None:
