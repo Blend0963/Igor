@@ -329,7 +329,9 @@ in
         requires = lib.mkForce [ ];
         after = lib.mkForce [ "network.target" "nftables.service" ];
         # Sans le fichier, on ne s'acharne pas ; avec, on réessaie tant que le tunnel n'est pas monté.
-        unitConfig.ConditionPathExists = cfg.fichier;
+        # Et jamais pendant « igor-tunnel pause » : une mise à jour du système relance tout ce que veut le démarrage, donc
+        # ce tunnel, que vous aviez coupé, et l'écran le disait toujours « Désactivé ». La reprise efface ce fichier avant.
+        unitConfig.ConditionPathExists = [ cfg.fichier "!${etatPause}" ];
         unitConfig.StartLimitIntervalSec = 0;
         serviceConfig.Restart = "on-failure";
         serviceConfig.RestartSec = 20;

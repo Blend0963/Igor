@@ -121,3 +121,14 @@ def test_la_pause_ne_part_que_des_reglages_rapides_apres_confirmation():
     rond = rapide.split("readonly property bool monte", 1)[1].split("\n            }", 1)[0]
     assert 'rapide.aConfirmer === "tunnel") rapide.aConfirmer = ""' in rond
     assert "suspendreTunnel" not in rond
+
+
+def test_un_tunnel_coupe_ne_remonte_pas_pendant_la_pause():
+    # Une mise à jour du système relance les services du démarrage : sans cette condition, le tunnel remontait seul.
+    nix = (RACINE / "nixos" / "tunnel.nix").read_text()
+    assert 'ConditionPathExists = [ cfg.fichier "!${etatPause}" ];' in nix
+    # Dans l'ordre : la pause descend le tunnel puis pose le fichier ; la reprise l'enlève, puis remonte le tunnel.
+    suspendre = nix[nix.index("suspendre = pkgs"):nix.index("reprendre = pkgs")]
+    reprendre = nix[nix.index("reprendre = pkgs"):nix.index("uniteRelance =")]
+    assert suspendre.index("systemctl stop") < suspendre.index("> ${etatPause}")
+    assert reprendre.index("rm -f ${etatPause}") < reprendre.index("systemctl start")
