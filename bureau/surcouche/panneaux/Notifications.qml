@@ -23,7 +23,7 @@ PanelWindow {
     margins.top: Theme.sousBarre - bord
     margins.right: Theme.marge - bord
     exclusionMode: ExclusionMode.Ignore
-    implicitWidth: 388 + 2 * bord
+    implicitWidth: 396 + 2 * bord
     // Toute la hauteur, vide et traversée par les clics : la fenêtre ne change pas de taille pendant que les feuilles bougent.
     implicitHeight: (screen ? screen.height : 900) - 120 + 2 * bord
     color: "transparent"
@@ -35,7 +35,7 @@ PanelWindow {
     Column {
         id: liste
         x: fenetre.bord; y: fenetre.bord
-        width: 388
+        width: 396
         opacity: fenetre.patientent ? 0 : 1
         Behavior on opacity { enabled: !fenetre.patientent; NumberAnimation { duration: Theme.moyen; easing.type: Theme.courbe } }     // (effacées d'un coup, revenues en douceur)
 
@@ -61,7 +61,7 @@ PanelWindow {
                     id: carte
                     readonly property var modelData: place.modelData
                     width: parent.width
-                    height: Math.max(40, contenu.height) + 28
+                    height: Math.max(46, contenu.height) + 32
                     x: (1 - place.entree) * (width + Theme.marge)
                     opacity: Math.min(1, place.entree * 2)
                     enabled: !modelData.part
@@ -73,7 +73,7 @@ PanelWindow {
                         onTriggered: Notifs.retirer(carte.modelData.n)
                     }
 
-                    Verre { anchors.fill: parent; rayon: 26 }
+                    Verre { anchors.fill: parent; rayon: 28 }
                     MouseArea {
                         id: zone
                         anchors.fill: parent
@@ -81,21 +81,19 @@ PanelWindow {
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         onClicked: mouse => { if (mouse.button === Qt.RightButton) Notifs.fermer(carte.modelData.n); else Notifs.cliquer(carte.modelData); }
                     }
-                    Rectangle {
+                    Matiere {
                         x: 16; y: carte.modelData.gestes.length > 0 || contenu.height > 60 ? 16 : (parent.height - height) / 2
-                        width: 40; height: 40; radius: 20
-                        antialiasing: true
-                        color: Qt.rgba(226 / 255, 169 / 255, 74 / 255, 0.2)
-                        Icone { anchors.centerIn: parent; taille: 22; nom: carte.modelData.picto || "cloche"; couleur: Theme.ambreClair }
+                        width: 46; height: 46; rayon: 23; genre: "ambreDoux"
+                        Icone { anchors.centerIn: parent; taille: 24; nom: carte.modelData.picto || "cloche"; couleur: Theme.ambreClair }
                     }
                     Column {
                         id: contenu
-                        x: 70
+                        x: 78
                         anchors.verticalCenter: parent.verticalCenter
                         width: parent.width - x - 18
                         spacing: 2
-                        Texte { id: qui; width: parent.width - 28; text: carte.modelData.qui || "Notification"; color: Theme.doux; font.pixelSize: 12 }
-                        Texte { visible: text !== ""; width: parent.width; text: carte.modelData.titre; font.pixelSize: 16; font.weight: Font.DemiBold; wrapMode: Text.Wrap; maximumLineCount: 2 }
+                        Texte { id: qui; width: parent.width - 28; text: carte.modelData.qui || "Notification"; color: Theme.doux; font.pixelSize: 13 }
+                        Texte { visible: text !== ""; width: parent.width; text: carte.modelData.titre; font.pixelSize: 17; font.weight: Font.Medium; wrapMode: Text.Wrap; maximumLineCount: 2 }
                         Texte { visible: text !== ""; width: parent.width; text: carte.modelData.corps; font.pixelSize: 14; wrapMode: Text.Wrap; maximumLineCount: 5; lineHeight: 1.15 }
                         Item { visible: carte.modelData.gestes.length > 0; width: 1; height: 8 }
                         Flow {
@@ -108,6 +106,7 @@ PanelWindow {
                                     required property var modelData
                                     required property int index
                                     texte: modelData.texte
+                                    hauteur: 38
                                     ton: carte.modelData.actionOr && index === 0 ? "or" : ""
                                     onActive: Notifs.agir(carte.modelData, modelData.rang)
                                 }

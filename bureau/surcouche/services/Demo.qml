@@ -22,8 +22,21 @@ Singleton {
     readonly property var maison: [
         { id: "demo-lampe", type: "lampe", nom: "Lampe du bureau", piece: "Bureau", actif: true, valeur: 40, texte: "40 %", commandable: true }
     ]
+    readonly property var vue: ({ pieces: [
+        { nom: "Salon", tuiles: [
+            { id: "d1", type: "lampe", nom: "Plafonnier", actif: true, valeur: 70, texte: "70 %", commandable: true },
+            { id: "d2", type: "lampe", nom: "Lampadaire", actif: true, valeur: 40, texte: "40 %", commandable: true },
+            { id: "d3", type: "volet", nom: "Volet", actif: true, valeur: 100, texte: "Ouvert", commandable: true } ] },
+        { nom: "Séjour", tuiles: [
+            { id: "d4", type: "lampe", nom: "Suspension", actif: false, valeur: 0, texte: "Éteinte", commandable: true },
+            { id: "d5", type: "prise", nom: "Prise", actif: false, valeur: null, texte: "Éteinte", commandable: true } ] },
+        { nom: "Chambre", tuiles: [
+            { id: "d6", type: "lampe", nom: "Chevet", actif: true, valeur: 25, texte: "25 %", commandable: true },
+            { id: "d7", type: "thermo", nom: "Radiateur", actif: true, valeur: 19, texte: "19°", commandable: false } ] }
+    ], ailleurs: [], ambiances: [{ id: "a1", nom: "Soirée", piece: "Salon" }, { id: "a2", nom: "Départ", piece: null }] })
     readonly property var fichiers: [
-        { chemin: "", nom: "plan-bureau.pdf", dossier: "Documents", estDossier: false }
+        { chemin: "", nom: "plan-bureau.pdf", dossier: "Documents", estDossier: false },
+        { chemin: "", nom: "facture-decembre.pdf", dossier: "Téléchargements", estDossier: false }
     ]
     readonly property string titreFenetre: Quickshell.env("IGOR_DEMO_TITRE") || "igor.nix"
     // Le panneau de l'heure : des rendez-vous, des rappels et un temps inventés.
@@ -80,14 +93,14 @@ Singleton {
     ]
     readonly property var usages: ({ "essai-2": 9, "essai-1": 7, "essai-3": 4, "essai-6": 2 })
     readonly property var machines: [
-        { id: "00000000-0000-4000-8000-00000000000a", nom: "Banque", detail: "En marche", genre: "gardee", marche: true },
-        { id: "00000000-0000-4000-8000-00000000000b", nom: "Windows 11", detail: "Machine gardée", genre: "gardee", marche: false },
-        { id: "jetable", nom: "Machine jetable", detail: "Vide, sans réseau", genre: "jetable", marche: false },
-        { id: "jetable-reseau", nom: "Machine jetable avec Internet", detail: "Rien n'y survit", genre: "jetable", marche: false },
-        { id: "lien", nom: "Lien copié, dans une machine jetable", detail: "Prend le presse-papiers", genre: "lien", marche: false },
-        { id: "tor", nom: "Navigateur Tor jetable", detail: "Whonix, tout par Tor", genre: "tor", marche: false },
+        { id: "00000000-0000-4000-8000-00000000000a", nom: "Linux", detail: "En marche", genre: "gardee", marche: true },
+        { id: "00000000-0000-4000-8000-00000000000b", nom: "Windows 11", detail: "Éteinte", genre: "gardee", marche: false },
+        { id: "jetable", nom: "Machine jetable", detail: "Sans Internet", genre: "jetable", marche: false },
+        { id: "jetable-reseau", nom: "Machine jetable avec Internet", detail: "Effacée à la fermeture", genre: "jetable", marche: false },
+        { id: "lien", nom: "Ouvrir le lien copié", detail: "Machine jetable", genre: "lien", marche: false },
+        { id: "tor", nom: "Navigateur Tor", detail: "Jetable", genre: "tor", marche: false },
         { id: "banque", nom: "Navigateur isolé", detail: "Banque, impôts", genre: "banque", marche: false },
-        { id: "creer", nom: "Créer une machine", detail: "Le système de votre choix", genre: "creer", marche: false }
+        { id: "creer", nom: "Nouvelle machine", detail: "", genre: "creer", marche: false }
     ]
     readonly property var troisieme: ({ nom: "DP-2", titre: "Téléviseur", interne: false, mode: "3840x2160@60.00", modeAuto: true, modes: ["3840x2160@60.00", "1920x1080@60.00"], echelle: "2.00", echelles: ["1", "1.5", "2"], place: "droite", recopie: false })
     readonly property var ecrans: [

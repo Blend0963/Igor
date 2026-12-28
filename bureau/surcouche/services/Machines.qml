@@ -14,6 +14,8 @@ Singleton {
     function rafraichir() { if (!Theme.demo && la && !releve.running) releve.running = true; }
     function toutes(texte) { return la && Regles.toutes(texte); }
     function pour(texte) { return la ? Regles.pour(texte, liste) : []; }
+    function groupes(liste) { return Regles.groupes(liste, Whonix.present ? (Whonix.etat === "arret" ? "Éteinte" : "En marche") : ""); }
+    readonly property int enMarche: liste.filter(m => m.marche).length + (Whonix.present && Whonix.etat !== "arret" ? 1 : 0)
     function parDefaut(liste) { return Regles.parDefaut(liste); }
     function ouvrir(id) { var c = Regles.commande(id); if (c !== null && !Theme.demo) Quickshell.execDetached(c); }
     Process {

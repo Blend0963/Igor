@@ -51,6 +51,12 @@ Singleton {
         if (!majDisponibles) return verifie;
         return (majJours === 0 ? "Depuis aujourd'hui" : majJours === 1 ? "Depuis 1 jour" : "Depuis " + majJours + " jours") + " · " + verifie;
     }
+    // Court, pour une ligne : « 5 min », « 3 h », « 2 j » ("" : inconnu).
+    function ilYACourt(ms) {
+        if (typeof ms !== "number") return "";
+        var mn = Math.max(0, Math.round(((ms < 0 ? 0 : Igor.maintenant) - ms) / 60000));
+        return mn < 1 ? "Maintenant" : mn < 60 ? mn + " min" : mn < 1440 ? Math.round(mn / 60) + " h" : Math.round(mn / 1440) + " j";
+    }
     function ilYA(ms) {
         var s = Math.max(0, Math.round((Igor.maintenant - ms) / 1000));
         if (s < 90) return "à l'instant";

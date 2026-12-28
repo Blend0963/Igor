@@ -581,7 +581,7 @@ def test_une_entree_qu_on_ne_sait_pas_suivre_empeche_de_dire_a_jour(banc):
     assert "disponibles : igor." in sortie and "3 autre(s)" in sortie and json.loads(etat.read_text())["nonSuivies"] == 3
     # La surcouche ne dit « Système à jour » que sans entrée non vérifiée.
     qml = SURCOUCHE["surcouche/services/Systeme.qml"]
-    assert 'majVerifiee && majNonSuivies === 0 && !majEnPause ? "Système à jour"' in qml and qml.count('"Système à jour"') == 1
+    assert 'majVerifiee && majNonSuivies === 0 && !majEnPause ? "À jour"' in qml and qml.count('"À jour"') == 1
 
 
 @sans_outils
@@ -639,7 +639,7 @@ def test_pendant_la_pause_du_tunnel_la_mise_a_jour_avertit_et_demande(banc):
     assert code == 3 and "rien n'est vérifié" in sortie and "igor-tunnel reprise" in sortie and banc.journal() == ""
     code, sortie = banc.lancer("--verifier", IGOR_MAJ_ETAT=str(banc.t / "ecrit.json"))
     assert code == 3 and sortie == "" and banc.journal() == "" and not (banc.t / "ecrit.json").exists()
-    assert "relevé suspendu (hors tunnel)" in SURCOUCHE["surcouche/services/Systeme.qml"]
+    assert "Vérification suspendue" in SURCOUCHE["surcouche/services/Systeme.qml"]
     # Sans pause : aucun avertissement.
     (banc.t / "pause").unlink()
     assert "DÉCOUVERT" not in banc.lancer(clavier="n\n")[1] and "pause" not in banc.lancer("--verifier")[1]

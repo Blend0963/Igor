@@ -29,7 +29,7 @@ Singleton {
         var coupe = chemin.replace(/\/+$/, "").lastIndexOf("/");
         var parent = chemin.slice(0, coupe);
         var dedans = parent === maison ? "" : parent.slice(maison.length + 1);
-        return { chemin: chemin, nom: chemin.replace(/\/+$/, "").slice(coupe + 1), dossier: dedans === "" ? "dossier personnel" : dedans, estDossier: /\/$/.test(chemin) };
+        return { chemin: chemin, nom: chemin.replace(/\/+$/, "").slice(coupe + 1), dossier: dedans === "" ? "Dossier personnel" : dedans, estDossier: /\/$/.test(chemin) };
     }
     function arreter() {
         attente.stop(); _attendue = "";
@@ -86,10 +86,20 @@ Singleton {
         }
     }
 
-    // Ouvrir avec l'application par défaut. Le chemin doit être l'un de ceux que la recherche vient de rendre.
+    // Les fichiers ouverts récemment, relus à l'ouverture du lanceur (la liste que tiennent les applications du bureau).
+    property var recents: Theme.demo ? Demo.fichiers : []
+    readonly property string _registre: Theme.demo || maison === "" ? "" : (Quickshell.env("XDG_DATA_HOME") || maison + "/.local/share") + "/recently-used.xbel"
+    function relire() { if (registre.item) registre.item.reload(); }
+    Loader {
+        id: registre
+        active: fichiers._registre !== ""
+        sourceComponent: Component { FileView { path: fichiers._registre; printErrors: false; onLoaded: fichiers.recents = Ouvrir.recents(text(), fichiers.maison, 20).map(fichiers.decrire) } }
+    }
+
+    // Ouvrir avec l'application par défaut. Le chemin doit être l'un de ceux que la recherche ou les récents viennent de rendre.
     function ouvrir(chemin) {
         if (Theme.demo || maison === "") return;
-        for (var i = 0; i < resultats.length; i++)
-            if (resultats[i].chemin === chemin && chemin.indexOf(maison + "/") === 0) { Quickshell.execDetached(Ouvrir.commande(resultats[i])); return; }
+        var f = resultats.concat(recents).find(x => x.chemin === chemin);
+        if (f && chemin.indexOf(maison + "/") === 0) Quickshell.execDetached(Ouvrir.commande(f));
     }
 }

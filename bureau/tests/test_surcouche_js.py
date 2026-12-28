@@ -104,14 +104,14 @@ def test_un_clavier_n_est_jamais_tu_meme_annonce_en_dernier_parmi_beaucoup():
     for genre in ["son", "imprimante", "caméra", "sans fil", "lecteur de carte à puce", "concentrateur", "interface propre au fabricant", "appareil photo"]:
         assert genre in g
     c = js("usb.js", "corps", {"genres": g})
-    assert "clavier ou souris" in c and "taper à votre place" in c
+    assert "clavier ou souris" in c and "saisir du texte à votre place" in c
 
 
 def test_une_classe_inconnue_ou_absente_est_dite_aussi():
     assert js("usb.js", "bloques", '8: block id 1:2 name "x" hash "h" with-interface { 08:06:50 dc:01:01 }')[0]["genres"] == "stockage, genre inconnu (classe dc)"
     sans = js("usb.js", "bloques", '9: block id 1:2 name "x" hash "h"')[0]
-    assert sans["genres"] == "" and "ne dit pas ce qu'il est" in js("usb.js", "corps", sans)
-    assert "taper à votre place" not in js("usb.js", "corps", {"genres": "stockage"})
+    assert sans["genres"] == "" and "Type non déclaré" in js("usb.js", "corps", sans)
+    assert "saisir du texte à votre place" not in js("usb.js", "corps", {"genres": "stockage"})
 
 
 def test_le_bouton_n_autorise_que_l_appareil_annonce_pas_un_autre_qui_aurait_pris_son_numero():

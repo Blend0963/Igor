@@ -74,13 +74,15 @@ Singleton {
     }
     // L'heure d'arrivée de chacune (le protocole ne la donne pas) : [{ n, h }], oubliée avec elle.
     property var _heures: []
-    onToutesChanged: _heures = toutes.map(n => _heures.find(x => x.n === n) || { n: n, h: Theme.demo ? (toutes.indexOf(n) === 0 ? "20:40" : "19:55") : Qt.formatTime(new Date(), "HH:mm") })
+    onToutesChanged: dater()
+    function dater() { _heures = toutes.map(n => _heures.find(x => x.n === n) || { n: n, h: Theme.demo ? (toutes.indexOf(n) === 0 ? "20:40" : "19:55") : Qt.formatTime(new Date(), "HH:mm") }) }
     function heureDe(n) { var x = _heures.find(x => x.n === n); return x ? x.h : ""; }
     property var demoToutes: [
         faux("Sauvegarde", "coche", "Sauvegarde terminée", "", [], false),
         faux("Igor", "bulle", "Machine à laver", "", [], false)
     ]
     Component.onCompleted: {
+        dater();
         // Les deux notifications du tunnel, telles que « igor-tunnel-etat --avis » les envoie.
         if (Theme.demo && Quickshell.env("IGOR_OUVRIR") === "notifs-tunnel")
             [

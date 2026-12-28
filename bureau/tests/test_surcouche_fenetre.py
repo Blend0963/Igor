@@ -35,7 +35,7 @@ def test_la_surcouche_ne_lance_igor_fenetre_que_par_cette_regle():
 
 
 def test_la_page_des_touches_dit_super_m_comme_hyprland():
-    assert '["La fenêtre Maison", ["Super", "M"]]' in (SURCOUCHE / "panneaux" / "Raccourcis.js").read_text()
+    assert '["Maison", ["Super", "M"]]' in (SURCOUCHE / "panneaux" / "Raccourcis.js").read_text()
     assert 'hl.bind("SUPER + M"' in (SURCOUCHE.parent / "nixos" / "hyprland.nix").read_text()
 
 
@@ -86,7 +86,7 @@ def test_le_lanceur_a_sa_ligne_maison_sans_rang_venu_du_site():
 
 def test_le_volet_mene_a_toute_la_maison():
     texte = _qml("panneaux", "Volet.qml")
-    assert '"Toute la maison"' in texte
+    assert 'geste: Fenetre.presente ? "Maison" : ""' in texte
     assert re.search(r"Bureau\.fermer\(\); Fenetre\.ouvrir\(0\)", texte)
     assert texte.count("Fenetre.ouvrir(") == 1
 
@@ -104,7 +104,7 @@ def test_une_action_a_confirmer_est_refusee_proprement_par_la_surcouche():
     # Le volet et le lanceur ne savent pas poser la question d'une action lourde (portail, garage…) : ils la refusent
     # en le disant, et le jeton de confirmation n'est jamais renvoyé d'ici (seule la fenêtre Maison confirme).
     igor = _qml("services", "Igor.qml")
-    assert re.search(r'a_confirmer: "[^"]*confirmation[^"]*fenêtre Maison[^"]*"', igor)
+    assert re.search(r'a_confirmer: "[^"]*[Cc]onfirmation[^"]*page Maison[^"]*"', igor)
     assert re.search(r'verrouille: "[^"]+"', igor)
     for f in SURCOUCHE.rglob("*.qml"):
         if "banc" not in f.parts:
@@ -143,7 +143,7 @@ def test_rien_d_autre_qu_une_page_de_la_table_ou_un_identifiant_de_fil_n_entre_d
 
 
 @pytest.mark.parametrize("texte, attendus", [
-    ("mém", ["memoire"]), ("memoire", ["memoire"]), ("AGENDA", ["agenda"]), ("not", ["notes"]), ("rapp", ["rappels"]), ("fils", ["fils"]), ("téléphone", ["telephone"]),
+    ("mém", ["memoire"]), ("memoire", ["memoire"]), ("AGENDA", ["agenda"]), ("not", ["notes"]), ("rapp", ["rappels"]), ("conversations", ["fils"]), ("téléphone", ["telephone"]),
     ("coû", ["couts"]), ("réglages", ["reglages"]), ("igor", ["reglages"]), ("no", []), ("", []), ("maison", []), ("xyz", []), (None, []), (12, []),
 ])
 def test_le_lanceur_propose_une_page_pour_le_debut_d_un_mot_de_son_nom(texte, attendus):
@@ -153,7 +153,7 @@ def test_le_lanceur_propose_une_page_pour_le_debut_d_un_mot_de_son_nom(texte, at
 def test_la_surcouche_demande_les_pages_par_cette_seule_regle_et_les_touches_disent_super_g():
     fenetre = (SURCOUCHE / "services" / "Fenetre.qml").read_text()
     assert re.search(r"execDetached\(Regles\.commandePages\(nom, fil\)\)", fenetre) and fenetre.count("execDetached") == 2
-    assert '["La fenêtre Igor (les pages)", ["Super", "G"]]' in (SURCOUCHE / "panneaux" / "Raccourcis.js").read_text()
+    assert '["Pages", ["Super", "G"]]' in (SURCOUCHE / "panneaux" / "Raccourcis.js").read_text()
     assert 'hl.bind("SUPER + G"' in (SURCOUCHE.parent / "nixos" / "hyprland.nix").read_text()
     lanceur = _qml("panneaux", "Lanceur.qml")
     assert "Fenetre.pages(l.objet.nom, null)" in lanceur and "Fenetre.pagesPour(texte)" in lanceur
