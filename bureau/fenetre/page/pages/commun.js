@@ -240,7 +240,10 @@
   // Les pages de la table, dans l'ordre de leur rang (0 : hors de la colonne).
   function pages() { return (Array.isArray(window.IgorTable) ? window.IgorTable : []).filter(function (p) { return p && typeof p.nom === "string" && typeof p.titre === "string" && p.rang > 0; }).sort(function (a, b) { return a.rang - b.rang; }); }
   function ouvrables() { return pages().filter(function (p) { return typeof p.document === "string" && /^[a-z]{3,12}\.html$/.test(p.document); }); }
-  function aller(p) { if (p && p.document && p.nom !== document.body.dataset.page) location.href = p.document; }
+  function aller(p) {
+    if (p && p.nom === "maison") return demander("ouvrir_page", { vers: "maison" }).then(function (r) { if (!r.ok) dire(erreur(r)); });
+    if (p && p.document && p.nom !== document.body.dataset.page) location.href = p.document;
+  }
   function colonne() {
     var nav = vider(document.getElementById("colonne")), ici = document.body.dataset.page, boite = recherche(dessiner), saisie = boite.champ, trouvees = el("div", "pages");
     saisie.id = "cherche-page";
@@ -251,16 +254,13 @@
       vider(trouvees);
       pages().forEach(function (p) {
         if (q && (p.titre + " " + p.libelle).toLowerCase().indexOf(q) < 0) return;
-        // Une page qui vit dans une autre fenêtre (Maison) est montrée à sa place, éteinte : rien ne se lance d'ici.
-        var ailleurs = !p.document, l = el(ailleurs ? "div" : "button", "pg" + (p.nom === ici ? " on" : "") + (ailleurs ? " ailleurs" : "") + (p.nom === "reglages" ? " bas" : ""), null, [ic(p.nom), el("span", null, p.titre)]);
+        // Maison vit dans une autre fenêtre : la colonne en demande l'ouverture au service.
+        var l = el("button", "pg" + (p.nom === ici ? " on" : "") + (p.nom === "reglages" ? " bas" : ""), null, [ic(p.nom), el("span", null, p.titre)]);
         l.title = p.titre;
-        if (ailleurs) l.setAttribute("aria-disabled", "true");
-        else {
-          l.type = "button"; if (p.nom === ici) l.setAttribute("aria-current", "page");
-          l.addEventListener("mousedown", function (ev) { ev.preventDefault(); });      // la recherche garde la main jusqu'au clic
-          l.addEventListener("click", function () { aller(p); });
-          if (!premiere) premiere = p;
-        }
+        l.type = "button"; if (p.nom === ici) l.setAttribute("aria-current", "page");
+        l.addEventListener("mousedown", function (ev) { ev.preventDefault(); });      // la recherche garde la main jusqu'au clic
+        l.addEventListener("click", function () { aller(p); });
+        if (!premiere) premiere = p;
         trouvees.appendChild(l);
       });
       if (!trouvees.firstChild) trouvees.appendChild(rien("Aucun résultat"));

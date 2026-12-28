@@ -9,6 +9,7 @@ Le pont ne décide rien, ne garde rien, n'écrit rien : ni fichier, ni journal. 
 n'y reste pas.
 """
 import json
+import re
 import socket
 
 DEMANDE_MAX = 16 * 1024
@@ -31,6 +32,7 @@ COMMANDES = {
     "maison_alarme": {"action": lambda v: v in ("armer", "desarmer"), "mode": _TEXTE, "confirme": _TEXTE,
                       "code": lambda v: isinstance(v, str) and 4 <= len(v) <= 12 and v.isascii() and v.isdigit()},
     "maison_appareils": {},
+    "ouvrir_page": {"vers": lambda v: isinstance(v, str) and re.fullmatch(r"[a-z]{3,12}", v) is not None},
     "maison_placer": {"rev": _TEXTE, "emplacements": _OBJET, "meubles": _LISTE},
 }
 

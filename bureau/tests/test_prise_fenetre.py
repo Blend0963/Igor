@@ -187,3 +187,31 @@ def test_l_enfermement_rend_au_service_le_dossier_de_la_session():
     n = (BUREAU / "nixos" / "service.nix").read_text()
     assert 'BindPaths = [ "%h/.config/igor" "%t" ];' in n
     assert 'InaccessiblePaths = [ "%t/igor-cloisons" "%t/libvirt" "-/run/igor-whonix" ];' in n
+
+
+# ----- une fenêtre d'Igor en demande une autre (la colonne, croquis 226) -----
+
+def test_la_fenetre_maison_demande_une_page_et_le_service_n_ecrit_qu_un_nom(tmp_path):
+    b = Banc(tmp_path)
+    assert b.bureau.commander_fenetre({"commande": "ouvrir_page", "vers": "notes"}, lambda o: None) == {"ok": True}
+    assert b.bureau._contenu()["ouvrir"]["page"] == "notes" and set(b.bureau._contenu()["ouvrir"]) == {"page", "a"}
+    # Une demande par seconde au plus.
+    assert b.bureau.commander_fenetre({"commande": "ouvrir_page", "vers": "fils"}, lambda o: None) == {"ok": False, "erreur": "occupe"}
+    assert b.bureau._contenu()["ouvrir"]["page"] == "notes"
+
+
+@pytest.mark.parametrize("vers", ["maison", "parler", "../notes", "", None, 3, ["notes"]])
+def test_un_nom_hors_liste_n_est_pas_ecrit(tmp_path, vers):
+    b = Banc(tmp_path)
+    assert b.bureau.commander_fenetre({"commande": "ouvrir_page", "vers": vers}, lambda o: None) == {"ok": False, "erreur": "requete_invalide"}
+    assert b.bureau._contenu()["ouvrir"] is None
+
+
+def test_les_pages_ne_demandent_que_maison(tmp_path):
+    b = Banc(tmp_path)
+    pages = b.bureau.commander_pages
+    assert pages({"commande": "ouvrir_page", "vers": "notes", "page": "fils"}, lambda o: None)["erreur"] == "requete_invalide"
+    assert pages({"commande": "ouvrir_page", "vers": "maison", "page": "inconnue"}, lambda o: None)["erreur"] == "requete_invalide"
+    assert pages({"commande": "ouvrir_page", "vers": "maison"}, lambda o: None)["erreur"] == "requete_invalide"
+    assert pages({"commande": "ouvrir_page", "vers": "maison", "page": "fils"}, lambda o: None) == {"ok": True}
+    assert b.bureau._contenu()["ouvrir"]["page"] == "maison"

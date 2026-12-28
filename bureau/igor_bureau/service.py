@@ -58,7 +58,8 @@ def code_erreur(e: Exception) -> str:
 # Ce que sert la prise réservée à la fenêtre « Maison » (`Bureau.commander_fenetre`) : ses huit commandes, et
 # « session » (son hôte vide la page écran verrouillé). La même liste que le pont de l'hôte (fenetre/igor_fenetre/pont.py).
 COMMANDES_FENETRE = ("maison_vue", "maison_plan", "maison_action", "maison_ambiance", "maison_eteindre", "maison_alarme",
-                     "maison_appareils", "maison_placer", "session")
+                     "maison_appareils", "maison_placer", "ouvrir_page", "session")
+OUVRIR_TOUTES_LES_S = 1      # une page prise ne peut pas faire défiler les fenêtres
 
 
 class Bureau:
@@ -88,7 +89,9 @@ class Bureau:
         self._une_voix = threading.Lock()
         self._session = session                    # l'état de la session relu À L'INSTANT (actif, verrouille, veille), ou rien
         self._derniere = DerniereVue()             # la dernière vue de la maison : en mémoire seulement, jamais sur le disque
-        from .pages import Pages                   # (ici : pages/ lit des bornes de ce module-ci)
+        from .pages import PAGES, Pages              # (ici : pages/ lit des bornes de ce module-ci)
+        self._ouvrir, self._ouvrir_a = None, None  # la fenêtre demandée par l'autre : dite à la surcouche par le fichier d'état
+        self._noms_pages = tuple(PAGES)
         self._pages = Pages(site, self, code_erreur, horloge, question)   # `question` : la fenêtre native du service (question.py)
         self.ordres = Ordres(site, actions, self._poser_concentration, log=self._log)
 
@@ -236,7 +239,7 @@ class Bureau:
         except Exception:
             maj = None
         with self._verrou:
-            return contenu_fichier(self._releve, self._reglages, self._lien, self._concentration, self._telephone, self._site.maintenant_ms(), pause, maj)
+            return contenu_fichier(self._releve, self._reglages, self._lien, self._concentration, self._telephone, self._site.maintenant_ms(), pause, maj, self._ouvrir)
 
     def _ecrire_fichier(self) -> None:
         with self._verrou:
@@ -311,7 +314,7 @@ class Bureau:
                      "maison_vue": self._c_maison_vue, "maison_plan": self._c_maison_plan, "maison_ambiance": self._c_maison_ambiance,
                      "maison_eteindre": self._c_maison_eteindre, "maison_alarme": self._c_maison_alarme,
                      "maison_appareils": self._c_maison_appareils, "maison_placer": self._c_maison_placer,
-                     "heure": self._c_heure}.get(commande if isinstance(commande, str) else "")
+                     "ouvrir_page": lambda r, e: self._c_ouvrir_page(r, e, self._noms_pages), "heure": self._c_heure}.get(commande if isinstance(commande, str) else "")
             if faire is None:
                 return {"ok": False, "erreur": "commande_inconnue"}
             return faire(requete, ecrire)
@@ -337,10 +340,30 @@ class Bureau:
                 return self._c_session(requete, ecrire)
             if not isinstance(requete, dict):
                 return {"ok": False, "erreur": "commande_inconnue"}
+            if requete.get("commande") == "ouvrir_page":
+                return self._c_ouvrir_page(requete, ecrire, ("maison",) if isinstance(requete.get("page"), str) and requete["page"] in self._noms_pages else ())
             return self._pages.commander(requete, ecrire)
         except Exception as e:  # noqa: BLE001
             self._noter_erreur(e)
             return {"ok": False, "erreur": code_erreur(e)}
+
+    def _c_ouvrir_page(self, requete, ecrire, permises) -> dict:
+        """La colonne d'une fenêtre d'Igor demande l'autre (« Maison » et les pages sont deux programmes cloisonnés à part).
+        Le service ne lance rien : il pose un NOM de sa liste fermée dans le fichier d'état, et la surcouche, qui a sa
+        propre liste, ouvre la fenêtre (comme Super + M et Super + G). Écran ouvert seulement, une demande par seconde."""
+        vers = requete.get("vers")
+        if not isinstance(vers, str) or vers not in permises or set(requete) - {"commande", "vers", "page"}:
+            return {"ok": False, "erreur": "requete_invalide"}
+        if self._ecran_verrouille():
+            return {"ok": False, "erreur": "verrouille"}
+        with self._verrou:
+            maintenant = self._horloge()
+            if self._ouvrir_a is not None and 0 <= maintenant - self._ouvrir_a < OUVRIR_TOUTES_LES_S:
+                return {"ok": False, "erreur": "occupe"}
+            self._ouvrir_a = maintenant
+            self._ouvrir = {"page": vers, "a": int(time.time() * 1000)}      # (l'heure de CE portable : la surcouche la compare à la sienne)
+        self._ecrire_fichier()
+        return {"ok": True}
 
     def _c_heure(self, requete, ecrire) -> dict:
         """Le panneau de l'heure : l'agenda, les rappels, la météo ; en lecture, sous les gardes des pages (journee.py)."""

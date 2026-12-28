@@ -39,6 +39,8 @@
   function demander(o) { return pont ? pont.demander(o) : Promise.resolve({ ok: false, erreur: "service_absent" }); }
   function peutAgir() { return !!pont && E.fraiche && !!E.vue && !E.exception; }
   A.demander = demander; A.peutAgir = peutAgir;
+  // Une page d'Igor (la colonne) : une autre fenêtre, que le service fait ouvrir.
+  A.ouvrirPage = function (nom) { demander({ commande: "ouvrir_page", vers: nom }).then(function (r) { if (!r.ok) dire("Page indisponible", true); }); };
 
   // ----- lire : le plan (une fois, puis sur demande), la vue (toutes les 5 s fenêtre visible) -----
   function lire(avecPlan) {

@@ -35,7 +35,6 @@ button:disabled { cursor: default; }
 .pg.on { color: var(--texte); font-weight: 500; background: var(--creux); box-shadow: var(--gorge); }
 .pg.on .ic { color: var(--rouge-clair); }
 .pg.bas { margin-top: auto; }
-.pg.ailleurs { opacity: .5; }
 
 /* les pièces communes */
 h1 { font-weight: 400; font-size: 29px; line-height: 1.2; margin: 0; }
@@ -177,6 +176,8 @@ body.estompe #pieces .pi { pointer-events: none; }
 #bac .ap { display: inline-flex; align-items: center; gap: 10px; }
 #bac .ap b { font-weight: 400; color: var(--texte); }
 #scene.placer #maq canvas { cursor: move !important; }
+
+button.pg:hover { background: rgba(255, 255, 255, .04); }
 
 /* une fenêtre moins large : la colonne des pages en icônes */
 @media (max-width: 1180px) {

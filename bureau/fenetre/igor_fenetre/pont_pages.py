@@ -24,6 +24,7 @@ LIGNE_FLUX_MAX = 64 * 1024
 QUESTIONS = {"fil_supprimer", "memoire_effacer_confirmer"}     # le service y pose sa question : une minute au plus
 DELAI_QUESTION_S = 90
 EN_FLUX = "fil_message"
+PARTOUT = ("ouvrir_page",)      # la colonne, la même sur toutes les pages : ouvrir la fenêtre « Maison »
 
 
 def _texte(maxi: int = 256):
@@ -57,6 +58,7 @@ FORMES = {
     "telephone": {"position": _VRAI}, "sonner": {}, "silence": {}, "attente": {"active": _B},
     "couts": {"mois": _T}, "couts_tarifs": {}, "couts_alerte": {"eur": _NN},
     "reglages": {}, "reglages_cles": {},
+    "ouvrir_page": {"vers": lambda v: v == "maison"},
 }
 
 
@@ -69,7 +71,7 @@ def demande_propre(texte, permises) -> dict | None:
     except (ValueError, RecursionError):
         return None
     commande = d.get("commande") if isinstance(d, dict) else None
-    if not isinstance(commande, str) or commande not in permises or commande not in FORMES:
+    if not isinstance(commande, str) or commande not in permises + PARTOUT or commande not in FORMES:
         return None
     formes, propre = FORMES[commande], {"commande": commande}
     for cle, valeur in d.items():

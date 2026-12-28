@@ -15,7 +15,7 @@ from igor_bureau.pages import PAGES  # noqa: E402
 from igor_fenetre import arguments, table  # noqa: E402
 from igor_fenetre.pont import COMMANDES as DE_MAISON, REFUS  # noqa: E402
 from igor_fenetre.pont import Veille  # noqa: E402
-from igor_fenetre.pont_pages import DELAI_QUESTION_S, FORMES, QUESTIONS, PontPages, Servi  # noqa: E402
+from igor_fenetre.pont_pages import DELAI_QUESTION_S, FORMES, PARTOUT, QUESTIONS, PontPages, Servi  # noqa: E402
 from test_fenetre_pont import FauxService  # noqa: E402
 
 FIL = "11111111-1111-4111-8111-111111111111"
@@ -35,9 +35,9 @@ def test_la_table_est_fermee_et_c_est_celle_du_service():
     assert [p["titre"] for p in sorted(brut, key=lambda p: p["rang"]) if p["rang"]] == ["Maison", "Téléphone", "Conversations", "Agenda", "Notes", "Rappels", "Bourse", "Actualités", "Mémoire", "Coûts", "Réglages"]
     assert [p["nom"] for p in brut if p["rang"] == 0] == ["parler"]
     assert TABLE.documents == {p["document"]: p["nom"] for p in pages} and all(d == n + ".html" for d, n in TABLE.documents.items())
-    assert set(FORMES) == {c for p in pages for c in p["commandes"]}
+    assert set(FORMES) == {c for p in pages for c in p["commandes"]} | set(PARTOUT)
     # Aucune commande de Maison dans une page, et l'inverse ; ni session, ni parler, ni la voix.
-    assert not set(FORMES) & (set(DE_MAISON) | {"session", "parler", "voix", "etat"})
+    assert set(FORMES) & set(DE_MAISON) == {"ouvrir_page"} and not set(FORMES) & ({"session", "parler", "voix", "etat"})
 
 
 def test_chaque_document_existe_avec_son_script_et_rien_ne_manque_a_la_table_des_fichiers():

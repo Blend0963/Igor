@@ -179,7 +179,7 @@ const lignes = await page.locator("#colonne .pg").allInnerTexts();
 check("la colonne montre les pages, dans l'ordre et avec les noms du croquis", lignes.join("|") === "Maison|Téléphone|Conversations|Agenda|Notes|Rappels|Bourse|Actualités|Mémoire|Coûts|Réglages", lignes);
 check("ni groupe, ni chiffre, ni touche, ni champ dans la colonne au repos ; « Réglages » est en bas", await page.locator("#colonne .et, #colonne kbd").count() === 0 && !(await page.locator("#cherche-page").isVisible()) && await page.evaluate(() => { const l = [...document.querySelectorAll("#colonne .pg")].map((e) => e.getBoundingClientRect()); return l.at(-1).top - l.at(-2).bottom > 100; }));
 check("la page ouverte est creusée, et elle seule", (await page.locator("#colonne .pg.on").allInnerTexts()).join() === "Conversations");
-check("un renvoi n'est pas un bouton : rien ne se lance d'ici", await page.locator("#colonne div.pg.ailleurs[aria-disabled=true]").count() === 1 && await page.locator("#colonne button.pg", { hasText: "Maison" }).count() === 0);
+check("Maison est un bouton comme les autres", await page.locator("#colonne button.pg", { hasText: "Maison" }).count() === 1);
 check("le titre de la fenêtre ne dit jamais ce que la page montre", await page.title() === "Igor");
 await page.keyboard.press("Control+2"); await page.waitForURL("**/fils.html").catch(() => {}); await page.waitForFunction("window.__pret === true");
 await page.keyboard.press("Control+3"); await page.waitForURL("**/agenda.html"); await page.waitForFunction("window.__pret === true");

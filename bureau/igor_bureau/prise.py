@@ -44,6 +44,8 @@ La fenêtre « Maison » (igor-fenetre, PC administrateur ; écran verrouillé :
                                                              (4 à 12 chiffres ; jamais gardé, jamais journalisé)
     {"commande":"maison_appareils"}                       -> {"ok":true,"appareils":[{"id","nom","type"}]}
     {"commande":"maison_placer","rev":"…","emplacements":{id:{x,y,z}|null},"meubles":[{"m","b","boite":[x0,y0,x1,y1]}]} -> {"ok":true,"rev":"…"|null}
+    {"commande":"ouvrir_page","vers":"<page>"}            -> {"ok":true}   (l'autre fenêtre : une page d'ici, « maison » depuis les pages ;
+                                                             le service ne lance rien, la surcouche ouvre)
 Vue, Alarme : maison.py (`vue_propre`) ; Plan : plan.py (`plan_propre`, la forme de site/mur/plan.ts).
 `a_confirmer` porte `question` et `confirme` (le jeton du site, à renvoyer dans le second appel).
 

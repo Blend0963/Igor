@@ -152,8 +152,25 @@ def test_le_lanceur_propose_une_page_pour_le_debut_d_un_mot_de_son_nom(texte, at
 
 def test_la_surcouche_demande_les_pages_par_cette_seule_regle_et_les_touches_disent_super_g():
     fenetre = (SURCOUCHE / "services" / "Fenetre.qml").read_text()
-    assert re.search(r"execDetached\(Regles\.commandePages\(nom, fil\)\)", fenetre) and fenetre.count("execDetached") == 2
+    assert re.search(r"execDetached\(Regles\.commandePages\(nom, fil\)\)", fenetre) and fenetre.count("execDetached") == 3
+    assert "const c = Regles.demandee(ouvrir, _derniere, Date.now());" in fenetre and "execDetached(c)" in fenetre
     assert '["Pages", ["Super", "G"]]' in (SURCOUCHE / "panneaux" / "Raccourcis.js").read_text()
     assert 'hl.bind("SUPER + G"' in (SURCOUCHE.parent / "nixos" / "hyprland.nix").read_text()
     lanceur = _qml("panneaux", "Lanceur.qml")
     assert "Fenetre.pages(l.objet.nom, null)" in lanceur and "Fenetre.pagesPour(texte)" in lanceur
+
+
+# ----- une fenêtre d'Igor en demande une autre : le service l'écrit, la surcouche l'ouvre une fois -----
+
+@pytest.mark.parametrize("ouvrir,derniere,attendu", [
+    ({"page": "maison", "a": 1000}, 0, ["igor-fenetre", "maison"]),
+    ({"page": "notes", "a": 1000}, 0, ["igor-fenetre", "pages", "--page", "notes"]),
+    ({"page": "notes", "a": 1000}, 1000, None),                 # déjà faite : le fichier se relit sans cesse
+    ({"page": "notes", "a": -30000}, 0, None),                  # vieille
+    ({"page": "notes; touch x", "a": 1000}, 0, None),
+    ({"page": ["notes"], "a": 1000}, 0, None),
+    ({"page": "notes", "a": "1000"}, 0, None),
+    (None, 0, None),
+])
+def test_une_fenetre_demandee_par_l_autre_s_ouvre_une_seule_fois(ouvrir, derniere, attendu):
+    assert js("fenetre.js", "demandee", ouvrir, derniere, 2000) == attendu

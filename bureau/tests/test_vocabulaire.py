@@ -1,4 +1,4 @@
-"""Le vocabulaire du bureau (croquis 227) : les mots abandonnés ne reviennent dans aucun texte montré à l'écran.
+"""Le vocabulaire de la surcouche (croquis 227 ; la fenêtre Igor a le sien, test_fenetre_vocabulaire.py) : les mots abandonnés ne reviennent dans aucun texte montré à l'écran.
 
 On ne lit que les chaînes de caractères des fichiers de l'interface : ni les commentaires, ni les mots que le lanceur
 ACCEPTE (« mots: », écrire « fil » doit encore trouver les conversations), ni les noms techniques sans espace ni majuscule."""
@@ -18,30 +18,27 @@ ABANDONNES = [
 
 
 def interface():
-    for dossier, motifs in (("surcouche", ("*.qml", "*.js")), ("fenetre", ("*.html", "*.js", "*.mjs"))):
-        for motif in motifs:
-            for f in sorted((BUREAU / dossier).rglob(motif)):
-                if not {"banc", "test", "vendor", "node_modules"} & set(f.relative_to(BUREAU).parts) and "min" not in f.suffixes and ".min." not in f.name:
-                    yield f
+    for motif in ("*.qml", "*.js"):
+        for f in sorted((BUREAU / "surcouche").rglob(motif)):
+            if "banc" not in f.relative_to(BUREAU).parts:
+                yield f
 
 
-def textes(source: str, html: bool):
+def textes(source: str):
     source = re.sub(r"/\*.*?\*/|<!--.*?-->", " ", source, flags=re.S)
     source = re.sub(r"\bmots: *(\"[^\"]*\"|\[[^\]]*\])", " ", source)
     for ligne in source.splitlines():
         ligne = re.sub(r"(^|\s)//.*", "", ligne)
         for t in re.findall(r'"((?:[^"\\]|\\.)*)"|`([^`]*)`', ligne):
             yield t[0] or t[1]
-        if html:
-            yield from re.findall(r">([^<>]+)<", ligne)
 
 
 @pytest.mark.parametrize("fichier", list(interface()), ids=lambda f: str(f.relative_to(BUREAU)))
 def test_aucun_mot_abandonne(fichier):
-    faux = [(t[:90], m) for t in textes(fichier.read_text(errors="replace"), fichier.suffix == ".html") for m in ABANDONNES if re.search(m, t)]
+    faux = [(t[:90], m) for t in textes(fichier.read_text(errors="replace")) for m in ABANDONNES if re.search(m, t)]
     assert faux == []
 
 
 def test_l_essai_voit_bien_un_mot_abandonne():
-    assert list(textes('texte: "Vos fils"  // "Ce PC"', False)) == ["Vos fils"]
-    assert list(textes('({ mots: "fil fils", titre: "Conversations" })', False)) == ["Conversations"]
+    assert list(textes('texte: "Vos fils"  // "Ce PC"')) == ["Vos fils"]
+    assert list(textes('({ mots: "fil fils", titre: "Conversations" })')) == ["Conversations"]

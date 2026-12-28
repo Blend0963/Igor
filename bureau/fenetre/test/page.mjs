@@ -39,6 +39,7 @@ function fauxService() {
     if (S.erreur) return { ok: false, erreur: S.erreur };
     if (d.commande === "maison_vue") return { ok: true, vue: S.vue, a: Date.parse("2026-12-27T21:04:00"), fraiche: S.fraiche, ...(S.fraiche ? {} : { hors_tunnel: true }) };
     if (d.commande === "maison_plan") return { ok: true, plan: S.sansPlan ? null : S.plan, rev: S.sansPlan ? null : S.rev, modifiable: S.modifiable && S.fraiche, fraiche: S.fraiche };
+    if (d.commande === "ouvrir_page") return { ok: true };
     if (!S.fraiche) return { ok: false, erreur: "hors_ligne" };
     if (d.commande === "maison_appareils") return { ok: true, appareils: APPAREILS };
     if (d.commande === "maison_action") {
@@ -134,7 +135,13 @@ check("les pièces sont en haut, « Toutes » d'abord, avec leur température (�
 check("les appareils actifs ont une pastille allumée (deux lampes, le volet ouvert, le chevet, le radiateur)", await page.locator("#pastilles .pa.on").count() === 5, await page.locator("#pastilles .pa.on").count());
 check("un nom hostile reste un texte : aucune balise n'est née de lui", await page.locator("img, script:not([src]), iframe").count() === 0 && (await page.locator("#pastilles .pa").evaluateAll((l) => l.map((n) => n.getAttribute("aria-label")))).some((x) => x.startsWith("<img src=x")));
 check("l'angle de départ est celui d'une maquette couchée, en paysage", await page.evaluate("document.querySelector('#maq').clientWidth > document.querySelector('#maq').clientHeight"));
-check("la colonne des pages est celle du croquis ; hors de Maison, rien n'y est un bouton (une autre fenêtre les porte)", (await page.locator("#menu .pg").allInnerTexts()).join("|") === "Maison|Téléphone|Conversations|Agenda|Notes|Rappels|Bourse|Actualités|Mémoire|Coûts|Réglages" && await page.locator("#menu button").count() === 0 && await page.locator("#menu .pg[aria-disabled=true]").count() === 10);
+check("la colonne des pages est celle du croquis ; Maison est la page ouverte, les dix autres des boutons", (await page.locator("#menu .pg").allInnerTexts()).join("|") === "Maison|Téléphone|Conversations|Agenda|Notes|Rappels|Bourse|Actualités|Mémoire|Coûts|Réglages" && await page.locator("#menu button").count() === 10 && await page.locator("#menu div.pg.on").count() === 1);
+{
+  const n = S.appels.length;
+  await page.locator("#menu .pg", { hasText: "Conversations" }).click();
+  const vues = S.appels.slice(n).filter((d) => d.commande === "ouvrir_page");
+  check("une page de la colonne : une demande au service, par son nom, et rien d'autre", JSON.stringify(vues) === JSON.stringify([{ commande: "ouvrir_page", vers: "fils" }]), vues);
+}
 check("la rangée du bas : tout éteindre, les ambiances, les volets, l'alarme et la porte, sur une ligne", (await page.locator("#gestes .ge b").allInnerTexts()).join("|") === "Tout éteindre|Soirée|Lecture|Cinéma|Fermer les volets|Alarme|Porte" && (await page.locator("#gestes .ge").evaluateAll((l) => new Set(l.map((n) => Math.round(n.getBoundingClientRect().top))).size)) === 1, await page.locator("#gestes .ge b").allInnerTexts());
 check("la serrure se lit seulement (aucun bouton), l'alarme dit son état", await page.locator("#gestes div.ge", { hasText: "Porte" }).count() === 1 && await page.locator("#gestes button", { hasText: "Porte" }).count() === 0 && (await page.locator("#gestes .ge", { hasText: "Porte" }).innerText()).includes("Verrouillée") && (await page.locator("#gestes .ge.alarme").innerText()).includes("Désarmée"));
 check("sans pièce choisie, la colonne de droite montre toute la maison, pièce par pièce, et la température dehors", await page.locator("#cote .tu").count() === 10 && (await page.locator("#cote .sous").allInnerTexts()).join("|") === "Salon|Séjour|Chambre|Atelier" && (await page.locator("#cote .ct").innerText()).includes("6,5°"));

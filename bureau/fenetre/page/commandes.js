@@ -8,8 +8,8 @@ window.IgorCommandes = function (A) {
   var ONGLETS = [["maison", "Maison"], ["lumieres", "Lumières"], ["volets", "Volets"], ["chauffage", "Chauffage"], ["securite", "Sécurité"]];
   var TYPE = { lumieres: "lampe", volets: "volet", chauffage: "thermo" };
   var VIDES = { maison: "Aucun appareil", lumieres: "Aucune lumière", volets: "Aucun volet", chauffage: "Aucun chauffage" };
-  // Les pages d'Igor sont une AUTRE fenêtre, cloisonnée à part : la colonne les nomme, aucune n'est un bouton d'ici.
-  var PAGES = [["maison", "Maison"], ["mobile", "Téléphone"], ["bulle", "Conversations"], ["agenda", "Agenda"], ["notes", "Notes"], ["cloche", "Rappels"], ["courbe", "Bourse"], ["journal", "Actualités"], ["souvenir", "Mémoire"], ["euro", "Coûts"], ["reglages", "Réglages"]];
+  // Les pages d'Igor sont une AUTRE fenêtre, cloisonnée à part : la colonne en demande l'ouverture au service, par son nom.
+  var PAGES = [["maison", "Maison", "maison"], ["mobile", "Téléphone", "telephone"], ["bulle", "Conversations", "fils"], ["agenda", "Agenda", "agenda"], ["notes", "Notes", "notes"], ["cloche", "Rappels", "rappels"], ["courbe", "Bourse", "bourse"], ["journal", "Actualités", "actualites"], ["souvenir", "Mémoire", "memoire"], ["euro", "Coûts", "couts"], ["reglages", "Réglages", "reglages"]];
 
   // ----- les filtres -----
   // Un appareil est-il montré par l'onglet choisi ? (« Sécurité » : l'alarme et les serrures, aucun appareil du plan.)
@@ -34,8 +34,8 @@ window.IgorCommandes = function (A) {
     if (m.firstChild) return;
     m.appendChild(el("div", "marque", null, el("i", "oeil"), el("span", "", "Igor")));
     PAGES.forEach(function (p, i) {
-      var l = el("div", "pg" + (i ? " ailleurs" : " on") + (p[1] === "Réglages" ? " bas" : ""), null, icone(p[0]), el("span", "", p[1]));
-      if (i) l.setAttribute("aria-disabled", "true"); else l.setAttribute("aria-current", "page");
+      var l = el(i ? "button" : "div", "pg" + (i ? "" : " on") + (p[1] === "Réglages" ? " bas" : ""), null, icone(p[0]), el("span", "", p[1]));
+      if (i) { l.type = "button"; l.addEventListener("click", function () { A.ouvrirPage(p[2]); }); } else l.setAttribute("aria-current", "page");
       m.appendChild(l);
     });
   }

@@ -35,7 +35,6 @@ button:disabled { cursor: default; }
 .pg.on { color: var(--texte); font-weight: 500; background: var(--creux); box-shadow: var(--gorge); }
 .pg.on .ic { color: var(--rouge-clair); }
 .pg.bas { margin-top: auto; }
-.pg.ailleurs { opacity: .5; }
 
 /* les pièces communes */
 h1 { font-weight: 400; font-size: 29px; line-height: 1.2; margin: 0; }

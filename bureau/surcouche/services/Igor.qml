@@ -85,6 +85,7 @@ Singleton {
         // Un `maj` vieux de plus de deux minutes : le service ne tourne plus.
         if (Math.abs(Date.now() - e.maj) > 150000) { etat = null; return; }
         etat = e;
+        Fenetre.demandee(e.ouvrir);
     }
     Loader {
         active: !Theme.demo && igor.dossier !== "/igor"

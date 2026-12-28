@@ -46,6 +46,15 @@ function commandePages(nom, fil) {
     return ["igor-fenetre", "pages"];
 }
 
+// Une fenêtre d'Igor en demande une autre (sa colonne) : le service l'écrit dans le fichier d'état, {page, a}. Rend la
+// commande à lancer, ou null : déjà faite (`derniere`, l'heure de la dernière demande vue), vieille, ou d'un nom inconnu.
+function demandee(ouvrir, derniere, maintenant) {
+    if (!ouvrir || typeof ouvrir !== "object" || typeof ouvrir.a !== "number" || ouvrir.a === derniere) return null;
+    if (!(Math.abs(maintenant - ouvrir.a) <= 15000)) return null;
+    if (ouvrir.page === "maison") return commande(0);
+    return PAGES.some(function (p) { return p.nom === ouvrir.page; }) ? commandePages(ouvrir.page, null) : null;
+}
+
 // Le lanceur propose une page quand ce qui est tapé (3 lettres au moins) est le début d'un mot de son nom, sans
 // tenir compte des accents ni des majuscules.
 function sansAccent(t) { return t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
