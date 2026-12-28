@@ -22,7 +22,7 @@ ni position, ni nom de réseau, ni pièce, ni texte de notification. Sa forme (v
                    "depuis": ms | null,       quand des mises à jour ont été vues pour la première fois (null : à jour)
                    "entrees": ["igor", …],    les entrées du verrou qui ont avancé
                    "nonSuivies": n} | null,   celles qu'on n'a pas su vérifier (n > 0 : on ne dit pas « à jour ») ; null : pas de relevé
-     "ligne": "Igor est là"}                  une ligne toute faite pour l'écran verrouillé
+     "ligne": "Igor est hors ligne"}          une ligne toute faite pour l'écran verrouillé
 """
 import hashlib
 import json
@@ -40,7 +40,7 @@ VERSION = 1
 SONNERIES = ("normal", "vibreur", "silencieux")
 HEURE_MAX = 4_102_444_800_000     # 1er janvier 2100, en ms : au-delà, une heure venue du réseau est aberrante
 ETATS_POSITION = ("fraiche", "ancienne", "hors_ligne")
-LIENS = {"relie": "Igor est là", "hors_ligne": "Igor est hors ligne", "refuse": "Igor ne reconnaît pas ce PC"}
+LIENS = {"relie": "", "hors_ligne": "Igor est hors ligne", "refuse": "Ordinateur non appairé"}      # (relié : rien à dire)
 
 
 def a_la_maison(releve: Releve, reglages: Reglages) -> bool:
@@ -131,11 +131,11 @@ def _heure(ms: int) -> str:
 
 
 def ligne(lien: str, concentration: dict, heure=_heure) -> str:
-    """La ligne de l'écran verrouillé : le lien avec Igor et la concentration, rien d'autre."""
+    """La ligne de l'écran verrouillé : ce qui ne va pas avec Igor, et la concentration. "" : tout va bien."""
     texte = LIENS.get(lien, LIENS["hors_ligne"])
     concentration = concentration_propre(concentration)
     if concentration["active"]:
-        texte += " · concentration"
+        texte += (" · " if texte else "") + "Concentration"
         dite = heure(concentration["jusqua"]) if concentration["jusqua"] else ""
         if dite:
             texte += f" jusqu'à {dite}"

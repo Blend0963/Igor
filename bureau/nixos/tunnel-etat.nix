@@ -7,7 +7,7 @@
 #      « essai »). Lire cette heure demande un droit du système (CAP_NET_ADMIN) : c'est le SEUL qu'a l'unité, sous
 #      un compte à elle, système en lecture seule. Elle ne monte, ne coupe ni ne règle rien.
 #   2. l'avis (« igor-tunnel-avis », unité de votre session) : lit ce fichier et envoie « Tunnel de la maison
-#      connecté » (première connexion, puis chaque retour) et « Le tunnel ne répond pas » (après 30 secondes
+#      connecté » (première connexion, puis chaque retour) et « Tunnel déconnecté » (après 30 secondes
 #      d'essai, une fois par épisode), avec deux boutons : « Réessayer » lance « igor-tunnel relance », « Portail
 #      Wi-Fi » lance « igor-portail ». Ce sont les commandes de tunnel.nix, sans argument libre : votre compte demande
 #      une unité fixe du système, polkit ouvre la fenêtre d'administrateur. Aucun droit de plus ; jamais la pause.

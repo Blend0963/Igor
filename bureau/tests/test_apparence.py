@@ -70,16 +70,29 @@ def test_ni_feuille_n_a_de_contour_clair():
 def test_le_verrou_a_le_fond_du_bureau_et_un_champ_sans_contour():
     assert "relief = ../surcouche/fond/relief.jpg;" in VERROU and "lib.optionalString (builtins.pathExists relief)" in VERROU
     champ = VERROU.split("input-field {", 1)[1].split("\n    }", 1)[0]
-    assert re.search(r"outer_color = (\S+)", champ).group(1) == re.search(r"inner_color = (\S+)", champ).group(1)
+    assert "outer_color = rgba(00000000)" in champ and 'then "rgba(00000000)" else "rgb(272727)"' in champ      # (posé dans le champ en creux ; image absente : uni)
     assert "color = rgb(121212)" in VERROU.split("background {", 1)[1].split("}", 1)[0]      # l'image manque : uni
     # Rien de privé : l'heure, la date, et la seule ligne d'Igor. Ni copie de l'écran, ni image de l'utilisateur.
-    assert re.findall(r"^\s+text = (.*)$", VERROU, re.M) == ["$TIME", 'cmd[update:60000] date +"%A %-d %B"', "cmd[update:10000] ${ligne}"]
+    assert re.findall(r"^\s+text = (.*)$", VERROU, re.M) == ["$TIME", """cmd[update:60000] ${pkgs.coreutils}/bin/date +"%A %-d %B" | ${pkgs.gnused}/bin/sed 's/./\\U&/'""", "cmd[update:10000] ${ligne}"]
     assert "screenshot" not in VERROU and "$USER" not in VERROU
     # Le message vu à l'échec est français et sobre, pas « Ce n'est pas ça » : le croquis 223 veut du professionnel.
-    assert "Non reconnu, réessayez" in VERROU
+    assert ">Non reconnu<" in VERROU
     # Aucun libellé ne réclame les messages d'empreinte d'hyprlock, codés en anglais et non traduisibles.
     for jeton in ("$FPRINTPROMPT", "$FPRINTFAIL", "$FAIL", "$PAMPROMPT"):
         assert jeton not in VERROU, jeton
+
+
+def test_l_ecran_verrouille_ne_commande_que_la_veille_et_l_arret():
+    # Quatre boutons : valider le mot de passe, veille, redémarrer, éteindre. Rien de la maison ni d'Igor.
+    assert re.findall(r'clic = "([^"]+)"', VERROU) == ["${pkgs.wtype}/bin/wtype -k Return", "${systemctl} suspend", "${systemctl} reboot", "${systemctl} poweroff"]
+    noms = set(re.findall(r'piece \{ nom = "(\w+)"', VERROU))
+    assert noms == {f.stem for f in (BUREAU / "surcouche/fond/verrou").glob("*.png")}
+
+
+def test_le_verrouillage_part_meme_si_l_echelle_est_illisible():
+    script = VERROU.split('writeShellScript "igor-verrouiller"', 1)[1].split("  '';", 1)[0]
+    assert "conf=/etc/igor/hyprlock.conf" in script and "timeout 1 ${hyprctl}" in script and "|| echelle=100" in script
+    assert script.rstrip().endswith('exec ${hyprlock} --config "$conf"')
 
 
 # ----- retours du 27 décembre 2026 : fenêtres qui se détachent, pile, mouvements -----
@@ -123,7 +136,7 @@ def test_toute_animation_suit_les_durees_du_theme():
 def test_la_question_du_bas_se_croise_et_oui_attend_d_etre_en_place():
     bas = _code("panneaux", "Rapide.qml").split("id: bas", 1)[1]
     assert "visible: rapide.aConfirmer" not in bas           # plus de bascule sèche
-    oui = bas.split('texte: "Non"', 1)[0].rsplit("Row {", 1)[1]
+    oui = bas.split('texte: "Annuler"', 1)[0].rsplit("Row {", 1)[1]
     assert "enabled: bas.demande && bas.croise > 0.95" in oui
 
 

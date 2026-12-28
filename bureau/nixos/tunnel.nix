@@ -216,7 +216,7 @@ let
     timeout 20 systemctl start ${unite} || true
   '';
   # ----- igor-tunnel relance : le tunnel redémarre, le coupe-circuit RESTE FERMÉ -----
-  # C'est aussi le bouton « Réessayer » de l'avis « Le tunnel ne répond pas » (tunnel-etat.nix). Une unité fixe, sans
+  # C'est aussi le bouton « Réessayer » de l'avis « Tunnel déconnecté » (tunnel-etat.nix). Une unité fixe, sans
   # argument, demandée par votre compte comme les deux autres (polkit). Pendant une pause ou un portail, elle ne fait
   # rien : ces deux-là relancent le tunnel eux-mêmes en se refermant.
   uniteRelance = "igor-tunnel-relance.service";

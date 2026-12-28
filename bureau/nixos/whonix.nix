@@ -598,7 +598,7 @@ let
     ${pkgs.util-linux}/bin/flock -u 9
     exec 9>&-
     # Fermer la fenêtre détruit le poste.
-    fenetre "poste-$n" "Navigateur Tor jetable $n"
+    fenetre "poste-$n" "Navigateur Tor $n"
   '';
   # Le témoin de la barre : ce que votre compte peut voir de dehors, en lecture seule (rien n'entre dans la passerelle).
   releve = pkgs.writeShellScriptBin "igor-whonix-etat" ''
@@ -610,7 +610,7 @@ let
   '';
   jetableTorBureau = pkgs.makeDesktopItem {
     name = "igor-jetable-tor";
-    desktopName = "Navigateur Tor jetable";
+    desktopName = "Navigateur Tor";
     genericName = "poste Whonix jetable, par Tor";
     comment = "Une Whonix-Workstation neuve à chaque fois, qui ne sort que par Tor ; fermer la fenêtre la détruit";
     exec = "igor-jetable-tor";

@@ -415,7 +415,7 @@ def test_la_notification_dit_depuis_combien_de_jours_une_fois_par_jour(banc):
     releve.write_text(json.dumps({"version": 1, "verifie": maintenant, "depuis": maintenant - 3 * 86400 - 500, "entrees": ["igor"], "verrou": marque}))
     assert banc.lancer("--avis")[0] == 0
     texte = notifs.read_text()
-    assert "Des mises à jour sont disponibles depuis 3 jours." in texte and "Rien ne s'installe tout seul" in texte
+    assert "Mises à jour disponibles" in texte and "Depuis 3 jours" in texte
     # Sous un nom que les notifications demandées par le site (« Igor ») ne portent pas.
     assert texte.splitlines()[:2] == ["-a", "Igor · système"]
     from igor_bureau import actions

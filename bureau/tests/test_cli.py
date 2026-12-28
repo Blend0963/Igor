@@ -141,7 +141,7 @@ def test_de_bout_en_bout_par_une_vraie_prise():
         assert "".join(sorties) == "Bonjour.\n" and ("parler", "dis bonjour") in site.appels
         sorties.clear()
         assert cli.main(["etat"], env=env, sortie=sorties.append) == 0
-        assert "Igor est là" in "\n".join(sorties) and "80 %" in "\n".join(sorties)
+        assert "Igor est connecté" in "\n".join(sorties) and "80 %" in "\n".join(sorties)
         assert "version 142 du système (il y a 60 min), 12 gardées" in "\n".join(sorties)
         assert cli.main(["concentration", "120"], env=env, sortie=sorties.append) == 0
         assert ("regler_concentration", True, 120) in site.appels

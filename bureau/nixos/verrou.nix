@@ -19,14 +19,36 @@ let
   fond = lib.optionalString (builtins.pathExists relief)
     "path = ${builtins.path { path = relief; name = "igor-relief.jpg"; }}";
 
-  # --- hyprlock : l'heure, la date, le champ du mot de passe, la ligne d'Igor ---
-  hyprlockConf = ''
+  # --- hyprlock : l'heure, la date, le champ du mot de passe (croquis 227) ---
+  # hyprlock compte en pixels de l'écran, sans tenir compte de son échelle : à 200 %, tout serait deux fois trop petit. Il y a
+  # donc un fichier par échelle ; `verrouiller` choisit celui de l'écran actif, et garde celui à 100 % au moindre doute.
+  # Les pièces en relief (croquis 227) sont des images, ombres comprises : 28 points de marge tout autour.
+  echelles = [ 100 125 150 175 200 250 300 ];
+  nomConf = e: if e == 100 then "igor/hyprlock.conf" else "igor/hyprlock-${toString e}.conf";
+  pieces = ../surcouche/fond/verrou;
+  lesPieces = builtins.path { path = pieces; name = "igor-verrou"; filter = chemin: _: !lib.hasSuffix ".cjs" chemin; };
+  hyprlockConf = echelle: let
+    n = v: toString (builtins.floor (v * echelle / 100.0 + 0.5));
+    piece = { nom, cote, x, y, h ? "center", v ? "center", clic ? null }: lib.optionalString (builtins.pathExists pieces) ''
+      image {
+        monitor =
+        path = ${lesPieces}/${nom}.png
+        size = ${n (cote + 56)}
+        rounding = 0
+        border_size = 0
+        position = ${n x}, ${n y}
+        halign = ${h}
+        valign = ${v}
+        ${lib.optionalString (clic != null) "onclick = ${clic}"}
+      }
+    '';
+  in ''
     # Fabriqué par le module NixOS d'Igor.
     $clair = rgb(ece7de)
-    $terne = rgb(8f8a82)
+    $terne = rgb(b5afa5)
 
     general {
-      hide_cursor = true
+      hide_cursor = false
       ignore_empty_input = true
     }
 
@@ -34,12 +56,12 @@ let
       # L'empreinte est lue par hyprlock lui-même (par fprintd), en même temps que le mot de passe au clavier.
       # hyprlock a ses propres rappels d'empreinte codés en anglais et non traduisibles (« Please retry fingerprint
       # scan », « Fingerprint did not match »…). Ils ne s'affichent QUE si un libellé réclame ces jetons (FPRINTPROMPT, FAIL) :
-      # Igor n'en met aucun. Tout le texte vu reste donc français et maîtrisé — le guidage par le champ
-      # (placeholder_text), l'échec par fail_text. Ces deux lignes ne servent que de repli, jamais montré ici.
+      # Igor n'en met aucun. Tout le texte vu reste donc français et maîtrisé : le champ (placeholder_text), le rond
+      # d'empreinte dessous, et l'échec par fail_text. Ces deux lignes ne servent que de repli, jamais montré ici.
       auth {
         fingerprint {
           enabled = true
-          ready_message = Votre empreinte, ou votre mot de passe
+          ready_message = Empreinte ou mot de passe
           present_message = Lecture de l'empreinte…
         }
       }
@@ -55,9 +77,9 @@ let
       monitor =
       text = $TIME
       color = $clair
-      font_size = 120
-      font_family = Barlow Light
-      position = 0, 260
+      font_size = ${n 99}
+      font_family = Barlow
+      position = 0, ${n 194}
       halign = center
       valign = center
     }
@@ -65,50 +87,57 @@ let
     # La date
     label {
       monitor =
-      text = cmd[update:60000] date +"%A %-d %B"
-      color = $terne
-      font_size = 20
+      text = cmd[update:60000] ${pkgs.coreutils}/bin/date +"%A %-d %B" | ${pkgs.gnused}/bin/sed 's/./\U&/'
+      color = rgb(d8d2c7)
+      font_size = ${n 15.75}
       font_family = Barlow
-      position = 0, 130
+      position = 0, ${n 106}
       halign = center
       valign = center
     }
 
-    # Le mot de passe
+    ${piece { nom = "champ"; cote = 56; x = -35; y = -9; }}
+    ${piece { nom = "ouvrir"; cote = 56; x = 177; y = -9; clic = "${pkgs.wtype}/bin/wtype -k Return"; }}
+    ${lib.optionalString empreinte (piece { nom = "empreinte"; cote = 64; x = 0; y = -103; })}
+    # Veille, redémarrer, éteindre : ce que fait déjà le bouton de la machine. Rien d'autre ne se commande d'ici.
+    ${piece { nom = "veille"; cote = 44; x = -146; y = 6; h = "right"; v = "bottom"; clic = "${systemctl} suspend"; }}
+    ${piece { nom = "redemarrer"; cote = 44; x = -88; y = 6; h = "right"; v = "bottom"; clic = "${systemctl} reboot"; }}
+    ${piece { nom = "eteindre"; cote = 44; x = -30; y = 6; h = "right"; v = "bottom"; clic = "${systemctl} poweroff"; }}
+
+    # Le mot de passe, posé dans le champ en creux
     input-field {
       monitor =
-      size = 420, 64
-      rounding = 32
-      # Au repos, le bord a la couleur du champ : on ne le voit pas. Il ne sert qu'à répondre (ambre : on vérifie ;
-      # rouge : ce n'est pas ça).
-      outline_thickness = 2
-      outer_color = rgb(272727)
-      inner_color = rgb(272727)
+      size = ${n 338}, ${n 54}
+      rounding = -1
+      # Au repos, le bord ne se voit pas. Il ne sert qu'à répondre (ambre : on vérifie ; rouge : ce n'est pas ça).
+      outline_thickness = ${n 2}
+      outer_color = rgba(00000000)
+      inner_color = ${if builtins.pathExists pieces then "rgba(00000000)" else "rgb(272727)"}
       font_color = $clair
       check_color = rgb(e2a94a)
       fail_color = rgb(e5323b)
       fade_on_empty = false
-      dots_size = 0.22
+      dots_size = 0.2
       dots_spacing = 0.5
-      font_family = Rubik
+      font_family = Barlow
       # Au repos, le champ guide (gris discret) ; pendant la vérification, un mot calme ; à l'échec — mauvaise
       # empreinte comme mauvais mot de passe, c'est le même champ —, une phrase sobre en rouge clair. Rien d'anglais.
-      placeholder_text = <span foreground="##8f8a82">${if empreinte then "Votre empreinte, ou votre mot de passe" else "Mot de passe"}</span>
-      check_text = <span foreground="##8f8a82">Vérification…</span>
-      fail_text = <span foreground="##ff6b73">Non reconnu, réessayez</span>
-      position = 0, -20
+      placeholder_text = <span foreground="##b5afa5">${if empreinte then "Empreinte ou mot de passe" else "Mot de passe"}</span>
+      check_text = <span foreground="##b5afa5">Vérification…</span>
+      fail_text = <span foreground="##ff6b73">Non reconnu</span>
+      position = ${n (-35)}, ${n (-9)}
       halign = center
       valign = center
     }
 
-    # La ligne d'Igor : le champ « ligne » de $XDG_RUNTIME_DIR/igor/etat.json. Vide si le fichier manque.
+    # La ligne d'Igor : le champ « ligne » de $XDG_RUNTIME_DIR/igor/etat.json. Vide si tout va bien, ou si le fichier manque.
     label {
       monitor =
       text = cmd[update:10000] ${ligne}
       color = $terne
-      font_size = 14
-      font_family = Rubik
-      position = 0, 60
+      font_size = ${n 11}
+      font_family = Barlow
+      position = 0, ${n 48}
       halign = center
       valign = bottom
     }
@@ -117,11 +146,17 @@ let
   # Verrouiller, une seule fois : hyprlock n'est pas relancé s'il tourne déjà POUR CE COMPTE. Un programme du même
   # nom lancé par un autre compte ne compte pas (il empêcherait sinon tout verrouillage). Un programme de votre
   # propre session nommé « hyprlock » le peut encore : il n'y a pas de parade simple, et il peut déjà bien plus.
-  # « Éveil » (la tasse de la barre) s'éteint au passage, à part et sans jamais retarder ni empêcher le verrouillage.
+  # « Rester actif » (la tasse de la barre) s'éteint au passage, à part et sans jamais retarder ni empêcher le verrouillage.
   verrouiller = pkgs.writeShellScript "igor-verrouiller" ''
     ${pkgs.coreutils}/bin/timeout 5 ${cfg.outils.surcouche}/bin/igor-surcouche finEveil > /dev/null 2>&1 &
     ${pkgs.procps}/bin/pgrep -u "$(${pkgs.coreutils}/bin/id -u)" -x '\.?hyprlock(-wrap.*)?' > /dev/null && exit 0
-    exec ${hyprlock} --config /etc/igor/hyprlock.conf
+    conf=/etc/igor/hyprlock.conf
+    echelle="$(${pkgs.coreutils}/bin/timeout 1 ${hyprctl} monitors -j 2> /dev/null | ${pkgs.jq}/bin/jq -r '([.[] | select(.focused)] + .)[0].scale * 100 | round' 2> /dev/null)" || echelle=100
+    case "$echelle" in ""|*[!0-9]*|?????*) echelle=100 ;; esac
+    for e in ${toString (lib.tail echelles)}; do
+      if [ "$echelle" -ge "$e" ] && [ -r "/etc/igor/hyprlock-$e.conf" ]; then conf="/etc/igor/hyprlock-$e.conf"; fi
+    done
+    exec ${hyprlock} --config "$conf"
   '';
 
   # --- hypridle : verrouiller avant la veille, verrouiller sans activité, éteindre l'écran ---
@@ -167,8 +202,8 @@ in
     # Le temps laissé à l'écran de verrouillage pour apparaître avant la veille (5 secondes par défaut).
     services.logind.settings.Login.InhibitDelayMaxSec = lib.mkDefault 10;
 
-    environment.etc."igor/hyprlock.conf".text = hyprlockConf;
-    environment.etc."igor/hypridle.conf".text = hypridleConf;
+    environment.etc = lib.listToAttrs (map (e: lib.nameValuePair (nomConf e) { text = hyprlockConf e; }) echelles)
+      // { "igor/hypridle.conf".text = hypridleConf; };
 
     # hypridle lit la configuration du module plutôt qu'un fichier du dossier personnel.
     systemd.user.services.hypridle.serviceConfig.ExecStart = [

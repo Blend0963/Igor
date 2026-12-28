@@ -97,7 +97,7 @@ def test_la_surcouche_ne_passe_qu_un_identifiant_strict(ident, bon):
     assert js("machines.js", "commande", ident) == (["igor-machines", "ouvrir", ident] if bon else None)
 
 
-LISTE = [{"id": A, "nom": "Banque", "detail": "En marche"}, {"id": "tor", "nom": "Navigateur Tor jetable", "detail": "Whonix, tout par Tor"}]
+LISTE = [{"id": A, "nom": "Banque", "detail": "En marche"}, {"id": "tor", "nom": "Navigateur Tor", "detail": "Whonix, tout par Tor"}]
 
 
 @avec_node
