@@ -256,6 +256,16 @@ Singleton {
         vue = "fil";
     }
     function revenir() { vue = ""; }
+    // Sans un geste, le volet revient à son accueil (la conversation reste, à un clic). La règle est dans echanges.js.
+    property bool brouillon: false         // un message commencé dans le volet
+    function activite() { if (retour.running) retour.restart(); }
+    Timer {
+        id: retour
+        readonly property int delai: Theme.demo ? 0 : Echanges.retour(fils.vue, fils._ouvert, fils.occupe || fils.charge || Voix.etat !== "" || Voix.parle, fils.brouillon)
+        interval: Math.max(1, delai)
+        running: delai > 0
+        onTriggered: fils.revenir()
+    }
     // La conversation générale (ou la réponse encore en cours, où qu'elle soit).
     function montrer() { if (!occupe) general = true; vue = "fil"; }
     // Le volet est refermé : on ne reste pas dans un fil sans le voir ; la prochaine question ira dans la conversation générale.

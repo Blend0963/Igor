@@ -161,7 +161,7 @@ def test_la_surcouche_ne_lance_que_le_terminal_par_une_commande_fixe():
             appels.append((nom, [mot.strip().strip("\"'") for mot in m.group(1).split(",")]))
         assert code.count("igor-maj") == len(re.findall(r"\[[^\]]*igor-maj[^\]]*\]", code)), nom
         assert "nixos-rebuild" not in code and "flake" not in code, nom
-    assert [mots for _, mots in appels] == [["igor-maj-terminal"]]
+    assert [mots for _, mots in appels] == [["igor-maj-verifier"], ["igor-maj-terminal"]]
 
 
 def test_le_module_donne_a_la_commande_un_chemin_et_des_dossiers_fixes():
@@ -382,6 +382,31 @@ def test_le_releve_garde_la_date_de_premiere_detection(banc):
     g = json.loads(etat.read_text())
     assert g["entrees"] == [] and g["depuis"] is None and g["verifie"] is None
     assert lire_mise_a_jour(etat) == {"verifie": None, "depuis": None, "entrees": [], "nonSuivies": 0}
+
+
+@sans_outils
+def test_le_releve_demande_n_attend_pas_le_lendemain(banc):
+    etat = banc.t / "ecrit.json"
+    assert banc.lancer("--verifier", IGOR_MAJ_ETAT=str(etat))[0] == 0
+    banc.distant({"Exemple/Igor HEAD": A, "NixOS/nixpkgs refs/heads/nixos-unstable": C})
+    assert banc.lancer("--verifier", IGOR_MAJ_ETAT=str(etat))[0] == 0 and json.loads(etat.read_text())["entrees"] == []
+    assert banc.lancer("--verifier", "--maintenant", IGOR_MAJ_ETAT=str(etat))[0] == 0
+    assert json.loads(etat.read_text())["entrees"] == ["nixpkgs"]
+    assert [p.name for p in banc.t.glob("ecrit.json*")] == ["ecrit.json"]
+    # Pendant la pause du coupe-circuit, même demandé, rien ne sort.
+    (banc.t / "pause").write_text("")
+    (banc.faux / "journal").write_text("")
+    assert banc.lancer("--verifier", "--maintenant", IGOR_MAJ_ETAT=str(etat))[0] == 3 and banc.journal() == ""
+    assert banc.lancer("--verifier", "--autre")[0] == 2 and banc.lancer("--maintenant")[0] == 2
+
+
+def test_le_bouton_verifier_ne_peut_lancer_que_le_releve():
+    nix = (RACINE / "nixos" / "maj.nix").read_text()
+    regle = nix.split("polkit.addRule", 1)[1].split("''", 1)[0]
+    assert regle.count("polkit.Result.YES") == 1 and 'action.lookup("unit") == "${uniteDemandee}"' in regle and 'action.lookup("verb") == "start"' in regle
+    assert "subject.local && subject.active" in regle and "cfg.utilisateur" in regle
+    commande = nix.split("  verifier = ", 1)[1].split("  enferme = ", 1)[0]
+    assert "$@" not in commande and "$1" not in commande and "sudo" not in commande and "--no-ask-password" in commande
 
 
 @sans_outils

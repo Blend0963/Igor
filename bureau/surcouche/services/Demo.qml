@@ -90,6 +90,8 @@ Singleton {
     // Le relevé des mises à jour (les heures sont des écarts par rapport à « maintenant ») : à jour, ou du nouveau depuis 3 jours.
     readonly property var miseAJour: ({ verifie: -7200000, depuis: null, entrees: [], nonSuivies: 0 })
     readonly property var miseAJourDisponible: ({ verifie: -7200000, depuis: -273600000, entrees: ["igor", "nixpkgs"], nonSuivies: 0 })
+    readonly property string nixos: "26.05"
+    readonly property string noyau: "6.18.3"
     readonly property string versionQuand: "aujourd'hui 21:10"
     readonly property var applis: [
         { id: "essai-0", name: "Bureau à distance", genericName: "application", picto: "ecran" },

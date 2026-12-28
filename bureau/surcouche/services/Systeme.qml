@@ -1,7 +1,9 @@
 pragma Singleton
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import qs
+import "systeme.js" as Regles
 
 // Ce que le système dit de lui-même, en lecture seule : la version du système en service (une « génération » de
 // NixOS), le nombre de versions gardées, et la limite de charge de la batterie.
@@ -18,6 +20,10 @@ Singleton {
     readonly property int gardees: Igor.machine && typeof Igor.machine.generations === "number" && Igor.machine.generations > 0 ? Math.round(Igor.machine.generations) : 0
     // 0 : inconnue ou sans limite
     readonly property int limiteCharge: Theme.demo ? 80 : (reel.item ? reel.item.limiteCharge : 0)
+    // La version de NixOS et du noyau en marche ("" : inconnue, la ligne s'efface)
+    readonly property string nixos: Theme.demo ? Demo.nixos : reel.item ? reel.item.nixos : ""
+    readonly property string noyau: Theme.demo ? Demo.noyau : reel.item ? reel.item.noyau : ""
+    function rafraichir() { if (reel.item) reel.item.relire(); }
     readonly property var fr: Qt.locale("fr_FR")
 
     function dire(ms) {
@@ -30,9 +36,9 @@ Singleton {
     }
     // ----- les mises à jour (« igor-maj ») -----
     // Le relevé vient du fichier d'état du service d'Igor (champ miseAJour), qui le lit lui-même dans un fichier du
-    // système : la surcouche ne vérifie rien. Elle ne met rien à jour non plus : le bouton ouvre un terminal sur la
-    // commande « igor-maj », qui montre ce qui change, demande confirmation, puis laisse le système demander le mot
-    // de passe. La commande lancée est fixe, sans argument.
+    // système. La surcouche ne vérifie rien elle-même : « Vérifier » demande au système de refaire ce relevé (« igor-maj-verifier »).
+    // Elle ne met rien à jour non plus : « Installer » ouvre un terminal sur la commande « igor-maj », qui montre ce qui
+    // change, demande confirmation, puis laisse le système demander le mot de passe. Ces deux commandes sont fixes, sans argument.
     readonly property bool majActive: Theme.demo || Quickshell.env("IGOR_MAJ") === "1"
     readonly property var maj: Theme.demo ? (Quickshell.env("IGOR_OUVRIR") === "volet-maj" ? Demo.miseAJourDisponible : Demo.miseAJour)   // (« volet-maj-pause » : le relevé « à jour », pendant la pause)
         : Igor.present && Igor.etat.miseAJour && typeof Igor.etat.miseAJour === "object" ? Igor.etat.miseAJour : null
@@ -45,11 +51,14 @@ Singleton {
     readonly property int majJours: majDisponibles ? Math.max(0, Math.floor((Igor.maintenant - maj.depuis) / 86400000)) : 0
     readonly property string majTitre: majDisponibles ? "Mises à jour disponibles" : majVerifiee && majNonSuivies === 0 && !majEnPause ? "À jour" : "Mises à jour"
     readonly property string majDetail: {
+        if (majVerifie) return "Vérification…";
+        if (majEchec) return "Vérification impossible";
         var verifie = majVerifiee ? "Vérifié " + ilYA(maj.verifie) : "Jamais vérifié";
         if (majEnPause) verifie = "Vérification suspendue";
         if (!majDisponibles && majNonSuivies > 0) return (majNonSuivies === 1 ? "1 source non vérifiée" : majNonSuivies + " sources non vérifiées") + " · " + verifie;
         if (!majDisponibles) return verifie;
-        return (majJours === 0 ? "Depuis aujourd'hui" : majJours === 1 ? "Depuis 1 jour" : "Depuis " + majJours + " jours") + " · " + verifie;
+        var quoi = Regles.entrees(maj.entrees);
+        return (quoi === "" ? "" : quoi + " · ") + (majJours === 0 ? "Aujourd'hui" : majJours + " j");
     }
     // Court, pour une ligne : « 5 min », « 3 h », « 2 j » ("" : inconnu).
     function ilYACourt(ms) {
@@ -64,6 +73,22 @@ Singleton {
         if (s < 172800) return "il y a " + Math.round(s / 3600) + " h";
         return "il y a " + Math.round(s / 86400) + " jours";
     }
+    // Le relevé refait à la demande. Une fois fini, le service d'Igor le relit en quelques secondes : on l'attend.
+    // Avec une source que le relevé ne sait pas suivre, il ne dira jamais « À jour » : une fois refait, le bouton propose
+    // « Mettre à jour » pendant dix minutes, puis « Vérifier » de nouveau.
+    readonly property bool majVerifiable: majActive && Igor.present && !majEnPause && !(majNonSuivies > 0 && majVerifiee && Igor.maintenant - maj.verifie < 600000)
+    readonly property bool majVerifie: verification.running || relecture.running
+    property bool majEchec: false
+    function verifier() { if (Theme.demo || !majVerifiable || majVerifie) return; majEchec = false; verification.running = true; }
+    readonly property double majHeure: majVerifiee ? maj.verifie : 0      // l'état est relu sans cesse : seul un relevé neuf compte
+    onMajHeureChanged: relecture.stop()
+    Process {
+        id: verification
+        command: ["igor-maj-verifier"]
+        onExited: code => { if (code === 0) relecture.restart(); else { systeme.majEchec = true; oubli.restart(); } }
+    }
+    Timer { id: relecture; interval: 12000 }
+    Timer { id: oubli; interval: 10000; onTriggered: systeme.majEchec = false }
     function mettreAJour() { if (!Theme.demo && majActive) Quickshell.execDetached(["igor-maj-terminal"]); }
 
     Loader { id: reel; active: !Theme.demo; source: "reel/SystemeReel.qml" }

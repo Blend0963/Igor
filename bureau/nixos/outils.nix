@@ -36,7 +36,7 @@ let
   ] ++ lib.optionals (tunnel != null) [
     tunnel # igor-tunnel pause | reprise : le rond « Tunnel » et la pastille « Hors tunnel » (le système demande le mot de passe)
   ] ++ lib.optionals (maj != null) [
-    maj # igor-maj-terminal : le bouton « Mettre à jour » du volet ouvre un terminal sur « igor-maj » (aucun argument)
+    maj # igor-maj-terminal (« Installer » : un terminal sur « igor-maj ») et igor-maj-verifier (« Vérifier »), sans argument
   ] ++ lib.optionals (fenetre != null) [
     fenetre # igor-fenetre maison [--piece N] : la fenêtre « Maison » (liste d'arguments fixe, voir services/ouvrir.js)
   ] ++ lib.optionals (machines != null) [

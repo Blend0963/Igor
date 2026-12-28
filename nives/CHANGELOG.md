@@ -11,6 +11,8 @@ Le cœur d'Igor, igor-geo (la carte) et le bureau du portable : mettez les trois
 - **Un panneau « Machines virtuelles »** (Super + O) : une carte par machine, avec ce qu'elle atteint (Internet, la maison, vos fichiers), si ses données sont conservées et si elle est ouverte. On y choisit un fichier à ouvrir dans une machine jetable, ou une image ISO à installer. En haut, l'état des mises à jour automatiques.
 - **Un lien ouvert dans une machine jetable passe par Mullvad Browser**, et la machine s'affiche avec tous les points de l'écran : le texte n'est plus flou.
 - **La machine jetable et le navigateur isolé se mettent à jour seuls**, chaque jour, sur secteur. Ce qui les enferme attend votre accord, comme le reste du portable. Whonix et les machines que vous gardez se mettent à jour par leur propre système.
+- **Le volet d'Igor revient seul à son accueil** : au bout de deux minutes sans un geste dans une conversation ou dans la liste, ou une minute après l'avoir refermé. Jamais pendant qu'Igor répond, écoute ou parle, ni volet ouvert avec un message commencé. La conversation n'est pas perdue : elle reste à un clic.
+- **NixOS et son noyau, dans le volet** (groupe « Système ») : leurs versions, un bouton « Vérifier » qui cherche les mises à jour tout de suite, et « Installer » quand il y en a, avec ce qui change (NixOS, Igor). Rien ne s'installe sans votre accord ni votre mot de passe.
 - **F12** : un enregistrement refusé dit maintenant pourquoi, et la raison va au journal d'Igor.
 - **Les notifications d'Igor retrouvent leur apparence** à l'ouverture de la session, et « Coûts » a son logo dans le lanceur.
 

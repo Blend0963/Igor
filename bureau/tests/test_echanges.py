@@ -113,3 +113,14 @@ def test_suite(ecran, lus, attendu):
     a, b = ([{"moi": i in "ace", "texte": i + " "} for i in x] for x in (ecran, lus))
     r = js("echanges.js", "suite", a, b)
     assert (None if r is None else "".join(x["texte"].strip() for x in r)) == attendu
+
+
+@pytest.mark.parametrize("vue, ouvert, travail, brouillon, attendu", [
+    ("", True, False, False, 0), ("", False, False, False, 0),                    # déjà à l'accueil
+    ("fil", True, False, False, 2 * MIN), ("liste", True, False, False, 2 * MIN),
+    ("fil", True, False, True, 0),                                                # un message commencé
+    ("fil", True, True, False, 0), ("fil", False, True, False, 0),                # Igor répond, écoute ou parle
+    ("fil", False, False, False, MIN), ("fil", False, False, True, MIN),          # refermé
+])
+def test_retour_a_l_accueil(vue, ouvert, travail, brouillon, attendu):
+    assert js("echanges.js", "retour", vue, ouvert, travail, brouillon) == attendu
