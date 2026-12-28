@@ -47,7 +47,6 @@
       l.dataset.k = "relance"; l.disabled = r.encours;
       function dire(t) { l.querySelector(".mc-va").textContent = t; }
     }
-    function cleRelance(r) { return r ? [r.id, r.encours, r.quand].join() : ""; }
     function dessiner() {
       if (R.hidden || !page.M) return;
       var ok = cherche(), zf = filtre && filtre.zone && page.zone(filtre.zone), ef = filtre && filtre.element && page.element(filtre.element);

@@ -11,7 +11,7 @@
   //   gateways: auto                # the router's gateways as chips (OPNsense names)
   //   interfaces: auto              # its interfaces, the busiest first, under the chart
   //   exclude: [loopback, wan]      # interfaces left out of the list
-  // Un script de Home Assistant nommé `script.relancer_tunnel` (ou _vpn, _wireguard, _proton) ajoute son bouton.
+  // Un script de Home Assistant nommé `script.relancer_tunnel` (ou _vpn, _wireguard) ajoute son bouton.
   // With OPNsense's integration, "auto" finds the sensors named like `down`:
   // <prefix>_interface_<name>_inbytes_… and <prefix>_gateway_<name>_status.
   var GW_WORDS = { online: "en ligne", offline: "hors ligne", down: "hors ligne", none: "en attente", pending: "en attente", unknown: "—", unavailable: "—" };
@@ -104,7 +104,9 @@
           this.statusEl.className = "sub " + (sv.level === "ok" ? "okc" : sv.level);
         }
       }
-      if (changed(prev, hass, RELANCES_TUNNEL)) this.drawRelance(hass);
+      // Le site recopie tous les états à chaque relevé : seul un vrai changement redessine (sinon « Confirmer ? » s'efface).
+      var cle = cleRelance(relanceTunnel(hass.states));
+      if (cle !== this.cleRelance) { this.cleRelance = cle; this.drawRelance(hass); }
       // The chart takes the height left, unless the list of interfaces does.
       var grow = !!(this.parentElement && this.parentElement.classList.contains("grow"));
       var withList = c.interfaces != null && c.interfaces !== false;

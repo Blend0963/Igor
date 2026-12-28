@@ -1842,13 +1842,14 @@
   // Le routeur ne sait pas qu'un tunnel WireGuard traîne après une coupure : on l'arrête et on le remet. La commande est un
   // script de Home Assistant, que chacun écrit pour son routeur ; Igor n'en montre le bouton que s'il existe sous l'un de ces
   // noms. Pendant qu'il tourne, l'état du script est « on » ; `last_triggered` dit la dernière relance, automatique comprise.
-  var RELANCES_TUNNEL = ["script.relancer_tunnel", "script.relancer_vpn", "script.relancer_wireguard", "script.relancer_proton"];
+  var RELANCES_TUNNEL = ["script.relancer_tunnel", "script.relancer_vpn", "script.relancer_wireguard"];
   function relanceTunnel(states) {
     var id = RELANCES_TUNNEL.find(function (x) { return states && states[x] && states[x].state !== "unavailable"; });
     if (!id) return null;
     var s = states[id], a = s.attributes || {}, t = Date.parse(a.last_triggered || "");
     return { id: id, nom: String(a.friendly_name || "Relancer le tunnel").slice(0, 60), encours: s.state === "on", quand: isNaN(t) ? null : t };
   }
+  function cleRelance(r) { return r ? [r.id, r.nom, r.encours, r.quand].join() : ""; }
   function lancerRelance(hass, id) { return hass.callService("script", "turn_on", {}, { entity_id: id }); }
   // ===== the network card (a router's WAN) =====
   //   type: custom:igor-net-card
@@ -1863,7 +1864,7 @@
   //   gateways: auto                # the router's gateways as chips (OPNsense names)
   //   interfaces: auto              # its interfaces, the busiest first, under the chart
   //   exclude: [loopback, wan]      # interfaces left out of the list
-  // Un script de Home Assistant nommé `script.relancer_tunnel` (ou _vpn, _wireguard, _proton) ajoute son bouton.
+  // Un script de Home Assistant nommé `script.relancer_tunnel` (ou _vpn, _wireguard) ajoute son bouton.
   // With OPNsense's integration, "auto" finds the sensors named like `down`:
   // <prefix>_interface_<name>_inbytes_… and <prefix>_gateway_<name>_status.
   var GW_WORDS = { online: "en ligne", offline: "hors ligne", down: "hors ligne", none: "en attente", pending: "en attente", unknown: "—", unavailable: "—" };
@@ -1956,7 +1957,9 @@
           this.statusEl.className = "sub " + (sv.level === "ok" ? "okc" : sv.level);
         }
       }
-      if (changed(prev, hass, RELANCES_TUNNEL)) this.drawRelance(hass);
+      // Le site recopie tous les états à chaque relevé : seul un vrai changement redessine (sinon « Confirmer ? » s'efface).
+      var cle = cleRelance(relanceTunnel(hass.states));
+      if (cle !== this.cleRelance) { this.cleRelance = cle; this.drawRelance(hass); }
       // The chart takes the height left, unless the list of interfaces does.
       var grow = !!(this.parentElement && this.parentElement.classList.contains("grow"));
       var withList = c.interfaces != null && c.interfaces !== false;
@@ -31002,7 +31005,6 @@
       l.dataset.k = "relance"; l.disabled = r.encours;
       function dire(t) { l.querySelector(".mc-va").textContent = t; }
     }
-    function cleRelance(r) { return r ? [r.id, r.encours, r.quand].join() : ""; }
     function dessiner() {
       if (R.hidden || !page.M) return;
       var ok = cherche(), zf = filtre && filtre.zone && page.zone(filtre.zone), ef = filtre && filtre.element && page.element(filtre.element);

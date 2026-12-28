@@ -39,7 +39,7 @@ const routes = (chemin, methode, corps, url) => {
 const states = { "script.relancer_tunnel": { entity_id: "script.relancer_tunnel", state: "off", attributes: { friendly_name: "Relancer le tunnel", last_triggered: new Date().toISOString() } }, "sensor.vm_a_cpu": { entity_id: "sensor.vm_a_cpu", state: "86.4", attributes: { unit_of_measurement: "%" } }, "switch.prise": { entity_id: "switch.prise", state: "on", attributes: {} } };
 const { page, site } = await ouvrirMur(browser, { routes, states });
 const services = []; let demander = false;
-await page.route("**/api/service", async (r) => { const b = JSON.parse(r.request().postData()); services.push(b); return b.service === "button.press" && /reboot/.test(b.entity_id) && !b.confirme ? r.fulfill({ status: 409, json: { confirmer: "Redémarrer vm-a ?", nonce: "n" } }) : b.service === "script.turn_on" && !b.confirme ? r.fulfill({ status: 409, json: { confirmer: "Lancer « Relancer le tunnel » ?", nonce: "n" } }) : r.fulfill({ json: { ok: true } }); });
+await page.route("**/api/service", async (r) => { const b = JSON.parse(r.request().postData()); services.push(b); return b.service === "button.press" && /reboot/.test(b.entity_id) && !b.confirme ? r.fulfill({ status: 409, json: { confirmer: "Redémarrer vm-a ?", nonce: "n" } }) : b.service === "script.turn_on" && !b.confirme ? r.fulfill({ status: 409, json: { confirmer: "Lancer « script.relancer_tunnel » ?", nonce: "n" } }) : r.fulfill({ json: { ok: true } }); });
 await page.waitForTimeout(700);
 const ouvrir = async () => { await page.evaluate(() => { window.IgorToileHomelab.fermer(); window.IgorToileHomelab.ouvrir(); }); await page.waitForTimeout(1200); };
 const texte = (s) => dansToile(page, (r, q) => { const n = r.querySelector(q); return n ? n.innerText : ""; }, s);
@@ -146,7 +146,7 @@ M = modele(); await ouvrir(); await t(".mc-g3 .mc-tuile", 1); await pause(700);
 check("« Relancer le tunnel » : la ligne est là, avec la dernière relance", /Relancer le tunnel/.test(await texte('.mc-res [data-k="relance"]')) && /dernière relance/.test(await texte('.mc-res [data-k="relance"]')));
 await capture(page, "machines-relance.png");
 { const n = services.length; await t('.mc-res [data-k="relance"]'); await pause(400);
-  check("la question du site, une seule ; « Annuler » ne fait rien", services.length === n + 1 && /Relancer/.test(await texte(".confirmer"))); await t(".confirmer button"); await pause(300);
+  check("la question du site, une seule ; « Annuler » ne fait rien", services.length === n + 1 && /relancer_tunnel/.test(await texte(".confirmer"))); await t(".confirmer button"); await pause(300);
   check("annulé : rien n'est parti", services.length === n + 1);
   await t('.mc-res [data-k="relance"]'); await pause(400); await t(".confirmer button.rouge"); await pause(300);
   const s = services.at(-1); check("confirmé : le script part", s.service === "script.turn_on" && s.entity_id === "script.relancer_tunnel" && s.confirme === true && /lancé/.test(await texte('.mc-res [data-k="relance"]'))); }

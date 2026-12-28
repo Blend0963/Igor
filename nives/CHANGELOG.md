@@ -2,7 +2,7 @@
 
 Le cœur d'Igor et l'intégration (les cartes) : mettez les deux à jour.
 
-- **Un bouton pour relancer le tunnel d'internet**, sur la carte du routeur (onglet Réseau) et au mur (Machines, puis Réseau, onglets Éléments et Internet). Il apparaît seul dès qu'un script de Home Assistant nommé `script.relancer_tunnel` existe (`relancer_vpn`, `relancer_wireguard` et `relancer_proton` marchent aussi). Il demande confirmation, montre que la relance est en cours, et dit quand a eu lieu la dernière, automatique comprise.
+- **Un bouton pour relancer le tunnel d'internet**, sur la carte du routeur (onglet Réseau) et au mur (Machines, puis Réseau, onglets Éléments et Internet). Il apparaît seul dès qu'un script de Home Assistant nommé `script.relancer_tunnel` existe (`relancer_vpn` et `relancer_wireguard` marchent aussi). Il demande confirmation, montre que la relance est en cours, et dit quand a eu lieu la dernière, automatique comprise.
 - **Proxmox par l'intégration de HACS** (`proxmoxve_custom`) est reconnu : le processeur et la mémoire des machines s'affichent au mur et sur la carte Proxmox.
 
 ## 0.120.1 — Bourse : la valeur des fonds non cotés

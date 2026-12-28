@@ -27,7 +27,8 @@ await page.evaluate(() => {
     [n + "cpu_utilise"]: s(34), [n + "memoire_utilisee_en_pourcentage"]: s(61), "binary_sensor.node_a_etat": s("on"), [n + "machines_virtuelles_actives"]: s(3), [v + "cpu_utilise"]: s(7), [v + "memoire_utilisee_en_pourcentage"]: s(42), "binary_sensor.lxc_ct_b_100_etat": s("on"), "sensor.zfs_a_pool_etat": s("ONLINE") };
   const entities = {}; Object.keys(states).filter((i) => !/opn_/.test(i)).forEach((i) => { entities[i] = { platform: "proxmoxve_custom", device_id: /zfs/.test(i) ? "z" : /lxc/.test(i) ? "l" : "n" }; });
   window.appels = []; window.refuser = false;
-  window.donner = () => { const h = { states: { ...states }, entities, devices: { n: { name: "Node a" }, l: { name: "LXC ct-b (100)" }, z: { name: "ZFS a Pool pool" } }, callWS: () => Promise.resolve({}), callApi: () => Promise.resolve([]),
+  // Comme le site : chaque relevé recopie tous les états (jamais les mêmes objets).
+  window.donner = () => { const h = { states: JSON.parse(JSON.stringify(states)), entities, devices: { n: { name: "Node a" }, l: { name: "LXC ct-b (100)" }, z: { name: "ZFS a Pool pool" } }, callWS: () => Promise.resolve({}), callApi: () => Promise.resolve([]),
     callService: (d, x, data, cible) => { appels.push([d + "." + x, cible && cible.entity_id]); return refuser ? Promise.reject(new Error("not allowed")) : Promise.resolve({}); } }; net.hass = h; pve.hass = h; };
   window.net = document.createElement("igor-net-card"); net.setConfig({ title: "opnsense · wan", down: p + "interface_wan_inbytes_kilobytes_per_second", status: { entity: p + "gateway_wan_dhcp_status" }, gateways: "auto" });
   window.pve = document.createElement("igor-proxmox-card"); pve.setConfig({ title: "proxmox" });
@@ -39,21 +40,23 @@ const nb = () => page.evaluate(() => appels.length);
 const maj = (f) => page.evaluate(`(${f})(); donner();`);
 
 check("sans le script : pas de bouton", (await texte(".relance")) === "");
-await maj(() => { states["script.relancer_proton"] = { state: "off", attributes: { friendly_name: "Relancer Proton", last_triggered: "2026-12-28T09:12:00+00:00" } }; });
-check("avec le script : son nom et la dernière relance", /dernière relance 28 déc/.test(await texte(".relance")) && /Relancer Proton/.test(await texte(".relance")));
+await maj(() => { states["script.relancer_tunnel"] = { state: "off", attributes: { friendly_name: "Relancer le tunnel", last_triggered: "2026-12-28T09:12:00+00:00" } }; });
+check("avec le script : son nom et la dernière relance", /dernière relance 28 déc/.test(await texte(".relance")) && /Relancer le tunnel/.test(await texte(".relance")));
 await page.screenshot({ path: path.join((mkdirSync(path.join(here, "sortie"), { recursive: true }), here), "sortie", "reseau.png") });
 await clic();
 check("premier appui : il demande, rien ne part", (await texte(".relance button")) === "Confirmer ?" && (await nb()) === 0);
-await page.waitForTimeout(4300);
-check("sans second appui, il se désarme", (await texte(".relance button")) === "Relancer Proton" && (await nb()) === 0);
+await page.waitForTimeout(2000); await page.evaluate(() => donner());
+check("un relevé du site pendant la question ne la retire pas", (await texte(".relance button")) === "Confirmer ?");
+await page.waitForTimeout(2300);
+check("sans second appui, il se désarme", (await texte(".relance button")) === "Relancer le tunnel" && (await nb()) === 0);
 await clic(); await clic(); await clic();
-check("second appui : le script part, une seule fois", JSON.stringify(await page.evaluate(() => appels)) === '[["script.turn_on","script.relancer_proton"]]');
-await maj(() => { states["script.relancer_proton"] = { state: "on", attributes: { friendly_name: "Relancer Proton" } }; });
+check("second appui : le script part, une seule fois", JSON.stringify(await page.evaluate(() => appels)) === '[["script.turn_on","script.relancer_tunnel"]]');
+await maj(() => { states["script.relancer_tunnel"] = { state: "on", attributes: { friendly_name: "Relancer le tunnel" } }; });
 check("pendant la relance : « Relance… », bouton éteint", (await texte(".relance button")) === "Relance…" && await page.evaluate(() => net.shadowRoot.querySelector(".relance button").disabled));
-await maj(() => { states["script.relancer_proton"] = { state: "off", attributes: { friendly_name: "Relancer Proton" } }; refuser = true; });
+await maj(() => { states["script.relancer_tunnel"] = { state: "off", attributes: { friendly_name: "Relancer le tunnel" } }; refuser = true; });
 await clic(); await clic(); await page.waitForTimeout(1700);
-check("refusé : le bouton revient", (await texte(".relance button")) === "Relancer Proton");
-await maj(() => { states["script.relancer_proton"] = { state: "unavailable", attributes: {} }; });
+check("refusé : le bouton revient", (await texte(".relance button")) === "Relancer le tunnel");
+await maj(() => { states["script.relancer_tunnel"] = { state: "unavailable", attributes: {} }; });
 check("script indisponible : pas de bouton", (await texte(".relance")) === "");
 const t = await page.evaluate(() => pve.shadowRoot.textContent);
 check("Proxmox de HACS : processeur, mémoire, machines (" + t.replace(/\s+/g, " ").slice(-150) + ")", /34/.test(t) && /61/.test(t) && /42/.test(t) && /ct-b/.test(t) && /3 vm/.test(t));
