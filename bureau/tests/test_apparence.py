@@ -159,3 +159,13 @@ def test_les_signes_qui_ouvrent_les_reglages_ne_font_qu_un_bouton():
     groupe = barre.split("id: reglages", 1)[1]
     assert "enabled: false" in groupe and "Pile {" in groupe and "onActive" not in groupe
     assert "reprendreTunnel" not in groupe and '"whonix"' not in groupe      # ce qui agit autrement reste dehors
+
+
+def test_le_chiffre_de_la_pile_est_toujours_noir_et_lisible():
+    pile = _code("composants", "Pile.qml")
+    def lum(c):
+        v = [int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        return sum(p * (x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4) for p, x in zip((0.2126, 0.7152, 0.0722), v))
+    vide, encre = (re.search(rf'color {n}: "(#\w{{6}})"', pile).group(1) for n in ("vide", "encre"))
+    assert (lum(vide) + 0.05) / (lum(encre) + 0.05) >= 4.5
+    assert pile.count("text: pile.niveau") == 1 and "color: pile.encre" in pile and "#ffffff" not in pile
