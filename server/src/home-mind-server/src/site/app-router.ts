@@ -10,6 +10,7 @@
  *   POST /service            { service, entity_id, data }: a closed list of kinds (deviceMayCall)
  *   POST /alarme/desarmer    { code }: Home Assistant checks the code; three wrong ones lock the device
  *   POST /igor/ask           { text } → { answer, actions }: Igor, in a turn marked « device » (llm/device-turn.ts)
+ *   POST /bureau/igor/arreter {}   → { arretes } : le PC arrête sa question en cours dans la conversation générale
  *   POST /igor/tts           { text } → audio/mpeg : la voix d'Igor pour l'application (même droit que /igor/ask, quota propre)
  *   POST /igor/phrase        { question?, contexte, format } → { ok, text }: quelques mots sur des données du web, sans outil (llm/phrase.ts)
  *   GET  /evenements         SSE: `etat` / `relire` (the house), `message` / `ordre` / `position` (site/device-messages.ts)
@@ -40,7 +41,7 @@ import { z } from "zod";
 import { RESTE_MAX_S, type EtatDiscussion } from "./mur/discussion.js";
 import { ATTENTE_MAX_S, type OrdresOreille } from "./maison/ordres-oreille.js";
 import type { MaisonEcoute } from "./maison/maison.js";
-import { estArret } from "./maison/arret.js";
+import { ArretDemande, estArret } from "./maison/arret.js";
 import { PHRASE_SOURDINE, demandeDeSourdine } from "./maison/phrases.js";
 
 /**
@@ -767,6 +768,18 @@ export function createAppRouter(options: AppOptions): Router {
   });
 
   const asked = new Map<string, number[]>();
+  // Le PC (rôle `bureau`) : ses tours en cours, pour que son bouton « Arrêter » les arrête vraiment. À part des tours du mur
+  // et de l'oreille : un « stop » dit à la maison n'arrête pas une question écrite au PC, ni l'inverse.
+  const toursDuPc = new Map<string, Set<AbortController>>();
+  router.post("/bureau/igor/arreter", (req: Signed, res: Response) => {
+    if (!req.role!.bureau || !req.role!.talk || !req.device!.owner) {
+      res.status(403).json({ error: "not allowed" });
+      return;
+    }
+    const enCours = [...(toursDuPc.get(req.device!.id) ?? [])];
+    for (const c of enCours) c.abort(new ArretDemande());
+    res.json({ arretes: enCours.length });
+  });
   router.post("/igor/ask", async (req: Signed, res: Response) => {
     const d = req.device!;
     if (!req.role!.talk || !options.askFromDevice || !d.owner) {
@@ -861,14 +874,20 @@ export function createAppRouter(options: AppOptions): Router {
       let said: Awaited<ReturnType<NonNullable<typeof options.askFromDevice>>>;
       // L'oreille : un tour qu'un mot d'arrêt ou Stop au mur annule (site/maison/arret.ts) ; un tour d'invité en mode
       // invité, ou quand la voix n'est pas reconnue (réglage `reconnaissance_voix` en marche), dans sa session scellée.
-      const suivi = maison?.tours.commencer(d.id);
+      let suivi = maison?.tours.commencer(d.id);
+      if (!suivi && req.role!.bureau) {
+        const c = new AbortController();
+        const siens = toursDuPc.get(d.id) ?? new Set<AbortController>();
+        toursDuPc.set(d.id, siens.add(c));
+        suivi = { signal: c.signal, finir: () => { siens.delete(c); if (!siens.size && toursDuPc.get(d.id) === siens) toursDuPc.delete(d.id); } };
+      }
       const invite = !!maison && (maison.invite.actif() || verdict?.qui === "invite");
       // C7 (conception « mémoire commune ») : un tour du propriétaire, son appareil personnel (roles.ts `appareilPersonnel` :
       // son téléphone, son PC administrateur ; dit ou écrit dans la conversation
       // Igor de l'application : « c'est la même mémoire »), son autoradio, ou sa voix reconnue à la maison, parle dans la
       // mémoire commune (mado-user). Les fils nommés passent par site/fils.ts et gardent la leur.
       const commune = !invite && (appareilPersonnel(req.role!) || req.role!.vehicle === true || (req.role!.oreille === true && verdict?.qui === "proprietaire"));
-      const extra: TourMaison | undefined = maison || commune ? { ...(suivi ? { signal: suivi.signal } : {}), ...(invite ? { invite: true, conversationId: maison!.sessions.pour(d.id) } : {}), ...(commune ? { commune: true } : {}) } : undefined;
+      const extra: TourMaison | undefined = maison || commune || suivi ? { ...(suivi ? { signal: suivi.signal } : {}), ...(invite ? { invite: true, conversationId: maison!.sessions.pour(d.id) } : {}), ...(commune ? { commune: true } : {}) } : undefined;
       try {
         said = await options.askFromDevice(d.owner, d.id, reach, text.trim(), imgs.images.length ? imgs.images : undefined, spoken, appareilPersonnel(req.role!), req.role!.son, pieces, auFil, extra);
       } catch (e) {

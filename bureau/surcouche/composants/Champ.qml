@@ -20,12 +20,13 @@ Item {
     signal voixDebut()
     signal voixFin()
     function prendre() { saisie.forceActiveFocus(); }
+    function poser(t) { saisie.text = t; saisie.cursorPosition = t.length; }
     function vider() { saisie.text = ""; }
     height: 46
 
     Matiere { width: parent.width - (champ.separe ? rond.width + 10 : 0); height: parent.height; genre: "creux"; rayon: 23 }
     Texte {
-        anchors.left: parent.left; anchors.leftMargin: 18
+        anchors.left: parent.left; anchors.leftMargin: 22      // le curseur, à 18, ne mord pas la première lettre
         anchors.verticalCenter: parent.verticalCenter
         text: champ.invite
         color: Theme.doux

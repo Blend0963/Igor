@@ -92,6 +92,8 @@ def test_le_paquet_ne_lance_ni_pause_ni_reprise_il_lit_un_fichier():
 def appels_du_tunnel():
     appels = []
     for nom, texte in SURCOUCHE.items():
+        if Path(nom).name in ("autorisation.js", "Fausse.qml"):
+            continue                    # les noms des services, pour reconnaître une phrase de polkit : rien n'y est lancé
         code = "\n".join(l.split("//", 1)[0] for l in texte.replace('"/run/igor-tunnel/pause"', '"(le fichier lu)"').replace("Panne de la maison : igor-tunnel pause.", "(phrase affichée)").replace('"/run/igor-tunnel-etat/etat"', '"(le relevé lu)"').splitlines())
         for m in re.finditer(r"\[([^\]]*igor-tunnel[^\]]*)\]", code):
             appels.append((nom, [mot.strip().strip("\"'") for mot in m.group(1).split(",")]))

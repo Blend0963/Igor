@@ -37,6 +37,8 @@ TOUR_DUREE_S = 180              # et sa durée (le cœur s'arrête à 90 s)
 MORCEAU = 4096
 VOIX_MAX = 2 * 1024 * 1024      # un enregistrement de la voix (≈ 60 s en 16 kHz mono 16 bits)
 DELAI_VOIX_S = 45               # l'envoi du son et sa transcription
+SON_MAX = 4 * 1024 * 1024       # une phrase dite, en MP3 (600 caractères au plus : moins d'une minute)
+DELAI_SON_S = 65                # le site laisse 60 s à la synthèse
 VUE_MAX = 512 * 1024            # toute la maison en une vue (30 pièces de 40 tuiles au plus)
 PLAN_MAX = 320 * 1024           # le plan (256 Kio au plus côté site) et son enveloppe
 PLAN_ECRITURE_MAX = 64 * 1024   # la borne du site pour une écriture du plan
@@ -65,6 +67,10 @@ class CodeFaux(SiteErreur):
 
 class TropDEssais(SiteErreur):
     """429 : trop d'essais ; il faut attendre."""
+
+
+class Interrompu(Exception):
+    """La question a été arrêtée à la demande de l'utilisateur : ce n'est pas une erreur."""
 
 
 class Silence(Exception):
@@ -365,6 +371,27 @@ class Site:
             raise ValueError("l'enregistrement est vide ou trop gros")
         return self._appel("POST", "/site/app/bureau/voix", bytes(son), DELAI_VOIX_S, "audio/wav")
 
+    def parler_arreter(self) -> bool:
+        """Arrête la question en cours de ce PC dans la conversation générale ; faux si le site n'en avait aucune."""
+        n = self._appel("POST", "/site/app/bureau/igor/arreter", b"{}").get("arretes")
+        return isinstance(n, int) and n > 0
+
+    def dire(self, texte: str) -> bytes:
+        """La voix d'Igor : `texte` (600 caractères au plus côté site) devient un son MP3. Route du téléphone."""
+        if not isinstance(texte, str) or not texte.strip():
+            raise ValueError("rien à dire")
+        try:
+            with self._ouvrir_signe("POST", "/site/app/igor/tts", _corps({"text": texte.strip()}), DELAI_SON_S) as r:
+                son = _lire_corps(r, SON_MAX)
+        except Silence as e:
+            raise SiteErreur(0, None, "le site ne répond pas") from e
+        except (TimeoutError, OSError) as e:
+            raise SiteErreur(0, None, f"connexion coupée ({type(e).__name__})") from e
+        # Un MP3, et rien d'autre, n'atteint le lecteur : une étiquette « ID3 », ou le début d'une trame.
+        if son is None or not (son[:3] == b"ID3" or (len(son) > 2 and son[0] == 0xFF and son[1] & 0xE0 == 0xE0)):
+            raise SiteErreur(502, None, "ce n'est pas un son")
+        return son
+
     # --- les fils de discussion : les routes du téléphone, ouvertes au PC ---------
     # Ce que ces routes rendent est encore brut : c'est le service qui le réduit (fils.py) avant la prise.
     # Le PC n'envoie que du texte : ni image, ni pièce, ni réglage de modèle. Il ne renomme ni ne supprime un fil.
@@ -436,18 +463,21 @@ class Site:
 
     # --- parler à Igor au clavier : la route du téléphone -----------------
 
-    def parler(self, texte: str, au_fil) -> str:
-        """Un tour ÉCRIT (pas de `voix`), en flux : `au_fil(morceau)` au fil de l'écriture ; rend la réponse entière.
+    def parler(self, texte: str, au_fil, voix: bool = False) -> str:
+        """Un tour de la conversation générale (celle du mur et du téléphone, pour un PC administrateur), écrit ou dit
+        (`voix` : Igor répond alors comme on parle, sans mise en forme), en flux : `au_fil(morceau)` au fil de l'écriture ; rend la réponse entière.
         Un site qui répond d'un bloc est lu aussi. La réponse est bornée : 512 Kio et 3 minutes en tout."""
         if not isinstance(texte, str) or not texte.strip() or len(texte) > TEXTE_MAX:
             raise ValueError("le texte est vide ou trop long")
         try:
-            with self._ouvrir_signe("POST", "/site/app/igor/ask", _corps({"text": texte.strip(), "flux": True}), DELAI_TOUR_S) as r:
+            with self._ouvrir_signe("POST", "/site/app/igor/ask", _corps({"text": texte.strip(), "flux": True, **({"voix": True} if voix is True else {})}), DELAI_TOUR_S) as r:
                 echeance = self._horloge() + TOUR_DUREE_S
                 for brute in _lignes(r, LIGNE_TOUR_MAX, TOUR_MAX, echeance, self._horloge):
                     ligne = _json(brute.strip()) if brute.strip() else {}
                     if isinstance(ligne.get("texte"), str):
                         au_fil(ligne["texte"])
+                    elif ligne.get("arrete") is True or (isinstance(ligne.get("fin"), dict) and ligne["fin"].get("arrete") is True):
+                        raise Interrompu()
                     elif isinstance(ligne.get("fin"), dict) and isinstance(ligne["fin"].get("answer"), str):
                         return ligne["fin"]["answer"]
                     elif isinstance(ligne.get("answer"), str):

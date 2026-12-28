@@ -17,6 +17,9 @@ IpcHandler {
     // Un simple appui ouvre le volet pour écrire. Voir services/Voix.qml : ni écran verrouillé, ni sans Igor.
     function voixDebut(): void { Voix.debut(); }
     function voixFin(): void { Voix.fin(); }
+    // La touche d'Igor (F12) : un appui ouvre le micro, un second envoie ; tenue, elle envoie au relâchement.
+    function microAppui(): void { Voix.touche(); }
+    function microRelache(): void { Voix.toucheRelachee(); }
     function volet(): void { Bureau.basculer("volet"); }
     function lanceur(): void { Bureau.basculer("lanceur"); }
     // La fenêtre « Maison » : toute la maison, par la commande fixe ; déjà ouverte, elle revient devant.

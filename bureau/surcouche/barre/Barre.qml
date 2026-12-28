@@ -50,7 +50,7 @@ PanelWindow {
                 opacity: Igor.present ? 1 : 0.45
                 scale: zoneOeil.pressed ? 0.9 : zoneOeil.containsMouse ? 1.08 : 1
                 Behavior on scale { NumberAnimation { duration: Theme.court; easing.type: Theme.courbe } }
-                Oeil { taille: 18; pense: Fils.occupe || Paroles.danger; ecoute: Voix.ecoute; couleur: Igor.present && !Igor.relie ? Theme.doux : Theme.rouge }
+                Oeil { taille: 18; pense: Fils.occupe || Paroles.danger; ecoute: Voix.ecoute; parle: Voix.sonne; couleur: Igor.present && !Igor.relie ? Theme.doux : Theme.rouge }
                 MouseArea { id: zoneOeil; anchors.fill: parent; anchors.margins: -10; hoverEnabled: true; onClicked: fenetre.basculer("volet") }
             }
             Bulle {

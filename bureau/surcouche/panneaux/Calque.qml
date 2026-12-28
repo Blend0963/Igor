@@ -36,7 +36,7 @@ PanelWindow {
     onVisibleChanged: if (!visible) copie.voulue = false
     function montrerSans() { garde.stop(); if (!copie.prete) copie.voulue = false; pret = voulu !== ""; }
     Timer { id: effacement; interval: 45; onTriggered: if (copie.possible) { garde.restart(); copie.voulue = true; } else calque.montrerSans() }
-    Timer { id: garde; interval: 250; onTriggered: calque.montrerSans() }
+    Timer { id: garde; interval: Theme.demo ? 4000 : 250; onTriggered: calque.montrerSans() }
     CopieEcran {
         id: copie
         anchors.fill: parent

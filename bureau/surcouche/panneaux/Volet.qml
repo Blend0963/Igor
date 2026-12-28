@@ -39,7 +39,7 @@ Panneau {
     Item {
         id: tete
         width: parent.width; height: 38
-        Oeil { id: oeil; x: 2; anchors.verticalCenter: parent.verticalCenter; taille: 24; pense: Fils.occupe; ecoute: Voix.ecoute; couleur: Igor.present && !Igor.relie ? Theme.doux : Theme.rouge }
+        Oeil { id: oeil; x: 2; anchors.verticalCenter: parent.verticalCenter; taille: 24; pense: Fils.occupe; ecoute: Voix.ecoute; parle: Voix.sonne; couleur: Igor.present && !Igor.relie ? Theme.doux : Theme.rouge }
         Texte { anchors.left: oeil.right; anchors.leftMargin: 13; anchors.verticalCenter: parent.verticalCenter; text: "Igor"; font.pixelSize: 21; font.weight: Font.Medium }
         Row {
             visible: Igor.present
@@ -72,6 +72,8 @@ Panneau {
             // Ce qui apparaît ou s'en va pousse le reste en douceur (jamais pendant que le volet s'ouvre).
             move: Transition { enabled: volet.ouverture === 1; NumberAnimation { property: "y"; duration: Theme.long_; easing.type: Theme.courbe } }
 
+            // Une question dite qui n'a pas pu partir revient ici, à relire.
+            Connections { target: Fils; function onAReprendre(texte) { var c = volet.conversation ? reponse : question; c.poser(c.texte === "" ? texte : c.texte + " " + texte); } }
             Champ {
                 id: question
                 width: parent.width
@@ -84,6 +86,7 @@ Panneau {
                 onVoixDebut: Voix.appui()
                 onVoixFin: { Voix.relache(); prendre(); }
             }
+            Texte { visible: Fils.avis !== ""; width: parent.width; topPadding: 8; leftPadding: 2; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: Fils.avis; color: Theme.ambreClair; font.pixelSize: 13 }
             Texte {
                 visible: !Igor.relie && text !== ""
                 width: parent.width; leftPadding: 16
@@ -94,7 +97,7 @@ Panneau {
             Item { width: 1; height: 8 }
             // Les conversations : celle en cours, ou toutes (les mêmes que sur le téléphone). Un ordinateur borné n'en a pas la
             // liste : il ne garde que celle qui est à l'écran.
-            LigneListe { visible: Igor.relie && Fils.messages.count > 0; width: parent.width; icone: "bulle"; nom: Fils.titre !== "" ? Fils.titre : "Conversation en cours"; iconeDroite: "chevron"; onActive: Fils.montrer() }
+            LigneListe { visible: Igor.relie && (Fils.aGeneral || Fils.occupe); width: parent.width; icone: "bulle"; nom: Fils.occupe && Fils.nom !== "" ? Fils.nom : "Conversation générale"; iconeDroite: "chevron"; onActive: Fils.montrer() }
             LigneListe { visible: Igor.relie && !Fils.sansFils; width: parent.width; icone: "pages"; nom: "Conversations"; iconeDroite: "chevron"; onActive: Fils.voirListe() }
 
             // la pièce : un appui bascule ; pour une lampe ou un volet, la glissière vient dessous
@@ -261,7 +264,7 @@ Panneau {
                 anchors.right: parent.right
                 spacing: 18
                 Lien { visible: !Fils.sansFils; texte: "Conversations"; inerte: Fils.occupe; onActive: Fils.voirListe() }
-                Lien { texte: "Nouvelle conversation"; inerte: Fils.occupe || Fils.charge; onActive: Fils.nouveau() }
+                Lien { visible: !Fils.general; texte: "Nouvelle conversation"; inerte: Fils.occupe || Fils.charge; onActive: Fils.nouveau() }
             }
         }
         Column {
@@ -269,15 +272,15 @@ Panneau {
             anchors.top: enTete.bottom; anchors.topMargin: 12
             width: parent.width
             spacing: 4
-            Texte { visible: Fils.titre !== ""; width: parent.width; text: Fils.titre; font.pixelSize: 16; font.weight: Font.Medium }
+            Texte { visible: Fils.nom !== ""; width: parent.width; text: Fils.nom; font.pixelSize: 16; font.weight: Font.Medium }
             Texte {
-                visible: Fils.code
+                visible: Fils.code && !Fils.general
                 width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
                 color: Theme.muet; font.pixelSize: 12
                 text: "Exécuté sur le serveur d'Igor Code"
             }
             Texte {
-                visible: Fils.avant > 0
+                visible: Fils.avant > 0 && !Fils.general
                 width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
                 color: Theme.muet; font.pixelSize: 12
                 text: Fils.avant + (Fils.avant > 1 ? " messages précédents non affichés" : " message précédent non affiché")
@@ -356,16 +359,17 @@ Panneau {
             Texte { visible: Fils.avis !== "" && volet.enFil; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: Fils.avis; color: Theme.ambreClair; font.pixelSize: 13; x: 2 }
             // pendant qu'Igor répond : ce qu'il fait, et le bouton pour l'arrêter
             Item {
-                visible: Fils.occupe
-                width: parent.width; height: 32
+                visible: Fils.occupe || Voix.parle
+                width: parent.width; height: arret.height
+                Onde { id: onde; x: 2; anchors.verticalCenter: parent.verticalCenter; active: Voix.sonne }
                 Texte {
-                    x: 2
+                    x: 2 + (onde.width + 11) * onde.elan
                     anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - arret.width - 14
-                    text: Fils.etat !== "" ? Fils.etat : "Réponse en cours"
+                    width: parent.width - x - arret.width - 14
+                    text: !Fils.occupe ? (Voix.sonne ? "Lecture de la réponse" : "Préparation de la voix") : Fils.etat !== "" ? Fils.etat : "Réponse en cours"
                     color: Theme.doux; font.pixelSize: 13
                 }
-                Bouton { id: arret; anchors.right: parent.right; texte: "Arrêter"; ton: "rouge"; onActive: Fils.arreter() }
+                Bouton { id: arret; anchors.right: parent.right; texte: "Arrêter"; ton: "rouge"; onActive: if (Fils.occupe) Fils.arreter(); else Voix.taire() }
             }
             Champ {
                 id: reponse

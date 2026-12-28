@@ -39,5 +39,5 @@ var colonnes = [
 var rangee = [
     ["F1", "Muet"], ["F2", "Son −"], ["F3", "Son +"], ["F4", "Précédent"], ["F5", "Lecture"], ["F6", "Suivant"],
     ["F7", "Écran −"], ["F8", "Écran +"], ["F9", "Écran externe"], ["F10", "Avion"], ["F11", "Capture"],
-    ["F12", "Igor"], ["Fn + Esp", "Rétroéclairage"]
+    ["F12", "Parler"], ["Fn + Esp", "Rétroéclairage"]
 ];

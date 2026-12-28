@@ -43,8 +43,8 @@ def test_les_videos_et_les_images_ne_sont_pas_assombries():
 def test_le_flou_ne_vaut_que_pour_le_verre_vivant_et_le_secours_des_panneaux():
     regle = next(l for l in HYPRLAND.splitlines() if l.strip().startswith("for calque, seuil"))
     assert dict(re.findall(r'\["([a-z-]+)"\] = ([0-9.]+)', regle)) == {
-        "igor-notifications": "0.5", "igor-indicateur": "0.5", "igor-panneaux": "0.6"}
-    assert HYPRLAND.count("blur = true") == 1 and "popups = false" in HYPRLAND and "brightness = 0.85" in HYPRLAND
+        "igor-notifications": "0.5", "igor-indicateur": "0.5", "igor-panneaux": "0.6", "igor-autorisation": "0.5"}
+    assert HYPRLAND.count("blur = true") == 1 and "popups = false" in HYPRLAND and "brightness = 0.60" in HYPRLAND
     assert "igor-barre" not in HYPRLAND
 
 

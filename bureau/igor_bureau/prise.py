@@ -4,7 +4,7 @@ Protocole : le client envoie UNE ligne JSON (`{"commande": "..."}`), le service 
 dernière porte toujours `ok` (vrai ou faux, avec `erreur`), puis la connexion se ferme. Aucun port n'est ouvert.
 
     {"commande":"etat"}                                   -> {"ok":true,"etat":{…le fichier d'état…}}
-    {"commande":"parler","texte":"…"}                     -> {"texte":"morceau"}… puis {"ok":true,"reponse":"…"}
+    {"commande":"parler","texte":"…"[,"voix":true]}                     -> {"texte":"morceau"}… puis {"ok":true,"reponse":"…"[,"interrompu":true]}
     {"commande":"telephone"}                              -> {"ok":true,"telephone":{…l'état, et la position (rendue, jamais gardée par le service)…}}
     {"commande":"telephone","position":true}              -> {"ok":true,"position":{"etat":"fraiche|ancienne|hors_ligne","position":{…}|null}}
     {"commande":"sonner"}                                 -> {"ok":true,"etat":"sonne|injoignable"}
@@ -20,6 +20,9 @@ dernière porte toujours `ok` (vrai ou faux, avec `erreur`), puis la connexion s
     {"commande":"voix"}                                   -> {"ok":true,"texte":"…"}   le service lit le seul fichier voix.wav de ce
                                                              dossier, l'envoie au site et le supprime toujours ("" : rien compris)
     {"commande":"voix","annuler":true}                    -> {"ok":true,"texte":""}    le fichier est supprimé, rien ne part
+    {"commande":"dire","texte":"…"}                       -> {"debut":true} quand le son part, puis {"ok":true,"issue":"dit|coupe|rien"} quand il s'est tu
+    {"commande":"parler_arreter"}                         -> {"ok":true} (ou introuvable : aucune question en cours)
+    {"commande":"taire"}                                  -> {"ok":true}
     {"commande":"session"}                                -> {"ok":true,"presence":"actif|verrouille|veille"|null}   relu à l'instant
     {"commande":"fils","q":"…"}                           -> {"ok":true,"fils":[Résumé]}   (50 au plus ; q absent : les plus récents)
     {"commande":"fil","id":"<uuid>"}                      -> {"ok":true,"fil":{"id","titre","code":bool,"enCours":bool,"partiel","avant":n,

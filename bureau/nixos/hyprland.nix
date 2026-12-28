@@ -24,7 +24,7 @@ let
       (builtins.filter builtins.isList (builtins.split "function ([A-Za-z]+)\\(\\)" (builtins.readFile commandes)));
   # Ceux que la commande « igor-surcouche » laisse passer (voir outils.nix) ; « lancer » démarre la surcouche.
   gestesPermis = [ "parler" "volet" "lanceur" "concentration" "telephone" "reglages" "aide" "ecran" "machines" "fermer"
-                   "sonPlus" "sonMoins" "muet" "lumierePlus" "lumiereMoins" "voixDebut" "voixFin" ];
+                   "sonPlus" "sonMoins" "muet" "lumierePlus" "lumiereMoins" "voixDebut" "voixFin" "microAppui" "microRelache" ];
   surcouche = geste:
     assert lib.assertMsg (geste == "lancer" || lib.elem geste gestesPermis)
       "Hyprland : le geste « ${geste} » n'est pas dans la liste de igor-surcouche (nixos/outils.nix).";
@@ -86,7 +86,7 @@ let
           rounding = 16,
           -- Le verre vivant des notifications et de l'indicateur (règles de calque, plus bas) : un flou large, un grain
           -- très fin contre les paliers des dégradés, presque pas de couleur ajoutée. Les menus des logiciels sont pleins.
-          blur = { enabled = true, size = 10, passes = 4, noise = 0.012, contrast = 1.0, brightness = 0.85,
+          blur = { enabled = true, size = 10, passes = 4, noise = 0.012, contrast = 1.0, brightness = 0.60,
                    vibrancy = 0.1, vibrancy_darkness = 0.0, popups = false },
           -- L'ombre : large, douce, portée vers le bas ; plus forte sous la fenêtre qui a la main.
           shadow = { enabled = true, range = 60, render_power = 3, color = "rgba(000000b0)",
@@ -113,10 +113,11 @@ let
     -- Le flou de Hyprland derrière la surcouche, calque par calque (les noms sont ceux qu'elle donne aux siens).
     -- « ignore_alpha » : pas de flou sous ce qui est plus transparent que cela (les ombres, le vide autour).
     --   notifications et indicateur : le verre vivant ; leur matière est opaque à 62 % au moins.
+    --   autorisation : l'encart « empreinte ou mot de passe » ; le voile autour reste sous le seuil, il n'est pas flouté.
     --   panneaux : la surcouche dessine elle-même leur verre (une copie de l'écran, un nuanceur). Ce flou n'est que le
     --   secours, si la copie échoue.
     -- La barre n'a plus de matière (texte et pictogrammes posés sur le fond) : aucun flou derrière elle.
-    for calque, seuil in pairs({ ["igor-notifications"] = 0.5, ["igor-indicateur"] = 0.5, ["igor-panneaux"] = 0.6 }) do
+    for calque, seuil in pairs({ ["igor-notifications"] = 0.5, ["igor-indicateur"] = 0.5, ["igor-autorisation"] = 0.5, ["igor-panneaux"] = 0.6 }) do
       sur("flou de la surcouche (" .. calque .. ")", function()
         hl.layer_rule({ name = calque .. "-flou", match = { namespace = "^" .. calque .. "$" }, blur = true, ignore_alpha = seuil })
       end)
@@ -129,7 +130,7 @@ let
     end)
     -- Les panneaux, l'indicateur et les notifications s'animent eux-mêmes (glissement et fondu de la surcouche) :
     -- Hyprland n'y ajoute pas son propre glissement. La barre, elle, garde l'animation de Hyprland.
-    for _, calque in ipairs({ "igor-panneaux", "igor-notifications", "igor-indicateur" }) do
+    for _, calque in ipairs({ "igor-panneaux", "igor-notifications", "igor-indicateur", "igor-autorisation" }) do
       sur("animation de la surcouche (" .. calque .. ")", function()
         hl.layer_rule({ name = calque .. "-anim", match = { namespace = "^" .. calque .. "$" }, no_anim = true })
       end)
@@ -139,7 +140,7 @@ let
     hl.on("hyprland.start", function()
       -- Donne l'écran à la session systemd, puis ouvre « graphical-session » : hypridle (verrouillage et
       -- veille) et l'agent polkit (mot de passe administrateur) en dépendent.
-      hl.exec_cmd(${q "${pkgs.dbus}/bin/dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP HYPRLAND_INSTANCE_SIGNATURE && ${systemctl} --user start hyprland-session.target hypridle.service hyprpolkitagent.service"})
+      hl.exec_cmd(${q "${pkgs.dbus}/bin/dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP HYPRLAND_INSTANCE_SIGNATURE && ${systemctl} --user start hyprland-session.target hypridle.service ${cfg.agent}"})
       -- L'historique du presse-papiers.
       hl.exec_cmd(${q "${pkgs.wl-clipboard}/bin/wl-paste --watch ${lib.getExe pkgs.cliphist} store"})
       -- La surcouche d'Igor (ou, sans elle, les notifications de secours).
@@ -353,11 +354,11 @@ let
     hl.bind("XF86MonBrightnessUp",   lancer(${surcouche "lumierePlus"}), tenue)
     -- F9 (écran externe) envoie Super + P ; F12 (la touche du Framework) envoie XF86AudioMedia : parler à Igor.
     hl.bind("SUPER + P", lancer(${surcouche "ecran"}))
-    -- Tenue : il écoute ; relâchée : la question part ; un simple appui : le volet, pour écrire. Pas de « locked ».
+    -- Un appui : il écoute, un second : la question part ; tenue : elle part au relâchement. Pas de « locked ».
     sur("F12 (parler à Igor)", function()
       -- Le relâchement d'abord : s'il était refusé, l'appui ne serait pas lié non plus (jamais d'écoute sans fin).
-      hl.bind("XF86AudioMedia", lancer(${surcouche "voixFin"}), { release = true })
-      hl.bind("XF86AudioMedia", lancer(${surcouche "voixDebut"}))
+      hl.bind("XF86AudioMedia", lancer(${surcouche "microRelache"}), { release = true })
+      hl.bind("XF86AudioMedia", lancer(${surcouche "microAppui"}))
     end)
     -- F10 (mode avion) est traité par le noyau ; F11 envoie « Impr » (capture, plus haut) ;
     -- Fn + Espace (clavier éclairé) est traité par le portable lui-même.

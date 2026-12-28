@@ -16,7 +16,7 @@ in
       # « sudo » : toujours le mot de passe. Un sudo lancé en arrière-plan par un programme pourrait sinon capter
       # le doigt que l'on pose pour déverrouiller l'écran.
       sudo.fprintAuth = false;
-      # Une demande d'administrateur à l'écran (la fenêtre de l'agent polkit, que l'on voit) : le doigt, sinon le mot de passe.
+      # Une demande d'administrateur à l'écran (l'encart d'Igor, agent polkit, que l'on voit) : le doigt, sinon le mot de passe.
       polkit-1.fprintAuth = cfg.empreinte;
       # hyprlock lit l'empreinte lui-même, en parallèle du clavier (voir verrou.nix). Par PAM, il faudrait
       # attendre l'échec du doigt avant de pouvoir taper le mot de passe.

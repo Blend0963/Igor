@@ -11,6 +11,7 @@
 #           lanceur : la recherche (« bureau » tapé) ; lanceur-accueil : ses six catégories (croquis 226) ;
 #           lanceur-applis, lanceur-maison, lanceur-machines (Super + O), lanceur-reglages, lanceur-fichiers, lanceur-conversations : les catégories ;
 #           voix : le volet pendant qu'Igor écoute (témoin de micro dans la barre, œil ouvert) ;
+#           volet-parle : la conversation générale, la réponse lue à voix haute (« Arrêter ») ;
 #           reglage : le volet avec la glissière de la lampe ;
 #           rapide-wifi, rapide-wifi-cle (le mot de passe), rapide-bluetooth : les listes ouvertes par la flèche des tuiles (croquis 220) ;
 #           volet-petit : le volet sur un écran de 1280×720, où son contenu dépasse (indice de défilement).
@@ -24,13 +25,15 @@
 #           rapide-whonix : le détail de la passerelle ; barre-whonix-attente, -recale, -bloquee, -arret : son témoin.
 #           rapide-ecrans, rapide-ecrans-trois, rapide-ecrans-essai (la question), rapide-son : ces pages des réglages.
 #           barre-son-fort, barre-son-zero : le volume dans la barre ; barre-cable, rapide-cable : le câble relié ; rapide-eveil : la tasse.
+#           autorisation-doigt, -doigt-rate, -passe, -passe-rate, -usb, -commande : l'encart « empreinte ou mot de passe ».
+# IGOR_BANC_FOND=ffffff change la couleur derrière la surcouche (une page blanche : tout doit rester lisible).
 # IGOR_BANC_ECRAN=1280x720 change la taille de l'écran pour n'importe quel panneau.
 set -u
 ici="$(cd "$(dirname "$0")" && pwd)"
 surcouche="$(dirname "$ici")"
 
 if [ "${1:-}" = "tout" ]; then
-    for p in barre barre-son-fort barre-son-zero barre-cable rapide-cable rapide-eveil barre-pile-80 barre-pile-15 barre-pile-7 barre-pile-45c barre-tunnel-essai notifs-tunnel barre-hors-tunnel volet volet-petit conversation volet-fil volet-fils rapide rapide-wifi rapide-wifi-cle rapide-bluetooth rapide-tunnel rapide-hors-tunnel rapide-whonix rapide-ecrans rapide-ecrans-essai rapide-ecrans-trois rapide-son barre-whonix-attente barre-whonix-recale barre-whonix-bloquee barre-whonix-arret indicateur lanceur lanceur-accueil lanceur-applis lanceur-maison lanceur-machines lanceur-reglages lanceur-fichiers lanceur-conversations notifs aide heure voix reglage volet-maj volet-maj-pause notif-maj; do
+    for p in barre barre-son-fort barre-son-zero barre-cable rapide-cable rapide-eveil barre-pile-80 barre-pile-15 barre-pile-7 barre-pile-45c barre-tunnel-essai notifs-tunnel barre-hors-tunnel volet volet-petit conversation volet-fil volet-fils rapide rapide-wifi rapide-wifi-cle rapide-bluetooth rapide-tunnel rapide-hors-tunnel rapide-whonix rapide-ecrans rapide-ecrans-essai rapide-ecrans-trois rapide-son barre-whonix-attente barre-whonix-recale barre-whonix-bloquee barre-whonix-arret indicateur lanceur lanceur-accueil lanceur-applis lanceur-maison lanceur-machines lanceur-reglages lanceur-fichiers lanceur-conversations notifs aide heure voix reglage volet-maj volet-maj-pause volet-parle notif-maj autorisation-doigt autorisation-doigt-rate autorisation-passe autorisation-passe-rate autorisation-usb autorisation-commande; do
         bash "$0" "$p" "$ici/captures/$p.png" || exit 1
     done
     exit 0
@@ -40,6 +43,8 @@ ecran="${IGOR_BANC_ECRAN:-1440x900}"
 [ "$panneau" = "volet-petit" ] && { ouvrir="volet"; ecran="1280x720"; }
 [ "$panneau" = "barre-hors-tunnel" ] && ouvrir="hors-tunnel"
 [ "$panneau" = "barre-tunnel-essai" ] && ouvrir="tunnel-essai"
+entree=shell.qml
+case "$panneau" in autorisation-*) export IGOR_AUTORISATION="${panneau#autorisation-}"; ouvrir=""; entree=autorisation.qml ;; esac
 case "$panneau" in barre-whonix-*) export IGOR_DEMO_WHONIX="${panneau#barre-whonix-}"; ouvrir="" ;; esac
 [ "$panneau" = rapide-eveil ] && { export IGOR_DEMO_EVEIL=1; ouvrir="rapide"; }
 case "$panneau" in barre-son-*) export IGOR_DEMO_SON="${panneau#barre-son-}"; ouvrir="" ;; esac
@@ -76,7 +81,8 @@ else
     export __EGL_VENDOR_LIBRARY_DIRS="$mesa/share/glvnd/egl_vendor.d" LIBGL_DRIVERS_PATH="$mesa/lib/dri" GBM_BACKENDS_PATH="$mesa/lib/gbm" LIBGL_ALWAYS_SOFTWARE=1
 fi
 unset HYPRLAND_INSTANCE_SIGNATURE
-printf 'output HEADLESS-1 resolution %s\noutput * bg #141416 solid_color\n' "$ecran" > "$travail/sway.conf"
+fond="${IGOR_BANC_FOND:-141416}"; case "$fond" in *[!0-9a-f]*|"") echo "IGOR_BANC_FOND : une couleur comme ffffff" >&2; exit 2 ;; esac
+printf 'output HEADLESS-1 resolution %s\noutput * bg #%s solid_color\n' "$ecran" "$fond" > "$travail/sway.conf"
 # Le banc arrête SON compositeur quoi qu'il arrive (fin normale, échec, interruption) : il le reconnaît à son fichier de
 # configuration, car l'enveloppe « sway » se détache parfois du vrai processus, que « kill $S » ne touche alors pas.
 arreter_sway() { for d in /proc/[0-9]*; do if tr '\0' ' ' < "$d/cmdline" 2>/dev/null | grep -qF -- "-c $travail/sway.conf"; then kill "${d#/proc/}" 2>/dev/null; fi; done; }
@@ -86,7 +92,7 @@ sleep 4
 export WAYLAND_DISPLAY="$(ls "$XDG_RUNTIME_DIR" | grep -m1 '^wayland-[0-9]*$')"
 [ -n "$WAYLAND_DISPLAY" ] || { echo "sway n'a pas démarré :" >&2; cat "$travail/sway.log" >&2; kill $S 2>/dev/null; exit 1; }
 
-IGOR_DEMO=1 IGOR_OUVRIR="$ouvrir" ${IGOR_BANC_QUICKSHELL:-quickshell} -p "$surcouche/shell.qml" > "$travail/qs.log" 2>&1 & Q=$!
+IGOR_DEMO=1 IGOR_OUVRIR="$ouvrir" ${IGOR_BANC_QUICKSHELL:-quickshell} -p "$surcouche/$entree" > "$travail/qs.log" 2>&1 & Q=$!
 sleep "${IGOR_BANC_ATTENTE:-7}"
 mkdir -p "$(dirname "$sortie")"
 grim "$sortie"; code=$?

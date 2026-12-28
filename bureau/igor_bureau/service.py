@@ -13,7 +13,7 @@ import time
 
 from . import journee
 from .capteurs import Releve
-from .client import Refuse, Silence, SiteErreur
+from .client import Interrompu, Refuse, Silence, SiteErreur
 from .etat import concentration_propre, contenu_fichier, corps_etat, hors_tunnel as lire_hors_tunnel, lire_mise_a_jour, position_propre, reponse_position_propre, telephone_propre
 from .fils import ERREUR_MAX, FILS_MAX, evenement_propre, fil_propre, id_fil_valide, recherche_propre, resumes_propres
 from .derniere_vue import DerniereVue
@@ -22,6 +22,7 @@ from .maison import (RESULTATS_MAX, action_vue_propre, alarme_propre, appareils_
 from .ordres import Ordres
 from .plan import PlanFaux, appliquer, changements_propres, plan_propre, rev_propre
 from .texte import texte_net
+from .parole import Parole
 from .voix import PasDEnregistrement, finaliser
 
 TIC_S = 5                  # un relevé des capteurs toutes les 5 s
@@ -63,7 +64,7 @@ OUVRIR_TOUTES_LES_S = 1      # une page prise ne peut pas faire défiler les fen
 
 
 class Bureau:
-    def __init__(self, site, releveur, reglages, fichier, actions, log=None, horloge=time.monotonic, enregistrement=None, session=None, hors_tunnel=lire_hors_tunnel, mise_a_jour=lire_mise_a_jour, question=None):
+    def __init__(self, site, releveur, reglages, fichier, actions, log=None, horloge=time.monotonic, enregistrement=None, session=None, hors_tunnel=lire_hors_tunnel, mise_a_jour=lire_mise_a_jour, question=None, visio=None):
         self._site = site
         self._hors_tunnel = hors_tunnel            # la pause du coupe-circuit : seulement LUE (un fichier de /run)
         self._mise_a_jour = mise_a_jour            # le relevé des mises à jour : seulement LU (un fichier de /var/lib)
@@ -87,6 +88,8 @@ class Bureau:
         self._ecrit_a = None
         self._enregistrement = enregistrement      # le seul fichier de voix que le service accepte de lire (voix.py)
         self._une_voix = threading.Lock()
+        self._visio = visio                        # caméra ou micro en service, relu à l'instant : pas de voix dans une réunion
+        self._parole = Parole(lambda t: self._maison(lambda: self._site.dire(t)), self._pas_de_voix)   # Igor à voix haute
         self._session = session                    # l'état de la session relu À L'INSTANT (actif, verrouille, veille), ou rien
         self._derniere = DerniereVue()             # la dernière vue de la maison : en mémoire seulement, jamais sur le disque
         from .pages import PAGES, Pages              # (ici : pages/ lit des bornes de ce module-ci)
@@ -295,6 +298,7 @@ class Bureau:
             rang = min(rang + 1, len(ATTENTES_S) - 1)
 
     def fermer(self) -> None:
+        self._parole.taire()
         self._fichier.effacer()
         if self._enregistrement is not None:
             self._enregistrement.effacer()      # aucun enregistrement ne survit au service
@@ -306,9 +310,10 @@ class Bureau:
         Rend la dernière ligne, toujours avec `ok`. Liste fermée de commandes ; ne lève jamais."""
         try:
             commande = requete.get("commande") if isinstance(requete, dict) else None
-            faire = {"etat": self._c_etat, "parler": self._c_parler, "telephone": self._c_telephone, "sonner": self._c_sonner,
+            faire = {"etat": self._c_etat, "parler": self._c_parler, "parler_arreter": self._c_parler_arreter, "telephone": self._c_telephone, "sonner": self._c_sonner,
                      "silence": self._c_silence, "attente": self._c_attente, "concentration": self._c_concentration,
                      "piece": self._c_piece, "maison": self._c_maison, "maison_action": self._c_maison_action, "voix": self._c_voix,
+                     "dire": self._c_dire, "taire": self._c_taire,
                      "fils": self._c_fils, "fil": self._c_fil, "fil_nouveau": self._c_fil_nouveau, "fil_message": self._c_fil_message,
                      "fil_arreter": self._c_fil_arreter, "session": self._c_session,
                      "maison_vue": self._c_maison_vue, "maison_plan": self._c_maison_plan, "maison_ambiance": self._c_maison_ambiance,
@@ -377,8 +382,14 @@ class Bureau:
         if not isinstance(texte, str) or not texte.strip() or len(texte) > TEXTE_MAX:
             return {"ok": False, "erreur": "requete_invalide"}
         # Le texte vient du réseau : nettoyé ici (texte.py) avant la prise, et encore une fois par la commande.
-        reponse = self._site.parler(texte, lambda morceau: ecrire({"texte": texte_net(morceau)}))
+        try:
+            reponse = self._site.parler(texte, lambda morceau: ecrire({"texte": texte_net(morceau)}), voix=requete.get("voix") is True)
+        except Interrompu:
+            return {"ok": True, "reponse": "", "interrompu": True}
         return {"ok": True, "reponse": texte_net(reponse)}
+
+    def _c_parler_arreter(self, requete, ecrire) -> dict:
+        return {"ok": True} if self._site.parler_arreter() else {"ok": False, "erreur": "introuvable"}
 
     def _c_telephone(self, requete, ecrire) -> dict:
         if requete.get("position") is True:
@@ -646,10 +657,7 @@ class Bureau:
         if not self._une_voix.acquire(blocking=False):
             return {"ok": False, "erreur": "occupe"}
         try:
-            with self._verrou:
-                presence = self._releve.presence
-            # Le relevé a jusqu'à 5 secondes : l'état de la session est aussi relu à l'instant.
-            if presence in ("verrouille", "veille") or self._session_maintenant() in ("verrouille", "veille"):
+            if self._ferme_a_l_ecran():
                 e.effacer()         # rien ne part au site écran verrouillé
                 return {"ok": False, "erreur": "pas_le_droit"}
             try:
@@ -671,6 +679,35 @@ class Bureau:
             e.effacer()
             self._une_voix.release()
 
+
+    def _ferme_a_l_ecran(self) -> bool:
+        """L'écran est verrouillé, ou la session en veille : ni micro, ni voix. Le relevé a jusqu'à 5 secondes, l'état de
+        la session est aussi relu à l'instant."""
+        with self._verrou:
+            presence = self._releve.presence
+        return presence in ("verrouille", "veille") or self._session_maintenant() in ("verrouille", "veille")
+
+    def _pas_de_voix(self) -> bool:
+        """Pour la voix : aussi quand l'état de la session, demandé, reste inconnu."""
+        return self._ferme_a_l_ecran() or (self._session is not None and self._session_maintenant() != "actif")
+
+    def _c_dire(self, requete, ecrire) -> dict:
+        """La réponse qu'Igor vient d'écrire, dite à voix haute (parole.py). Répond quand la voix s'est tue."""
+        texte = requete.get("texte")
+        if not isinstance(texte, str) or not texte.strip():
+            return {"ok": False, "erreur": "requete_invalide"}
+        arret = self._parole.reserver()         # avant tout le reste : un « taire » qui arrive pendant la suite compte
+        if self._visio is not None and self._visio() is True:
+            return {"ok": True, "issue": "coupe"}
+        try:
+            issue = self._parole.dire(texte, lambda: ecrire({"debut": True}), arret)
+        except _Dit as dit:
+            return {"ok": False, "erreur": dit.code}
+        return {"ok": False, "erreur": "aucune_sortie_son"} if issue == "son" else {"ok": True, "issue": issue}
+
+    def _c_taire(self, requete, ecrire) -> dict:
+        self._parole.taire()
+        return {"ok": True}
 
     # --- l'état de la session, à l'instant ---------------------------------------
 

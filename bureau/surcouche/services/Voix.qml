@@ -30,14 +30,45 @@ Singleton {
     readonly property int dureeMax: 30000
     readonly property int appuiCourt: 300      // en dessous : un simple appui, le micro ne s'ouvre pas
 
+    // ----- la réponse, à voix haute -----
+    // Seulement après une question dite au micro ; une question tapée reste muette. Le service la dit (parole.py). Elle
+    // se tait dès que l'on reparle, que l'on écrit autre chose, que l'on ferme le volet ou que l'écran se verrouille.
+    property bool parle: Theme.demo && Bureau.demande === "volet-parle"
+    property bool sonne: parle && Theme.demo   // le son est parti : l'œil et l'onde s'animent avec lui
+    property int _lecture: 0
+    function lire(texte) {
+        texte = String(texte).trim().slice(0, 4000);
+        if (Theme.demo || texte === "" || Bureau.panneau !== "volet" || etat !== "") return;
+        var tour = ++_lecture;
+        parle = true; sonne = false;
+        Igor.demande({ commande: "dire", texte: texte }, function (o) { if (tour === voix._lecture && o.debut === true) voix.sonne = true; }, function (o) {
+            if (tour !== voix._lecture) return;
+            parle = false; sonne = false;
+            if (!o.ok) Fils.dire(o.erreur === "aucune_sortie_son" ? Igor.phrase(o.erreur) : "Voix indisponible");
+        }, 600000);
+    }
+    // `sur` : même si rien ne semble parler (une réponse partie juste avant, une surcouche redémarrée pendant la lecture).
+    function taire(sur) {
+        if (!parle && !(sur === true && Igor.relie)) return;
+        parle = false; sonne = false; _lecture++;
+        if (!Theme.demo) Igor.demande({ commande: "taire" }, null, null);
+    }
+    Connections {
+        target: Fils
+        function onADire(texte) { voix.lire(texte); }
+        function onADemande() { voix.taire(); }
+    }
+
     function dire(texte) { avis = texte; oubli.restart(); }
     Timer { id: oubli; interval: 4000; onTriggered: voix.avis = "" }
 
     // Le geste local « touche enfoncée ». Sans la voix (Igor absent, hors ligne) : le volet s'ouvre, pour écrire.
+    property string _vers: ""              // l'endroit où ira la question, choisi quand on commence à parler
     function debut() {
+        taire(true);
         if (etat !== "") return;
         if (!possible) { Bureau.ouvrir("volet"); return; }
-        avis = ""; libre = false;
+        avis = ""; libre = false; _vers = Fils.endroit();
         if (Theme.demo) { etat = "ecoute"; return; }
         etat = "attente";
         _session = ""; _echu = false;
@@ -63,9 +94,19 @@ Singleton {
     // Le bouton micro du volet. Un clic : il écoute ; un second clic : il envoie. Tenu : il envoie au relâchement.
     // Le volet refermé pendant l'écoute libre, elle est abandonnée : jamais un micro ouvert sans rien pour l'arrêter.
     function appui() { if (etat === "ecoute") { libre = false; fin(); } else debut(); }
+    // La touche d'Igor (F12). Un appui : il écoute, volet ouvert ; un second : il envoie. Tenue : il envoie au relâchement.
+    // Les deux gestes arrivent par deux programmes : si le relâchement passe devant, il compte pour l'appui qui le suit.
+    property double _relachee: 0
+    function touche() { appui(); if (etat === "attente" && Date.now() - _relachee < 150) toucheRelachee(); }
+    function toucheRelachee() { _relachee = Date.now(); if (etat !== "attente") { relache(); return; } libre = true; Bureau.ouvrir("volet"); }
     function relache() { if (etat === "attente") libre = true; else if (etat === "ecoute" && !libre) fin(); }
     readonly property string panneau: Bureau.panneau
-    onPanneauChanged: if (libre && panneau !== "volet" && !Theme.demo) couper("")
+    property bool _voletOuvert: false
+    onPanneauChanged: {
+        if (libre && panneau !== "volet" && !Theme.demo) couper("");
+        if (panneau !== "volet") taire(_voletOuvert);
+        _voletOuvert = panneau === "volet";
+    }
     // L'écran se verrouille (ou la session s'endort) PENDANT l'écoute : le micro s'arrête aussitôt, l'enregistrement
     // est supprimé, rien ne part. Deux guets : le fichier d'état (quand le service l'écrit), et la session
     // redemandée au service chaque seconde tant que le micro est ouvert (elle est relue à l'instant).
@@ -143,7 +184,7 @@ Singleton {
             var texte = typeof o.texte === "string" ? o.texte.trim().slice(0, 500) : "";
             if (texte === "") { dire("Aucune parole détectée"); return; }
             Bureau.ouvrir("volet");
-            Fils.demander(texte);          // une question ordinaire : affichée, puis la réponse d'Igor
+            Fils.demander(texte, true, _vers);    // une question ordinaire : affichée, puis la réponse d'Igor
         });
     }
 }

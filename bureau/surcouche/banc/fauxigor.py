@@ -43,8 +43,9 @@ fils = {F2: {"id": F2, "titre": "Les vacances <b>d'été</b>", "code": False, "e
     {"moi": False, "texte": "Trois semaines en août, donc. $(rien) n'est exécuté.", "a": None, "etapes": [{"outil": "Agenda", "resume": "congés d'août"}]}]}}
 quota = {"maison": 0}
 arret = threading.Event()
+parole = threading.Event()
 # IGOR_FAUX_BORNE=1 : un PC borné. Le site lui ferme les fils (403, que le vrai service rend en « pas_le_droit ») ;
-# il lui reste la question simple (« parler »).
+# il lui reste la question simple (« parler », la conversation générale).
 borne = os.environ.get("IGOR_FAUX_BORNE") == "1"
 p = d + "/prise"
 if os.path.exists(p): os.unlink(p)
@@ -67,10 +68,24 @@ def servir(c):
         else: dire({"ok": False, "erreur": "igor_indisponible"})
     elif borne and r["commande"] in ("fils", "fil", "fil_nouveau", "fil_message", "fil_arreter"):
         dire({"ok": False, "erreur": "pas_le_droit"})
+    elif r["commande"] == "parler" and r["texte"].startswith("raconte"):
+        # Une longue réponse, que « parler_arreter » interrompt (comme le site).
+        arret.clear()
+        for i in range(40):
+            if arret.is_set(): break
+            dire({"texte": f"mot{i} "}); time.sleep(0.3)
+        coupe = arret.is_set()
+        dire({"ok": True, "reponse": "" if coupe else "C'est tout.", **({"interrompu": True} if coupe else {})}); print("fin", "interrompu" if coupe else "entier", flush=True)
+    elif r["commande"] == "parler_arreter":
+        arret.set(); dire({"ok": True})
     elif r["commande"] == "parler":
         for m in ["Il fait 19 degrés ", "dans le <b>bureau</b>."]:
             dire({"texte": m}); time.sleep(0.3)
         dire({"ok": True, "reponse": "Il fait 19 degrés dans le <b>bureau</b>."})
+    elif r["commande"] == "dire":
+        parole.clear(); dire({"debut": True}); parole.wait(2.5); dire({"ok": True, "issue": "coupe" if parole.is_set() else "dit"})
+    elif r["commande"] == "taire":
+        parole.set(); dire({"ok": True})
     elif r["commande"] == "fil_nouveau":
         fils[F1] = {"id": F1, "titre": "Nouveau fil", "code": False, "enCours": False, "partiel": "", "avant": 0, "messages": []}
         dire({"ok": True, "id": F1})

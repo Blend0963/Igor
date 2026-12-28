@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import qs
 
 // Le fond d'écran d'Igor : le relief gris très sombre du croquis 223, sous toutes les fenêtres.
 PanelWindow {
@@ -18,4 +19,6 @@ PanelWindow {
         asynchronous: true
         smooth: true
     }
+    // Au banc : une couleur unie à la place (IGOR_BANC_FOND), pour voir le verre devant une page blanche.
+    Rectangle { anchors.fill: parent; visible: Theme.demo && (Quickshell.env("IGOR_BANC_FOND") || "") !== ""; color: visible ? "#" + Quickshell.env("IGOR_BANC_FOND") : "transparent" }
 }

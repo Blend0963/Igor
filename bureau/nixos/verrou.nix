@@ -148,6 +148,9 @@ let
   verrouiller = pkgs.writeShellScript "igor-verrouiller" ''
     ${pkgs.coreutils}/bin/timeout 5 ${cfg.outils.surcouche}/bin/igor-surcouche finEveil > /dev/null 2>&1 &
     ${pkgs.procps}/bin/pgrep -u "$(${pkgs.coreutils}/bin/id -u)" -x '\.?hyprlock(-wrap.*)?' > /dev/null && exit 0
+    # Une demande d'autorisation restée ouverte est annulée : le doigt posé pour déverrouiller ne doit pas la valider.
+    # L'agent de secours aussi (« try-restart » ne lance jamais une unité arrêtée).
+    ${pkgs.coreutils}/bin/timeout 5 systemctl --user --no-block try-restart ${lib.concatStringsSep " " (lib.unique [ cfg.agent "hyprpolkitagent.service" ])} > /dev/null 2>&1 &
     conf=/etc/igor/hyprlock.conf
     echelle="$(${pkgs.coreutils}/bin/timeout 1 ${hyprctl} monitors -j 2> /dev/null | ${pkgs.jq}/bin/jq -r '([.[] | select(.focused)] + .)[0].scale * 100 | round' 2> /dev/null)" || echelle=100
     case "$echelle" in ""|*[!0-9]*|?????*) echelle=100 ;; esac

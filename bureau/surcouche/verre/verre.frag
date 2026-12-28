@@ -44,6 +44,10 @@ void main() {
     if (image > 0.5) {
         vec3 fond = texture(source, clamp((origine + px - n * pente * force) / ecran, vec2(0.0), vec2(1.0))).rgb;
         fond = max(vec3(0.0), mix(vec3(dot(fond, vec3(0.2126, 0.7152, 0.0722))), fond, 1.35)) * 0.92;
+        // Devant une page blanche, le verre fume davantage, pour que le texte clair reste lisible : la lumière de derrière
+        // passe telle quelle jusqu'à 0,15, puis plafonne à 0,25. La couleur, elle, est gardée.
+        float clair = dot(fond, vec3(0.2126, 0.7152, 0.0722));
+        if (clair > 0.15) fond *= (0.15 + 0.10 * (1.0 - exp(-(clair - 0.15) / 0.10))) / clair;
         verre = mix(fond, gris, teinte);
         a = 1.0;
     }

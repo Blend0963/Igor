@@ -8,7 +8,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
 from fauxsite import FauxOuvrir, Reponse
-from igor_bureau.client import CodeFaux, Refuse, Silence, Site, SiteErreur, TropDEssais
+from igor_bureau.client import CodeFaux, Interrompu, Refuse, Silence, Site, SiteErreur, TropDEssais
 from igor_bureau.signature import Cle, chaine
 
 ID = "0123456789abcdef01234567"
@@ -159,6 +159,19 @@ def test_parler_en_flux_rend_les_morceaux_puis_la_reponse():
     assert json.loads(o.demandes[0]["corps"]) == {"text": "salut à toi", "flux": True}
 
 
+def test_une_question_dite_le_dit_au_site():
+    s, o = site(Reponse(200, lignes=['{"answer":"Oui.","actions":[]}']))
+    assert s.parler("tu es là ?", lambda t: None, voix=True) == "Oui."
+    assert json.loads(o.demandes[0]["corps"]) == {"text": "tu es là ?", "flux": True, "voix": True}
+
+
+@pytest.mark.parametrize("corps", ["", "<html>erreur</html>", {}])
+def test_ce_qui_n_est_pas_un_son_est_refuse(corps):
+    s, _ = site(Reponse(200, corps=corps))
+    with pytest.raises(SiteErreur):
+        s.dire("Bonjour.")
+
+
 def test_parler_lit_une_reponse_d_un_bloc():
     s, _ = site(Reponse(200, lignes=['{"answer":"Fait.","actions":[]}']))
     assert s.parler("allume", lambda t: None) == "Fait."
@@ -177,3 +190,18 @@ def test_parler_refuse_un_texte_vide_ou_trop_long(texte):
     with pytest.raises(ValueError):
         s.parler(texte, lambda t: None)
     assert o.demandes == []
+
+
+@pytest.mark.parametrize("ligne", ['{"fin":{"answer":"","arrete":true}}', '{"answer":"","arrete":true}'])
+def test_une_question_arretee_n_est_pas_une_erreur(ligne):
+    s, _ = site(Reponse(200, lignes=['{"texte":"Il ét"}\n', ligne + "\n"]))
+    with pytest.raises(Interrompu):
+        s.parler("raconte", lambda t: None)
+
+
+@pytest.mark.parametrize("corps, vrai", [({"arretes": 1}, True), ({"arretes": 0}, False), ({}, False)])
+def test_arreter_la_question_en_cours(corps, vrai):
+    cle = Cle.creer()
+    s, o = site(Reponse(200, corps=corps), cle=cle)
+    assert s.parler_arreter() is vrai
+    verifie(cle, o.demandes[0], "/site/app/bureau/igor/arreter", "POST")

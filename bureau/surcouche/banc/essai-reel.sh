@@ -102,10 +102,11 @@ wtype -s 800 -d 20 "bonjour Igor" -s 300 -k Return; sleep 1.2
 grim "$ici/captures/reel-fil-flux.png"          # la réponse en train d'arriver : l'étape, le début du texte, « Arrêter »
 sleep 3
 grim "$ici/captures/reel-conversation.png"
-# Une longue réponse en cours : le bouton « Arrêter » est là (le banc n'a pas de pointeur pour l'appuyer).
+# Une longue réponse en cours : le bouton « Arrêter » l'arrête aussi côté site, et la suite reste possible.
 wtype -s 400 -d 20 "raconte" -s 300 -k Return; sleep 2
 grim "$ici/captures/reel-fil-arrete.png"
-sleep 12
+python3 "$ici/pointeur.py" 1440 900 350 788 gauche; sleep 2
+grep -q "'commande': 'parler_arreter'" "$t/faux.log" && grep -q "^fin interrompu" "$t/faux.log" || rate "« Arrêter » n'a pas arrêté la réponse sur le site"
 geste concentration; sleep 1
 geste telephone; sleep 2
 geste reglages; sleep 2
@@ -188,6 +189,10 @@ grep -q "'commande': 'fil', 'id': '22222222-2222-4222-8222-222222222222'" "$t/fa
 wtype -s 400 -d 20 "et ensuite" -s 300 -k Return; sleep 4
 grep -q "'commande': 'fil_message', 'id': '22222222-2222-4222-8222-222222222222', 'texte': 'et ensuite'" "$t/faux.log" || rate "la suite n'est pas partie dans le fil ouvert"
 geste fermer; sleep 1
+geste volet; sleep 1.5
+wtype -s 400 -d 20 "sans fil" -s 300 -k Return; sleep 3
+grep -q "'commande': 'parler', 'texte': 'sans fil', 'voix': False" "$t/faux.log" || rate "le volet refermé puis rouvert, la question n'est pas partie dans la conversation générale"
+geste fermer; sleep 1
 # Un motif qui ressemble à une option ou à une commande : pris à la lettre, il ne trouve rien et ne casse rien.
 geste lanceur; sleep 1
 wtype -s 300 -d 20 -- '--exec touch PIRATE2 $(touch PIRATE2)'; sleep 3
@@ -224,10 +229,27 @@ grep -q -- "--rate 16000 --channels 1 --format s16 --sample-count 480000 -- $XDG
 grep -q "arrêt par INT" "$t/micro.log" || rate "pw-record n'a pas été arrêté par SIGINT"
 grep -q "^voix 16044 0o600 b'RIFF' b'WAVE'" "$t/faux.log" || rate "l'enregistrement n'est pas arrivé entier et en 600 à la prise : $(grep '^voix' "$t/faux.log")"
 [ ! -e "$XDG_RUNTIME_DIR/igor/voix.wav" ] || rate "l'enregistrement n'a pas été supprimé"
-grep -q "'commande': 'fil_message', 'id': '[0-9a-f-]*', 'texte': 'allume la lampe du bureau'" "$t/faux.log" || rate "le texte reconnu n'est pas parti comme une question, dans un fil"
+grep -q "'commande': 'parler', 'texte': 'allume la lampe du bureau', 'voix': True" "$t/faux.log" || rate "le texte reconnu n'est pas parti comme une question, dans la conversation générale"
+# Question dite au micro : la réponse est aussi dite à voix haute ; les questions tapées, elles, ne l'ont jamais été.
+[ "$(grep -c "'commande': 'dire'" "$t/faux.log")" = 1 ] || rate "$(grep -c "'commande': 'dire'" "$t/faux.log") réponses dites à voix haute (une attendue)"
+grep -q "'commande': 'dire', 'texte': 'Il fait 19 degrés" "$t/faux.log" || rate "ce n'est pas la réponse qui a été dite"
 geste fermer; sleep 1
+# F12 : un appui ouvre le micro (le volet aussi), un second envoie.
+: > "$t/micro.log"
+geste microAppui; geste microRelache; sleep 2
+grim "$ici/captures/reel-voix-f12.png"
+[ "$(grep -c '^pw-record' "$t/micro.log")" = 1 ] || rate "un appui sur F12 n'a pas ouvert le micro"
+grep -q "arrêt par" "$t/micro.log" && rate "F12 relâchée, le micro s'est refermé"
+geste microAppui; geste microRelache; sleep 1.5
+grep -q "arrêt par INT" "$t/micro.log" || rate "le second appui sur F12 n'a pas envoyé"
+sleep 2
+grim "$ici/captures/reel-voix-dite.png"
+[ "$(grep -c "'commande': 'dire'" "$t/faux.log")" = 2 ] || rate "la réponse à F12 n'a pas été dite à voix haute"
+# Refermer le volet fait taire Igor.
+geste fermer; sleep 1
+grep -q "'commande': 'taire'" "$t/faux.log" || rate "refermer le volet n'a pas fait taire Igor"
 # L'écran se verrouille pendant l'écoute : l'enregistrement s'arrête dans la seconde, est supprimé, et rien ne part.
-: > "$t/micro.log"; avant_voix="$(grep -c "'commande': 'fil_message'" "$t/faux.log")"
+: > "$t/micro.log"; avant_voix="$(grep -c "'commande': 'parler'" "$t/faux.log")"
 geste voixDebut; sleep 2
 [ "$(grep -c '^pw-record' "$t/micro.log")" = 1 ] || rate "le micro ne s'est pas ouvert avant le verrouillage de l'essai"
 kill -USR2 $F; sleep 2.5
@@ -235,8 +257,8 @@ grep -q "arrêt par" "$t/micro.log" || rate "l'écran s'est verrouillé pendant 
 [ ! -e "$XDG_RUNTIME_DIR/igor/voix.wav" ] || rate "l'enregistrement d'une écoute coupée par le verrouillage n'a pas été supprimé"
 grep -q "^voix annulee" "$t/faux.log" || rate "l'écoute coupée par le verrouillage n'a pas été annulée auprès du service"
 geste voixFin; sleep 2
-[ "$(grep -c "'commande': 'fil_message'" "$t/faux.log")" = "$avant_voix" ] || rate "une écoute coupée par le verrouillage est partie comme une question"
-[ "$(grep -c '^voix 16044' "$t/faux.log")" = 1 ] || rate "une écoute coupée par le verrouillage a été envoyée à la transcription"
+[ "$(grep -c "'commande': 'parler'" "$t/faux.log")" = "$avant_voix" ] || rate "une écoute coupée par le verrouillage est partie comme une question"
+[ "$(grep -c '^voix 16044' "$t/faux.log")" = 2 ] || rate "une écoute coupée par le verrouillage a été envoyée à la transcription"
 kill -USR2 $F; sleep 1
 geste fermer; sleep 1
 
@@ -259,25 +281,23 @@ wtype -s 800 -d 20 "quelle temperature" -s 300 -k Return; sleep 3
 grim "$ici/captures/reel-volet-borne.png"
 grep -q "'commande': 'parler', 'texte': 'quelle temperature'" "$t/faux-borne.log" || rate "PC borné : la question n'est pas partie par le chemin simple (parler)"
 grep -q "'commande': 'fil_message'" "$t/faux-borne.log" && rate "PC borné : un message est parti dans un fil"
-# La deuxième question ne redemande pas un fil : la surcouche a retenu que les fils sont fermés.
+# Aucun fil n'est jamais demandé pour une question.
 wtype -s 400 -d 20 "et dehors" -s 300 -k Return; sleep 3
 grep -q "'commande': 'parler', 'texte': 'et dehors'" "$t/faux-borne.log" || rate "PC borné : la deuxième question n'est pas partie"
-[ "$(grep -c "'commande': 'fil_nouveau'" "$t/faux-borne.log")" = 1 ] || rate "PC borné : $(grep -c "'commande': 'fil_nouveau'" "$t/faux-borne.log") demandes de fil (une seule attendue, la première)"
+grep -q "'commande': 'fil_nouveau'" "$t/faux-borne.log" && rate "PC borné : un fil a été demandé"
 geste fermer; sleep 1
-# Le lanceur ne cherche plus dans les fils, et n'en propose pas.
+# Le lanceur demande la liste une fois, apprend que les fils sont fermés, n'y cherche plus et n'en propose pas.
 geste lanceur; sleep 1
 wtype -s 300 -d 20 "vacances"; sleep 3
 grim "$ici/captures/reel-lanceur-borne.png"
-grep -q "'commande': 'fils'" "$t/faux-borne.log" && rate "PC borné : le lanceur cherche encore dans les fils"
+[ "$(grep -c "'commande': 'fils'" "$t/faux-borne.log")" -le 1 ] || rate "PC borné : le lanceur cherche encore dans les fils"
 geste fermer; sleep 1
 if grep -E "qml|\.qml" "$t/qs-borne.log" | grep -E "WARN|ERROR"; then echo "ÉCHEC : QML se plaint (PC borné)"; code=1; fi
 kill $Q $S $F 2>/dev/null; wait 2>/dev/null
 
 grep -q "'commande': 'piece'" "$t/faux.log" || rate "la pièce n'a pas été demandée à la prise"
-grep -q "'commande': 'fil_nouveau'" "$t/faux.log" || rate "aucun fil n'a été créé pour la première question"
-[ "$(grep -c "'commande': 'fil_nouveau'" "$t/faux.log")" = 1 ] || rate "plusieurs fils ont été créés : le fil courant n'est pas réutilisé"
-grep -q "'commande': 'fil_message', 'id': '11111111-1111-4111-8111-111111111111', 'texte': 'bonjour Igor'" "$t/faux.log" || rate "la question n'est pas partie dans le fil"
-grep -q "'commande': 'parler'" "$t/faux.log" && { echo "ÉCHEC : le volet écrit encore par l'ancien chemin (parler)"; code=1; }
+grep -q "'commande': 'fil_nouveau'" "$t/faux.log" && rate "un fil a été créé sans qu'on le demande"
+grep -q "'commande': 'parler', 'texte': 'bonjour Igor', 'voix': False" "$t/faux.log" || rate "la question tapée n'est pas partie dans la conversation générale"
 grep -q "'commande': 'concentration'" "$t/faux.log" || rate "la concentration n'est pas arrivée à la prise"
 grep -q "'commande': 'sonner'" "$t/faux.log" || rate "« faire sonner » n'est pas arrivé à la prise"
 if grep -E "qml|\.qml" "$t/qs.log" | grep -E "WARN|ERROR"; then echo "ÉCHEC : QML se plaint"; code=1; fi

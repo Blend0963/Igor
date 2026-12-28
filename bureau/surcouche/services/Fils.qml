@@ -3,10 +3,11 @@ import QtQuick
 import Quickshell
 import qs
 
-// Les fils de discussion avec Igor : les mêmes que sur le téléphone (le service d'Igor parle au site, jamais la
-// surcouche). Une question part dans un vrai fil ; sa réponse arrive au fur et à mesure (texte, étapes, état), et
-// on peut l'arrêter. Le fil courant du PC est créé au premier message, puis réutilisé jusqu'à « Nouveau fil »
-// (ou jusqu'au redémarrage de la surcouche : il reste alors dans la liste, comme les autres).
+// Parler à Igor (le service d'Igor parle au site, jamais la surcouche). Deux endroits, jamais mélangés :
+// - la conversation générale : ce que l'on écrit sous l'œil, ce que l'on dit au micro (F12). La même que celle du mur et de
+//   l'assistant vocal du téléphone, avec la même mémoire ; elle ne crée aucun fil. C'est l'endroit par défaut.
+// - un fil de discussion : seulement si l'on en a ouvert un (ou demandé un nouveau) dans « Conversations ». Le volet
+//   refermé, on revient à la conversation générale ; le fil reste dans la liste, sur tous les appareils.
 //
 // Rien de ce qui vient d'un fil n'est exécuté ni interprété : ce sont des textes, affichés en texte brut. Un fil
 // d'Igor Code travaille sur le serveur d'Igor ; ici on ne voit que ce qu'il écrit.
@@ -14,7 +15,10 @@ Singleton {
     id: fils
 
     // ----- ce que le volet montre : "" (l'accueil), "fil" (une conversation), "liste" (vos fils) -----
-    property string vue: Theme.demo ? ({ "conversation": "fil", "volet-fil": "fil", "volet-fils": "liste" })[Bureau.demande] || "" : ""
+    property string vue: Theme.demo ? ({ "conversation": "fil", "volet-fil": "fil", "volet-fils": "liste", "volet-parle": "fil" })[Bureau.demande] || "" : ""
+
+    property bool general: true            // la conversation générale ; faux : un fil ouvert depuis la liste
+    readonly property string nom: general ? "Conversation générale" : titre
 
     // ----- le fil courant -----
     property string courant: ""            // son identifiant (opaque, jamais montré) ; "" : pas encore créé
@@ -27,15 +31,17 @@ Singleton {
     property string avis: ""
     property var _enCours: null            // la demande dont on lit le flux
     // Un PC borné : le site lui ferme les fils (le service répond « pas_le_droit »). On le retient à la première
-    // réponse : les questions partent alors par le chemin simple (« parler » : une question, une réponse, rien dans
-    // la liste des fils), et ni le volet ni le lanceur ne proposent plus les fils. Oublié quand le lien avec Igor
+    // réponse : ni le volet ni le lanceur ne proposent plus les fils. Oublié quand le lien avec Igor
     // change (le rôle de ce PC a pu changer sur le site).
     property bool sansFils: false
     readonly property bool _relie: Igor.relie
     on_RelieChanged: sansFils = false
     readonly property string phraseSansFils: "Questions simples uniquement. Conversations disponibles sur le téléphone et le site."
     // Les messages : { moi: bool, texte: string, erreur: bool, etapes: string (une étape par ligne) }
-    readonly property ListModel messages: ListModel {}
+    readonly property ListModel messages: general ? _commune : _duFil
+    readonly property bool aGeneral: _commune.count > 0      // la conversation générale a déjà des messages, ici
+    readonly property ListModel _commune: ListModel {}
+    readonly property ListModel _duFil: ListModel {}
 
     function dire(texte) { avis = texte; oubli.restart(); }
     Timer { id: oubli; interval: 6000; onTriggered: fils.avis = "" }
@@ -53,21 +59,29 @@ Singleton {
         messages.setProperty(rang, "etapes", lignes.slice(-6).join("\n"));       // les six dernières suffisent à suivre
     }
 
-    // Une question : elle part dans le fil courant (créé s'il n'existe pas encore).
-    function demander(texte) {
+    // Une question : dans le fil ouvert sous les yeux (créé s'il est neuf), sinon dans la conversation générale.
+    // `vocale` : la question a été dite au micro ; sa réponse sera dite aussi (Voix.qml).
+    // `vers` : l'endroit choisi quand on a commencé à parler (`endroit()`). S'il n'est plus sous les yeux, ou si Igor répond
+    // déjà, rien ne part : le texte revient dans le champ, à relire et à envoyer soi-même.
+    property bool vocale: false
+    signal aReprendre(string texte)
+    function endroit() { return vue === "fil" && !general && !sansFils ? "fil:" + courant : "general"; }
+    function demander(texte, voix, vers) {
         texte = String(texte).trim().slice(0, 2000);
-        if (texte === "" || occupe || charge) return;
+        if (texte === "") return;
+        if (occupe || charge || (vers !== undefined && vers !== endroit())) { if (vers !== undefined) { aReprendre(texte); dire("Question non envoyée, à relire dans le champ"); } return; }
+        if (vue !== "fil" || sansFils) general = true;
         vue = "fil";
-        occupe = true; etat = ""; avis = "";
+        occupe = true; etat = ""; avis = ""; vocale = voix === true; aDemande();
         messages.append({ moi: true, texte: texte, erreur: false, etapes: "" });
         messages.append({ moi: false, texte: "", erreur: false, etapes: "" });
         var rang = messages.count - 1;
         if (Theme.demo) { faux.reste = Demo.reponse; faux.rang = rang; faux.start(); return; }
-        if (sansFils) { parler(rang, texte); return; }
+        if (general) { parler(rang, texte); return; }
         if (courant !== "") { envoyer(rang, texte); return; }
         Igor.demande({ commande: "fil_nouveau" }, null, function (o) {
-            // Les fils sont fermés à ce PC : la même question part par le chemin simple, sans rien redemander.
-            if (!o.ok && o.erreur === "pas_le_droit") { sansFils = true; fermerLesFils(); parler(rang, texte); return; }
+            // Les fils sont fermés à ce PC : la même question part dans la conversation générale.
+            if (!o.ok && o.erreur === "pas_le_droit") { sansFils = true; occupe = false; fermerLesFils(); demander(texte, vocale); return; }
             if (!o.ok || !uuid(o.id)) { finir(rang, Igor.phrase(o.ok ? "erreur" : o.erreur), true); return; }
             courant = o.id; titre = ""; code = false; avant = 0;
             envoyer(rang, texte);
@@ -98,9 +112,12 @@ Singleton {
                 }
             }, 630000);
     }
-    // Le chemin simple d'un PC borné : la question, la réponse au fur et à mesure, rien d'autre.
+    // La conversation générale : la question, la réponse au fur et à mesure. Dite au micro, Igor répond comme on parle.
+    property int _tour: 0                  // avance quand une réponse commence et quand elle finit
+    property bool _arret: false            // « Arrêter » est parti, on attend sa réponse
     function parler(rang, texte) {
-        _enCours = Igor.demande({ commande: "parler", texte: texte },
+        ++_tour; _arret = false;
+        _enCours = Igor.demande({ commande: "parler", texte: texte, voix: vocale },
             function (o) {
                 if (rang < messages.count && typeof o.texte === "string") messages.setProperty(rang, "texte", (messages.get(rang).texte + o.texte).slice(0, 32000));
             },
@@ -108,21 +125,28 @@ Singleton {
                 _enCours = null;
                 if (o.ok) {
                     if (typeof o.reponse === "string" && o.reponse !== "" && rang < messages.count) messages.setProperty(rang, "texte", o.reponse.slice(0, 32000));
+                    if (o.interrompu === true) { vocale = false; ajouterEtape(rang, "Réponse arrêtée"); }
                     finir(rang, "", false);
                 } else finir(rang, o.erreur === "pas_le_droit" ? "Accès à Igor non autorisé" : Igor.phrase(o.erreur), true);
             }, 630000);
     }
     function fermerLesFils() {
-        courant = ""; titre = ""; code = false; avant = 0;
+        if (!occupe) { courant = ""; titre = ""; code = false; avant = 0; }      // une réponse en cours finit d'abord, dans son fil
         liste = []; resultats = []; pour = "";
         attenteListe.stop(); attenteRecherche.stop();
+        if (!occupe) { general = true; _duFil.clear(); }
         if (vue === "liste") vue = "";
     }
+    signal aDemande()                      // une question part : la réponse d'avant n'est plus à dire
+    signal aDire(string texte)             // la réponse à une question dite au micro
     signal repondu()                       // une réponse est arrivée jusqu'au bout
     function finir(rang, texte, erreur) {
         if (!erreur) repondu();
-        occupe = false; etat = "";
+        _tour++; occupe = false; etat = "";
         if (rang >= messages.count) return;
+        if (!erreur && vocale) aDire(messages.get(rang).texte);
+        vocale = false;
+        Qt.callLater(quitter);
         if (erreur) {
             // Ce qui est déjà arrivé reste lisible ; l'erreur est dite dessous.
             var deja = messages.get(rang).texte;
@@ -130,28 +154,48 @@ Singleton {
             else dire(texte);
         }
     }
-    // Arrêter la réponse en cours : Igor s'arrête et garde ce qu'il a déjà écrit.
+    // Arrêter la réponse en cours : Igor s'arrête (sur le site aussi), et ce qu'il a déjà écrit reste.
     function arreter() {
         if (!occupe) return;
+        vocale = false;
         if (Theme.demo) { faux.stop(); occupe = false; etat = ""; return; }
-        // Le chemin simple n'a pas d'arrêt côté site : on cesse d'écouter (le service aussi).
-        if (sansFils) { if (_enCours) { _enCours.abandonner(); _enCours = null; } ajouterEtape(messages.count - 1, "Réponse arrêtée"); occupe = false; etat = ""; return; }
+        // La conversation générale : la fin arrive par la réponse elle-même (« interrompu »). Si le site n'a pas pu l'arrêter,
+        // on cesse de l'écouter, et on le dit : une action demandée peut encore aboutir.
+        if (general) {
+            if (_arret) return;
+            _arret = true;
+            var tour = _tour;
+            Igor.demande({ commande: "parler_arreter" }, null, function (o) {
+                if (o.ok || tour !== fils._tour || !fils.occupe) return;
+                if (fils._enCours) { fils._enCours.abandonner(); fils._enCours = null; }
+                fils.ajouterEtape(fils.messages.count - 1, "Réponse masquée, Igor peut terminer l'action");
+                fils.occupe = false; fils.etat = ""; Qt.callLater(fils.quitter);
+            }, 15000);
+            return;
+        }
         if (courant !== "") Igor.demande({ commande: "fil_arreter", id: courant }, null, function (o) { if (!o.ok) fils.dire(Igor.phrase(o.erreur)); });
     }
     // Un fil neuf : le courant reste dans la liste (et sur le téléphone).
     function nouveau() {
         if (occupe || charge) return;
         courant = ""; titre = ""; code = false; avant = 0; etat = ""; avis = "";
+        general = false;
         messages.clear();
         vue = "fil";
     }
     function revenir() { vue = ""; }
-    function montrer() { if (messages.count > 0 || courant !== "") vue = "fil"; }
+    // La conversation générale (ou la réponse encore en cours, où qu'elle soit).
+    function montrer() { if (!occupe) general = true; vue = "fil"; }
+    // Le volet est refermé : on ne reste pas dans un fil sans le voir ; la prochaine question ira dans la conversation générale.
+    function quitter() {
+        if (Theme.demo || Bureau.panneau === "volet" || occupe || charge) return;
+        if (!general || vue === "liste") { general = true; vue = ""; }
+    }
+    Connections { target: Bureau; function onPanneauChanged() { fils.quitter(); } }
 
     // Ouvrir un fil de la liste, pour le lire et y continuer.
     function ouvrir(id) {
         if (occupe || charge || sansFils || !uuid(id)) return;
-        if (id === courant && messages.count > 0) { vue = "fil"; return; }
         if (Theme.demo) { poser(Demo.fil); vue = "fil"; return; }
         charge = true; avis = "";
         Igor.demande({ commande: "fil", id: id }, null, function (o) {
@@ -159,11 +203,12 @@ Singleton {
             if (!o.ok || !o.fil || typeof o.fil !== "object" || o.fil.id !== id) { dire(Igor.phrase(o.ok ? "erreur" : o.erreur)); return; }
             poser(o.fil);
             vue = "fil";
+            quitter();
         });
     }
     function poser(f) {
         courant = f.id; titre = borne(f.titre, 120); code = f.code === true; avant = typeof f.avant === "number" && f.avant > 0 ? Math.round(f.avant) : 0;
-        etat = "";
+        etat = ""; general = false;
         messages.clear();
         var liste = Array.isArray(f.messages) ? f.messages.slice(-30) : [];
         for (var i = 0; i < liste.length; i++) {
@@ -267,7 +312,10 @@ Singleton {
     Component.onCompleted: {
         if (!Theme.demo) return;
         if (Bureau.demande === "conversation") poser(Demo.fil);
-        else if (Bureau.demande === "volet-fil") {
+        else if (Bureau.demande === "volet-parle") {
+            messages.append({ moi: true, texte: Demo.question, erreur: false, etapes: "" });
+            messages.append({ moi: false, texte: Demo.reponse, erreur: false, etapes: "" });
+        } else if (Bureau.demande === "volet-fil") {
             // Une réponse en train d'arriver : l'étape faite, l'état, le début du texte, le bouton « Arrêter ».
             poser(Demo.fil);
             messages.append({ moi: true, texte: Demo.question, erreur: false, etapes: "" });

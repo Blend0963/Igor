@@ -14,6 +14,7 @@ in
   imports = [
     ./bureau.nix # Hyprland, l'accueil, le son, le réseau, les polices, les outils
     ./hyprland.nix # la configuration de Hyprland (clavier, raccourcis, touches, gestes)
+    ./autorisation.nix # l'encart « empreinte ou mot de passe » (agent polkit), et son secours
     ./verrou.nix # hyprlock et hypridle
     ./service.nix # le service d'Igor, dans la session
     ./portable.nix # empreinte, micrologiciel, énergie, veille, limite de charge

@@ -65,6 +65,7 @@ Singleton {
         occupe: "Igor est occupé. Réessayer plus tard.",
         aucun_telephone: "Aucun téléphone appairé",
         aucun_enregistrement: "Aucun son enregistré",
+        aucune_sortie_son: "Aucune sortie audio",
         injoignable: "Téléphone injoignable",
         requete_invalide: "Demande non comprise",
         introuvable: "Conversation supprimée",
