@@ -7,7 +7,7 @@ Le bureau du portable seulement. Le verre reste ; les boutons, les curseurs et l
 - **Le lanceur s'ouvre sur des catégories** : Applications, Maison, Machines, Réglages, Fichiers récents, Conversations. Tapez pour chercher partout.
 - **L'heure ouvre un panneau** : le calendrier, les rendez-vous, la météo et les rappels.
 - **Des mots plus simples, partout** : « conversations », « Ne pas déranger », « Rester actif », « Désactivé ». Les longues explications ont disparu.
-- **L'écran verrouillé** reprend le même relief. Il propose la mise en veille, le redémarrage et l'extinction : ces trois boutons agissent au premier clic, sans mot de passe.
+- **L'écran verrouillé** reprend le même relief. Un bouton y met le portable en veille ; pour redémarrer ou éteindre, ouvrez d'abord la session.
 - **Sur un petit écran**, les réglages rapides défilent au lieu d'être coupés, et les fenêtres d'Igor s'adaptent.
 - **Sans le blocage d'internet hors tunnel** (`coupeCircuit = false`), le message d'un tunnel coupé dit bien qu'internet peut passer hors du tunnel.
 - La page Téléphone donne la position en texte ; il n'y a pas encore de carte.

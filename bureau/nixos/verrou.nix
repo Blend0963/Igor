@@ -99,10 +99,8 @@ let
     ${piece { nom = "champ"; cote = 56; x = -35; y = -9; }}
     ${piece { nom = "ouvrir"; cote = 56; x = 177; y = -9; clic = "${pkgs.wtype}/bin/wtype -k Return"; }}
     ${lib.optionalString empreinte (piece { nom = "empreinte"; cote = 64; x = 0; y = -103; })}
-    # Veille, redémarrer, éteindre : au premier clic, sans question (hyprlock n'en pose pas). Rien d'autre ne se commande d'ici.
-    ${piece { nom = "veille"; cote = 44; x = -146; y = 6; h = "right"; v = "bottom"; clic = "${systemctl} suspend"; }}
-    ${piece { nom = "redemarrer"; cote = 44; x = -88; y = 6; h = "right"; v = "bottom"; clic = "${systemctl} reboot"; }}
-    ${piece { nom = "eteindre"; cote = 44; x = -30; y = 6; h = "right"; v = "bottom"; clic = "${systemctl} poweroff"; }}
+    # La veille, et rien d'autre : elle ne fait rien perdre. Redémarrer ou éteindre demande une session ouverte (hyprlock ne sait pas confirmer).
+    ${piece { nom = "veille"; cote = 44; x = -30; y = 6; h = "right"; v = "bottom"; clic = "${systemctl} suspend"; }}
 
     # Le mot de passe, posé dans le champ en creux
     input-field {

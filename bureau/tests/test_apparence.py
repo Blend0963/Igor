@@ -82,9 +82,9 @@ def test_le_verrou_a_le_fond_du_bureau_et_un_champ_sans_contour():
         assert jeton not in VERROU, jeton
 
 
-def test_l_ecran_verrouille_ne_commande_que_la_veille_et_l_arret():
-    # Quatre boutons : valider le mot de passe, veille, redémarrer, éteindre. Rien de la maison ni d'Igor.
-    assert re.findall(r'clic = "([^"]+)"', VERROU) == ["${pkgs.wtype}/bin/wtype -k Return", "${systemctl} suspend", "${systemctl} reboot", "${systemctl} poweroff"]
+def test_l_ecran_verrouille_ne_commande_que_la_veille():
+    # Deux boutons : valider le mot de passe, mettre en veille. Ni redémarrer ni éteindre : un clic ferait perdre un travail. Rien de la maison ni d'Igor.
+    assert re.findall(r'clic = "([^"]+)"', VERROU) == ["${pkgs.wtype}/bin/wtype -k Return", "${systemctl} suspend"]
     noms = set(re.findall(r'piece \{ nom = "(\w+)"', VERROU))
     assert noms == {f.stem for f in (BUREAU / "surcouche/fond/verrou").glob("*.png")}
 
