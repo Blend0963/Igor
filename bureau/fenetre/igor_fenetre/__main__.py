@@ -1,5 +1,6 @@
 """`igor-fenetre maison [--piece N]` : la fenêtre « Maison » ; `igor-fenetre pages [--page NOM] [--fil UUID]` : la
-fenêtre « Igor » (les pages). Chacune s'ouvre, ou ramène celle qui est déjà ouverte. Deux fenêtres, deux processus."""
+fenêtre « Igor » (les pages) ; `igor-fenetre explorer` : la carte. Chacune s'ouvre, ou ramène celle qui est déjà
+ouverte. Trois fenêtres, trois processus, trois cloisons."""
 import os
 import sys
 
@@ -40,6 +41,11 @@ def main(argv=None) -> int:
         if hote_pages.deja_ouverte(demande[1], demande[2]):
             return 0
         return hote_pages.lancer(demande[1], demande[2], dossier_pages, os.path.join(execution, "igor", "pages", "prise"))
+    if demande[0] == "explorer":
+        from . import hote_explorer
+        if hote_explorer.deja_ouverte():
+            return 0
+        return hote_explorer.lancer(os.path.join(page, "explorer"), os.environ.get("IGOR_FENETRE_MAPBOX") or "", os.path.join(execution, "igor", "explorer"))
     piece = demande[1]
     from . import hote      # Qt n'est chargé qu'ici, une fois les refus passés
     if hote.deja_ouverte(piece):

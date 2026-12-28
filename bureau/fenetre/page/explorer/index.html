@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<!-- Page EMBARQUÉE de la fenêtre « Explorer » (croquis 222, version B) : le programme de la carte aussi est embarqué.
+     Du dehors ne viennent que les morceaux de carte de Mapbox. La même politique est posée en en-tête (igor_fenetre/hote_explorer.py). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src igor://explorer 'wasm-unsafe-eval'; style-src igor://explorer; font-src igor://explorer; img-src igor://explorer data: blob:; worker-src blob:; connect-src https://api.mapbox.com https://events.mapbox.com; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Explorer</title>
+<link rel="stylesheet" href="mapbox-gl.css">
+<link rel="stylesheet" href="explorer.css">
+</head>
+<body>
+<div id="carte"></div>
+<div id="haut">
+  <form id="recherche" autocomplete="off"><input id="q" type="text" maxlength="120" spellcheck="false" placeholder="Rechercher un lieu, une adresse" aria-label="Rechercher un lieu, une adresse"></form>
+  <div id="familles" role="group" aria-label="Lieux"></div>
+  <div id="liste" hidden></div>
+</div>
+<aside id="fiche" hidden></aside>
+<div id="outils" role="group" aria-label="Carte"></div>
+<div id="echelles" role="group" aria-label="Échelle"></div>
+<div id="mot" role="status" hidden></div>
+<div id="exception" hidden></div>
+<script src="qwebchannel.js"></script>
+<script src="mapbox-gl.js"></script>
+<script src="horaires.js"></script>
+<script src="style.js"></script>
+<script src="carte.js"></script>
+<script src="explorer.js"></script>
+</body>
+</html>

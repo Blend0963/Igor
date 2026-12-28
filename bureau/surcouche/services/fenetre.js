@@ -46,6 +46,15 @@ function commandePages(nom, fil) {
     return ["igor-fenetre", "pages"];
 }
 
+// ----- la fenêtre « Explorer » (Super + X) : la carte. Une commande fixe, sans argument : aucun lieu n'y passe. -----
+function commandeExplorer() { return ["igor-fenetre", "explorer"]; }
+// Le lanceur la propose pour le début de « explorer » ou de « carte » (3 lettres au moins).
+function repondExplorer(texte) {
+    if (typeof texte !== "string") return false;
+    var q = sansAccent(texte.trim());
+    return q.length >= 3 && ("explorer".indexOf(q) === 0 || "carte".indexOf(q) === 0);
+}
+
 // Une fenêtre d'Igor en demande une autre (sa colonne) : le service l'écrit dans le fichier d'état, {page, a}. Rend la
 // commande à lancer, ou null : déjà faite (`derniere`, l'heure de la dernière demande vue), vieille, ou d'un nom inconnu.
 function demandee(ouvrir, derniere, maintenant) {

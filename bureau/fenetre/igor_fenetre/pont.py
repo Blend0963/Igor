@@ -41,8 +41,9 @@ REFUS = '{"ok":false,"erreur":"requete_invalide"}'
 ABSENT = '{"ok":false,"erreur":"service_absent"}'
 
 
-def demande_propre(texte) -> dict | None:
-    """La demande de la page, relue : un objet JSON, une commande de la liste, ses seuls arguments. Sinon None."""
+def demande_propre(texte, commandes=None) -> dict | None:
+    """La demande de la page, relue : un objet JSON, une commande de la liste (`COMMANDES`, ou celle de la fenêtre
+    Explorer), ses seuls arguments. Sinon None."""
     if not isinstance(texte, str) or len(texte.encode("utf-8", "replace")) > DEMANDE_MAX - 64:
         return None
     try:
@@ -52,7 +53,7 @@ def demande_propre(texte) -> dict | None:
     if not isinstance(d, dict):
         return None
     commande = d.get("commande")
-    formes = COMMANDES.get(commande) if isinstance(commande, str) else None
+    formes = (COMMANDES if commandes is None else commandes).get(commande) if isinstance(commande, str) else None
     if formes is None:
         return None
     propre = {"commande": commande}
@@ -90,6 +91,8 @@ class Veille:
 
 
 class Pont:
+    commandes = None        # la liste fermée d'une autre fenêtre (pont_explorer.py) ; None : celle de Maison
+
     def __init__(self, prise: str, connecter=None, delai: float = DELAI_S):
         self._prise = prise
         self._connecter = connecter or self._ouvrir
@@ -135,7 +138,7 @@ class Pont:
 
     def demander(self, texte) -> str:
         """De la page vers le service : refusée ici si elle sort de la liste, sinon relayée ; la réponse revient telle quelle."""
-        demande = demande_propre(texte)
+        demande = demande_propre(texte, self.commandes)
         if demande is None:
             return REFUS
         ligne = (json.dumps(demande, ensure_ascii=False, separators=(",", ":")) + "\n").encode()

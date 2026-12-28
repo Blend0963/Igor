@@ -1,3 +1,14 @@
+## 0.123.0 — Explorer sur le PC
+
+Le cœur d'Igor et le bureau du portable : mettez les deux à jour.
+
+- **Une fenêtre « Explorer »** (Super + X, ou « Explorer » dans le lanceur) : la carte en relief de Mapbox, comme sur le téléphone. Tout flotte sur la carte : la recherche, les lieux (À voir, Transports, Manger, Stations, Parcs), la fiche d'un lieu avec ses horaires, le fond satellite, et l'échelle du quartier à la Terre entière.
+- **« Y aller »** compare la marche, les transports, le vélo et la voiture, depuis votre téléphone. **« Envoyer au téléphone »** y ouvre le trajet. Pas de guidage sur le PC, qui n'a pas de GPS. À pied, la durée et le tracé sont là, pas encore la liste des rues.
+- **Votre position** est celle du téléphone, demandée quand vous l'appelez, jamais gardée sur le PC.
+- **C'est la seule fenêtre d'Igor qui joint Internet**, et seulement deux adresses de Mapbox. Mapbox voit les zones regardées et l'adresse Internet du PC, comme avec le téléphone. Elle reçoit le jeton public de Mapbox, jamais une autre clé. Écran verrouillé, elle se vide et ses connexions sont coupées.
+- **Il faut** un PC administrateur, et un jeton public de Mapbox réglé dans Igor. S'il est limité à certaines adresses, celle de votre site d'Igor doit en faire partie.
+- **Ce qui est essayé, et ce qui ne l'est pas** : la vraie fenêtre, enfermée, face à un faux Mapbox et à une page hostile. Pas encore : le vrai Mapbox, la carte graphique du portable et la fluidité, le raccourci sur le vrai portable.
+
 ## 0.122.0 — Le portable : réponses mises en page, fonds de carte et machines à jour
 
 Le cœur d'Igor, igor-geo (la carte) et le bureau du portable : mettez les trois à jour.

@@ -47,11 +47,13 @@ EN_COURS_MAX = 4            # demandes de la page en même temps
 MESSAGE = re.compile(rb"^maison(?: ([1-9]))?\n$")
 
 
-def declarer_schema() -> None:
-    """Avant l'application : `igor://` est un schéma sûr, à hôte, sans accès aux fichiers ni au réseau."""
+def declarer_schema(dehors: bool = False) -> None:
+    """Avant l'application : `igor://` est un schéma sûr, à hôte, sans accès aux fichiers ni au réseau. `dehors` : pour
+    la seule fenêtre Explorer, dont la page demande des morceaux de carte à Mapbox (avec les règles habituelles du web, CORS)."""
     s = QWebEngineUrlScheme(SCHEMA)
     s.setSyntax(QWebEngineUrlScheme.Syntax.Host)
-    s.setFlags(QWebEngineUrlScheme.Flag.SecureScheme)
+    drapeaux = QWebEngineUrlScheme.Flag
+    s.setFlags(drapeaux.SecureScheme | drapeaux.CorsEnabled if dehors else drapeaux.SecureScheme)
     QWebEngineUrlScheme.registerScheme(s)
 
 
@@ -94,9 +96,10 @@ class Fichiers(QWebEngineUrlSchemeHandler):
         tampon.setData(QByteArray(self._contenu[chemin]))
         tampon.open(QIODevice.OpenModeFlag.ReadOnly)
         try:
-            job.setAdditionalResponseHeaders({QByteArray(b"Content-Security-Policy"): QByteArray(self._politique),
-                                              QByteArray(b"X-Content-Type-Options"): QByteArray(b"nosniff"),
-                                              QByteArray(b"Cache-Control"): QByteArray(b"no-store")})
+            # Des LISTES : un en-tête peut avoir plusieurs valeurs, et PySide6 lirait un QByteArray nu octet par octet.
+            job.setAdditionalResponseHeaders({QByteArray(b"Content-Security-Policy"): [QByteArray(self._politique)],
+                                              QByteArray(b"X-Content-Type-Options"): [QByteArray(b"nosniff")],
+                                              QByteArray(b"Cache-Control"): [QByteArray(b"no-store")]})
         except (TypeError, AttributeError):
             pass        # la politique est aussi dans la page (balise meta) : c'est elle qui vaut alors
         job.reply(QByteArray(self._types[chemin].encode()), tampon)
@@ -230,19 +233,29 @@ class Passerelle(QObject):
 
 
 class Fenetre(QMainWindow):
+    """La fenêtre « Maison » ; celle d'Explorer (hote_explorer.py) en reprend tout, sauf ce que nomment ces attributs
+    et ces deux fonctions."""
     _session_lue = Signal(object)
+    TITRE = "Maison"                    # jamais un nom de pièce ni de lieu : la barre et le sélecteur de fenêtres le montrent
+    ACCUEIL, VIDE = ACCUEIL, VIDE
+
+    def _faire_pont(self, prise: str):
+        return Pont(prise)
+
+    def _faire_moteur(self, dossier_page: str):
+        return moteur(self, Fichiers(lire_fichiers(dossier_page), self), Barrage(self), Page)
 
     def __init__(self, dossier_page: str, prise: str, piece=None):
         super().__init__()
-        self.setWindowTitle("Maison")           # jamais un nom de pièce : la barre et le sélecteur de fenêtres le montrent
+        self.setWindowTitle(self.TITRE)
         self.resize(1280, 800)
-        self._pont = Pont(prise)
+        self._pont = self._faire_pont(prise)
         self._verrouillee = False
         self._ferme = False
         self._lecture = threading.Lock()
         self._veille = Veille()
 
-        self.profil, self.barrage, self.page = moteur(self, Fichiers(lire_fichiers(dossier_page), self), Barrage(self), Page)
+        self.profil, self.barrage, self.page = self._faire_moteur(dossier_page)
 
         self.passerelle = Passerelle(self._pont, piece, self)
         # Une page compromise peut détruire son pont (`deleteLater`, que Qt offre toujours) : la fenêtre n'aurait plus
@@ -257,7 +270,7 @@ class Fenetre(QMainWindow):
         self.vue.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
         self.setCentralWidget(self.vue)
         self.setStyleSheet(f"background:{FOND}")
-        self.page.load(ACCUEIL)
+        self.page.load(self.ACCUEIL)
 
         # L'écran verrouillé : relu toutes les 2 secondes auprès du service (commande « session », pour l'hôte seul).
         self._session_lue.connect(self._appliquer_session, Qt.ConnectionType.QueuedConnection)
@@ -288,7 +301,7 @@ class Fenetre(QMainWindow):
         self._verrouillee = verrouillee
         # D'abord la page est REMPLACÉE (plus rien de la maison dans le moteur), quoi que fasse la page ; ensuite
         # seulement elle est prévenue, pour se vider d'elle-même sans attendre. Prévenir peut échouer (pont détruit).
-        self.page.load(VIDE if verrouillee else ACCUEIL)
+        self.page.load(self.VIDE if verrouillee else self.ACCUEIL)
         try:
             self.passerelle.session.emit(verrouillee)
         except RuntimeError:
@@ -300,7 +313,7 @@ class Fenetre(QMainWindow):
             return
         self._ferme = True
         try:
-            self.page.load(VIDE)
+            self.page.load(self.VIDE)
         except RuntimeError:
             pass
         QTimer.singleShot(0, QApplication.quit)
@@ -317,31 +330,37 @@ class Fenetre(QMainWindow):
         self.activateWindow()
 
 
-def dossier_instance() -> str:
+def dossier_instance(nom: str = "igor-fenetre") -> str:
     execution = os.environ.get("XDG_RUNTIME_DIR") or ""
     if not execution.startswith("/"):
         raise OSError("XDG_RUNTIME_DIR manque")
-    return os.path.join(execution, "igor-fenetre")
+    return os.path.join(execution, nom)
 
 
-def deja_ouverte(piece) -> bool:
-    """Une fenêtre est-elle déjà là ? Si oui, elle reçoit la demande (le rang de la pièce, rien d'autre) et vient devant."""
+def appeler(chemin: str, message: bytes) -> bool:
+    """Une fenêtre est-elle déjà là ? Si oui, elle reçoit `message` et vient devant."""
     try:
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.settimeout(2)
-        s.connect(os.path.join(dossier_instance(), "maison.sock"))
-        s.sendall(b"maison" + (b" %d" % piece if piece else b"") + b"\n")
+        s.connect(chemin)
+        s.sendall(message)
         s.close()
         return True
     except OSError:
         return False
 
 
-def ecouter_instance(fenetre: Fenetre) -> QLocalServer:
-    dossier = dossier_instance()
+def deja_ouverte(piece) -> bool:
+    """La fenêtre « Maison » déjà ouverte reçoit le rang de la pièce, rien d'autre."""
+    return appeler(os.path.join(dossier_instance(), "maison.sock"), b"maison" + (b" %d" % piece if piece else b"") + b"\n")
+
+
+def ecouter(fenetre, instance: str, prise: str, recu) -> QLocalServer:
+    """La petite prise de l'instance unique (700, 600) : `recu(octets)` reçoit au plus 16 octets."""
+    dossier = dossier_instance(instance)
     os.makedirs(dossier, mode=0o700, exist_ok=True)
     os.chmod(dossier, 0o700)
-    chemin = os.path.join(dossier, "maison.sock")
+    chemin = os.path.join(dossier, prise)
     serveur = QLocalServer(fenetre)
     serveur.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
     QLocalServer.removeServer(chemin)
@@ -353,10 +372,9 @@ def ecouter_instance(fenetre: Fenetre) -> QLocalServer:
             return
 
         def lire():
-            m = MESSAGE.match(bytes(c.readAll().data())[:16])
+            octets = bytes(c.readAll().data())[:16]
             c.close()
-            if m:
-                fenetre.montrer(int(m.group(1)) if m.group(1) else None)
+            recu(octets)
 
         c.readyRead.connect(lire)
         c.disconnected.connect(c.deleteLater)
@@ -365,6 +383,14 @@ def ecouter_instance(fenetre: Fenetre) -> QLocalServer:
 
     serveur.newConnection.connect(recevoir)
     return serveur
+
+
+def ecouter_instance(fenetre: Fenetre) -> QLocalServer:
+    def recu(octets: bytes) -> None:
+        m = MESSAGE.match(octets)
+        if m:
+            fenetre.montrer(int(m.group(1)) if m.group(1) else None)
+    return ecouter(fenetre, "igor-fenetre", "maison.sock", recu)
 
 
 def lancer(piece, dossier_page: str, prise: str) -> int:

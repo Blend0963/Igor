@@ -152,7 +152,7 @@ def test_le_lanceur_propose_une_page_pour_le_debut_d_un_mot_de_son_nom(texte, at
 
 def test_la_surcouche_demande_les_pages_par_cette_seule_regle_et_les_touches_disent_super_g():
     fenetre = (SURCOUCHE / "services" / "Fenetre.qml").read_text()
-    assert re.search(r"execDetached\(Regles\.commandePages\(nom, fil\)\)", fenetre) and fenetre.count("execDetached") == 3
+    assert re.search(r"execDetached\(Regles\.commandePages\(nom, fil\)\)", fenetre) and fenetre.count("execDetached") == 4
     assert "const c = Regles.demandee(ouvrir, _derniere, Date.now());" in fenetre and "execDetached(c)" in fenetre
     assert '["Pages", ["Super", "G"]]' in (SURCOUCHE / "panneaux" / "Raccourcis.js").read_text()
     assert 'hl.bind("SUPER + G"' in (SURCOUCHE.parent / "nixos" / "hyprland.nix").read_text()
@@ -174,3 +174,20 @@ def test_la_surcouche_demande_les_pages_par_cette_seule_regle_et_les_touches_dis
 ])
 def test_une_fenetre_demandee_par_l_autre_s_ouvre_une_seule_fois(ouvrir, derniere, attendu):
     assert js("fenetre.js", "demandee", ouvrir, derniere, 2000) == attendu
+
+
+# ----- la fenêtre « Explorer » (la carte) -----
+
+def test_explorer_une_commande_fixe_sans_argument():
+    for piege in ((), ("--no-sandbox",), (3, "Paris")):
+        assert js("fenetre.js", "commandeExplorer", *piege) == ["igor-fenetre", "explorer"]
+    assert re.search(r"function explorer\(\) \{[^}]*execDetached\(Regles\.commandeExplorer\(\)\)", _qml("services", "Fenetre.qml"))
+    texte = _qml("panneaux", "Lanceur.qml")
+    assert re.search(r'l\.genre === "explorer"\) \{ Bureau\.fermer\(\); Fenetre\.explorer\(\); \}', texte) and texte.count("Fenetre.explorer(") == 1
+    assert '["Explorer", ["Super", "X"]]' in (SURCOUCHE / "panneaux" / "Raccourcis.js").read_text()
+    assert 'hl.bind("SUPER + X"' in (SURCOUCHE.parent / "nixos" / "hyprland.nix").read_text()
+
+
+@pytest.mark.parametrize("texte, attendu", [("exp", True), ("Explorer", True), ("car", True), ("Carte ", True), ("ex", False), ("cartes", False), ("", False), (None, False), (3, False)])
+def test_le_lanceur_propose_explorer(texte, attendu):
+    assert js("fenetre.js", "repondExplorer", texte) is attendu

@@ -289,6 +289,25 @@ let
       hl.window_rule({ name = "igor-question", match = { class = "^igor-question$" }, focus_on_activate = true })
     end)
     ''}
+    ${lib.optionalString (cfg.maison.commande != null && cfg.explorer.enable) ''
+    -- La fenêtre « Explorer » (la carte) : comme les deux autres, une commande fixe, sans argument, une seule fenêtre.
+    local explorer = ${q "${cfg.maison.commande}/bin/igor-fenetre explorer"}
+    local rappelee = false
+    sur("Super + X ramène la fenêtre Explorer", function()
+      hl.bind("SUPER + X", function()
+        pcall(function()
+          local deja = hl.get_window("class:^igor-explorer$")
+          if deja then hl.dispatch(hl.dsp.focus({ window = deja })) end
+        end)
+        hl.exec_cmd(explorer)
+      end)
+      rappelee = true
+    end)
+    if not rappelee then hl.bind("SUPER + X", lancer(explorer)) end
+    sur("la fenêtre Explorer revient devant", function()
+      hl.window_rule({ name = "igor-explorer", match = { class = "^igor-explorer$" }, focus_on_activate = true })
+    end)
+    ''}
     sur("Super + ? (aide)", function()
       hl.bind("SUPER + SHIFT + question", lancer(${surcouche "aide"}))
     end)

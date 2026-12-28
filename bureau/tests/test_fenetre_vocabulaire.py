@@ -8,7 +8,8 @@ import pytest
 
 FENETRE = Path(__file__).resolve().parents[1] / "fenetre"
 sys.path.insert(0, str(FENETRE))
-SOURCES = [f for f in sorted((FENETRE / "page").glob("*.js")) + sorted((FENETRE / "page" / "pages").glob("*.js")) if f.name != "maquette.js"]      # maquette.js : le moteur du plan, fabriqué, sans texte
+SOURCES = [f for f in sorted((FENETRE / "page").glob("*.js")) + sorted((FENETRE / "page" / "pages").glob("*.js")) + sorted((FENETRE / "page" / "explorer").glob("*.js"))
+           if f.name not in ("maquette.js", "horaires.js")]      # fabriqués : le moteur du plan, sans texte, et la lecture des horaires du mur
 
 ABANDONNES = [
     r"\bfils?\b(?! de l)", r"\bmaquette\b", r"\bportes?\b(?! d'entrée)", r"\btuiles?\b", r"\bpanneau\b", r"rendez-vous",

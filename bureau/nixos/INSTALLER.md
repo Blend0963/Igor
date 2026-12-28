@@ -273,6 +273,27 @@ Dans la colonne, « Maison » et « Parler à Igor » rappellent seulement leurs
 
 **À vérifier sur le portable**, car cela n'a pas pu l'être sans lui : que Super + G ouvre et ramène la fenêtre, que les deux fenêtres (Maison et Igor) vivent côte à côte, que les dates et les heures des champs sont au format français, que la petite fenêtre de confirmation (lancée par le service, depuis son unité systemd enfermée) s'ouvre, flotte et passe bien devant, et chaque page devant votre vrai Igor.
 
+### La fenêtre « Explorer » : la carte (`explorer.enable`, allumée par défaut)
+
+La carte en relief de Mapbox, la même que sur le téléphone. Elle demande un **PC administrateur** et un **jeton public Mapbox** (`pk.…`) réglé dans Igor ; vous ne le saisissez jamais sur le portable.
+
+**L'ouvrir** : **Super + X** (qui ramène la fenêtre si elle est déjà ouverte), ou « Explorer » dans le lanceur. **À la souris** : glisser déplace, la molette zoome, le bouton droit tourne et incline. **Au clavier** : Ctrl + K pour la recherche, Échap pour fermer.
+
+**Ce qu'elle joint.** C'est la seule fenêtre d'Igor qui atteint Internet, et seulement `api.mapbox.com` et `events.mapbox.com`. Sa cloison n'a pas de réseau : elle passe par une porte tenue par le service d'Igor, qui ne mène qu'à ces deux adresses, écran ouvert. Tout le reste est refusé deux fois, dans la fenêtre et à la porte. Écran verrouillé, la fenêtre se vide et ses connexions sont coupées.
+
+**Ce qu'il faut savoir.** Mapbox voit les zones regardées, l'adresse Internet du portable et celle de votre site d'Igor (envoyée comme « page d'origine », que la limite du jeton demande). Le programme de la carte est embarqué, à version et empreinte figées ; de petits décodeurs viennent de Mapbox et tournent dans le bac à sable du moteur web. Un moteur web entièrement pris pourrait encore écrire à Mapbox, à lui seul, et se servir des commandes de cette fenêtre : chercher un lieu, demander la position du téléphone, lui envoyer un trajet.
+
+**Dépannage** :
+
+- *« Clé de la carte absente »* : aucun jeton public (`pk.…`) n'est réglé dans Igor.
+- *« Carte refusée par Mapbox »* : le jeton est limité à des adresses dont votre site d'Igor ne fait pas partie ; ajoutez-la dans votre compte Mapbox.
+- *« Carte indisponible »* : la carte graphique n'est pas atteinte par le moteur web ; `igor-fenetre explorer` dans un terminal dit pourquoi.
+- *La carte reste vide* : Internet manque, ou le coupe-circuit du tunnel le retient.
+
+**S'en passer** : `igor.bureau.explorer.enable = false;`.
+
+**À vérifier sur le portable** : que la carte se dessine et reste fluide, que votre jeton est accepté, que Super + X ouvre et ramène la fenêtre, et que la carte s'affiche selon l'état du tunnel.
+
 ## 5. Appairer le portable avec Igor
 
 Appairer, c'est présenter ce portable à Igor, une fois. Le tunnel doit être monté (étape 4), puisque le site d'Igor est dans la maison.

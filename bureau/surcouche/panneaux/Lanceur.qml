@@ -29,6 +29,7 @@ Panneau {
     readonly property bool igor: Igor.present && partout
     // La fenêtre « Maison » et les pages d'Igor : proposées quand on tape le début d'un mot de leur nom.
     readonly property bool fenetre: partout && Fenetre.repond(texte)
+    readonly property bool explorer: partout && Fenetre.repondExplorer(texte)
     readonly property var pagesIgor: partout ? Fenetre.pagesPour(texte) : []
     // Les machines : toutes quand on tape « machine » ou « vm », et alors en tête ; sinon celles que le texte nomme.
     readonly property bool machinesDabord: partout && Machines.toutes(texte)
@@ -56,13 +57,14 @@ Panneau {
     function lFil(f) { return { cle: "t:" + f.id, genre: "fil", objet: f, nom: f.titre, etat: Systeme.ilYACourt(f.maj), picto: "bulle", chevron: true }; }
     function lPage(p) { return { cle: "p:" + p.nom, genre: "page", objet: p, nom: p.libelle, picto: pictosPages[p.nom] || "pages", chevron: true }; }
     readonly property var lFenetre: ({ cle: "fenetre", genre: "fenetre", objet: null, nom: "Maison", etat: "Ouvrir la page", picto: "maison", chevron: true })
+    readonly property var lExplorer: ({ cle: "explorer", genre: "explorer", objet: null, nom: "Explorer", etat: "Ouvrir la carte", picto: "lieu", chevron: true })
     readonly property var sections: {
         if (!actif) return [];
         var s = [];
         function liste(titre, l, genre) { if (l.length > 0) s.push({ titre: titre, genre: genre || "liste", lignes: l }); }
         if (partout) {
             var ma = machines.map(lMachine);
-            liste("Igor", (fenetre ? [lFenetre] : []).concat(pagesIgor.map(lPage)));
+            liste("Igor", (fenetre ? [lFenetre] : []).concat(explorer ? [lExplorer] : [], pagesIgor.map(lPage)));
             if (machinesDabord) liste("Machines", ma);
             liste("Applications", applis.map(a => lAppli(a, "a:")));
             liste("Maison", maison.map(t => lTuile(t, true)));
@@ -83,7 +85,7 @@ Panneau {
             var f = Applis.frequentes;
             liste("Fréquentes", f.map(a => lAppli(a, "u:")), "grille");
             liste(f.length > 0 ? "Toutes" : "", Applis.toutes.map(a => lAppli(a, "a:")), "grille");
-            if (Fenetre.presente) liste("Igor", [lFenetre].concat(Fenetre.toutesPages.filter(p => p.nom !== "reglages").map(lPage)), "grille");
+            if (Fenetre.presente) liste("Igor", [lFenetre, lExplorer].concat(Fenetre.toutesPages.filter(p => p.nom !== "reglages").map(lPage)), "grille");
         } else if (page === "maison") {
             Regles.maison(Maison.pieces, Maison.ambiances, filtre, texte).forEach(g => liste(g.titre, g.lignes.map(filtre === 5 ? lAmbiance : t => lTuile(t, false))));
         } else if (page === "reglages") {
@@ -101,6 +103,7 @@ Panneau {
         var sure = Machines.parDefaut(partout ? machines : []);
         if (!partout) return lignes.length > 0 ? lignes[0].cle : "";
         if (fenetre) return "fenetre";
+        if (explorer) return "explorer";
         if (pagesIgor.length > 0) return "p:" + pagesIgor[0].nom;
         if (machinesDabord && sure) return "v:" + sure.id;
         if (applis.length > 0) return "a:" + applis[0].id;
@@ -163,6 +166,7 @@ Panneau {
         else if (l.genre === "reglage") Reglages.ouvrir(l.objet.id);
         else if (l.genre === "machine") { Bureau.fermer(); Machines.ouvrir(l.objet.id); }
         else if (l.genre === "fenetre") { Bureau.fermer(); Fenetre.ouvrir(0); }
+        else if (l.genre === "explorer") { Bureau.fermer(); Fenetre.explorer(); }
         else if (l.genre === "page") { Bureau.fermer(); Fenetre.pages(l.objet.nom, null); }
         else if (l.genre === "maison" && arrivee.running) return;
         else if (l.genre === "maison") Maison.basculer(l.objet.id);        // le lanceur reste : on voit le résultat
