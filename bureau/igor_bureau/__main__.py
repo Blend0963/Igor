@@ -43,7 +43,7 @@ def prises(execution, bureau, log=None) -> list:
             Prise(str(execution / "fenetre" / "prise"), bureau.commander_fenetre, log=log),
             Prise(str(execution / "pages" / "prise"), bureau.commander_pages, log=log),
             Prise(str(execution / "explorer" / "prise"), bureau.commander_explorer, log=log),
-            Porte(str(execution / "explorer" / "porte"), bureau.porte_permise, bureau.ecran_verrouille, log=log)]
+            Porte(str(execution / "explorer" / "porte"), bureau.porte_permise, bureau.ecran_verrouille, bureau.porte_retiree, log=log)]
 
 
 def question_du_service(env):

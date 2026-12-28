@@ -6,7 +6,7 @@
   var FRANCE = [2.4, 46.6], ZOOMS = [15.6, 12, 5.2, 1.7], TRAJET = "igor-trajet";
 
   function creer(boite, o) {
-    var S = window.IgorStyle, gl = window.mapboxgl, epingles = [], ici = null, trajet = [], satellite = false, minuterie = 0, relief = true;
+    var S = window.IgorStyle, gl = window.mapboxgl, epingles = [], ici = null, trajet = [], satellite = false, minuterie = 0, relief = true, pret = false;
     gl.accessToken = o.token;
     var carte = new gl.Map({ container: boite, style: o.style, config: { basemap: S.reglages(Date.now(), FRANCE[1], FRANCE[0]) }, center: FRANCE, zoom: ZOOMS[2], pitch: 0, maxPitch: 75, attributionControl: false, language: "fr", dragRotate: true, collectResourceTiming: false });
     function eclairer() {
@@ -15,7 +15,7 @@
       Object.keys(r).forEach(function (k) { try { if (carte.getConfigProperty("basemap", k) !== r[k]) carte.setConfigProperty("basemap", k, r[k]); } catch (e) { /* un réglage que ce style n'a pas */ } });
     }
     function poserTrajet() {
-      if (!carte.isStyleLoaded() && !carte.getStyle()) return;
+      if (!pret) return;          // le style se charge : « style.load » reviendra ici
       var donnees = { type: "FeatureCollection", features: trajet.map(function (t) { return { type: "Feature", properties: { couleur: t.couleur, pied: t.pied ? 1 : 0 }, geometry: { type: "LineString", coordinates: t.trace } }; }) };
       var s = carte.getSource(TRAJET);
       if (s) { s.setData(donnees); return; }
@@ -25,10 +25,10 @@
       carte.addLayer({ id: TRAJET + "-bord", type: "line", source: TRAJET, slot: "middle", layout: rond, paint: { "line-color": "#14222b", "line-width": 11, "line-opacity": .75, "line-emissive-strength": 1 } });
       carte.addLayer({ id: TRAJET, type: "line", source: TRAJET, slot: "middle", layout: rond, paint: { "line-color": ["get", "couleur"], "line-width": 6.5, "line-emissive-strength": 1 } });
     }
-    carte.on("style.load", function () { eclairer(); poserTrajet(); o.pret(); });
+    carte.on("style.load", function () { pret = true; eclairer(); poserTrajet(); o.pret(); });
     carte.on("moveend", function () { clearTimeout(minuterie); minuterie = setTimeout(eclairer, 400); o.bouge(vue()); });
     carte.on("rotate", function () { o.tourne(carte.getBearing()); });
-    carte.on("error", function (e) { var s = e && e.error && e.error.status; if (s === 401 || s === 403) o.refuse(); });
+    carte.on("error", function (e) { var s = e && e.error && e.error.status; if (!pret && (s === 401 || s === 403)) o.refuse(); });
     carte.on("webglcontextlost", function () { o.perdue(); });
     var heure = setInterval(eclairer, 300000);
 
@@ -51,7 +51,7 @@
       echelle: function (rang) { var c = carte.getCenter(); aller(c.lat, c.lng, ZOOMS[rang], true); },
       nord: function () { carte.easeTo({ bearing: 0, duration: 500, essential: true }); },
       relief: function () { relief = carte.getPitch() < 10; carte.easeTo({ pitch: relief ? 60 : 0, duration: 700, essential: true }); return relief; },
-      satellite: function () { satellite = !satellite; carte.setStyle(satellite ? S.SATELLITE : o.style, satellite ? {} : { config: { basemap: S.reglages(Date.now(), carte.getCenter().lat, carte.getCenter().lng) } }); return satellite; },
+      satellite: function () { satellite = !satellite; pret = false; carte.setStyle(satellite ? S.SATELLITE : o.style, satellite ? {} : { config: { basemap: S.reglages(Date.now(), carte.getCenter().lat, carte.getCenter().lng) } }); return satellite; },
       epingles: function (l) { epingles.forEach(function (m) { m.remove(); }); epingles = l.map(function (x) { return marqueur(x.noeud, x.lat, x.lon); }); },
       ici: function (p, noeud) { if (ici) ici.remove(); ici = p ? marqueur(noeud, p.lat, p.lon) : null; },
       trajet: function (l) { trajet = l; poserTrajet(); if (l.length) cadrer([].concat.apply([], l.map(function (t) { return t.trace; }))); },

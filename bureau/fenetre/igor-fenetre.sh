@@ -51,5 +51,5 @@ exec @bwrap@ --unshare-all --die-with-parent --new-session --clearenv --cap-drop
     --setenv XDG_RUNTIME_DIR "$execution" --setenv WAYLAND_DISPLAY "$affichage" --setenv QT_QPA_PLATFORM wayland \
     --setenv LC_ALL C.UTF-8 --setenv FONTCONFIG_FILE @polices@ \
     --setenv PYTHONPATH @paquet@ --setenv PYTHONDONTWRITEBYTECODE 1 \
-    --setenv IGOR_FENETRE_PAGE @page@ --setenv IGOR_FENETRE_MAPBOX @mapbox@ @plus@ \
+    --setenv IGOR_FENETRE_PAGE @page@ --setenv IGOR_FENETRE_MAPBOX "@mapbox@" @plus@ \
     -- @python@ -P -m igor_fenetre "$@"

@@ -46,6 +46,12 @@ def test_gardes_communes(tmp_path, commande):
     assert b.parti() == []
 
 
+def test_un_site_muet_n_est_pas_un_droit_retire(tmp_path):
+    assert Banc(tmp_path / "a", admin=False).bureau.porte_retiree() is True
+    assert Banc(tmp_path / "b").bureau.porte_retiree() is False
+    assert Banc(tmp_path / "c", session="verrouille").bureau.porte_retiree() is False
+
+
 def test_carte_jeton_public_seulement(tmp_path):
     b = Banc(tmp_path)
     b.pose("GET", R + "carte", {"token": JETON, "style": "https://ailleurs", "x": 1})

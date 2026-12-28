@@ -47,6 +47,7 @@ function commandePages(nom, fil) {
 }
 
 // ----- la fenêtre « Explorer » (Super + X) : la carte. Une commande fixe, sans argument : aucun lieu n'y passe. -----
+function sondeExplorer() { return ["sh", "-c", "command -v igor-explorer >/dev/null 2>&1"]; }      // igor.bureau.explorer.enable
 function commandeExplorer() { return ["igor-fenetre", "explorer"]; }
 // Le lanceur la propose pour le début de « explorer » ou de « carte » (3 lettres au moins).
 function repondExplorer(texte) {

@@ -151,6 +151,11 @@ def commander(pages, requete, ecrire) -> dict:
     return pages.garder(COMMANDES[commande], requete, ecrire)
 
 
+def retire(pages) -> bool:
+    """Igor a-t-il retiré son droit à ce PC ? Un site muet n'est pas un « non » : la carte ouverte reste ouverte."""
+    return pages.garder(lambda p, r, e: {"ok": True}, {}, None).get("erreur") in ("pas_le_droit", "refuse")
+
+
 def permis(pages) -> bool:
     """La porte (porte.py) peut-elle s'ouvrir ? Les mêmes gardes que les commandes : écran ouvert, PC administrateur."""
     return pages.garder(lambda p, r, e: {"ok": True}, {}, None).get("ok") is True

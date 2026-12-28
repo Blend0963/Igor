@@ -5,13 +5,15 @@ La fenêtre est enfermée sans réseau (fenetre/igor-fenetre.sh). Sa cloison re�
 
     api.mapbox.com:443 (la carte)    events.mapbox.com:443 (le comptage, que la licence de Mapbox demande de laisser passer)
 
-Avant d'ouvrir : écran ouvert, PC administrateur (`permis`), une adresse résolue ICI et publique (jamais le réseau de la
-maison ni ce portable). Après : le premier message TLS doit porter ce même nom (SNI), sinon rien ne part. Puis les
+Avant d'ouvrir : écran ouvert, PC administrateur (`permis`), le premier message TLS au même nom (SNI), une adresse
+résolue ICI et publique (jamais une adresse privée de la maison ni ce portable). Puis les
 octets passent sans être lus : TLS reste entre la page et Mapbox, et c'est le moteur web qui vérifie le certificat.
-Connexions bornées, coupées sans activité, et TOUTES coupées quand l'écran se verrouille.
+Connexions bornées, coupées sans activité, et TOUTES coupées quand l'écran se verrouille (en deux secondes) ou quand
+Igor retire son rôle à ce PC (en une à deux minutes).
 
 Ce que la porte ne fait PAS : elle ne voit ni les adresses demandées à Mapbox ni le jeton employé. Une page prise pourrait
-encore parler à Mapbox, et à lui seul. Rien n'est journalisé : ni hôte, ni volume, ni heure.
+encore parler à Mapbox. « À lui seul » repose sur le nom TLS : ce que la page demande ensuite est chiffré, et la porte
+compte sur le serveur de Mapbox pour ne pas servir le site d'un autre. Rien n'est journalisé : ni hôte, ni volume, ni heure.
 """
 import ipaddress
 import re
@@ -24,12 +26,15 @@ from .prise import Prise
 
 HOTES = ("api.mapbox.com", "events.mapbox.com")
 DEMANDE = re.compile(rb"\ACONNECT (" + b"|".join(h.encode().replace(b".", rb"\.") for h in HOTES) + rb"):443 HTTP/1\.1\r\n")
+IPV6_PUBLIQUE = ipaddress.ip_network("2000::/3")
 ENTETE_MAX = 4 * 1024
 TUNNELS_MAX = 16            # le moteur web en ouvre six au plus par hôte
 DELAI_DEMANDE_S = 5
+DELAI_BONJOUR_S = 10        # en tout, comme le délai précédent : un client qui goutte à goutte tient sa place ne la garde pas
 DELAI_CONNEXION_S = 10
 DELAI_ENVOI_S = 30
 SANS_ACTIVITE_S = 120
+DROIT_S = 60                # le rôle du PC relu aussi souvent, à part : le site peut tarder, l'écran n'attend pas
 VEILLE_S = 2                # l'écran relu aussi souvent, tant qu'un tunnel est ouvert
 BONJOUR_MAX = 16 * 1024 + 5  # un enregistrement TLS
 
@@ -40,6 +45,8 @@ def resoudre(hote: str) -> list:
     for famille, _, _, _, ou in socket.getaddrinfo(hote, 443, type=socket.SOCK_STREAM):
         ip = ipaddress.ip_address(ou[0].split("%")[0])
         ip = getattr(ip, "ipv4_mapped", None) or ip
+        if ip.version == 6 and (ip not in IPV6_PUBLIQUE or ip.sixtofour or ip.teredo):
+            continue                # NAT64, 6to4, anciennes formes : elles peuvent cacher une adresse de la maison
         if ip.is_global and not ip.is_multicast and (famille, ou[0]) not in adresses:
             adresses.append((famille, ou[0]))
     return adresses[:4]
@@ -97,15 +104,15 @@ def nom_tls(b: bytes):
 
 class Porte(Prise):
     """`permis()` : vrai si la fenêtre peut sortir (écran ouvert, PC administrateur). `verrouille()` : relu tant qu'un
-    tunnel est ouvert."""
+    tunnel est ouvert. `retire()` : vrai si Igor a retiré son droit à ce PC (pas seulement si le site ne répond pas)."""
 
-    def __init__(self, chemin: str, permis, verrouille, log=None, relier=relier, horloge=time.monotonic):
+    def __init__(self, chemin: str, permis, verrouille, retire=lambda: False, log=None, relier=relier, horloge=time.monotonic):
         super().__init__(chemin, None, log=log)
         self._places = threading.BoundedSemaphore(TUNNELS_MAX)
-        self._permis, self._verrouille, self._relier, self._horloge = permis, verrouille, relier, horloge
+        self._permis, self._verrouille, self._retire, self._relier, self._horloge = permis, verrouille, retire, relier, horloge
         self._tunnels = set()
         self._verrou = threading.Lock()
-        self._veilleur = None
+        self._veilleurs = set()
 
     @staticmethod
     def _repondre(c: socket.socket, objet) -> bool:
@@ -116,37 +123,37 @@ class Porte(Prise):
         except OSError:
             return False
 
+    def _lire(self, c, voulu, maxi: int, delai: float):
+        """Lit jusqu'à ce que `voulu(octets)` ne soit plus None ; `delai` vaut pour le tout. Rend (octets, ce qu'il a dit)."""
+        fin, recu = self._horloge() + delai, b""
+        while (dit := voulu(recu)) is None:
+            reste = fin - self._horloge()
+            if reste <= 0 or len(recu) > maxi:
+                raise OSError("trop long")
+            c.settimeout(reste)
+            morceau = c.recv(ENTETE_MAX)
+            if not morceau:
+                raise OSError("fermée")
+            recu += morceau
+        c.settimeout(DELAI_DEMANDE_S)
+        return recu, dit
+
     def _servir(self, c: socket.socket) -> None:
         dehors = None
         try:
             if not self._meme_utilisateur(c):
                 return
-            c.settimeout(DELAI_DEMANDE_S)
-            demande = b""
-            while b"\r\n\r\n" not in demande:
-                morceau = c.recv(ENTETE_MAX)
-                demande += morceau
-                if not morceau or len(demande) > ENTETE_MAX:
-                    return
+            demande = self._lire(c, lambda b: True if b"\r\n\r\n" in b else None, ENTETE_MAX, DELAI_DEMANDE_S)[0]
             lu = DEMANDE.match(demande)
             if not lu or not demande.endswith(b"\r\n\r\n") or self._permis() is not True:
                 self._repondre(c, None)
                 return
             hote = lu.group(1).decode()
-            try:
-                dehors = self._relier(hote)
-            except OSError:
-                self._repondre(c, None)
-                return
             c.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
-            bonjour = b""
-            while (nom := nom_tls(bonjour)) is None:
-                morceau = c.recv(BONJOUR_MAX)
-                bonjour += morceau
-                if not morceau or len(bonjour) > 2 * BONJOUR_MAX:
-                    return
-            if nom.lower() != hote:
-                return
+            bonjour, nom = self._lire(c, nom_tls, 2 * BONJOUR_MAX, DELAI_BONJOUR_S)
+            if nom is None or nom.lower() != hote:
+                return                              # rien n'est encore ouvert vers le dehors
+            dehors = self._relier(hote)
             for s in (c, dehors):
                 s.settimeout(DELAI_ENVOI_S)
             if self._tenir(c, dehors):
@@ -171,23 +178,25 @@ class Porte(Prise):
             if self._ferme:
                 return False
             self._tunnels.add((c, dehors))
-            if self._veilleur is None:
-                self._veilleur = threading.Thread(target=self._veiller, daemon=True, name="igor-porte")
-                self._veilleur.start()
+            for quoi, toutes, defaut in ((self._verrouille, VEILLE_S, True), (self._retire, DROIT_S, False)):
+                if quoi not in self._veilleurs:
+                    self._veilleurs.add(quoi)
+                    threading.Thread(target=self._veiller, args=(quoi, toutes, defaut), daemon=True, name="igor-porte").start()
         return self._verrouille() is False
 
-    def _veiller(self) -> None:
+    def _veiller(self, quoi, toutes: float, defaut: bool) -> None:
+        """Un fil par question, tant qu'un tunnel est ouvert. Illisible : `defaut` (l'écran est tenu pour verrouillé)."""
         while True:
-            time.sleep(VEILLE_S)
+            time.sleep(toutes)
             try:
-                ferme = self._verrouille() is not False
-            except Exception:  # noqa: BLE001 - un écran illisible est tenu pour verrouillé
-                ferme = True
+                ferme = quoi() is not False
+            except Exception:  # noqa: BLE001
+                ferme = defaut
             if ferme:
                 self.couper()
             with self._verrou:
                 if not self._tunnels or self._ferme:
-                    self._veilleur = None
+                    self._veilleurs.discard(quoi)
                     return
 
     def couper(self) -> None:

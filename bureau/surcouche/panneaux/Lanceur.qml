@@ -85,7 +85,7 @@ Panneau {
             var f = Applis.frequentes;
             liste("Fréquentes", f.map(a => lAppli(a, "u:")), "grille");
             liste(f.length > 0 ? "Toutes" : "", Applis.toutes.map(a => lAppli(a, "a:")), "grille");
-            if (Fenetre.presente) liste("Igor", [lFenetre, lExplorer].concat(Fenetre.toutesPages.filter(p => p.nom !== "reglages").map(lPage)), "grille");
+            if (Fenetre.presente) liste("Igor", [lFenetre].concat(Fenetre.carte ? [lExplorer] : [], Fenetre.toutesPages.filter(p => p.nom !== "reglages").map(lPage)), "grille");
         } else if (page === "maison") {
             Regles.maison(Maison.pieces, Maison.ambiances, filtre, texte).forEach(g => liste(g.titre, g.lignes.map(filtre === 5 ? lAmbiance : t => lTuile(t, false))));
         } else if (page === "reglages") {

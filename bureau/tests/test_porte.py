@@ -29,8 +29,9 @@ API = b"CONNECT api.mapbox.com:443 HTTP/1.1\r\nHost: api.mapbox.com:443\r\n\r\n"
 
 class Banc:
     def __init__(self, tmp_path, permis=True, verrouille=False):
+        self.retire = False
         self.permis, self.ecran, self.vers, self.dehors = permis, verrouille, [], []
-        self.porte = Porte(str(tmp_path / "x" / "porte"), lambda: self.permis, lambda: self.ecran, relier=self.relier)
+        self.porte = Porte(str(tmp_path / "x" / "porte"), lambda: self.permis, lambda: self.ecran, lambda: self.retire, relier=self.relier)
         self.porte.ouvrir()
 
     def relier(self, hote):
@@ -39,6 +40,13 @@ class Banc:
         la.settimeout(3)
         self.dehors.append(la)
         return ici
+
+    def sortie(self):
+        """La connexion vers le dehors : elle ne s'ouvre qu'une fois le premier message vérifié."""
+        fin = time.monotonic() + 3
+        while not self.dehors and time.monotonic() < fin:
+            time.sleep(0.01)
+        return self.dehors[0]
 
     def client(self, demande=API):
         c = socket.socket(socket.AF_UNIX)
@@ -49,7 +57,8 @@ class Banc:
                 break
             except BlockingIOError:
                 time.sleep(0.02)
-        c.sendall(demande)
+        if demande:                     # au complet, la porte répond et raccroche sans rien lire
+            c.sendall(demande)
         return c
 
 
@@ -65,10 +74,10 @@ def test_un_tunnel_vers_mapbox_passe_sans_etre_lu(banc):
     assert c.recv(200).startswith(b"HTTP/1.1 200 ")
     b = bonjour("api.mapbox.com")
     c.sendall(b[:40]); time.sleep(0.05); c.sendall(b[40:])        # en deux morceaux, comme un vrai réseau
-    assert banc.dehors[0].recv(9000) == b
-    banc.dehors[0].sendall(b"\x00reponse")
+    assert banc.sortie().recv(9000) == b
+    banc.sortie().sendall(b"\x00reponse")
     assert c.recv(100) == b"\x00reponse"
-    banc.dehors[0].close()
+    banc.sortie().close()
     assert c.recv(100) == b""
     assert banc.vers == ["api.mapbox.com"]
 
@@ -90,7 +99,7 @@ def test_un_autre_nom_dans_le_message_tls_ne_part_pas(banc, premier):
     c.recv(200)
     c.sendall(premier)
     assert c.recv(100) == b""
-    assert banc.dehors[0].recv(100) == b""
+    assert banc.vers == []           # la connexion vers le dehors n'est même pas ouverte
 
 
 def test_refus_sans_droit(tmp_path):
@@ -104,9 +113,34 @@ def test_le_verrouillage_coupe_les_tunnels_ouverts(banc, monkeypatch):
     c = banc.client()
     c.recv(200)
     c.sendall(bonjour("api.mapbox.com"))
-    banc.dehors[0].recv(9000)
+    banc.sortie().recv(9000)
     banc.ecran = True
-    assert c.recv(100) == b"" and banc.dehors[0].recv(100) == b""
+    assert c.recv(100) == b"" and banc.sortie().recv(100) == b""
+
+
+def test_le_role_retire_coupe_les_tunnels_et_une_panne_non(banc, monkeypatch):
+    monkeypatch.setattr(porte, "DROIT_S", 0.05)
+    c = banc.client()
+    c.recv(200)
+    c.sendall(bonjour("api.mapbox.com"))
+    banc.sortie().recv(9000)
+    banc.permis = False                     # le site ne répond plus : plus de nouvelle connexion, celle-ci reste
+    time.sleep(0.3)
+    c.sendall(b"suite")
+    assert banc.sortie().recv(100) == b"suite"
+    banc.retire = True
+    assert c.recv(100) == b"" and banc.sortie().recv(100) == b""
+
+
+def test_un_client_au_compte_gouttes_perd_sa_place(banc, monkeypatch):
+    monkeypatch.setattr(porte, "DELAI_BONJOUR_S", 0.3)
+    c = banc.client()
+    c.recv(200)
+    debut, b = time.monotonic(), bonjour("api.mapbox.com")
+    with pytest.raises(OSError):
+        for o in b:
+            c.sendall(bytes([o])); time.sleep(0.02)
+    assert time.monotonic() - debut < 2 and banc.vers == []
 
 
 def test_verrouille_pendant_l_ouverture_rien_ne_part(banc):
@@ -114,7 +148,7 @@ def test_verrouille_pendant_l_ouverture_rien_ne_part(banc):
     c.recv(200)
     banc.ecran = True
     c.sendall(bonjour("api.mapbox.com"))
-    assert c.recv(100) == b"" and banc.dehors[0].recv(100) == b""
+    assert c.recv(100) == b"" and banc.sortie().recv(100) == b""
 
 
 def test_la_prise_est_a_l_utilisateur_seul_et_bornee(banc):
@@ -131,7 +165,7 @@ def test_la_prise_est_a_l_utilisateur_seul_et_bornee(banc):
 def test_seules_les_adresses_publiques_sont_gardees(monkeypatch):
     def dns(hote, port, type=0):
         return [(socket.AF_INET, type, 6, "", (ip, port)) for ip in ("192.168.1.1", "127.0.0.1", "10.0.0.1", "169.254.1.1", "100.64.0.1", "0.0.0.0", "151.101.0.1")] + \
-               [(socket.AF_INET6, type, 6, "", (ip, port, 0, 0)) for ip in ("::1", "fe80::1", "fd00::1", "::ffff:192.168.1.1", "2606:4700::1")]
+               [(socket.AF_INET6, type, 6, "", (ip, port, 0, 0)) for ip in ("::1", "fe80::1", "fd00::1", "::ffff:192.168.1.1", "64:ff9b::c0a8:101", "::c0a8:101", "fec0::1", "2002:c0a8:101::1", "2606:4700::1")]
     monkeypatch.setattr(socket, "getaddrinfo", dns)
     assert [ip for _, ip in resoudre("api.mapbox.com")] == ["151.101.0.1", "2606:4700::1"]
 

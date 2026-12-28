@@ -158,6 +158,8 @@ in
     igor.bureau.pages.question = if cfg.enable && cfg.maison.enable && cfg.pages.enable then question else null;
     # L'interprète réel (celui que lance l'enveloppe « withPackages » : c'est lui que Hyprland voit) et le moteur web.
     igor.bureau.maison.binaires = [ (lib.escapeRegex pkgs.python3.interpreter) ".*/libexec/QtWebEngineProcess" ];
-    environment.systemPackages = lib.mkIf (cfg.enable && cfg.maison.enable) [ commande ];
+    environment.systemPackages = lib.mkIf (cfg.enable && cfg.maison.enable) ([ commande ]
+      # « igor-explorer » : la même commande fixe, en un mot ; la surcouche y voit qu'Explorer est installé.
+      ++ lib.optional cfg.explorer.enable (pkgs.writeShellScriptBin "igor-explorer" "exec ${commande}/bin/igor-fenetre explorer"));
   };
 }

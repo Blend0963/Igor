@@ -113,7 +113,8 @@ export function appBureauExplorerRoutes(router: Router, o: AppBureauExplorerOpti
     const r = await geo("GET", "/geo/mapbox");
     const b = r.body as { token?: unknown; style?: unknown } | undefined;
     // Seul un jeton PUBLIC sort, quoi que rende igor-geo.
-    if (r.status !== 200 || typeof b?.token !== "string" || !/^pk\.[A-Za-z0-9._-]{20,400}$/.test(b.token)) { res.status(404).json({ error: "aucune_carte" }); return; }
+    if (r.status !== 200) return muet(res);           // une panne n'est pas une clé absente
+    if (typeof b?.token !== "string" || !/^pk\.[A-Za-z0-9._-]{20,400}$/.test(b.token)) { res.status(404).json({ error: "aucune_carte" }); return; }
     const style = typeof b.style === "string" && /^mapbox:\/\/styles\/[A-Za-z0-9_-]{1,60}\/[A-Za-z0-9_-]{1,60}$/.test(b.style) ? b.style : "mapbox://styles/mapbox/standard";
     res.json({ token: b.token, style });
   }));

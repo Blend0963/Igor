@@ -370,6 +370,9 @@ class Bureau:
         """La fenêtre « Explorer » peut-elle joindre Mapbox, à cet instant ? (porte.py)"""
         return explorer.permis(self._pages)
 
+    def porte_retiree(self) -> bool:
+        return explorer.retire(self._pages)
+
     def ecran_verrouille(self) -> bool:
         return self._ecran_verrouille()
 

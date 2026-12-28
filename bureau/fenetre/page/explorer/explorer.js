@@ -77,7 +77,7 @@
     });
   }
   function exception(quoi) {
-    if (quoi === "verrouille") toutVider(); else fermerCarte();
+    toutVider();
     var x = vider($("exception"));
     x.appendChild(el("h2", "", quoi === "carte_refusee" ? "Carte refusée par Mapbox" : quoi === "carte_perdue" ? "Carte indisponible" : ERREURS[quoi] || "Carte indisponible"));
     if (quoi !== "verrouille" && quoi !== "pas_le_droit" && quoi !== "refuse") x.appendChild(bouton("bt", "", "Réessayer", ouvrir));
@@ -86,7 +86,7 @@
   function fermerCarte() { if (carte) { var c = carte; carte = null; try { c.fermer(); } catch (e) { /* déjà partie */ } } }
   function toutVider() {
     E.tour++; E.famille = E.choisi = E.trajet = E.mode = E.position = null; E.lieux = []; E.noeuds = [];
-    fermerCarte(); $("q").value = ""; vider($("liste")).hidden = true; vider($("fiche")).hidden = true; $("mot").hidden = true; dessinerFamilles();
+    fermerCarte(); $("q").value = ""; vider($("liste")).hidden = true; vider($("fiche")).hidden = true; $("mot").hidden = true; $("fond").className = $("relief").className = ""; dessinerFamilles();
   }
 
   // ----- la recherche et les familles -----
