@@ -156,7 +156,7 @@ Jamais pendant que sa fenêtre ou celle du modèle est ouverte, ni dans les deux
 
 **Les installer.** Redémarrer la machine, choisir « PERSISTENT Mode | SYSMAINT Session | system maintenance tasks », puis « Install Updates » dans le panneau d'entretien (ou « Open Terminal » et `upgrade-nonroot`). Redémarrer ensuite en session normale. (Relu dans le code officiel de `systemcheck`, décembre 2026 ; pas essayé ici sur une vraie image.)
 
-**D'un clic.** L'arche de la barre, dans les réglages rapides : « Vérifier » ouvre la passerelle ou le modèle du client, « Redémarrer » relance la passerelle.
+**D'un clic.** L'arche de la barre, dans les réglages rapides : « Vérifier les mises à jour » ouvre la passerelle ou le modèle du client, « Redémarrer » relance la passerelle.
 
 **Le rappel.** À chaque ouverture du navigateur Tor jetable, une notification rappelle de taper `updatecheck`, dans le client puis dans la passerelle. Cela ne veut pas dire qu'une mise à jour attend : seul `updatecheck`, dans la machine, le sait. `igor-whonix maj passerelle` et `igor-whonix maj poste` ouvrent la bonne fenêtre et disent quoi faire.
 

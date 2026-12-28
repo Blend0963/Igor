@@ -44,9 +44,9 @@ Singleton {
         var ouvert = _postes === 0 && lu.postes > 0;
         _postes = lu.postes;
         if (Theme.demo || !ouvert) return;
-        var n = { appName: "Whonix", picto: "passerelle", summary: "Pensez aux mises à jour", body: "Dans un terminal du client, puis de la passerelle, tapez : updatecheck. Pour les installer : l'arche de la barre, « Vérifier ».", urgency: 1, expireTimeout: 15, actionOr: false, locale: true, actions: [] };
+        var n = { appName: "Whonix", picto: "passerelle", summary: "Vérifier les mises à jour de Whonix", body: "Passerelle : cliquez ci-dessous. Navigateur Tor : fermez-le, puis icône Whonix de la barre, « Vérifier les mises à jour ».", urgency: 1, expireTimeout: 15, actionOr: false, locale: true, actions: [] };
         n.dismiss = function () {};
-        n.actions = [{ text: "Ouvrir la passerelle", invoke: function () { Machines.ouvrir("tor-maj-passerelle"); } }];
+        n.actions = [{ text: "Vérifier la passerelle", invoke: function () { Machines.ouvrir("tor-maj-passerelle"); } }];
         Notifs.surgir(n);
     }
 

@@ -25,6 +25,10 @@
  *                                       (`jusqua` est alors l'heure de ce plafond, jamais null) ; 429 au-delà de 4
  *                                       activations par minute ou de 12 par heure (l'arrêt passe toujours)
  *
+ * Et, demandé par un téléphone d'Igor (`phone: "tout"`, 403 sinon) pour lui-même :
+ *
+ *   POST /sonnerie/finie              {} → { ok: true } : « Je l'ai » a été touché, `sonne` retombe tout de suite
+ *
  * La pièce, la recherche dans la maison et l'action (`/bureau/piece`, `/bureau/maison/…`) : app-bureau-maison.ts ;
  * la transcription de la voix (`/bureau/voix`) : app-bureau-voix.ts. Même refus de rôle, posé ici.
  *
@@ -332,6 +336,11 @@ export class Bureau {
     return true;
   }
 
+  /** Le téléphone dit lui-même que sa sonnerie est finie (« Je l'ai ») : la sienne, jamais celle d'un autre. */
+  sonnerieFinie(telId: string): void {
+    this.sonneries.delete(telId);
+  }
+
   /** Pose ou retire « sonner dès qu'il revient » ; undefined sans téléphone, « trop » au-delà de 10 par minute ou de 30 par heure. */
   regleAttente(owner: string | undefined, active: boolean): boolean | "trop" | undefined {
     if (!owner || !this.tel(owner)) return undefined;
@@ -572,6 +581,19 @@ export function appBureauRoutes(router: Router, options: AppBureauOptions): void
   };
   router.use("/bureau", (req: Request, res: Response, next) => { if (permis(req, res)) next(); });
   if (!bureau) return;
+
+  // Le seul geste du téléphone lui-même : un téléphone d'Igor, pour sa propre sonnerie (l'appareil est celui de la signature).
+  router.post("/sonnerie/finie", (req: Request, res: Response) => {
+    const { device, role } = who(req);
+    if (role.phone !== "tout") {
+      options.log(`[app] ${device.id} (${role.name}): REFUSÉ sonnerie/finie (pas un téléphone d'Igor)`);
+      res.status(403).json({ error: "not allowed" });
+      return;
+    }
+    if (!videSchema.safeParse(options.bodyOf(req) ?? {}).success) { res.status(400).json({ error: "bad request" }); return; }
+    bureau.sonnerieFinie(device.id);
+    res.json({ ok: true });
+  });
 
   gestesTelephone(router, bureau, {
     qui: (req) => who(req).device.owner,

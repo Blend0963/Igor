@@ -142,6 +142,23 @@ describe("le PC, appareil d'Igor (rôle bureau)", () => {
     f.fermer();
   });
 
+  it("« Je l'ai » sur le téléphone : le PC ne dit plus qu'il sonne", async () => {
+    const pc = await b.device("bureau", "PC", "trouve");
+    const tel = await b.device("telephone", "Tel", "trouve");
+    const autre = await b.device("telephone", "Tel d'un autre", "trouve-autre");
+    const f = fluxQuiAcquitte(b, tel.id);
+    await pc("POST", "/bureau/telephone/sonner", {});
+    // Un autre téléphone n'arrête que la sienne, une tablette et le PC sont refusés, un corps non vide aussi.
+    expect((await autre("POST", "/sonnerie/finie", {})).status).toBe(200);
+    expect((await (await b.device("tablette", "T", "trouve"))("POST", "/sonnerie/finie", {})).status).toBe(403);
+    expect((await pc("POST", "/sonnerie/finie", {})).status).toBe(403);
+    expect((await tel("POST", "/sonnerie/finie", { id: autre.id })).status).toBe(400);
+    expect((await json(await pc("GET", "/bureau/telephone"))).body.sonne).toBe(true);
+    expect(await json(await tel("POST", "/sonnerie/finie", {}))).toEqual({ status: 200, body: { ok: true } });
+    expect((await json(await pc("GET", "/bureau/telephone"))).body.sonne).toBe(false);
+    f.fermer();
+  });
+
   it("le silence retire aussi une sonnerie encore en file", async () => {
     const pc = await b.device("bureau", "PC", "gus");
     const tel = await b.device("telephone", "Tel", "gus");

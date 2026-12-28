@@ -22,6 +22,7 @@ Singleton {
     property string etat: Theme.demo && Bureau.demande === "voix" ? "ecoute" : ""      // "", "attente", "ecoute", "envoi"
     property string avis: ""
     readonly property bool ecoute: etat === "ecoute"
+    property bool libre: false                 // ouvert d'un simple clic : il écoute sans qu'on tienne rien
     readonly property bool visible_: etat === "ecoute" || etat === "envoi" || avis !== ""
     // Possible : Igor est relié, la session est ouverte (pas verrouillée, pas en veille), aucune question en cours.
     readonly property bool possible: Theme.demo || (Igor.relie && Igor.etat.presence === "actif" && !Fils.occupe && !Fils.charge && Igor.dossier !== "/igor")
@@ -36,7 +37,7 @@ Singleton {
     function debut() {
         if (etat !== "") return;
         if (!possible) { Bureau.ouvrir("volet"); return; }
-        avis = "";
+        avis = ""; libre = false;
         if (Theme.demo) { etat = "ecoute"; return; }
         etat = "attente";
         _session = ""; _echu = false;
@@ -59,10 +60,16 @@ Singleton {
         duree.restart();
         enregistreur.running = true;
     }
+    // Le bouton micro du volet. Un clic : il écoute ; un second clic : il envoie. Tenu : il envoie au relâchement.
+    // Le volet refermé pendant l'écoute libre, elle est abandonnée : jamais un micro ouvert sans rien pour l'arrêter.
+    function appui() { if (etat === "ecoute") { libre = false; fin(); } else debut(); }
+    function relache() { if (etat === "attente") libre = true; else if (etat === "ecoute" && !libre) fin(); }
+    readonly property string panneau: Bureau.panneau
+    onPanneauChanged: if (libre && panneau !== "volet" && !Theme.demo) couper("")
     // L'écran se verrouille (ou la session s'endort) PENDANT l'écoute : le micro s'arrête aussitôt, l'enregistrement
     // est supprimé, rien ne part. Deux guets : le fichier d'état (quand le service l'écrit), et la session
     // redemandée au service chaque seconde tant que le micro est ouvert (elle est relue à l'instant).
-    function couper() {
+    function couper(mot) {
         if (Theme.demo || (etat !== "ecoute" && etat !== "attente")) return;
         var ouvert = etat === "ecoute";
         avant.stop(); duree.stop(); _tour++;
@@ -70,17 +77,18 @@ Singleton {
         etat = "coupe";
         enregistreur.signal(2);
         dernier.restart();
-        dire("Écran verrouillé : l'écoute est arrêtée, rien n'est envoyé.");
+        if (mot !== "") dire(mot);
     }
+    readonly property string verrouille: "Écran verrouillé : l'écoute est arrêtée, rien n'est envoyé."
     readonly property string presence: Igor.present && typeof Igor.etat.presence === "string" ? Igor.etat.presence : ""
-    onPresenceChanged: if (presence !== "actif") couper()
+    onPresenceChanged: if (presence !== "actif") couper(verrouille)
     Timer {
         interval: 1000; repeat: true
         running: voix.etat === "ecoute" && !Theme.demo
         onTriggered: {
             var tour = voix._tour;
             Igor.demande({ commande: "session" }, null, function (o) {
-                if (tour === voix._tour && voix.etat === "ecoute" && !(o.ok && o.presence === "actif")) voix.couper();
+                if (tour === voix._tour && voix.etat === "ecoute" && !(o.ok && o.presence === "actif")) voix.couper(voix.verrouille);
             }, 3000);
         }
     }
@@ -127,7 +135,7 @@ Singleton {
             etat = "";
             if (!o.ok) {
                 // 403 : le rôle de ce PC n'a pas le droit « parler », ou le PC n'a pas de propriétaire sur le site.
-                dire(o.erreur === "pas_le_droit" ? "Ce PC n'a pas le droit de parler à Igor" : o.erreur === "requete_invalide" ? "Enregistrement refusé" : Igor.phrase(o.erreur));
+                dire(o.erreur === "pas_le_droit" ? "Ce PC n'a pas le droit de parler à Igor" : o.erreur === "requete_invalide" ? "Enregistrement refusé" : o.erreur === "aucun_enregistrement" && Audio.entrees.length === 0 ? "Aucun micro détecté" : Igor.phrase(o.erreur));
                 return;
             }
             var texte = typeof o.texte === "string" ? o.texte.trim().slice(0, 500) : "";

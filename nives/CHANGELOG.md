@@ -1,3 +1,14 @@
+## 0.119.2 — Les applications se rouvrent, et le micro marche d'un clic
+
+Le bureau du portable seulement.
+
+- **Les applications qui ne démarraient plus depuis la 0.119.1 se rouvrent.** Le réglage censé les rendre nettes en est la cause probable : il est retiré. Elles peuvent être floues, comme avant.
+- **Le micro marche d'un simple clic** : un clic pour parler, un second pour envoyer. Il fallait garder le bouton enfoncé, et rien ne le disait. Refermer la fenêtre d'Igor abandonne l'écoute, rien ne part. S'il n'y a pas de micro, Igor le dit.
+- **Le micro intégré** reçoit le micrologiciel dont beaucoup de portables ont besoin.
+- **Le bouton « Le volet » s'appelle « Retour ».**
+- **Les messages de mise à jour de Whonix sont plus clairs** : ils disent où cliquer (« Vérifier les mises à jour »), puis les étapes, dans l'ordre. Le navigateur Tor jetable se met à jour une seule fois, dans son modèle.
+- **« Je l'ai » se voit aussitôt sur l'ordinateur.** La barre continuait d'afficher « Il sonne » jusqu'à la fin des deux minutes. Le téléphone prévient maintenant Igor dès que vous touchez « Je l'ai », et la barre suit en quelques secondes (il faut aussi la prochaine version de l'application du téléphone).
+
 ## 0.119.1 — Igor répond enfin sur le portable
 
 Le bureau du portable. Le cœur d'Igor ne change que pour lui transmettre les détecteurs de fumée, de gaz et d'eau : mettez les deux à jour.

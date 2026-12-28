@@ -78,20 +78,16 @@ FocusScope {
         // Les mises à jour : le bouton ouvre la bonne fenêtre, où l'on
         // tape « updatecheck » (rien n'entre dans une machine Whonix depuis le portable, exprès).
         Repeater {
-            model: [{ quoi: "passerelle", nom: "Mises à jour, passerelle" }, { quoi: "poste", nom: "Mises à jour, client" }]
+            model: [{ quoi: "passerelle", nom: "Passerelle" }, { quoi: "poste", nom: "Navigateur Tor" }]
             Item {
                 id: maj
                 required property var modelData
                 width: colonne.width; height: 48
                 Icone { x: 12; anchors.verticalCenter: parent.verticalCenter; taille: 20; nom: "relancer"; couleur: Theme.texte }
-                Texte { x: 44; y: 6; text: maj.modelData.nom; font.pixelSize: 14 }
-                Texte {
-                    x: 44; y: 26; font.pixelSize: 12
-                    text: "commande : updatecheck"; color: Theme.doux
-                }
+                Texte { x: 44; anchors.verticalCenter: parent.verticalCenter; text: maj.modelData.nom; font.pixelSize: 14 }
                 Bouton {
                     anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
-                    visible: Machines.la; texte: "Vérifier"; hauteur: 30
+                    visible: Machines.la; texte: "Vérifier les mises à jour"; hauteur: 30
                     onActive: { Bureau.fermer(); Machines.ouvrir("tor-maj-" + maj.modelData.quoi); }
                 }
             }

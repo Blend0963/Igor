@@ -522,8 +522,8 @@ let
         # La mise à jour reste votre geste, dans la machine : rien n'y entre d'ici. Cette commande ouvre la bonne fenêtre
         # et dit quoi taper.
         case "''${2:-}" in
-          passerelle) titre="Vérifier la passerelle" ; quoi="Dans son terminal : updatecheck. S'il en annonce : redémarrez-la, ligne SYSMAINT, puis « Install Updates »" ; geste=ecran ;;
-          poste) titre="Vérifier le navigateur Tor" ; quoi="Dans son terminal : updatecheck. S'il en annonce : redémarrez, ligne SYSMAINT, puis « Install Updates ». Navigateur Tor périmé : update-torbrowser, en session normale" ; geste=modele ;;
+          passerelle) titre="Mises à jour de la passerelle" ; quoi="1. Dans son terminal, tapez : updatecheck. 2. S'il y en a : redémarrez-la, choisissez SYSMAINT, puis « Install Updates »" ; geste=ecran ;;
+          poste) titre="Mises à jour du navigateur Tor" ; quoi="1. Dans le terminal, tapez : updatecheck. 2. S'il y en a : redémarrez, choisissez SYSMAINT, puis « Install Updates ». 3. En session normale, tapez : update-torbrowser. Une seule fois suffit : les prochaines fenêtres jetables seront à jour" ; geste=modele ;;
           *) echo "Usage : igor-whonix maj passerelle | poste" >&2; exit 2 ;;
         esac
         if [ "$geste" = ecran ] && ! actif ${unitePasserelle}; then "$0" demarrer || exit 1; fi

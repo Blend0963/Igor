@@ -84,6 +84,8 @@ in
       wireplumber.enable = true;
     };
     security.rtkit.enable = true;
+    # Sur beaucoup de portables, le micro intégré ne marche qu'avec le micrologiciel du son (sof-firmware, dans cet ensemble).
+    hardware.enableRedistributableFirmware = lib.mkDefault true;
 
     # --- Le réseau et le Bluetooth ---
     networking.networkmanager.enable = true;
@@ -149,10 +151,8 @@ in
 
     # Les applications Electron et Chromium en Wayland natif.
     environment.sessionVariables.NIXOS_OZONE_WL = "1";
-    # NIXOS_OZONE_WL ne parle qu'aux logiciels de nixpkgs. Celle-ci, Electron la lit lui-même : elle vaut aussi pour ceux de
-    # Flatpak, qui passaient sinon par XWayland et paraissaient flous (l'écran agrandit leur image). « auto » : X11 si
-    # Wayland ne lui est pas ouvert. Electron 38 et suivants s'en passent.
-    environment.sessionVariables.ELECTRON_OZONE_PLATFORM_HINT = "auto";
+    # Jamais ELECTRON_OZONE_PLATFORM_HINT ici : elle vaut aussi pour les logiciels de Flatpak, et ceux qui n'ont pas droit à
+    # Wayland ne s'ouvraient plus du tout (0.119.1, retour du portable). Un logiciel flou vaut mieux qu'un logiciel absent.
 
     # Les « flakes » restent allumés (c'est par eux que cette configuration est construite).
     nix.settings.experimental-features = [ "nix-command" "flakes" ];

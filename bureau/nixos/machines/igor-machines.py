@@ -32,8 +32,8 @@ TABLE = {
     "tor-allumer": ("tor", "Allumer la passerelle Tor", "Whonix", "tor", ["igor-whonix", "demarrer"]),
     "tor-arreter": ("tor", "Éteindre la passerelle Tor", "Ferme aussi le navigateur Tor", "tor", ["igor-whonix", "arreter"]),
     "tor-redemarrer": ("tor", "Redémarrer la passerelle Tor", "Ferme aussi le navigateur Tor", "tor", ["igor-whonix", "redemarrer"]),
-    "tor-maj-passerelle": ("tor", "Vérifier la passerelle Tor", "Whonix, mises à jour", "tor", ["igor-whonix", "maj", "passerelle"]),
-    "tor-maj-poste": ("tor", "Vérifier le navigateur Tor", "Whonix, mises à jour", "tor", ["igor-whonix", "maj", "poste"]),
+    "tor-maj-passerelle": ("tor", "Mises à jour de la passerelle Tor", "Whonix, vérifier", "tor", ["igor-whonix", "maj", "passerelle"]),
+    "tor-maj-poste": ("tor", "Mises à jour du navigateur Tor", "Whonix, vérifier", "tor", ["igor-whonix", "maj", "poste"]),
     "banque": ("banque", "Navigateur isolé", "Banque, impôts", "banque", ["igor-navigateur-banque"]),
     "creer": ("boxes", "Créer une machine", "Elle se garde, avec le système de votre choix", "creer", ["gnome-boxes"]),
 }

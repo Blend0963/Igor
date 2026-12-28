@@ -137,6 +137,32 @@ def test_le_telephone_et_la_concentration_sont_relus_une_fois_par_minute(tmp_pat
     assert b.site.appels.count(("telephone",)) == 2
 
 
+def test_tant_que_le_telephone_sonne_il_est_relu_toutes_les_deux_secondes(tmp_path):
+    """« Je l'ai » touché sur le téléphone : la barre cesse de dire « Il sonne » en deux secondes, pas en une minute."""
+    b = Banc(tmp_path)
+    b.tic()
+    assert b.bureau.pause_etat() == 5
+    assert b.bureau.commander({"commande": "sonner"}, None) == {"ok": True, "etat": "sonne"}
+    assert b.fichier()["telephone"]["sonne"] is True and b.bureau.pause_etat() == 2
+    b.site.tel = {**b.site.tel, "sonne": True}
+    b.tic(2)
+    assert b.fichier()["telephone"]["sonne"] is True
+    b.site.tel = {**b.site.tel, "sonne": False}
+    b.tic(2)
+    assert b.fichier()["telephone"]["sonne"] is False and b.bureau.pause_etat() == 5
+    lus = b.site.appels.count(("telephone",))
+    b.tic(5)
+    assert b.site.appels.count(("telephone",)) == lus
+
+
+def test_arreter_la_sonnerie_se_voit_tout_de_suite_dans_le_fichier(tmp_path):
+    b = Banc(tmp_path)
+    b.tic()
+    b.bureau.commander({"commande": "sonner"}, None)
+    b.bureau.commander({"commande": "silence"}, None)
+    assert b.fichier()["telephone"]["sonne"] is False
+
+
 def test_sans_telephone_le_fichier_le_dit(tmp_path):
     b = Banc(tmp_path)
     b.site.tel = None
