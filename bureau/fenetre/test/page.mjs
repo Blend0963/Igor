@@ -3,6 +3,7 @@
 // `pont.demander(n, json)`, signaux `repondu`, `session`, `montrer`. La page est servie avec la politique de l'hôte ;
 // toute requête vers autre chose que ses propres fichiers est comptée (il ne doit y en avoir aucune).
 //   NODE_PATH=$(npm root -g) node bureau/fenetre/test/page.mjs      captures dans bureau/fenetre/banc/captures/
+import { quartier } from "./quartier.mjs";
 import { createRequire } from "node:module";
 import { readFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -39,6 +40,7 @@ function fauxService() {
     if (S.erreur) return { ok: false, erreur: S.erreur };
     if (d.commande === "maison_vue") return { ok: true, vue: S.vue, a: Date.parse("2026-12-27T21:04:00"), fraiche: S.fraiche, ...(S.fraiche ? {} : { hors_tunnel: true }) };
     if (d.commande === "maison_plan") return { ok: true, plan: S.sansPlan ? null : S.plan, rev: S.sansPlan ? null : S.rev, modifiable: S.modifiable && S.fraiche, fraiche: S.fraiche };
+    if (d.commande === "maison_fond") return S.sansFond ? { ok: false, erreur: "erreur" } : { ok: true, fond: QUARTIER };
     if (d.commande === "ouvrir_page") return { ok: true };
     if (!S.fraiche) return { ok: false, erreur: "hors_ligne" };
     if (d.commande === "maison_appareils") return { ok: true, appareils: APPAREILS };
@@ -76,10 +78,11 @@ function fauxService() {
     }
     return { ok: false, erreur: "requete_invalide" };
   };
-  S.depuis = (n) => S.appels.slice(n).filter((d) => d.commande !== "maison_vue" && d.commande !== "maison_plan");
+  S.depuis = (n) => S.appels.slice(n).filter((d) => d.commande !== "maison_vue" && d.commande !== "maison_plan" && d.commande !== "maison_fond");
   return S;
 }
 
+const QUARTIER = process.env.IGOR_QUARTIER ? JSON.parse(readFileSync(process.env.IGOR_QUARTIER, "utf8")) : quartier(450, false);
 const navigateur = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 async function ouvrir(S, taille) {
   const contexte = await navigateur.newContext({ viewport: taille || { width: 1440, height: 900 }, deviceScaleFactor: 1 });
@@ -150,6 +153,16 @@ check("aucun mode d'emploi, aucune touche à l'écran", !/glisser|molette|clic|�
 check("pas de bouton « Placer » sur un poste sans le droit", await page.locator("#placer").isHidden());
 check("rien ne déborde à 1440×900", (await deborde(page)).length === 0, await deborde(page));
 await capture(page, "01-vue-ensemble.png");
+
+// ===== le quartier sous la maquette =====
+const fondPeint = () => page.evaluate(() => { const c = document.querySelector("#fond canvas"); if (!c) return 0; const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 40) n++; return n / (c.width * c.height); });
+check("le quartier est peint sous la maquette, demandé une seule fois et sans rien dire d'autre", await fondPeint() > .2 && JSON.stringify(S.appels.filter((d) => d.commande === "maison_fond")) === '[{"commande":"maison_fond"}]', await fondPeint());
+const avantTour = await page.evaluate(() => document.querySelector("#fond canvas").toDataURL());
+await page.locator("body").press("ArrowLeft"); await calme(page);
+check("il tourne avec elle", await page.evaluate(() => document.querySelector("#fond canvas").toDataURL()) !== avantTour);
+const cout = await page.evaluate(() => { const c = document.querySelector("#fond canvas"), f = { ecran: (x, y) => [.5 + x / 2000, .5 + y / 1400], x: 0, y: 0, parMetre: 3 }; return new Promise((ok) => { let q = null; const vrai = window.IgorFond.peindre; window.IgorFond.peindre = (t, fond, o) => { q = fond; return vrai(t, fond, o); }; dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" })); document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); setTimeout(() => { const a = performance.now(); for (let i = 0; i < 20; i++) { f.x = i; vrai(c, q, f); } c.getContext("2d").getImageData(0, 0, 1, 1); ok((performance.now() - a) / 20); }, 400); }); });
+console.log("  (une image du quartier : " + cout.toFixed(1) + " ms ici, sans carte graphique)");
+await calme(page);
 
 // ===== 2. les gestes sur une pastille =====
 console.log("Les gestes");

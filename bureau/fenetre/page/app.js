@@ -62,6 +62,7 @@
       E.exception = E.fraiche ? null : (E.vue ? "loin" : "injoignable");
       if (E.piece !== null && (!E.vue || C.seule() || E.piece >= E.vue.pieces.length)) E.piece = null;
       appliquerPieceVoulue();
+      if (E.fraiche) lireFond();
       rendre();
     }).then(function () {
       // Fenêtre cachée : rien n'est relu ; elle relit dès qu'elle redevient visible (plus bas).
@@ -81,7 +82,7 @@
     clearTimeout(minuterie);
     E.vue = null; E.plan = null; E.planTexte = ""; E.rev = null; E.a = null; E.piece = null; E.onglet = "maison"; E.choisi = null; E.fiche = null; E.fraiche = false; planLu = false;
     if (moteur) { moteur.detruire(); moteur = null; }
-    A.moteur = null; pastilles = {};
+    A.moteur = null; pastilles = {}; fond = null; fondDemande = false; toileFond = null; vider($("fond"));
     ["fiche", "question", "alarme", "mot"].forEach(function (id) { $(id).hidden = true; });
     ["pieces", "onglets", "pastilles", "gestes", "fiche", "question", "alarme", "cote", "bandeau", "bac", "mot"].forEach(function (id) { vider($(id)); });
     $("titre-texte").textContent = "Maison";
@@ -104,7 +105,7 @@
     var boite = $("maq");
     debout = boite.clientHeight > boite.clientWidth;
     try {
-      moteur = window.IgorMaquette.maquette(boite, { plan: E.plan, repos: debout ? DEBOUT : PAYSAGE, jour: .9, volet: 1, apres: poser, prise: function (ev) { return A.placer.prise(ev); }, panne: function (oui) { $("scene").classList.toggle("panne", !!oui); } });
+      moteur = window.IgorMaquette.maquette(boite, { plan: E.plan, repos: debout ? DEBOUT : PAYSAGE, jour: .9, volet: 1, apres: function (ecran) { poser(ecran); peindreFond(ecran); }, prise: function (ev) { return A.placer.prise(ev); }, panne: function (oui) { $("scene").classList.toggle("panne", !!oui); } });
     } catch (e) { moteur = null; }
     if (!moteur) return;
     moteur.etat.retour = false;         // sur le PC, l'angle choisi reste
@@ -112,6 +113,23 @@
     moteur.el.addEventListener("pointerup", auClicToile);
     moteur.el.addEventListener("dblclick", function () { if (!A.placer.actif()) choisir(null); });
     A.moteur = moteur;
+  }
+  // Le quartier sous la maquette, demandé une fois ; sans lui, la page reste comme avant. Le haut du plan est le nord.
+  var fond = null, fondDemande = false, toileFond = null, RUE_M = 190;      // le plan couvre RUE_M mètres du quartier : un décor, pas un relevé
+  function lireFond() {
+    if (fondDemande || !E.plan) return;
+    fondDemande = true;
+    demander({ commande: "maison_fond" }).then(function (r) {
+      if (!r.ok) { setTimeout(function () { fondDemande = false; }, 10 * 60000); return; }
+      fond = window.IgorFond.propre(r.fond);
+      if (moteur) moteur.redessine();
+    });
+  }
+  function peindreFond(ecran) {
+    if (!fond) return;
+    if (!toileFond) { toileFond = document.createElement("canvas"); $("fond").appendChild(toileFond); }
+    var c = E.plan.cadre;
+    window.IgorFond.peindre(toileFond, fond, { ecran: ecran, x: (c[0] + c[2]) / 2, y: (c[1] + c[3]) / 2, parMetre: Math.max(c[2] - c[0], c[3] - c[1]) / RUE_M });
   }
   var clicToile = null;
   function auClicToile(ev) {

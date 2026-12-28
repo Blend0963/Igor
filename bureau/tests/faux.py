@@ -175,6 +175,9 @@ class FauxSite:
     def plan(self):
         return self._fenetre("plan")
 
+    def maison_fond(self):
+        return self._fenetre("maison_fond")
+
     def plan_appareils(self):
         return self._fenetre("plan_appareils")
 

@@ -25,6 +25,7 @@ _LISTE = lambda v: isinstance(v, list)       # noqa: E731
 COMMANDES = {
     "maison_vue": {},
     "maison_plan": {},
+    "maison_fond": {},
     "maison_action": {"id": _TEXTE, "action": lambda v: v in ("basculer", "regler"), "quoi": lambda v: v in ("niveau", "blanc", "couleur"),
                       "valeur": _NOMBRE, "confirme": _TEXTE},
     "maison_ambiance": {"id": _TEXTE, "confirme": _TEXTE},

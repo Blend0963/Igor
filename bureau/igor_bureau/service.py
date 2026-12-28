@@ -18,6 +18,7 @@ from .client import Interrompu, Refuse, Silence, SiteErreur
 from .etat import concentration_propre, contenu_fichier, corps_etat, hors_tunnel as lire_hors_tunnel, lire_mise_a_jour, position_propre, reponse_position_propre, telephone_propre
 from .fils import ERREUR_MAX, FILS_MAX, evenement_propre, fil_propre, id_fil_valide, recherche_propre, resumes_propres
 from .derniere_vue import DerniereVue
+from .fond import fond_propre
 from .maison import (RESULTATS_MAX, action_vue_propre, alarme_propre, appareils_propres, code_alarme_propre, confirme_propre, id_valide,
                      mode_propre, question_propre, reponse_piece_propre, tuile_propre, tuile_vue_propre, tuiles_propres, une_ligne, vue_propre)
 from .ordres import Ordres
@@ -57,9 +58,9 @@ def code_erreur(e: Exception) -> str:
     return "erreur"
 
 
-# Ce que sert la prise réservée à la fenêtre « Maison » (`Bureau.commander_fenetre`) : ses huit commandes, et
+# Ce que sert la prise réservée à la fenêtre « Maison » (`Bureau.commander_fenetre`) : ses commandes, et
 # « session » (son hôte vide la page écran verrouillé). La même liste que le pont de l'hôte (fenetre/igor_fenetre/pont.py).
-COMMANDES_FENETRE = ("maison_vue", "maison_plan", "maison_action", "maison_ambiance", "maison_eteindre", "maison_alarme",
+COMMANDES_FENETRE = ("maison_vue", "maison_plan", "maison_fond", "maison_action", "maison_ambiance", "maison_eteindre", "maison_alarme",
                      "maison_appareils", "maison_placer", "ouvrir_page", "session")
 OUVRIR_TOUTES_LES_S = 1      # une page prise ne peut pas faire défiler les fenêtres
 
@@ -317,7 +318,7 @@ class Bureau:
                      "dire": self._c_dire, "taire": self._c_taire,
                      "fils": self._c_fils, "fil": self._c_fil, "fil_nouveau": self._c_fil_nouveau, "fil_message": self._c_fil_message,
                      "fil_arreter": self._c_fil_arreter, "session": self._c_session,
-                     "maison_vue": self._c_maison_vue, "maison_plan": self._c_maison_plan, "maison_ambiance": self._c_maison_ambiance,
+                     "maison_vue": self._c_maison_vue, "maison_plan": self._c_maison_plan, "maison_fond": self._c_maison_fond, "maison_ambiance": self._c_maison_ambiance,
                      "maison_eteindre": self._c_maison_eteindre, "maison_alarme": self._c_maison_alarme,
                      "maison_appareils": self._c_maison_appareils, "maison_placer": self._c_maison_placer,
                      "ouvrir_page": lambda r, e: self._c_ouvrir_page(r, e, self._noms_pages), "heure": self._c_heure,
@@ -565,6 +566,15 @@ class Bureau:
             return {"ok": False, "erreur": code}
         plan, rev = self._derniere.plan()
         return {"ok": True, "fraiche": False, "plan": plan, "rev": rev, "modifiable": False}
+
+    def _c_maison_fond(self, requete, ecrire) -> dict:
+        """Le quartier de la maison, sous la maquette. Sans lui la page reste comme avant : `fond` vaut None."""
+        if self._ecran_verrouille():
+            return {"ok": False, "erreur": "verrouille"}
+        reponse, code = self._maison_lue(self._site.maison_fond)
+        if code is not None:
+            return {"ok": False, "erreur": code}
+        return {"ok": True, "fond": fond_propre(reponse.get("dessin")) if isinstance(reponse, dict) else None}
 
     def _c_maison_ambiance(self, requete, ecrire) -> dict:
         if self._ecran_verrouille():

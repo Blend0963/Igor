@@ -41,6 +41,7 @@ dernière porte toujours `ok` (vrai ou faux, avec `erreur`), puis la connexion s
 La fenêtre « Maison » (igor-fenetre, PC administrateur ; écran verrouillé : `verrouille` pour toutes) :
     {"commande":"maison_vue"}                             -> {"ok":true,"fraiche":bool,"a":ms|null,"vue":Vue|null}   (pas fraîche : la dernière
                                                              vue, gardée en mémoire seulement ; `hors_tunnel` dit la pause du coupe-circuit)
+    {"commande":"maison_fond"}                            -> {"ok":true,"fond":{rayon,eau,vert,bati,routes}|null}   (en mètres autour de la maison)
     {"commande":"maison_plan"}                            -> {"ok":true,"fraiche":bool,"plan":Plan|null,"rev":"…"|null,"modifiable":bool}
     {"commande":"maison_action","id","action","quoi"?,"valeur"?,"confirme"?} -> {"ok":true,"tuile":Tuile|null}
                                                              (quoi : niveau 0 à 100, blanc en kelvins, couleur 0 à 6)

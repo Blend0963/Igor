@@ -1,6 +1,8 @@
 """La page « Retrouver mon téléphone » : les quatre commandes que le volet a déjà (état, sonner, « je l'ai », « me
-prévenir à son retour »), avec des formes fermées. La position est rendue en texte (coordonnées, âge) : aucune carte."""
-from .commun import arguments, booleen
+prévenir à son retour »), avec des formes fermées. La position est rendue en texte (coordonnées, âge), et le quartier autour d'elle en
+formes à peindre (../fond.py), que le site choisit seul : la page n'envoie aucune coordonnée."""
+from ..fond import CHEMIN, FOND_MAX, fond_propre
+from .commun import arguments, booleen, moment
 
 
 def _vrai(v) -> bool:
@@ -30,4 +32,10 @@ def _attente(p, requete, ecrire):
     return p.bureau._c_attente(requete, ecrire)
 
 
-COMMANDES = {"telephone": _etat, "sonner": _sonner, "silence": _silence, "attente": _attente}
+def _fond(p, requete, ecrire):
+    arguments(requete)
+    r = p.site("GET", CHEMIN, question={"lieu": "telephone"}, maxi=FOND_MAX)
+    return {"ok": True, "fond": fond_propre(r.get("dessin")), "a": moment(r.get("a"))}
+
+
+COMMANDES = {"telephone": _etat, "telephone_fond": _fond, "sonner": _sonner, "silence": _silence, "attente": _attente}

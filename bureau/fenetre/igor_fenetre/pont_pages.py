@@ -55,7 +55,7 @@ FORMES = {
     "rappel_supprimer": {"id": _T}, "rappel_essayer": {"id": _T},
     "bourse": {}, "bourse_serie": {"nom": _T, "periode": _T}, "bourse_chercher": {"q": _T}, "bourse_actus": {"nom": _T}, "bourse_portefeuille": {}, "bourse_suivre": {"valeurs": _L},
     "actualites": {},
-    "telephone": {"position": _VRAI}, "sonner": {}, "silence": {}, "attente": {"active": _B},
+    "telephone": {"position": _VRAI}, "telephone_fond": {}, "sonner": {}, "silence": {}, "attente": {"active": _B},
     "couts": {"mois": _T}, "couts_tarifs": {}, "couts_alerte": {"eur": _NN},
     "reglages": {}, "reglages_cles": {},
     "ouvrir_page": {"vers": lambda v: v == "maison"},

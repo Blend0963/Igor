@@ -118,6 +118,7 @@ import { clientBehindProxy, signedHeadersPresent, verifySigned, type Signed } fr
 import { etatCle, roleEffectif, type LireEtat } from "./key-gate.js";
 import { appBureauRoutes, type Bureau } from "./app-bureau.js";
 import { appBureauMaisonRoutes } from "./app-bureau-maison.js";
+import { appBureauFondRoutes } from "./app-bureau-fond.js";
 import { appBureauMaisonVueRoutes } from "./app-bureau-maison-vue.js";
 import { appBureauMaisonGestesRoutes } from "./app-bureau-maison-gestes.js";
 import type { PersoMaison } from "./mur/maison-perso.js";
@@ -1144,6 +1145,7 @@ export function createAppRouter(options: AppOptions): Router {
     bloque: (id: string) => (options.devices.list().find((d) => d.id === id)?.wrongDisarm ?? 0) >= DISARM_TRIES,
   };
   appBureauMaisonVueRoutes(router, fenetreMaison);
+  appBureauFondRoutes(router, { ha: options.ha, geo: options.geo, outils: fenetreMaison.outils, now });
   appBureauMaisonGestesRoutes(router, { ...fenetreMaison, bodyOf: (req) => object(req), log });
   appBureauConversationRoutes(router, { conversations: options.conversations, devices: options.devices, roles: options.roles, log });
   appBureauVoixRoutes(router, { bureau: options.bureau, transcribe: options.transcribe, bytesOf: bytes, log });

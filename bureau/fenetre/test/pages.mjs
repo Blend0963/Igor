@@ -6,6 +6,7 @@
 //   NODE_PATH=$(npm root -g) node bureau/fenetre/test/pages.mjs      captures dans bureau/fenetre/banc/captures/pages-*.png
 // Les polices Barlow et Rubik sont celles du dépôt (cartes), ajoutées pour les captures seulement : sur le portable,
 // ce sont celles du système.
+import { quartier } from "./quartier.mjs";
 import { createRequire } from "node:module";
 import { readFileSync, mkdirSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -95,6 +96,7 @@ function fauxService() {
     if (c === "bourse_suivre") { D.valeurs = d.valeurs.map((nom) => D.valeurs.find((v) => v.nom === nom) || { nom, symbole: "INV.T", cours: 12.3, devise: "EUR", variation: 0.4, ouvert: false, mini: [] }); return { ok: true, favoris: d.valeurs }; }
     if (c === "actualites") return { ok: true, themes: D.themes };
     if (c === "telephone") return d.position ? { ok: true, position: { etat: "fraiche", position: { lat: 12.34601, lon: -23.45702, accuracy: 9, at: MAINTENANT } } } : { ok: true, telephone: D.telephone };
+    if (c === "telephone_fond") { const t = D.telephone.position; return S.sansFond ? { ok: false, erreur: "erreur" } : { ok: true, fond: QUARTIER, a: S.fondA || t.at }; }
     if (c === "sonner") { D.telephone.sonne = true; return { ok: true, etat: "sonne" }; }
     if (c === "silence") { D.telephone.sonne = false; return { ok: true }; }
     if (c === "attente") { D.telephone.attente = d.active; return { ok: true, attente: d.active }; }
@@ -110,6 +112,7 @@ function fauxService() {
 }
 
 const navigateur = await chromium.launch();
+const QUARTIER = process.env.IGOR_QUARTIER ? JSON.parse(readFileSync(process.env.IGOR_QUARTIER, "utf8")) : quartier(650, true);
 async function ouvrir(S, document, taille) {
   const contexte = await navigateur.newContext({ viewport: taille || { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-FR", timezoneId: "Europe/Paris" });
   const page = await contexte.newPage(), dehors = [], erreurs = [];
@@ -143,7 +146,9 @@ const capture = async (page, nom) => { await attendre(page, 100); await page.scr
 // Rien ne déborde : ni la page (pas d'ascenseur horizontal), ni un bloc hors de la fenêtre, ni le contenu d'une carte sur
 // le côté. En hauteur, seul ce qui est dans une zone qui défile peut dépasser ; en largeur, rien (sauf ce qui défile de
 // côté exprès : un segment, un bloc de code).
+// L'arrivée d'une page est animée : on mesure la page posée, pas en chemin.
 const deborde = (page) => page.evaluate(() => {
+  document.getAnimations().forEach((x) => { try { x.finish(); } catch (e) { /* une animation sans fin */ } });
   const L = document.documentElement.clientWidth, H = document.documentElement.clientHeight, fautes = [], nom = (e) => e.tagName + "." + e.className;
   if (document.documentElement.scrollWidth > L + 1) fautes.push("page:" + document.documentElement.scrollWidth);
   document.querySelectorAll("#colonne *, #cadre *").forEach((e) => {
@@ -537,8 +542,14 @@ check("Actualités : un autre thème montre ses titres", await page.locator(".ar
 await page.locator(".themes button").first().click();
 check("Actualités : rien ne déborde", (await deborde(page)).length === 0, await deborde(page));
 await capture(page, "actualites");
-await page.aller("telephone.html");
-check("Téléphone : son état et sa position en chiffres, sans carte", (await page.locator(".lieu").innerText()).includes("12.34567, -23.45678") && (await page.locator(".etat-tel").innerText()).replace(/\s+/g, " ") === "Joignable Batterie 64 % Sonnerie Vibreur Vu il y a 2 min Précision 18 m" && await page.locator("#page canvas, #page img, #page .lieu svg").count() === 0);
+S.sansFond = true; await page.aller("telephone.html"); await attendre(page);
+check("Téléphone : son état et sa position en chiffres, sans fond de carte quand il manque", (await page.locator(".lieu").innerText()).includes("12.34567, -23.45678") && (await page.locator(".etat-tel").innerText()).replace(/\s+/g, " ") === "Joignable Batterie 64 % Sonnerie Vibreur Vu il y a 2 min Précision 18 m" && await page.locator("#page canvas, #page img, #page .lieu svg").count() === 0);
+const teintesDe = (p, ou) => p.evaluate((s) => { const c = document.querySelector(s); if (!c) return 0; const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, v = new Set(); for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 250) v.add(d[i] + "," + d[i + 1] + "," + d[i + 2]); return v.size; }, ou);
+S.sansFond = false; S.fondA = 1; await page.aller("telephone.html"); await attendre(page);
+check("Téléphone : le quartier d'une autre position n'est jamais montré sous celle-ci", await page.locator(".quartier").count() === 0);
+S.fondA = 0; n = S.appels.length; await page.aller("telephone.html"); await attendre(page);
+check("Téléphone : le quartier est peint sous la position, demandé sans aucune coordonnée", await page.locator(".quartier canvas").count() === 1 && await teintesDe(page, ".quartier canvas") > 5 && JSON.stringify(S.appels.slice(n).filter((d) => d.commande === "telephone_fond")) === JSON.stringify([{ page: "telephone", commande: "telephone_fond" }]) && (await page.locator(".coordonnees").innerText()) === "12.34567, -23.45678");
+await capture(page, "telephone-quartier");
 n = S.appels.length; await page.locator(".pile .b", { hasText: "Faire sonner" }).click(); await attendre(page);
 check("Téléphone : « Faire sonner »", S.appels.slice(n)[0].commande === "sonner" && (await page.locator("#mot").innerText()) === "Sonnerie en cours");
 n = S.appels.length; await page.locator(".pile .b", { hasText: "Arrêter la sonnerie" }).click(); await attendre(page);
