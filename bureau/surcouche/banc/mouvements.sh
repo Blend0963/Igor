@@ -5,12 +5,12 @@
 #   nix shell nixpkgs#quickshell nixpkgs#sway nixpkgs#grim nixpkgs#libnotify nixpkgs#dbus nixpkgs#glib -c bash bureau/surcouche/banc/mouvements.sh notifs|tunnel|points|barre|mots|clic|parole|tout DOSSIER
 #
 #   notifs : de vraies notifications (notify-send) arrivent, la première est fermée par son programme, puis la dernière ;
-#   tunnel : un vrai clic sur le rond « Tunnel », puis sur « Non » ;
+#   tunnel : un vrai clic sur le rond « Tunnel », puis sur « Annuler » ;
 #   barre  : la souris sur le Wi-Fi (le groupe entier doit s'éclairer), puis sur l'arche (elle seule), puis un clic sur la pile ;
 #   clic   : une vraie notification avec une action « au clic » sans nom (jamais un bouton) et un bouton ; on la clique ;
 #   parole : Igor parle, le long nom de la fenêtre s'efface, puis revient ;
 #   mots   : l'arche dit « Tor bloqué », puis ravale ses mots ;
-#   tout   : le lanceur vide (wtype en plus) : le bouton de la barre, les flèches, les plus utilisées, les réglages ;
+#   tout   : le lanceur (wtype en plus) : ses catégories, les flèches, les fréquentes, les réglages, la recherche ;
 #   points : un espace de travail naît, on y va, il disparaît (les espaces de la démonstration : pas de Hyprland ici).
 set -u
 [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -n "${IGOR_MOUVEMENTS:-}" ] || IGOR_MOUVEMENTS=1 exec dbus-run-session --config-file="$(dirname "$(readlink -f "$(command -v dbus-run-session)")")/../share/dbus-1/session.conf" bash "$0" "$@"
@@ -34,7 +34,7 @@ photo() { grim -g "$zone" "$sortie/$scene-$1.png"; }
 clic() { python3 "$ici/pointeur.py" 1440 900 "$1" "$2" gauche; }
 case "$scene" in
     points) sed -i 's/readonly property var espaces: .*/property var espaces: [false, true]\n    Timer { running: true; interval: 9000; onTriggered: { parent_.espaces = [false, false, false, true]; } }/; s/parent_\./Demo./' "$q/services/Demo.qml"; export IGOR_DEMO=1; zone="0,0 400x58" ;;
-    tunnel) export IGOR_DEMO=1 IGOR_OUVRIR=rapide; zone="1030,50 410x620" ;;
+    tunnel) export IGOR_DEMO=1 IGOR_OUVRIR=rapide; zone="1030,50 410x800" ;;
     barre) export IGOR_DEMO=1; zone="1080,0 360x120" ;;
     parole) export IGOR_DEMO=1 IGOR_DEMO_PAROLE="${IGOR_DEMO_PAROLE:-ambre}" IGOR_DEMO_TITRE="Un très long nom de fenêtre, une page du web dont le titre ne finit pas"; zone="0,0 800x58" ;;
     mots) export IGOR_DEMO=1 IGOR_DEMO_WHONIX=bloquee; zone="1080,0 360x58" ;;
@@ -54,7 +54,7 @@ case "$scene" in
         fermer() { gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.CloseNotification "$1" > /dev/null; }
         fermer "$n1"; sleep 1; photo 5-part; sleep 1.1; photo 6-remonte; sleep 1.5
         fermer "$n2"; sleep 1; photo 7-derniere-part; sleep 3; photo 8-vide ;;
-    tunnel) sleep 7; photo 0; clic 1276 109; sleep 0.3; photo 1; sleep 0.4; photo 2; sleep 2; photo 3; clic 1315 631; sleep 0.4; photo 4; sleep 2; photo 5 ;;
+    tunnel) sleep 7; photo 0; clic 1276 109; sleep 0.3; photo 1; sleep 0.4; photo 2; sleep 2; photo 3; clic 1104 825; sleep 0.4; photo 4; sleep 2; photo 5 ;;
     barre) sleep 7; for p in 1324 1255; do python3 "$ici/pointeur.py" 1440 900 $p 29 survol & sleep 3; photo "$p"; wait $!; done; clic 1405 29; sleep 2.5; photo clic ;;
     clic)
         sleep 7; o=(--session --dest org.freedesktop.Notifications)
@@ -63,13 +63,13 @@ case "$scene" in
         gdbus call "${o[@]}" -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.Notify Jeu 0 "" "Votre partie est prête" "Cliquez pour y aller." "['default', '', 'voir', 'Voir']" "{}" 6000 > /dev/null
         sleep 3; photo 1; clic 1200 90; sleep 2; photo 2; kill "$M"; echo "action reçue : $(grep -o "ActionInvoked.*" "$sortie/clic.txt")" ;;
     tout)
-        # Le bouton près de l'œil, les flèches, Entrée (deux fois Zoulou : elle passe en tête), puis l'onglet des réglages.
+        # Le bouton près de l'œil, la page Applications, Entrée (deux fois Zoulou : elle passe en tête des fréquentes), puis la recherche.
         sleep 6; touches() { wtype -s 300 "$@"; sleep 1; }; fautes=0
         attendu() { [ -e "$XDG_RUNTIME_DIR/lance-$1" ] && rm "$XDG_RUNTIME_DIR/lance-$1" || { echo "ÉCHEC : $1 n'a pas été lancée"; fautes=1; }; }
-        clic 79 29; sleep 2; photo 1-ouvert; touches -k Right -s 100 -k Return; attendu Zoulou
-        clic 79 29; sleep 1.5; photo 2-frequente; touches -k Return; attendu Zoulou
+        clic 79 29; sleep 2; photo 1-ouvert; touches -k Down -s 100 -k Return; photo 1-applis; touches -k Right -s 100 -k Return; attendu Zoulou
+        clic 79 29; sleep 1.5; touches -k Down -s 100 -k Return; photo 2-frequente; touches -k Return; attendu Zoulou
         grep -q '"Zoulou":2' "$XDG_STATE_HOME/igor-surcouche/applis.json" || { echo "ÉCHEC : le compte n'est pas gardé"; fautes=1; }
-        clic 79 29; sleep 1.5; touches -k Tab; photo 3-reglages; touches -k Down -s 100 -k Down -s 100 -k Down -s 100 -k Down -s 100 -k Down; photo 4-fleches
+        clic 79 29; sleep 1.5; touches -k Down -s 100 -k Right -s 100 -k Return; photo 3-reglages; touches -k Down -s 100 -k Down; photo 4-fleches; touches -k BackSpace
         touches "raccour"; photo 5-cherche; touches -k Return; photo 6-page; touches -k Escape
         [ $fautes = 0 ] && echo "le lanceur : tout est passé" ;;
     parole | mots) for i in $(seq -w 1 36); do photo "$i"; sleep 0.35; done ;;

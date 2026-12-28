@@ -124,6 +124,12 @@ wtype -s 400 -k Return; sleep 1.5
 [ "$(fenetres)" = 2 ] || rate "Entrée sur la ligne « Maison » du lanceur n'a pas ouvert la fenêtre"
 [ "$(wc -l < "$t/fenetre.log")" = "$(fenetres)" ] || rate "« igor-fenetre » a reçu autre chose que « maison » : $(grep -v '^1 argument(s) : maison$' "$t/fenetre.log" | head -3)"
 
+# Une fenêtre d'Igor en demande une autre : la surcouche l'ouvre, une seule fois, quoi que le fichier d'état redise ensuite.
+kill -HUP $F; sleep 1.5
+[ "$(grep -c '^3 argument(s) : pages --page notes$' "$t/fenetre.log")" = 1 ] || rate "la page demandée par l'autre fenêtre ne s'est pas ouverte"
+kill -USR1 $F; sleep 1.5; kill -USR1 $F; sleep 1.5
+[ "$(grep -c 'pages --page notes' "$t/fenetre.log")" = 1 ] || rate "la page demandée s'est ouverte plusieurs fois"
+
 # --- le panneau de l'heure (croquis 221) : un clic sur l'heure l'ouvre, il lit l'agenda, les rappels, la météo ---
 journees() { grep "'commande': 'heure'" "$t/faux.log" | grep -c "'quoi': '$1'"; }
 python3 "$ici/pointeur.py" 1440 900 720 29 gauche; sleep 2

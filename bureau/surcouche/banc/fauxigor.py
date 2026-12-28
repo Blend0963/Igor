@@ -25,6 +25,10 @@ ecrire()
 def verrou(*_):
     etat["presence"] = "verrouille" if etat["presence"] == "actif" else "actif"; ecrire(); print("presence", etat["presence"], flush=True)
 signal.signal(signal.SIGUSR1, verrou)
+# SIGHUP : la colonne d'une fenêtre d'Igor en demande une autre (le vrai service l'écrit ainsi dans le fichier d'état).
+def demande(*_):
+    etat["ouvrir"] = {"page": "notes", "a": int(time.time()*1000)}; ecrire()
+signal.signal(signal.SIGHUP, demande)
 # SIGUSR2 : l'écran vient de se verrouiller, mais le fichier d'état (relevé toutes les 5 s) dit encore « actif » :
 # seule la commande « session », relue à l'instant, le sait.
 frais = {"verrouille": False}

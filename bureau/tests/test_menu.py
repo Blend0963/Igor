@@ -82,12 +82,12 @@ def test_une_entree_de_la_maison_n_est_jamais_choisie_d_avance():
 def test_les_fichiers_recents_restent_dans_le_dossier_personnel():
     def b(uri, quand):
         return f'<bookmark href="{uri}" added="2026-01-01T00:00:00Z" modified="{quand}" visited="{quand}">'
-    xml = "".join([b("file:///home/x/Documents/a%20%C3%A9.pdf", "2026-12-01T10:00:00Z"), b("file:///home/x/plan.odt", "2026-12-05T10:00:00.5Z"), b("file:///etc/passwd", "2026-12-09T10:00:00Z"),
-                   b("file:///home/x/../y/z", "2026-12-09T10:00:00Z"), b("file:///home/x/.ssh/id", "2026-12-09T10:00:00Z"), b("file:///home/x/a%00b", "2026-12-09T10:00:00Z"),
-                   b("file:///home/x/a%0Ab", "2026-12-09T10:00:00Z"), b("https://exemple.example/", "2026-12-09T10:00:00Z"), b("file:///home/xy/z", "2026-12-09T10:00:00Z"), b("file:///home/x/%E9", "2026-12-09T10:00:00Z"),
-                   b("file:///home/x/r&amp;d.txt", "2026-11-01T10:00:00Z")])
-    assert js("ouvrir.js", "recents", xml, "/home/x", 8) == ["/home/x/plan.odt", "/home/x/Documents/a é.pdf", "/home/x/r&d.txt"]
-    assert js("ouvrir.js", "recents", xml, "/home/x", 1) == ["/home/x/plan.odt"]
+    xml = "".join([b("file:///home/user/Documents/a%20%C3%A9.pdf", "2026-12-01T10:00:00Z"), b("file:///home/user/plan.odt", "2026-12-05T10:00:00.5Z"), b("file:///etc/passwd", "2026-12-09T10:00:00Z"),
+                   b("file:///home/user/../y/z", "2026-12-09T10:00:00Z"), b("file:///home/user/.ssh/id", "2026-12-09T10:00:00Z"), b("file:///home/user/a%00b", "2026-12-09T10:00:00Z"),
+                   b("file:///home/user/a%0Ab", "2026-12-09T10:00:00Z"), b("https://exemple.example/", "2026-12-09T10:00:00Z"), b("file:///home/xy/z", "2026-12-09T10:00:00Z"), b("file:///home/user/%E9", "2026-12-09T10:00:00Z"),
+                   b("file:///home/user/r&amp;d.txt", "2026-11-01T10:00:00Z")])
+    assert js("ouvrir.js", "recents", xml, "/home/user", 8) == ["/home/user/plan.odt", "/home/user/Documents/a é.pdf", "/home/user/r&d.txt"]
+    assert js("ouvrir.js", "recents", xml, "/home/user", 1) == ["/home/user/plan.odt"]
     for faux in ("", "<x", None):
-        assert js("ouvrir.js", "recents", faux, "/home/x", 8) == []
+        assert js("ouvrir.js", "recents", faux, "/home/user", 8) == []
     assert js("ouvrir.js", "recents", xml, "", 8) == []
