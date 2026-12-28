@@ -312,12 +312,18 @@ Panneau {
                 readonly property string etapes: message ? message.etapes : ""
                 readonly property bool enCours: Fils.occupe && index === 0
                 width: fil.width
-                height: moi ? dit.height : Math.max(22, recu.height)
+                readonly property string repere: message ? message.repere || "" : ""
+                readonly property real haut: repere !== "" ? reperage.height + 12 : 0
+                height: haut + (moi ? dit.height : Math.max(22, recu.height))
+
+                // quand, et au mur ou à la maison : seulement après une pause, ou quand le lieu change
+                Texte { id: reperage; visible: bulle.repere !== ""; width: parent.width; horizontalAlignment: Text.AlignHCenter; text: bulle.repere; color: Theme.muet; font.pixelSize: 12 }
 
                 // ce que l'on a demandé : une bulle, à droite
                 Item {
                     id: dit
                     visible: bulle.moi
+                    y: bulle.haut
                     anchors.right: parent.right
                     width: Math.min(texteDit.implicitWidth + 32, bulle.width * 0.86)
                     height: texteDit.height + 22
@@ -325,11 +331,11 @@ Panneau {
                     Texte { id: texteDit; x: 16; y: 11; width: parent.width - 32; text: bulle.moi ? bulle.texte : ""; wrapMode: Text.Wrap; elide: Text.ElideNone; font.pixelSize: 14 }
                 }
                 // ce qu'Igor répond : l'œil, les étapes (ce qu'il a fait), puis le texte, brut
-                Oeil { visible: !bulle.moi; y: 2; taille: 18; pense: bulle.enCours }
+                Oeil { visible: !bulle.moi; y: bulle.haut + 2; taille: 18; pense: bulle.enCours }
                 Column {
                     id: recu
                     visible: !bulle.moi
-                    x: 32
+                    x: 32; y: bulle.haut
                     width: parent.width - 32
                     spacing: 6
                     Texte {

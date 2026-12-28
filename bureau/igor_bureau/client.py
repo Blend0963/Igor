@@ -464,7 +464,7 @@ class Site:
     # --- parler à Igor au clavier : la route du téléphone -----------------
 
     def parler(self, texte: str, au_fil, voix: bool = False) -> str:
-        """Un tour de la conversation générale (celle du mur et du téléphone, pour un PC administrateur), écrit ou dit
+        """Un tour de la conversation générale (celle de l'assistant du téléphone, pour un PC administrateur), écrit ou dit
         (`voix` : Igor répond alors comme on parle, sans mise en forme), en flux : `au_fil(morceau)` au fil de l'écriture ; rend la réponse entière.
         Un site qui répond d'un bloc est lu aussi. La réponse est bornée : 512 Kio et 3 minutes en tout."""
         if not isinstance(texte, str) or not texte.strip() or len(texte) > TEXTE_MAX:

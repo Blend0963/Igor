@@ -61,6 +61,12 @@ Singleton {
         { moi: true, texte: "Baisse la lampe du bureau.", etapes: [] },
         { moi: false, texte: "C'est fait : la lampe du bureau est à 40 %.", etapes: [{ outil: "Maison", resume: "lampe du bureau à 40 %" }] }
     ] })
+    readonly property var echanges: [          // la conversation générale : au téléphone, puis au mur
+        { moi: true, texte: "Ajoute du café à la liste de courses.", ou: null, il: 8000000 },
+        { moi: false, texte: "C'est noté, le café est dans la liste de courses.", ou: null, il: 7990000 },
+        { moi: true, texte: "Éteins la lumière du salon.", ou: "mur", il: 5400000 },
+        { moi: false, texte: "La lumière du salon est éteinte.", ou: "mur", il: 5390000 }
+    ]
     readonly property string question: "Quel temps fera-t-il demain matin ?"
     readonly property string reponse: "Demain matin, du soleil et 4° au lever du jour. Le vent se lève vers midi, puis la pluie arrive en fin d'après-midi."
     readonly property string etape: "Météo · prévisions de demain"

@@ -32,6 +32,8 @@ dernière porte toujours `ok` (vrai ou faux, avec `erreur`), puis la connexion s
                                                              puis {"ok":true,"reponse":"…","interrompu":bool}
                                                              ou {"ok":false,"erreur":"igor_a_refuse","message":"…"} (ce qu'Igor dit lui-même)
     {"commande":"fil_arreter","id":"<uuid>"}              -> {"ok":true}
+    {"commande":"conversation"}                           -> {"ok":true,"messages":[{"moi":bool,"texte","a":ms|null,"ou":"mur|maison"|null,"coupe":bool}]}
+                                                             la conversation générale, 30 derniers (echanges.py ; PC administrateur, écran ouvert)
     {"commande":"heure","quoi":"agenda|rappels|meteo"}  -> le panneau de l'heure, en lecture (journee.py ; PC administrateur, écran ouvert)
 
 La fenêtre « Maison » (igor-fenetre, PC administrateur ; écran verrouillé : `verrouille` pour toutes) :

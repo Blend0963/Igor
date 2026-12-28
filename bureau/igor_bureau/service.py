@@ -11,7 +11,7 @@ Le journal ne reçoit ni position, ni texte, ni nom de réseau.
 import threading
 import time
 
-from . import journee
+from . import echanges, journee
 from .capteurs import Releve
 from .client import Interrompu, Refuse, Silence, SiteErreur
 from .etat import concentration_propre, contenu_fichier, corps_etat, hors_tunnel as lire_hors_tunnel, lire_mise_a_jour, position_propre, reponse_position_propre, telephone_propre
@@ -319,7 +319,8 @@ class Bureau:
                      "maison_vue": self._c_maison_vue, "maison_plan": self._c_maison_plan, "maison_ambiance": self._c_maison_ambiance,
                      "maison_eteindre": self._c_maison_eteindre, "maison_alarme": self._c_maison_alarme,
                      "maison_appareils": self._c_maison_appareils, "maison_placer": self._c_maison_placer,
-                     "ouvrir_page": lambda r, e: self._c_ouvrir_page(r, e, self._noms_pages), "heure": self._c_heure}.get(commande if isinstance(commande, str) else "")
+                     "ouvrir_page": lambda r, e: self._c_ouvrir_page(r, e, self._noms_pages), "heure": self._c_heure,
+                     "conversation": self._c_conversation}.get(commande if isinstance(commande, str) else "")
             if faire is None:
                 return {"ok": False, "erreur": "commande_inconnue"}
             return faire(requete, ecrire)
@@ -373,6 +374,10 @@ class Bureau:
     def _c_heure(self, requete, ecrire) -> dict:
         """Le panneau de l'heure : l'agenda, les rappels, la météo ; en lecture, sous les gardes des pages (journee.py)."""
         return journee.commander(self._pages, requete, ecrire)
+
+    def _c_conversation(self, requete, ecrire) -> dict:
+        """La conversation générale (téléphone, mur, voix), en lecture, sous les gardes des pages (echanges.py)."""
+        return echanges.commander(self._pages, requete, ecrire)
 
     def _c_etat(self, requete, ecrire) -> dict:
         return {"ok": True, "etat": self._contenu()}

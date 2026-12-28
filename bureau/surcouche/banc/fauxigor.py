@@ -42,6 +42,12 @@ fils = {F2: {"id": F2, "titre": "Les vacances <b>d'été</b>", "code": False, "e
     {"moi": True, "texte": "On part quand ?", "a": None, "etapes": []},
     {"moi": False, "texte": "Trois semaines en août, donc. $(rien) n'est exécuté.", "a": None, "etapes": [{"outil": "Agenda", "resume": "congés d'août"}]}]}}
 quota = {"maison": 0}
+# La conversation générale : deux échanges faits ailleurs (textes « sales » compris), puis ceux d'ici.
+_ici = int(time.time()*1000)
+commune = [{"moi": m, "texte": x, "a": _ici - il, "ou": ou, "coupe": False} for m, x, il, ou in [
+    (True, "allume <b>le salon</b> $(rien)", 90000000, None), (False, "Le salon est allumé.", 89990000, None),
+    (True, "quelle heure est-il ?", 3600000, "mur"), (False, "Il est l'heure du thé.", 3590000, "mur")]]
+def note(moi, texte, coupe=False): commune.append({"moi": moi, "texte": texte, "a": int(time.time()*1000), "ou": None, "coupe": coupe})
 arret = threading.Event()
 parole = threading.Event()
 # IGOR_FAUX_BORNE=1 : un PC borné. Le site lui ferme les fils (403, que le vrai service rend en « pas_le_droit ») ;
@@ -68,19 +74,22 @@ def servir(c):
         else: dire({"ok": False, "erreur": "igor_indisponible"})
     elif borne and r["commande"] in ("fils", "fil", "fil_nouveau", "fil_message", "fil_arreter"):
         dire({"ok": False, "erreur": "pas_le_droit"})
+    elif r["commande"] == "conversation":
+        dire({"ok": False, "erreur": "pas_le_droit"} if borne else {"ok": True, "messages": commune[-30:]})
     elif r["commande"] == "parler" and r["texte"].startswith("raconte"):
         # Une longue réponse, que « parler_arreter » interrompt (comme le site).
-        arret.clear()
+        arret.clear(); mots = ""; note(True, r["texte"])
         for i in range(40):
             if arret.is_set(): break
-            dire({"texte": f"mot{i} "}); time.sleep(0.3)
-        coupe = arret.is_set()
+            mots += f"mot{i} "; dire({"texte": f"mot{i} "}); time.sleep(0.3)
+        coupe = arret.is_set(); note(False, mots.strip() if coupe else "C'est tout.", coupe)
         dire({"ok": True, "reponse": "" if coupe else "C'est tout.", **({"interrompu": True} if coupe else {})}); print("fin", "interrompu" if coupe else "entier", flush=True)
     elif r["commande"] == "parler_arreter":
         arret.set(); dire({"ok": True})
     elif r["commande"] == "parler":
         for m in ["Il fait 19 degrés ", "dans le <b>bureau</b>."]:
             dire({"texte": m}); time.sleep(0.3)
+        note(True, r["texte"]); note(False, "Il fait 19 degrés dans le <b>bureau</b>.")
         dire({"ok": True, "reponse": "Il fait 19 degrés dans le <b>bureau</b>."})
     elif r["commande"] == "dire":
         parole.clear(); dire({"debut": True}); parole.wait(2.5); dire({"ok": True, "issue": "coupe" if parole.is_set() else "dit"})

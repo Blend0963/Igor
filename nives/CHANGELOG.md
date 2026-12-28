@@ -1,6 +1,6 @@
 ## 0.120.0 — Le bureau du portable, refait en relief
 
-Le bureau du portable, et le cœur d'Igor pour son bouton « Arrêter ». Le verre reste ; les boutons, les curseurs et les champs prennent un relief doux, partout, écran verrouillé compris.
+Le bureau du portable, et le cœur d'Igor, pour son bouton « Arrêter » et la conversation générale : mettez les deux à jour. Le verre reste ; les boutons, les curseurs et les champs prennent un relief doux, partout, écran verrouillé compris.
 
 - **La page Maison est plus claire.** Le plan est au centre, vos pièces en haut, les commandes de la pièce choisie à droite, les ambiances, l'alarme et la porte en bas. Des filtres montrent les lumières, les volets, le chauffage ou la sécurité.
 - **Toutes les pages ont la même disposition** : Téléphone, Conversations, Agenda, Notes, Rappels, Bourse, Actualités, Mémoire, Coûts et Réglages. La colonne de gauche passe de l'une à l'autre, Maison comprise. Les dates et les heures se tapent à la française (29/12/2026, 8h30).
@@ -13,7 +13,8 @@ Le bureau du portable, et le cœur d'Igor pour son bouton « Arrêter ». Le ver
 - **La demande d'empreinte ou de mot de passe** a l'allure du reste. Elle dit ce qui va se passer (« Couper le tunnel », « Autoriser l'appareil USB ») et montre toujours le message du système. Si elle tombe en panne, l'ancienne fenêtre prend le relais.
 - **F12 ouvre le micro.** Un appui pour parler, un second pour envoyer ; ou gardez la touche enfoncée et relâchez. C'est le bouton micro, sans passer par l'œil.
 - **Igor répond à voix haute quand vous lui parlez**, en plus de l'écrit. Son œil s'anime et une onde bouge pendant qu'il parle ; « Arrêter » (qui arrête aussi une réponse en cours d'écriture) ou refermer la fenêtre le fait taire. Si vous écrivez, il répond par écrit seulement. Il se tait écran verrouillé et pendant une visioconférence.
-- **Parler ou écrire sous l'œil ne crée plus de conversation.** Vous êtes dans la conversation générale d'Igor, celle du mur et de l'assistant vocal du téléphone, avec la même mémoire (le portable doit avoir le rôle administrateur). Une conversation à part ne commence que si vous l'ouvrez dans « Conversations ».
+- **Parler ou écrire sous l'œil ne crée plus de conversation.** Vous êtes dans la conversation générale d'Igor, celle de l'assistant vocal du téléphone et de votre voix reconnue à la maison, avec la même mémoire (le portable doit avoir le rôle administrateur). Une conversation à part ne commence que si vous l'ouvrez dans « Conversations ».
+- **La conversation générale montre aussi ce qui s'est dit ailleurs** : au téléphone, en voiture, au mur et à la voix dans la maison, dans l'ordre des heures. « Mur » et « Maison » marquent ce qui vient de là quand Igor ne sait pas que c'est vous : il le montre, sans s'en servir pour la suite. Ce qui est dit en mode invité, ou par une voix qu'Igor ne reconnaît pas, n'y est jamais ; sans ces deux protections, les paroles d'un visiteur peuvent y figurer. Tout disparaît du portable quand l'écran se verrouille.
 - **Les fenêtres en verre restent lisibles devant une page blanche.** Le verre fume davantage quand ce qui est derrière est clair ; il garde sa couleur et sa transparence.
 - La page Téléphone donne la position en texte ; il n'y a pas encore de carte.
 

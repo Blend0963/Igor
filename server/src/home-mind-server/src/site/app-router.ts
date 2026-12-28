@@ -10,6 +10,7 @@
  *   POST /service            { service, entity_id, data }: a closed list of kinds (deviceMayCall)
  *   POST /alarme/desarmer    { code }: Home Assistant checks the code; three wrong ones lock the device
  *   POST /igor/ask           { text } → { answer, actions }: Igor, in a turn marked « device » (llm/device-turn.ts)
+ *   GET  /bureau/conversation      → { messages } : la conversation générale, mur et oreille compris (site/app-bureau-conversation.ts)
  *   POST /bureau/igor/arreter {}   → { arretes } : le PC arrête sa question en cours dans la conversation générale
  *   POST /igor/tts           { text } → audio/mpeg : la voix d'Igor pour l'application (même droit que /igor/ask, quota propre)
  *   POST /igor/phrase        { question?, contexte, format } → { ok, text }: quelques mots sur des données du web, sans outil (llm/phrase.ts)
@@ -120,10 +121,13 @@ import { appBureauMaisonRoutes } from "./app-bureau-maison.js";
 import { appBureauMaisonVueRoutes } from "./app-bureau-maison-vue.js";
 import { appBureauMaisonGestesRoutes } from "./app-bureau-maison-gestes.js";
 import type { PersoMaison } from "./mur/maison-perso.js";
+import { appBureauConversationRoutes } from "./app-bureau-conversation.js";
 import { appBureauVoixRoutes, VOIX_MAX_OCTETS } from "./app-bureau-voix.js";
 
 export interface AppOptions {
   roles: readonly Role[];
+  /** Les conversations gardées : lues par le PC administrateur seulement (site/app-bureau-conversation.ts). */
+  conversations?: Pick<import("../memory/types.js").IConversationStore, "getConversationHistory">;
   /** Le PC, appareil d'Igor (site/app-bureau.ts) : /bureau/*, pour un rôle `bureau`. */
   bureau?: Bureau;
   /** Les choix du mur pour l'onglet Maison (mur/maison-perso.ts) : la fenêtre « Maison » du PC montre les mêmes ambiances et les mêmes tuiles. */
@@ -1141,6 +1145,7 @@ export function createAppRouter(options: AppOptions): Router {
   };
   appBureauMaisonVueRoutes(router, fenetreMaison);
   appBureauMaisonGestesRoutes(router, { ...fenetreMaison, bodyOf: (req) => object(req), log });
+  appBureauConversationRoutes(router, { conversations: options.conversations, devices: options.devices, roles: options.roles, log });
   appBureauVoixRoutes(router, { bureau: options.bureau, transcribe: options.transcribe, bytesOf: bytes, log });
   appGuidageRoutes(router, { guidage, ...(traces ? { traces, leLong: leLongAutoradio } : {}), bodyOf: (req) => object(req), log });
   // Le cœur avant /reglages/cles : /reglages/coeur, /reglages/ha, puis les fils, la mémoire, les rappels, les coûts.

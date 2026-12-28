@@ -62,7 +62,9 @@ export XDG_RUNTIME_DIR="$travail/run"; mkdir -p "$XDG_RUNTIME_DIR"; chmod 700 "$
 export XDG_CACHE_HOME="$travail/cache" XDG_CONFIG_HOME="$travail/config" XDG_DATA_HOME="$travail/data" XDG_STATE_HOME="$travail/state"
 
 # Les polices d'Igor, prises dans nixpkgs et montrées au banc par un fontconfig à lui.
-polices="$(nix build --no-link --print-out-paths nixpkgs#barlow nixpkgs#rubik 2>/dev/null)"
+# Plusieurs « nix » à la fois se gênent parfois : on réessaie, et sans le paquet on s'arrête (un banc sans polices ne prouve rien).
+paquets() { for _ in 1 2 3 4; do nix build --no-link --print-out-paths "$@" 2>/dev/null && return; sleep 2; done; echo "ÉCHEC : nix n'a pas donné $*" >&2; return 1; }
+polices="$(paquets nixpkgs#barlow nixpkgs#rubik)" || exit 1
 {
     echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>'
     for p in $polices; do echo "<dir>$p/share/fonts</dir>"; done
@@ -77,7 +79,7 @@ export LC_ALL=C.UTF-8 QT_QPA_PLATFORM=wayland
 if [ -n "${IGOR_BANC_SANS_CARTE:-}" ]; then
     export QT_QUICK_BACKEND=software
 else
-    mesa="$(nix build --no-link --print-out-paths nixpkgs#mesa 2>/dev/null | head -1)"
+    mesa="$(paquets nixpkgs#mesa)" || exit 1; mesa="${mesa%%$'\n'*}"
     export __EGL_VENDOR_LIBRARY_DIRS="$mesa/share/glvnd/egl_vendor.d" LIBGL_DRIVERS_PATH="$mesa/lib/dri" GBM_BACKENDS_PATH="$mesa/lib/gbm" LIBGL_ALWAYS_SOFTWARE=1
 fi
 unset HYPRLAND_INSTANCE_SIGNATURE

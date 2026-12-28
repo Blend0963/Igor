@@ -20,7 +20,9 @@ ici="$(cd "$(dirname "$0")" && pwd)"; surcouche="$(dirname "$ici")"
 t="$(mktemp -d)"
 export XDG_RUNTIME_DIR="$t/run"; mkdir -p "$XDG_RUNTIME_DIR"; chmod 700 "$XDG_RUNTIME_DIR"
 export XDG_CACHE_HOME="$t/cache" XDG_CONFIG_HOME="$t/config" XDG_DATA_HOME="$t/data" XDG_STATE_HOME="$t/state"
-polices="$(nix build --no-link --print-out-paths nixpkgs#barlow nixpkgs#rubik 2>/dev/null)"
+# Plusieurs « nix » à la fois se gênent parfois : on réessaie, et sans le paquet on s'arrête (un banc sans polices ne prouve rien).
+paquets() { for _ in 1 2 3 4; do nix build --no-link --print-out-paths "$@" 2>/dev/null && return; sleep 2; done; echo "ÉCHEC : nix n'a pas donné $*" >&2; return 1; }
+polices="$(paquets nixpkgs#barlow nixpkgs#rubik)" || exit 1
 { echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>'
   for p in $polices; do echo "<dir>$p/share/fonts</dir>"; done
   echo "<cachedir>$t/cache/fontconfig</cachedir></fontconfig>"; } > "$t/fonts.conf"
@@ -192,6 +194,9 @@ geste fermer; sleep 1
 geste volet; sleep 1.5
 wtype -s 400 -d 20 "sans fil" -s 300 -k Return; sleep 3
 grep -q "'commande': 'parler', 'texte': 'sans fil', 'voix': False" "$t/faux.log" || rate "le volet refermé puis rouvert, la question n'est pas partie dans la conversation générale"
+# Ce qui s'est dit au téléphone et au mur est au-dessus (à regarder : repères, textes « sales » tels quels, aucun doublon).
+grep -q "'commande': 'conversation'" "$t/faux.log" || rate "la conversation générale n'a pas été relue"
+grim "$ici/captures/reel-conversation-generale.png"
 geste fermer; sleep 1
 # Un motif qui ressemble à une option ou à une commande : pris à la lettre, il ne trouve rien et ne casse rien.
 geste lanceur; sleep 1
