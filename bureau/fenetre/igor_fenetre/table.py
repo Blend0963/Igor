@@ -1,6 +1,6 @@
 """La table des pages d'Igor en fenêtre : `page/pages/pages.json`, embarqué, sans aucune donnée. Elle dit, pour chaque
-page, son nom, son libellé, son groupe dans la colonne, son document et SES commandes ; un « renvoi » est une ligne de
-la colonne qui ne mène à aucun document (Maison et Parler à Igor s'ouvrent par leur raccourci).
+page, son nom, son libellé (celui du lanceur), son titre et son rang dans la colonne (0 : absente de la colonne), son
+groupe, son document et SES commandes ; un « renvoi » ne mène à aucun document (Maison et Parler à Igor s'ouvrent ailleurs).
 
 C'est la source unique : l'hôte en tire la table fixe des fichiers servis et le filtre du pont par document, la page
 en reçoit `table.js` (noms et libellés seulement, fabriqué ici), le service tient la même liste (un essai compare)."""
@@ -27,13 +27,15 @@ def lire(dossier: str) -> Table:
     entrees, documents, commandes, fichiers, vus = [], {}, {}, dict(COMMUNS), set()
     for p in brut:
         nom = p.get("nom") if isinstance(p, dict) else None
-        if not isinstance(nom, str) or NOM.match(nom) is None or nom in vus or p.get("groupe") not in GROUPES or not isinstance(p.get("libelle"), str) or not 0 < len(p["libelle"]) <= 40:
+        if not isinstance(nom, str) or NOM.match(nom) is None or nom in vus or p.get("groupe") not in GROUPES or not isinstance(p.get("libelle"), str) or not 0 < len(p["libelle"]) <= 40 \
+                or not isinstance(p.get("titre"), str) or not 0 < len(p["titre"]) <= 24 or type(p.get("rang")) is not int or not 0 <= p["rang"] <= 60:
             raise ValueError("pages.json : une page est mal formée")
         vus.add(nom)
+        commun = {k: p[k] for k in ("nom", "libelle", "titre", "rang", "groupe")}
         if "document" not in p:
             if not isinstance(p.get("renvoi"), str) or len(p["renvoi"]) > 20:
                 raise ValueError("pages.json : un renvoi est mal formé")
-            entrees.append({"nom": nom, "libelle": p["libelle"], "groupe": p["groupe"], "renvoi": p["renvoi"]})
+            entrees.append({**commun, "renvoi": p["renvoi"]})
             continue
         liste = p.get("commandes")
         if p["document"] != nom + ".html" or not isinstance(liste, list) or not liste or any(not isinstance(c, str) or COMMANDE.match(c) is None for c in liste):
@@ -42,7 +44,7 @@ def lire(dossier: str) -> Table:
         commandes[p["document"]] = tuple(liste)
         fichiers["/" + p["document"]] = "text/html"
         fichiers["/" + nom + ".js"] = "text/javascript"
-        entrees.append({"nom": nom, "libelle": p["libelle"], "groupe": p["groupe"], "document": p["document"]})
+        entrees.append({**commun, "document": p["document"]})
     return Table(entrees, documents, commandes, fichiers)
 
 

@@ -28,9 +28,12 @@ def test_la_table_est_fermee_et_c_est_celle_du_service():
     pages = [p for p in brut if "document" in p]
     assert {p["nom"]: tuple(p["commandes"]) for p in pages} == PAGES
     for p in brut:
-        assert set(p) in ({"nom", "libelle", "groupe", "document", "commandes"}, {"nom", "libelle", "groupe", "renvoi"})
+        assert set(p) in ({"nom", "libelle", "titre", "rang", "groupe", "document", "commandes"}, {"nom", "libelle", "titre", "rang", "groupe", "renvoi"})
         assert re.fullmatch(r"[a-z]{3,12}", p["nom"]) and p["groupe"] in ("Maison", "Dehors", "Igor", "Vous", "Système")
     assert [p["nom"] for p in brut if "renvoi" in p] == ["maison", "parler"]
+    # La colonne : l'ordre et les noms du croquis 226. « Parler » (rang 0) n'y est pas.
+    assert [p["titre"] for p in sorted(brut, key=lambda p: p["rang"]) if p["rang"]] == ["Maison", "Téléphone", "Conversations", "Agenda", "Notes", "Rappels", "Bourse", "Actualités", "Mémoire", "Coûts", "Réglages"]
+    assert [p["nom"] for p in brut if p["rang"] == 0] == ["parler"]
     assert TABLE.documents == {p["document"]: p["nom"] for p in pages} and all(d == n + ".html" for d, n in TABLE.documents.items())
     assert set(FORMES) == {c for p in pages for c in p["commandes"]}
     # Aucune commande de Maison dans une page, et l'inverse ; ni session, ni parler, ni la voix.
@@ -48,6 +51,15 @@ def test_chaque_document_existe_avec_son_script_et_rien_ne_manque_a_la_table_des
     # Ce que la page reçoit de la table : noms, libellés, groupes, renvois. Pas les commandes.
     js = table.script(str(DOSSIER))
     assert js.startswith("window.IgorTable = [") and "commandes" not in js and "Mémoire" in js
+
+
+@pytest.mark.parametrize("champ,valeur", [("titre", None), ("titre", ""), ("titre", "x" * 25), ("rang", None), ("rang", "1"), ("rang", True), ("rang", -1)])
+def test_une_page_sans_titre_ou_sans_rang_arrete_le_demarrage(tmp_path, champ, valeur):
+    brut = json.loads((DOSSIER / "pages.json").read_text(encoding="utf-8"))
+    brut[1][champ] = valeur
+    (tmp_path / "pages.json").write_text(json.dumps(brut), encoding="utf-8")
+    with pytest.raises(ValueError):
+        table.lire(str(tmp_path))
 
 
 def test_la_ligne_de_commande():
@@ -226,7 +238,7 @@ def test_la_question_nomme_le_fil_en_texte_brut_et_ne_prend_rien_d_autre():
     for mauvais in ('{"nombre":"42"}', '{"nombre":true}', '{"nombre":-1}', '{"titre":"x"}', '{"nombre":1,"mot":"EFFACER"}'):
         assert question.detail_propre("memoire", mauvais) is None
     q, vise, explication, bouton = question.textes("fil", {"titre": "Week-end"})
-    assert q == "Supprimer ce fil ?" and vise == "Week-end" and bouton == "Supprimer" and "Week-end" not in explication
+    assert q == "Supprimer cette conversation ?" and vise == "Week-end" and bouton == "Supprimer" and "Week-end" not in explication
     q, vise, explication, bouton = question.textes("memoire", {"nombre": 42})
     assert vise is None and "42 souvenirs" in explication and "EFFACER" in explication and bouton == "Tout effacer"
     for argv in ([], ["autre"], ["fil", "Week-end"], ["fil", "--titre=x"]):

@@ -1,14 +1,14 @@
 // La page « Actualités » : les titres par thème, en texte. Aucun lien ne s'ouvre d'ici (la fenêtre n'a ni réseau ni
-// droit de lancer un navigateur) : l'article se lit sur le téléphone ou le site.
+// droit de lancer un navigateur).
 (function () {
   "use strict";
   var I = window.Igor, el = I.el, dom = {}, etat = { themes: [], choisi: null };
   function construire() {
-    var page = I.vider(document.getElementById("page"));
-    dom.filtres = el("div", "filtres"); dom.liste = el("div", "defile creux pousse");
-    page.appendChild(el("div", "tete", null, [el("div", null, null, [el("h1", null, "Actualités"), el("p", null, "Les titres choisis par Igor. Les articles se lisent sur le téléphone ou le site.")]),
-      el("div", "outils", null, [I.bouton("Relire", "", charger, "ok")])]));
-    page.appendChild(dom.filtres); page.appendChild(dom.liste);
+    var page = I.vider(document.getElementById("page")), relire = I.bouton("", "", charger, "relancer");
+    relire.title = "Actualiser";
+    dom.themes = el("div"); dom.liste = el("div", "grille g-titres");
+    I.tete("Actualités", [dom.themes, relire]);
+    page.appendChild(dom.liste);
     dom.pret = true;
   }
   function charger() {
@@ -16,15 +16,19 @@
       if (!r.ok) return;
       etat.themes = r.themes || [];
       if (!etat.themes.some(function (t) { return t.id === etat.choisi; })) etat.choisi = etat.themes.length ? etat.themes[0].id : null;
+      var s = I.segments(etat.themes.map(function (t) { return [t.id, t.nom]; }), etat.choisi, function (v) { etat.choisi = v; dessiner(); });
+      s.classList.add("themes"); s.setAttribute("aria-label", "Thème"); s.hidden = !etat.themes.length;
+      dom.themes.replaceWith(s); dom.themes = s;
       dessiner();
     });
   }
   function dessiner() {
-    var f = I.vider(dom.filtres), l = I.vider(dom.liste);
-    etat.themes.forEach(function (t) { f.appendChild(I.bouton(t.nom, t.id === etat.choisi ? "on" : "", function () { etat.choisi = t.id; dessiner(); })); });
-    var theme = etat.themes.filter(function (t) { return t.id === etat.choisi; })[0];
-    if (!theme) return l.appendChild(el("div", "rien", "Aucune actualité pour le moment."));
-    theme.titres.forEach(function (a) { l.appendChild(el("div", "article lisible", null, [el("b", null, a.titre), el("i", null, [a.source, a.quand].filter(Boolean).join(" · "))])); });
+    var l = I.vider(dom.liste), theme = etat.themes.filter(function (t) { return t.id === etat.choisi; })[0];
+    if (!theme || !theme.titres.length) return l.appendChild(I.rien("Aucune actualité"));
+    theme.titres.forEach(function (a) {
+      l.appendChild(el("section", "carte article lisible", null, [el("h3", null, a.titre), el("span", null, [a.source, (a.quand || "").replace(/^il y a /, "")].filter(Boolean).join(" · "))]));
+    });
+    l.scrollTop = 0;
   }
   I.page({ charger: function () { if (!dom.pret) construire(); charger(); } });
 })();

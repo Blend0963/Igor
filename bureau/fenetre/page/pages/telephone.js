@@ -1,58 +1,65 @@
-// La page « Retrouver mon téléphone » : son état, le faire sonner, arrêter la sonnerie, « prévenir à son retour »,
-// et sa position EN TEXTE (coordonnées, précision, âge) : aucune carte, aucun fond de carte, rien n'est chargé.
+// La page « Téléphone » : son état, le faire sonner, arrêter la sonnerie, « Sonner à son retour », et sa position EN
+// TEXTE (coordonnées, précision, âge) : aucune carte, aucun fond de carte, rien n'est chargé.
 (function () {
   "use strict";
-  var I = window.Igor, el = I.el, dom = {}, tel = null, position = null, cherche = false;
+  var I = window.Igor, el = I.el, dom = {}, tel = null, position = null, cherche = false, sonneDepuis = 0;
 
   function construire() {
     var page = I.vider(document.getElementById("page"));
-    dom.sous = el("p");
-    page.appendChild(el("div", "tete", null, [el("div", null, null, [el("h1", null, "Retrouver mon téléphone"), dom.sous])]));
-    dom.corps = el("div", "deux");
+    I.tete("Téléphone");
+    dom.corps = el("div", "grille g-cote");
     page.appendChild(dom.corps);
     dom.pret = true;
   }
   function charger() {
     return I.demander("telephone").then(function (r) {
-      if (!r.ok) { if (r.erreur === "aucun_telephone") { tel = null; dessiner(true); } return; }
-      tel = r.telephone; if (tel && tel.position) position = position || tel.position;
+      if (!r.ok) { if (r.erreur === "aucun_telephone") { tel = null; dessiner(); } return; }
+      tel = r.telephone;
+      if (tel && tel.position && (!position || (tel.position.at || 0) > (position.at || 0))) position = tel.position;
       dessiner();
     });
   }
-  function ligne(nom, valeur, classe) { return el("div", "rang", null, [el("b", null, nom), el("span", "v " + (classe || ""), valeur)]); }
-  function dessiner(aucun) {
+  function ligne(nom, valeur) { return I.ligne({ nom: nom, droite: valeur, classe: "nu" }); }
+  function lieu() {
+    var c = I.carte("Position", position && position.at ? [el("span", null, I.ilYA(position.at))] : null, "lieu");
+    if (!position) { c.appendChild(el("div", "seul", null, [I.rien("Aucune position")])); return c; }
+    c.appendChild(el("div", "seul", null, [el("div", "ici", null, [el("i")]), el("div", "gros lisible", position.lat.toFixed(5) + ", " + position.lon.toFixed(5)), position.at ? el("span", "dim", I.quand(position.at)) : null]));
+    return c;
+  }
+  function dessiner() {
     var c = I.vider(dom.corps);
-    if (aucun || !tel) { dom.sous.textContent = ""; c.appendChild(el("div", "seul", null, [el("b", null, "Aucun téléphone relié"), el("i", null, "Le téléphone s'appaire depuis l'application Igor.")])); return; }
-    dom.sous.textContent = tel.joignable ? "Le téléphone répond." : "Le téléphone ne répond pas" + (tel.vuA ? " (vu " + I.ilYA(tel.vuA) + ")." : ".");
-    var etat = el("div", "carte pousse table");
-    etat.appendChild(ligne("Joignable", tel.joignable ? "oui" : "non", tel.joignable ? "haut" : "bas"));
-    etat.appendChild(ligne("Batterie", tel.batterie === null ? "–" : Math.round(tel.batterie) + " %" + (tel.enCharge ? " · en charge" : "")));
-    etat.appendChild(ligne("Sonnerie", { normal: "normale", vibrate: "vibreur", silent: "silencieux" }[tel.sonnerie] || tel.sonnerie || "–"));
-    etat.appendChild(ligne("Vu pour la dernière fois", tel.vuA ? I.quand(tel.vuA) : "–"));
-    var p = position;
-    etat.appendChild(ligne("Position", p ? p.lat.toFixed(5) + ", " + p.lon.toFixed(5) : "inconnue"));
-    if (p) etat.appendChild(ligne("Précision · âge", (p.accuracy !== null ? "± " + Math.round(p.accuracy) + " m" : "–") + " · " + (p.at ? I.ilYA(p.at) : "–")));
-    var gestes = el("div", "agenda-cote");
-    gestes.appendChild(I.bouton(tel.sonne ? "Il sonne…" : "Faire sonner", "fort", function () {
-      I.demander("sonner").then(function (r) { if (!r.ok) return I.erreur(r); I.dire(r.etat === "sonne" ? "Le téléphone sonne, même en silencieux." : "Le téléphone est injoignable.", r.etat === "sonne" ? "bon" : "ko"); charger(); });
-    }, "rappels"));
-    gestes.appendChild(I.bouton("Arrêter la sonnerie", "", function () { I.demander("silence").then(function (r) { if (!r.ok) return I.erreur(r); I.dire("Sonnerie arrêtée.", "bon"); charger(); }); }, "stop"));
-    gestes.appendChild(I.bouton(cherche ? "Recherche en cours…" : "Demander une position fraîche", "", function (ev, b) {
+    c.classList.toggle("g-cote", !!tel);
+    if (!tel) { c.appendChild(el("div", "seul", null, [el("b", null, "Aucun téléphone appairé"), I.bouton("Réessayer", "", charger)])); return; }
+    var etat = I.carte(tel.joignable ? "Joignable" : "Hors ligne", [el("i", "point" + (tel.joignable ? " la" : ""))], "etat-tel"), p = position;
+    etat.appendChild(ligne("Batterie", tel.batterie === null ? "–" : Math.round(tel.batterie) + " %" + (tel.enCharge ? " · En charge" : "")));
+    etat.appendChild(ligne("Sonnerie", { normal: "Normale", vibrate: "Vibreur", silent: "Silencieux" }[tel.sonnerie] || tel.sonnerie || "–"));
+    etat.appendChild(ligne("Vu", tel.vuA ? I.ilYA(tel.vuA) : "–"));
+    etat.appendChild(ligne("Précision", p && p.accuracy !== null && p.accuracy !== undefined ? Math.round(p.accuracy) + " m" : "–"));
+    var sonne = tel.sonne || Date.now() - sonneDepuis < 120000;       // demandé d'ici : le service met un moment à le savoir
+    var pile = el("div", "pile", null, [etat, sonne ? I.bouton("Arrêter la sonnerie", "or large haute", function () {
+      I.demander("silence").then(function (r) { if (!r.ok) return I.erreur(r); sonneDepuis = 0; I.dire("Sonnerie arrêtée", "bon"); charger(); });
+    }, "stop") : I.bouton("Faire sonner", "or large haute", function () {
+      I.demander("sonner").then(function (r) { if (!r.ok) return I.erreur(r); var oui = r.etat === "sonne"; if (oui) sonneDepuis = Date.now(); I.dire(oui ? "Sonnerie en cours" : "Téléphone hors ligne", oui ? "bon" : "ko"); charger(); });
+    }, "rappels")]);
+    var actualiser = I.bouton(cherche ? "Actualisation…" : "Actualiser la position", "large haute", function () {
       if (cherche) return;
       cherche = true; dessiner();
       I.demander("telephone", { position: true }).then(function (r) {
         cherche = false;
         if (!r.ok) { I.erreur(r); return dessiner(); }
         if (r.position && r.position.position) position = r.position.position;
-        I.dire({ fraiche: "Position fraîche reçue.", ancienne: "Le téléphone n'a pas répondu : voici sa dernière position connue.", hors_ligne: "Le téléphone est hors ligne." }[r.position && r.position.etat] || "Pas de position.", r.position && r.position.etat === "fraiche" ? "bon" : "ko");
+        I.dire({ fraiche: "Position actualisée", ancienne: "Dernière position connue", hors_ligne: "Téléphone hors ligne" }[r.position && r.position.etat] || "Aucune position", r.position && r.position.etat === "fraiche" ? "bon" : "ko");
         dessiner();
       });
-    }, "chercher"));
-    gestes.appendChild(I.bouton(tel.attente ? "Je serai prévenu à son retour" : "Sonner dès qu'il revient", tel.attente ? "on" : "", function () {
-      I.demander("attente", { active: !tel.attente }).then(function (r) { if (!r.ok) return I.erreur(r); charger(); });
-    }, "ok"));
-    gestes.appendChild(el("div", "mini", "La carte reste sur le téléphone et le site : ici, la position est donnée en chiffres."));
-    c.appendChild(etat); c.appendChild(gestes);
+    }, "relancer");
+    actualiser.disabled = cherche;
+    pile.appendChild(actualiser);
+    var retour = I.carte(null);
+    retour.appendChild(I.ligne({ nom: "Sonner à son retour", classe: "nu", droite: I.interrupteur(!!tel.attente, "Sonner à son retour", function (v) {
+      I.demander("attente", { active: v }).then(function (r) { if (!r.ok) I.erreur(r); else if (v) I.dire("Sonnerie programmée", "bon"); charger(); });
+    }) }));
+    pile.appendChild(retour);
+    c.appendChild(lieu()); c.appendChild(pile);
   }
   I.page({ charger: function () { if (!dom.pret) construire(); charger(); } });
   setInterval(function () { if (dom.pret && tel && !document.hidden) charger(); }, 15000);
