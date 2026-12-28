@@ -33,6 +33,21 @@
     function rien(t) { el("div", "mc-dim", L, t).style.padding = "26px 0"; }
     // Les règles qui nomment ce VLAN, par son nom ou son réseau.
     function reglesDe(z) { var v = page.zone(z), cles = v ? [v.nom, v.reseau].filter(Boolean).map(nu) : []; return (d.rules || []).filter(function (r) { return cles.some(function (k) { return [r.iface, r.src, r.dst, r.descr].some(function (x) { return nu(x).indexOf(k) >= 0; }); }); }); }
+    // « Relancer le tunnel » : seulement si le script existe (shared/relance-tunnel.js). La porte du mur pose la question.
+    var relance = null;
+    function ligneRelance() {
+      var h = page.toile.hassCourant, r = relanceTunnel(h && h.states);
+      relance = cleRelance(r);
+      if (!r) return;
+      var l = machinesLigne(L, "", r.nom, r.encours ? "internet se coupe un instant" : r.quand ? "dernière relance " + machinesQuand(r.quand) : "internet se coupera un instant", r.encours ? "en cours" : "›", MACHINES_BLEU, function () {
+        if (l.disabled) return;
+        l.disabled = true;
+        lancerRelance(page.toile.hassCourant, r.id).then(function () { dire("lancé"); }, function (e) { dire(/cancelled/.test(String(e && e.message)) ? "›" : "refusé"); }).then(function () { l.disabled = false; });
+      });
+      l.dataset.k = "relance"; l.disabled = r.encours;
+      function dire(t) { l.querySelector(".mc-va").textContent = t; }
+    }
+    function cleRelance(r) { return r ? [r.id, r.encours, r.quand].join() : ""; }
     function dessiner() {
       if (R.hidden || !page.M) return;
       var ok = cherche(), zf = filtre && filtre.zone && page.zone(filtre.zone), ef = filtre && filtre.element && page.element(filtre.element);
@@ -42,6 +57,7 @@
       c.hidden = !!filtre || onglet === "verifier";
       L.replaceChildren(); indexer();
       var edges = (d && d.edges) || [], ko = (d && d.blocked) || [], l;
+      relance = null; if (!filtre && (onglet === "elements" || onglet === "internet") && !c.value.trim()) ligneRelance();
       if (onglet === "elements" && !filtre) {
         var par = {}; edges.forEach(function (x) { [x.a, x.b].forEach(function (i) { var e = noeud(i).e; if (e) par[e.id] = (par[e.id] || 0) + x.bytes; }); });
         l = page.M.elements.filter(function (e) { return ok(e.nom, e.adresse, e.mac, (page.zone(e.zone) || {}).nom); }).sort(function (a, b) { return (par[b.id] || 0) - (par[a.id] || 0) || a.nom.localeCompare(b.nom, "fr"); });
@@ -91,6 +107,8 @@
     function fermer() { if (R.hidden) return; tour++; R.hidden = true; filtre = null; c.value = ""; var k = boite.getRootNode().querySelector("igor-clavier"); if (k && !k.hidden) k.fermer(); }
     return {
       ouvrir: function (o, f) { page.fiche.fermer(); onglet = o; filtre = f || null; panne = false; R.hidden = false; L.scrollTop = 0; dessiner(); lire(); },
+      // Un nouvel état : seule la ligne de la relance en dépend.
+      valeurs: function () { var h = page.toile.hassCourant; if (!R.hidden && relance !== null && cleRelance(relanceTunnel(h && h.states)) !== relance) { var y = L.scrollTop; dessiner(); L.scrollTop = y; } },
       fermer: fermer, ouvert: function () { return !R.hidden; }, oublier: function () { fermer(); d = null; noeuds = {}; T.replaceChildren(); L.replaceChildren(); }
     };
   }

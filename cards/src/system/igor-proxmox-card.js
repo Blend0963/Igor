@@ -9,15 +9,17 @@
     ["mem", /^sensor\..*_(memory_used|memoire_utilisee)$/], ["free", /^sensor\..*_(memory_free|memoire_libre)$/],
     ["disk", /^sensor\..*_(disk_used_percentage|disque_utilise_en_pourcentage)$/], ["boot", /^sensor\..*_(last_boot|dernier_demarrage)$/],
     ["status", /^binary_sensor\..*_(status|etat)$/], ["io", /^sensor\..*_io_delay$/],
-    ["used", /^sensor\..*_used_percentage$/], ["health", /^sensor\..*_health$/],
-    ["temp", /^sensor\..*_temperature(_\d+)?$/], ["wear", /^sensor\..*_wearout(_\d+)?$/],
-    ["vms", /^sensor\..*_virtual_machines_running$/], ["failed", /^sensor\..*_(failed_tasks|taches_echouees)$/]
+    ["used", /^sensor\..*_(used_percentage|utilise_en_pourcentage)$/], ["health", /^sensor\.(.*_health|zfs_.*_etat)$/],
+    ["temp", /^sensor\..*_temperature(_\d+)?$/], ["wear", /^sensor\..*_(wearout|usure)(_\d+)?$/],
+    ["vms", /^sensor\..*_(virtual_machines_running|machines_virtuelles_actives)$/], ["failed", /^sensor\..*_(failed_tasks|taches_echouees)$/]
   ];
+  // L'intégration existe sous deux noms : `proxmoxve` et `proxmoxve_custom` (la version de HACS).
+  function proxmoxPlatform(p, wanted) { return p === wanted || (wanted === "proxmoxve" && p === "proxmoxve_custom"); }
   function proxmoxParts(hass, platform) {
     var reg = hass.entities || {}, devs = {};
     Object.keys(reg).forEach(function (id) {
       var e = reg[id];
-      if (!e || e.platform !== platform || !e.device_id) return;
+      if (!e || !proxmoxPlatform(e.platform, platform) || !e.device_id) return;
       var box = devs[e.device_id] || (devs[e.device_id] = {});
       for (var i = 0; i < PVE.length; i++) if (PVE[i][1].test(id)) { if (!box[PVE[i][0]]) box[PVE[i][0]] = id; break; }
     });

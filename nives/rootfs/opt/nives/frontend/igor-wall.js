@@ -1838,6 +1838,18 @@
     return out;
   }
 
+  // ===== relancer le tunnel d'internet =====
+  // Le routeur ne sait pas qu'un tunnel WireGuard traîne après une coupure : on l'arrête et on le remet. La commande est un
+  // script de Home Assistant, que chacun écrit pour son routeur ; Igor n'en montre le bouton que s'il existe sous l'un de ces
+  // noms. Pendant qu'il tourne, l'état du script est « on » ; `last_triggered` dit la dernière relance, automatique comprise.
+  var RELANCES_TUNNEL = ["script.relancer_tunnel", "script.relancer_vpn", "script.relancer_wireguard", "script.relancer_proton"];
+  function relanceTunnel(states) {
+    var id = RELANCES_TUNNEL.find(function (x) { return states && states[x] && states[x].state !== "unavailable"; });
+    if (!id) return null;
+    var s = states[id], a = s.attributes || {}, t = Date.parse(a.last_triggered || "");
+    return { id: id, nom: String(a.friendly_name || "Relancer le tunnel").slice(0, 60), encours: s.state === "on", quand: isNaN(t) ? null : t };
+  }
+  function lancerRelance(hass, id) { return hass.callService("script", "turn_on", {}, { entity_id: id }); }
   // ===== the network card (a router's WAN) =====
   //   type: custom:igor-net-card
   //   title: opnsense · wan
@@ -1851,6 +1863,7 @@
   //   gateways: auto                # the router's gateways as chips (OPNsense names)
   //   interfaces: auto              # its interfaces, the busiest first, under the chart
   //   exclude: [loopback, wan]      # interfaces left out of the list
+  // Un script de Home Assistant nommé `script.relancer_tunnel` (ou _vpn, _wireguard, _proton) ajoute son bouton.
   // With OPNsense's integration, "auto" finds the sensors named like `down`:
   // <prefix>_interface_<name>_inbytes_… and <prefix>_gateway_<name>_status.
   var GW_WORDS = { online: "en ligne", offline: "hors ligne", down: "hors ligne", none: "en attente", pending: "en attente", unknown: "—", unavailable: "—" };
@@ -1890,13 +1903,22 @@
         ".if.h { color: var(--faint); font-size: calc(10px * var(--igor-zoom, 1)); letter-spacing: calc(0.12em * var(--igor-track, 1)); text-transform: var(--igor-upper, uppercase); border-bottom: 1px solid var(--line); padding-bottom: 3px; margin: 6px 0 2px; }",
         ".if.h .v { color: var(--faint); font-size: calc(10px * var(--igor-zoom, 1)); text-transform: none; letter-spacing: 0; }",
         ".if .bar i { background: rgb(var(--ok)); }",
-        "svg.chart.fixed { flex: none; height: 70px; }"
+        "svg.chart.fixed { flex: none; height: 70px; }",
+        ".relance { display: flex; align-items: center; gap: 8px; flex: none; margin: 0 0 6px; color: var(--dim); font-size: calc(11px * var(--igor-zoom, 1)); }",
+        ".relance[hidden] { display: none; }",
+        ".relance .q { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+        ".relance button { font: inherit; font-size: calc(12px * var(--igor-zoom, 1)); min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--igor-radius, 3px); background: none; color: var(--fg); cursor: pointer; }",
+        ".relance button.armed { background: rgba(224, 103, 95, 0.22); color: #ffb3b3; border-color: var(--bad); }",
+        ".relance button:disabled { opacity: 0.6; cursor: default; }",
+        ".relance button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }"
       ].join("\n"));
       var card = el("ha-card", "", this.shadowRoot);
       var top = el("div", "top", card);
       el("span", "t", top, this.config.title || "réseau");
       this.statusEl = el("span", "sub", top);
       this.gwEl = el("div", "gw", card);
+      this.relanceEl = el("div", "relance", card);
+      this.relanceEl.hidden = true;
       this.row = el("div", "row num", card);
       this.svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       this.svg.setAttribute("class", "chart");
@@ -1912,7 +1934,7 @@
       this.series = {};
     }
     connectedCallback() { if (this._built && !this.timer) this.update(this._hass, null); }
-    disconnectedCallback() { clearInterval(this.timer); this.timer = null; }
+    disconnectedCallback() { clearInterval(this.timer); this.timer = null; clearTimeout(this.armed); this.armed = null; clearTimeout(this.fin); }
     ids() { return [this.config.down, this.config.up].filter(Boolean); }
     update(hass, prev) {
       if (!hass) return;
@@ -1934,6 +1956,7 @@
           this.statusEl.className = "sub " + (sv.level === "ok" ? "okc" : sv.level);
         }
       }
+      if (changed(prev, hass, RELANCES_TUNNEL)) this.drawRelance(hass);
       // The chart takes the height left, unless the list of interfaces does.
       var grow = !!(this.parentElement && this.parentElement.classList.contains("grow"));
       var withList = c.interfaces != null && c.interfaces !== false;
@@ -1948,6 +1971,36 @@
         this.fetch();
         this.timer = setInterval(() => this.fetch(), 60000);
       }
+    }
+    // « Relancer le tunnel » : seulement si le script existe. Deux appuis, internet se coupe un instant ; au mur, le site
+    // pose déjà sa question.
+    drawRelance(hass) {
+      var r = relanceTunnel(hass.states), box = this.relanceEl;
+      clearTimeout(this.armed);
+      this.armed = null;
+      box.hidden = !r;
+      box.replaceChildren();
+      if (!r) return;
+      var q = el("span", "q", box, r.encours ? "internet se coupe un instant" : r.quand ? "dernière relance " + new Date(r.quand).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "tunnel");
+      var b = el("button", "", box, r.encours ? "Relance…" : r.nom), self = this;
+      b.type = "button";
+      b.disabled = r.encours;
+      b.addEventListener("click", function () {
+        if (!self.armed && typeof window.IgorConfirmer !== "function") {
+          b.classList.add("armed");
+          b.textContent = "Confirmer ?";
+          q.textContent = "internet se coupera un instant";
+          self.armed = setTimeout(function () { self.drawRelance(self._hass); }, 4000);
+          return;
+        }
+        clearTimeout(self.armed);
+        self.armed = null;
+        b.classList.remove("armed");
+        b.disabled = true;
+        b.textContent = "Relance…";
+        // Un refus est déjà dit par le site ou par Home Assistant : le bouton revient.
+        lancerRelance(self._hass, r.id).catch(function () {}).then(function () { self.fin = setTimeout(function () { self.drawRelance(self._hass); }, 1500); });
+      });
     }
     drawRouter(hass) {
       var c = this.config, scale = c.scale != null ? Number(c.scale) : 0.008;
@@ -3336,15 +3389,17 @@
     ["mem", /^sensor\..*_(memory_used|memoire_utilisee)$/], ["free", /^sensor\..*_(memory_free|memoire_libre)$/],
     ["disk", /^sensor\..*_(disk_used_percentage|disque_utilise_en_pourcentage)$/], ["boot", /^sensor\..*_(last_boot|dernier_demarrage)$/],
     ["status", /^binary_sensor\..*_(status|etat)$/], ["io", /^sensor\..*_io_delay$/],
-    ["used", /^sensor\..*_used_percentage$/], ["health", /^sensor\..*_health$/],
-    ["temp", /^sensor\..*_temperature(_\d+)?$/], ["wear", /^sensor\..*_wearout(_\d+)?$/],
-    ["vms", /^sensor\..*_virtual_machines_running$/], ["failed", /^sensor\..*_(failed_tasks|taches_echouees)$/]
+    ["used", /^sensor\..*_(used_percentage|utilise_en_pourcentage)$/], ["health", /^sensor\.(.*_health|zfs_.*_etat)$/],
+    ["temp", /^sensor\..*_temperature(_\d+)?$/], ["wear", /^sensor\..*_(wearout|usure)(_\d+)?$/],
+    ["vms", /^sensor\..*_(virtual_machines_running|machines_virtuelles_actives)$/], ["failed", /^sensor\..*_(failed_tasks|taches_echouees)$/]
   ];
+  // L'intégration existe sous deux noms : `proxmoxve` et `proxmoxve_custom` (la version de HACS).
+  function proxmoxPlatform(p, wanted) { return p === wanted || (wanted === "proxmoxve" && p === "proxmoxve_custom"); }
   function proxmoxParts(hass, platform) {
     var reg = hass.entities || {}, devs = {};
     Object.keys(reg).forEach(function (id) {
       var e = reg[id];
-      if (!e || e.platform !== platform || !e.device_id) return;
+      if (!e || !proxmoxPlatform(e.platform, platform) || !e.device_id) return;
       var box = devs[e.device_id] || (devs[e.device_id] = {});
       for (var i = 0; i < PVE.length; i++) if (PVE[i][1].test(id)) { if (!box[PVE[i][0]]) box[PVE[i][0]] = id; break; }
     });
@@ -30731,7 +30786,7 @@
       page.fiche.fermer(); page.reseau.fermer(); visible = false; page.tour++; lecture = 0; clearInterval(minuterie); minuterie = 0; if (q) q.montrer(false); boite.hidden = true;
     };
     page.oublier = function () { page.cacher(); page.M = page.C = D = null; page.vue = page.choisi = null; page.mode = "vlan"; sansDessin = liste = false; arch.hidden = noms.hidden = false; dessinee = basDit = ""; if (secours) { secours.remove(); secours = null; } if (q) { q.detruire(); q = null; } [tete, noms, bas].forEach(function (n) { n.replaceChildren(); }); page.reseau.oublier(); };
-    page.hass = function () { if (visible) page.fiche.valeurs(); };
+    page.hass = function () { if (visible) { page.fiche.valeurs(); page.reseau.valeurs(); } };
     page.images = function () { return q ? q.images() : 0; };
     return page;
   }
@@ -30933,6 +30988,21 @@
     function rien(t) { el("div", "mc-dim", L, t).style.padding = "26px 0"; }
     // Les règles qui nomment ce VLAN, par son nom ou son réseau.
     function reglesDe(z) { var v = page.zone(z), cles = v ? [v.nom, v.reseau].filter(Boolean).map(nu) : []; return (d.rules || []).filter(function (r) { return cles.some(function (k) { return [r.iface, r.src, r.dst, r.descr].some(function (x) { return nu(x).indexOf(k) >= 0; }); }); }); }
+    // « Relancer le tunnel » : seulement si le script existe (shared/relance-tunnel.js). La porte du mur pose la question.
+    var relance = null;
+    function ligneRelance() {
+      var h = page.toile.hassCourant, r = relanceTunnel(h && h.states);
+      relance = cleRelance(r);
+      if (!r) return;
+      var l = machinesLigne(L, "", r.nom, r.encours ? "internet se coupe un instant" : r.quand ? "dernière relance " + machinesQuand(r.quand) : "internet se coupera un instant", r.encours ? "en cours" : "›", MACHINES_BLEU, function () {
+        if (l.disabled) return;
+        l.disabled = true;
+        lancerRelance(page.toile.hassCourant, r.id).then(function () { dire("lancé"); }, function (e) { dire(/cancelled/.test(String(e && e.message)) ? "›" : "refusé"); }).then(function () { l.disabled = false; });
+      });
+      l.dataset.k = "relance"; l.disabled = r.encours;
+      function dire(t) { l.querySelector(".mc-va").textContent = t; }
+    }
+    function cleRelance(r) { return r ? [r.id, r.encours, r.quand].join() : ""; }
     function dessiner() {
       if (R.hidden || !page.M) return;
       var ok = cherche(), zf = filtre && filtre.zone && page.zone(filtre.zone), ef = filtre && filtre.element && page.element(filtre.element);
@@ -30942,6 +31012,7 @@
       c.hidden = !!filtre || onglet === "verifier";
       L.replaceChildren(); indexer();
       var edges = (d && d.edges) || [], ko = (d && d.blocked) || [], l;
+      relance = null; if (!filtre && (onglet === "elements" || onglet === "internet") && !c.value.trim()) ligneRelance();
       if (onglet === "elements" && !filtre) {
         var par = {}; edges.forEach(function (x) { [x.a, x.b].forEach(function (i) { var e = noeud(i).e; if (e) par[e.id] = (par[e.id] || 0) + x.bytes; }); });
         l = page.M.elements.filter(function (e) { return ok(e.nom, e.adresse, e.mac, (page.zone(e.zone) || {}).nom); }).sort(function (a, b) { return (par[b.id] || 0) - (par[a.id] || 0) || a.nom.localeCompare(b.nom, "fr"); });
@@ -30991,6 +31062,8 @@
     function fermer() { if (R.hidden) return; tour++; R.hidden = true; filtre = null; c.value = ""; var k = boite.getRootNode().querySelector("igor-clavier"); if (k && !k.hidden) k.fermer(); }
     return {
       ouvrir: function (o, f) { page.fiche.fermer(); onglet = o; filtre = f || null; panne = false; R.hidden = false; L.scrollTop = 0; dessiner(); lire(); },
+      // Un nouvel état : seule la ligne de la relance en dépend.
+      valeurs: function () { var h = page.toile.hassCourant; if (!R.hidden && relance !== null && cleRelance(relanceTunnel(h && h.states)) !== relance) { var y = L.scrollTop; dessiner(); L.scrollTop = y; } },
       fermer: fermer, ouvert: function () { return !R.hidden; }, oublier: function () { fermer(); d = null; noeuds = {}; T.replaceChildren(); L.replaceChildren(); }
     };
   }

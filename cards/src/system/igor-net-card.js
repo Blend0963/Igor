@@ -11,6 +11,7 @@
   //   gateways: auto                # the router's gateways as chips (OPNsense names)
   //   interfaces: auto              # its interfaces, the busiest first, under the chart
   //   exclude: [loopback, wan]      # interfaces left out of the list
+  // Un script de Home Assistant nommé `script.relancer_tunnel` (ou _vpn, _wireguard, _proton) ajoute son bouton.
   // With OPNsense's integration, "auto" finds the sensors named like `down`:
   // <prefix>_interface_<name>_inbytes_… and <prefix>_gateway_<name>_status.
   var GW_WORDS = { online: "en ligne", offline: "hors ligne", down: "hors ligne", none: "en attente", pending: "en attente", unknown: "—", unavailable: "—" };
@@ -50,13 +51,22 @@
         ".if.h { color: var(--faint); font-size: calc(10px * var(--igor-zoom, 1)); letter-spacing: calc(0.12em * var(--igor-track, 1)); text-transform: var(--igor-upper, uppercase); border-bottom: 1px solid var(--line); padding-bottom: 3px; margin: 6px 0 2px; }",
         ".if.h .v { color: var(--faint); font-size: calc(10px * var(--igor-zoom, 1)); text-transform: none; letter-spacing: 0; }",
         ".if .bar i { background: rgb(var(--ok)); }",
-        "svg.chart.fixed { flex: none; height: 70px; }"
+        "svg.chart.fixed { flex: none; height: 70px; }",
+        ".relance { display: flex; align-items: center; gap: 8px; flex: none; margin: 0 0 6px; color: var(--dim); font-size: calc(11px * var(--igor-zoom, 1)); }",
+        ".relance[hidden] { display: none; }",
+        ".relance .q { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+        ".relance button { font: inherit; font-size: calc(12px * var(--igor-zoom, 1)); min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--igor-radius, 3px); background: none; color: var(--fg); cursor: pointer; }",
+        ".relance button.armed { background: rgba(224, 103, 95, 0.22); color: #ffb3b3; border-color: var(--bad); }",
+        ".relance button:disabled { opacity: 0.6; cursor: default; }",
+        ".relance button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }"
       ].join("\n"));
       var card = el("ha-card", "", this.shadowRoot);
       var top = el("div", "top", card);
       el("span", "t", top, this.config.title || "réseau");
       this.statusEl = el("span", "sub", top);
       this.gwEl = el("div", "gw", card);
+      this.relanceEl = el("div", "relance", card);
+      this.relanceEl.hidden = true;
       this.row = el("div", "row num", card);
       this.svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       this.svg.setAttribute("class", "chart");
@@ -72,7 +82,7 @@
       this.series = {};
     }
     connectedCallback() { if (this._built && !this.timer) this.update(this._hass, null); }
-    disconnectedCallback() { clearInterval(this.timer); this.timer = null; }
+    disconnectedCallback() { clearInterval(this.timer); this.timer = null; clearTimeout(this.armed); this.armed = null; clearTimeout(this.fin); }
     ids() { return [this.config.down, this.config.up].filter(Boolean); }
     update(hass, prev) {
       if (!hass) return;
@@ -94,6 +104,7 @@
           this.statusEl.className = "sub " + (sv.level === "ok" ? "okc" : sv.level);
         }
       }
+      if (changed(prev, hass, RELANCES_TUNNEL)) this.drawRelance(hass);
       // The chart takes the height left, unless the list of interfaces does.
       var grow = !!(this.parentElement && this.parentElement.classList.contains("grow"));
       var withList = c.interfaces != null && c.interfaces !== false;
@@ -108,6 +119,36 @@
         this.fetch();
         this.timer = setInterval(() => this.fetch(), 60000);
       }
+    }
+    // « Relancer le tunnel » : seulement si le script existe. Deux appuis, internet se coupe un instant ; au mur, le site
+    // pose déjà sa question.
+    drawRelance(hass) {
+      var r = relanceTunnel(hass.states), box = this.relanceEl;
+      clearTimeout(this.armed);
+      this.armed = null;
+      box.hidden = !r;
+      box.replaceChildren();
+      if (!r) return;
+      var q = el("span", "q", box, r.encours ? "internet se coupe un instant" : r.quand ? "dernière relance " + new Date(r.quand).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "tunnel");
+      var b = el("button", "", box, r.encours ? "Relance…" : r.nom), self = this;
+      b.type = "button";
+      b.disabled = r.encours;
+      b.addEventListener("click", function () {
+        if (!self.armed && typeof window.IgorConfirmer !== "function") {
+          b.classList.add("armed");
+          b.textContent = "Confirmer ?";
+          q.textContent = "internet se coupera un instant";
+          self.armed = setTimeout(function () { self.drawRelance(self._hass); }, 4000);
+          return;
+        }
+        clearTimeout(self.armed);
+        self.armed = null;
+        b.classList.remove("armed");
+        b.disabled = true;
+        b.textContent = "Relance…";
+        // Un refus est déjà dit par le site ou par Home Assistant : le bouton revient.
+        lancerRelance(self._hass, r.id).catch(function () {}).then(function () { self.fin = setTimeout(function () { self.drawRelance(self._hass); }, 1500); });
+      });
     }
     drawRouter(hass) {
       var c = this.config, scale = c.scale != null ? Number(c.scale) : 0.008;

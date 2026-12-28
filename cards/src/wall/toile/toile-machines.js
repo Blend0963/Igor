@@ -372,7 +372,7 @@
       page.fiche.fermer(); page.reseau.fermer(); visible = false; page.tour++; lecture = 0; clearInterval(minuterie); minuterie = 0; if (q) q.montrer(false); boite.hidden = true;
     };
     page.oublier = function () { page.cacher(); page.M = page.C = D = null; page.vue = page.choisi = null; page.mode = "vlan"; sansDessin = liste = false; arch.hidden = noms.hidden = false; dessinee = basDit = ""; if (secours) { secours.remove(); secours = null; } if (q) { q.detruire(); q = null; } [tete, noms, bas].forEach(function (n) { n.replaceChildren(); }); page.reseau.oublier(); };
-    page.hass = function () { if (visible) page.fiche.valeurs(); };
+    page.hass = function () { if (visible) { page.fiche.valeurs(); page.reseau.valeurs(); } };
     page.images = function () { return q ? q.images() : 0; };
     return page;
   }

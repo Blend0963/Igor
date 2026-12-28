@@ -83,6 +83,16 @@ describe("le modèle", () => {
     expect(par(m, "ct-b")).toMatchObject({ etat: "off", lxc: true, zone: null, hote: pve.id });
     expect(par(m, "ct-b").cpu).toBeUndefined();
   });
+  it("Proxmox par l'intégration de HACS (`proxmoxve_custom`, entités en français) : le processeur et la mémoire sont là", async () => {
+    const fr: Record<string, string> = { cpu_used: "cpu_utilise", memory_used_percentage: "memoire_utilisee_en_pourcentage", status: "etat" };
+    const nom = (id: string) => id.replace(/_(cpu_used|memory_used_percentage|status)$/, (_, k) => "_" + fr[k]);
+    entites = entites.map((x: any) => (x.platform === "proxmoxve" ? { ...x, platform: "proxmoxve_custom", entity_id: nom(x.entity_id) } : x));
+    etats = etats.map((x: any) => ({ ...x, entity_id: nom(x.entity_id) }));
+    const m = await lire();
+    expect(m.sources.proxmox).toBe("ok");
+    expect(m.resume.serveur).toMatchObject({ id: par(m, "noeud-a").id, cpu: 34 });
+    expect(par(m, "vm-a")).toMatchObject({ cpu: 86, memoire: 61 });
+  });
   it("un ancien conteneur muet n'est pas montré quand les autres répondent", async () => { expect(par(await lire(), "Ancienne")).toBeUndefined(); });
   it("un appareil : le Wi-Fi, le fabricant, et les entités ordinaires de l'appareil de même MAC, jamais une entité que le rôle ne lit pas", async () => {
     const l = par(await lire(), "Lampe");

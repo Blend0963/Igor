@@ -3,7 +3,7 @@
  * machines, conteneurs, matériel réseau, appareils), calculés à partir de ce qu'Igor voit déjà :
  *
  *  - `nives.net_map` (OPNsense) : les VLAN, les appareils qui échangent, les pairs WireGuard, ce qui est refusé ;
- *  - les registres et les états de Home Assistant pour `proxmoxve` et `portainer`, et pour un appareil du réseau,
+ *  - les registres et les états de Home Assistant pour `proxmoxve` (ou `proxmoxve_custom`) et `portainer`, et pour un appareil du réseau,
  *    les entités de l'appareil de Home Assistant qui porte la même MAC ;
  *  - `reseau.json` (site/mur/reseau.ts) : le nom et le numéro des VLAN, le rangement par motif.
  *
@@ -15,6 +15,7 @@
 import { createHash } from "node:crypto";
 import { questionLourde } from "./lourdes.js";
 import { vlanDe, type Reseau } from "./reseau.js";
+import { PLATEFORMES_PROXMOX } from "./plateformes.js";
 
 export const TYPES_ELEMENT = ["vm", "ct", "hote", "reseau", "appareil"] as const;
 export type TypeElement = (typeof TYPES_ELEMENT)[number];
@@ -92,9 +93,10 @@ export const mac = (x: unknown): string => { const m = typeof x === "string" ? x
 const MUET = new Set(["unavailable", "unknown", ""]);
 
 /* ---------- Proxmox et Portainer : les mêmes règles que leurs cartes (cards/src/system) ---------- */
+const PROXMOX = new Set<string>(PLATEFORMES_PROXMOX);
 const PVE: [string, RegExp][] = [
   ["cpu", /^sensor\..*_(cpu_used|cpu_utilise)$/], ["memoire", /^sensor\..*_(memory_used_percentage|memoire_utilisee_en_pourcentage)$/],
-  ["disque", /^sensor\..*_(disk_used_percentage|disque_utilise_en_pourcentage|used_percentage)$/], ["demarrage", /^sensor\..*_(last_boot|dernier_demarrage)$/],
+  ["disque", /^sensor\..*_(disk_used_percentage|disque_utilise_en_pourcentage|used_percentage|utilise_en_pourcentage)$/], ["demarrage", /^sensor\..*_(last_boot|dernier_demarrage)$/],
   ["etat", /^binary_sensor\..*_(status|etat)$/], ["echecs", /^sensor\..*_(failed_tasks|taches_echouees)$/],
 ];
 const DOCKER: [string, RegExp][] = [
@@ -201,7 +203,7 @@ export function decouvrir(s: Sources, vues: Vues): Decouverte {
   const noeudsPve: string[] = [], invites: Decouvert[] = [];
   const conteneurs: { e: Decouvert; groupe: string }[] = [];
   for (const [appareil, toutes] of parAppareil) {
-    const a = appareils.get(appareil), pve = toutes.filter((e) => e.plateforme === "proxmoxve"), doc = toutes.filter((e) => e.plateforme === "portainer");
+    const a = appareils.get(appareil), pve = toutes.filter((e) => PROXMOX.has(e.plateforme)), doc = toutes.filter((e) => e.plateforme === "portainer");
     if (!a) continue;
     const id = empreinteId("h", `ha:${appareil}`);
     if (pve.length) {

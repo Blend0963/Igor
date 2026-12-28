@@ -8,7 +8,7 @@
  *                           READ_SERVICES) mais seulement les trois dont les cartes du Homelab ont besoin :
  *                           nives.net_map, nives.dns_log, nives.dns_map. Lecture seule, données bornées comme au site.
  *   GET  /homelab/registre  → { entities, devices } : les registres de Home Assistant que les cartes Proxmox et
- *                           Docker lisent dans `hass.entities` et `hass.devices` (plateformes `proxmoxve` et
+ *                           Docker lisent dans `hass.entities` et `hass.devices` (plateformes `proxmoxve`, `proxmoxve_custom` et
  *                           `portainer` seulement), réduits à ce que le rôle lit (comme /states).
  *   GET  /homelab/monde     le fond de carte du monde (igor-world.json, livré avec les cartes), sans rien de secret.
  *
@@ -24,6 +24,7 @@ import { canRead } from "../roles.js";
 import { etatCle, type LireEtat } from "../mur-types.js";
 import type { HaGate } from "../router.js";
 import type { HaAsk } from "../ha-ws.js";
+import { PLATEFORMES_HOMELAB } from "./plateformes.js";
 
 /** Les lectures permises au mur : un sous-ensemble de READ_SERVICES (site/app-read.ts), avec les mêmes bornes. */
 const limite = (max: number) => z.number().int().min(1).max(max).optional();
@@ -34,8 +35,6 @@ export const LECTURES_HOMELAB = {
 } as const;
 type Lecture = keyof typeof LECTURES_HOMELAB;
 
-/** Les plateformes dont les cartes lisent le registre : jamais d'autre entité que celles d'une carte du Homelab. */
-export const PLATEFORMES_HOMELAB = ["proxmoxve", "portainer"] as const;
 const PLATEFORME = new Set<string>(PLATEFORMES_HOMELAB);
 const ID = /^[a-z_]+\.[a-z0-9_]+$/;
 /** Chaque appareil du mur lit au plus 60 fois par minute, toutes ces routes ensemble (les cartes rafraîchissent, ne bouclent pas). */
