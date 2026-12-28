@@ -57,7 +57,7 @@
 #     le droit) : la voir, y taper.
 #   - Tout programme de votre compte peut DÉMARRER et ARRÊTER la passerelle et les postes sans mot de passe, le
 #     service d'Igor compris : polkit ne sait pas distinguer un service de votre session de vous-même (pour lui,
-#     c'est la même session, ouverte à l'écran ; lu dans sa documentation, non essayé). Démarrer la passerelle,
+#     c'est la même session, ouverte à l'écran ; vérifié par essai-whonix-droits.nix). Démarrer la passerelle,
 #     c'est faire partir du Tor depuis l'adresse de la maison. « demarrerSansMotDePasse = false » retire cette
 #     règle : chaque démarrage et chaque arrêt demandent alors le mot de passe d'administrateur.
 #   - Avec « demarrageAuto » (le défaut), la passerelle est allumée tant que le portable l'est : du Tor sort de la
@@ -492,8 +492,11 @@ let
         manque ${images.passerelle} passerelle
         ${systemctl} start ${unitePasserelle} && echo "La passerelle démarre (Tor met une à deux minutes à se connecter)." ;;
       arreter)
-        ${systemctl} stop ${lib.concatMapStringsSep " " unitePoste numeros} ${unitePasserelle} \
-          && echo "Postes jetables détruits, passerelle éteinte." ;;
+        # Une par une : demandées ensemble, systemd ne dit pas à polkit lesquelles, et la règle ci-dessous ne peut que
+        # refuser (« Access denied », reproduit par essai-whonix-droits.nix).
+        rate=0
+        for u in ${lib.concatMapStringsSep " " unitePoste numeros} ${unitePasserelle}; do ${systemctl} stop "$u" || rate=1; done
+        [ "$rate" = 0 ] && echo "Postes jetables détruits, passerelle éteinte." ;;
       redemarrer)
         # Les postes jetables ferment aussi : leur heure et leur liaison sont celles d'avant.
         "$0" arreter && exec "$0" demarrer ;;
