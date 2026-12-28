@@ -434,11 +434,12 @@ Deux ouvertures, chacune derrière une option (l'exemple les allume ; `false` le
 
 ### Les cloisons se tiennent à jour seules
 
-Chaque jour, sans rien demander, le portable renouvelle **la machine jetable** (son système, son navigateur, QEMU) et **le navigateur isolé**. Un navigateur en retard est la vraie porte d'entrée : il n'attend donc pas votre accord, à la différence du reste du portable (« La mise à jour assistée »).
+Chaque jour, sans rien demander, le portable renouvelle **ce qui tourne dans la machine jetable** (son système, son navigateur, QEMU) et **dans le navigateur isolé**. Un navigateur en retard est la vraie porte d'entrée : il n'attend donc pas votre accord. Les murs des cloisons (ce qui les ouvre, les enferme et filtre leur réseau) restent ceux du système et attendent votre accord, comme le reste du portable (« La mise à jour assistée »).
 
-- **Quand** : sur secteur, tunnel monté. Une question au dépôt de NixOS toutes les trois heures ; un téléchargement (parfois plus d'un gigaoctet) seulement s'il y a une nouvelle version. Une fenêtre déjà ouverte garde sa version : fermez-la et rouvrez-la.
-- **Ce qui protège** : un compte à part, sans droits d'administrateur, qui ne touche ni au système ni à `/etc/nixos` ; Nix vérifie la signature ou l'empreinte de tout ce qu'il télécharge ; si la nouvelle version ne se construit pas, l'ancienne reste.
-- **Si cela n'a pas marché depuis une semaine**, une notification le dit à l'ouverture d'une de ces deux fenêtres.
+- **Quand** : sur secteur. Une question au dépôt de NixOS toutes les trois heures ; un téléchargement (parfois plus d'un gigaoctet) seulement s'il y a une nouvelle version, s'il reste 15 Gio de libre, et jamais pendant « igor-tunnel pause ». Une fenêtre déjà ouverte garde sa version : fermez-la et rouvrez-la.
+- **Ce qui protège** : un compte à part, sans droits d'administrateur, qui ne touche ni au système ni à `/etc/nixos` ; Nix vérifie la signature ou l'empreinte de tout ce qu'il télécharge ; jamais une version plus vieille ; si la nouvelle version ne se construit pas, l'ancienne reste, et l'autre cloison avance quand même.
+- **Si cela n'a pas marché depuis une semaine**, une notification le dit à l'ouverture d'une de ces deux fenêtres, avec la cause.
+- **La place** : chaque semaine, Nix efface les versions que plus rien n'utilise (`nix.gc.automatic`). Les versions du système gardées pour revenir en arrière ne sont pas touchées.
 - **À savoir** : une version nouvelle arrive quand NixOS la publie, souvent quelques jours après l'éditeur. Tenir à jour réduit le risque, cela ne l'annule pas : c'est pour le reste du risque que la machine jetable est enfermée et effacée.
 - **Ce qui ne se met PAS à jour seul** : **Whonix** (voir [WHONIX.md](WHONIX.md)) et **les machines que vous gardez** (Boxes) : c'est au système installé dedans de le faire. Activez-y ses mises à jour automatiques ; un vieux système oublié n'a rien à faire sur Internet.
 - Pour voir : `systemctl status igor-cloisons-maj` ; pour le faire tout de suite : `sudo systemctl start igor-cloisons-maj`. Pour l'éteindre : `igor.portable.cloisons.majAutomatique = false;`.

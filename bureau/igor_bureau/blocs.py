@@ -12,7 +12,8 @@ la fenêtre des conversations :
     {"t":"question","question","multiple":bool,"choix":[{"texte","detail"}]}
 
 plus, sur un bloc et sous la réponse, des boutons `{"libelle","texte"}` (une phrase renvoyée à Igor, celle qui est
-écrite) ou `{"libelle","jeton"}` (une action que le SITE a préparée et revérifie au toucher ; un jeton ne dit rien d'autre).
+montrée au survol) ou `{"libelle","jeton","texte"}` (une action que le SITE a préparée et revérifie au toucher ; `texte` :
+ce qu'elle fera, écrit par le site ; le libellé, lui, est du modèle).
 
 Le site n'est pas cru sur parole : formes fermées, textes nettoyés (texte.py), listes et taille totale bornées. Ni
 adresse, ni image, ni HTML, ni configuration de carte ne passent la prise ; une pièce d'un autre type est jetée.
@@ -229,7 +230,7 @@ def boutons(brut) -> list:
         if libelle and b.get("genre") == "demande" and une_ligne(b.get("texte"), 200):
             propres.append({"libelle": libelle, "texte": une_ligne(b["texte"], 200)})
         elif libelle and b.get("genre") == "action" and _jeton(b.get("jeton")):
-            propres.append({"libelle": libelle, "jeton": b["jeton"]})
+            propres.append({"libelle": libelle, "jeton": b["jeton"], "texte": une_ligne(b.get("texte"), 200)})
     return propres
 
 

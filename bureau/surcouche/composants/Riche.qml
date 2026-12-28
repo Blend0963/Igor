@@ -22,12 +22,20 @@ Column {
         font.pixelSize: 14; lineHeight: 1.3
         color: riche.couleur
     }
-    component Boutons: Flow {
+    component Boutons: Column {
         id: boutons
         property var liste: []
+        property string dit: ""       // sous la souris : la phrase envoyée, ou ce que le site fera (le libellé vient du modèle)
         signal choisi(var bouton)
-        spacing: 8
-        Repeater { model: boutons.liste; Bouton { required property var modelData; petit: true; texte: modelData.libelle; onActive: boutons.choisi(modelData) } }
+        spacing: 6
+        Flow {
+            width: parent.width; spacing: 8
+            Repeater {
+                model: boutons.liste
+                Bouton { required property var modelData; petit: true; texte: modelData.libelle; onActive: boutons.choisi(modelData); onSurvoleChanged: boutons.dit = survole ? modelData.texte || "" : "" }
+            }
+        }
+        Texte { visible: boutons.liste.some(b => b.texte && b.texte !== b.libelle); width: parent.width; text: boutons.dit; font.pixelSize: 12; color: Theme.doux; maximumLineCount: 1 }
     }
 
     Repeater {

@@ -9,11 +9,14 @@ import gzip
 import io
 import math
 import struct
+import zlib
 
 ZOOM = 15
 TUILE_MAX = 8 * 1024 * 1024
 POINTS_MAX = 60_000
 NOM_MAX = 60
+TEXTE_MAX = 200
+LUS_MAX = 1_000_000            # les nombres (points, étiquettes) lus dans une tuile
 RAYONS = (150, 1200)
 # La classe d'une rue, de la plus large à la plus fine : le PC en tire l'épaisseur du trait.
 ROUTES = {"highway": 0, "major_road": 1, "medium_road": 2, "minor_road": 2, "other": 3, "path": 3, "rail": 4}
@@ -91,10 +94,11 @@ def lire_tuile(data: bytes, couches: set[str]):
     if data[:2] == b"\x1f\x8b":
         try:
             data = gzip.GzipFile(fileobj=io.BytesIO(data)).read(TUILE_MAX + 1)
-        except (OSError, EOFError) as e:
+        except (OSError, EOFError, zlib.error) as e:
             raise ValueError("tuile abîmée") from e
     if len(data) > TUILE_MAX:
         raise ValueError("tuile trop lourde")
+    lus = 0
     for n, ou in _champs(data, 0, len(data)):
         if n != 3 or not isinstance(ou, tuple):
             continue
@@ -109,7 +113,7 @@ def lire_tuile(data: bytes, couches: set[str]):
             elif m == 2:
                 objets.append(v)
             elif m == 3:
-                cles.append(data[v[0]:v[1]].decode("utf-8", "replace"))
+                cles.append(data[v[0]:min(v[1], v[0] + TEXTE_MAX)].decode("utf-8", "replace"))
             elif m == 4:
                 valeurs.append(v)
         if nom not in couches or not 0 < etendue <= 65536:
@@ -118,7 +122,7 @@ def lire_tuile(data: bytes, couches: set[str]):
         def valeur(ou):
             for k, v in _champs(data, *ou):
                 if k == 1 and isinstance(v, tuple):
-                    return data[v[0]:v[1]].decode("utf-8", "replace")
+                    return data[v[0]:min(v[1], v[0] + TEXTE_MAX)].decode("utf-8", "replace")
                 if isinstance(v, int):
                     return v
                 if k == 2 and len(v) == 4:
@@ -127,6 +131,7 @@ def lire_tuile(data: bytes, couches: set[str]):
                     return struct.unpack("<d", v)[0]
             return None
 
+        valeurs = [valeur(v) for v in valeurs]            # chacune lue une seule fois : le coût suit la taille de la tuile
         for o in objets:
             sorte, marques, geometrie = 0, [], []
             for m, v in _champs(data, *o):
@@ -136,10 +141,13 @@ def lire_tuile(data: bytes, couches: set[str]):
                     marques = _entiers(data, v)
                 elif m == 4 and isinstance(v, tuple):
                     geometrie = _entiers(data, v)
+            lus += len(marques) + len(geometrie)
+            if lus > LUS_MAX:
+                raise ValueError("tuile trop chargée")
             p = {}
             for k in range(0, len(marques) - 1, 2):
                 if marques[k] < len(cles) and marques[k + 1] < len(valeurs):
-                    p[cles[marques[k]]] = valeur(valeurs[marques[k + 1]])
+                    p[cles[marques[k]]] = valeurs[marques[k + 1]]
             yield nom, etendue, sorte, p, _traces(geometrie)
 
 

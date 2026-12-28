@@ -74,7 +74,7 @@
     if (!liste || !liste.length || !gestes) return null;
     return el("div", "suite", null, liste.map(function (x) {
       var b = I.bouton(x.libelle, "", function () { if (x.jeton) gestes.agir(x.jeton, b); else if (gestes.libre()) gestes.envoyer(x.texte); });
-      if (!x.jeton) b.title = x.texte;
+      if (x.texte) b.title = x.texte;      // la phrase envoyée, ou ce que le site fera : le libellé, lui, vient du modèle
       return b;
     }));
   }

@@ -4,6 +4,7 @@ from __future__ import annotations
 import gzip
 import json
 import struct
+import time
 
 import pytest
 
@@ -111,6 +112,39 @@ def test_une_tuile_abimee_ou_une_bombe_est_refusee():
             D.dessiner(LAT, LON, 200, {xy: faux})
 
 
+def test_une_tuile_compressee_abimee_leve_toujours_la_meme_erreur():
+    xy, t = _exemple()
+    bon = gzip.compress(t)
+    for k in range(10, len(bon)):
+        for bit in (1, 16, 128):
+            mal = bon[:k] + bytes([bon[k] ^ bit]) + bon[k + 1:]
+            try:
+                D.dessiner(LAT, LON, 200, {xy: mal})
+            except ValueError:
+                pass
+
+
+def test_une_petite_tuile_piegee_ne_coute_pas_cher():
+    """Une longue valeur citée des milliers de fois : lue une seule fois. Et trop de nombres : refusée."""
+    longue = _c(4, _c(1, b"a" * 2_000_000))
+    objet = _c(2, _c(2, b"\0\0" * 4000) + _c(4, _v(9) + b"\0\0"))
+    piege = gzip.compress(_c(3, _c(1, b"roads") + _c(3, b"kind") + longue + objet))
+    debut = time.monotonic()
+    assert list(D.lire_tuile(piege, {"roads"})) and time.monotonic() - debut < 0.5
+    with pytest.raises(ValueError):
+        list(D.lire_tuile(_c(3, _c(1, b"roads") + _c(2, _c(2, b"\0" * (D.LUS_MAX + 1)))), {"roads"}))
+
+
+def test_un_sommaire_piege_est_refuse():
+    import fallback as F
+    from igor_geo.areas.dessin import _sommaire
+    e = [(5, 0, 10, 1), (9, 10, 3, 2)]
+    assert _sommaire(gzip.compress(F.write_directory(e)), 2) == e == _sommaire(F.write_directory(e), 1)
+    for faux in (gzip.compress(b"\0" * (D.TUILE_MAX + 9)), gzip.compress(_v(1 << 40)), gzip.compress(F.write_directory(e))[:-9]):
+        with pytest.raises((ValueError, IndexError)):
+            _sommaire(faux, 2)
+
+
 def _geo(data_dir, handler):
     from igor_geo.core import Geo
     g = Geo(data_dir)
@@ -154,6 +188,23 @@ def test_la_route_lit_les_seules_tuiles_utiles_puis_les_garde(data_dir):
             assert len(demandes) == n                           # la seconde fois : rien n'est redemandé
             for faux in ({}, {**corps, "x": 1}, {**corps, "lat": "a"}, {**corps, "lat": True}, {**corps, "rayon": 5}, {**corps, "rayon": 99999}, []):
                 assert (await c.post("/geo/internal/dessin", json=faux, headers=H("site"))).status == 400, faux
+        finally:
+            await c.close()
+    run(go())
+
+
+def test_une_tuile_abimee_n_est_pas_gardee(data_dir):
+    import fallback as F
+    bonne = gzip.compress(_exemple()[1])
+    etat = {"planete": _planete({xy: bonne[:12] + bytes([bonne[12] ^ 255]) + bonne[13:] for xy in D.tuiles(LAT, LON, 200)})}
+
+    async def go():
+        c = await client_for(_geo(data_dir, lambda url, kw: FakeResp(200, '[{"key":"a.pmtiles"}]') if url == F.BUILDS_URL else ranged(etat["planete"], kw)))
+        try:
+            corps = {"lat": LAT, "lon": LON, "rayon": 200}
+            assert (await c.post("/geo/internal/dessin", json=corps, headers=H("site"))).status == 502
+            etat["planete"] = _planete({xy: bonne for xy in D.tuiles(LAT, LON, 200)})
+            assert (await c.post("/geo/internal/dessin", json=corps, headers=H("site"))).status == 200
         finally:
             await c.close()
     run(go())

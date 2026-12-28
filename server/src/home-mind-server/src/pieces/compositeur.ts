@@ -35,6 +35,19 @@ export function enregistrerOutilAction(nom: string): void {
 }
 export const estOutilAction = (nom: string): boolean => OUTILS_ACTION.has(nom);
 
+/**
+ * Ce qu'un bouton ⚡ proposé par le modèle fera vraiment, écrit par le serveur d'après l'outil et ses arguments : le
+ * libellé, lui, est du modèle. L'écran du PC le montre au survol. Jamais plus de 200 caractères.
+ */
+export function ditAction(outil: string, args: Record<string, unknown>): string {
+  const un = (v: unknown): string => (Array.isArray(v) ? v.map(un).join(", ") : v && typeof v === "object" ? JSON.stringify(v) : String(v ?? ""));
+  const { domain, service, entity_id, ...reste } = args;
+  const quoi = outil === "call_service" ? `${un(domain)}.${un(service)}${entity_id !== undefined ? ` : ${un(entity_id)}` : ""}` : outil;
+  const plus = Object.entries(outil === "call_service" ? reste : args).filter(([, v]) => v !== undefined).map(([k, v]) => `${k} ${un(v)}`).join(", ");
+  const s = `${quoi}${plus ? ` (${plus})` : ""}`.replace(/[\p{C}\s]+/gu, " ").trim();
+  return s.length > 200 ? `${s.slice(0, 199)}…` : s;
+}
+
 export interface OptionsCompositeur {
   ecran: Ecran;
   /** Les types que l'écran sait dessiner (en-tête X-Igor-Pieces). */
@@ -151,7 +164,7 @@ export class Compositeur {
       const args = b.arguments && typeof b.arguments === "object" && !Array.isArray(b.arguments) ? (b.arguments as Record<string, unknown>) : {};
       if (!estOutilAction(outil) || outil === "annuler" || this.o.refusAction?.(outil, args)) { refus.push(libelle || outil || "?"); continue; }
       const jeton = this.o.contexte.jeton?.({ libelle, outil, arguments: args });
-      const bt = jeton ? this.bouton({ libelle, genre: "action", jeton }) : undefined;
+      const bt = jeton ? this.bouton({ libelle, genre: "action", jeton, texte: ditAction(outil, args) }) : undefined;
       if (bt) this.suite.push(bt); else refus.push(libelle || outil);
     }
     if (!this.suite.length && refus.length) return { error: `No button was accepted (${refus.slice(0, 4).join(", ")}): a ⚡ button only takes call_service or regler_son with arguments this screen may run.` };

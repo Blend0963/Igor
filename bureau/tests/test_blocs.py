@@ -38,7 +38,7 @@ def test_les_exemples_portent_ce_qu_on_doit_lire():
     assert meteo["blocs"][0]["boutons"] == [] and meteo["suite"][0]["libelle"] == "Et demain ?"          # « local » n'existe pas ici
     appareils = exemple("appareils")
     assert [(x["nom"], x["etat"], x["actif"], len(x["jeton"])) for x in appareils["blocs"][0]["lignes"]] == [("Salon", "Allumé", True, 22), ("Cuisine", "Éteint", False, 22)]
-    assert appareils["suite"] == [{"libelle": "Tout éteindre", "jeton": "ZzCdEfGhIjKlMnOpQrStUv"}]
+    assert appareils["suite"] == [{"libelle": "Tout éteindre", "jeton": "ZzCdEfGhIjKlMnOpQrStUv", "texte": ""}]
     assert exemple("passages")["blocs"][0]["lignes"][0]["etat"] == "3 min (+2)"
     assert exemple("graphique-valeurs")["blocs"][0]["series"] == [{"nom": "Électricité", "valeurs": [12, 9.5, 11]}]
 
@@ -62,10 +62,10 @@ def test_une_piece_non_annoncee_est_jetee(genre):
 def test_les_textes_sont_nettoyes_et_les_boutons_de_forme_fermee():
     sale = {**T, "ref": {"titre": "A\x1b[2J\u202eB", "colonnes": ["<b>x</b>"], "lignes": [["\x07y\nz"]]},
             "boutons": [{"libelle": "Aller", "genre": "ouvrir", "cible": {"url": "https://exemple.invalid"}}, {"libelle": "Agir", "genre": "action", "jeton": "../x"},
-                        {"libelle": "Oui", "genre": "action", "jeton": JETON, "service": "lock.unlock"}, {"libelle": "Encore", "genre": "demande", "texte": "Encore\x1b"}]}
+                        {"libelle": "Oui", "genre": "action", "jeton": JETON, "service": "lock.unlock", "texte": "light.turn_off : light.salon\x1b"}, {"libelle": "Encore", "genre": "demande", "texte": "Encore\x1b"}]}
     b = composition_propre(compo(sale))["blocs"][0]
     assert b["titre"] == "A[2JB" and b["colonnes"] == ["<b>x</b>"] and b["lignes"] == [["y z"]]
-    assert b["boutons"] == [{"libelle": "Oui", "jeton": JETON}, {"libelle": "Encore", "texte": "Encore"}]
+    assert b["boutons"] == [{"libelle": "Oui", "jeton": JETON, "texte": "light.turn_off : light.salon"}, {"libelle": "Encore", "texte": "Encore"}]
 
 
 def test_la_taille_est_bornee():

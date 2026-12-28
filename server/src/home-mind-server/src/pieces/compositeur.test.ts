@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { Compositeur } from "./compositeur.js";
+import { ditAction, Compositeur } from "./compositeur.js";
 import { blocsDuTexte, phraseDuTexte } from "./blocs.js";
 import { lieuxMeteo, meteoDuLieu, serviceDuToucher } from "./resolveurs-base.js";
 import { resoudre, PAS_ENCORE, type ContexteResolution, type EtatHa } from "./resolveurs.js";
@@ -150,6 +150,14 @@ describe("le compositeur d'un tour", () => {
     expect("ok" in r && r.message).toMatch(/refused/);
     expect(c.suite.map((b) => [b.genre, b.libelle])).toEqual([["demande", "Et demain ?"], ["action", "Éteindre"]]);
     expect(c.suite[1].jeton).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(c.suite[1].texte).toBe("light.turn_off : light.salon");      // ce qu'il fera, écrit par le serveur
+  });
+
+  it("ditAction : l'outil et ses arguments, sur une ligne bornée", () => {
+    expect(ditAction("call_service", { domain: "light", service: "turn_on", entity_id: ["light.a", "light.b"], data: { brightness_pct: 40 } }))
+      .toBe('light.turn_on : light.a, light.b (data {"brightness_pct":40})');
+    expect(ditAction("regler_son", { volume: 20 })).toBe("regler_son (volume 20)");
+    expect(ditAction("call_service", { domain: "x\n", service: "y".repeat(500) })).toHaveLength(200);
   });
 
   it("proposer : sans droit (pas de jeton), aucun ⚡", async () => {

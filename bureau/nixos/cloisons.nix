@@ -11,11 +11,26 @@
 let
   nav = config.igor.portable.navigateurIsole;
   jet = config.igor.portable.machineJetable;
-  inherit (config.igor.portable.cloisons) installees; # ces deux commandes, tenues à jour (cloisons-maj.nix)
   # L'échelle de l'écran où la fenêtre s'ouvre, dans « echelle » ; 1 dans le doute.
   lireEchelle = ''
     echelle="''${IGOR_ESSAI_ECHELLE:-$(LC_ALL=C ${pkgs.coreutils}/bin/timeout 2 ${hyprctl} monitors -j 2> /dev/null | ${pkgs.jq}/bin/jq -r '([.[] | select(.focused)] + .)[0].scale' 2> /dev/null)}" || echelle=1
-    case "$echelle" in [1-4]|[1-4].[0-9]*) ;; *) echelle=1 ;; esac
+    printf '%s\n' "$echelle" | LC_ALL=C ${pkgs.gnugrep}/bin/grep -Eqx '[1-4]([.][0-9]{1,9})?' && [ "$(printf '%s\n' "$echelle" | ${pkgs.coreutils}/bin/wc -l)" = 1 ] || echelle=1
+  '';
+  # Ce qui tourne DANS les cloisons, et rien d'autre : c'est cela, et cela seul, que cloisons-maj.nix renouvelle chaque
+  # jour. Les commandes, cage, bubblewrap, slirp4netns et le pare-feu restent ceux du système (votre accord, igor-maj).
+  interieurs = {
+    navigateur = pkgs.writeShellScriptBin "igor-navigateur-interieur" ''exec ${dedans} ${lib.escapeShellArgs nav.commande} "$@"'';
+    jetable = pkgs.writeShellScriptBin "igor-jetable-interieur" "exec ${lanceurVm}";
+  };
+  # Pose « interieur » : la version renouvelée si elle a été faite pour CE système, sinon celle du système.
+  choisirInterieur = nom: let brut = interieurs.${nom}; programme = "igor-${nom}-interieur"; in ''
+    interieur=${brut}/bin/${programme}
+    ${lib.optionalString config.igor.portable.cloisons.majAutomatique ''
+      neuf="$(${pkgs.coreutils}/bin/readlink ${config.igor.portable.cloisons.dossierMaj}/${baseNameOf (builtins.unsafeDiscardStringContext "${brut}")} 2> /dev/null)" || neuf=""
+      if printf '%s\n' "$neuf" | LC_ALL=C ${pkgs.gnugrep}/bin/grep -Eqx '/nix/store/[0-9a-z]{32}-${programme}' && [ -x "$neuf/bin/${programme}" ]; then
+        interieur="$neuf/bin/${programme}"
+      fi
+    ''}
   '';
   clavier = config.igor.bureau.clavier; # le navigateur isolé et la machine jetable ont le même clavier que le bureau
   cage = pkgs.callPackage ./cage { }; # retouché : il dessine à l'échelle de l'écran, et la fenêtre a un nom
@@ -122,7 +137,7 @@ let
     # Le son : seul le tuyau entre dans la cloison (jamais la prise de PipeWire).
     son="''${IGOR_NAVIGATEUR_SON:-}"
     if [ -n "$son" ] && [ ! -p "$son" ]; then son=""; fi
-
+    ${choisirInterieur "navigateur"}
     exec ${lib.getExe pkgs.bubblewrap} \
       --unshare-all --share-net --die-with-parent --new-session --clearenv \
       --hostname navigateur-isole \
@@ -162,7 +177,7 @@ let
       --setenv LOCALE_ARCHIVE /run/current-system/sw/lib/locale/locale-archive \
       --setenv LANG "''${LANG:-fr_FR.UTF-8}" \
       --setenv XCURSOR_SIZE "''${XCURSOR_SIZE:-24}" \
-      -- ${dedans} ${lib.escapeShellArgs nav.commande} "$@"
+      -- "$interieur" "$@"
   '';
   # Le premier programme DANS la cloison : il range les téléchargements dans le seul dossier prévu pour eux, puis
   # devient le navigateur. Ce fichier s'écrit ici, dedans, et jamais avant d'entrer : le profil appartient au
@@ -206,6 +221,7 @@ let
     ecran="''${WAYLAND_DISPLAY:-wayland-0}"
     case "$ecran" in */*) echo "igor-navigateur-banque : écran Wayland inattendu." >&2; exit 1 ;; esac
     [ -S "$courant/$ecran" ] || { echo "igor-navigateur-banque : pas d'écran Wayland (à lancer depuis le bureau)." >&2; exit 1; }
+    ${config.igor.portable.cloisons.avertirMaj}
     umask 077
     mkdir -p "$base/profil" "$base/Téléchargements"
     # Rien n'est écrit dans le profil depuis l'extérieur. Et un profil où le navigateur aurait remplacé un dossier
@@ -387,9 +403,9 @@ let
     # Le bureau attend que la carte graphique soit confiée à la session (logind) : ouvert trop tôt, il échoue, et après
     # cinq échecs rapprochés systemd renonce : la fenêtre resterait noire. Au bout d'une minute, on essaie quand même.
     systemd.services.greetd.preStart = ''
-      n=0
-      until [ "$(${pkgs.systemd}/bin/loginctl show-seat seat0 -P CanGraphical 2>/dev/null)" = yes ] || [ "$n" -ge 600 ]; do n=$((n + 1)); sleep 0.1; done
+      until [ "$(${pkgs.systemd}/bin/loginctl show-seat seat0 -P CanGraphical 2>/dev/null)" = yes ] || [ "$SECONDS" -ge 60 ]; do sleep 0.1; done
     '';
+    systemd.services.greetd.serviceConfig.TimeoutStartSec = 180;
     services.greetd = {
       enable = true;
       settings.default_session = {
@@ -489,6 +505,7 @@ let
     else
       reseau="--unshare-net"; options="${optionsQemu}"; noms=""
     fi
+    ${choisirInterieur "jetable"}
     exec ${lib.getExe pkgs.bubblewrap} \
       --unshare-user --unshare-ipc --unshare-pid --unshare-uts --unshare-cgroup-try $reseau \
       --uid "$IGOR_JETABLE_UID" --gid "$IGOR_JETABLE_GID" \
@@ -517,7 +534,7 @@ let
       --setenv IGOR_JETABLE_ECHANGE /echange \
       --setenv QEMU_OPTS "$options" \
       --setenv QEMU_KERNEL_PARAMS "igor.echelle=$IGOR_ECHELLE igor.reseau=$([ "$IGOR_JETABLE_RESEAU" = oui ] && echo 1 || echo 0)" \
-      -- ${lanceurVm}
+      -- "$interieur"
   '';
   # Dans le réseau à part (où ce programme a tous les droits, et le bac aucun) : attendre que slirp4netns ait
   # branché le réseau, charger le pare-feu, puis seulement lancer le bac. Si le pare-feu ne se charge pas : rien.
@@ -617,6 +634,7 @@ let
     # Lisible de la machine quel que soit son compte, modifiable par personne ; le dossier parent reste à nous seuls.
     ${pkgs.coreutils}/bin/chmod -R a+rX,a-w -- "$t/echange"
 
+    ${config.igor.portable.cloisons.avertirMaj}
     [ -w /dev/kvm ] || echo "igor-jetable : pas d'accélération (KVM) : la machine sera très lente." >&2
     if [ "$reseau" = oui ]; then
       echo "igor-jetable : réseau ouvert pour cette machine, vers l'extérieur seulement (ni le portable, ni la maison)." >&2
@@ -644,7 +662,7 @@ let
       lien="$(${pkgs.coreutils}/bin/timeout 5 ${pkgs.wl-clipboard}/bin/wl-paste --no-newline --type text 2>/dev/null | ${pkgs.coreutils}/bin/head -c ${toString (longueurLien + 1)} | ${pkgs.coreutils}/bin/tr -d '\000')" || lien=""
     fi
     code=0
-    ${installees.jetable}/bin/igor-jetable --lien "$lien" || code=$?
+    ${jetable}/bin/igor-jetable --lien "$lien" || code=$?
     if [ "$code" = 2 ]; then
       ${annoncer} -a Igor "Machine jetable" "Pas de lien http ou https à ouvrir : copiez d'abord le lien, puis relancez." 2>/dev/null || true
     fi
@@ -769,6 +787,12 @@ in
       default = { };
       description = "Ce que la machine jetable reçoit de QEMU, d'après sa configuration évaluée (pour les essais).";
     };
+    cloisons.interieurs = lib.mkOption {
+      internal = true;
+      type = lib.types.attrsOf lib.types.package;
+      default = { };
+      description = "Ce qui tourne dans les cloisons : la seule chose que la mise à jour quotidienne renouvelle.";
+    };
     cloisons.commandes = lib.mkOption {
       internal = true;
       type = lib.types.attrsOf lib.types.package;
@@ -778,6 +802,7 @@ in
   };
 
   config = lib.mkMerge [
+    { igor.portable.cloisons.interieurs = interieurs; }
     { igor.portable.cloisons.commandes = { inherit navigateur jetable pressePapiers jetableLien reglesReseau; }; }
     {
       igor.portable.cloisons.invitee = {
@@ -789,7 +814,7 @@ in
       };
     }
     (lib.mkIf nav.enable {
-      environment.systemPackages = [ installees.navigateur navigateurBureau ]
+      environment.systemPackages = [ navigateur navigateurBureau ]
         ++ lib.optionals nav.pressePapiers [
           pressePapiers
           (pressePapiersBureau "vers" "Coller dans le navigateur isolé (copier le texte du bureau vers lui)")
@@ -797,7 +822,7 @@ in
         ];
     })
     (lib.mkIf jet.enable {
-      environment.systemPackages = [ installees.jetable jetableBureau jetableLien jetableLienBureau ];
+      environment.systemPackages = [ jetable jetableBureau jetableLien jetableLienBureau ];
       assertions = [{
         assertion = pkgs.stdenv.hostPlatform.isx86_64 || pkgs.stdenv.hostPlatform.isAarch64;
         message = "igor.portable.machineJetable : seulement sur x86_64 et aarch64.";
