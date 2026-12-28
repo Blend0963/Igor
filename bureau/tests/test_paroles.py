@@ -99,3 +99,18 @@ def test_une_notification_locale_reste_reconnue():
     # Quickshell recopie un objet donné à createObject : `retirer` ne la retrouvait pas (banc : elle restait à l'écran).
     q = (RACINE / "surcouche" / "services" / "Notifs.qml").read_text()
     assert "createObject(notifs, {" not in q and "c.n = n;" in q
+
+
+def test_le_micro_marche_d_un_simple_clic():
+    volet = (RACINE / "surcouche" / "panneaux" / "Volet.qml").read_text()
+    voix = (RACINE / "surcouche" / "services" / "Voix.qml").read_text()
+    assert volet.count("onVoixDebut: Voix.appui()") == volet.count("onVoixFin: { Voix.relache()") == 2
+    assert 'if (libre && panneau !== "volet"' in voix          # refermé : le micro aussi
+    assert volet.count('onValide: t => { Voix.couper("")') == 2         # on écrit : le micro se ferme
+    assert "onTriggered: voix.tropLong()" in voix and 'if (libre) couper(' in voix      # oublié ouvert : rien ne part
+
+
+def test_pas_de_wayland_force_sur_les_flatpak():
+    # 0.119.1 : cette variable empêchait de s'ouvrir ceux qui n'ont pas droit à Wayland.
+    nix = (RACINE / "nixos" / "bureau.nix").read_text()
+    assert "sessionVariables.ELECTRON_OZONE_PLATFORM_HINT" not in nix

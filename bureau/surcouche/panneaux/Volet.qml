@@ -79,9 +79,9 @@ Panneau {
                 actif: Igor.present
                 micro: Voix.possible || Voix.etat !== ""
                 ecoute: Voix.ecoute
-                onValide: t => { vider(); Fils.demander(t); }
-                onVoixDebut: Voix.debut()
-                onVoixFin: { Voix.fin(); prendre(); }
+                onValide: t => { Voix.couper(""); vider(); Fils.demander(t); }
+                onVoixDebut: Voix.appui()
+                onVoixFin: { Voix.relache(); prendre(); }
             }
             // Les fils de discussion : reprendre celui en cours, ou les voir tous (les mêmes que sur le téléphone).
             Row {
@@ -331,7 +331,7 @@ Panneau {
         Item {
             id: enTete
             width: parent.width; height: 20
-            Lien { icone: "retour"; texte: "Le volet"; onActive: Fils.revenir() }
+            Lien { icone: "retour"; texte: "Retour"; onActive: Fils.revenir() }
             Row {
                 anchors.right: parent.right
                 spacing: 18
@@ -455,9 +455,9 @@ Panneau {
                 actif: !Fils.occupe && !Fils.charge && Igor.present
                 micro: Voix.possible || Voix.etat !== ""
                 ecoute: Voix.ecoute
-                onValide: t => { vider(); Fils.demander(t); }
-                onVoixDebut: Voix.debut()
-                onVoixFin: { Voix.fin(); prendre(); }
+                onValide: t => { Voix.couper(""); vider(); Fils.demander(t); }
+                onVoixDebut: Voix.appui()
+                onVoixFin: { Voix.relache(); prendre(); }
             }
         }
     }
@@ -475,7 +475,7 @@ Panneau {
         Item {
             id: enTeteListe
             width: parent.width; height: 20
-            Lien { icone: "retour"; texte: "Le volet"; onActive: Fils.revenir() }
+            Lien { icone: "retour"; texte: "Retour"; onActive: Fils.revenir() }
             Lien { anchors.right: parent.right; texte: "Nouveau fil"; onActive: Fils.nouveau() }
         }
         Champ {

@@ -57,7 +57,7 @@
 #     le droit) : la voir, y taper.
 #   - Tout programme de votre compte peut DÉMARRER et ARRÊTER la passerelle et les postes sans mot de passe, le
 #     service d'Igor compris : polkit ne sait pas distinguer un service de votre session de vous-même (pour lui,
-#     c'est la même session, ouverte à l'écran ; lu dans sa documentation, non essayé). Démarrer la passerelle,
+#     c'est la même session, ouverte à l'écran ; vérifié par essai-whonix-droits.nix). Démarrer la passerelle,
 #     c'est faire partir du Tor depuis l'adresse de la maison. « demarrerSansMotDePasse = false » retire cette
 #     règle : chaque démarrage et chaque arrêt demandent alors le mot de passe d'administrateur.
 #   - Avec « demarrageAuto » (le défaut), la passerelle est allumée tant que le portable l'est : du Tor sort de la
@@ -492,8 +492,11 @@ let
         manque ${images.passerelle} passerelle
         ${systemctl} start ${unitePasserelle} && echo "La passerelle démarre (Tor met une à deux minutes à se connecter)." ;;
       arreter)
-        ${systemctl} stop ${lib.concatMapStringsSep " " unitePoste numeros} ${unitePasserelle} \
-          && echo "Postes jetables détruits, passerelle éteinte." ;;
+        # Une par une : demandées ensemble, systemd ne dit pas à polkit lesquelles, et la règle ci-dessous ne peut que
+        # refuser (« Access denied », reproduit par essai-whonix-droits.nix).
+        rate=0
+        for u in ${lib.concatMapStringsSep " " unitePoste numeros} ${unitePasserelle}; do ${systemctl} stop "$u" || rate=1; done
+        [ "$rate" = 0 ] && echo "Postes jetables détruits, passerelle éteinte." ;;
       redemarrer)
         # Les postes jetables ferment aussi : leur heure et leur liaison sont celles d'avant.
         "$0" arreter && exec "$0" demarrer ;;
@@ -522,12 +525,12 @@ let
         # La mise à jour reste votre geste, dans la machine : rien n'y entre d'ici. Cette commande ouvre la bonne fenêtre
         # et dit quoi taper.
         case "''${2:-}" in
-          passerelle) titre="Vérifier la passerelle" ; quoi="Dans son terminal : updatecheck. S'il en annonce : redémarrez-la, ligne SYSMAINT, puis « Install Updates »" ; geste=ecran ;;
-          poste) titre="Vérifier le navigateur Tor" ; quoi="Dans son terminal : updatecheck. S'il en annonce : redémarrez, ligne SYSMAINT, puis « Install Updates ». Navigateur Tor périmé : update-torbrowser, en session normale" ; geste=modele ;;
+          passerelle) titre="Mises à jour de la passerelle" ; quoi="1. Terminal : updatecheck. 2. S'il y en a : redémarrez-la, SYSMAINT, « Install Updates »." ; geste=ecran ;;
+          poste) titre="Mises à jour du navigateur Tor" ; quoi="1. Terminal : updatecheck. 2. S'il y en a : redémarrez, SYSMAINT, « Install Updates ». 3. En session normale : update-torbrowser." ; geste=modele ;;
           *) echo "Usage : igor-whonix maj passerelle | poste" >&2; exit 2 ;;
         esac
         if [ "$geste" = ecran ] && ! actif ${unitePasserelle}; then "$0" demarrer || exit 1; fi
-        ${pkgs.libnotify}/bin/notify-send -a Igor "$titre" "$quoi. Gardez la fenêtre ouverte jusqu'à la fin." || true
+        ${pkgs.libnotify}/bin/notify-send -a Igor -t 30000 "$titre" "Gardez la fenêtre ouverte jusqu'à la fin. $quoi" || true
         exec "$0" "$geste" ;;
       etat)
         dit() { if actif "$2"; then echo "  $1 : en marche"; else echo "  $1 : à l'arrêt"; fi; }

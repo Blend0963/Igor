@@ -31,6 +31,7 @@ APRES_ECHEC_S = 10
 APRES_REFUS_S = 60
 SONDE_TOUTES_LES_S = 60    # le téléphone et la concentration, relus pour la barre
 SONDE_APRES_ECHEC_S = 15
+SONDE_SONNE_S = 2          # tant qu'il sonne (deux minutes au plus) : « Je l'ai » se voit aussitôt à la barre
 FICHIER_TOUTES_LES_S = 30
 ATTENTES_S = (5, 10, 30, 60)
 TEXTE_MAX = 2000
@@ -186,6 +187,8 @@ class Bureau:
                 telephone = None
             with self._verrou:
                 self._telephone = telephone_propre(telephone)      # jamais la position : elle n'est pas gardée
+            if self._sonne():
+                self._sonde_a = maintenant + SONDE_SONNE_S
             self._dire_lien("relie")
         except (SiteErreur, Silence) as e:
             self._sonde_a = maintenant + SONDE_APRES_ECHEC_S
@@ -193,6 +196,23 @@ class Bureau:
             if code_erreur(e) in ("hors_ligne", "refuse"):
                 with self._verrou:
                     self._telephone = None
+
+    def _sonne(self) -> bool:
+        with self._verrou:
+            return bool(self._telephone and self._telephone.get("sonne"))
+
+    def _poser_sonnerie(self, sonne: bool) -> None:
+        """Le fichier dit tout de suite ce que la personne vient de demander ; la relecture suivante confirme."""
+        with self._verrou:
+            if self._telephone is None:
+                return
+            self._telephone = {**self._telephone, "sonne": sonne}
+            self._sonde_a = self._horloge() + SONDE_SONNE_S
+        self._ecrire_fichier()
+
+    def pause_etat(self) -> float:
+        """Entre deux tics : plus court tant que le téléphone sonne."""
+        return SONDE_SONNE_S if self._sonne() else TIC_S
 
     def _poser_concentration(self, active: bool, jusqua) -> None:
         with self._verrou:
@@ -230,9 +250,9 @@ class Bureau:
 
     # --- les boucles ----------------------------------------------------------
 
-    def boucle_etat(self, arret: threading.Event, pause: float = TIC_S) -> None:
+    def boucle_etat(self, arret: threading.Event, pause: float | None = None) -> None:
         self.tic()
-        while not arret.wait(pause):
+        while not arret.wait(self.pause_etat() if pause is None else pause):
             self.tic()
 
     def traiter(self, nom, data) -> None:
@@ -351,10 +371,13 @@ class Bureau:
 
     def _c_sonner(self, requete, ecrire) -> dict:
         etat = self._site.sonner().get("etat")
+        if etat == "sonne":
+            self._poser_sonnerie(True)
         return {"ok": True, "etat": etat if etat in ("sonne", "injoignable") else "injoignable"}
 
     def _c_silence(self, requete, ecrire) -> dict:
         self._site.silence()
+        self._poser_sonnerie(False)
         return {"ok": True}
 
     def _c_attente(self, requete, ecrire) -> dict:

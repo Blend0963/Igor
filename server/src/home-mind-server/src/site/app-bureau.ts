@@ -25,6 +25,10 @@
  *                                       (`jusqua` est alors l'heure de ce plafond, jamais null) ; 429 au-delà de 4
  *                                       activations par minute ou de 12 par heure (l'arrêt passe toujours)
  *
+ * Et, demandé par un téléphone d'Igor (`phone: "tout"`, 403 sinon) pour lui-même :
+ *
+ *   POST /sonnerie/finie              {} → { ok: true } : « Je l'ai » a été touché, `sonne` retombe tout de suite
+ *
  * La pièce, la recherche dans la maison et l'action (`/bureau/piece`, `/bureau/maison/…`) : app-bureau-maison.ts ;
  * la transcription de la voix (`/bureau/voix`) : app-bureau-voix.ts. Même refus de rôle, posé ici.
  *
@@ -137,6 +141,8 @@ export class Bureau {
   private concentrations = new Map<string, Concentration>();
   /** Par téléphone : jusqu'à quand il sonne (estimé : le site ne sait pas qu'on a touché « Je l'ai »). */
   private sonneries = new Map<string, number>();
+  /** Les téléphones qui ont dit « fini » depuis le dernier ordre de sonner. */
+  private finies = new Set<string>();
   private fraiches = new Map<string, PositionTelephone>();
   private demandes = new Map<string, { a: number; reponse: Promise<ReponsePosition> }>();
   /** Les quotas, par geste et par propriétaire : les heures des gestes de la dernière heure. */
@@ -299,10 +305,12 @@ export class Bureau {
   }
 
   private async sonnerSur(telId: string): Promise<"sonne" | "injoignable"> {
+    this.finies.delete(telId);
     const suivi = this.o.messages.ordreSuivi(telId, { kind: "sonner", value: null }, this.o.sonnerAttenteMs ?? SONNER_ATTENTE_MS);
     if (!suivi) return "injoignable";
     if ((await suivi.resultat) === "accuse") {
-      this.sonneries.set(telId, this.now() + SONNERIE_MS);
+      // « Je l'ai » a pu arriver avant l'accusé : il a sonné, mais c'est déjà fini.
+      if (!this.finies.delete(telId)) this.sonneries.set(telId, this.now() + SONNERIE_MS);
       return "sonne";
     }
     // Sans accusé : l'ordre resterait rejouable 2 minutes. Retiré : le téléphone ne sonnera pas en revenant.
@@ -330,6 +338,12 @@ export class Bureau {
     this.o.messages.order(tel.id, { kind: "silence", value: null });
     this.sonneries.delete(tel.id);
     return true;
+  }
+
+  /** Le téléphone dit lui-même que sa sonnerie est finie (« Je l'ai ») : la sienne, jamais celle d'un autre. */
+  sonnerieFinie(telId: string): void {
+    this.finies.add(telId);
+    this.sonneries.delete(telId);
   }
 
   /** Pose ou retire « sonner dès qu'il revient » ; undefined sans téléphone, « trop » au-delà de 10 par minute ou de 30 par heure. */
@@ -572,6 +586,19 @@ export function appBureauRoutes(router: Router, options: AppBureauOptions): void
   };
   router.use("/bureau", (req: Request, res: Response, next) => { if (permis(req, res)) next(); });
   if (!bureau) return;
+
+  // Le seul geste du téléphone lui-même : un téléphone d'Igor, pour sa propre sonnerie (l'appareil est celui de la signature).
+  router.post("/sonnerie/finie", (req: Request, res: Response) => {
+    const { device, role } = who(req);
+    if (role.phone !== "tout") {
+      options.log(`[app] ${device.id} (${role.name}): REFUSÉ sonnerie/finie (pas un téléphone d'Igor)`);
+      res.status(403).json({ error: "not allowed" });
+      return;
+    }
+    if (!videSchema.safeParse(options.bodyOf(req) ?? {}).success) { res.status(400).json({ error: "bad request" }); return; }
+    bureau.sonnerieFinie(device.id);
+    res.json({ ok: true });
+  });
 
   gestesTelephone(router, bureau, {
     qui: (req) => who(req).device.owner,

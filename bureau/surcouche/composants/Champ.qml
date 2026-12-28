@@ -2,8 +2,8 @@ import QtQuick
 import qs
 
 // Le champ de saisie, une pilule mate, avec son bouton rond à droite. Le texte saisi reste du texte brut.
-// Avec `micro`, le bouton devient un micro tant que le champ est vide : appui maintenu = `voixDebut`, relâché =
-// `voixFin` (c'est le volet qui décide quoi en faire).
+// Avec `micro`, le bouton devient un micro tant que le champ est vide : enfoncé = `voixDebut`, relâché =
+// `voixFin` (c'est le volet qui décide quoi en faire : un clic, ou une touche tenue).
 Item {
     id: champ
     property alias texte: saisie.text
