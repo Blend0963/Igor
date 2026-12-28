@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { bourse, viderCacheBourse } from "./bourse.js";
-import { fondsDe, GARDE_FONDS_MS, isinDe, lireDate, lireRecherche, ouvrirFonds, REESSAI_FONDS_MS, viderCacheFonds } from "./bourse-fonds.js";
+import { fondsDe, GARDE_FONDS_MS, isinDe, lireDate, lireRecherche, ouvrirFonds, REESSAI_FONDS_MS, REESSAI_VIDE_MS, viderCacheFonds } from "./bourse-fonds.js";
 import { chercherValeurs, viderCacheRecherche } from "./bourse-recherche.js";
 import { serieBourse, viderCacheSerie } from "./bourse-serie.js";
 import type { Resultat } from "../site/lecture/fetch-sur.js";
@@ -74,6 +74,21 @@ describe("la lecture des pages", () => {
     const n = p.appels.length;
     await fondsDe(ISIN, d); expect(p.appels).toHaveLength(n);
     t += REESSAI_FONDS_MS; await fondsDe(ISIN, d); expect(p.appels.length).toBeGreaterThan(n);
+  });
+});
+
+describe("plusieurs écrans à la fois", () => {
+  it("demandé trois fois ensemble : lu une seule fois, la même valeur pour tous", async () => {
+    const p = pages(), d = { lire: p.lirePage, maintenant };
+    const r = await Promise.all([fondsDe(ISIN, d), fondsDe(ISIN, d), fondsDe(ISIN, d)]);
+    expect(r.map((f) => f?.cours)).toEqual([1234.56, 1234.56, 1234.56]);
+    expect(p.appels).toHaveLength(2);
+  });
+  it("première lecture en échec : redemandé une minute plus tard, pas dix", async () => {
+    const p = pages(); p.etat.panne = true;
+    expect(await fondsDe(ISIN, { lire: p.lirePage, maintenant })).toBeUndefined();
+    p.etat.panne = false;
+    expect((await fondsDe(ISIN, { lire: p.lirePage, maintenant: () => MAINTENANT + REESSAI_VIDE_MS }))?.cours).toBe(1234.56);
   });
 });
 

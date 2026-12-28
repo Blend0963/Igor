@@ -16,8 +16,15 @@ def test_bourse_reduite_et_sans_rien_d_inconnu(tmp_path):
     r = b.c("bourse", "bourse")
     assert set(r) == {"ok", "valeurs", "favoris", "introuvables", "periodes"} and len(r["valeurs"]) == 8 and len(r["favoris"]) == 8
     v = r["valeurs"][0]
-    assert set(v) == {"nom", "symbole", "cours", "devise", "variation", "ouvert", "mini"} and len(v["mini"]) == 60 and "\x1b" not in v["nom"]
+    assert set(v) == {"nom", "symbole", "cours", "devise", "variation", "ouvert", "valeur_du", "mini"} and v["valeur_du"] is None and len(v["mini"]) == 60 and "\x1b" not in v["nom"]
     assert r["periodes"] == ["jour", "3jours", "semaine", "mois", "6mois", "an", "5ans"]
+
+
+def test_bourse_la_date_d_un_fonds_non_cote_et_rien_d_autre(tmp_path):
+    b = Banc(tmp_path)
+    fonds = {"nom": "Fonds A1", "symbole": "FR0000000010", "cours": 105.9, "devise": "EUR", "variation_pct": None, "ouvert": False, "mini": []}
+    b.pose("GET", "/site/app/bourse", {"ok": True, "valeurs": [{**fonds, "valeur_du": "2026-09-30"}, {**fonds, "valeur_du": "2026-09-30\n" + HOSTILE}, {**fonds, "valeur_du": 3}]})
+    assert [v["valeur_du"] for v in b.c("bourse", "bourse")["valeurs"]] == ["2026-09-30", None, None]
 
 
 def test_bourse_serie_bornee_et_periode_fermee(tmp_path):

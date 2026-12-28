@@ -1,9 +1,10 @@
-## 0.120.1 — Bourse : la valeur des fonds non cotés revient
+## 0.120.1 — Bourse : la valeur des fonds non cotés
 
-Une mise à jour du cœur d'Igor ; rien à changer dans vos valeurs suivies.
+Le cœur d'Igor et le bureau du portable : mettez les deux à jour. Rien à changer dans vos valeurs suivies.
 
-- **Un fonds suivi par son code ISIN retrouve sa valeur** quand Yahoo Finance connaît ce code sans en donner le cours : Igor la lit alors sur Boursorama.
-- **La dernière valeur connue survit à un redémarrage d'Igor.** Si Boursorama ne répond pas, elle reste affichée avec sa date.
+- **La valeur d'un fonds suivi par son code ISIN tient mieux.** Boursorama n'est plus demandé plusieurs fois en même temps ; si la première lecture échoue, Igor réessaie au bout d'une minute, plus au bout de dix ; et la dernière valeur connue, avec sa date, survit à un redémarrage.
+- Si Yahoo Finance connaît un code sans en donner le cours, la valeur est lue sur Boursorama.
+- **La page Bourse du portable** montre le jour de la valeur d'un fonds (« au 30/09/2026 ») et son nom dans le portefeuille. Un cours qui manque se dit « Cours indisponible », plus « Aucune valeur ». « Ne plus suivre » marche aussi pour un fonds.
 - Si Boursorama répond sans valeur lisible, le journal d'Igor le dit.
 
 ## 0.120.0 — Le bureau du portable, refait en relief

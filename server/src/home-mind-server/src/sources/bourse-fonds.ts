@@ -13,14 +13,18 @@ import { lireSur } from "../site/lecture/fetch-sur.js";
 import { DELAI_LECTURE_MS, type Lire } from "./lecture.js";
 
 export const GARDE_FONDS_MS = 24 * 3_600_000;
-/** Après un échec ou un code inconnu, on ne redemande pas avant dix minutes. */
+/** Après un échec ou un code inconnu, on ne redemande pas avant dix minutes ; une seule tant qu'aucune valeur n'est connue. */
 export const REESSAI_FONDS_MS = 10 * 60_000;
+export const REESSAI_VIDE_MS = 60_000;
 const SITE = "https://www.boursorama.com";
 
 export interface Fonds { isin: string; nom: string; devise: string; cours: number; date: number }
 
 const cache = new Map<string, { jusqua: number; fonds: Fonds | undefined }>();
+/** Une seule lecture à la fois par code : la liste, la courbe et le portefeuille le demandent ensemble. */
+const enCours = new Map<string, Promise<Fonds | undefined>>();
 export function viderCacheFonds(): void {
+  enCours.clear();
   cache.clear();
 }
 
@@ -103,7 +107,14 @@ export async function fondsDe(isin: string, d: { lire?: Lire; maintenant?: () =>
   const now = (d.maintenant ?? Date.now)();
   const hit = cache.get(isin);
   if (hit && now < hit.jusqua) return hit.fonds;
-  const lire = d.lire ?? lireParDefaut;
+  const deja = enCours.get(isin);
+  if (deja) return deja;
+  const lecture = lireFonds(isin, now, d.lire ?? lireParDefaut, hit?.fonds).finally(() => { if (enCours.get(isin) === lecture) enCours.delete(isin); });
+  enCours.set(isin, lecture);
+  return lecture;
+}
+
+async function lireFonds(isin: string, now: number, lire: Lire, connu: Fonds | undefined): Promise<Fonds | undefined> {
   const page = async (chemin: string): Promise<string> => {
     const r = await lire(SITE + chemin);
     if (!r.ok) throw new Error(r.raison);
@@ -119,7 +130,7 @@ export async function fondsDe(isin: string, d: { lire?: Lire; maintenant?: () =>
     console.warn(`[bourse] la valeur d'un fonds n'a pas pu être lue : ${(e as Error).message}`);
   }
   if (cache.size > 100) cache.clear();
-  cache.set(isin, { jusqua: now + (fonds ? GARDE_FONDS_MS : REESSAI_FONDS_MS), fonds: fonds ?? hit?.fonds });
+  cache.set(isin, { jusqua: now + (fonds ? GARDE_FONDS_MS : connu ? REESSAI_FONDS_MS : REESSAI_VIDE_MS), fonds: fonds ?? connu });
   if (fonds) garderFonds();
-  return fonds ?? hit?.fonds;
+  return fonds ?? connu;
 }

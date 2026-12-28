@@ -1,5 +1,7 @@
 """La page « Bourse » : les valeurs suivies, la courbe d'une valeur, chercher et suivre, les titres d'une valeur, et le
 portefeuille EN LECTURE (aucune commande ne l'écrit). Aucun lien ne passe : un titre est un texte, sa source, son heure."""
+import re
+
 from .commun import arguments, elements, ligne, liste, naturel, nombre, objet, parmi, texte
 
 PERIODES = ("jour", "3jours", "semaine", "mois", "6mois", "an", "5ans")
@@ -8,6 +10,7 @@ NOM_MAX = 40
 POINTS_MAX = 600
 MINI_MAX = 60
 PRIX = 1e12
+JOUR = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
 def _echantillon(points: list, maxi: int) -> list:
@@ -23,7 +26,7 @@ def _valeur(v):
         return None
     mini = [x for x in (v.get("mini") if isinstance(v.get("mini"), list) else [])[:4000] if nombre(x, 0, PRIX) is not None]
     return {"nom": ligne(v["nom"], NOM_MAX), "symbole": ligne(v.get("symbole"), 20), "cours": v["cours"], "devise": ligne(v.get("devise"), 8),
-            "variation": nombre(v.get("variation_pct"), -1000, 100000), "ouvert": v.get("ouvert") is True, "mini": _echantillon(mini, MINI_MAX)}
+            "variation": nombre(v.get("variation_pct"), -1000, 100000), "ouvert": v.get("ouvert") is True, "valeur_du": v["valeur_du"] if isinstance(v.get("valeur_du"), str) and JOUR.fullmatch(v["valeur_du"]) else None, "mini": _echantillon(mini, MINI_MAX)}
 
 
 def _noms(v, maxi: int = VALEURS_MAX) -> list:
