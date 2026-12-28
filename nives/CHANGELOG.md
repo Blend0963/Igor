@@ -1,3 +1,11 @@
+## 0.120.1 — Bourse : la valeur des fonds non cotés revient
+
+Une mise à jour du cœur d'Igor ; rien à changer dans vos valeurs suivies.
+
+- **Un fonds suivi par son code ISIN retrouve sa valeur** quand Yahoo Finance connaît ce code sans en donner le cours : Igor la lit alors sur Boursorama.
+- **La dernière valeur connue survit à un redémarrage d'Igor.** Si Boursorama ne répond pas, elle reste affichée avec sa date.
+- Si Boursorama répond sans valeur lisible, le journal d'Igor le dit.
+
 ## 0.120.0 — Le bureau du portable, refait en relief
 
 Le bureau du portable, et le cœur d'Igor, pour son bouton « Arrêter » et la conversation générale : mettez les deux à jour. Le verre reste ; les boutons, les curseurs et les champs prennent un relief doux, partout, écran verrouillé compris.

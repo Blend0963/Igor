@@ -1,6 +1,9 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { bourse, viderCacheBourse } from "./bourse.js";
-import { fondsDe, GARDE_FONDS_MS, isinDe, lireDate, lireRecherche, REESSAI_FONDS_MS, viderCacheFonds } from "./bourse-fonds.js";
+import { fondsDe, GARDE_FONDS_MS, isinDe, lireDate, lireRecherche, ouvrirFonds, REESSAI_FONDS_MS, viderCacheFonds } from "./bourse-fonds.js";
 import { chercherValeurs, viderCacheRecherche } from "./bourse-recherche.js";
 import { serieBourse, viderCacheSerie } from "./bourse-serie.js";
 import type { Resultat } from "../site/lecture/fetch-sur.js";
@@ -24,11 +27,14 @@ function pages(o: { recherche?: string; fiche?: string } = {}) {
   };
   return { lirePage, appels, etat };
 }
-function yahoo(quotes: unknown[] = []) {
+function yahoo(quotes: unknown[] = [], cours?: number) {
   const appels: string[] = [];
   const lire = async (url: string): Promise<Resultat> => {
     appels.push(url);
-    if (!url.includes("/v1/finance/search")) return { ok: false, raison: "statut" };
+    if (!url.includes("/v1/finance/search")) {
+      if (cours === undefined) return { ok: false, raison: "statut" };
+      return { ok: true, url, type: "application/json", corps: Buffer.from(JSON.stringify({ chart: { result: [{ meta: { regularMarketPrice: cours || undefined, currency: "EUR" } }] } })) };
+    }
     return { ok: true, url, type: "application/json", corps: Buffer.from(JSON.stringify({ quotes })) };
   };
   return { lire, appels };
@@ -80,7 +86,7 @@ describe("la Bourse par un code ISIN", () => {
   });
   it("un code que Yahoo connaît reste chez Yahoo ; un nom ordinaire n'ouvre jamais Boursorama", async () => {
     const p = pages();
-    const r = await chercherValeurs(ISIN, { lire: yahoo([{ symbol: "AI.PA", quoteType: "EQUITY", shortname: "Air Liquide" }]).lire, lirePage: p.lirePage, maintenant });
+    const r = await chercherValeurs(ISIN, { lire: yahoo([{ symbol: "AI.PA", quoteType: "EQUITY", shortname: "Air Liquide" }], 180).lire, lirePage: p.lirePage, maintenant });
     expect(r).toMatchObject([{ valeur: "AI.PA" }]);
     await chercherValeurs("zzzz", { lire: yahoo().lire, lirePage: p.lirePage, maintenant });
     expect(p.appels).toHaveLength(0);
@@ -103,5 +109,47 @@ describe("la Bourse par un code ISIN", () => {
     const vide = { lire: yahoo().lire, lirePage: pages({ recherche: "" }).lirePage, maintenant };
     expect(await chercherValeurs(ISIN, vide)).toEqual([]);
     expect(await serieBourse(ISIN, "jour", vide)).toHaveProperty("erreur");
+  });
+});
+
+describe("Yahoo connaît le code mais n'en donne aucun cours", () => {
+  const muet = [{ symbol: "0P0000TEST.F", quoteType: "MUTUALFUND", shortname: "Fonds muet" }];
+  it.each([["refusé", undefined], ["vide", 0]])("cours %s : la valeur vient de Boursorama, partout", async (_nom, cours) => {
+    const d = { lire: yahoo(muet, cours).lire, lirePage: pages().lirePage, maintenant };
+    expect(await serieBourse(ISIN, "jour", d)).toMatchObject({ symbole: ISIN, cours: 1234.56, valeur_du: "2026-06-30" });
+    expect(await bourse([ISIN], d)).toMatchObject({ cotes: [{ cours: 1234.56 }] });
+    expect(await chercherValeurs(ISIN, d)).toMatchObject([{ valeur: ISIN, type: "fonds" }]);
+  });
+  it("Yahoo donne un cours : il reste la source, Boursorama n'est pas ouvert", async () => {
+    const p = pages();
+    expect(await serieBourse(ISIN, "jour", { lire: yahoo(muet, 99).lire, lirePage: p.lirePage, maintenant })).toMatchObject({ cours: 99 });
+    expect(p.appels).toHaveLength(0);
+  });
+});
+
+describe("la dernière valeur survit à un redémarrage", () => {
+  let dossier: string;
+  beforeEach(() => { dossier = mkdtempSync(path.join(tmpdir(), "fonds-")); });
+  afterEach(() => { ouvrirFonds(undefined); rmSync(dossier, { recursive: true, force: true }); });
+  it("relue avec sa date si Boursorama est muet, puis remplacée dès qu'il répond", async () => {
+    const f = path.join(dossier, "fonds.json");
+    ouvrirFonds(f);
+    const lu = await fondsDe(ISIN, { lire: pages().lirePage, maintenant });
+    viderCacheFonds(); ouvrirFonds(f);
+    const p = pages({ fiche: fiche(ISIN, "30/09/2026") }); p.etat.panne = true;
+    expect(await fondsDe(ISIN, { lire: p.lirePage, maintenant })).toEqual(lu);
+    p.etat.panne = false;
+    expect((await fondsDe(ISIN, { lire: p.lirePage, maintenant: () => MAINTENANT + REESSAI_FONDS_MS }))?.date).toBe(Date.UTC(2026, 8, 30));
+    expect(JSON.parse(readFileSync(f, "utf8"))[0].date).toBe(Date.UTC(2026, 8, 30));
+  });
+  it("un fichier abîmé, absent ou de mauvaise forme est ignoré", async () => {
+    const f = path.join(dossier, "fonds.json"), panne = async (): Promise<Resultat> => ({ ok: false, raison: "statut" });
+    for (const x of ["{", "null", JSON.stringify([{ isin: ISIN, nom: "x", devise: "EUR", cours: "1", date: 1 }, null])]) {
+      viderCacheFonds(); writeFileSync(f, x); ouvrirFonds(f);
+      expect(await fondsDe(ISIN, { lire: panne, maintenant })).toBeUndefined();
+    }
+    ouvrirFonds(path.join(dossier, "absent", "fonds.json"));
+    viderCacheFonds();
+    expect((await fondsDe(ISIN, { lire: pages().lirePage, maintenant }))?.cours).toBe(1234.56);
   });
 });

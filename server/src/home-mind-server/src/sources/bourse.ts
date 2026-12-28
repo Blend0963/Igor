@@ -85,19 +85,17 @@ export interface DepsBourse {
 }
 
 /**
- * Un code ISIN (ou le nom d'un fonds déjà lu) : le symbole de Yahoo s'il le connaît, sinon le fonds lui-même
- * (sources/bourse-fonds.ts). undefined : ce n'est pas un code, ou personne ne le connaît.
+ * Un code ISIN (ou le nom d'un fonds déjà lu) : le symbole de Yahoo s'il en donne vraiment un cours, sinon le fonds
+ * lui-même (sources/bourse-fonds.ts) : Yahoo connaît parfois le code d'un fonds non coté sans en avoir la valeur. undefined : ce n'est pas un code, ou personne ne le connaît.
  */
 export async function parIsin(entree: string, d: DepsBourse): Promise<{ symbole: string } | { fonds: Fonds } | undefined> {
   const deja = isinDuNom(entree.trim());
   const isin = deja ?? isinDe(entree);
   if (!isin) return undefined;
-  if (!deja) {
-    const symbole = await symboleIsin(isin, d).catch(() => undefined);
-    if (symbole) return { symbole };
-  }
+  const symbole = deja ? undefined : await symboleIsin(isin, d).catch(() => undefined);
+  if (symbole && await coteDe(symbole, d, (d.maintenant ?? Date.now)()).catch(() => undefined)) return { symbole };
   const fonds = await fondsDe(isin, { ...(d.lirePage ? { lire: d.lirePage } : {}), ...(d.maintenant ? { maintenant: d.maintenant } : {}) });
-  return fonds ? { fonds } : undefined;
+  return fonds ? { fonds } : symbole ? { symbole } : undefined;
 }
 export const jourDe = (t: number): string => new Date(t).toISOString().slice(0, 10);
 const isins = new Map<string, { t: number; symbole: string | undefined }>();
