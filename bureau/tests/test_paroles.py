@@ -106,6 +106,8 @@ def test_le_micro_marche_d_un_simple_clic():
     voix = (RACINE / "surcouche" / "services" / "Voix.qml").read_text()
     assert volet.count("onVoixDebut: Voix.appui()") == volet.count("onVoixFin: { Voix.relache()") == 2
     assert 'if (libre && panneau !== "volet"' in voix          # refermé : le micro aussi
+    assert volet.count('onValide: t => { Voix.couper("")') == 2         # on écrit : le micro se ferme
+    assert "onTriggered: voix.tropLong()" in voix and 'if (libre) couper(' in voix      # oublié ouvert : rien ne part
 
 
 def test_pas_de_wayland_force_sur_les_flatpak():

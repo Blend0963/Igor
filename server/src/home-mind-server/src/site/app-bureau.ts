@@ -141,6 +141,8 @@ export class Bureau {
   private concentrations = new Map<string, Concentration>();
   /** Par téléphone : jusqu'à quand il sonne (estimé : le site ne sait pas qu'on a touché « Je l'ai »). */
   private sonneries = new Map<string, number>();
+  /** Les téléphones qui ont dit « fini » depuis le dernier ordre de sonner. */
+  private finies = new Set<string>();
   private fraiches = new Map<string, PositionTelephone>();
   private demandes = new Map<string, { a: number; reponse: Promise<ReponsePosition> }>();
   /** Les quotas, par geste et par propriétaire : les heures des gestes de la dernière heure. */
@@ -303,10 +305,12 @@ export class Bureau {
   }
 
   private async sonnerSur(telId: string): Promise<"sonne" | "injoignable"> {
+    this.finies.delete(telId);
     const suivi = this.o.messages.ordreSuivi(telId, { kind: "sonner", value: null }, this.o.sonnerAttenteMs ?? SONNER_ATTENTE_MS);
     if (!suivi) return "injoignable";
     if ((await suivi.resultat) === "accuse") {
-      this.sonneries.set(telId, this.now() + SONNERIE_MS);
+      // « Je l'ai » a pu arriver avant l'accusé : il a sonné, mais c'est déjà fini.
+      if (!this.finies.delete(telId)) this.sonneries.set(telId, this.now() + SONNERIE_MS);
       return "sonne";
     }
     // Sans accusé : l'ordre resterait rejouable 2 minutes. Retiré : le téléphone ne sonnera pas en revenant.
@@ -338,6 +342,7 @@ export class Bureau {
 
   /** Le téléphone dit lui-même que sa sonnerie est finie (« Je l'ai ») : la sienne, jamais celle d'un autre. */
   sonnerieFinie(telId: string): void {
+    this.finies.add(telId);
     this.sonneries.delete(telId);
   }
 

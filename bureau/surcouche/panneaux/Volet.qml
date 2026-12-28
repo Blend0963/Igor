@@ -79,7 +79,7 @@ Panneau {
                 actif: Igor.present
                 micro: Voix.possible || Voix.etat !== ""
                 ecoute: Voix.ecoute
-                onValide: t => { vider(); Fils.demander(t); }
+                onValide: t => { Voix.couper(""); vider(); Fils.demander(t); }
                 onVoixDebut: Voix.appui()
                 onVoixFin: { Voix.relache(); prendre(); }
             }
@@ -455,7 +455,7 @@ Panneau {
                 actif: !Fils.occupe && !Fils.charge && Igor.present
                 micro: Voix.possible || Voix.etat !== ""
                 ecoute: Voix.ecoute
-                onValide: t => { vider(); Fils.demander(t); }
+                onValide: t => { Voix.couper(""); vider(); Fils.demander(t); }
                 onVoixDebut: Voix.appui()
                 onVoixFin: { Voix.relache(); prendre(); }
             }

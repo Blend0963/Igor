@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import express from "express";
 import type { AddressInfo } from "node:net";
 import { mkdtempSync, readFileSync, statSync } from "node:fs";
@@ -156,6 +156,21 @@ describe("le PC, appareil d'Igor (rôle bureau)", () => {
     expect((await json(await pc("GET", "/bureau/telephone"))).body.sonne).toBe(true);
     expect(await json(await tel("POST", "/sonnerie/finie", {}))).toEqual({ status: 200, body: { ok: true } });
     expect((await json(await pc("GET", "/bureau/telephone"))).body.sonne).toBe(false);
+    f.fermer();
+  });
+
+  it("« Je l'ai » arrivé avant l'accusé : la sonnerie n'est pas affichée ; la suivante l'est", async () => {
+    const pc = await b.device("bureau", "PC", "fini");
+    const tel = await b.device("telephone", "Tel", "fini");
+    const enCours = pc("POST", "/bureau/telephone/sonner", {});
+    await vi.waitFor(() => expect(b.messages.pending(tel.id)).toHaveLength(1));
+    await tel("POST", "/sonnerie/finie", {});
+    const f = fluxQuiAcquitte(b, tel.id);
+    b.messages.ack(tel.id, b.messages.pending(tel.id).map((o) => String(o.data.id)));
+    await enCours;
+    expect((await json(await pc("GET", "/bureau/telephone"))).body.sonne).toBe(false);
+    await pc("POST", "/bureau/telephone/sonner", {});
+    expect((await json(await pc("GET", "/bureau/telephone"))).body.sonne).toBe(true);
     f.fermer();
   });
 

@@ -92,6 +92,8 @@ Singleton {
             }, 3000);
         }
     }
+    // Au bout de la durée : tenu, ce qui est dit part ; ouvert d'un clic (peut-être par erreur), rien ne part tout seul.
+    function tropLong() { if (libre) couper("Écoute arrêtée au bout de 30 secondes. Rien n'est envoyé."); else fin(); }
     // Le geste local « touche relâchée ».
     function fin() {
         if (etat === "attente") { avant.stop(); _tour++; etat = ""; if (!_echu) Bureau.ouvrir("volet"); return; }      // un simple appui : écrire
@@ -113,7 +115,7 @@ Singleton {
             voix.ouvrir();          // si le service n'a pas encore répondu, c'est sa réponse qui ouvrira (ou non)
         }
     }
-    Timer { id: duree; interval: voix.dureeMax; onTriggered: voix.fin() }
+    Timer { id: duree; interval: voix.dureeMax; onTriggered: voix.tropLong() }
     Timer { id: dernier; interval: 2000; onTriggered: enregistreur.running = false }
 
     Process {
