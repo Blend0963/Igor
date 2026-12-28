@@ -326,6 +326,7 @@ let
       hl.config({ general = { resize_on_border = true, extend_border_grab_area = 12, hover_icon_on_border = true } })
     end)
 
+    ${import ./fenetres.nix { inherit config lib pkgs; }}
     ---------------------------------------------------------------- raccourcis : système
     hl.bind("SUPER + Return", lancer(${q (lib.getExe cfg.terminal)}))
     hl.bind("SUPER + E", lancer(${q (lib.getExe cfg.fichiers)}))

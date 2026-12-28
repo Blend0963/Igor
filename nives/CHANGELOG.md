@@ -17,6 +17,11 @@ Le bureau du portable, et le cœur d'Igor, pour son bouton « Arrêter » et la 
 - **Batterie dans la barre** : le chiffre est toujours noir ; la partie vide est plus claire pour qu'il s'y lise.
 - **La conversation générale montre aussi ce qui s'est dit ailleurs** : au téléphone, en voiture, au mur et à la voix dans la maison, dans l'ordre des heures. « Mur » et « Maison » marquent ce qui vient de là quand Igor ne sait pas que c'est vous : il le montre, sans s'en servir pour la suite. Ce qui est dit en mode invité, ou par une voix qu'Igor ne reconnaît pas, n'y est jamais ; sans ces deux protections, les paroles d'un visiteur peuvent y figurer. Tout disparaît du portable quand l'écran se verrouille.
 - **Les fenêtres en verre restent lisibles devant une page blanche.** Le verre fume davantage quand ce qui est derrière est clair ; il garde sa couleur et sa transparence.
+- **Le navigateur isolé est net, et en AZERTY.** Il prend le clavier du bureau et la finesse de l'écran où il s'ouvre (déplacé sur un écran d'une autre échelle, rouvrez-le).
+- **Copier-coller avec le navigateur isolé : Super + Maj + C.** Copiez sur le bureau, faites Super + Maj + C, puis Ctrl + V dans le navigateur isolé. Dans l'autre sens, copiez dans le navigateur isolé et refaites Super + Maj + C sans changer de fenêtre (c'est celle sous la souris qui compte). Du texte seulement ; `navigateurIsole.pressePapiers` doit être allumé.
+- **Ce qui est isolé porte un liseré de couleur** : vert pour le navigateur isolé, rouge pour la machine jetable, ambre pour Whonix, blanc pour vos machines (Boxes). En plein écran, il disparaît.
+- **Les applications X11 sont nettes.** La plupart se mettent d'elles-mêmes à la bonne taille ; une vieille application peut s'afficher petite. Avec un second écran moins agrandi, elles y paraissent plus grosses. Pour revenir en arrière : `igor.bureau.x11Net = false;`. Fermez puis rouvrez la session après la mise à jour.
+- **Le tunnel coupé reste coupé pendant une mise à jour.** Elle le remontait sans rien dire, et l'écran l'affichait toujours « Désactivé ». Une mise en veille, elle, le remet toujours en place, par sécurité.
 - La page Téléphone donne la position en texte ; il n'y a pas encore de carte.
 
 ## 0.119.2 — Les applications se rouvrent, et le micro marche d'un clic

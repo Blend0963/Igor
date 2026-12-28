@@ -52,6 +52,9 @@ fi
   echo "COURANT $(ls "$XDG_RUNTIME_DIR" | tr '\n' ' ')"
   [ -S "$XDG_RUNTIME_DIR/wayland-0" ] && echo "ECRAN oui"
   echo "PRISE $(stat -c %i "$XDG_RUNTIME_DIR/wayland-0")"
+  echo "ECRAN_TAILLE $(wayland-info 2>/dev/null | grep -o "width: [0-9]* px, height: [0-9]* px" | head -n 1)"
+  wev -M "$XDG_RUNTIME_DIR/clavier" > /dev/null 2>&1 & w=$!; sleep 2; kill $w 2>/dev/null
+  echo "CLAVIER $(grep -a -m1 "key <AD01>" "$XDG_RUNTIME_DIR/clavier" 2>/dev/null | tr -s "[:space:]" " ")"; rm -f "$XDG_RUNTIME_DIR/clavier"
   echo "PROTOCOLES $(wayland-info 2>/dev/null | grep -o "interface: '[a-z0-9_]*'" | cut -d"'" -f2 | sort -u | tr '\n' ' ')"
   echo "TMP [$(ls -A /tmp | tr '\n' ' ')]"
   echo "UTILISATEUR [$(cat "$HOME/.config/user-dirs.dirs" 2>/dev/null)] $(stat -c %F "$HOME/.config/user-dirs.dirs" 2>/dev/null)"
@@ -121,7 +124,7 @@ construire() { # $1 : la commande voulue ; $2 : des réglages de plus ; le reste
   nix build --no-link --print-out-paths --impure --expr "
     let f = builtins.getFlake \"path:$bureau\"; in
     (f.nixosConfigurations.exemple.extendModules { modules = [ ({ pkgs, lib, ... }: {
-      igor.portable.navigateurIsole.commande = [ \"\${pkgs.bash}/bin/bash\" \"-c\" (\"export PATH=\${pkgs.coreutils}/bin:\${pkgs.gnugrep}/bin:\${pkgs.wayland-utils}/bin:\${pkgs.wl-clipboard}/bin:\${pkgs.pulseaudio}/bin\n\" + builtins.readFile $t/sonde-nav.sh) \"sonde\" ];
+      igor.portable.navigateurIsole.commande = [ \"\${pkgs.bash}/bin/bash\" \"-c\" (\"export PATH=\${pkgs.coreutils}/bin:\${pkgs.gnugrep}/bin:\${pkgs.wayland-utils}/bin:\${pkgs.wl-clipboard}/bin:\${pkgs.pulseaudio}/bin:\${pkgs.wev}/bin\n\" + builtins.readFile $t/sonde-nav.sh) \"sonde\" ];
       igor.portable.navigateurIsole.lecteurSon = [ \"\${pkgs.bash}/bin/bash\" \"-c\" \"exec \${pkgs.coreutils}/bin/cat > \\\"\$IGOR_ESSAI_SON\\\"\" ];
       igor.portable.machineJetable.lanceur = lib.mkDefault \"\${pkgs.writeShellScript \"sonde-vm\" (\"export PATH=\${pkgs.coreutils}/bin:\${pkgs.gnugrep}/bin:\${pkgs.wayland-utils}/bin:\${pkgs.python3}/bin\n\" + builtins.readFile $t/sonde-vm.sh)}\";
     }) ({ pkgs, lib, ... }: { ${2:-} }) ]; }).config.igor.portable.cloisons.commandes.$1"
@@ -147,7 +150,8 @@ chmod 700 "$XDG_RUNTIME_DIR"
 echo cle > "$HOME/.ssh/id_ed25519"; echo cle > "$HOME/.gnupg/private"; echo cle > "$HOME/.config/igor/cle.json"
 echo x > "$HOME/Documents/releve.pdf"; echo x > "$XDG_RUNTIME_DIR/igor/prise"; echo x > "$XDG_RUNTIME_DIR/hypr/socket"
 echo "les clés autorisées" > "$HOME/.ssh/authorized_keys"
-printf 'output HEADLESS-1 resolution 1280x720\n' > "$t/sway.conf"
+# Un bureau agrandi à 150 % : le navigateur doit dessiner avec tous les points de l'écran (sinon il est flou).
+printf 'output HEADLESS-1 resolution 1440x900 scale 1.5\ndefault_border none\n' > "$t/sway.conf"
 WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 "$outils/bin/sway" -c "$t/sway.conf" > "$t/sway.log" 2>&1 &
 P=$!; sleep 4
 WAYLAND_DISPLAY="$(ls "$XDG_RUNTIME_DIR" | grep -m1 '^wayland-[0-9]*$')"
@@ -172,7 +176,7 @@ base="$HOME/.local/share/igor/navigateur-isole"; r="$base/Téléchargements/rapp
 mkdir -p "$base/profil/.config"; chmod -R go-rwx "$HOME/.local"
 ln -s ../../../../../../.ssh/authorized_keys "$base/profil/.config/user-dirs.dirs"
 [ "$(cat "$base/profil/.config/user-dirs.dirs")" = "les clés autorisées" ] || rate "le lien de l'essai ne mène pas au fichier visé"
-export IGOR_ESSAI_SON="$t/son-recu"
+export IGOR_ESSAI_SON="$t/son-recu" IGOR_ESSAI_ECHELLE=1.5
 # Les prises et les tuyaux de la session AVANT : tout ce que les cloisons ouvrent doit naître dans « igor-cloisons »,
 # le dossier que le service d'Igor ne voit pas (service.nix : InaccessiblePaths).
 prises() { find "$XDG_RUNTIME_DIR" \( -type s -o -type p \) -not -path "$XDG_RUNTIME_DIR/igor-cloisons/*" | sort; }
@@ -185,6 +189,8 @@ i=0; while [ ! -f "$r" ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i + 1)); done
 [ "$(prises)" = "$prises_avant" ] && [ -S "$cloisons/navigateur-isole/$(cat "$cloisons/navigateur-isole/ecran" 2>/dev/null)" ] && [ "$(stat -c %a "$cloisons")" = 700 ] \
   && bon "navigateur ouvert : sa prise d'écran et son tuyau de son sont dans « igor-cloisons » (700), rien de neuf ailleurs dans la session" \
   || rate "le navigateur isolé ouvre une prise hors de « igor-cloisons » : $(prises | grep -vxF "$prises_avant" | tr '\n' ' ')"
+noms_fenetres="$(SWAYSOCK="$(ls "$XDG_RUNTIME_DIR"/sway-ipc* | head -n 1)" "$outils/bin/swaymsg" -t get_tree | grep -o '"app_id": "[^"]*"')"
+[ "$noms_fenetres" = '"app_id": "igor-navigateur-isole"' ] && bon "la fenêtre s'appelle « igor-navigateur-isole » (son liseré)" || rate "nom de la fenêtre du navigateur isolé : $noms_fenetres"
 printf 'un texte ordinaire' | "$outils/bin/wl-copy" --type text/plain; sleep 1
 "$pp" depuis > "$t/pp.log" 2>&1 && pris="$("$outils/bin/wl-paste" -n 2>/dev/null)" || pris="(échec : $(cat "$t/pp.log"))"
 sleep 1; historique="$("$outils/bin/cliphist" list 2>/dev/null)"
@@ -214,6 +220,8 @@ if [ -f "$r" ]; then
     *) rate "l'historique du presse-papiers de l'essai ne tourne pas : l'essai ne prouverait rien ($historique)" ;; esac
   [ "$envoye" = oui ] && grep -qxF 'COLLE [ d u b u r e a u [ 3 1 m e n r o u g e \n \t f i n ]' "$r" && bon "« vers » : le texte du bureau arrive au navigateur, sans les caractères de commande (échappement, retour chariot)" || rate "« vers » : $envoye ; le navigateur colle : $(grep '^COLLE' "$r")"
   grep -q '^HABILLAGE \[/\* Igor : couleurs et police de la barre de Firefox.*\] \[user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);\]$' "$r" && bon "l'habillage : une feuille de style et un seul réglage, écrits dans son profil, de l'intérieur" || rate "habillage : $(grep '^HABILLAGE' "$r")"
+  grep -qx "ECRAN_TAILLE width: 1440 px, height: 900 px" "$r" && bon "bureau agrandi à 150 % : le navigateur dessine avec tous les points de l'écran" || rate "taille de l'écran donné au navigateur : $(grep ECRAN_TAILLE "$r")"
+  grep -qE 'CLAVIER .*\[ *(0x61|a),' "$r" && bon "le clavier du navigateur est celui du bureau (AZERTY)" || rate "clavier du navigateur : $(grep CLAVIER "$r")"
   # Cette prise est celle du compositeur du navigateur, pas celle du bureau.
   prise="$(sed -n 's/^PRISE //p' "$r")"; vus="$(sed -n 's/^PROTOCOLES //p' "$r")"
   [ -n "$prise" ] && [ "$prise" != "$prise_bureau" ] && bon "la prise Wayland reçue n'est pas celle du bureau" || rate "la prise reçue est celle du bureau (ou illisible) : « $prise », bureau « $prise_bureau »"

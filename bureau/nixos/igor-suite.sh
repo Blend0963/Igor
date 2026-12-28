@@ -416,6 +416,7 @@ faire_vm() {
   change=0
   garder || return 1
   proposer igor.portable navigateurIsole.enable "le navigateur isolé, pour la banque (igor-navigateur-banque)"
+  if est_allume igor.portable navigateurIsole.enable; then proposer igor.portable navigateurIsole.pressePapiers "le copier-coller avec le navigateur isolé (Super + Maj + C : texte seulement, dans un sens à la fois)"; fi
   proposer igor.portable machineJetable.enable "la machine jetable, pour ouvrir un fichier ou un lien douteux (igor-jetable ; environ 1,2 Go)"
   proposer igor.portable machines.enable "les machines que l'on garde, avec le système de votre choix (GNOME Boxes ; environ 1,5 Go)"
   if est_allume igor.tunnel enable; then proposer igor.portable whonix.enable "Whonix, un navigateur jetable où tout passe par Tor (compter 8 Go de mémoire libre)"

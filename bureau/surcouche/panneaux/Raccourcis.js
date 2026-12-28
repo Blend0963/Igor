@@ -32,6 +32,7 @@ var colonnes = [
         ["Capture d'une zone", ["Impr"]],
         ["Capture de l'écran", ["Maj", "Impr"]],
         ["Presse-papiers", ["Super", "Maj", "V"]],
+        ["Copier-coller isolé", ["Super", "Maj", "C"]],
         ["Écrans", ["Super", "P"]],
         ["Verrouiller", ["Super", "L"]]
     ] }
