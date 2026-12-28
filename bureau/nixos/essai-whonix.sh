@@ -26,7 +26,7 @@
 #
 # Ce que cet essai ne dit pas : rien n'a démarré avec KVM, aucune image de Whonix n'a été lancée, Tor n'a pas
 # tourné ; les bacs systemd sont relus, pas exécutés (pas de systemd ici) ; la fenêtre (SPICE) n'a pas été
-# ouverte ; polkit n'a pas été essayé ; avec « br_netfilter », le filtre « chemin de retour » du pare-feu de NixOS
+# ouverte ; polkit est essayé à part (essai-whonix-droits.nix) ; avec « br_netfilter », le filtre « chemin de retour » du pare-feu de NixOS
 # n'est pas chargé ici ; les fausses interfaces sont des « veth », pas des « tap » (sauf au point 4)
 # et le faux tunnel n'est pas WireGuard. La liste des essais à faire sur le vrai portable est dans WHONIX.md.
 set -euo pipefail

@@ -7,6 +7,7 @@ Le bureau du portable seulement.
 - **Le micro intégré** reçoit le micrologiciel dont beaucoup de portables ont besoin.
 - **Le bouton « Le volet » s'appelle « Retour ».**
 - **Les messages de mise à jour de Whonix sont plus clairs** : ils disent où cliquer (« Vérifier les mises à jour »), puis les étapes, dans l'ordre. Ce que vous installez pour le navigateur Tor vaut pour toutes les fenêtres jetables suivantes.
+- **Éteindre et redémarrer la passerelle Whonix marche.** Depuis le lanceur ou l'arche, une notification répondait « Access denied ».
 - **« Je l'ai » se voit aussitôt sur l'ordinateur.** La barre continuait d'afficher « Il sonne » jusqu'à la fin des deux minutes. Le téléphone prévient maintenant Igor dès que vous touchez « Je l'ai », et la barre suit en quelques secondes (il faut aussi la prochaine version de l'application du téléphone).
 
 ## 0.119.1 — Igor répond enfin sur le portable
