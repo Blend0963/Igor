@@ -9,19 +9,19 @@
     imports = [ ./service.nix ];
     options.igor.bureau = lib.genAttrs [ "enable" "utilisateur" "piece" "wifiMaison" "durcissement" "pages" ] (_: lib.mkOption { type = lib.types.anything; });
     config = {
-      igor.bureau = { enable = true; utilisateur = "moi"; piece = null; wifiMaison = [ ]; durcissement = true; pages.question = null; };
-      users.users.moi = { isNormalUser = true; linger = true; uid = 1000; };
+      igor.bureau = { enable = true; utilisateur = "user"; piece = null; wifiMaison = [ ]; durcissement = true; pages.question = null; };
+      users.users.user = { isNormalUser = true; linger = true; uid = 1000; };
       environment.systemPackages = [ pkgs.openssl ];
       virtualisation.memorySize = 1000;
     };
   };
   testScript = ''
     machine.wait_for_unit("multi-user.target", timeout=500)
-    u = "runuser -u moi -- env XDG_RUNTIME_DIR=/run/user/1000 HOME=/home/moi "
+    u = "runuser -u user -- env XDG_RUNTIME_DIR=/run/user/1000 HOME=/home/user "
     x = "/run/user/1000"
-    machine.wait_until_succeeds("test -d /home/moi/.config/igor", timeout=120)
+    machine.wait_until_succeeds("test -d /home/user/.config/igor", timeout=120)
     machine.succeed(u + "sh -c 'umask 077; cd ~/.config/igor; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out cle.pem; printf \"{\\\"hote\\\":\\\"igor.exemple\\\",\\\"deviceId\\\":\\\"0123456789abcdef01234567\\\"}\" > appareil.json; mkdir ~/secret'")
-    machine.succeed("systemctl --user --machine=moi@.host restart igor-bureau")
+    machine.succeed("systemctl --user --machine=user@.host restart igor-bureau")
     for prise in ["prise", "fenetre/prise", "pages/prise"]:
         machine.wait_until_succeeds(f"test -S {x}/igor/{prise}", timeout=120)
     machine.succeed(u + "igor etat | grep -q 'Ce PC'")
@@ -29,10 +29,10 @@
     machine.succeed(u + f"touch {x}/igor-cloisons/prise {x}/libvirt/prise")
     pid = machine.succeed(u + "systemctl --user show -p MainPID --value igor-bureau").strip()
     dedans = u + f"nsenter -t {pid} -U -m --preserve-credentials "
-    machine.succeed(dedans + f"test -S {x}/bus", dedans + f"touch {x}/igor/x /home/moi/.config/igor/x")
+    machine.succeed(dedans + f"test -S {x}/bus", dedans + f"touch {x}/igor/x /home/user/.config/igor/x")
     machine.fail(dedans + f"ls {x}/igor-cloisons/prise")
     machine.fail(dedans + f"ls {x}/libvirt/prise")
-    machine.fail(dedans + "ls /home/moi/secret")
+    machine.fail(dedans + "ls /home/user/secret")
     machine.fail(dedans + "touch /var/tmp/../x")
   '';
 }).driver
