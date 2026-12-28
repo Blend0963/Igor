@@ -313,7 +313,7 @@ def test_voix_refuse_ce_qui_n_est_pas_un_fichier_ordinaire():
 def test_voix_refuse_un_fichier_trop_gros_et_le_supprime():
     b = Banc()
     b.poser_son(WAV + bytes(2 * 1024 * 1024))
-    assert b.commander(commande="voix") == {"ok": False, "erreur": "requete_invalide"}
+    assert b.commander(commande="voix") == {"ok": False, "erreur": "son_illisible"}
     assert not b.son.exists() and not [a for a in b.site.appels if a[0] == "voix"]
 
 
@@ -329,10 +329,12 @@ def test_voix_refuse_un_fichier_a_plusieurs_noms():
 
 def test_voix_refuse_ce_qui_n_est_pas_un_son_et_le_supprime():
     b = Banc()
-    for contenu in (b"", b"RIFF", b"un fichier texte quelconque\n" + bytes(100), b"RIFF\x00\x00\x00\x00AVI " + bytes(100)):
+    for contenu in (b"RIFF", b"un fichier texte quelconque\n" + bytes(100), b"RIFF\x00\x00\x00\x00AVI " + bytes(100)):
         b.poser_son(contenu)
-        assert b.commander(commande="voix") == {"ok": False, "erreur": "requete_invalide"}
+        assert b.commander(commande="voix") == {"ok": False, "erreur": "son_illisible"}
         assert not b.son.exists()
+    b.poser_son(b"")        # l'enregistreur n'a rien écrit : ce n'est pas un refus, il n'y a pas de son
+    assert b.commander(commande="voix") == {"ok": False, "erreur": "aucun_enregistrement"} and not b.son.exists()
     assert not [a for a in b.site.appels if a[0] == "voix"]
 
 
@@ -486,8 +488,29 @@ def test_le_service_envoie_l_en_tete_recalcule():
     assert _tailles(envoye) == (len(envoye) - 8, 1000, 1000)
 
 
-def test_un_son_trop_gros_pour_le_site_est_dit_requete_invalide():
+@pytest.mark.parametrize("statut", [400, 413])
+def test_un_refus_du_site_dit_qui_a_refuse(statut):
     b = Banc()
     b.poser_son()
-    b.site.erreur = SiteErreur(413, {})
-    assert b.commander(commande="voix") == {"ok": False, "erreur": "requete_invalide"}
+    b.site.erreur = SiteErreur(statut, {"error": "bad request"})
+    assert b.commander(commande="voix") == {"ok": False, "erreur": "voix_refusee"}
+
+
+def test_un_en_tete_etendu_ou_charge_de_blocs_part_sous_la_forme_simple():
+    """Certains enregistreurs annoncent le même PCM par l'en-tête « étendu » (0xFFFE) : le site, strict, le refuserait."""
+    import struct
+    from igor_bureau.voix import finaliser
+    pcm = bytes(range(200))
+    sous_format = b"\x01\x00\x00\x00\x00\x00\x10\x00\x80\x00\x00\xaa\x00\x38\x9b\x71"
+    etendu = (b"RIFF" + bytes(4) + b"WAVEfmt " + struct.pack("<IHHIIHHHHI", 40, 0xFFFE, 1, 16000, 32000, 2, 16, 22, 16, 4) + sous_format
+              + b"data" + (200).to_bytes(4, "little") + pcm)
+    juste = finaliser(etendu)
+    assert juste[:44] == b"RIFF" + (236).to_bytes(4, "little") + WAV[8:40] + (200).to_bytes(4, "little") and juste[44:] == pcm
+
+
+@pytest.mark.parametrize("octet,valeur", [(20, 3), (22, 2), (24, 0x44), (34, 32)])
+def test_un_autre_format_est_dit_illisible_ici_sans_partir(octet, valeur):
+    b = Banc()
+    b.poser_son(WAV[:octet] + bytes([valeur]) + WAV[octet + 1:])
+    assert b.commander(commande="voix") == {"ok": False, "erreur": "son_illisible"}
+    assert not [a for a in b.site.appels if a[0] == "voix"]

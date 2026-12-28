@@ -34,6 +34,15 @@ let
   # Les deux boutons n'existent qu'avec le coupe-circuit : sans lui, ces commandes ne sont pas là, et l'avis n'en a pas.
   boutons = lib.optionals cfg.coupeCircuit [ cfg.commandes.tunnel cfg.commandes.portail config.systemd.package ];
   avis = envelopper "igor-tunnel-avis" ([ pkgs.libnotify ] ++ boutons) "--avis";
+  attendre = pkgs.writeShellScriptBin "igor-attendre-notifications" ''
+    for _ in $(${pkgs.coreutils}/bin/seq 40); do
+      case "$(${config.systemd.package}/bin/busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus NameHasOwner s org.freedesktop.Notifications 2>/dev/null)" in
+        *true*) exit 0 ;;
+      esac
+      ${pkgs.coreutils}/bin/sleep 0.5
+    done
+    exit 0
+  '';
 in
 {
   config = lib.mkIf (cfg.enable && config.igor.bureau.enable) {
@@ -90,6 +99,9 @@ in
       after = [ "graphical-session.target" ];
       serviceConfig = {
         Type = "simple";
+        # Les notifications d'abord : la surcouche prend leur service quelques instants après l'ouverture de la session.
+        # Vingt secondes au plus, puis on commence quand même (l'avis ne dépend pas d'elles pour surveiller).
+        ExecStartPre = "${attendre}/bin/igor-attendre-notifications";
         ExecStart = "${avis}/bin/igor-tunnel-avis";
         Restart = "on-failure";
         RestartSec = 10;

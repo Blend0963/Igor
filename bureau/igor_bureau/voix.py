@@ -8,26 +8,44 @@ Le service n'ouvre jamais le micro lui-même.
 """
 import os
 import stat
+import struct
 
 from .client import VOIX_MAX
 
 NOM = "voix.wav"
 
 
+PCM, ETENDU = 1, 0xFFFE
+FREQUENCE = 16000
+
+
+class SonIllisible(ValueError):
+    """Un fichier WAV que le site refuserait. Le texte ne dit que la forme du fichier, jamais ce qu'il contient."""
+
+
 def finaliser(son: bytes) -> bytes | None:
-    """Le même son, avec les tailles de son en-tête recalculées d'après sa longueur réelle : un enregistreur arrêté
-    brutalement les laisse à zéro, et le site refuse un bloc `data` de taille fausse, nulle ou impaire.
-    None s'il n'y a aucun son (appui trop court, fichier coupé avant le bloc `data`)."""
-    p = 12
+    """Le même son, sous l'en-tête le plus simple (44 octets : `fmt ` puis `data`), aux tailles recalculées d'après sa
+    longueur réelle : un enregistreur arrêté brutalement les laisse à zéro, un autre ajoute des blocs ou l'en-tête
+    « étendu », et le site n'accepte que du PCM 16 bits, mono, 16 kHz, annoncé sans détour.
+    None s'il n'y a aucun son (appui trop court, fichier coupé avant le bloc `data`) ; `SonIllisible` pour un autre format."""
+    p, forme = 12, None
     while p + 8 <= len(son):
         nom, taille = son[p:p + 4], int.from_bytes(son[p + 4:p + 8], "little")
-        if nom == b"data":
-            debut = p + 8
-            longueur = (len(son) - debut) & ~1      # des échantillons de 16 bits : un nombre pair d'octets
-            if longueur <= 0:
+        debut = p + 8
+        if nom == b"fmt " and debut + 16 <= len(son):
+            format_, canaux, frequence, _, _, bits = struct.unpack_from("<HHIIHH", son, debut)
+            # L'en-tête « étendu » porte le vrai format dans les deux premiers octets de son sous-format.
+            if format_ == ETENDU and taille >= 40 and debut + 26 <= len(son):
+                format_ = int.from_bytes(son[debut + 24:debut + 26], "little")
+            forme = (format_, canaux, frequence, bits)
+        elif nom == b"data":
+            pcm = son[debut:len(son) - ((len(son) - debut) & 1)]      # des échantillons de 16 bits : un nombre pair d'octets
+            if not pcm:
                 return None
-            fin = debut + longueur
-            return son[:4] + (fin - 8).to_bytes(4, "little") + son[8:p + 4] + longueur.to_bytes(4, "little") + son[debut:fin]
+            if forme != (PCM, 1, FREQUENCE, 16):
+                raise SonIllisible("format %s, %s canal, %s Hz, %s bits" % forme if forme else "sans format")
+            return (b"RIFF" + (36 + len(pcm)).to_bytes(4, "little") + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, PCM, 1, FREQUENCE, 2 * FREQUENCE, 2, 16)
+                    + b"data" + len(pcm).to_bytes(4, "little") + pcm)
         p += 8 + taille + (taille & 1)
     return None
 
@@ -72,6 +90,8 @@ class Enregistrement:
                 os.close(fd)
         finally:
             self.effacer()
+        if not son:
+            raise PasDEnregistrement()      # l'enregistreur n'a rien écrit : pas de micro, ou arrêté avant de commencer
         if len(son) > VOIX_MAX or len(son) < 12 or son[:4] != b"RIFF" or son[8:12] != b"WAVE":
             raise ValueError("ce n'est pas un enregistrement")
         return son

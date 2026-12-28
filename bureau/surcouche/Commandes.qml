@@ -35,6 +35,10 @@ IpcHandler {
     // L'écran se verrouille : « Éveil » s'éteint (demandé par la commande de verrouillage).
     function finEveil(): void { Session.eveil = false; }
     function fermer(): void { Bureau.fermer(); }
+    // Trois doigts sur le pavé tactile. Vers le haut : les applications ; les réglages rapides, s'ils sont ouverts, se
+    // referment (on les repousse). Vers le bas : ce qui est ouvert se referme ; rien d'ouvert, on tire les réglages rapides.
+    function gesteHaut(): void { if (Bureau.panneau === "rapide") Bureau.fermer(); else Bureau.ouvrir("lanceur"); }
+    function gesteBas(): void { if (Bureau.panneau !== "") Bureau.fermer(); else Bureau.ouvrir("rapide"); }
     function concentration(): void { if (Igor.present) Igor.concentrer(!Igor.concentration); }
     // « Retrouver le téléphone » : le volet s'ouvre et le téléphone sonne (ou se tait s'il sonnait).
     function telephone(): void {

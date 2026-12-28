@@ -127,7 +127,10 @@ in
         playerctl # lecture, suivant, précédent
         libnotify # notify-send
         quickshell # la surcouche (présent même sans elle, pour l'essayer à la main)
-        fuzzel mako # lanceur et notifications de secours, tant que la surcouche n'est pas là
+        fuzzel # lanceur de secours, tant que la surcouche n'est pas là
+        # Jamais « mako » ici : son paquet se déclare au bus de session, qui le lancerait dès la première notification
+        # partie avant la surcouche. Il garderait alors la place, avec son apparence à lui (un cadre bleu). Il reste le
+        # secours d'une session sans surcouche, lancé par son chemin (outils.nix).
         networkmanagerapplet # nm-connection-editor, pour un réseau compliqué
       ])
       ++ [ cfg.terminal cfg.fichiers ]

@@ -69,7 +69,7 @@ Tuile : {"id","type":"lampe|volet|prise|son|thermo","nom","piece"|null,"actif":b
 et rien d'autre (maison.py).
 
 Erreurs : `{"ok":false,"erreur":code}`, code parmi commande_inconnue, requete_invalide, aucun_telephone, hors_ligne,
-refuse, pas_le_droit, trop_de_demandes, igor_indisponible, occupe, aucun_enregistrement, introuvable, igor_a_refuse, erreur,
+refuse, pas_le_droit, trop_de_demandes, igor_indisponible, occupe, aucun_enregistrement, son_illisible, voix_refusee, introuvable, igor_a_refuse, erreur,
 a_confirmer, conflit, code_faux, bloque, verrouille, annule, expire, sans_confirmation.
 """
 import json

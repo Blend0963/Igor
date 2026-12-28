@@ -81,7 +81,13 @@ export function appBureauVoixRoutes(router: Router, options: AppBureauVoixOption
     if (!options.transcribe) { res.status(503).json(PANNE); return; }
     const mime = String(req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
     const audio = options.bytesOf(req);
-    if (mime !== "audio/wav" || audio.length > VOIX_MAX_OCTETS || !wavValide(audio)) { res.status(400).json({ error: "bad request" }); return; }
+    if (mime !== "audio/wav" || audio.length > VOIX_MAX_OCTETS || !wavValide(audio)) {
+      // La raison, au journal et dans la réponse : le type annoncé ou la forme du son (jamais son contenu).
+      const raison = mime !== "audio/wav" ? "type" : "format";
+      options.log(`[app] ${device.id} (${role.name}): voix REFUSÉE (${raison}), ${audio.length} octets`);
+      res.status(400).json({ error: "bad request", raison });
+      return;
+    }
     if (!bureau.permis("voix", device.id, VOIX_PAR_MINUTE, VOIX_PAR_HEURE)) { res.status(429).json({ error: "too many requests" }); return; }
     let minuterie: ReturnType<typeof setTimeout> | undefined;
     try {

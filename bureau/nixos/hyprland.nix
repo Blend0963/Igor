@@ -24,7 +24,7 @@ let
       (builtins.filter builtins.isList (builtins.split "function ([A-Za-z]+)\\(\\)" (builtins.readFile commandes)));
   # Ceux que la commande « igor-surcouche » laisse passer (voir outils.nix) ; « lancer » démarre la surcouche.
   gestesPermis = [ "parler" "volet" "lanceur" "concentration" "telephone" "reglages" "aide" "ecran" "machines" "fermer"
-                   "sonPlus" "sonMoins" "muet" "lumierePlus" "lumiereMoins" "voixDebut" "voixFin" "microAppui" "microRelache" ];
+                   "sonPlus" "sonMoins" "muet" "lumierePlus" "lumiereMoins" "voixDebut" "voixFin" "microAppui" "microRelache" "gesteHaut" "gesteBas" ];
   surcouche = geste:
     assert lib.assertMsg (geste == "lancer" || lib.elem geste gestesPermis)
       "Hyprland : le geste « ${geste} » n'est pas dans la liste de igor-surcouche (nixos/outils.nix).";
@@ -69,6 +69,14 @@ let
     -- Trois doigts glissés de côté : changer de bureau.
     sur("geste à trois doigts", function()
       hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
+    end)
+    -- Vers le haut : les applications (ou referme les réglages, repoussés). Vers le bas : referme ce qui est ouvert,
+    -- sinon tire les réglages rapides. Le tri se fait dans la surcouche (Commandes.qml), qui sait ce qui est ouvert.
+    sur("trois doigts vers le haut", function()
+      hl.gesture({ fingers = 3, direction = "up", action = function() hl.dispatch(lancer(${surcouche "gesteHaut"})) end })
+    end)
+    sur("trois doigts vers le bas", function()
+      hl.gesture({ fingers = 3, direction = "down", action = function() hl.dispatch(lancer(${surcouche "gesteBas"})) end })
     end)
 
     ---------------------------------------------------------------- apparence (mate et sobre ; la matière d'Igor est dans la surcouche)

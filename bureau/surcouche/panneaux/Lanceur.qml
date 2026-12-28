@@ -46,7 +46,7 @@ Panneau {
     }
 
     // ----- les lignes : { cle, genre, objet, nom, etat, picto, image, inter (un interrupteur), chevron } -----
-    readonly property var pictosPages: ({ telephone: "mobile", fils: "bulle", memoire: "pages", agenda: "horloge", notes: "notes", rappels: "cloche", bourse: "courbe", actualites: "web", couts: "pile", reglages: "reglages" })
+    readonly property var pictosPages: ({ telephone: "mobile", fils: "bulle", memoire: "pages", agenda: "horloge", notes: "notes", rappels: "cloche", bourse: "courbe", actualites: "web", couts: "euro", reglages: "reglages" })
     function lAppli(a, avant) { return { cle: avant + a.id, genre: "appli", objet: a, nom: a.name, picto: a.picto || "grille", image: a.picto || !a.icon ? "" : Quickshell.iconPath(a.icon, true), chevron: true }; }
     function lMachine(m) { return { cle: "v:" + m.id, genre: "machine", objet: m, nom: m.nom, etat: m.detail, picto: m.picto, chevron: true }; }
     function lReglage(r) { return { cle: "r:" + r.id, genre: "reglage", objet: r, nom: r.nom, etat: Reglages.etat(r.id), picto: r.picto, chevron: true }; }

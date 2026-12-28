@@ -666,18 +666,20 @@ class Bureau:
                 e.effacer()         # rien ne part au site écran verrouillé
                 return {"ok": False, "erreur": "pas_le_droit"}
             try:
-                son = e.prendre()
+                son = finaliser(e.prendre())        # un en-tête simple, aux tailles recalculées d'après la longueur réelle
             except PasDEnregistrement:
                 return {"ok": False, "erreur": "aucun_enregistrement"}
-            except ValueError:
-                return {"ok": False, "erreur": "requete_invalide"}
-            son = finaliser(son)        # les tailles de l'en-tête, recalculées d'après la longueur réelle
+            except ValueError as e2:
+                self._log(f"voix : enregistrement illisible sur ce PC ({e2})")
+                return {"ok": False, "erreur": "son_illisible"}
             if son is None:
                 return {"ok": True, "texte": ""}       # un appui trop court : aucun son, rien à envoyer
             try:
                 reponse = self._maison(lambda: self._site.voix(son))
             except _Dit as dit:
-                return {"ok": False, "erreur": dit.code}
+                # Le statut et la taille, jamais le son ni le texte : de quoi savoir QUI a refusé (le site, ou une porte avant lui).
+                self._log(f"voix : refusée par le site ({dit.statut}), {len(son)} octets")
+                return {"ok": False, "erreur": "voix_refusee" if dit.code == "requete_invalide" else dit.code}
             # Le texte reconnu vient du réseau : nettoyé, sur une ligne, borné. Il n'est ni gardé ni journalisé.
             return {"ok": True, "texte": une_ligne(reponse.get("texte") if isinstance(reponse, dict) else None, VOIX_TEXTE_MAX)}
         finally:
