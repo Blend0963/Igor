@@ -73,6 +73,19 @@ NODE_PATH=$(npm root -g) node bureau/fenetre/test/pages.mjs       # les pages da
 nix shell nixpkgs#sway nixpkgs#grim nixpkgs#bubblewrap nixpkgs#nodejs nixpkgs#wtype nixpkgs#util-linux nixpkgs#procps -c bash bureau/fenetre/banc/banc-pages.sh   # le vrai hôte dans sa cloison, une page hostile, la confirmation native
 ```
 
+### La fenêtre « Explorer » : la carte (`fenetre/page/explorer/`)
+
+**Super + X** ouvre une troisième fenêtre, un troisième processus (`igor-fenetre explorer`, sans argument) : la carte de Mapbox en relief (croquis 222, version B). PC administrateur seulement.
+
+- **La porte** (`igor_bureau/porte.py`) est tenue par le service, hors de la cloison : `CONNECT api.mapbox.com:443` ou `events.mapbox.com:443`, rien d'autre ; adresses publiques seulement, nom TLS vérifié, seize connexions au plus, toutes coupées au verrouillage. TLS n'est pas ouvert. Dans la cloison, `Mandataire` (`pont_explorer.py`) relie le moteur web à cette porte, sans rien choisir.
+- **La prise** (`igor_bureau/explorer.py`) n'a que sept commandes, à formes fermées. `explorer_carte` rend le jeton **public** ; l'adresse du site, elle, reste à l'hôte (`Referer`).
+- **`mapbox-gl`** est pris par Nix (version et empreinte figées, `nixos/fenetre.nix`), jamais versionné ici.
+- `horaires.js` est **fabriqué** par `assembler.mjs` à partir de `cards/src/map/gps-horaires.js`.
+
+```sh
+IGOR_BANC_PYTHON=… IGOR_BANC_MESA=… IGOR_BANC_MAPBOX=… nix shell nixpkgs#bubblewrap -c bash bureau/fenetre/banc/banc-explorer.sh   # le vrai hôte, le vrai service, un faux Mapbox, une page hostile
+```
+
 Les essais, et ce qu'ils prouvent :
 
 ```sh

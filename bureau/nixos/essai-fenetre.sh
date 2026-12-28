@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Essai du branchement de la fenêtre « Maison » dans le module, sans portable :
 #   1. Hyprland : Super + M lance la commande fixe « igor-fenetre maison », Super + G « igor-fenetre pages » (la
-#      fenêtre « Igor »), les règles de fenêtre sont là ;
+#      fenêtre « Igor »), Super + X « igor-fenetre explorer », les règles de fenêtre sont là ;
 #   2. la commande construite par le module : gabarit entièrement rempli, cloison complète, bac à sable jamais coupé ;
 #   3. la page du paquet est celle du dépôt, et son moteur est à jour du moteur du mur ;
 #   4. une sonde lancée dans LA cloison construite (chemins du magasin) n'y voit ni réseau ni dossier personnel.
@@ -35,7 +35,7 @@ for sans in 'maison.enable = false' 'maison.permissions = false'; do
     autre="$(nix eval --raw --impure --expr "((builtins.getFlake \"path:$PWD\").nixosConfigurations.exemple.extendModules { modules = [ { igor.bureau.$sans; } ]; }).config.environment.etc.\"igor/hyprland.lua\".text")" || rate "la machine d'exemple ne s'évalue plus avec « $sans »"
     echo "$autre" | grep -q 'enforce_permissions\|hl.permission' && rate "avec « $sans », des permissions restent posées"
 done
-[ "$(echo "$lua" | grep -c 'igor-fenetre')" = 2 ] || rate "« igor-fenetre » est écrit ailleurs que dans les deux commandes fixes"
+[ "$(echo "$lua" | grep -c 'igor-fenetre')" = 3 ] || rate "« igor-fenetre » est écrit ailleurs que dans les trois commandes fixes"
 # La fenêtre « Igor » : Super + G, une commande fixe elle aussi, sa règle de fenêtre ; rien sans elle.
 echo "$lua" | grep -qE '^ *local pages = "/nix/store/[a-z0-9]+-igor-fenetre/bin/igor-fenetre pages"$' || rate "Super + G ne lance pas la commande fixe"
 echo "$lua" | grep -q 'hl.get_window("class:^igor-pages\$")' || rate "Super + G ne cherche pas la fenêtre déjà ouverte"
@@ -46,6 +46,16 @@ echo "$lua" | grep -q 'match = { class = "^igor-pages\$" }' || rate "la règle d
 for sans in 'pages.enable = false' 'maison.enable = false'; do
     autre="$(nix eval --raw --impure --expr "((builtins.getFlake \"path:$PWD\").nixosConfigurations.exemple.extendModules { modules = [ { igor.bureau.$sans; } ]; }).config.environment.etc.\"igor/hyprland.lua\".text")" || rate "la machine d'exemple ne s'évalue plus avec « $sans »"
     echo "$autre" | grep -q 'igor-pages\|SUPER + G' && rate "avec « $sans », la fenêtre Igor reste branchée"
+done
+# La fenêtre « Explorer » : Super + X, de même ; sans elle, ni raccourci ni commande.
+echo "$lua" | grep -qE '^ *local explorer = "/nix/store/[a-z0-9]+-igor-fenetre/bin/igor-fenetre explorer"$' || rate "Super + X ne lance pas la commande fixe"
+echo "$lua" | grep -q 'hl.get_window("class:^igor-explorer\$")' || rate "Super + X ne cherche pas la fenêtre déjà ouverte"
+echo "$lua" | grep -qE '^ *if not rappelee then hl\.bind\("SUPER \+ X", lancer\(explorer\)\) end$' || rate "Super + X n'a pas de liaison de secours"
+echo "$lua" | grep -q 'match = { class = "^igor-explorer\$" }' || rate "la règle de la fenêtre Explorer manque"
+[ "$(echo "$lua" | grep -c '"SUPER + X"')" = 2 ] || rate "Super + X est lié ailleurs"
+for sans in 'explorer.enable = false' 'maison.enable = false'; do
+    autre="$(nix eval --raw --impure --expr "((builtins.getFlake \"path:$PWD\").nixosConfigurations.exemple.extendModules { modules = [ { igor.bureau.$sans; } ]; }).config.environment.etc.\"igor/hyprland.lua\".text")" || rate "la machine d'exemple ne s'évalue pas avec « $sans »"
+    echo "$autre" | grep -q 'igor-explorer\|SUPER + X' && rate "avec « $sans », la fenêtre Explorer reste branchée"
 done
 # La question native du service (supprimer un fil, tout effacer) : le service la trouve par IGOR_QUESTION, un chemin
 # du magasin ; elle n'est ni dans un raccourci, ni dans la cloison de la fenêtre ; sans la fenêtre « Igor », rien.
@@ -76,6 +86,12 @@ for mauvais in "--page maison" "--page ../x" "--fil pas-un-fil" "--no-sandbox" "
     # shellcheck disable=SC2086
     "$commande" pages $mauvais 2>/dev/null; [ $? -eq 2 ] || rate "« pages $mauvais » n'est pas refusé"
 done
+for mauvais in "--no-sandbox" "Paris" "--piece 1" "explorer"; do
+    # shellcheck disable=SC2086
+    "$commande" explorer $mauvais 2>/dev/null; [ $? -eq 2 ] || rate "« explorer $mauvais » n'est pas refusé"
+done
+mapbox="$(grep -oE '/nix/store/[a-z0-9]+-igor-mapbox-gl-[0-9.]+' "$commande" | head -n 1)"
+[ -n "$mapbox" ] && [ "$(ls "$mapbox" | tr '\n' ' ')" = "mapbox-gl.css mapbox-gl.js " ] || rate "le programme de la carte manque"
 # La question construite : le programme du paquet, lancé sans cloison ni argument libre ; il refuse tout autre mot.
 if [ -n "$question" ]; then
     nix build --no-link "$machine.igor.bureau.pages.question" || rate "la question ne se construit pas"
@@ -93,7 +109,7 @@ page="$(grep -o '/nix/store/[a-z0-9]*-igor-fenetre-page' "$commande" | head -n 1
 diff -r "$page" fenetre/page > /dev/null || rate "la page du paquet n'est pas celle du dépôt"
 if [ -f ../cards/build.mjs ] && command -v node > /dev/null; then node fenetre/assembler.mjs --check || rate "le moteur de la page n'est pas à jour"; fi
 codepy="$(grep -o '/nix/store/[a-z0-9]*-igor-fenetre-code' "$commande" | head -n 1)"
-[ "$(cd "$codepy" && find . -type f | sort | tr '\n' ' ')" = "./igor_fenetre/__init__.py ./igor_fenetre/__main__.py ./igor_fenetre/arguments.py ./igor_fenetre/hote.py ./igor_fenetre/hote_pages.py ./igor_fenetre/pont.py ./igor_fenetre/pont_pages.py ./igor_fenetre/question.py ./igor_fenetre/table.py " ] || rate "le paquet contient autre chose que le code de l'hôte : $(cd "$codepy" && find . -type f | tr '\n' ' ')"
+[ "$(cd "$codepy" && find . -type f | sort | tr '\n' ' ')" = "./igor_fenetre/__init__.py ./igor_fenetre/__main__.py ./igor_fenetre/arguments.py ./igor_fenetre/hote.py ./igor_fenetre/hote_explorer.py ./igor_fenetre/hote_pages.py ./igor_fenetre/pont.py ./igor_fenetre/pont_explorer.py ./igor_fenetre/pont_pages.py ./igor_fenetre/question.py ./igor_fenetre/table.py " ] || rate "le paquet contient autre chose que le code de l'hôte : $(cd "$codepy" && find . -type f | tr '\n' ' ')"
 
 # L'expression du refus doit désigner le programme tel que le noyau le nomme (c'est ce que Hyprland compare) : on lance
 # l'interprète du paquet et on compare son chemin réel.

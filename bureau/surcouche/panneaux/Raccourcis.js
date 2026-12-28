@@ -8,6 +8,7 @@ var colonnes = [
         ["Volet", ["Super", "V"]],
         ["Maison", ["Super", "M"]],
         ["Pages", ["Super", "G"]],
+        ["Explorer", ["Super", "X"]],
         ["Lanceur", ["Super"]],
         ["Machines virtuelles", ["Super", "O"]],
         ["Navigateur Tor", ["Super", "Maj", "T"]],

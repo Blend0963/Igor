@@ -33,5 +33,14 @@ Singleton {
         _derniere = ouvrir.a;
         Quickshell.execDetached(c);
     }
+    // La fenêtre « Explorer » (Super + X), la carte : une commande fixe, sans argument.
+    property bool carte: Theme.demo
+    Process {
+        command: Regles.sondeExplorer()
+        running: !Theme.demo
+        onExited: (code, etat) => { fenetre.carte = code === 0; }
+    }
+    function repondExplorer(texte) { return carte && Regles.repondExplorer(texte); }
+    function explorer() { if (Theme.demo) return; Quickshell.execDetached(Regles.commandeExplorer()); }
     function pages(nom, fil) { if (Theme.demo) return; Quickshell.execDetached(Regles.commandePages(nom, fil)); }
 }

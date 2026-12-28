@@ -12,6 +12,7 @@ from .actions import Actions
 from .capteurs import Releveur
 from .client import CodeFaux, Refuse, Site, SiteErreur, TropDEssais, hote_valide
 from .etat import FichierEtat
+from .porte import Porte
 from .prise import Prise
 from .question import Question
 from .service import Bureau
@@ -33,13 +34,16 @@ def sans_image_memoire() -> None:
 
 
 def prises(execution, bureau, log=None) -> list:
-    """Les trois prises du service : l'entière (la surcouche, la commande `igor`) ; celle de la fenêtre « Maison »,
+    """Les prises du service : l'entière (la surcouche, la commande `igor`) ; celle de la fenêtre « Maison »,
     seule dans son dossier `fenetre/` (c'est ce dossier, et lui seul, que la cloison de la fenêtre reçoit) et où le
     service ne sert que les commandes de la fenêtre ; celle de la fenêtre des pages d'Igor, seule dans `pages/`, où
-    le service ne sert que les commandes de la page nommée (filtre par page, pages/__init__.py)."""
+    le service ne sert que les commandes de la page nommée (filtre par page, pages/__init__.py) ; celle de la fenêtre
+    « Explorer » (explorer.py), dans `explorer/`, avec sa porte vers les deux adresses de Mapbox (porte.py)."""
     return [Prise(str(execution / "prise"), bureau.commander, log=log),
             Prise(str(execution / "fenetre" / "prise"), bureau.commander_fenetre, log=log),
-            Prise(str(execution / "pages" / "prise"), bureau.commander_pages, log=log)]
+            Prise(str(execution / "pages" / "prise"), bureau.commander_pages, log=log),
+            Prise(str(execution / "explorer" / "prise"), bureau.commander_explorer, log=log),
+            Porte(str(execution / "explorer" / "porte"), bureau.porte_permise, bureau.ecran_verrouille, bureau.porte_retiree, log=log)]
 
 
 def question_du_service(env):

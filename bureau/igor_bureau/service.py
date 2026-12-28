@@ -11,7 +11,7 @@ Le journal ne reçoit ni position, ni texte, ni nom de réseau.
 import threading
 import time
 
-from . import echanges, journee
+from . import echanges, explorer, journee
 from .blocs import JETON, composition_propre
 from .capteurs import Releve
 from .client import Interrompu, Refuse, Silence, SiteErreur
@@ -354,6 +354,27 @@ class Bureau:
         except Exception as e:  # noqa: BLE001
             self._noter_erreur(e)
             return {"ok": False, "erreur": code_erreur(e)}
+
+    def commander_explorer(self, requete, ecrire) -> dict:
+        """La prise RÉSERVÉE à la fenêtre « Explorer » (`igor-fenetre explorer`) : « session » et ses commandes
+        (explorer.py), rien d'autre. Ne lève jamais."""
+        try:
+            if isinstance(requete, dict) and requete.get("commande") == "session":
+                return self._c_session(requete, ecrire)
+            return explorer.commander(self._pages, requete, ecrire)
+        except Exception as e:  # noqa: BLE001
+            self._noter_erreur(e)
+            return {"ok": False, "erreur": code_erreur(e)}
+
+    def porte_permise(self) -> bool:
+        """La fenêtre « Explorer » peut-elle joindre Mapbox, à cet instant ? (porte.py)"""
+        return explorer.permis(self._pages)
+
+    def porte_retiree(self) -> bool:
+        return explorer.retire(self._pages)
+
+    def ecran_verrouille(self) -> bool:
+        return self._ecran_verrouille()
 
     def _c_ouvrir_page(self, requete, ecrire, permises) -> dict:
         """La colonne d'une fenêtre d'Igor demande l'autre (« Maison » et les pages sont deux programmes cloisonnés à part).

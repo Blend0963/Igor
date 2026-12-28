@@ -14,6 +14,12 @@
 # téléphone, Coûts, Réglages en lecture) sont embarquées de la même façon (bureau/fenetre/page/pages/). Elle a sa
 # propre cloison : du service, elle ne voit que la prise des pages, jamais celle de la fenêtre Maison ni l'entière.
 #
+# LA FENÊTRE « EXPLORER » (Super + X, `igor.bureau.explorer.enable`) : la même commande, « igor-fenetre explorer », la carte
+# de Mapbox. SEULE fenêtre qui joint le dehors, et deux adresses seulement (api.mapbox.com, events.mapbox.com) : sa
+# cloison n'a pas de réseau non plus ; elle reçoit la PORTE du service d'Igor (bureau/igor_bureau/porte.py), qui ne mène
+# que là, écran ouvert. Le programme de la carte (mapbox-gl) est pris ici, haché, et embarqué ; il n'est pas dans le dépôt.
+# Mapbox voit les zones regardées et l'adresse Internet du PC, comme avec le téléphone.
+#
 # LA QUESTION DU SERVICE (« igor-question ») : supprimer un fil et tout effacer la mémoire ne se confirment PAS dans
 # la fenêtre « Igor ». C'est le service d'Igor qui pose la question, en lançant lui-même ce petit programme (une
 # boîte de dialogue Qt, sans moteur web), HORS de la cloison de la fenêtre : ni la page ni son hôte ne peuvent y
@@ -44,6 +50,17 @@ let
   };
   page = builtins.path { path = ../fenetre/page; name = "igor-fenetre-page"; };
 
+  # Le programme de la carte, publié par Mapbox (sa licence demande un compte Mapbox) : deux fichiers, version et empreinte figées.
+  mapbox = pkgs.runCommand "igor-mapbox-gl-3.36.0" {
+    src = pkgs.fetchurl {
+      url = "https://registry.npmjs.org/mapbox-gl/-/mapbox-gl-3.36.0.tgz";
+      hash = "sha512-hW22K2W+rMsxf2Xbs0RjgpDSC5mmQ2QRQGOVIsEff37wL9g7W0X3aIIPeVAWV/QEbOm/haxTv0mJW+SMDMa+Pw==";
+    };
+  } ''
+    mkdir "$out"
+    tar -xzf "$src" -C "$out" --strip-components=2 package/dist/mapbox-gl.js package/dist/mapbox-gl.css
+  '';
+
   python = pkgs.python3.withPackages (p: [ p.pyside6 ]);
   # Les polices de la page : Barlow et Rubik, plus Noto pour les signes qu'elles n'ont pas. Rien d'autre n'est lu.
   polices = pkgs.makeFontsConf { fontDirectories = [ pkgs.barlow pkgs.rubik pkgs.noto-fonts ]; };
@@ -54,8 +71,8 @@ let
     executable = true;
     destination = "/bin/igor-fenetre";
     text = builtins.replaceStrings
-      [ "#!/bin/sh" "@chemin@" "@bwrap@" "@python@" "@paquet@" "@page@" "@polices@" " @plus@" ]
-      [ "#!${pkgs.runtimeShell}" "${pkgs.coreutils}/bin" (lib.getExe pkgs.bubblewrap) "${python}/bin/python3" "${code}" "${page}" "${polices}" "" ]
+      [ "#!/bin/sh" "@chemin@" "@bwrap@" "@python@" "@paquet@" "@page@" "@polices@" "@mapbox@" " @plus@" ]
+      [ "#!${pkgs.runtimeShell}" "${pkgs.coreutils}/bin" (lib.getExe pkgs.bubblewrap) "${python}/bin/python3" "${code}" "${page}" "${polices}" (if cfg.explorer.enable then "${mapbox}" else "") "" ]
       gabarit;
     checkPhase = ''
       ${pkgs.stdenv.shellDryRun} "$target"
@@ -118,6 +135,17 @@ in
     '';
   };
 
+  options.igor.bureau.explorer.enable = lib.mkOption {
+    type = lib.types.bool;
+    default = true;
+    description = ''
+      La fenêtre « Explorer » (Super + X) : la carte de Mapbox en relief, la recherche, les lieux, le trajet, l'envoi au
+      téléphone. C'est la seule fenêtre d'Igor qui joint le dehors : deux adresses de Mapbox, par le service d'Igor, et
+      rien d'autre. Mapbox voit les zones regardées. Elle se sert du moteur web de la fenêtre « Maison ». `false` : pas de
+      raccourci, et la commande refuse de l'ouvrir.
+    '';
+  };
+
   options.igor.bureau.pages.question = lib.mkOption {
     type = lib.types.nullOr lib.types.path;
     readOnly = true;
@@ -130,6 +158,8 @@ in
     igor.bureau.pages.question = if cfg.enable && cfg.maison.enable && cfg.pages.enable then question else null;
     # L'interprète réel (celui que lance l'enveloppe « withPackages » : c'est lui que Hyprland voit) et le moteur web.
     igor.bureau.maison.binaires = [ (lib.escapeRegex pkgs.python3.interpreter) ".*/libexec/QtWebEngineProcess" ];
-    environment.systemPackages = lib.mkIf (cfg.enable && cfg.maison.enable) [ commande ];
+    environment.systemPackages = lib.mkIf (cfg.enable && cfg.maison.enable) ([ commande ]
+      # « igor-explorer » : la même commande fixe, en un mot ; la surcouche y voit qu'Explorer est installé.
+      ++ lib.optional cfg.explorer.enable (pkgs.writeShellScriptBin "igor-explorer" "exec ${commande}/bin/igor-fenetre explorer"));
   };
 }
