@@ -142,7 +142,9 @@
   function heure(ms) { if (typeof ms !== "number") return ""; var d = new Date(ms); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
   // L'état d'un appareil, dans les mots du bureau : un mot, une majuscule (« Éteinte », « Ouvert », « 70 % »).
   function etat(t) { if (t.texte === "indisponible") return "Hors ligne"; return t.texte ? t.texte.charAt(0).toUpperCase() + t.texte.slice(1) : ""; }
+  // Pendant que l'ordre part : où va l'appareil (« Ouverture… »), sans rien affirmer de plus.
+  function enCours(t, vers) { return t.type === "volet" ? (vers ? "Ouverture…" : "Fermeture…") : vers ? "Allumage…" : "Extinction…"; }
   function sansAccent(s) { return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim(); }
 
-  window.IgorDonnees = { vue: vue, plan: plan, tuile: tuile, alarme: alarme, appareils: appareils, el: el, vider: vider, icone: icone, degres: degres, etat: etat, heure: heure, sansAccent: sansAccent, PALETTE: PALETTE, TYPES: TYPES, MODES: MODES };
+  window.IgorDonnees = { vue: vue, plan: plan, tuile: tuile, alarme: alarme, appareils: appareils, el: el, vider: vider, icone: icone, degres: degres, etat: etat, enCours: enCours, heure: heure, sansAccent: sansAccent, PALETTE: PALETTE, TYPES: TYPES, MODES: MODES };
 })();

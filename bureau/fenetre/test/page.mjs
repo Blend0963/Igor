@@ -43,6 +43,7 @@ function fauxService() {
     if (!S.fraiche) return { ok: false, erreur: "hors_ligne" };
     if (d.commande === "maison_appareils") return { ok: true, appareils: APPAREILS };
     if (d.commande === "maison_action") {
+      if (S.refus) return { ok: false, erreur: S.refus };
       const t = tuile(d.id);
       if (d.action === "basculer") { t.actif = !t.actif; t.texte = t.actif ? (t.type === "lampe" ? "70 %" : "ouvert") : (t.type === "lampe" ? "éteinte" : "fermé"); t.valeur = t.actif ? 70 : (t.type === "volet" ? 0 : null); }
       else if (d.quoi === "niveau") { t.valeur = d.valeur; t.actif = d.valeur > 0; t.texte = d.valeur + " %"; }
@@ -185,6 +186,50 @@ await tuile(page, "Établi").locator(".inter").click({ force: true }); await tui
 check("sa tuile est atténuée, dit « Hors ligne », et ne commande rien non plus", S.depuis(n).length === 0 && await tuile(page, "Établi").evaluate((e) => e.classList.contains("mort")) && (await tuile(page, "Établi").innerText()).includes("Hors ligne"));
 await pastille(page, "Plafonnier").focus(); await page.keyboard.press("Enter"); await page.keyboard.press("Space"); await page.waitForTimeout(150);
 check("Entrée ou Espace sur une pastille ne commande rien", S.depuis(n).length === 0, S.depuis(n));
+
+// ===== 2 bis. rien n'est reconstruit : les éléments restent, les transitions se jouent =====
+console.log("Les mouvements");
+await page.evaluate(() => { window.__tuile = document.querySelectorAll("#cote .tu")[1]; window.__inter = window.__tuile.querySelector(".inter"); window.__pg = document.querySelector("#gestes .ge"); });
+await relire(page); await relire(page);
+check("une relecture garde la tuile, son interrupteur et les gestes du bas (mêmes éléments)", await page.evaluate(() => window.__tuile === document.querySelectorAll("#cote .tu")[1] && window.__inter.isConnected && window.__pg.isConnected));
+{
+  const glisse = await page.evaluate(async () => {
+    const i = window.__inter, rond = i.querySelector("i"), depart = i.classList.contains("on"), m = [parseFloat(getComputedStyle(rond).marginLeft)];
+    i.click(); const aussitot = i.classList.contains("on") !== depart, mot = window.__tuile.querySelector(".nom span").textContent;
+    for (const t0 = performance.now(); performance.now() - t0 < 700;) { await new Promise(requestAnimationFrame); m.splice(1, m.length, ...m.slice(1), parseFloat(getComputedStyle(rond).marginLeft)); }
+    m.push(parseFloat(getComputedStyle(rond).marginLeft));
+    return { aussitot, mot, m, tient: i.isConnected };
+  });
+  check("un appui sur l'interrupteur se voit tout de suite, et le rond glisse", glisse.aussitot && glisse.tient && /…$/.test(glisse.mot) && glisse.m[0] !== glisse.m.at(-1) && glisse.m.some((x) => x > 1 && x < 16), glisse);
+  await page.evaluate(() => window.__inter.click()); await page.waitForTimeout(500);
+  S.refus = "igor_indisponible"; const avant = await page.evaluate(() => window.__inter.classList.contains("on"));
+  await page.evaluate(() => window.__inter.click()); await page.waitForTimeout(500);
+  check("un geste refusé : la tuile revient à son état, et le refus se dit", await page.evaluate(() => window.__inter.classList.contains("on")) === avant && (await page.locator("#mot").innerText()) === "Échec de l'action");
+  S.refus = null; Object.assign(S.vue.pieces[0].tuiles[1], { valeur: 40, texte: "40 %" }); await relire(page);
+  const ou = () => page.evaluate(() => { const p = document.querySelector("#onglets .pave").getBoundingClientRect(), b = document.querySelector("#onglets .on").getBoundingClientRect(); return [p.left, b.left, p.width, b.width]; });
+  const avantOnglet = await ou(); const trajet = await page.evaluate(async () => {
+    document.querySelectorAll("#onglets button")[2].click(); const p = document.querySelector("#onglets .pave"), l = [];
+    for (const t0 = performance.now(); performance.now() - t0 < 700;) { await new Promise(requestAnimationFrame); l.push(p.getBoundingClientRect().left); }
+    return l;
+  }); const apres = await ou();
+  check("changer d'onglet : le pavé clair glisse jusqu'au nouvel onglet", Math.abs(avantOnglet[0] - avantOnglet[1]) < 1 && trajet.some((x) => x > avantOnglet[0] + 2 && x < apres[0] - 2) && Math.abs(apres[0] - apres[1]) < 1 && Math.abs(apres[2] - apres[3]) < 1, { avantOnglet, trajet, apres });
+  await page.evaluate(() => document.querySelectorAll("#onglets button")[0].click()); await page.waitForTimeout(500);
+  const bords = () => page.evaluate(() => { const s = getComputedStyle(document.querySelector("#cote .defile")); return [parseFloat(s.getPropertyValue("--bord-haut")), parseFloat(s.getPropertyValue("--bord-bas"))]; });
+  const haut = await bords(); await page.evaluate(() => { const d = document.querySelector("#cote .defile"); d.scrollTop = d.scrollHeight; }); await page.waitForTimeout(150); const bas = await bords();
+  check("la liste s'efface vers le bas, puis vers le haut une fois au bout : plus de coupure nette", haut[0] === 0 && haut[1] > 20 && bas[0] > 20 && bas[1] < 1, { haut, bas });
+  await page.evaluate(() => { document.querySelector("#cote .defile").scrollTop = 0; });
+}
+{
+  const S1 = fauxService(); S1.vue.pieces = [{ nom: "Studio", temperature: 21.4, tuiles: S1.vue.pieces[0].tuiles }];
+  const u = await ouvrir(S1); await u.page.waitForSelector("#cote .tu"); await u.page.waitForTimeout(500);
+  const mots = await u.page.locator("body").innerText();
+  check("une seule pièce : ni « Toutes », ni son nom, ni rangée vide ; la température passe à côté du titre", !/Toutes|Studio/.test(mots) && await u.page.locator("#pieces").isHidden() && (await u.page.locator("#temps").innerText()) === "21,4° · Dehors 6,5°", mots);
+  check("une seule pièce : ses tuiles et ses réglages, et le plan commence en haut", await u.page.locator("#cote .tu").count() === 4 && (await u.page.locator("#scene").boundingBox()).y < 100 && (await deborde(u.page)).length === 0, await deborde(u.page));
+  await u.page.keyboard.press("1"); await u.page.waitForTimeout(150);
+  check("une seule pièce : la touche 1 ne change rien", (await u.page.locator("#cote .tu").count()) === 4 && await u.page.locator("#pastilles .pa.loin").count() === 0);
+  await capture(u.page, "maison-une-piece.png");
+  await u.contexte.close();
+}
 
 // ===== 3. une pièce choisie, ses commandes à droite, le clavier =====
 console.log("Une pièce choisie");

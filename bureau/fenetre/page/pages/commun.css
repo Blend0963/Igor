@@ -63,6 +63,29 @@ h1 { font-weight: 400; font-size: 29px; line-height: 1.2; margin: 0; }
 .rien { color: var(--doux); margin: 4px 0; }
 /* ===== fin de la matière commune ===== */
 
+/* ===== le mouvement, le même dans les deux fenêtres (un essai compare) =====
+   Les gestes du mur et du téléphone : ce qu'on presse s'enfonce, ce qui s'allume fond d'un état à l'autre, une liste nouvelle
+   arrive. La liste qui défile s'efface dans ses bords au lieu d'être coupée net (rien ne s'efface quand tout tient). */
+@property --bord-haut { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --bord-bas { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes bords { 0% { --bord-haut: 0px; --bord-bas: 34px; } 12%, 88% { --bord-haut: 34px; --bord-bas: 34px; } 100% { --bord-haut: 34px; --bord-bas: 0px; } }
+@keyframes arrive { from { opacity: 0; transform: translateY(14px); } }
+.b, .pg, .seg button, .inter { transition: transform .16s cubic-bezier(.2, .7, .2, 1), background-color .2s, color .2s, filter .2s, opacity .2s; }
+.pg .ic { transition: transform .2s cubic-bezier(.2, .7, .2, 1), color .2s; }
+.pg:hover .ic { transform: scale(1.12); }
+.b:not(:disabled):active, .pg:active { transform: scale(.96); }
+.pg:active .ic { transform: scale(.9); }
+.inter i { transition: margin-left .26s cubic-bezier(.3, 1.35, .5, 1); }
+.inter:not(:disabled):active i { transform: scale(.86); }
+.defile {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--bord-haut), #000 calc(100% - var(--bord-bas)), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--bord-haut), #000 calc(100% - var(--bord-bas)), transparent);
+}
+@supports (animation-timeline: scroll(self)) { .defile { animation: bords linear both; animation-timeline: scroll(self); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
+/* ===== fin du mouvement ===== */
+#cadre { animation: arrive .3s cubic-bezier(.2, .7, .2, 1); }      /* une page qui s'ouvre */
+
 body { background: var(--fond); color: var(--texte); font: 400 15px/1.3 var(--police); display: flex; overflow: hidden; user-select: none; -webkit-user-select: none; cursor: default; }
 body.vide { background: var(--fond); }
 #colonne { width: 216px; flex: none; padding: 22px 14px; display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; }
@@ -269,7 +292,7 @@ h3 { margin: 0 0 14px; font-weight: 500; font-size: 21px; line-height: 1.3; over
   #page:has(> .g-cote), #page:has(> .g-moities), #page:has(> .g-bourse), #page:has(> .g-couts) { overflow-y: auto; scrollbar-width: none; }
   .g-cote, .g-moities, .g-bourse, .g-couts { flex: none; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
   .g-cote > .carte:first-child { min-height: 520px; }
-  .g-cote > .carte .defile, .g-moities > .carte .defile { overflow: visible; }
+  .g-cote > .carte .defile, .g-moities > .carte .defile { overflow: visible; -webkit-mask-image: none; mask-image: none; }
   .g-moities > .carte { min-height: 200px; }
   .g-bourse > .carte.trace { min-height: 380px; }
 }
