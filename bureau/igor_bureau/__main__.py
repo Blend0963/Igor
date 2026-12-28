@@ -137,7 +137,7 @@ def service(creer_site, sortie, env) -> int:
     # pour refuser la voix écran verrouillé sans attendre le prochain relevé.
     actions = Actions(env=env, verrouille=lambda: capteurs.session() == "verrouille")
     bureau = Bureau(site, Releveur(capteurs, log=_journal), reglages, FichierEtat(execution / "etat.json"), actions, log=_journal,
-                    enregistrement=Enregistrement(execution / NOM_VOIX), session=capteurs.session, question=question_du_service(env))
+                    enregistrement=Enregistrement(execution / NOM_VOIX), session=capteurs.session, visio=capteurs.visio, question=question_du_service(env))
     les_prises = prises(execution, bureau, log=_journal)
     arret = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):

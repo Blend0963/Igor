@@ -45,6 +45,7 @@ Item {
                 x: Math.round((parent.width - width - (rond.liste ? 12 : 0)) / 2)
                 width: Math.min(implicitWidth, parent.width - (rond.liste ? 14 : 0))
                 text: rond.nom; font.pixelSize: 14; font.weight: Font.Medium
+                wrapMode: Text.WordWrap; maximumLineCount: rond.liste ? 1 : 2; horizontalAlignment: Text.AlignHCenter; lineHeight: 0.95
             }
             Icone { visible: rond.liste; x: nom.x + nom.width + 1; anchors.verticalCenter: nom.verticalCenter; anchors.verticalCenterOffset: 1; taille: 12; trait: 2; nom: "chevron"; couleur: zoneNom.containsMouse ? Theme.texte : Theme.doux }
         }

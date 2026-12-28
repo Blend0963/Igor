@@ -11,6 +11,7 @@ import { PHRASE_SOURDINE } from "./phrases.js";
 const ROLES = parseRoles({ roles: [
   { name: "oreille", device: true, talk: true, oreille: true, read: ["light.*"] },
   { name: "telephone", device: true, admin: true, talk: true, phone: "tout", read: ["*"] },
+  { name: "pc", device: true, admin: true, talk: true, bureau: true, read: ["*"] },
 ] });
 
 let ouvert: Bench | undefined;
@@ -27,7 +28,7 @@ const monter = async (reglages: Record<string, unknown> = {}, repondre?: (extra:
     maison: (router: never, corps: never) => monterMaisonApp(router, corps, { maison: m }),
     askFromDevice: async (...a: unknown[]) => { const extra = (a[10] ?? {}) as Extra; appels.push(extra); return repondre ? repondre(extra) : { answer: "C'est fait." }; },
   } as never);
-  return { m, appels, lignes, oreille: await ouvert.device("oreille"), tel: await ouvert.device("telephone") };
+  return { m, appels, lignes, oreille: await ouvert.device("oreille"), tel: await ouvert.device("telephone"), pc: await ouvert.device("pc") };
 };
 
 describe("la voix de la maison et la maison qui écoute (/igor/ask)", () => {
@@ -107,5 +108,30 @@ describe("C7 : la reconnaissance de la voix arrêtée", () => {
     const { appels, oreille } = await monter({});
     await oreille("POST", "/igor/ask", { text: "allume le salon", locuteur: { score: 0.9, modele: "resnet34" } });
     expect((appels[0] as { commune?: boolean }).commune).toBeUndefined();
+  });
+});
+
+describe("le bouton « Arrêter » du PC (/bureau/igor/arreter)", () => {
+  const jusquALArret = (extra: Extra) => new Promise<{ answer: string }>((_, non) => extra.signal!.addEventListener("abort", () => non(new Error("coupé"))));
+
+  it("arrête la question en cours de ce PC, dans la mémoire commune", async () => {
+    const { appels, pc } = await monter({}, jusquALArret);
+    const tour = pc("POST", "/igor/ask", { text: "raconte une histoire", flux: true });
+    await new Promise((r) => setTimeout(r, 50));
+    expect((appels[0] as { commune?: boolean }).commune).toBe(true);
+    expect(await (await pc("POST", "/bureau/igor/arreter", {})).json()).toEqual({ arretes: 1 });
+    expect(await (await tour).json()).toMatchObject({ answer: "", arrete: true });
+    expect(await (await pc("POST", "/bureau/igor/arreter", {})).json()).toEqual({ arretes: 0 });
+  });
+
+  it("un « stop » dit à la maison ne l'arrête pas ; un téléphone n'a pas cette route", async () => {
+    const { appels, pc, oreille, tel } = await monter({}, jusquALArret);
+    const tour = pc("POST", "/igor/ask", { text: "raconte une histoire" });
+    await new Promise((r) => setTimeout(r, 50));
+    await oreille("POST", "/igor/arreter", {});
+    expect((await tel("POST", "/bureau/igor/arreter", {})).status).toBe(403);
+    expect(appels[0].signal!.aborted).toBe(false);
+    await pc("POST", "/bureau/igor/arreter", {});
+    await tour;
   });
 });

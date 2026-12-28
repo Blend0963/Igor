@@ -10,7 +10,7 @@ import pytest
 
 from faux import FaussesActions, FauxCapteurs, FauxSite, Journal, T
 from igor_bureau.capteurs import Releveur
-from igor_bureau.client import Refuse, SiteErreur
+from igor_bureau.client import Interrompu, Refuse, SiteErreur
 from igor_bureau.config import Reglages
 from igor_bureau.etat import FichierEtat
 from igor_bureau.prise import LIGNE_MAX, Prise
@@ -58,6 +58,52 @@ def test_parler_rend_les_morceaux_puis_la_reponse(banc):
     lignes = demander(prise, {"commande": "parler", "texte": "quelle heure est-il ?"})
     assert lignes == [{"texte": "Bon"}, {"texte": "jour."}, {"ok": True, "reponse": "Bonjour."}]
     assert ("parler", "quelle heure est-il ?") in site.appels
+
+
+def test_une_question_dite_au_micro_le_dit_au_site(banc):
+    prise, site, _ = banc
+    demander(prise, {"commande": "parler", "texte": "salut", "voix": True})
+    demander(prise, {"commande": "parler", "texte": "salut", "voix": "oui"})
+    assert ("parler", "salut", "voix") in site.appels and ("parler", "salut") in site.appels
+
+
+def test_dire_joue_le_son_puis_repond(banc, monkeypatch):
+    prise, site, service = banc
+    joues = []
+    monkeypatch.setattr(service._parole, "_jouer", lambda son, arret: joues.append(son) or True)
+    assert demander(prise, {"commande": "dire", "texte": "**Bonjour**"}) == [{"debut": True}, {"ok": True, "issue": "dit"}]
+    assert ("dire", "Bonjour.") in site.appels and joues[0][:3] == b"ID3"
+    assert demander(prise, {"commande": "taire"}) == [{"ok": True}]
+
+
+@pytest.mark.parametrize("texte", ["", "  ", 3, None])
+def test_dire_sans_texte_valable(banc, texte):
+    assert demander(banc[0], {"commande": "dire", "texte": texte}) == [{"ok": False, "erreur": "requete_invalide"}]
+
+
+def test_dire_se_tait_si_l_etat_de_la_session_est_inconnu(banc, monkeypatch):
+    prise, site, service = banc
+    monkeypatch.setattr(service, "_session", lambda: None)
+    assert demander(prise, {"commande": "dire", "texte": "Bonjour"}) == [{"ok": True, "issue": "coupe"}]
+
+
+def test_arreter_une_question(banc, monkeypatch):
+    prise, site, _ = banc
+    assert demander(prise, {"commande": "parler_arreter"}) == [{"ok": True}]
+    site.question_en_cours = False
+    assert demander(prise, {"commande": "parler_arreter"}) == [{"ok": False, "erreur": "introuvable"}]
+
+    def coupe(*_, **__):
+        raise Interrompu()
+    monkeypatch.setattr(site, "parler", coupe)
+    assert demander(prise, {"commande": "parler", "texte": "raconte"})[-1] == {"ok": True, "reponse": "", "interrompu": True}
+
+
+def test_dire_se_tait_pendant_une_reunion(banc, monkeypatch):
+    prise, site, service = banc
+    monkeypatch.setattr(service, "_visio", lambda: True)
+    assert demander(prise, {"commande": "dire", "texte": "Bonjour"}) == [{"ok": True, "issue": "coupe"}]
+    assert not [a for a in site.appels if a[0] == "dire"]
 
 
 @pytest.mark.parametrize("texte", ["", "  ", 3, None, "x" * 2001])

@@ -57,6 +57,7 @@ class FauxSite:
                     "enCharge": False, "sonnerie": "vibreur", "vuA": T - 5000, "sonne": False, "attente": False}
         self.conc = {"active": False, "jusqua": None}
         self.reponse_sonner = {"etat": "sonne"}
+        self.question_en_cours = True
         self.morceaux = ["Bon", "jour."]
         self.erreur = None            # levée par tous les gestes « téléphone », « concentration », « parler », maison et voix
         tuile = {"id": "lampe-1", "type": "lampe", "nom": "Lampe du bureau", "piece": "Bureau", "actif": True, "valeur": 40, "texte": "40 %", "commandable": True}
@@ -93,6 +94,10 @@ class FauxSite:
         self.appels.append((nom, *args))
         if self.erreur:
             raise self.erreur
+
+    def dire(self, texte):
+        self._geste("dire", texte)
+        return b"ID3" + b"\0" * 40
 
     def telephone(self):
         self._geste("telephone")
@@ -198,8 +203,12 @@ class FauxSite:
                 raise SiteErreur(0, None, "écoute abandonnée")
         return dict(self.fin_fil)
 
-    def parler(self, texte, au_fil):
-        self._geste("parler", texte)
+    def parler_arreter(self):
+        self._geste("parler_arreter")
+        return self.question_en_cours
+
+    def parler(self, texte, au_fil, voix=False):
+        self._geste("parler", texte, *(["voix"] if voix else []))
         for m in self.morceaux:
             au_fil(m)
         return "".join(self.morceaux)

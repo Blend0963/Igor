@@ -2,15 +2,7 @@
 { lib, pkgs, cfg, systemd, usbguard ? null, tunnel ? null, maj ? null, fenetre ? null, whonix ? null, machines ? null, hyprland ? null }:
 
 let
-  # La surcouche copiée dans le magasin Nix, sans son banc d'essai ni ses notices (ou rien du tout).
-  qml =
-    if cfg.surcouche == null then null
-    else builtins.path {
-      path = cfg.surcouche;
-      name = "igor-surcouche-qml";
-      filter = chemin: type:
-        let nom = baseNameOf chemin; in !(type == "directory" && nom == "banc") && !(lib.hasSuffix ".md" nom);
-    };
+  qml = import ./surcouche-qml.nix { inherit lib; inherit (cfg) surcouche; };
 
   # igor-capture zone | ecran : une capture, rangée dans ~/Images/Captures et copiée dans le presse-papiers.
   capture = pkgs.writeShellScriptBin "igor-capture" ''
@@ -53,7 +45,7 @@ let
     ecrans # igor-ecrans liste | regler | garder : la page « Écrans » (liste d'arguments vérifiée, voir services/ecrans.js)
   ] ++ lib.optionals (usbguard != null) [
     usbguard # usbguard watch | list-devices --blocked ; « pkexec <chemin>/usbguard allow-device <numéro> » : la surcouche
-    # reçoit le chemin ABSOLU d'usbguard par IGOR_USBGUARD (pkexec remet un PATH « sûr » sans le profil Nix ; un simple
+    # reçoit le chemin ABSOLU d'usbguard par IGOR_USBGUARD (le chemin court du système : au-delà de 80 caractères, pkexec cache le milieu de la commande à l'encart ; pkexec remet un PATH « sûr » sans le profil Nix ; un simple
     # « usbguard » y serait introuvable). pkexec est celui du système (/run/wrappers/bin), déjà sur le chemin ; voir services/Usb.qml.
     pkgs.procps # pgrep : l'écran est-il verrouillé, au moment d'autoriser un appareil USB
   ];
@@ -69,6 +61,7 @@ in
   # igor-surcouche <geste>    lui demande un geste, c'est-à-dire « quickshell ipc call igor <geste> » :
   #                           parler, volet, lanceur, machines, concentration, telephone, reglages, aide, ecran, fermer,
   #                           sonPlus, sonMoins, muet, lumierePlus, lumiereMoins,
+  #                           microAppui, microRelache (F12 : un appui ouvre le micro, un second envoie),
   #                           voixDebut, voixFin (la touche d'Igor enfoncée, puis relâchée),
   #                           finEveil (l'écran se verrouille : la veille reprend ses droits)
   # Un geste n'est jamais qu'un mot de cette liste : rien d'autre n'est transmis.
@@ -87,7 +80,7 @@ in
         lumierePlus) exec ${lumiere} -e4 -n2 set 5%+ ;;
         lumiereMoins) exec ${lumiere} -e4 -n2 set 5%- ;;
         lanceur | machines) exec ${lib.getExe pkgs.fuzzel} ;;
-        fermer | voixFin | finEveil) exit 0 ;;
+        fermer | voixFin | microRelache | finEveil) exit 0 ;;
         *) exec ${pkgs.libnotify}/bin/notify-send --app-name=Igor "Igor" "La surcouche du bureau ne répond pas." ;;
       esac
     }
@@ -97,7 +90,7 @@ in
         if [ -n "$dossier" ] && [ -f "$dossier/shell.qml" ]; then
           export PATH='${lib.makeBinPath appeles}'":$PATH"
           export QS_CONFIG_PATH="$dossier"
-          ${if usbguard != null then "export IGOR_USBGUARD='${usbguard}/bin/usbguard'" else "unset IGOR_USBGUARD"}
+          ${if usbguard != null then "export IGOR_USBGUARD='/run/current-system/sw/bin/usbguard'" else "unset IGOR_USBGUARD"}
           ${if tunnel != null then "export IGOR_TUNNEL=1" else "unset IGOR_TUNNEL"}
           ${if whonix != null then "export IGOR_WHONIX='${whonix}/bin/igor-whonix-etat'" else "unset IGOR_WHONIX"}
           ${if machines != null then "export IGOR_MACHINES_LA=1" else "unset IGOR_MACHINES_LA"}
@@ -106,7 +99,7 @@ in
           exec ${lib.getExe pkgs.quickshell}
         fi
         exec ${lib.getExe pkgs.mako} ;;
-      parler|volet|lanceur|machines|concentration|telephone|reglages|aide|ecran|fermer|sonPlus|sonMoins|muet|lumierePlus|lumiereMoins|voixDebut|voixFin|finEveil)
+      parler|volet|lanceur|machines|concentration|telephone|reglages|aide|ecran|fermer|sonPlus|sonMoins|muet|lumierePlus|lumiereMoins|voixDebut|voixFin|microAppui|microRelache|finEveil)
         if [ -n "$dossier" ] && [ -f "$dossier/shell.qml" ]; then
           QS_CONFIG_PATH="$dossier" ${lib.getExe pkgs.quickshell} ipc call igor "$geste" >/dev/null 2>&1 && exit 0
         fi

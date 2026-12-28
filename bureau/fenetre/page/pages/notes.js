@@ -8,14 +8,20 @@
 
   function construire() {
     var page = I.vider(document.getElementById("page"));
-    dom.cherche = I.champ("text", "", "Filtrer les notes");
-    dom.cherche.addEventListener("input", function () { etat.q = dom.cherche.value.trim().toLowerCase(); dessinerListe(); });
-    dom.liste = el("div", "defile"); dom.detail = el("div", "detail");
-    dom.corbeille = I.bouton("Corbeille", "", function () { etat.corbeille = !etat.corbeille; dom.corbeille.classList.toggle("on", etat.corbeille); dessinerListe(); }, "corbeille");
-    page.appendChild(el("div", "tete", null, [el("div", null, null, [el("h1", null, "Notes"), el("p", null, "Vos notes et vos listes, les mêmes que sur le téléphone.")]),
-      el("div", "outils", null, [dom.corbeille, I.bouton("Liste", "", function () { creer("liste"); }, "ok"), I.bouton("Nouvelle note", "fort", function () { creer("note"); }, "plus")])]));
-    page.appendChild(el("div", "deux", null, [el("div", "liste", null, [dom.cherche, dom.liste]), dom.detail]));
+    dom.corbeille = I.bouton("Corbeille", "", function () { montrerCorbeille(!etat.corbeille); }, "corbeille");
+    dom.corbeille.setAttribute("aria-pressed", "false");
+    I.tete("Notes", [dom.corbeille, I.bouton("Nouvelle liste", "", function () { creer("liste"); }, "ok"), I.bouton("Nouvelle note", "or", function () { creer("note"); }, "plus")]);
+    dom.cherche = I.recherche(function (v) { etat.q = v.toLowerCase(); dessinerListe(); });
+    dom.liste = el("div", "defile"); dom.detail = I.carte(null, null, "detail");
+    var gauche = I.carte(null, null, "liste"); gauche.appendChild(dom.cherche); gauche.appendChild(dom.liste);
+    page.appendChild(el("div", "grille g-liste", null, [gauche, dom.detail]));
     dom.pret = true;
+  }
+  function poserCorbeille(oui) { etat.corbeille = oui; dom.corbeille.classList.toggle("on", oui); dom.corbeille.setAttribute("aria-pressed", oui ? "true" : "false"); }
+  function montrerCorbeille(oui) {
+    if (etat.sale) return I.dire("Modification non enregistrée", "ko");
+    poserCorbeille(oui); etat.ouverte = null; etat.note = null; etat.edition = false;
+    var p = visibles()[0]; if (p) ouvrir(p.id); else { dessinerListe(); vide(); }
   }
   function lister() {
     return I.demander("notes").then(function (r) {
@@ -30,80 +36,79 @@
   }
   function dessinerListe() {
     var l = I.vider(dom.liste), v = visibles();
-    if (!v.length) l.appendChild(el("div", "rien", etat.corbeille ? "La corbeille est vide." : etat.q ? "Aucune note ne contient cela." : "Aucune note pour le moment."));
+    if (!v.length) l.appendChild(I.rien(etat.q ? "Aucun résultat" : "Aucune note"));
     v.forEach(function (n) {
-      var b = el("button", "lg" + (n.id === etat.ouverte ? " on" : ""), null, [
-        el("div", "h", null, [n.epinglee ? I.ic("epingle") : null, n.sorte === "liste" ? el("span", "puce", "Liste") : null, el("b", null, n.titre || "(sans titre)"), el("em", null, I.ilYA(n.modifiee))]),
-        el("i", null, n.extrait.replace(/[-*] \[( |x|X)\] ?/g, "").replace(/[#*`]/g, "").trim() || (n.etiquettes.length ? n.etiquettes.join(" · ") : "…")),
-      ]);
-      b.type = "button";
-      b.addEventListener("click", function () { ouvrir(n.id); });
-      l.appendChild(b);
+      var extrait = n.extrait.replace(/[-*] \[( |x|X)\] ?/g, "").replace(/[#*`]/g, "").replace(/ · /g, n.sorte === "liste" ? ", " : " · ").trim() || n.etiquettes.join(", ") || " ";
+      l.appendChild(I.ligne({ nom: n.titre || "Sans titre", sous: extrait, droite: el("span", "d", null, [n.epinglee ? I.ic("epingle") : null, el("span", null, I.age(n.modifiee))]), classe: "sel", choisie: n.id === etat.ouverte, action: function () { ouvrir(n.id); } }));
     });
   }
-  function vide() { I.vider(dom.detail).appendChild(el("div", "seul", null, [el("b", null, "Aucune note ouverte"), el("i", null, "Ctrl + N : une nouvelle note.")])); }
+  function vide() { I.vider(dom.detail).appendChild(el("div", "seul", null, [I.rien("Aucune note ouverte")])); }
 
   function ouvrir(id) {
-    if (etat.sale && etat.note && id !== etat.note.id) { I.dire("Gardez ou annulez d'abord ce que vous écrivez.", "ko"); return Promise.resolve(); }
+    if (etat.sale && etat.note && id !== etat.note.id) { I.dire("Modification non enregistrée", "ko"); return Promise.resolve(); }
     etat.ouverte = id; etat.edition = false; etat.sale = false; dessinerListe();
     return I.demander("note", { id: id }).then(function (r) {
       if (etat.ouverte !== id) return;
-      if (!r.ok) { I.vider(dom.detail).appendChild(el("div", "seul", null, [el("b", null, "Cette note ne s'ouvre pas"), el("i", null, I.ERREURS[r.erreur] || I.ERREURS.erreur)])); return; }
+      if (!r.ok) return I.echec(dom.detail, r, function () { ouvrir(id); });
       etat.note = r.note; dessinerNote();
     });
   }
   function recue(r, mot) {
     if (!r.ok) { I.erreur(r); return false; }
     if (r.note) etat.note = r.note;
-    if (r.fusion === "fusionnee") I.dire("Gardé. La note avait changé ailleurs : les deux versions sont fusionnées.", "bon");
-    else if (r.fusion === "copie") I.dire("La note avait changé ailleurs : votre version est gardée dans une copie.", "ko");
+    if (r.fusion === "fusionnee") I.dire("Note modifiée ailleurs : versions fusionnées", "bon");
+    else if (r.fusion === "copie") I.dire("Note modifiée ailleurs : votre version est dans une copie", "ko");
     else if (mot) I.dire(mot, "bon");
     etat.edition = false; etat.sale = false; dessinerNote(); lister();
     return true;
   }
 
   function dessinerNote() {
-    var n = etat.note, d = I.vider(dom.detail), outils = el("div", "outils");
+    var n = etat.note, d = I.vider(dom.detail), outils = el("div", "act");
     if (n.corbeille) {
-      outils.appendChild(I.bouton("Restaurer", "fort", function () { I.demander("note_restaurer", { id: n.id }).then(function (r) { if (recue(r, "Note restaurée.")) { etat.corbeille = false; dom.corbeille.classList.remove("on"); } }); }, "ok"));
+      outils.appendChild(I.bouton("Restaurer", "or", function () { I.demander("note_restaurer", { id: n.id }).then(function (r) { if (r.ok) poserCorbeille(false); recue(r, "Note restaurée"); }); }));
     } else {
       var ep = I.bouton("", n.epinglee ? "on" : "", function () { I.demander("note_regler", { id: n.id, epinglee: !n.epinglee }).then(function (r) { recue(r); }); }, "epingle");
-      ep.title = n.epinglee ? "Ne plus épingler" : "Épingler";
+      ep.title = n.epinglee ? "Désépingler" : "Épingler";
       outils.appendChild(ep);
-      if (n.modifiable && !etat.edition) outils.appendChild(I.bouton("Écrire", "", function () { etat.edition = true; dessinerNote(); }, "crayon"));
-      outils.appendChild(I.deuxTemps(I.bouton("Jeter", "danger", null, "corbeille"), "Jeter ?", function () {
-        I.demander("note_jeter", { id: n.id }).then(function (r) { if (!r.ok) return I.erreur(r); I.dire("Dans la corbeille. Elle peut être restaurée.", "bon"); etat.ouverte = null; etat.note = null; etat.sale = false; lister(); });
-      }));
+      if (n.modifiable && !etat.edition) { var ecrire = I.bouton("", "", function () { etat.edition = true; dessinerNote(); }, "crayon"); ecrire.title = "Modifier"; outils.appendChild(ecrire); }
+      var supprimer = I.deuxTemps(I.bouton("", "", null, "corbeille"), "Supprimer ?", function () {
+        I.demander("note_jeter", { id: n.id }).then(function (r) { if (!r.ok) return I.erreur(r); I.dire("Note placée dans la corbeille", "bon"); etat.ouverte = null; etat.note = null; etat.sale = false; lister(); });
+      });
+      supprimer.title = "Supprimer"; outils.appendChild(supprimer);
     }
-    d.appendChild(el("div", "tete", null, [el("div", null, null, [el("h1", null, n.titre || "(sans titre)"),
-      el("p", null, (n.corbeille ? "Dans la corbeille · " : "") + "modifiée " + I.ilYA(n.modifiee) + (n.commune ? " · commune" : "") + (n.conflit ? " · copie née d'un conflit" : ""))]), outils]));
-    if (!n.modifiable && !n.corbeille) d.appendChild(el("div", "note-fixe creux", null, [I.ic("notes"), el("span", null, "Cette note est trop longue pour être modifiée d'ici : elle se modifie sur le site ou le téléphone.")]));
+    var titre = el("b", null, n.titre || "Sans titre"), marque = n.conflit ? "Copie" : n.commune ? "Commune" : "";
+    if (marque) titre.appendChild(el("i", null, marque));
+    titre.title = "Modifiée " + I.ilYA(n.modifiee);
+    d.appendChild(I.entete(titre, [outils]));
+    if (!n.modifiable && !n.corbeille) d.appendChild(el("div", "etat longue", "Note trop longue : lecture seule"));
     if (etat.edition) {
       var t = I.champ("textarea", "note-corps");
-      t.value = n.corps; dom.texte = t;
+      t.value = n.corps; dom.texte = t; t.setAttribute("aria-label", "Note");
       t.addEventListener("input", function () { etat.sale = true; });
-      function garder() {
-        if (new Blob([t.value]).size > 12 * 1024) return I.dire("Trop long pour être envoyé d'ici (12 Kio au plus).", "ko");
-        I.demander("note_ecrire", { id: n.id, corps: t.value, base: n.version }).then(function (r) { recue(r, "Gardé."); });
+      function enregistrer() {
+        if (new Blob([t.value]).size > 12 * 1024) return I.dire("Note trop longue", "ko");
+        I.demander("note_ecrire", { id: n.id, corps: t.value, base: n.version }).then(function (r) { recue(r, "Note enregistrée"); });
       }
-      dom.garder = garder;
+      dom.enregistrer = enregistrer;
       t.addEventListener("keydown", function (ev) {
-        if (ev.ctrlKey && ev.key === "Enter") { ev.preventDefault(); garder(); }
+        if (ev.ctrlKey && ev.key === "Enter") { ev.preventDefault(); enregistrer(); }
         if (ev.key === "Tab") { ev.preventDefault(); t.setRangeText("  ", t.selectionStart, t.selectionEnd, "end"); etat.sale = true; }
       });
       d.appendChild(t);
-      d.appendChild(el("div", "pied", null, [I.bouton("Garder", "fort", garder, "ok"), I.bouton("Annuler", "plat", function () { etat.edition = false; etat.sale = false; dessinerNote(); }),
-        el("span", "mini", "Ctrl + S garde · « - [ ] » fait une case · « # » un titre")]));
-      setTimeout(function () { t.focus(); }, 0);
+      d.appendChild(el("div", "pied", null, [el("div", "act", null, [I.bouton("Annuler", "", function () { etat.edition = false; etat.sale = false; dessinerNote(); }), I.bouton("Enregistrer", "or", enregistrer)])]));
+      t.focus();
     } else {
-      var corps = el("div", "note-corps creux riche");
-      corps.appendChild(I.riche(n.corps, n.modifiable ? { cocher: function (ligne, coche) {
-        var lignes = n.corps.split("\n");
-        if (ligne >= lignes.length) return;
-        lignes[ligne] = lignes[ligne].replace(/\[( |x|X)\]/, coche ? "[x]" : "[ ]");
-        I.demander("note_ecrire", { id: n.id, corps: lignes.join("\n"), base: n.version }).then(function (r) { recue(r); });
+      // La première ligne est le titre, déjà en tête : elle est laissée vide, pour que les numéros de ligne restent justes.
+      var lignes = n.corps.split("\n"), corps = el("div", "note-corps riche");
+      if (lignes[0].replace(/^#+\s*/, "").trim() === (n.titre || "").trim()) lignes[0] = "";
+      corps.appendChild(I.riche(lignes.join("\n"), n.modifiable ? { cocher: function (ligne, coche) {
+        var l = n.corps.split("\n");
+        if (ligne >= l.length) return;
+        l[ligne] = l[ligne].replace(/\[( |x|X)\]/, coche ? "[x]" : "[ ]");
+        I.demander("note_ecrire", { id: n.id, corps: l.join("\n"), base: n.version }).then(function (r) { recue(r); });
       } } : null));
-      if (!n.corps.trim()) corps.appendChild(el("div", "rien", "Cette note est vide."));
+      if (!lignes.join("").trim()) corps.appendChild(I.rien("Aucun texte"));
       d.appendChild(corps);
       if (!n.corbeille) d.appendChild(etiquettes(n));
     }
@@ -111,11 +116,12 @@
   function etiquettes(n) {
     var z = el("div", "etiquettes");
     n.etiquettes.forEach(function (e) {
-      var b = I.bouton(e + "  ×", "plat", function () { I.demander("note_regler", { id: n.id, etiquettes: n.etiquettes.filter(function (x) { return x !== e; }) }).then(function (r) { recue(r); }); });
-      b.classList.add("puce"); b.title = "Retirer cette étiquette";
+      var b = el("button", null, null, [el("span", null, e), I.ic("fermer")]);
+      b.type = "button"; b.title = "Supprimer l'étiquette";
+      b.addEventListener("click", function () { I.demander("note_regler", { id: n.id, etiquettes: n.etiquettes.filter(function (x) { return x !== e; }) }).then(function (r) { recue(r); }); });
       z.appendChild(b);
     });
-    var c = I.champ("text", "", "Ajouter une étiquette"); c.maxLength = 40;
+    var c = I.champ("text", "", "Étiquette"); c.maxLength = 40; c.setAttribute("aria-label", "Ajouter une étiquette");
     c.addEventListener("keydown", function (ev) {
       var v = c.value.trim();
       if (ev.key === "Enter" && v && n.etiquettes.indexOf(v) < 0 && n.etiquettes.length < 20) I.demander("note_regler", { id: n.id, etiquettes: n.etiquettes.concat([v]) }).then(function (r) { recue(r); });
@@ -123,23 +129,23 @@
     z.appendChild(c);
     return z;
   }
-  function creer(sorte) {
-    if (etat.sale) return I.dire("Gardez ou annulez d'abord ce que vous écrivez.", "ko");
-    I.demander("note_creer", { corps: sorte === "liste" ? "# Nouvelle liste\n\n- [ ] " : "# Nouvelle note\n\n", sorte: sorte }).then(function (r) {
+  var creer = I.unique(function (sorte) {
+    if (etat.sale) return I.dire("Modification non enregistrée", "ko");
+    return I.demander("note_creer", { corps: sorte === "liste" ? "# Nouvelle liste\n\n- [ ] " : "# Nouvelle note\n\n", sorte: sorte }).then(function (r) {
       if (!r.ok) return I.erreur(r);
-      etat.corbeille = false; dom.corbeille.classList.remove("on"); etat.ouverte = r.note.id; etat.note = r.note; etat.edition = r.note.modifiable; dessinerNote(); lister();
+      poserCorbeille(false); etat.ouverte = r.note.id; etat.note = r.note; etat.edition = r.note.modifiable; dessinerNote(); lister();
     });
-  }
+  });
 
-  // Ctrl + S garde la note en cours d'écriture, où que soit le curseur dans la fenêtre.
+  // Ctrl + S enregistre la note en cours d'écriture, où que soit le curseur dans la fenêtre.
   document.addEventListener("keydown", function (ev) {
-    if (ev.ctrlKey && !ev.altKey && (ev.key === "s" || ev.key === "S")) { ev.preventDefault(); if (etat.edition && dom.texte && dom.texte.isConnected) dom.garder(); }
+    if (ev.ctrlKey && !ev.altKey && (ev.key === "s" || ev.key === "S")) { ev.preventDefault(); if (etat.edition && dom.texte && dom.texte.isConnected) dom.enregistrer(); }
   });
 
   I.page({
     charger: function () { if (!dom.pret) construire(); if (!etat.sale) lister(); },
     nouveau: function () { creer("note"); },
-    chercher: function () { dom.cherche.focus(); dom.cherche.select(); },
+    chercher: function () { dom.cherche.champ.focus(); dom.cherche.champ.select(); },
     fermer: function () { if (etat.edition && !etat.sale) { etat.edition = false; dessinerNote(); } },
   });
 })();

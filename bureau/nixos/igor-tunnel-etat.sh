@@ -88,11 +88,11 @@ demander() {
     command -v igor-tunnel > /dev/null && boutons+=(-A "reessayer=Réessayer")
     command -v igor-portail > /dev/null && boutons+=(-A "portail=Portail Wi-Fi")
     if [ "${#boutons[@]}" -eq 0 ]; then          # sans coupe-circuit, ces commandes n'existent pas
-        dire -u critical "Le tunnel ne répond pas" "Il continue d'essayer tout seul."
+        dire -u critical "Tunnel déconnecté" "Internet peut passer hors du tunnel. Reconnexion en cours."
         return
     fi
     exec {REPONSES}< <(exec notify-send -a "Igor · système" -u critical "${boutons[@]}" \
-        "Le tunnel ne répond pas" "Rien ne sort du portable en attendant." 2> /dev/null)
+        "Tunnel déconnecté" "Internet est bloqué." 2> /dev/null)
     QUESTION=$!
 }
 
@@ -159,7 +159,7 @@ avis() {
                 monte)
                     refermer
                     if [ "$dernier" != monte ]; then
-                        dire "Tunnel de la maison connecté" "Tout ce qui sort du portable passe par la maison."
+                        dire "Tunnel connecté"
                     fi
                     dernier=monte
                     PREVENU=""

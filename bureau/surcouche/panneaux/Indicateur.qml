@@ -16,8 +16,8 @@ PanelWindow {
 
     anchors { bottom: true }
     margins.bottom: 0
-    implicitWidth: 260 + 120
-    implicitHeight: 46 + 120
+    implicitWidth: 320 + 120
+    implicitHeight: 66 + 120
     exclusionMode: ExclusionMode.Ignore
     color: "transparent"
     visible: Bureau.panneau === "" && (montre || pilule.opacity > 0.001)
@@ -28,17 +28,16 @@ PanelWindow {
     Item {
         id: pilule
         x: 60; y: 60
-        width: 260; height: 46
+        width: 320; height: 66
         opacity: fenetre.montre ? 1 : 0
         property real decalage: fenetre.montre ? 0 : 12
         Behavior on opacity { NumberAnimation { duration: Theme.moyen; easing.type: Theme.courbe } }
         Behavior on decalage { NumberAnimation { duration: Theme.long_; easing.type: Theme.courbe } }
         transform: Translate { y: pilule.decalage }
 
-        Verre { anchors.fill: parent; rayon: 23 }
+        Verre { anchors.fill: parent; rayon: 33 }
         Glissiere {
-            anchors.fill: parent; anchors.margins: 5
-            height: 36
+            anchors.fill: parent; anchors.margins: 10
             icone: !fenetre.volume ? "soleil" : Audio.icone
             valeur: fenetre.valeur
         }

@@ -855,6 +855,7 @@ if (siteRolesFile && siteProxies.length) {
       if (photosAlarme) app.use("/site/app/alarme-photo", (await import("./site/maison/routes-photos.js")).createPhotosAlarmeRouter(photosAlarme));
       app.use("/site/app", createAppRouter({
         readState: etats.lire,
+        conversations,
         ...(bureau ? { bureau } : {}),
         plan: memoirePlan(dataDir),
         proprietaire: () => coeur.proprietaire(),

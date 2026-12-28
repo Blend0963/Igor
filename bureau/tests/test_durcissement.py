@@ -228,7 +228,7 @@ def test_une_notification_n_a_ni_controle_ni_marque_de_direction():
 def test_un_jusqua_aberrant_ne_casse_ni_l_etat_ni_la_ligne(jusqua):
     c = concentration_propre({"active": True, "jusqua": jusqua})
     assert c == {"active": True, "jusqua": None}
-    assert ligne("relie", {"active": True, "jusqua": jusqua}) == "Igor est là · concentration"
+    assert ligne("relie", {"active": True, "jusqua": jusqua}) == "Concentration"
     contenu = contenu_fichier(Releve(None, None, None, None, None), Reglages(), "relie", {"active": True, "jusqua": jusqua}, None, T)
     json.dumps(contenu, allow_nan=False)
 

@@ -124,7 +124,7 @@ Puis le **modèle** du poste, une première fois, pour le mettre à jour et vér
 
 ## 5. Tous les jours
 
-- **Lanceur : « Navigateur Tor jetable »**, ou `igor-jetable-tor`. La passerelle démarre si elle ne tourne pas (Tor met une à deux minutes à se connecter la première fois), un poste neuf démarre, sa fenêtre s'ouvre. Lancez-y Tor Browser.
+- **Lanceur : « Navigateur Tor »**, ou `igor-jetable-tor`. La passerelle démarre si elle ne tourne pas (Tor met une à deux minutes à se connecter la première fois), un poste neuf démarre, sa fenêtre s'ouvre. Lancez-y Tor Browser.
 - **Fermer la fenêtre détruit le poste.** Éteindre le poste de l'intérieur aussi.
 - `igor-whonix etat` dit ce qui tourne ; `igor-whonix arreter` détruit les postes et éteint la passerelle (proprement : son disque est gardé, avec l'état de Tor et ses gardes).
 - **Super + Maj + T** ouvre le même navigateur. Dans **Super + O**, et en appuyant sur l'arche de la barre, on allume et on éteint aussi la passerelle.

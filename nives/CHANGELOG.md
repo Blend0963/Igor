@@ -1,3 +1,29 @@
+## 0.120.0 — Le bureau du portable, refait en relief
+
+Le bureau du portable, et le cœur d'Igor, pour son bouton « Arrêter » et la conversation générale : mettez les deux à jour. Le verre reste ; les boutons, les curseurs et les champs prennent un relief doux, partout, écran verrouillé compris.
+
+- **La page Maison est plus claire.** Le plan est au centre, vos pièces en haut, les commandes de la pièce choisie à droite, les ambiances, l'alarme et la porte en bas. Des filtres montrent les lumières, les volets, le chauffage ou la sécurité.
+- **Toutes les pages ont la même disposition** : Téléphone, Conversations, Agenda, Notes, Rappels, Bourse, Actualités, Mémoire, Coûts et Réglages. La colonne de gauche passe de l'une à l'autre, Maison comprise. Les dates et les heures se tapent à la française (29/12/2026, 8h30).
+- **Le lanceur s'ouvre sur des catégories** : Applications, Maison, Machines, Réglages, Fichiers récents, Conversations. Tapez pour chercher partout.
+- **L'heure ouvre un panneau** : le calendrier, les rendez-vous, la météo et les rappels.
+- **Des mots plus simples, partout** : « conversations », « Ne pas déranger », « Rester actif », « Désactivé ». Les longues explications ont disparu.
+- **L'écran verrouillé** reprend le même relief. Un bouton y met le portable en veille ; pour redémarrer ou éteindre, ouvrez d'abord la session.
+- **Sur un petit écran**, les réglages rapides défilent au lieu d'être coupés, et les fenêtres d'Igor s'adaptent.
+- **Sans le blocage d'internet hors tunnel** (`coupeCircuit = false`), le message d'un tunnel coupé dit bien qu'internet peut passer hors du tunnel.
+- **La demande d'empreinte ou de mot de passe** a l'allure du reste. Elle dit ce qui va se passer (« Couper le tunnel », « Autoriser l'appareil USB ») et montre toujours le message du système. Si elle tombe en panne, l'ancienne fenêtre prend le relais.
+- **F12 ouvre le micro.** Un appui pour parler, un second pour envoyer ; ou gardez la touche enfoncée et relâchez. C'est le bouton micro, sans passer par l'œil.
+- **Igor répond à voix haute quand vous lui parlez**, en plus de l'écrit. Son œil s'anime et une onde bouge pendant qu'il parle ; « Arrêter » (qui arrête aussi une réponse en cours d'écriture) ou refermer la fenêtre le fait taire. Si vous écrivez, il répond par écrit seulement. Il se tait écran verrouillé et pendant une visioconférence.
+- **Parler ou écrire sous l'œil ne crée plus de conversation.** Vous êtes dans la conversation générale d'Igor, celle de l'assistant vocal du téléphone et de votre voix reconnue à la maison, avec la même mémoire (le portable doit avoir le rôle administrateur). Une conversation à part ne commence que si vous l'ouvrez dans « Conversations ».
+- **Batterie dans la barre** : le chiffre est toujours noir ; la partie vide est plus claire pour qu'il s'y lise.
+- **La conversation générale montre aussi ce qui s'est dit ailleurs** : au téléphone, en voiture, au mur et à la voix dans la maison, dans l'ordre des heures. « Mur » et « Maison » marquent ce qui vient de là quand Igor ne sait pas que c'est vous : il le montre, sans s'en servir pour la suite. Ce qui est dit en mode invité, ou par une voix qu'Igor ne reconnaît pas, n'y est jamais ; sans ces deux protections, les paroles d'un visiteur peuvent y figurer. Tout disparaît du portable quand l'écran se verrouille.
+- **Les fenêtres en verre restent lisibles devant une page blanche.** Le verre fume davantage quand ce qui est derrière est clair ; il garde sa couleur et sa transparence.
+- **Le navigateur isolé est net, et en AZERTY.** Il prend le clavier du bureau et la finesse de l'écran où il s'ouvre (déplacé sur un écran d'une autre échelle, rouvrez-le).
+- **Copier-coller avec le navigateur isolé : Super + Maj + C.** Copiez sur le bureau, faites Super + Maj + C, puis Ctrl + V dans le navigateur isolé. Dans l'autre sens, copiez dans le navigateur isolé et refaites Super + Maj + C sans changer de fenêtre (c'est celle sous la souris qui compte). Du texte seulement ; `navigateurIsole.pressePapiers` doit être allumé.
+- **Ce qui est isolé porte un liseré de couleur** : vert pour le navigateur isolé, rouge pour la machine jetable, ambre pour Whonix, blanc pour vos machines (Boxes). En plein écran, il disparaît.
+- **Les applications X11 sont nettes.** La plupart se mettent d'elles-mêmes à la bonne taille ; une vieille application peut s'afficher petite. Avec un second écran moins agrandi, elles y paraissent plus grosses. Pour revenir en arrière : `igor.bureau.x11Net = false;`. Fermez puis rouvrez la session après la mise à jour.
+- **Le tunnel coupé reste coupé** jusqu'à ce que vous le repreniez, ou jusqu'au redémarrage : ni une mise à jour ni une mise en veille ne le remontent plus. La barre continue de l'afficher en rouge.
+- La page Téléphone donne la position en texte ; il n'y a pas encore de carte.
+
 ## 0.119.2 — Les applications se rouvrent, et le micro marche d'un clic
 
 Le bureau du portable seulement.

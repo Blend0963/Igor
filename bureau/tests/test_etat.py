@@ -107,8 +107,9 @@ def test_un_telephone_de_mauvaise_forme_est_nettoye():
 
 
 def test_la_ligne_de_l_ecran_verrouille_ne_dit_rien_de_prive():
-    assert ligne("relie", {"active": False, "jusqua": None}) == "Igor est là"
+    assert ligne("relie", {"active": False, "jusqua": None}) == ""
     assert ligne("hors_ligne", {"active": False, "jusqua": None}) == "Igor est hors ligne"
-    assert ligne("refuse", {"active": False, "jusqua": None}) == "Igor ne reconnaît pas ce PC"
-    assert ligne("relie", {"active": True, "jusqua": None}) == "Igor est là · concentration"
-    assert ligne("relie", {"active": True, "jusqua": T}, heure=lambda ms: "15:30") == "Igor est là · concentration jusqu'à 15:30"
+    assert ligne("refuse", {"active": False, "jusqua": None}) == "Ordinateur non appairé"
+    assert ligne("relie", {"active": True, "jusqua": None}) == "Concentration"
+    assert ligne("hors_ligne", {"active": True, "jusqua": None}) == "Igor est hors ligne · Concentration"
+    assert ligne("relie", {"active": True, "jusqua": T}, heure=lambda ms: "15:30") == "Concentration jusqu'à 15:30"

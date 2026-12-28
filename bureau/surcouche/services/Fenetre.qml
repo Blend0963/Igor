@@ -25,5 +25,13 @@ Singleton {
     // l'identifiant d'un fil. Le même programme, la même présence. Rien d'autre n'atteint la ligne de commande.
     readonly property var toutesPages: presente ? Regles.pages() : []
     function pagesPour(texte) { return presente ? Regles.pagesPour(texte) : []; }
+    property double _derniere: 0
+    function demandee(ouvrir) {
+        if (Theme.demo) return;
+        const c = Regles.demandee(ouvrir, _derniere, Date.now());
+        if (!c) return;
+        _derniere = ouvrir.a;
+        Quickshell.execDetached(c);
+    }
     function pages(nom, fil) { if (Theme.demo) return; Quickshell.execDetached(Regles.commandePages(nom, fil)); }
 }

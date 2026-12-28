@@ -19,12 +19,12 @@ Singleton {
         { id: "whonix", groupe: "Réseau", nom: "Whonix", picto: "passerelle", la: Whonix.present, mots: ["tor", "passerelle", "pont"] },
         { id: "ecrans", groupe: "Écran et son", nom: "Écrans", picto: "ecran", la: Ecrans.la, mots: ["affichage", "moniteur", "résolution", "taille"] },
         { id: "son", groupe: "Écran et son", nom: "Son et micro", picto: "son", la: Audio.pret, mots: ["audio", "volume", "casque", "enceintes"] },
-        { id: "lumiere", groupe: "Écran et son", nom: "Lumière et nuit", picto: "soleil", la: _lumiere, mots: ["luminosité", "clavier éclairé"] },
-        { id: "energie", groupe: "Ce portable", nom: "Énergie et arrêt", picto: "marche", la: true, mots: ["batterie", "pile", "économie", "performance", "éteindre", "redémarrer", "veille", "verrouiller"] },
-        { id: "maj", groupe: "Ce portable", nom: "Mises à jour", picto: "relancer", la: Systeme.majActive, mots: ["système", "version"] },
-        { id: "machines", groupe: "Ce portable", nom: "Machines", picto: "machine", la: Machines.la, mots: [] },
-        { id: "raccourcis", groupe: "Ce portable", nom: "Touches et raccourcis", picto: "clavier", la: true, mots: ["aide"] },
-        { id: "rapides", groupe: "Ce portable", nom: "Réglages rapides", picto: "reglages", la: true, mots: ["avion", "calme", "concentration", "éveil", "capture", "paramètres"] },
+        { id: "lumiere", groupe: "Écran et son", nom: "Luminosité", picto: "soleil", la: _lumiere, mots: ["lumière", "nuit", "clavier éclairé"] },
+        { id: "energie", groupe: "Système", nom: "Énergie", picto: "marche", la: true, mots: ["batterie", "pile", "économie", "performance", "arrêt", "éteindre", "redémarrer", "veille", "verrouiller"] },
+        { id: "maj", groupe: "Système", nom: "Mises à jour", picto: "relancer", la: Systeme.majActive, mots: ["version"] },
+        { id: "machines", groupe: "Système", nom: "Machines", picto: "machine", la: Machines.la, mots: [] },
+        { id: "raccourcis", groupe: "Système", nom: "Raccourcis", picto: "clavier", la: true, mots: ["aide", "touches"] },
+        { id: "rapides", groupe: "Système", nom: "Réglages rapides", picto: "reglages", la: true, mots: ["avion", "ne pas déranger", "calme", "concentration", "rester actif", "éveil", "capture", "paramètres"] },
         { id: "telephone", groupe: "Igor", nom: "Téléphone", picto: "mobile", la: _telephone, mots: ["faire sonner"] },
         { id: "igor", groupe: "Igor", nom: "Réglages d'Igor", picto: "bulle", la: Fenetre.presente, mots: ["paramètres"] }
     ].filter(r => r.la)
@@ -39,15 +39,15 @@ Singleton {
     function etat(id) {
         switch (id) {
         case "wifi": return Reseau.wifiDetail;
-        case "cable": return Reseau.cable ? "relié" : "coupé";
+        case "cable": return Reseau.cable ? "Connecté" : "Désactivé";
         case "bluetooth": return Reseau.bluetoothDetail;
-        case "tunnel": return Igor.horsTunnel ? "coupé" : Reseau.tunnel === 1 ? "maison" : Reseau.tunnel === 2 ? "connexion…" : "absent";
-        case "whonix": return Whonix.etat === "reliee" ? "relié" : Whonix.etat === "arret" ? "éteint" : Whonix.vue.mot;
-        case "ecrans": return Ecran.externes === 0 ? "celui du portable" : Ecran.externes === 1 ? "1 relié" : Ecran.externes + " reliés";
-        case "son": return Audio.muet ? "coupé" : Audio.sortie;
+        case "tunnel": return Igor.horsTunnel ? "Désactivé" : Reseau.tunnel === 1 ? "Connecté" : Reseau.tunnel === 2 ? "Connexion…" : "Déconnecté";
+        case "whonix": return Whonix.etat === "reliee" ? "Connecté" : Whonix.etat === "arret" ? "Éteint" : Whonix.vue.mot;
+        case "ecrans": return Ecran.externes === 0 ? "Intégré" : Ecran.externes === 1 ? "1 externe" : Ecran.externes + " externes";
+        case "son": return Audio.muet ? "Désactivé" : Audio.sortie;
         case "lumiere": return Ecran.luminosite >= 0 ? Math.round(Ecran.luminosite * 100) + " %" : "";
         case "energie": return Energie.batterie ? Energie.pourcent + " %" : "";
-        case "maj": return Systeme.majDisponibles ? "disponibles" : Systeme.majVerifiee && Systeme.majNonSuivies === 0 && !Systeme.majEnPause ? "à jour" : "";
+        case "maj": return Systeme.majDisponibles ? "Disponibles" : Systeme.majVerifiee && Systeme.majNonSuivies === 0 && !Systeme.majEnPause ? "À jour" : "";
         case "telephone": return Igor.telephone && typeof Igor.telephone.batterie === "number" ? Igor.telephone.batterie + " %" : "";
         }
         return "";

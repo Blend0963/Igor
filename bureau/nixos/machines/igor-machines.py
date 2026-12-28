@@ -25,17 +25,17 @@ IMAGES_WHONIX = Path(os.environ.get("IGOR_MACHINES_IMAGES", "/var/lib/igor/whoni
 
 # id : (il faut, nom, détail, genre, commande)
 TABLE = {
-    "jetable": ("jetable", "Machine jetable", "Vide, sans réseau", "jetable", ["igor-jetable"]),
-    "jetable-reseau": ("jetable", "Machine jetable avec Internet", "Rien n'y survit", "jetable", ["igor-jetable", "--reseau"]),
-    "lien": ("jetable", "Lien copié, dans une machine jetable", "Prend le presse-papiers", "lien", ["igor-jetable-lien"]),
-    "tor": ("tor", "Navigateur Tor jetable", "Whonix, tout par Tor", "tor", ["igor-jetable-tor"]),
+    "jetable": ("jetable", "Machine jetable", "Sans Internet", "jetable", ["igor-jetable"]),
+    "jetable-reseau": ("jetable", "Machine jetable avec Internet", "Effacée à la fermeture", "jetable", ["igor-jetable", "--reseau"]),
+    "lien": ("jetable", "Ouvrir le lien copié", "Machine jetable", "lien", ["igor-jetable-lien"]),
+    "tor": ("tor", "Navigateur Tor", "Jetable", "tor", ["igor-jetable-tor"]),
     "tor-allumer": ("tor", "Allumer la passerelle Tor", "Whonix", "tor", ["igor-whonix", "demarrer"]),
-    "tor-arreter": ("tor", "Éteindre la passerelle Tor", "Ferme aussi le navigateur Tor", "tor", ["igor-whonix", "arreter"]),
-    "tor-redemarrer": ("tor", "Redémarrer la passerelle Tor", "Ferme aussi le navigateur Tor", "tor", ["igor-whonix", "redemarrer"]),
-    "tor-maj-passerelle": ("tor", "Mises à jour de la passerelle Tor", "Whonix, vérifier", "tor", ["igor-whonix", "maj", "passerelle"]),
-    "tor-maj-poste": ("tor", "Mises à jour du navigateur Tor", "Whonix, vérifier", "tor", ["igor-whonix", "maj", "poste"]),
+    "tor-arreter": ("tor", "Éteindre la passerelle Tor", "Ferme le navigateur Tor", "tor", ["igor-whonix", "arreter"]),
+    "tor-redemarrer": ("tor", "Redémarrer la passerelle Tor", "Ferme le navigateur Tor", "tor", ["igor-whonix", "redemarrer"]),
+    "tor-maj-passerelle": ("tor", "Mises à jour de la passerelle Tor", "Vérifier", "tor", ["igor-whonix", "maj", "passerelle"]),
+    "tor-maj-poste": ("tor", "Mises à jour du navigateur Tor", "Vérifier", "tor", ["igor-whonix", "maj", "poste"]),
     "banque": ("banque", "Navigateur isolé", "Banque, impôts", "banque", ["igor-navigateur-banque"]),
-    "creer": ("boxes", "Créer une machine", "Elle se garde, avec le système de votre choix", "creer", ["gnome-boxes"]),
+    "creer": ("boxes", "Nouvelle machine", "", "creer", ["gnome-boxes"]),
 }
 
 
@@ -62,7 +62,7 @@ def persistantes():
             continue
         enMarche = (marche / f.name).exists()
         nom = propre(racine.findtext("title")) or propre(racine.findtext("name")) or "Machine sans nom"
-        trouvees.append({"id": uuid, "nom": nom, "detail": "En marche" if enMarche else "Machine gardée", "genre": "gardee", "marche": enMarche})
+        trouvees.append({"id": uuid, "nom": nom, "detail": "En marche" if enMarche else "Éteinte", "genre": "gardee", "marche": enMarche})
     return sorted(trouvees, key=lambda m: m["nom"].lower())
 
 

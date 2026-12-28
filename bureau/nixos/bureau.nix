@@ -56,8 +56,6 @@ in
     services.gvfs.enable = true;
     services.udisks2.enable = true;
     security.polkit.enable = true;
-    # L'agent polkit de Hyprland : son unité est fournie par le paquet, Hyprland la démarre (voir hyprland.nix).
-    systemd.packages = [ pkgs.hyprpolkitagent ];
 
     # --- Le clavier hors du bureau : la phrase du disque et l'écran de connexion ---
     # La carte « fr » de la console est une vieille carte sans accents : la touche « é » y écrit « { ». Un mot de passe

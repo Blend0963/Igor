@@ -43,8 +43,8 @@ def test_les_videos_et_les_images_ne_sont_pas_assombries():
 def test_le_flou_ne_vaut_que_pour_le_verre_vivant_et_le_secours_des_panneaux():
     regle = next(l for l in HYPRLAND.splitlines() if l.strip().startswith("for calque, seuil"))
     assert dict(re.findall(r'\["([a-z-]+)"\] = ([0-9.]+)', regle)) == {
-        "igor-notifications": "0.5", "igor-indicateur": "0.5", "igor-panneaux": "0.6"}
-    assert HYPRLAND.count("blur = true") == 1 and "popups = false" in HYPRLAND and "brightness = 0.85" in HYPRLAND
+        "igor-notifications": "0.5", "igor-indicateur": "0.5", "igor-panneaux": "0.6", "igor-autorisation": "0.5"}
+    assert HYPRLAND.count("blur = true") == 1 and "popups = false" in HYPRLAND and "brightness = 0.60" in HYPRLAND
     assert "igor-barre" not in HYPRLAND
 
 
@@ -70,16 +70,29 @@ def test_ni_feuille_n_a_de_contour_clair():
 def test_le_verrou_a_le_fond_du_bureau_et_un_champ_sans_contour():
     assert "relief = ../surcouche/fond/relief.jpg;" in VERROU and "lib.optionalString (builtins.pathExists relief)" in VERROU
     champ = VERROU.split("input-field {", 1)[1].split("\n    }", 1)[0]
-    assert re.search(r"outer_color = (\S+)", champ).group(1) == re.search(r"inner_color = (\S+)", champ).group(1)
+    assert "outer_color = rgba(00000000)" in champ and 'then "rgba(00000000)" else "rgb(272727)"' in champ      # (posé dans le champ en creux ; image absente : uni)
     assert "color = rgb(121212)" in VERROU.split("background {", 1)[1].split("}", 1)[0]      # l'image manque : uni
     # Rien de privé : l'heure, la date, et la seule ligne d'Igor. Ni copie de l'écran, ni image de l'utilisateur.
-    assert re.findall(r"^\s+text = (.*)$", VERROU, re.M) == ["$TIME", 'cmd[update:60000] date +"%A %-d %B"', "cmd[update:10000] ${ligne}"]
+    assert re.findall(r"^\s+text = (.*)$", VERROU, re.M) == ["$TIME", """cmd[update:60000] ${pkgs.coreutils}/bin/date +"%A %-d %B" | ${pkgs.gnused}/bin/sed 's/./\\U&/'""", "cmd[update:10000] ${ligne}"]
     assert "screenshot" not in VERROU and "$USER" not in VERROU
     # Le message vu à l'échec est français et sobre, pas « Ce n'est pas ça » : le croquis 223 veut du professionnel.
-    assert "Non reconnu, réessayez" in VERROU
+    assert ">Non reconnu<" in VERROU
     # Aucun libellé ne réclame les messages d'empreinte d'hyprlock, codés en anglais et non traduisibles.
     for jeton in ("$FPRINTPROMPT", "$FPRINTFAIL", "$FAIL", "$PAMPROMPT"):
         assert jeton not in VERROU, jeton
+
+
+def test_l_ecran_verrouille_ne_commande_que_la_veille():
+    # Deux boutons : valider le mot de passe, mettre en veille. Ni redémarrer ni éteindre : un clic ferait perdre un travail. Rien de la maison ni d'Igor.
+    assert re.findall(r'clic = "([^"]+)"', VERROU) == ["${pkgs.wtype}/bin/wtype -k Return", "${systemctl} suspend"]
+    noms = set(re.findall(r'piece \{ nom = "(\w+)"', VERROU))
+    assert noms == {f.stem for f in (BUREAU / "surcouche/fond/verrou").glob("*.png")}
+
+
+def test_le_verrouillage_part_meme_si_l_echelle_est_illisible():
+    script = VERROU.split('writeShellScript "igor-verrouiller"', 1)[1].split("  '';", 1)[0]
+    assert "conf=/etc/igor/hyprlock.conf" in script and "timeout 1 ${hyprctl}" in script and "|| echelle=100" in script
+    assert script.rstrip().endswith('exec ${hyprlock} --config "$conf"')
 
 
 # ----- retours du 27 décembre 2026 : fenêtres qui se détachent, pile, mouvements -----
@@ -123,7 +136,7 @@ def test_toute_animation_suit_les_durees_du_theme():
 def test_la_question_du_bas_se_croise_et_oui_attend_d_etre_en_place():
     bas = _code("panneaux", "Rapide.qml").split("id: bas", 1)[1]
     assert "visible: rapide.aConfirmer" not in bas           # plus de bascule sèche
-    oui = bas.split('texte: "Non"', 1)[0].rsplit("Row {", 1)[1]
+    oui = bas.split('texte: "Annuler"', 1)[0].rsplit("Row {", 1)[1]
     assert "enabled: bas.demande && bas.croise > 0.95" in oui
 
 
@@ -146,3 +159,13 @@ def test_les_signes_qui_ouvrent_les_reglages_ne_font_qu_un_bouton():
     groupe = barre.split("id: reglages", 1)[1]
     assert "enabled: false" in groupe and "Pile {" in groupe and "onActive" not in groupe
     assert "reprendreTunnel" not in groupe and '"whonix"' not in groupe      # ce qui agit autrement reste dehors
+
+
+def test_le_chiffre_de_la_pile_est_toujours_noir_et_lisible():
+    pile = _code("composants", "Pile.qml")
+    def lum(c):
+        v = [int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        return sum(p * (x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4) for p, x in zip((0.2126, 0.7152, 0.0722), v))
+    vide, encre = (re.search(rf'color {n}: "(#\w{{6}})"', pile).group(1) for n in ("vide", "encre"))
+    assert (lum(vide) + 0.05) / (lum(encre) + 0.05) >= 4.5
+    assert pile.count("text: pile.niveau") == 1 and "color: pile.encre" in pile and "#ffffff" not in pile

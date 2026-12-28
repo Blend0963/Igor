@@ -4,7 +4,7 @@ Protocole : le client envoie UNE ligne JSON (`{"commande": "..."}`), le service 
 dernière porte toujours `ok` (vrai ou faux, avec `erreur`), puis la connexion se ferme. Aucun port n'est ouvert.
 
     {"commande":"etat"}                                   -> {"ok":true,"etat":{…le fichier d'état…}}
-    {"commande":"parler","texte":"…"}                     -> {"texte":"morceau"}… puis {"ok":true,"reponse":"…"}
+    {"commande":"parler","texte":"…"[,"voix":true]}                     -> {"texte":"morceau"}… puis {"ok":true,"reponse":"…"[,"interrompu":true]}
     {"commande":"telephone"}                              -> {"ok":true,"telephone":{…l'état, et la position (rendue, jamais gardée par le service)…}}
     {"commande":"telephone","position":true}              -> {"ok":true,"position":{"etat":"fraiche|ancienne|hors_ligne","position":{…}|null}}
     {"commande":"sonner"}                                 -> {"ok":true,"etat":"sonne|injoignable"}
@@ -20,6 +20,9 @@ dernière porte toujours `ok` (vrai ou faux, avec `erreur`), puis la connexion s
     {"commande":"voix"}                                   -> {"ok":true,"texte":"…"}   le service lit le seul fichier voix.wav de ce
                                                              dossier, l'envoie au site et le supprime toujours ("" : rien compris)
     {"commande":"voix","annuler":true}                    -> {"ok":true,"texte":""}    le fichier est supprimé, rien ne part
+    {"commande":"dire","texte":"…"}                       -> {"debut":true} quand le son part, puis {"ok":true,"issue":"dit|coupe|rien"} quand il s'est tu
+    {"commande":"parler_arreter"}                         -> {"ok":true} (ou introuvable : aucune question en cours)
+    {"commande":"taire"}                                  -> {"ok":true}
     {"commande":"session"}                                -> {"ok":true,"presence":"actif|verrouille|veille"|null}   relu à l'instant
     {"commande":"fils","q":"…"}                           -> {"ok":true,"fils":[Résumé]}   (50 au plus ; q absent : les plus récents)
     {"commande":"fil","id":"<uuid>"}                      -> {"ok":true,"fil":{"id","titre","code":bool,"enCours":bool,"partiel","avant":n,
@@ -29,6 +32,8 @@ dernière porte toujours `ok` (vrai ou faux, avec `erreur`), puis la connexion s
                                                              puis {"ok":true,"reponse":"…","interrompu":bool}
                                                              ou {"ok":false,"erreur":"igor_a_refuse","message":"…"} (ce qu'Igor dit lui-même)
     {"commande":"fil_arreter","id":"<uuid>"}              -> {"ok":true}
+    {"commande":"conversation"}                           -> {"ok":true,"messages":[{"moi":bool,"texte","a":ms|null,"ou":"mur|maison"|null,"coupe":bool}]}
+                                                             la conversation générale, 30 derniers (echanges.py ; PC administrateur, écran ouvert)
     {"commande":"heure","quoi":"agenda|rappels|meteo"}  -> le panneau de l'heure, en lecture (journee.py ; PC administrateur, écran ouvert)
 
 La fenêtre « Maison » (igor-fenetre, PC administrateur ; écran verrouillé : `verrouille` pour toutes) :
@@ -44,6 +49,8 @@ La fenêtre « Maison » (igor-fenetre, PC administrateur ; écran verrouillé :
                                                              (4 à 12 chiffres ; jamais gardé, jamais journalisé)
     {"commande":"maison_appareils"}                       -> {"ok":true,"appareils":[{"id","nom","type"}]}
     {"commande":"maison_placer","rev":"…","emplacements":{id:{x,y,z}|null},"meubles":[{"m","b","boite":[x0,y0,x1,y1]}]} -> {"ok":true,"rev":"…"|null}
+    {"commande":"ouvrir_page","vers":"<page>"}            -> {"ok":true}   (l'autre fenêtre : une page d'ici, « maison » depuis les pages ;
+                                                             le service ne lance rien, la surcouche ouvre)
 Vue, Alarme : maison.py (`vue_propre`) ; Plan : plan.py (`plan_propre`, la forme de site/mur/plan.ts).
 `a_confirmer` porte `question` et `confirme` (le jeton du site, à renvoyer dans le second appel).
 

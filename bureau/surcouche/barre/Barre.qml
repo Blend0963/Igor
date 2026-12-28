@@ -50,7 +50,7 @@ PanelWindow {
                 opacity: Igor.present ? 1 : 0.45
                 scale: zoneOeil.pressed ? 0.9 : zoneOeil.containsMouse ? 1.08 : 1
                 Behavior on scale { NumberAnimation { duration: Theme.court; easing.type: Theme.courbe } }
-                Oeil { taille: 18; pense: Fils.occupe || Paroles.danger; ecoute: Voix.ecoute; couleur: Igor.present && !Igor.relie ? Theme.doux : Theme.rouge }
+                Oeil { taille: 18; pense: Fils.occupe || Paroles.danger; ecoute: Voix.ecoute; parle: Voix.sonne; couleur: Igor.present && !Igor.relie ? Theme.doux : Theme.rouge }
                 MouseArea { id: zoneOeil; anchors.fill: parent; anchors.margins: -10; hoverEnabled: true; onClicked: fenetre.basculer("volet") }
             }
             Bulle {
@@ -82,7 +82,7 @@ PanelWindow {
                 anchors.verticalCenter: parent.verticalCenter
                 presente: Voix.visible_
                 icone: "micro"
-                texte: Voix.ecoute ? "Igor écoute" : Voix.etat === "envoi" ? "Un instant…" : Voix.avis
+                texte: Voix.ecoute ? "Écoute en cours" : Voix.etat === "envoi" ? "Envoi…" : Voix.avis
                 ton: Voix.ecoute ? "rouge" : ""
                 tenu: true
                 onActive: Voix.fin()
@@ -111,15 +111,13 @@ PanelWindow {
         }
 
         // ----- au centre -----
-        // L'heure : un clic ouvre le mois et la journée ; le panneau naît de sa place même, elle s'efface donc le temps qu'il est là.
+        // L'heure : un clic ouvre le calendrier, l'agenda, la météo et les rappels. Elle reste en vue, le panneau naît d'elle.
         Item {
             id: heure
-            readonly property bool ouverte: Bureau.panneau === "heure" && Bureau.porte(fenetre.nomEcran, fenetre.rang)
             anchors.centerIn: parent
             width: rangHeure.width + 30; height: 38
-            opacity: ouverte ? 0 : zoneHeure.pressed ? 0.6 : 1
-            Behavior on opacity { enabled: !heure.ouverte; NumberAnimation { duration: Theme.moyen } }       // (elle s'efface d'un coup, revient en douceur)
-            Matiere { anchors.fill: parent; anchors.topMargin: 4; anchors.bottomMargin: 4; genre: "rien"; rayon: 15; survol: zoneHeure.containsMouse && !heure.ouverte }
+            opacity: zoneHeure.pressed ? 0.6 : 1
+            Matiere { anchors.fill: parent; anchors.topMargin: 4; anchors.bottomMargin: 4; genre: "rien"; rayon: 15; survol: zoneHeure.containsMouse }
             Row {
                 id: rangHeure
                 anchors.centerIn: parent
@@ -136,7 +134,7 @@ PanelWindow {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 1
             // Le téléphone ne se montre ici que lorsqu'il sonne.
-            Pastille { presente: Igor.telephone !== null && Igor.telephone.sonne === true; icone: "mobile"; texte: "Il sonne"; tenu: true; ton: "ambre"; onActive: fenetre.basculer("volet") }
+            Pastille { presente: Igor.telephone !== null && Igor.telephone.sonne === true; icone: "mobile"; texte: "Sonnerie en cours"; tenu: true; ton: "ambre"; onActive: fenetre.basculer("volet") }
             // Hors tunnel (rouge) : la pause du coupe-circuit, tout sort à découvert. Un bouton à part, car il agit : un appui
             // propose « Reprendre », un second le demande (le système réclame le mot de passe).
             Pastille {
@@ -146,7 +144,7 @@ PanelWindow {
                 presente: pause
                 onPauseChanged: propose = false
                 icone: "cadenasOuvert"
-                texte: propose ? "Reprendre le tunnel ?" : "Hors tunnel"
+                texte: propose ? "Reprendre le tunnel ?" : "Tunnel désactivé"
                 tenu: propose
                 ton: "rouge"
                 onActive: {
@@ -156,7 +154,7 @@ PanelWindow {
                 Timer { id: oubli; interval: 6000; onTriggered: tunnel.propose = false }
             }
             // Rester éveillé : la tasse reste en vue tant que c'est allumé ; un appui l'éteint.
-            Pastille { presente: Session.eveil; icone: "tasse"; texte: "Éveil"; ton: "ambre"; onActive: Session.basculerEveil() }
+            Pastille { presente: Session.eveil; icone: "tasse"; texte: "Rester actif"; ton: "ambre"; onActive: Session.basculerEveil() }
             // La passerelle Whonix, si elle est installée : verte quand Tor tient une liaison par le tunnel, ambre
             // quand elle démarre, se recale, s'éteint ou attend, rouge quand Tor reste bloqué, pâle éteinte. Un bouton à part : un appui montre son détail.
             Pastille {
@@ -184,11 +182,11 @@ PanelWindow {
                     Pastille {
                         presente: !Igor.horsTunnel && Reseau.tunnel >= 0
                         icone: Reseau.tunnel === 1 ? "cadenas" : "cadenasOuvert"
-                        texte: Reseau.tunnel === 1 ? "" : Reseau.tunnel === 2 ? "Tunnel…" : "Sans tunnel"
+                        texte: Reseau.tunnel === 1 ? "" : Reseau.tunnel === 2 ? "Connexion…" : "Tunnel déconnecté"
                         ton: Reseau.tunnel === 1 ? "vert" : Reseau.tunnel === 2 ? "ambre" : ""
                     }
                     // Le câble, quand il est relié. Le Wi-Fi s'efface alors, sauf s'il est relié lui aussi.
-                    Pastille { presente: Reseau.cable; icone: "ethernet"; texte: "Câble relié" }
+                    Pastille { presente: Reseau.cable; icone: "ethernet"; texte: "Câble connecté" }
                     Pastille {
                         readonly property int force: Reseau.wifiForce
                         presente: Reseau.wifiPresent && !(Reseau.cable && force === 0)

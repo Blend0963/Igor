@@ -38,7 +38,7 @@ VIDE = QUrl("igor://maison/vide.html")
 FICHIERS = {
     "/index.html": "text/html", "/vide.html": "text/html", "/style.css": "text/css",
     "/donnees.js": "text/javascript", "/maquette.js": "text/javascript", "/placer.js": "text/javascript",
-    "/alarme.js": "text/javascript", "/app.js": "text/javascript", "/qwebchannel.js": "text/javascript",
+    "/alarme.js": "text/javascript", "/commandes.js": "text/javascript", "/app.js": "text/javascript", "/qwebchannel.js": "text/javascript",
 }
 POLITIQUE = (b"default-src 'none'; script-src igor://maison; style-src igor://maison; img-src igor://maison; font-src igor://maison; "
              b"connect-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'")

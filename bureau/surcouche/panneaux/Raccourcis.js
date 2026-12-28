@@ -1,30 +1,30 @@
 .pragma library
-// Les touches montrées par la page « Touches et raccourcis ». Ce n'est qu'un affichage : les raccourcis
+// Les touches montrées par la page « Raccourcis ». Ce n'est qu'un affichage : les raccourcis
 // eux-mêmes sont posés dans la configuration de Hyprland (module NixOS), qui doit dire la même chose.
 var colonnes = [
     { titre: "Igor", lignes: [
-        ["Écrire à Igor", ["Super", "I"]],
-        ["Lui parler", ["tenir", "Super", "I"]],
-        ["Le volet d'Igor", ["Super", "V"]],
-        ["La fenêtre Maison", ["Super", "M"]],
-        ["La fenêtre Igor (les pages)", ["Super", "G"]],
-        ["Applications et réglages", ["Super"]],
-        ["Les machines", ["Super", "O"]],
-        ["Navigateur Tor jetable", ["Super", "Maj", "T"]],
+        ["Écrire", ["Super", "I"]],
+        ["Parler", ["Maintenir", "Super", "I"]],
+        ["Volet", ["Super", "V"]],
+        ["Maison", ["Super", "M"]],
+        ["Pages", ["Super", "G"]],
+        ["Lanceur", ["Super"]],
+        ["Machines virtuelles", ["Super", "O"]],
+        ["Navigateur Tor", ["Super", "Maj", "T"]],
         ["Concentration", ["Super", "C"]],
-        ["Retrouver le téléphone", ["Super", "T"]],
+        ["Téléphone", ["Super", "T"]],
         ["Réglages rapides", ["Super", "R"]]
     ] },
     { titre: "Fenêtres", lignes: [
-        ["Aller à côté", ["Super", "flèches"]],
-        ["Déplacer la fenêtre", ["Super", "Maj", "flèches"]],
-        ["Bureau 1 à 9", ["Super", "1…9"]],
+        ["Changer de fenêtre", ["Super", "Flèches"]],
+        ["Déplacer", ["Super", "Maj", "Flèches"]],
+        ["Espace 1 à 9", ["Super", "1–9"]],
         ["Plein écran", ["Super", "F"]],
-        ["Flottante ou en grille", ["Super", "Maj", "F"]],
-        ["Déplacer, à la souris", ["Super", "clic gauche"]],
-        ["Redimensionner", ["Super", "clic droit"]],
+        ["Fenêtre flottante", ["Super", "Maj", "F"]],
+        ["Déplacer à la souris", ["Super", "Clic"]],
+        ["Redimensionner", ["Super", "Clic droit"]],
         ["Fermer", ["Super", "Q"]],
-        ["Trois doigts", ["glisser"]]
+        ["Changer d'espace", ["Trois doigts"]]
     ] },
     { titre: "Système", lignes: [
         ["Terminal", ["Super", "Entrée"]],
@@ -32,12 +32,13 @@ var colonnes = [
         ["Capture d'une zone", ["Impr"]],
         ["Capture de l'écran", ["Maj", "Impr"]],
         ["Presse-papiers", ["Super", "Maj", "V"]],
+        ["Copier-coller isolé", ["Super", "Maj", "C"]],
         ["Écrans", ["Super", "P"]],
         ["Verrouiller", ["Super", "L"]]
     ] }
 ];
 var rangee = [
-    ["F1", "muet"], ["F2", "son −"], ["F3", "son +"], ["F4", "précédent"], ["F5", "lecture"], ["F6", "suivant"],
-    ["F7", "écran −"], ["F8", "écran +"], ["F9", "écran externe"], ["F10", "mode avion"], ["F11", "capture"],
-    ["F12", "Igor (tenir : parler)"], ["Fn + Esp", "clavier éclairé"]
+    ["F1", "Muet"], ["F2", "Son −"], ["F3", "Son +"], ["F4", "Précédent"], ["F5", "Lecture"], ["F6", "Suivant"],
+    ["F7", "Écran −"], ["F8", "Écran +"], ["F9", "Écran externe"], ["F10", "Avion"], ["F11", "Capture"],
+    ["F12", "Parler"], ["Fn + Esp", "Rétroéclairage"]
 ];

@@ -92,6 +92,8 @@ def test_le_paquet_ne_lance_ni_pause_ni_reprise_il_lit_un_fichier():
 def appels_du_tunnel():
     appels = []
     for nom, texte in SURCOUCHE.items():
+        if Path(nom).name in ("autorisation.js", "Fausse.qml"):
+            continue                    # les noms des services, pour reconnaître une phrase de polkit : rien n'y est lancé
         code = "\n".join(l.split("//", 1)[0] for l in texte.replace('"/run/igor-tunnel/pause"', '"(le fichier lu)"').replace("Panne de la maison : igor-tunnel pause.", "(phrase affichée)").replace('"/run/igor-tunnel-etat/etat"', '"(le relevé lu)"').splitlines())
         for m in re.finditer(r"\[([^\]]*igor-tunnel[^\]]*)\]", code):
             appels.append((nom, [mot.strip().strip("\"'") for mot in m.group(1).split(",")]))
@@ -119,3 +121,24 @@ def test_la_pause_ne_part_que_des_reglages_rapides_apres_confirmation():
     rond = rapide.split("readonly property bool monte", 1)[1].split("\n            }", 1)[0]
     assert 'rapide.aConfirmer === "tunnel") rapide.aConfirmer = ""' in rond
     assert "suspendreTunnel" not in rond
+
+
+def test_un_tunnel_coupe_ne_remonte_pas_pendant_la_pause():
+    # Une mise à jour du système relance les services du démarrage : sans cette condition, le tunnel remontait seul.
+    nix = (RACINE / "nixos" / "tunnel.nix").read_text()
+    assert 'ConditionPathExists = [ cfg.fichier "!${etatPause}" ];' in nix
+    # Dans l'ordre : la pause descend le tunnel puis pose le fichier ; la reprise l'enlève, puis remonte le tunnel.
+    suspendre = nix[nix.index("suspendre = pkgs"):nix.index("reprendre = pkgs")]
+    reprendre = nix[nix.index("reprendre = pkgs"):nix.index("uniteRelance =")]
+    assert suspendre.index("systemctl stop") < suspendre.index("> ${etatPause}")
+    assert reprendre.index("rm -f ${etatPause}") < reprendre.index("systemctl start")
+
+
+def test_seuls_la_reprise_et_un_redemarrage_terminent_la_pause():
+    nix = (RACINE / "nixos" / "tunnel.nix").read_text()
+    assert "sleep.target" not in nix and "stop --no-block" not in nix
+    unite = nix[nix.index("systemd.services.igor-tunnel-pause = {"):nix.index("systemd.services.igor-portail = {")]
+    assert "restartIfChanged = false;" in unite and unite.count("${garderPause}") == 2
+    # Sans fichier d'état, rien ne s'ouvre ; et si la reprise passe pendant ce temps, on referme.
+    garder = nix[nix.index("garderPause = pkgs"):nix.index("reprendre = pkgs")]
+    assert garder.index("|| exit 0") < garder.index("${ouvrirPause}") < garder.index("flush set")

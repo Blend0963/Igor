@@ -1,0 +1,175 @@
+--- a/backend/wayland/output.c
++++ b/backend/wayland/output.c
+@@ -1,4 +1,5 @@
+ #include <assert.h>
++#include <math.h>
+ #include <stdint.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -404,7 +405,10 @@
+ 
+ static bool update_app_id(struct wlr_wl_output *output, const char *app_id) {
+ 	if (app_id == NULL) {
+-		app_id = "wlroots";
++		app_id = getenv("IGOR_NOM_FENETRE");
++		if (app_id == NULL || app_id[0] == '\0') {
++			app_id = "wlroots";
++		}
+ 	}
+ 
+ 	char *wl_app_id = strdup(app_id);
+@@ -791,6 +795,11 @@
+ 		}
+ 
+ 		wl_surface_attach(output->surface, buffer->wl_buffer, 0, 0);
++		if (output->viewport != NULL) {
++			wp_viewport_set_destination(output->viewport,
++				(int32_t)fmax(1, round(wlr_buffer->width / output->scale)),
++				(int32_t)fmax(1, round(wlr_buffer->height / output->scale)));
++		}
+ 		damage_surface(output->surface, damage);
+ 	}
+ 
+@@ -908,8 +917,8 @@
+ 	struct wlr_wl_output *output = get_wl_output_from_output(wlr_output);
+ 	struct wlr_wl_backend *backend = output->backend;
+ 
+-	output->cursor.hotspot_x = hotspot_x;
+-	output->cursor.hotspot_y = hotspot_y;
++	output->cursor.hotspot_x = (int32_t)round(hotspot_x / output->scale);
++	output->cursor.hotspot_y = (int32_t)round(hotspot_y / output->scale);
+ 
+ 	if (output->cursor.surface == NULL) {
+ 		output->cursor.surface =
+@@ -925,6 +934,15 @@
+ 		}
+ 
+ 		wl_surface_attach(surface, buffer->wl_buffer, 0, 0);
++		if (output->scale != 1 && output->cursor.viewport == NULL) {
++			output->cursor.viewport =
++				wp_viewporter_get_viewport(backend->viewporter, surface);
++		}
++		if (output->cursor.viewport != NULL) {
++			wp_viewport_set_destination(output->cursor.viewport,
++				(int32_t)fmax(1, round(wlr_buffer->width / output->scale)),
++				(int32_t)fmax(1, round(wlr_buffer->height / output->scale)));
++		}
+ 		wl_surface_damage_buffer(surface, 0, 0, INT32_MAX, INT32_MAX);
+ 		wl_surface_commit(surface);
+ 	} else {
+@@ -958,6 +976,12 @@
+ 
+ 	wl_list_remove(&output->link);
+ 
++	if (output->cursor.viewport) {
++		wp_viewport_destroy(output->cursor.viewport);
++	}
++	if (output->viewport) {
++		wp_viewport_destroy(output->viewport);
++	}
+ 	if (output->cursor.surface) {
+ 		wl_surface_destroy(output->cursor.surface);
+ 	}
+@@ -1039,11 +1063,11 @@
+ 	int32_t req_width = output->wlr_output.width;
+ 	int32_t req_height = output->wlr_output.height;
+ 	if (output->requested_width > 0) {
+-		req_width = output->requested_width;
++		req_width = (int32_t)round(output->requested_width * output->scale);
+ 		output->requested_width = 0;
+ 	}
+ 	if (output->requested_height > 0) {
+-		req_height = output->requested_height;
++		req_height = (int32_t)round(output->requested_height * output->scale);
+ 		output->requested_height = 0;
+ 	}
+ 
+@@ -1110,7 +1134,20 @@
+ 
+ 	struct wlr_output_state state;
+ 	wlr_output_state_init(&state);
+-	wlr_output_state_set_custom_mode(&state, 1280, 720, 0);
++	output->scale = 1;
++	const char *echelle = getenv("IGOR_ECHELLE");
++	if (echelle != NULL && backend->viewporter != NULL) {
++		double valeur = strtod(echelle, NULL);
++		if (valeur > 1 && valeur <= 4) {
++			output->scale = valeur;
++			output->viewport = wp_viewporter_get_viewport(backend->viewporter, surface);
++		}
++	}
++	wlr_output_state_set_custom_mode(&state, (int32_t)round(1280 * output->scale),
++		(int32_t)round(720 * output->scale), 0);
++	if (output->scale != 1) {
++		wlr_output_state_set_scale(&state, (float)output->scale);
++	}
+ 
+ 	wlr_output_init(wlr_output, &backend->backend, &output_impl,
+ 		backend->event_loop, &state);
+--- a/backend/wayland/pointer.c
++++ b/backend/wayland/pointer.c
+@@ -92,8 +92,8 @@
+ 	struct wlr_pointer_motion_absolute_event event = {
+ 		.pointer = &pointer->wlr_pointer,
+ 		.time_msec = time,
+-		.x = wl_fixed_to_double(sx) / wlr_output->width,
+-		.y = wl_fixed_to_double(sy) / wlr_output->height,
++		.x = wl_fixed_to_double(sx) * pointer->output->scale / wlr_output->width,
++		.y = wl_fixed_to_double(sy) * pointer->output->scale / wlr_output->height,
+ 	};
+ 	wl_signal_emit_mutable(&pointer->wlr_pointer.events.motion_absolute, &event);
+ }
+--- a/backend/wayland/seat.c
++++ b/backend/wayland/seat.c
+@@ -121,8 +121,8 @@
+ 	 */
+ 	struct wlr_wl_output *output, *tmp;
+ 	wl_list_for_each_safe(output, tmp, &seat->backend->outputs, link) {
+-		*sx = wl_fixed_to_double(x) / output->wlr_output.width;
+-		*sy = wl_fixed_to_double(y) / output->wlr_output.height;
++		*sx = wl_fixed_to_double(x) * output->scale / output->wlr_output.width;
++		*sy = wl_fixed_to_double(y) * output->scale / output->wlr_output.height;
+ 		return; // Choose the first output in the list
+ 	}
+ 
+--- a/include/backend/wayland.h
++++ b/include/backend/wayland.h
+@@ -101,6 +101,9 @@
+ 
+ 	struct wl_surface *surface;
+ 	bool own_surface;
++	// Igor: pixels per host unit (IGOR_ECHELLE), 1 without a viewporter
++	double scale;
++	struct wp_viewport *viewport;
+ 	struct wl_callback *frame_callback;
+ 	struct xdg_surface *xdg_surface;
+ 	struct xdg_toplevel *xdg_toplevel;
+@@ -129,6 +132,7 @@
+ 	struct {
+ 		struct wlr_wl_pointer *pointer;
+ 		struct wl_surface *surface;
++		struct wp_viewport *viewport;
+ 		int32_t hotspot_x, hotspot_y;
+ 	} cursor;
+ };
+--- a/types/output/output.c
++++ b/types/output/output.c
+@@ -1,5 +1,6 @@
+ #include <assert.h>
+ #include <drm_fourcc.h>
++#include <math.h>
+ #include <stdlib.h>
+ #include <wlr/backend.h>
+ #include <wlr/interfaces/wlr_output.h>
+@@ -467,8 +468,9 @@
+ void wlr_output_effective_resolution(struct wlr_output *output,
+ 		int *width, int *height) {
+ 	wlr_output_transformed_resolution(output, width, height);
+-	*width /= output->scale;
+-	*height /= output->scale;
++	// Igor: rounded, not truncated (1251 / 1.25 = 1000.8 is a 1001 wide window)
++	*width = (int)round(*width / output->scale);
++	*height = (int)round(*height / output->scale);
+ }
+ 
+ struct wlr_output_mode *wlr_output_preferred_mode(struct wlr_output *output) {

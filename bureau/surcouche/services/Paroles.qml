@@ -16,7 +16,7 @@ Singleton {
     property bool tenue: false             // le pointeur est dessus : elle reste
     readonly property string ton: Regles.ton(dite)
     readonly property var fenetreActive: ToplevelManager.activeToplevel
-    readonly property bool muet: Journee.verrouille || pleinEcran || (Igor.present && Igor.etat.visio === true) || Voix.visible_ || Bureau.panneau !== ""
+    readonly property bool muet: Journee.verrouille || pleinEcran || (Igor.present && Igor.etat.visio === true) || Voix.visible_ || Voix.parle || Bureau.panneau !== ""
     onMuetChanged: if (muet && !danger) dehors = false
     readonly property bool danger: dite !== null && dehors && dite.urgence === 2
     readonly property bool pleinEcran: fenetreActive !== null && fenetreActive.fullscreen
@@ -67,7 +67,7 @@ Singleton {
         ranger();
         function vu() { paroles._carte = null; paroles.dehors = false; }
         var n = { appName: "Igor", picto: "bulle", summary: dite.texte, body: "", urgency: 2, expireTimeout: 0, actionOr: false, locale: true,
-                  actions: [{ identifier: "default", text: "", invoke: vu }, { identifier: "vu", text: "Compris", invoke: vu }], dismiss: vu };
+                  actions: [{ identifier: "default", text: "", invoke: vu }, { identifier: "vu", text: "Fermer", invoke: vu }], dismiss: vu };
         _carte = n;
         Notifs.surgir(n);
     }

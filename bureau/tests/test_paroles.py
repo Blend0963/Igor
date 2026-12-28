@@ -22,9 +22,9 @@ def test_il_ne_dit_rien_de_ce_qu_il_ignore():
 
 
 @pytest.mark.parametrize("v,ton,mots", [
-    ({"pile": 9}, "ambre", "Plus que 9 %"), ({"securite": {"alarme": {"etat": "declenchee"}}}, "rouge", "alarme"),
-    ({"securite": {"alarme": None, "alertes": [{"genre": "fumee", "nom": "Cuisine"}]}}, "rouge", "Fumée détectée : Cuisine"), ({"pile": 18}, "ambre", "Batterie à 18 %"), ({"reponse": 1}, "vert", "prête"),
-    ({"telephone": {"batterie": 12, "enCharge": False}}, "ambre", "12 %"), ({"majJours": 3}, "", "3 jours"),
+    ({"pile": 9}, "ambre", "Batterie à 9 %"), ({"securite": {"alarme": {"etat": "declenchee"}}}, "rouge", "Alarme déclenchée"),
+    ({"securite": {"alarme": None, "alertes": [{"genre": "fumee", "nom": "Cuisine"}]}}, "rouge", "Fumée détectée : Cuisine"), ({"pile": 18}, "ambre", "Batterie à 18 %"), ({"reponse": 1}, "vert", "Réponse d'Igor"),
+    ({"telephone": {"batterie": 12, "enCharge": False}}, "ambre", "12 %"), ({"majJours": 3}, "", "Mises à jour disponibles"),
     ({"lampe": "Lampe du bureau"}, "", "Lampe du bureau"), ({"disque": 0.02}, "ambre", "presque plein"),
     ({"occurrences": [{"debut": T + 20 * MIN}]}, "", "dans 20 minutes"), ({"occurrences": [{"debut": T + 4 * MIN}]}, "ambre", "dans 4 minutes"),
 ])
@@ -69,9 +69,9 @@ def test_un_second_danger_se_dit_et_le_plus_grave_est_nomme():
         [c] = choses(securite={"alarme": {"etat": "declenchee" if sonne else "armee"}, "alertes": alertes})
         return c
     seule, deux = dit([eau]), dit([eau, fumee])
-    assert deux["texte"] == "Fumée détectée, et une autre alerte" and deux["cle"] == dit([fumee, eau])["cle"] != seule["cle"]
+    assert deux["texte"] == "Fumée détectée, et 1 autre alerte" and deux["cle"] == dit([fumee, eau])["cle"] != seule["cle"]
     assert choisir([deux], {seule["cle"]: T}) == deux["cle"]           # la fuite déjà dite ne cache pas la fumée
-    assert dit([eau, fumee], True)["texte"] == "L'alarme de la maison sonne, et 2 autres alertes"
+    assert dit([eau, fumee], True)["texte"] == "Alarme déclenchée, et 2 autres alertes"
     assert js("paroles.js", "danger", None) is None and js("paroles.js", "danger", {"alertes": "x"}) is None
 
 

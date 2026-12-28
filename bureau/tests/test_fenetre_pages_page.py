@@ -27,8 +27,9 @@ def test_les_couleurs_les_polices_et_les_rayons_sont_ceux_de_theme_qml():
     assert set(re.findall(r"font-family:\s*([^;]+)", CSS)) <= {"var(--chiffres)", "var(--police)"} and not re.search(r"\b(Inter|Roboto|Arial|Helvetica|Segoe|Ubuntu)\b", CSS)
 
 
-def test_la_matiere_est_celle_du_croquis_223():
+def test_la_matiere_est_celle_du_croquis_226_la_meme_que_dans_maison():
     theme.verifier_la_matiere(CSS)
+    assert theme.matiere(CSS) == theme.matiere(theme.CSS)
 
 
 def test_aucun_bleu_nuit_et_rien_de_distant_dans_la_feuille():

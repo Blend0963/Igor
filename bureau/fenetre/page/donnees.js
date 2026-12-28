@@ -102,23 +102,34 @@
   function vider(e) { while (e.firstChild) e.removeChild(e.firstChild); return e; }
   // Les pictogrammes : des tracés écrits ici (24 × 24, au trait), jamais reçus.
   var TRACES = {
-    lampe: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.500 1-2A6 6 0 0 0 12 3z",
-    volet: "M4 4h16v16H4zM4 8h16M4 12h16M4 16h16",
-    prise: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9 10v3M15 10v3",
-    son: "M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM12 11a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 6.500v.010",
-    thermo: "M12 3a2 2 0 0 0-2 2v9.300a4 4 0 1 0 4 0V5a2 2 0 0 0-2-2zM12 17v-6",
+    maison: "M4 11l8-6.5 8 6.5v8.5h-5.5v-5.5h-5v5.5H4z",
+    mobile: "M9 2.5h6a2.5 2.5 0 0 1 2.5 2.5v14a2.5 2.5 0 0 1 -2.5 2.5h-6a2.5 2.5 0 0 1 -2.5 -2.5v-14a2.5 2.5 0 0 1 2.5 -2.5zM11 18.5h2",
+    bulle: "M4 5.5h16v10.5h-9.5l-4 3.5v-3.5h-2.5z",
+    agenda: "M7 5.5h10a3 3 0 0 1 3 3v8.5a3 3 0 0 1 -3 3h-10a3 3 0 0 1 -3 -3v-8.5a3 3 0 0 1 3 -3zM4 10h16M8.5 3.5v4M15.5 3.5v4",
+    notes: "M6 3.5h8.5l4 4v13h-12.5zM14 3.5v4.5h4.5M9 12h6.5M9 16h4.5",
+    cloche: "M6 16.5c1-1.3 1.3-2.8 1.3-5.3a4.7 4.7 0 0 1 9.4 0c0 2.5.3 4 1.3 5.3zM10.3 19.5a2 2 0 0 0 3.4 0",
+    courbe: "M4 4v16h16M7.5 15l4-5 3 3 5-6.5",
+    journal: "M6.5 4.5h11a2.5 2.5 0 0 1 2.5 2.5v10a2.5 2.5 0 0 1 -2.5 2.5h-11a2.5 2.5 0 0 1 -2.5 -2.5v-10a2.5 2.5 0 0 1 2.5 -2.5zM8 9h8M8 12.5h8M8 16h5",
+    souvenir: "M4 12a8 8 0 1 0 16 0a8 8 0 1 0 -16 0zM12 8v4.5l3 1.5",
+    euro: "M17.5 6.5a7 7 0 1 0 0 11M4 10.5h9M4 13.5h9",
+    reglages: "M4 8h9M17 8h3M4 16h3M11 16h9M13 8a2 2 0 1 0 4 0a2 2 0 1 0 -4 0zM7 16a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z",
+    lampe: "M9.2 17.5h5.6M10.2 20.5h3.6M8.9 14.6a6 6 0 1 1 6.2 0c-.6.5-.9 1.2-.9 1.9H9.8c0-.7-.3-1.4-.9-1.9z",
+    volet: "M6 3.5h12a2 2 0 0 1 2 2v13a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-13a2 2 0 0 1 2 -2zM4 8h16M4 12h16M4 16h16",
+    thermo: "M10 14.5V5a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0z",
+    lune: "M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7z",
+    soleil: "M8.2 12a3.8 3.8 0 1 0 7.6 0a3.8 3.8 0 1 0 -7.6 0zM12 3.5v1.6M12 18.9v1.6M3.5 12h1.6M18.9 12h1.6M6 6l1.1 1.1M16.9 16.9L18 18M18 6l-1.1 1.1M7.1 16.9L6 18",
+    ecran: "M6 5h12a2.5 2.5 0 0 1 2.5 2.5v6.5a2.5 2.5 0 0 1 -2.5 2.5h-12a2.5 2.5 0 0 1 -2.5 -2.5v-6.5a2.5 2.5 0 0 1 2.5 -2.5zM9 20h6",
+    bouclier: "M12 3.5l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9v-5z",
+    cadenas: "M8.5 10.5h7a3 3 0 0 1 3 3v3.5a3 3 0 0 1 -3 3h-7a3 3 0 0 1 -3 -3v-3.5a3 3 0 0 1 3 -3zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5",
+    prise: "M12 3.8v7.7M7.3 6.8a7.3 7.3 0 1 0 9.4 0",
+    son: "M9 2.5h6a3 3 0 0 1 3 3v13a3 3 0 0 1 -3 3h-6a3 3 0 0 1 -3 -3v-13a3 3 0 0 1 3 -3zM8.8 14.5a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0zM12 6.8h.01",
     ventilateur: "M12 12c0-4 1-7 3-7s3 3 0 5-3 2-3 2zm0 0c4 0 7 1 7 3s-3 3-5 0-2-3-2-3zm0 0c0 4-1 7-3 7s-3-3 0-5 3-2 3-2zm0 0c-4 0-7-1-7-3s3-3 5 0 2 3 2 3z",
     humidificateur: "M12 3c3 4 5 6.500 5 9.500a5 5 0 0 1-10 0C7 9.500 9 7 12 3z",
     aspirateur: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
     voix: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
-    lune: "M20 14.500A8 8 0 0 1 9.500 4a8 8 0 1 0 10.500 10.500z",
     ambiance: "M12 3l1.800 5.200L19 10l-5.200 1.800L12 17l-1.800-5.200L5 10l5.200-1.800z",
-    maison: "M4 11l8-7 8 7v9h-5v-6H9v6H4z",
     alerte: "M12 4l9 16H3zM12 10v5M12 17.500v.010",
-    cadenas: "M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z",
-    soleil: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500L19 19M19 5l-1.500 1.500M6.500 17.500L5 19",
-    placer: "M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3",
-    aide: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM9.800 9.500a2.300 2.300 0 1 1 3.300 2.100c-.700.400-1.100.900-1.100 1.700M12 16.500v.010"
+    placer: "M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"
   };
   function icone(nom) {
     var NS = "http://www.w3.org/2000/svg", s = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path");
@@ -129,7 +140,9 @@
   }
   function degres(v) { return v === null || v === undefined ? "–" : (Math.round(v * 10) / 10).toFixed(1).replace(".", ",") + "°"; }
   function heure(ms) { if (typeof ms !== "number") return ""; var d = new Date(ms); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
+  // L'état d'un appareil, dans les mots du bureau : un mot, une majuscule (« Éteinte », « Ouvert », « 70 % »).
+  function etat(t) { if (t.texte === "indisponible") return "Hors ligne"; return t.texte ? t.texte.charAt(0).toUpperCase() + t.texte.slice(1) : ""; }
   function sansAccent(s) { return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim(); }
 
-  window.IgorDonnees = { vue: vue, plan: plan, tuile: tuile, alarme: alarme, appareils: appareils, el: el, vider: vider, icone: icone, degres: degres, heure: heure, sansAccent: sansAccent, PALETTE: PALETTE, TYPES: TYPES, MODES: MODES };
+  window.IgorDonnees = { vue: vue, plan: plan, tuile: tuile, alarme: alarme, appareils: appareils, el: el, vider: vider, icone: icone, degres: degres, etat: etat, heure: heure, sansAccent: sansAccent, PALETTE: PALETTE, TYPES: TYPES, MODES: MODES };
 })();

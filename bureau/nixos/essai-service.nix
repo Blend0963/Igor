@@ -12,6 +12,37 @@
       igor.bureau = { enable = true; utilisateur = "user"; piece = null; wifiMaison = [ ]; durcissement = true; pages.question = null; };
       users.users.user = { isNormalUser = true; linger = true; uid = 1000; };
       environment.systemPackages = [ pkgs.openssl ];
+      # La réponse à voix haute, dans le même enfermement : un vrai PipeWire (sans carte son : une sortie factice), et le
+      # vrai parole.py lancé à la place du service.
+      services.pipewire = {
+        enable = true; pulse.enable = true;
+        extraConfig.pipewire."90-factice"."context.objects" = [{
+          factory = "adapter";
+          args = { "factory.name" = "support.null-audio-sink"; "node.name" = "factice"; "media.class" = "Audio/Sink"; "audio.position" = "FL,FR"; };
+        }];
+      };
+      environment.etc."essai-voix.conf".text =
+        let
+          son = pkgs.runCommand "son.mp3" { nativeBuildInputs = [ pkgs.lame pkgs.python3 ]; } ''
+            python3 -c "import wave; w = wave.open('a.wav', 'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(bytes(64000))"
+            lame --quiet a.wav $out
+          '';
+          code = lib.fileset.toSource { root = ../.; fileset = ../igor_bureau; };
+          essai = pkgs.writeText "voix.py" ''
+            import sys, threading, time
+            sys.path.insert(0, "${code}")
+            from igor_bureau.parole import jouer
+            t = time.monotonic()
+            r = jouer(open("${son}", "rb").read(), threading.Event())
+            print("VOIX", r, "entier" if 1.5 < time.monotonic() - t < 30 else "duree", flush=True)
+            time.sleep(600)
+          '';
+        in ''
+          [Service]
+          Environment=PATH=${pkgs.pipewire}/bin
+          ExecStart=
+          ExecStart=${pkgs.python3}/bin/python3 ${essai}
+        '';
       virtualisation.memorySize = 1000;
     };
   };
@@ -34,5 +65,9 @@
     machine.fail(dedans + f"ls {x}/libvirt/prise")
     machine.fail(dedans + "ls /home/user/secret")
     machine.fail(dedans + "touch /var/tmp/../x")
+    # Igor à voix haute, sous le même enfermement.
+    machine.succeed("mkdir -p /run/systemd/user/igor-bureau.service.d && cp /etc/essai-voix.conf /run/systemd/user/igor-bureau.service.d/essai.conf")
+    machine.succeed("systemctl --user --machine=user@.host daemon-reload", "systemctl --user --machine=user@.host restart igor-bureau")
+    machine.wait_until_succeeds("journalctl -b | grep -q 'VOIX True entier'", timeout=120)
   '';
 }).driver

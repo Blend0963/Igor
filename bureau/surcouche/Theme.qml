@@ -2,7 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 
-// Les jetons du bureau d'Igor (croquis 223 : verre clair, aplats mats, aucun relief) : un seul endroit pour les couleurs, les rayons, les polices
+// Les jetons du bureau d'Igor (verre clair du croquis 223, relief doux du croquis 227) : un seul endroit pour les couleurs, les rayons, les polices
 // et les durées. Les couleurs pleines viennent toutes d'ici ; quelques composants (Pile, Pastille, points d'espaces, Fond,
 // Notifications) posent en plus des variantes à transparence de « texte » ou « ambre » que le Theme n'expose pas encore.
 Singleton {
@@ -27,6 +27,16 @@ Singleton {
     readonly property color aplat: Qt.rgba(1, 1, 1, 0.10)        // un bouton rond, une glissière, une tuile
     readonly property color aplatDoux: Qt.rgba(1, 1, 1, 0.07)    // un bloc, un champ
     readonly property color aplatFort: Qt.rgba(1, 1, 1, 0.17)    // le choisi
+    // Le relief : deux couleurs, en haut à gauche et en bas à droite (Matiere).
+    readonly property var bosse: [Qt.rgba(1, 1, 1, 0.16), Qt.rgba(1, 1, 1, 0.055)]
+    readonly property var gorge: [Qt.rgba(0, 0, 0, 0.24), Qt.rgba(0, 0, 0, 0.24)]
+    readonly property var zone: [Qt.rgba(0, 0, 0, 0.17), Qt.rgba(0, 0, 0, 0.17)]
+    readonly property var pleinRelief: ["#f6f2ea", "#d6d0c4"]
+    readonly property var ambreRelief: ["#f0bd62", "#cf9638"]
+    readonly property var ambreDoux: ["#5d4a2c", "#463823"]
+    readonly property var danger: ["#54302f", "#3f2625"]
+    readonly property var rien: [Qt.rgba(1, 1, 1, 0), Qt.rgba(1, 1, 1, 0)]
+    readonly property color surDanger: "#ff9298"
     readonly property color plein: "#ece7de"           // allumé
     readonly property color surPlein: "#1b1a18"
     readonly property color texte: "#ece7de"

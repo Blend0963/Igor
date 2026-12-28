@@ -132,7 +132,7 @@ def test_connecte_a_la_premiere_connexion_et_a_chaque_retour(banc):
     banc.etape(4, f'printf "etat=monte\\ndepuis={M + 15}\\nreleve={M + 20}\\n" > "{banc.etat}"')
     assert banc.lancer("--avis", 5)[0] == 0
     notifs = banc.notifs()
-    assert len(notifs) == 2 and all(n.startswith("-a|Igor · système|Tunnel de la maison connecté|") for n in notifs), notifs
+    assert len(notifs) == 2 and all(n.startswith("-a|Igor · système|Tunnel connecté|") for n in notifs), notifs
 
 
 def test_ne_repond_pas_apres_trente_secondes_une_seule_fois(banc):
@@ -145,10 +145,10 @@ def test_ne_repond_pas_apres_trente_secondes_une_seule_fois(banc):
         banc.etape(n, f'printf "etat=essai\\ndepuis={M + 65}\\nreleve={M + 5 * n}\\n" > "{banc.etat}"')
     assert banc.lancer("--avis", 22)[0] == 0
     notifs = banc.notifs()
-    echecs = [n for n in notifs if "ne répond pas" in n]
+    echecs = [n for n in notifs if "déconnecté" in n]
     # Rien avant 30 s, puis une seule par épisode ; « connecté » au retour.
-    assert [next(c for c in n.split("|") if "unnel" in c) for n in notifs] == ["Le tunnel ne répond pas", "Tunnel de la maison connecté", "Le tunnel ne répond pas"], notifs
-    assert set(echecs) == {"-a|Igor · système|-u|critical|-A|reessayer=Réessayer|-A|portail=Portail Wi-Fi|Le tunnel ne répond pas|Rien ne sort du portable en attendant.|"}
+    assert [next(c for c in n.split("|") if "unnel" in c) for n in notifs] == ["Tunnel déconnecté", "Tunnel connecté", "Tunnel déconnecté"], notifs
+    assert set(echecs) == {"-a|Igor · système|-u|critical|-A|reessayer=Réessayer|-A|portail=Portail Wi-Fi|Tunnel déconnecté|Internet est bloqué.|"}
     # Avant trente secondes : silence.
     banc2 = Banc(banc.t / "second")
     banc2.ecrire("essai", M, M)
@@ -164,7 +164,7 @@ def test_reessayer_lance_la_relance_une_fois_puis_la_question_peut_revenir(banc)
     assert banc.lancer("--avis", 12)[0] == 0
     assert banc.lignes("lancees") == ["igor-tunnel relance"]
     # Toujours rien : la question revient, une seule fois, et pas avant trente secondes.
-    assert len([n for n in banc.notifs() if "ne répond pas" in n]) == 2
+    assert len([n for n in banc.notifs() if "déconnecté" in n]) == 2
     banc2 = Banc(banc.t / "second")
     banc2.essai_qui_dure(4)
     (banc2.faux / "reponse").write_text("reessayer\n")
@@ -204,8 +204,8 @@ def test_personne_ne_repond_la_surveillance_continue_et_la_question_se_retire(ba
     assert banc.lancer("--avis", 6, pas=1)[0] == 0
     vues = [n if n == "retirée" else next(c for c in n.split("|") if "unnel" in c) for n in banc.notifs()]
     # (Le faux met un instant à se retirer : l'ordre des deux lignes du milieu peut varier.)
-    assert [vues[0], sorted(vues[1:3]), vues[3]] == ["Le tunnel ne répond pas", ["Tunnel de la maison connecté", "retirée"], "Le tunnel ne répond pas"], vues
-    assert vues.count("Le tunnel ne répond pas") == 2
+    assert [vues[0], sorted(vues[1:3]), vues[3]] == ["Tunnel déconnecté", ["Tunnel connecté", "retirée"], "Tunnel déconnecté"], vues
+    assert vues.count("Tunnel déconnecté") == 2
     # Le premier processus est bien fini : rien ne s'accumule.
     premier = int(banc.lignes("questions")[0])
     assert not Path(f"/proc/{premier}").exists()
@@ -234,7 +234,7 @@ def test_sans_coupe_circuit_ni_bouton_ni_promesse(banc):
         (banc.t / "bin" / nom).unlink()
     banc.essai_qui_dure(3)
     banc.lancer("--avis", 3)
-    assert banc.notifs() == ["-a|Igor · système|-u|critical|Le tunnel ne répond pas|Il continue d'essayer tout seul.|"]
+    assert banc.notifs() == ["-a|Igor · système|-u|critical|Tunnel déconnecté|Internet peut passer hors du tunnel. Reconnexion en cours.|"]
 
 
 def test_reessayer_passe_par_une_unite_fixe_qui_n_ouvre_jamais_rien():
@@ -276,7 +276,7 @@ def test_pendant_la_pause_et_sans_releve_frais_silence(banc):
     banc.etape(1, f'printf "etat=essai\\ndepuis={M - 100}\\nreleve={M + 5}\\n" > "{banc.etat}"')
     banc.etape(2, f'rm "{banc.t / "pause"}"; printf "etat=monte\\ndepuis={M + 10}\\nreleve={M + 10}\\n" > "{banc.etat}"')
     banc.lancer("--avis", 3)
-    assert [n.split("|")[2] for n in banc.notifs()] == ["Tunnel de la maison connecté"]
+    assert [n.split("|")[2] for n in banc.notifs()] == ["Tunnel connecté"]
 
 
 def test_ni_le_releve_ni_l_avis_ne_touchent_au_tunnel():

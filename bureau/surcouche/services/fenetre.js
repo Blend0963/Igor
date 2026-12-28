@@ -23,8 +23,8 @@ function repond(texte) {
 // Les pages que la surcouche peut demander : celles de la table de la fenêtre (fenetre/page/pages/pages.json ; un
 // essai compare). Une liste écrite ici, pour que rien d'autre qu'un de ces noms n'atteigne la ligne de commande.
 var PAGES = [
-    {"nom": "telephone", "libelle": "Retrouver mon téléphone"},
-    {"nom": "fils", "libelle": "Fils de discussion"},
+    {"nom": "telephone", "libelle": "Téléphone"},
+    {"nom": "fils", "libelle": "Conversations"},
     {"nom": "memoire", "libelle": "Mémoire"},
     {"nom": "agenda", "libelle": "Agenda"},
     {"nom": "notes", "libelle": "Notes"},
@@ -44,6 +44,15 @@ function commandePages(nom, fil) {
     if ((nom === null || nom === undefined || nom === "fils") && typeof fil === "string" && FIL.test(fil)) return ["igor-fenetre", "pages", "--fil", fil];
     if (connue && (fil === null || fil === undefined || nom !== "fils")) return ["igor-fenetre", "pages", "--page", nom];
     return ["igor-fenetre", "pages"];
+}
+
+// Une fenêtre d'Igor en demande une autre (sa colonne) : le service l'écrit dans le fichier d'état, {page, a}. Rend la
+// commande à lancer, ou null : déjà faite (`derniere`, l'heure de la dernière demande vue), vieille, ou d'un nom inconnu.
+function demandee(ouvrir, derniere, maintenant) {
+    if (!ouvrir || typeof ouvrir !== "object" || typeof ouvrir.a !== "number" || ouvrir.a === derniere) return null;
+    if (!(Math.abs(maintenant - ouvrir.a) <= 15000)) return null;
+    if (ouvrir.page === "maison") return commande(0);
+    return PAGES.some(function (p) { return p.nom === ouvrir.page; }) ? commandePages(ouvrir.page, null) : null;
 }
 
 // Le lanceur propose une page quand ce qui est tapé (3 lettres au moins) est le début d'un mot de son nom, sans

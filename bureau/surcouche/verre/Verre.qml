@@ -30,6 +30,6 @@ Item {
         property real force: verre.force
         property real teinte: 0.44
         property real image: verre.liquide ? 1 : 0
-        property real seul: verre.copie ? 0.80 : 0.58
+        property real seul: verre.copie ? 0.80 : 0.68
     }
 }

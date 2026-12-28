@@ -192,9 +192,9 @@ jours() { # depuis maintenant
 
 phrase_jours() {
     case "$1" in
-        0) dire "Des mises à jour sont disponibles." ;;
-        1) dire "Des mises à jour sont disponibles depuis 1 jour." ;;
-        *) dire "Des mises à jour sont disponibles depuis $1 jours." ;;
+        0) dire "Depuis aujourd'hui" ;;
+        1) dire "Depuis 1 jour" ;;
+        *) dire "Depuis $1 jours" ;;
     esac
 }
 
@@ -215,7 +215,7 @@ avis() {
         rm -f "$temoin"
         : > "$temoin"
     fi
-    notify-send -a "Igor · système" "Mises à jour" "$(phrase_jours "$(jours "$depuis" "$maintenant")") Rien ne s'installe tout seul : le volet d'Igor (« Mettre à jour ») ou la commande igor-maj." 2> /dev/null || true
+    notify-send -a "Igor · système" "Mises à jour disponibles" "$(phrase_jours "$(jours "$depuis" "$maintenant")")" 2> /dev/null || true
     return 0
 }
 

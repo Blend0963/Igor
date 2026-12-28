@@ -20,8 +20,8 @@
 # bien la marque et partent bien vers l'adresse que « wg show » annonce), ni la création d'une interface par
 # NetworkManager lui-même ; ni un vrai conteneur podman ou distrobox (seulement le chemin que prend leur trafic) ; ni
 # l'unité « igor-tunnel-pause » elle-même (systemd, polkit, la descente du tunnel) : ici la liste « pause » est
-# remplie à la main, comme le fait la commande de l'unité, dont seul le texte est vérifié ; ni la fin de la pause à
-# la mise en veille (relue dans l'unité évaluée, pas exécutée).
+# remplie à la main, comme le fait la commande de l'unité, dont seul le texte est vérifié ; ni une vraie mise en
+# veille (la pause doit y survivre : relu dans l'unité évaluée).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -43,6 +43,7 @@ grep 'ifname "maison"' "$portable" | grep -vq 'kind "wireguard"' && { echo "RAT�
 } > "$regles"
 reprendre="$(nix build --no-link --print-out-paths "path:$PWD#nixosConfigurations.exemple.config.igor.tunnel.commandes.reprendre")"
 suspendre="$(nix build --no-link --print-out-paths "path:$PWD#nixosConfigurations.exemple.config.igor.tunnel.commandes.suspendre")"
+garder="$(nix build --no-link --print-out-paths "path:$PWD#nixosConfigurations.exemple.config.igor.tunnel.commandes.garderPause")"
 relancer="$(nix build --no-link --print-out-paths "path:$PWD#nixosConfigurations.exemple.config.igor.tunnel.commandes.relancer")"
 # La pause ne retire rien des règles : elle remplit une liste qu'elles consultent, vide à leur chargement ; la reprise
 # referme AVANT de relancer le tunnel.
@@ -51,9 +52,9 @@ grep -A3 'set pause' "$portable" | grep -q 'elements' && { echo "RATÉ : la list
 grep -q 'add element inet igor_coupe_circuit pause' "$suspendre" && ! grep -Eq 'flush ruleset|delete table|flush table|flush chain' "$suspendre" || { echo "RATÉ : la pause ne passe pas par la liste « pause »"; exit 1; }
 [ "$(grep -n 'flush set inet igor_coupe_circuit pause' "$reprendre" | cut -d: -f1)" -lt "$(grep -n 'systemctl start' "$reprendre" | cut -d: -f1)" ] || { echo "RATÉ : la reprise ne referme pas avant de relancer le tunnel"; exit 1; }
 [ "$(nix eval --json "path:$PWD#nixosConfigurations.exemple.config.systemd.services.igor-tunnel-pause.wantedBy")" = "[]" ] || { echo "RATÉ : la pause serait lancée au démarrage"; exit 1; }
-# La pause ne survit pas à une mise en veille : l unité est en conflit avec « sleep.target », et s arrête avant lui
-# (relu dans la configuration évaluée ; systemd ne tourne pas ici).
-[ "$(nix eval --json "path:$PWD#nixosConfigurations.exemple.config.systemd.services.igor-tunnel-pause" --apply 'u: [ u.conflicts u.before ]')" = '[["sleep.target"],["sleep.target"]]' ] || { echo "RATÉ : la pause survivrait à une mise en veille"; exit 1; }
+# La pause survit à une mise en veille et à une mise à jour : rien ne lie l unité au sommeil, et elle n est pas relancée
+# si elle change (relu dans la configuration évaluée ; systemd ne tourne pas ici).
+[ "$(nix eval --json "path:$PWD#nixosConfigurations.exemple.config.systemd.services.igor-tunnel-pause" --apply 'u: [ u.conflicts u.before u.restartIfChanged ]')" = '[[],[],false]' ] || { echo "RATÉ : la pause s arrêterait toute seule"; exit 1; }
 remplir="$(nix build --no-link --print-out-paths "path:$PWD#nixosConfigurations.exemple.config.igor.tunnel.commandes.remplir")/bin/igor-point-acces-remplir"
 
 # --- une interface simplement nommée « maison » : rien ne sort, rien ne traverse ---
@@ -82,7 +83,7 @@ usurper "$PORTABLE" macvlan ip link add maison link wlfaux type macvlan mode bri
 usurper "$REGLES" macvlan ip link add maison link wlfaux type macvlan mode bridge
 '
 
-REGLES="$regles" REMPLIR="$remplir" REPRENDRE="$reprendre" RELANCER="$relancer" unshare -n bash -euo pipefail -c '
+REGLES="$regles" REMPLIR="$remplir" REPRENDRE="$reprendre" GARDER="$garder" RELANCER="$relancer" unshare -n bash -euo pipefail -c '
 ip link set lo up
 for n in maison wlfaux; do
   ip link add "$n" type veth peer name "${n}p"
@@ -148,6 +149,16 @@ nft list set inet igor_coupe_circuit acces6 | grep -q "2001:db8::7 . 51820" || {
 echo "  ok   les lignes de mauvaise forme sont écartées, l IPv6 est relevée"
 "$REMPLIR" < /dev/null
 echo "Tunnel descendu (listes vidées) :"; essayer ferme
+
+# --- la pause survit à un rechargement des règles (la vraie commande, avec un faux /sys et un faux /run) ---
+faux="$(mktemp -d)"; mkdir -p "$faux/net/wlfaux/device" "$faux/net/maison"
+sed "s|/sys/class/net|$faux/net|; s|/run/igor-tunnel/pause|$faux/pause|g" "$GARDER" > "$faux/garder"
+recharger() { nft delete table inet igor_coupe_circuit; nft -f "$REGLES"; bash "$faux/garder"; }
+recharger; echo "Règles rechargées, sans pause :"; essayer ferme
+touch "$faux/pause"; recharger; echo "Règles rechargées pendant une pause :"; essayer pause
+nft list set inet igor_coupe_circuit pause | grep -q maison && { echo "  RATÉ une interface qui n est pas matérielle est ouverte"; exit 1; }
+rm "$faux/pause"; recharger; echo "Règles rechargées après la reprise :"; essayer ferme
+rm -r "$faux"
 
 # --- ce qui traverse la machine : un invité (comme une machine virtuelle), dans son propre réseau ---
 unshare -n sleep 60 & invite=$!

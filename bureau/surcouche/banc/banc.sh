@@ -7,31 +7,33 @@
 #   … banc.sh tout        # toutes les captures, dans banc/captures/
 #
 # panneau : barre (rien d'ouvert), volet, conversation, rapide, indicateur, lanceur, notifs, aide, heure ;
-#           volet-fil : un fil de discussion pendant qu'Igor répond ; volet-fils : la liste des fils ;
-#           lanceur-fils : le lanceur qui propose aussi les fils ;
-#           lanceur-maison : le lanceur quand on tape « maison » (la ligne qui ouvre la fenêtre Maison) ;
+#           volet-fil : une conversation pendant qu'Igor répond ; volet-fils : la liste des conversations ;
+#           lanceur : la recherche (« bureau » tapé) ; lanceur-accueil : ses six catégories (croquis 226) ;
+#           lanceur-applis, lanceur-maison, lanceur-machines (Super + O), lanceur-reglages, lanceur-fichiers, lanceur-conversations : les catégories ;
 #           voix : le volet pendant qu'Igor écoute (témoin de micro dans la barre, œil ouvert) ;
+#           volet-parle : la conversation générale, la réponse lue à voix haute (« Arrêter ») ;
 #           reglage : le volet avec la glissière de la lampe ;
 #           rapide-wifi, rapide-wifi-cle (le mot de passe), rapide-bluetooth : les listes ouvertes par la flèche des tuiles (croquis 220) ;
 #           volet-petit : le volet sur un écran de 1280×720, où son contenu dépasse (indice de défilement).
 #           volet-maj : le volet quand des mises à jour sont disponibles depuis 3 jours ;
-#           volet-maj-pause : le volet pendant la pause du coupe-circuit (« relevé suspendu ») ;
-#           notif-maj : la notification locale « Des mises à jour sont disponibles depuis 3 jours » ;
+#           volet-maj-pause : le volet pendant la pause du coupe-circuit (« Vérification suspendue ») ;
+#           notif-maj : la notification locale « Mises à jour disponibles » ;
 #           barre-pile-80, barre-pile-15, barre-pile-7, barre-pile-45c : la pile de la barre à plusieurs niveaux (« c » : en charge) ;
 #           barre-tunnel-essai : le cadenas ouvert, ambre, « Connexion… » ; notifs-tunnel : les deux notifications du tunnel ;
 #           barre-hors-tunnel : la barre pendant la pause du coupe-circuit (pastille rouge « Hors tunnel »).
 #           rapide-tunnel : la question avant de couper le tunnel ; rapide-hors-tunnel : les réglages pendant la pause ;
 #           rapide-whonix : le détail de la passerelle ; barre-whonix-attente, -recale, -bloquee, -arret : son témoin.
-#           rapide-ecrans, rapide-ecrans-trois, rapide-ecrans-essai (la question), rapide-son : ces pages des réglages ; lanceur-machines : Super + O.
-#           lanceur-tout, lanceur-reglages : le lanceur tant que rien n'est tapé (croquis 225).
+#           rapide-ecrans, rapide-ecrans-trois, rapide-ecrans-essai (la question), rapide-son : ces pages des réglages.
 #           barre-son-fort, barre-son-zero : le volume dans la barre ; barre-cable, rapide-cable : le câble relié ; rapide-eveil : la tasse.
+#           autorisation-doigt, -doigt-rate, -passe, -passe-rate, -usb, -commande : l'encart « empreinte ou mot de passe ».
+# IGOR_BANC_FOND=ffffff change la couleur derrière la surcouche (une page blanche : tout doit rester lisible).
 # IGOR_BANC_ECRAN=1280x720 change la taille de l'écran pour n'importe quel panneau.
 set -u
 ici="$(cd "$(dirname "$0")" && pwd)"
 surcouche="$(dirname "$ici")"
 
 if [ "${1:-}" = "tout" ]; then
-    for p in barre barre-son-fort barre-son-zero barre-cable rapide-cable rapide-eveil barre-pile-80 barre-pile-15 barre-pile-7 barre-pile-45c barre-tunnel-essai notifs-tunnel barre-hors-tunnel volet volet-petit conversation volet-fil volet-fils rapide rapide-wifi rapide-wifi-cle rapide-bluetooth rapide-tunnel rapide-hors-tunnel rapide-whonix rapide-ecrans rapide-ecrans-essai rapide-ecrans-trois rapide-son lanceur-machines barre-whonix-attente barre-whonix-recale barre-whonix-bloquee barre-whonix-arret indicateur lanceur lanceur-tout lanceur-reglages lanceur-fils lanceur-maison notifs aide heure voix reglage volet-maj volet-maj-pause notif-maj; do
+    for p in barre barre-son-fort barre-son-zero barre-cable rapide-cable rapide-eveil barre-pile-80 barre-pile-15 barre-pile-7 barre-pile-45c barre-tunnel-essai notifs-tunnel barre-hors-tunnel volet volet-petit conversation volet-fil volet-fils rapide rapide-wifi rapide-wifi-cle rapide-bluetooth rapide-tunnel rapide-hors-tunnel rapide-whonix rapide-ecrans rapide-ecrans-essai rapide-ecrans-trois rapide-son barre-whonix-attente barre-whonix-recale barre-whonix-bloquee barre-whonix-arret indicateur lanceur lanceur-accueil lanceur-applis lanceur-maison lanceur-machines lanceur-reglages lanceur-fichiers lanceur-conversations notifs aide heure voix reglage volet-maj volet-maj-pause volet-parle notif-maj autorisation-doigt autorisation-doigt-rate autorisation-passe autorisation-passe-rate autorisation-usb autorisation-commande; do
         bash "$0" "$p" "$ici/captures/$p.png" || exit 1
     done
     exit 0
@@ -41,6 +43,8 @@ ecran="${IGOR_BANC_ECRAN:-1440x900}"
 [ "$panneau" = "volet-petit" ] && { ouvrir="volet"; ecran="1280x720"; }
 [ "$panneau" = "barre-hors-tunnel" ] && ouvrir="hors-tunnel"
 [ "$panneau" = "barre-tunnel-essai" ] && ouvrir="tunnel-essai"
+entree=shell.qml
+case "$panneau" in autorisation-*) export IGOR_AUTORISATION="${panneau#autorisation-}"; ouvrir=""; entree=autorisation.qml ;; esac
 case "$panneau" in barre-whonix-*) export IGOR_DEMO_WHONIX="${panneau#barre-whonix-}"; ouvrir="" ;; esac
 [ "$panneau" = rapide-eveil ] && { export IGOR_DEMO_EVEIL=1; ouvrir="rapide"; }
 case "$panneau" in barre-son-*) export IGOR_DEMO_SON="${panneau#barre-son-}"; ouvrir="" ;; esac
@@ -58,7 +62,9 @@ export XDG_RUNTIME_DIR="$travail/run"; mkdir -p "$XDG_RUNTIME_DIR"; chmod 700 "$
 export XDG_CACHE_HOME="$travail/cache" XDG_CONFIG_HOME="$travail/config" XDG_DATA_HOME="$travail/data" XDG_STATE_HOME="$travail/state"
 
 # Les polices d'Igor, prises dans nixpkgs et montrées au banc par un fontconfig à lui.
-polices="$(nix build --no-link --print-out-paths nixpkgs#barlow nixpkgs#rubik 2>/dev/null)"
+# Plusieurs « nix » à la fois se gênent parfois : on réessaie, et sans le paquet on s'arrête (un banc sans polices ne prouve rien).
+paquets() { for _ in 1 2 3 4; do nix build --no-link --print-out-paths "$@" 2>/dev/null && return; sleep 2; done; echo "ÉCHEC : nix n'a pas donné $*" >&2; return 1; }
+polices="$(paquets nixpkgs#barlow nixpkgs#rubik)" || exit 1
 {
     echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>'
     for p in $polices; do echo "<dir>$p/share/fonts</dir>"; done
@@ -73,11 +79,12 @@ export LC_ALL=C.UTF-8 QT_QPA_PLATFORM=wayland
 if [ -n "${IGOR_BANC_SANS_CARTE:-}" ]; then
     export QT_QUICK_BACKEND=software
 else
-    mesa="$(nix build --no-link --print-out-paths nixpkgs#mesa 2>/dev/null | head -1)"
+    mesa="$(paquets nixpkgs#mesa)" || exit 1; mesa="${mesa%%$'\n'*}"
     export __EGL_VENDOR_LIBRARY_DIRS="$mesa/share/glvnd/egl_vendor.d" LIBGL_DRIVERS_PATH="$mesa/lib/dri" GBM_BACKENDS_PATH="$mesa/lib/gbm" LIBGL_ALWAYS_SOFTWARE=1
 fi
 unset HYPRLAND_INSTANCE_SIGNATURE
-printf 'output HEADLESS-1 resolution %s\noutput * bg #141416 solid_color\n' "$ecran" > "$travail/sway.conf"
+fond="${IGOR_BANC_FOND:-141416}"; case "$fond" in *[!0-9a-f]*|"") echo "IGOR_BANC_FOND : une couleur comme ffffff" >&2; exit 2 ;; esac
+printf 'output HEADLESS-1 resolution %s\noutput * bg #%s solid_color\n' "$ecran" "$fond" > "$travail/sway.conf"
 # Le banc arrête SON compositeur quoi qu'il arrive (fin normale, échec, interruption) : il le reconnaît à son fichier de
 # configuration, car l'enveloppe « sway » se détache parfois du vrai processus, que « kill $S » ne touche alors pas.
 arreter_sway() { for d in /proc/[0-9]*; do if tr '\0' ' ' < "$d/cmdline" 2>/dev/null | grep -qF -- "-c $travail/sway.conf"; then kill "${d#/proc/}" 2>/dev/null; fi; done; }
@@ -87,7 +94,7 @@ sleep 4
 export WAYLAND_DISPLAY="$(ls "$XDG_RUNTIME_DIR" | grep -m1 '^wayland-[0-9]*$')"
 [ -n "$WAYLAND_DISPLAY" ] || { echo "sway n'a pas démarré :" >&2; cat "$travail/sway.log" >&2; kill $S 2>/dev/null; exit 1; }
 
-IGOR_DEMO=1 IGOR_OUVRIR="$ouvrir" ${IGOR_BANC_QUICKSHELL:-quickshell} -p "$surcouche/shell.qml" > "$travail/qs.log" 2>&1 & Q=$!
+IGOR_DEMO=1 IGOR_OUVRIR="$ouvrir" ${IGOR_BANC_QUICKSHELL:-quickshell} -p "$surcouche/$entree" > "$travail/qs.log" 2>&1 & Q=$!
 sleep "${IGOR_BANC_ATTENTE:-7}"
 mkdir -p "$(dirname "$sortie")"
 grim "$sortie"; code=$?

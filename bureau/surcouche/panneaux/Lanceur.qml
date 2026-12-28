@@ -3,9 +3,11 @@ import Quickshell
 import qs
 import qs.composants
 import qs.services
+import "../services/menu.js" as Regles
 
-// Le lanceur : on tape, on choisit la fenêtre « Maison » (en tapant le début de son nom), une application, un appareil de la maison, un fichier, un fil de discussion, ou
-// l'on pose la question à Igor (Tab). Tant que rien n'est tapé, il montre tout : les applications, ou les réglages (Tout.qml). Les applications et « Demander à Igor » sont là tout de suite ; la maison (par la prise du service
+// Le lanceur (croquis 226, planche 5). Vide, il montre six catégories ; chacune a sa page (« ‹ Maison ») et son champ.
+// Dès qu'on tape à l'accueil, il cherche partout : applications, maison, machines, réglages, fichiers, conversations, et
+// l'on peut poser la question à Igor (Tab). Les applications sont là tout de suite ; la maison (par la prise du service
 // d'Igor) et les fichiers (recherche locale) arrivent un instant après, à partir de 2 caractères.
 // Le choix suit la ligne, pas son rang : une section qui arrive ou s'efface ne déplace jamais ce qu'Entrée va faire,
 // et rien de la maison n'est choisi sans les flèches ou la souris (Entrée ne bascule pas un appareil par surprise).
@@ -16,265 +18,234 @@ Panneau {
     Behavior on height { enabled: lanceur.ouverture === 1; NumberAnimation { duration: Theme.moyen; easing.type: Easing.OutCubic } }
     property real hauteurMax: 700          // la place sous le champ, donnée par le calque
 
+    property string page: ""               // "" : l'accueil ; "applis", "maison", "machines", "reglages", "fichiers", "conversations"
+    property int filtre: 0                 // la page « Maison » : tout, lumières, volets…
+    readonly property var titres: ({ applis: "Toutes les applications", maison: "Maison", machines: "Machines", reglages: "Réglages", fichiers: "Fichiers", conversations: "Conversations" })
     readonly property string texte: saisie.text.trim()
     readonly property bool actif: ouvert || visible
     readonly property bool vide: texte === ""
-    readonly property var applis: actif && !vide ? Applis.chercher(texte, 5) : []
-    readonly property bool igor: Igor.present && texte !== ""
-    // La fenêtre « Maison » : proposée quand on tape le début de son nom (et seulement si elle est installée).
-    readonly property bool fenetre: actif && Fenetre.repond(texte)
-    // Les pages de la fenêtre « Igor » (Super + G) : proposées quand on tape le début d'un mot de leur nom.
-    readonly property var pagesIgor: actif ? Fenetre.pagesPour(texte) : []
-    // Les machines : toutes quand on tape « machine » ou « vm » (ou par Super + O), et alors en tête ; sinon celles que le
-    // texte nomme, après les applications.
-    readonly property bool machinesDabord: actif && Machines.toutes(texte)
-    readonly property var machines: actif ? Machines.pour(texte) : []
-    // Les réglages : taper cherche aussi parmi eux.
-    readonly property var reglages: actif ? Reglages.chercher(texte) : []
-    // La maison et les fichiers ne sont montrés que s'ils répondent au texte tel qu'il est écrit maintenant.
-    readonly property var maison: actif && texte.length >= 2 && Maison.pour === texte.slice(0, 60) ? Maison.resultats : []
-    readonly property var fichiers: actif && texte.length >= 2 && Fichiers.pour === texte.slice(0, 100) ? Fichiers.resultats : []
-    readonly property var fils: actif && texte.length >= 2 && Fils.pour === texte.slice(0, 200) ? Fils.resultats : []
-    onTexteChanged: { cle = ""; if (actif) { Maison.chercher(texte); Fichiers.chercher(texte); Fils.chercher(texte); } }
-
-    // Les lignes, dans l'ordre de l'écran : { genre: "fenetre" | "page" | "appli" | "machine" | "reglage" | "maison" | "fichier" | "fil" | "igor", cle, … }
-    readonly property var lignes: {
-        var l = [], i;
-        if (fenetre) l.push({ genre: "fenetre", cle: "fenetre", objet: null });
-        for (i = 0; i < pagesIgor.length; i++) l.push({ genre: "page", cle: "p:" + pagesIgor[i].nom, objet: pagesIgor[i] });
-        function lesMachines() { for (var j = 0; j < machines.length; j++) l.push({ genre: "machine", cle: "v:" + machines[j].id, objet: machines[j] }); }
-        if (machinesDabord) lesMachines();
-        for (i = 0; i < applis.length; i++) l.push({ genre: "appli", cle: "a:" + i + ":" + applis[i].name, objet: applis[i] });
-        if (!machinesDabord) lesMachines();
-        for (i = 0; i < reglages.length; i++) l.push({ genre: "reglage", cle: "r:" + reglages[i].id, objet: reglages[i] });
-        for (i = 0; i < maison.length; i++) l.push({ genre: "maison", cle: "m:" + maison[i].id, objet: maison[i] });
-        for (i = 0; i < fichiers.length; i++) l.push({ genre: "fichier", cle: "f:" + i + ":" + fichiers[i].chemin, objet: fichiers[i] });
-        for (i = 0; i < fils.length; i++) l.push({ genre: "fil", cle: "t:" + fils[i].id, objet: fils[i] });
-        if (igor) l.push({ genre: "igor", cle: "igor", objet: null });
-        return l;
+    readonly property bool partout: actif && page === "" && !vide          // on cherche partout
+    readonly property var applis: partout ? Applis.chercher(texte, 5) : []
+    readonly property bool igor: Igor.present && partout
+    // La fenêtre « Maison » et les pages d'Igor : proposées quand on tape le début d'un mot de leur nom.
+    readonly property bool fenetre: partout && Fenetre.repond(texte)
+    readonly property var pagesIgor: partout ? Fenetre.pagesPour(texte) : []
+    // Les machines : toutes quand on tape « machine » ou « vm », et alors en tête ; sinon celles que le texte nomme.
+    readonly property bool machinesDabord: partout && Machines.toutes(texte)
+    readonly property var machines: partout || (page === "machines" && !vide) ? Machines.pour(texte) : []
+    readonly property var reglages: partout || (page === "reglages" && !vide) ? Reglages.chercher(texte) : []
+    // La maison, les fichiers et les conversations ne sont montrés que s'ils répondent au texte tel qu'il est écrit maintenant.
+    readonly property var maison: partout && texte.length >= 2 && Maison.pour === texte.slice(0, 60) ? Maison.resultats : []
+    readonly property var fichiers: (partout || page === "fichiers") && texte.length >= 2 && Fichiers.pour === texte.slice(0, 100) ? Fichiers.resultats : []
+    readonly property var fils: partout && texte.length >= 2 && Fils.pour === texte.slice(0, 200) ? Fils.resultats : []
+    onTexteChanged: { cle = ""; if (page === "applis" && texte !== "") page = ""; if (actif) chercher(); }
+    function chercher() {
+        Maison.chercher(page === "" ? texte : ""); Fils.chercher(page === "" ? texte : "");
+        Fichiers.chercher(page === "" || page === "fichiers" ? texte : "");
+        if (page === "conversations") Fils.lister(texte);
     }
-    readonly property var choix: vide ? tout.lignes : lignes
-    property string cle: ""                // la ligne choisie ; "" : la fenêtre « Maison », la première application, sinon « Demander à Igor »
-    readonly property var machineSure: Machines.parDefaut(machines)
-    readonly property string cleParDefaut: vide ? (tout.lignes.length > 0 ? tout.lignes[0].cle : "") : fenetre ? "fenetre" : pagesIgor.length > 0 ? "p:" + pagesIgor[0].nom : machinesDabord && machineSure ? "v:" + machineSure.id : applis.length > 0 ? "a:0:" + applis[0].name : machineSure ? "v:" + machineSure.id : reglages.length > 0 ? "r:" + reglages[0].id : igor ? "igor" : ""
+
+    // ----- les lignes : { cle, genre, objet, nom, etat, picto, image, inter (un interrupteur), chevron } -----
+    readonly property var pictosPages: ({ telephone: "mobile", fils: "bulle", memoire: "pages", agenda: "horloge", notes: "notes", rappels: "cloche", bourse: "courbe", actualites: "web", couts: "pile", reglages: "reglages" })
+    function lAppli(a, avant) { return { cle: avant + a.id, genre: "appli", objet: a, nom: a.name, picto: a.picto || "grille", image: a.picto || !a.icon ? "" : Quickshell.iconPath(a.icon, true), chevron: true }; }
+    function lMachine(m) { return { cle: "v:" + m.id, genre: "machine", objet: m, nom: m.nom, etat: m.detail, picto: m.picto, chevron: true }; }
+    function lReglage(r) { return { cle: "r:" + r.id, genre: "reglage", objet: r, nom: r.nom, etat: Reglages.etat(r.id), picto: r.picto, chevron: true }; }
+    function lTuile(t, avecPiece) { return { cle: "m:" + t.id, genre: "maison", objet: t, nom: t.nom, etat: avecPiece && t.piece !== "" && t.nom.toLowerCase().indexOf(t.piece.toLowerCase()) < 0 ? (t.texte !== "" ? t.texte + " · " : "") + t.piece : t.texte, picto: Maison.pictos[t.type] || "", inter: t.commandable }; }
+    function lAmbiance(a) { return { cle: "s:" + a.id, genre: "ambiance", objet: a, nom: a.nom, etat: a.piece, picto: "soleil" }; }
+    function lFichier(f) { return { cle: "f:" + f.chemin + f.nom, genre: "fichier", objet: f, nom: f.nom, etat: f.dossier, picto: f.estDossier ? "pages" : "notes", chevron: true }; }
+    function lFil(f) { return { cle: "t:" + f.id, genre: "fil", objet: f, nom: f.titre, etat: Systeme.ilYACourt(f.maj), picto: "bulle", chevron: true }; }
+    function lPage(p) { return { cle: "p:" + p.nom, genre: "page", objet: p, nom: p.libelle, picto: pictosPages[p.nom] || "pages", chevron: true }; }
+    readonly property var lFenetre: ({ cle: "fenetre", genre: "fenetre", objet: null, nom: "Maison", etat: "Ouvrir la page", picto: "maison", chevron: true })
+    readonly property var sections: {
+        if (!actif) return [];
+        var s = [];
+        function liste(titre, l, genre) { if (l.length > 0) s.push({ titre: titre, genre: genre || "liste", lignes: l }); }
+        if (partout) {
+            var ma = machines.map(lMachine);
+            liste("Igor", (fenetre ? [lFenetre] : []).concat(pagesIgor.map(lPage)));
+            if (machinesDabord) liste("Machines", ma);
+            liste("Applications", applis.map(a => lAppli(a, "a:")));
+            liste("Maison", maison.map(t => lTuile(t, true)));
+            if (!machinesDabord) liste("Machines", ma);
+            liste("Réglages", reglages.map(lReglage));
+            liste("Fichiers", fichiers.map(lFichier));
+            liste("Conversations", fils.map(lFil));
+            if (igor) liste(" ", [{ cle: "igor", genre: "igor", objet: null, nom: "Demander à Igor", etat: "Tab" }]);
+        } else if (page === "") {
+            var c = [{ page: "applis", nom: "Applications", etat: "" + Applis.toutes.length, picto: "grille" }];
+            if (Igor.present) c.push({ page: "maison", nom: "Maison", etat: Maison.appareils === 0 ? "" : Maison.appareils === 1 ? "1 appareil" : Maison.appareils + " appareils", picto: "maison" });
+            if (Machines.la) c.push({ page: "machines", nom: "Machines", etat: Machines.enMarche > 0 ? Machines.enMarche + " en marche" : "", picto: "machine" });
+            c.push({ page: "reglages", nom: "Réglages", etat: "", picto: "reglages" });
+            c.push({ page: "fichiers", nom: "Fichiers", etat: "Récents", picto: "pages" });
+            if (Igor.present && !Fils.sansFils) c.push({ page: "conversations", nom: "Conversations", etat: Fils.liste.length === 0 ? "" : Fils.liste.length === 1 ? "1 récente" : Fils.liste.length + " récentes", picto: "bulle" });
+            liste("", c.map(x => Object.assign({ cle: "c:" + x.page, genre: "categorie", objet: x }, x)), "cartes");
+        } else if (page === "applis") {
+            var f = Applis.frequentes;
+            liste("Fréquentes", f.map(a => lAppli(a, "u:")), "grille");
+            liste(f.length > 0 ? "Toutes" : "", Applis.toutes.map(a => lAppli(a, "a:")), "grille");
+            if (Fenetre.presente) liste("Igor", [lFenetre].concat(Fenetre.toutesPages.filter(p => p.nom !== "reglages").map(lPage)), "grille");
+        } else if (page === "maison") {
+            Regles.maison(Maison.pieces, Maison.ambiances, filtre, texte).forEach(g => liste(g.titre, g.lignes.map(filtre === 5 ? lAmbiance : t => lTuile(t, false))));
+        } else if (page === "machines") {
+            if (vide) Machines.groupes(Machines.liste).forEach(g => liste(g.titre, g.lignes.map(lMachine)));
+            else liste("", machines.map(lMachine));
+        } else if (page === "reglages") {
+            if (vide) Reglages.groupes.forEach(g => liste(g.titre, g.liste.map(lReglage)));
+            else liste("", reglages.map(lReglage));
+        } else if (page === "fichiers") {
+            if (vide) liste("Récents", Fichiers.recents.map(lFichier)); else liste("", fichiers.map(lFichier));
+        } else if (page === "conversations") liste("", Fils.liste.map(lFil));
+        return s;
+    }
+    readonly property var lignes: [].concat.apply([], sections.map(s => s.lignes))
+    property string cle: ""                // la ligne choisie ; "" : celle par défaut
+    readonly property string cleParDefaut: {
+        if (page === "maison") return "";                                          // jamais un appareil d'avance
+        var sure = Machines.parDefaut(partout ? machines : page === "machines" ? lignes.map(l => l.objet) : []);
+        if (!partout) return page === "machines" ? (sure ? "v:" + sure.id : "") : lignes.length > 0 ? lignes[0].cle : "";
+        if (fenetre) return "fenetre";
+        if (pagesIgor.length > 0) return "p:" + pagesIgor[0].nom;
+        if (machinesDabord && sure) return "v:" + sure.id;
+        if (applis.length > 0) return "a:" + applis[0].id;
+        return sure ? "v:" + sure.id : reglages.length > 0 ? "r:" + reglages[0].id : igor ? "igor" : "";
+    }
     readonly property string choisie: {
-        for (var i = 0; i < choix.length; i++) if (choix[i].cle === cle) return cle;
+        for (var i = 0; i < lignes.length; i++) if (lignes[i].cle === cle) return cle;
         return cleParDefaut;
     }
+    readonly property bool enGrille: !partout && (page === "" || page === "applis")
+    function aller(dx, dy) { vue.auClavier = true; cle = Regles.voisine(sections, choisie, dx, dy); }
     function pas(sens) {
-        if (choix.length === 0) return;
-        if (vide) { aller(0, sens); return; }
-        var rang = -1;
-        for (var i = 0; i < choix.length; i++) if (choix[i].cle === choisie) rang = i;
-        cle = choix[rang < 0 ? (sens > 0 ? 0 : choix.length - 1) : (rang + sens + choix.length) % choix.length].cle;
+        if (enGrille) { aller(0, sens); return; }
+        var n = lignes.length, rang = lignes.findIndex(l => l.cle === choisie);
+        if (n === 0) return;
+        vue.auClavier = true;
+        cle = lignes[rang < 0 ? (sens > 0 ? 0 : n - 1) : (rang + sens + n) % n].cle;
     }
-
-    function aller(dx, dy) { tout.auClavier = true; cle = tout.voisine(dx, dy); }
-    function changerOnglet(rang) { tout.onglet = rang; cle = ""; }
+    function trier(rang) { filtre = Math.max(0, Math.min(Regles.SORTES.length - 1, rang)); cle = ""; vue.remonter(); }
+    function cote(sens, event) {
+        if (saisie.text !== "") event.accepted = false;
+        else if (enGrille) aller(sens, 0);
+        else if (page === "maison") trier(filtre + sens);
+    }
+    function entrer(nom) {
+        // Ce que montre la page arrive sous la touche ou le pointeur : une touche tenue ou un double appui n'en ouvre rien.
+        retenue.restart();
+        page = nom; filtre = 0; cle = ""; vue.auClavier = false; saisie.text = "";
+        vue.remonter(); chercher();
+        if (nom === "maison") Maison.lireTout();
+        if (nom === "machines") Machines.rafraichir();
+        saisie.forceActiveFocus();
+    }
 
     onOuvertChanged: {
         if (!ouvert) { Maison.chercher(""); Fichiers.chercher(""); Fils.chercher(""); return; }
-        tout.onglet = Bureau.demande === "lanceur-reglages" ? 1 : 0;
-        saisie.text = Theme.demo && Bureau.demande === "lanceur-maison" ? "maison" : Theme.demo && Bureau.demande === "lanceur-machines" ? "machines" : Theme.demo && Bureau.demande === "lanceur-tout" ? "" : Theme.demo && (Bureau.demande === "lanceur" || Bureau.demande === "lanceur-fils") ? "bureau" : Bureau.amorce;
-        Machines.rafraichir();
-        // Le mot posé par un raccourci est choisi d'avance : ce qu'on tape le remplace.
-        if (Bureau.amorce !== "") saisie.selectAll();
+        var d = Bureau.demande, amorce = Bureau.amorce;
         Bureau.amorce = "";
-        cle = "";
-        Maison.chercher(texte); Fichiers.chercher(texte); Fils.chercher(texte);
+        page = Theme.demo ? ({ "lanceur-applis": "applis", "lanceur-maison": "maison", "lanceur-machines": "machines", "lanceur-reglages": "reglages", "lanceur-fichiers": "fichiers", "lanceur-conversations": "conversations" })[d] || "" : "";
+        if (amorce === "machines" && Machines.la) { page = "machines"; amorce = ""; }        // Super + O
+        filtre = 0; cle = ""; vue.auClavier = false; vue.remonter();
+        saisie.text = Theme.demo && d === "lanceur" ? "bureau" : amorce;
+        Machines.rafraichir(); Maison.lireTout(); Fichiers.relire(); Fils.lister("");
+        if (amorce !== "") saisie.selectAll();       // le mot posé par un raccourci est choisi d'avance : ce qu'on tape le remplace
+        chercher();
         saisie.forceActiveFocus();
     }
     function demanderIgor() { if (!igor) return; Bureau.amorce = texte; Bureau.ouvrir("volet"); }
-    // La liste vient de changer sous la touche Entrée (les machines) : une touche tenue ou un double appui n'en ouvre pas une.
     Timer { id: retenue; interval: 700 }
+    // Les appareils arrivent un instant après la frappe et poussent la suite : ce qui vient d'apparaître sous le pointeur
+    // n'est pas ce qu'on visait.
+    readonly property string appareils: maison.map(t => t.id).join(" ")
+    onAppareilsChanged: if (appareils !== "") arrivee.restart()
+    Timer { id: arrivee; interval: 500 }
     function valider(laCle) {
         if (retenue.running) { retenue.restart(); return; }
-        for (var i = 0; i < choix.length; i++) {
-            if (choix[i].cle !== laCle) continue;
-            var l = choix[i];
-            if (l.genre === "appli") { Bureau.fermer(); Applis.lancer(l.objet); }
-            else if (l.genre === "reglage") { if (l.objet.id === "machines") { retenue.restart(); Machines.rafraichir(); saisie.text = "machines"; saisie.selectAll(); } else Reglages.ouvrir(l.objet.id); }
-            else if (l.genre === "machine") { Bureau.fermer(); Machines.ouvrir(l.objet.id); }
-            else if (l.genre === "fenetre") { Bureau.fermer(); Fenetre.ouvrir(0); }
-            else if (l.genre === "page") { Bureau.fermer(); Fenetre.pages(l.objet.nom, null); }
-            else if (l.genre === "maison") Maison.basculer(l.objet.id);        // le lanceur reste : on voit le résultat
-            else if (l.genre === "fichier") { Fichiers.ouvrir(l.objet.chemin); Bureau.fermer(); }      // avant de fermer : fermer oublie les résultats
-            else if (l.genre === "fil") { Bureau.ouvrir("volet"); Fils.ouvrir(l.objet.id); }      // le fil s'ouvre dans le volet
-            else demanderIgor();
-            return;
-        }
-    }
-    function detailMaison(t, choisi) {
-        var morceaux = [];
-        if (t.texte !== "") morceaux.push(t.texte);
-        if (t.piece !== "") morceaux.push(t.piece);
-        if (choisi && t.commandable) morceaux.push("Entrée pour " + (t.type === "volet" ? "basculer" : t.actif ? "éteindre" : "allumer"));
-        return morceaux.join(", ");
+        var l = lignes.find(x => x.cle === laCle);
+        if (!l) return;
+        if (l.genre === "categorie") entrer(l.objet.page);
+        else if (l.genre === "appli") { Bureau.fermer(); Applis.lancer(l.objet); }
+        else if (l.genre === "reglage") { if (l.objet.id === "machines") entrer("machines"); else Reglages.ouvrir(l.objet.id); }
+        else if (l.genre === "machine") { if (l.objet.id === "page-whonix") Reglages.ouvrir("whonix"); else { Bureau.fermer(); Machines.ouvrir(l.objet.id); } }
+        else if (l.genre === "fenetre") { Bureau.fermer(); Fenetre.ouvrir(0); }
+        else if (l.genre === "page") { Bureau.fermer(); Fenetre.pages(l.objet.nom, null); }
+        else if (l.genre === "maison" && arrivee.running) return;
+        else if (l.genre === "maison") Maison.basculer(l.objet.id);        // le lanceur reste : on voit le résultat
+        else if (l.genre === "ambiance") Maison.ambiance(l.objet.id);
+        else if (l.genre === "fichier") { Fichiers.ouvrir(l.objet.chemin); Bureau.fermer(); }      // avant de fermer : fermer oublie les résultats
+        else if (l.genre === "fil") { Bureau.ouvrir("volet"); Fils.ouvrir(l.objet.id); }      // la conversation s'ouvre dans le volet
+        else demanderIgor();
     }
 
     Column {
         id: colonne
         width: parent.width
 
+        EnTete { visible: lanceur.page !== ""; x: 10; width: parent.width - 20; height: 56; titre: lanceur.titres[lanceur.page] || ""; onRetour: lanceur.entrer("") }
+        // Le champ : grand à l'accueil, en creux dans une page ; sur « Toutes les applications », taper cherche partout.
         Item {
-            width: parent.width; height: 58
-            Oeil { id: oeil; x: 14; anchors.verticalCenter: parent.verticalCenter; taille: 24 }
+            id: champ
+            readonly property bool grand: lanceur.page === ""
+            width: parent.width; height: grand ? 62 : lanceur.page === "applis" ? 0 : 48
+            opacity: lanceur.page === "applis" ? 0 : 1
+            Matiere { visible: !champ.grand; x: 4; width: parent.width - 8; height: 46; rayon: 23; genre: "creux" }
+            Oeil { visible: champ.grand; x: 16; anchors.verticalCenter: parent.verticalCenter; taille: 24 }
+            Icone { visible: !champ.grand; x: 22; y: 14; taille: 18; nom: "loupe"; couleur: Theme.doux }
             Texte {
-                x: 52; anchors.verticalCenter: parent.verticalCenter
+                x: saisie.x; anchors.verticalCenter: saisie.verticalCenter
                 visible: saisie.text === ""
-                text: "Chercher, lancer, demander"; color: Theme.doux
-                font.pixelSize: 23
+                text: champ.grand ? "Rechercher" : "Rechercher dans " + (lanceur.titres[lanceur.page] || ""); color: Theme.doux
+                font.pixelSize: saisie.font.pixelSize
             }
             TextInput {
                 id: saisie
-                x: 52; width: parent.width - x - 14
-                anchors.verticalCenter: parent.verticalCenter
+                x: champ.grand ? 56 : 52; width: parent.width - x - 24
+                y: ((champ.grand ? 62 : 46) - height) / 2
                 clip: true
                 cursorDelegate: Curseur {}
                 color: Theme.texte
-                font.family: Theme.police; font.pixelSize: 23
+                font.family: Theme.police; font.pixelSize: champ.grand ? 23 : 15
                 renderType: Text.NativeRendering
                 selectionColor: Theme.muet; selectedTextColor: Theme.texte
                 maximumLength: 2000
                 onAccepted: if (lanceur.choisie !== "") lanceur.valider(lanceur.choisie)
                 Keys.onDownPressed: lanceur.pas(1)
                 Keys.onUpPressed: lanceur.pas(-1)
-                // Rien de tapé : les flèches parcourent la grille, et Tab passe d'un onglet à l'autre.
-                Keys.onLeftPressed: event => { if (text === "") lanceur.aller(-1, 0); else event.accepted = false; }
-                Keys.onRightPressed: event => { if (text === "") lanceur.aller(1, 0); else event.accepted = false; }
-                Keys.onTabPressed: if (lanceur.vide) lanceur.changerOnglet(1 - tout.onglet); else lanceur.demanderIgor()
+                // Rien de tapé : les flèches de côté parcourent la grille, ou les sortes d'appareils.
+                Keys.onLeftPressed: event => lanceur.cote(-1, event)
+                Keys.onRightPressed: event => lanceur.cote(1, event)
+                Keys.onTabPressed: lanceur.demanderIgor()
+                // Effacer dans un champ vide : revenir à l'accueil.
+                Keys.onPressed: event => { if (event.key === Qt.Key_Backspace && text === "" && lanceur.page !== "") { lanceur.entrer(""); event.accepted = true; } else event.accepted = false; }
             }
         }
-        Item { visible: lanceur.choix.length > 0; width: 1; height: 8 }
-
+        Item { visible: lanceur.page === "maison"; width: 1; height: 8 }
         Segments {
-            visible: lanceur.vide
-            width: parent.width
-            choix: ["Applications", "Réglages"]
-            courant: tout.onglet
-            onChoisi: rang => { lanceur.changerOnglet(rang); saisie.forceActiveFocus(); }
+            visible: lanceur.page === "maison"
+            x: 4; width: parent.width - 8
+            choix: Regles.SORTES
+            courant: lanceur.filtre
+            onChoisi: rang => { lanceur.trier(rang); saisie.forceActiveFocus(); }
         }
-        Item { visible: lanceur.vide; width: 1; height: 6 }
-        Tout {
-            id: tout
-            visible: lanceur.vide
+        Item { width: 1; height: 8 }
+        Categorie {
+            id: vue
             width: parent.width
-            height: Math.min(470, Math.max(150, lanceur.hauteurMax - 46))
-            actif: lanceur.actif && lanceur.vide
+            hauteurMax: Math.max(150, lanceur.hauteurMax - (lanceur.page === "maison" ? 112 : lanceur.page === "" ? 0 : 50))
+            sections: lanceur.sections
             choisie: lanceur.choisie
             onSurvol: laCle => { auClavier = false; lanceur.cle = laCle; }
             onActive: laCle => lanceur.valider(laCle)
         }
-
-        Flickable {
-            id: liste
-            visible: !lanceur.vide
-            width: parent.width
-            height: Math.min(contentHeight, Math.max(100, lanceur.hauteurMax))
-            contentHeight: rangees.height
-            clip: contentHeight > height
-            boundsBehavior: Flickable.StopAtBounds
-            function montrer(item) {
-                if (item.y < contentY) contentY = Math.max(0, item.y);
-                else if (item.y + item.height > contentY + height) contentY = item.y + item.height - height;
-            }
-            Column {
-                id: rangees
-                width: liste.width
-                Repeater {
-                    model: lanceur.lignes
-                    Item {
-                        id: rangee
-                        required property var modelData
-                        readonly property bool choisi: lanceur.choisie === modelData.cle
-                        readonly property var o: modelData.objet
-                        width: rangees.width
-                        height: 54
-                        onChoisiChanged: if (choisi) liste.montrer(rangee)
-                        Resultat {
-                            anchors.fill: parent
-                            igor: rangee.modelData.genre === "igor"
-                            choisi: rangee.choisi
-                            titre: rangee.modelData.genre === "igor" ? "Demander à Igor : « " + lanceur.texte + " »" : rangee.modelData.genre === "fenetre" ? "Maison" : rangee.modelData.genre === "page" ? rangee.o.libelle : rangee.modelData.genre === "appli" ? rangee.o.name : rangee.modelData.genre === "fil" ? rangee.o.titre : rangee.o.nom
-                            detail: {
-                                var g = rangee.modelData.genre;
-                                if (g === "appli") return "Application";
-                                if (g === "maison") return lanceur.detailMaison(rangee.o, rangee.choisi);
-                                if (g === "fichier") return rangee.o.dossier || "Fichier";
-                                if (g === "fil") return "Fil de discussion";
-                                if (g === "machine") return rangee.o.detail;
-                                if (g === "reglage") return Reglages.etat(rangee.o.id) || "Réglage";
-                                if (g === "fenetre") return "La maquette et les pièces";
-                                if (g === "page") return "Page d'Igor";
-                                return "";
-                            }
-                            picto: {
-                                var g = rangee.modelData.genre;
-                                if (g === "appli") return rangee.o.picto || "";
-                                if (g === "maison") return Maison.pictos[rangee.o.type] || "";
-                                if (g === "fichier") return rangee.o.estDossier ? "pages" : "notes";
-                                if (g === "fenetre") return "maison";
-                                if (g === "machine" || g === "reglage") return rangee.o.picto;
-                                if (g === "page") return "pages";
-                                return g === "igor" || g === "fil" ? "bulle" : "";
-                            }
-                            image: rangee.modelData.genre !== "appli" || rangee.o.picto || !rangee.o.icon ? "" : Quickshell.iconPath(rangee.o.icon, true)
-                            allume: rangee.modelData.genre === "maison" && rangee.o.actif
-                            touche: rangee.modelData.genre === "igor" ? "Tab" : ""
-                            onSurvol: lanceur.cle = rangee.modelData.cle
-                            onActive: lanceur.valider(rangee.modelData.cle)
-                        }
-                    }
-                }
-            }
-        }
         Item {
-            visible: lanceur.choix.length === 0
+            visible: lanceur.lignes.length === 0
             width: parent.width; height: 50
-            Texte { x: 14; anchors.verticalCenter: parent.verticalCenter; color: Theme.doux; text: "Rien de ce nom." }
+            Texte {
+                x: 14; anchors.verticalCenter: parent.verticalCenter; color: Theme.doux
+                text: lanceur.vide && lanceur.page === "maison" ? (!Igor.relie ? "Igor est hors ligne" : !Maison.vueLue ? "Chargement…" : "Aucun appareil")
+                    : lanceur.vide && lanceur.page === "fichiers" ? "Aucun fichier récent"
+                    : lanceur.vide && lanceur.page === "conversations" ? (!Igor.relie ? "Igor est hors ligne" : !Fils.listeDemandee && !Theme.demo ? "Chargement…" : "Aucune conversation") : "Aucun résultat"
+            }
         }
-    }
-
-    component Resultat: Item {
-        id: resultat
-        property bool choisi: false
-        property bool igor: false
-        property string titre: ""
-        property string detail: ""
-        property string picto: ""
-        property string image: ""
-        property string touche: ""
-        property bool allume: false
-        signal active()
-        signal survol()
-
-        Rectangle {
-            anchors.fill: parent; radius: 18; color: "white"; antialiasing: true
-            opacity: resultat.choisi ? 0.12 : 0
-            Behavior on opacity { NumberAnimation { duration: Theme.court } }
-        }
-        Item {
-            id: rond
-            x: 14; anchors.verticalCenter: parent.verticalCenter
-            width: 34; height: 34
-            Matiere { anchors.fill: parent; visible: !resultat.igor && resultat.image === ""; genre: resultat.allume ? "ambre" : ""; rayon: 11 }
-            Oeil { visible: resultat.igor; anchors.centerIn: parent; taille: 20 }
-            Icone { anchors.centerIn: parent; taille: 20; nom: resultat.igor || resultat.image !== "" ? "" : (resultat.picto || "grille"); couleur: resultat.allume ? Theme.surAmbre : Theme.texte }
-            Image { anchors.centerIn: parent; width: 32; height: 32; sourceSize: Qt.size(64, 64); visible: resultat.image !== ""; source: resultat.image; asynchronous: true }
-        }
-        Texte {
-            anchors.left: rond.right; anchors.leftMargin: 14
-            anchors.right: details.left; anchors.rightMargin: 14
-            anchors.verticalCenter: parent.verticalCenter
-            text: resultat.titre; font.pixelSize: 16; font.weight: Font.Medium
-            color: resultat.igor && !resultat.choisi ? Theme.doux : Theme.texte
-        }
-        Texte {
-            id: details
-            anchors.right: parent.right; anchors.rightMargin: 16; anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(implicitWidth, resultat.width * 0.45)
-            text: resultat.touche !== "" ? resultat.touche : resultat.detail; color: Theme.doux; font.pixelSize: 14
-        }
-        MouseArea { anchors.fill: parent; hoverEnabled: true; onPositionChanged: resultat.survol(); onClicked: resultat.active() }
+        Texte { visible: Maison.avis !== "" && (lanceur.page === "maison" || lanceur.maison.length > 0); width: parent.width; topPadding: 8; bottomPadding: 6; leftPadding: 14; text: Maison.avis; color: Theme.ambreClair; font.pixelSize: 14 }
     }
 }

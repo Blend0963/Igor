@@ -27,6 +27,7 @@ var TRAITS = {
     telephone: "<path d='M6.5 3.5h3l1.5 4-2 1.5a12 12 0 0 0 6 6l1.5-2 4 1.5v3a2 2 0 0 1-2 2A15.5 15.5 0 0 1 4.5 5.5a2 2 0 0 1 2-2z'/>",
     mobile: "<rect x='6.5' y='2.5' width='11' height='19' rx='2.5'/><path d='M11 18.5h2'/>",
     cadenas: "<rect x='5.500' y='10.500' width='13' height='9.500' rx='3'/><path d='M8.500 10.500V8a3.500 3.500 0 0 1 7 0v2.500'/>",
+    empreinte: "<path d='M6.300 6.800A7.500 7.500 0 0 1 19.500 11.500v2.300M4.500 14.500v-3c0-.8.100-1.500.300-2.200M8 19c-.4-1.500-.5-3-.5-4.500v-3a4.500 4.500 0 0 1 9 0v3c0 1.600-.2 3-.6 4.300M11.200 20.500c-.5-2-.7-4-.7-6v-3a1.500 1.500 0 0 1 3 0v3c0 2-.2 4-.7 6'/>",
     cadenasOuvert: "<rect x='5.500' y='10.500' width='13' height='9.500' rx='3'/><path d='M8.500 10.500V7.500a3.500 3.500 0 0 1 6.700-1.400'/>",
     // deux arches l'une dans l'autre et le seuil : la passerelle Whonix ; et le pont où elle retrouve les navigateurs
     passerelle: "<path d='M4.500 19.500v-7.500a7.500 7.500 0 0 1 15 0v7.500M9 19.500v-7a3 3 0 0 1 6 0v7M3 19.500h18'/>",

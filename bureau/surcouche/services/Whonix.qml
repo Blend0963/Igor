@@ -33,9 +33,9 @@ Singleton {
     function prevenirHeure() {
         if (!lu.posteheure) { _heureDite = false; if (_heure) { Notifs.retirer(_heure); _heure = null; } return; }
         if (Theme.demo || _heureDite) return;
-        var n = { appName: "Whonix", picto: "horloge", summary: "Rouvrez le navigateur Tor", body: "Son heure est fausse depuis la mise en veille : cela peut vous distinguer des autres. Fermez-le, puis rouvrez-en un.", urgency: 2, expireTimeout: 0, actionOr: false, locale: true, actions: [] };
+        var n = { appName: "Whonix", picto: "horloge", summary: "Navigateur Tor à rouvrir", body: "Son heure est incorrecte et peut vous distinguer.", urgency: 2, expireTimeout: 0, actionOr: false, locale: true, actions: [] };
         n.dismiss = function () { whonix._heure = null; };
-        n.actions = [{ text: "Compris", invoke: function () { whonix._heure = null; } }];
+        n.actions = [{ text: "Fermer", invoke: function () { whonix._heure = null; } }];
         _heure = n; _heureDite = true;
         Notifs.surgir(n);
     }
@@ -44,7 +44,7 @@ Singleton {
         var ouvert = _postes === 0 && lu.postes > 0;
         _postes = lu.postes;
         if (Theme.demo || !ouvert) return;
-        var n = { appName: "Whonix", picto: "passerelle", summary: "Vérifier les mises à jour de Whonix", body: "Passerelle : cliquez ci-dessous. Navigateur Tor : fermez-le, puis icône Whonix de la barre, « Vérifier les mises à jour ».", urgency: 1, expireTimeout: 15, actionOr: false, locale: true, actions: [] };
+        var n = { appName: "Whonix", picto: "passerelle", summary: "Mises à jour de Whonix à vérifier", body: "Passerelle et navigateur Tor", urgency: 1, expireTimeout: 15, actionOr: false, locale: true, actions: [] };
         n.dismiss = function () {};
         n.actions = [{ text: "Vérifier la passerelle", invoke: function () { Machines.ouvrir("tor-maj-passerelle"); } }];
         Notifs.surgir(n);

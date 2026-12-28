@@ -168,4 +168,4 @@ def test_le_module_l_allume_avec_le_portable_et_veille_au_reveil():
     assert "igor-whonix-allumage = lib.mkIf cfg.demarrageAuto" in n and "u // { restartIfChanged = false; }" in n
     assert "powerManagement.resumeCommands" in n and "igor-whonix-veille.service" in n
     assert 'hl.bind("SUPER + SHIFT + T"' in (RACINE / "nixos" / "hyprland.nix").read_text()
-    assert '["Navigateur Tor jetable", ["Super", "Maj", "T"]]' in (RACINE / "surcouche" / "panneaux" / "Raccourcis.js").read_text()
+    assert '["Navigateur Tor", ["Super", "Maj", "T"]]' in (RACINE / "surcouche" / "panneaux" / "Raccourcis.js").read_text()

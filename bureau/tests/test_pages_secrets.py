@@ -36,7 +36,7 @@ def test_devant_un_site_bavard_aucune_valeur_de_secret_ne_passe(tmp_path):
                             {"cle": "ha", "libelle": "Jeton HA", "present": True}, {"cle": "autre", "libelle": "Autre", "present": True}]
     valeurs = {v["cle"]: v for f in r["familles"] for v in f["valeurs"]}
     assert [f["nom"] for f in r["familles"]] == ["Igor", "Matin", "Bourse", "Coûts"]
-    assert valeurs["proprietaire"]["valeur"] == "camille" and valeurs["resume_matin"]["valeur"] == "oui" and valeurs["bourse_valeurs"]["valeur"] == "Valeur A, Valeur B" and valeurs["seuil"]["valeur"] == "12"
+    assert valeurs["proprietaire"]["valeur"] == "camille" and valeurs["resume_matin"]["valeur"] == "Activé" and valeurs["bourse_valeurs"]["valeur"] == "Valeur A, Valeur B" and valeurs["seuil"]["valeur"] == "12"
     # Un réglage dont le nom sent le secret n'est jamais montré, même rangé parmi les réglages ordinaires.
     for cle in ("cle_api_oubliee", "jeton_ha", "mot_de_passe_nextcloud"):
         assert valeurs[cle]["valeur"] == "(masqué)"

@@ -11,8 +11,8 @@ import qs
 Singleton {
     id: maison
 
-    readonly property var types: ["lampe", "volet", "prise", "son", "thermo"]
-    readonly property var pictos: ({ lampe: "lampe", volet: "volet", prise: "marche", son: "enceinte", thermo: "thermo" })
+    readonly property var types: ["lampe", "volet", "prise", "son", "thermo", "ventilateur", "humidificateur", "aspirateur"]
+    readonly property var pictos: ({ lampe: "lampe", volet: "volet", prise: "marche", son: "enceinte", thermo: "thermo", ventilateur: "marche", humidificateur: "marche", aspirateur: "marche" })
 
     property string nom: Theme.demo ? Demo.piece.nom : ""
     property var tuiles: Theme.demo ? Demo.piece.tuiles : []
@@ -39,10 +39,11 @@ Singleton {
             piece: typeof t.piece === "string" ? t.piece.slice(0, 40) : "",
             actif: t.actif === true,
             valeur: typeof t.valeur === "number" && isFinite(t.valeur) ? t.valeur : null,
-            texte: typeof t.texte === "string" ? t.texte.slice(0, 40) : "",
+            texte: majuscule(typeof t.texte === "string" ? t.texte.slice(0, 40) : ""),
             commandable: t.commandable === true
         };
     }
+    function majuscule(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
     function liste(brut, combien) {
         var propres = [];
         if (!Array.isArray(brut)) return propres;
@@ -52,6 +53,7 @@ Singleton {
     function remplacer(t) {
         tuiles = tuiles.map(x => x.id === t.id ? t : x);
         resultats = resultats.map(x => x.id === t.id ? t : x);
+        pieces = pieces.map(p => ({ nom: p.nom, tuiles: p.tuiles.map(x => x.id === t.id ? t : x) }));
     }
     function dire(texte) { avis = texte; oubli.restart(); }
     Timer { id: oubli; interval: 5000; onTriggered: maison.avis = "" }
@@ -88,11 +90,11 @@ Singleton {
         relire.restart();
     }
     function basculer(id) {
-        var t = trouver(id) || trouverResultat(id);
+        var t = trouver(id) || trouverResultat(id) || trouverPiece(id);
         if (!t || !t.commandable || occupee !== "") return;
         if (Theme.demo) {
             var d = JSON.parse(JSON.stringify(t)); d.actif = !d.actif;
-            if (d.type === "lampe") d.texte = d.actif ? Math.round(d.valeur || 0) + " %" : "éteinte";
+            if (d.type === "lampe") d.texte = d.actif ? Math.round(d.valeur || 0) + " %" : "Éteinte";
             remplacer(d); return;
         }
         occupee = id;
@@ -122,7 +124,42 @@ Singleton {
         Igor.demande({ commande: "maison_action", id: id, action: "regler", valeur: v }, null, _repondu);
     }
     Timer { id: pose; interval: 450; onTriggered: maison.envoyerReglage() }
-    Timer { id: relire; interval: 2500; onTriggered: maison.rafraichir() }
+    Timer { id: relire; interval: 2500; onTriggered: { maison.rafraichir(); if (Bureau.panneau === "lanceur") maison.lireTout(); } }
+
+    // ----- toute la maison (la page « Maison » du lanceur) : relue à l'ouverture du lanceur, au plus toutes les 10 s -----
+    property var pieces: Theme.demo ? rangees(Demo.vue) : []           // [{ nom, tuiles }]
+    property var ambiances: Theme.demo ? scenes(Demo.vue) : []         // [{ id, nom, piece }]
+    readonly property int appareils: pieces.reduce((n, p) => n + p.tuiles.length, 0)
+    property bool vueLue: Theme.demo
+    property double _vueA: 0
+    function rangees(v) {
+        var l = [];
+        if (Array.isArray(v.pieces)) v.pieces.slice(0, 30).forEach(p => { if (p && typeof p.nom === "string") l.push({ nom: p.nom.slice(0, 40), tuiles: liste(p.tuiles, 40) }); });
+        l.push({ nom: "Autres", tuiles: liste(v.ailleurs, 40) });
+        return l.filter(p => p.tuiles.length > 0);
+    }
+    function scenes(v) {
+        return (Array.isArray(v.ambiances) ? v.ambiances : []).slice(0, 20).filter(a => a && typeof a.id === "string" && a.id !== "" && a.id.length <= 80 && typeof a.nom === "string" && a.nom !== "")
+            .map(a => ({ id: a.id, nom: a.nom.slice(0, 60), piece: typeof a.piece === "string" ? a.piece.slice(0, 40) : "" }));
+    }
+    function trouverPiece(id) { for (var i = 0; i < pieces.length; i++) for (var j = 0; j < pieces[i].tuiles.length; j++) if (pieces[i].tuiles[j].id === id) return pieces[i].tuiles[j]; return null; }
+    function lireTout() {
+        if (Theme.demo || Date.now() - _vueA < 10000) return;
+        if (!Igor.relie) { pieces = []; ambiances = []; return; }
+        _vueA = Date.now();
+        Igor.demande({ commande: "maison_vue" }, null, function (o) {
+            vueLue = true;
+            // Pas fraîche, ou refusée (un ordinateur borné) : on montre la pièce, rien d'autre.
+            if (!o.ok || !o.fraiche || !o.vue || typeof o.vue !== "object") { ambiances = []; pieces = tuiles.length > 0 ? [{ nom: nom || "Pièce", tuiles: tuiles }] : []; return; }
+            pieces = rangees(o.vue); ambiances = scenes(o.vue);
+        });
+    }
+    function ambiance(id) {
+        if (occupee !== "" || !ambiances.some(a => a.id === id)) return;
+        if (Theme.demo) return;
+        occupee = id;
+        Igor.demande({ commande: "maison_ambiance", id: id }, null, function (o) { occupee = ""; if (!o.ok) dire(Igor.phrase(o.erreur)); _vueA = 0; relire.restart(); });
+    }
 
     // ----- chercher (le lanceur) : à partir de 2 caractères, 0,3 seconde après la dernière touche -----
     // Le site compte ces demandes (60 par minute) : une seule à la fois, celle d'avant est abandonnée ; et s'il dit

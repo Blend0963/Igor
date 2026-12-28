@@ -11,7 +11,9 @@
 let
   nav = config.igor.portable.navigateurIsole;
   jet = config.igor.portable.machineJetable;
-  clavier = config.igor.bureau.clavier; # la machine jetable a le même clavier que le bureau
+  clavier = config.igor.bureau.clavier; # le navigateur isolé et la machine jetable ont le même clavier que le bureau
+  cage = pkgs.callPackage ./cage { }; # retouché : il dessine à l'échelle de l'écran, et la fenêtre a un nom
+  hyprctl = "${config.programs.hyprland.package}/bin/hyprctl";
   habillage = config.igor.bureau.habillage;
   habille = habillage.enable && nav.habillage;
   annoncer = "${pkgs.libnotify}/bin/notify-send";
@@ -233,11 +235,16 @@ let
 
     # Le compositeur du navigateur : une fenêtre de votre bureau. Lui parle au bureau (dont la prise lui est donnée
     # par son chemin complet) ; le navigateur ne parle qu'à lui. Son dossier de session est « $etat » : sa prise y naît.
+    # Il dessine à l'échelle de l'écran où il s'ouvre (sinon le bureau étire l'image, et tout est flou). 1 dans le doute.
+    echelle="''${IGOR_ESSAI_ECHELLE:-$(LC_ALL=C ${pkgs.coreutils}/bin/timeout 2 ${hyprctl} monitors -j 2> /dev/null | ${pkgs.jq}/bin/jq -r '([.[] | select(.focused)] + .)[0].scale' 2> /dev/null)}" || echelle=1
+    case "$echelle" in [1-4]|[1-4].[0-9]*) ;; *) echelle=1 ;; esac
     code=0
     ${pkgs.coreutils}/bin/env -u DISPLAY -u WAYLAND_SOCKET \
+      IGOR_ECHELLE="$echelle" IGOR_NOM_FENETRE=igor-navigateur-isole \
+      XKB_DEFAULT_LAYOUT=${lib.escapeShellArg clavier.disposition} XKB_DEFAULT_VARIANT=${lib.escapeShellArg clavier.variante} \
       WLR_BACKENDS=wayland XDG_RUNTIME_DIR="$etat" WAYLAND_DISPLAY="$courant/$ecran" \
       IGOR_ECRAN_BUREAU="$courant/$ecran" IGOR_NAVIGATEUR_BASE="$base" IGOR_NAVIGATEUR_SON="$son" IGOR_NAVIGATEUR_ETAT="$etat" \
-      ${lib.getExe pkgs.cage} -d -- ${cloison} "$@" || code=$?
+      ${lib.getExe cage} -d -- ${cloison} "$@" || code=$?
     exit "$code"
   '';
 
@@ -581,11 +588,11 @@ let
       echo "igor-jetable : réseau ouvert pour cette machine, vers l'extérieur seulement (ni le portable, ni la maison)." >&2
     fi
     # Rien de l'environnement ne passe : le bac repart d'un environnement vide. cage est le compositeur de la machine.
-    ${pkgs.coreutils}/bin/env -u DISPLAY -u WAYLAND_SOCKET \
+    ${pkgs.coreutils}/bin/env -u DISPLAY -u WAYLAND_SOCKET IGOR_NOM_FENETRE=igor-machine-jetable \
       WLR_BACKENDS=wayland XDG_RUNTIME_DIR="$session" WAYLAND_DISPLAY="$courant/$ecran" \
       IGOR_ECRAN_BUREAU="$courant/$ecran" IGOR_JETABLE_TRAVAIL="$t" IGOR_JETABLE_RESEAU="$reseau" \
       IGOR_JETABLE_UID="$uid" IGOR_JETABLE_GID="$(${pkgs.coreutils}/bin/id -g)" \
-      ${lib.getExe pkgs.cage} -d -- ${etage} &
+      ${lib.getExe cage} -d -- ${etage} &
     machine=$!
     # Si l'on nous arrête, la machine s'arrête aussi ; le dossier n'est supprimé qu'une fois la machine éteinte.
     trap 'kill "$machine" 2>/dev/null || true' INT TERM HUP

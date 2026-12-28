@@ -14,6 +14,7 @@ in
   imports = [
     ./bureau.nix # Hyprland, l'accueil, le son, le réseau, les polices, les outils
     ./hyprland.nix # la configuration de Hyprland (clavier, raccourcis, touches, gestes)
+    ./autorisation.nix # l'encart « empreinte ou mot de passe » (agent polkit), et son secours
     ./verrou.nix # hyprlock et hypridle
     ./service.nix # le service d'Igor, dans la session
     ./portable.nix # empreinte, micrologiciel, énergie, veille, limite de charge
@@ -136,6 +137,17 @@ in
         type = types.bool;
         default = true;
         description = "Les animations de Hyprland (fenêtres, bureaux, volets). `false` les coupe toutes.";
+      };
+
+      x11Net = mkOption {
+        type = types.bool;
+        default = true;
+        description = ''
+          Les logiciels X11 dessinent avec tous les points de l'écran, donc nets sur un écran agrandi. La plupart
+          s'agrandissent d'eux-mêmes ; un vieux logiciel qui ne sait pas le faire s'affiche petit. Avec deux
+          écrans d'échelles différentes, ils prennent la plus grande : ils paraissent plus gros sur l'autre. `false` : comme avant,
+          tous à la bonne taille mais flous.
+        '';
       };
 
       nuit.temperature = mkOption {

@@ -72,26 +72,32 @@ Singleton {
         return { appName: app, picto: picto, summary: resume, body: corps, urgency: 1, expireTimeout: 0,
                  actions: actions.map(t => ({ text: t, invoke: function () {} })), actionOr: or === true };
     }
+    // L'heure d'arrivée de chacune (le protocole ne la donne pas) : [{ n, h }], oubliée avec elle.
+    property var _heures: []
+    onToutesChanged: dater()
+    function dater() { _heures = toutes.map(n => _heures.find(x => x.n === n) || { n: n, h: Theme.demo ? (toutes.indexOf(n) === 0 ? "20:40" : "19:55") : Qt.formatTime(new Date(), "HH:mm") }) }
+    function heureDe(n) { var x = _heures.find(x => x.n === n); return x ? x.h : ""; }
     property var demoToutes: [
-        faux("il y a 20 min", "", "Sauvegarde terminée", "", [], false),
-        faux("09:30, place du Lavoir", "", "Marché demain", "", [], false)
+        faux("Sauvegarde", "coche", "Sauvegarde terminée", "", [], false),
+        faux("Igor", "bulle", "Machine à laver", "", [], false)
     ]
     Component.onCompleted: {
+        dater();
         // Les deux notifications du tunnel, telles que « igor-tunnel-etat --avis » les envoie.
         if (Theme.demo && Quickshell.env("IGOR_OUVRIR") === "notifs-tunnel")
             [
-                faux("Igor", "cadenas", "Tunnel connecté", "Tout ce qui sort du portable passe par la maison.", [], false),
-                faux("Igor", "cadenasOuvert", "Le tunnel ne répond pas", "Rien ne sort du portable tant qu'il n'est pas revenu.", ["Réessayer", "Portail Wi-Fi"], true)
+                faux("Igor", "cadenas", "Tunnel connecté", "", [], false),
+                faux("Igor", "cadenasOuvert", "Tunnel déconnecté", "Internet est bloqué", ["Réessayer", "Portail Wi-Fi"], true)
             ].forEach(surgir);
         // La notification locale des mises à jour, telle que « igor-maj --avis » l'envoie.
         if (Theme.demo && Quickshell.env("IGOR_OUVRIR") === "notif-maj")
-            surgir(faux("Igor", "bulle", "Mises à jour", "Des mises à jour sont disponibles depuis 3 jours. Rien ne s'installe tout seul : le volet d'Igor (« Mettre à jour ») ou la commande igor-maj.", [], false));
+            surgir(faux("Igor", "bulle", "Mises à jour disponibles", "", ["Installer"], false));
         if (Theme.demo && Quickshell.env("IGOR_OUVRIR") === "notifs")
             // Seulement ce qui existe : une notification d'une application, une d'Igor, un appareil USB bloqué.
             [
                 faux("Messagerie", "", "Nouveau message", "« J'arrive dans 10 minutes. »", ["Ouvrir"], false),
                 faux("Igor", "bulle", "", "La machine à laver a terminé.", [], false),
-                faux("USB", "cadenas", "Appareil USB bloqué : Clé de 32 Go", "Il se présente comme : stockage. Il reste bloqué tant que vous ne l'autorisez pas.", ["Autoriser cette fois", "Ignorer"], false)
+                faux("USB", "cadenas", "Appareil USB bloqué : Clé de 32 Go", "Type déclaré : stockage. L'appareil reste bloqué sans autorisation.", ["Autoriser une fois", "Ignorer"], false)
             ].forEach(surgir);
     }
 

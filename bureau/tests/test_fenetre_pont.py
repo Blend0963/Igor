@@ -41,7 +41,7 @@ class FauxService:
 
 
 def test_la_liste_des_commandes_est_fermee_et_ce_sont_celles_de_la_maison():
-    assert set(COMMANDES) == {"maison_vue", "maison_plan", "maison_action", "maison_ambiance", "maison_eteindre", "maison_alarme", "maison_appareils", "maison_placer"}
+    assert set(COMMANDES) == {"maison_vue", "maison_plan", "maison_action", "maison_ambiance", "maison_eteindre", "maison_alarme", "maison_appareils", "maison_placer", "ouvrir_page"}
 
 
 @pytest.mark.parametrize("commande", ["parler", "etat", "telephone", "sonner", "voix", "fils", "fil_message", "concentration", "session", "piece", "maison", "", None, 3, ["maison_vue"]])

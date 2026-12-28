@@ -57,23 +57,24 @@ Singleton {
     // La conversation (les fils de discussion) est dans Fils.qml.
 
     readonly property var phrases: ({
-        hors_ligne: "Igor est hors ligne.",
-        refuse: "Igor ne reconnaît pas cette machine.",
-        pas_le_droit: "Cette machine n'a pas le droit de faire cela.",
-        trop_de_demandes: "Trop de demandes à la fois : réessayez dans un instant.",
-        igor_indisponible: "Le service d'Igor ne répond pas.",
-        occupe: "Igor est occupé : réessayez dans un instant.",
-        aucun_telephone: "Aucun téléphone n'est relié à Igor.",
-        aucun_enregistrement: "Le micro n'a rien enregistré.",
-        injoignable: "Le téléphone est injoignable.",
-        requete_invalide: "Igor n'a pas compris la demande.",
-        introuvable: "Ce fil n'existe plus.",
-        igor_a_refuse: "Igor n'a pas pu répondre.",
-        commande_inconnue: "Igor ne connaît pas cette commande.",
+        hors_ligne: "Igor est hors ligne",
+        refuse: "Ordinateur non appairé",
+        pas_le_droit: "Action non autorisée",
+        trop_de_demandes: "Igor est occupé. Réessayer plus tard.",
+        igor_indisponible: "Service d'Igor arrêté",
+        occupe: "Igor est occupé. Réessayer plus tard.",
+        aucun_telephone: "Aucun téléphone appairé",
+        aucun_enregistrement: "Aucun son enregistré",
+        aucune_sortie_son: "Aucune sortie audio",
+        injoignable: "Téléphone injoignable",
+        requete_invalide: "Demande non comprise",
+        introuvable: "Conversation supprimée",
+        igor_a_refuse: "Réponse impossible",
+        commande_inconnue: "Commande inconnue",
         // Une action lourde (portail, garage…) : le volet et le lanceur ne posent pas la question, ils le disent.
-        a_confirmer: "Cette action demande une confirmation : faites-la dans la fenêtre Maison ou au téléphone.",
-        verrouille: "L'écran est verrouillé, ou la session n'a pas pu être lue.",
-        erreur: "Quelque chose n'a pas marché."
+        a_confirmer: "Confirmation nécessaire, dans la page Maison ou sur le téléphone",
+        verrouille: "Écran verrouillé",
+        erreur: "Échec de l'action"
     })
     function phrase(code) { return phrases[code] || phrases.erreur; }
 
@@ -85,6 +86,7 @@ Singleton {
         // Un `maj` vieux de plus de deux minutes : le service ne tourne plus.
         if (Math.abs(Date.now() - e.maj) > 150000) { etat = null; return; }
         etat = e;
+        Fenetre.demandee(e.ouvrir);
     }
     Loader {
         active: !Theme.demo && igor.dossier !== "/igor"

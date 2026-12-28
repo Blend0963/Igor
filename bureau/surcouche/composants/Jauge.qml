@@ -5,10 +5,10 @@ import qs
 Item {
     id: jauge
     property real part: 0
-    property real epaisseur: 5
+    property real epaisseur: 8
     property color couleur: Qt.rgba(236 / 255, 231 / 255, 222 / 255, 0.85)
     height: epaisseur
-    Rectangle { anchors.fill: parent; radius: height / 2; color: Theme.aplat }
+    Matiere { anchors.fill: parent; genre: "creux"; petit: true; rayon: height / 2 }
     Rectangle {
         height: parent.height
         radius: height / 2

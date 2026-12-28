@@ -11,7 +11,8 @@ Item {
     readonly property bool wifiPresent: Networking.backend !== NetworkBackendType.None && cartes.length > 0
     readonly property bool wifi: Networking.wifiEnabled
     readonly property bool wifiRelie: cartes.some(d => d.connected)
-    readonly property string wifiDetail: !wifi ? "éteint" : wifiRelie ? "relié" : "non relié"
+    readonly property string wifiNom: { var r = wifiReseaux.find(x => x.relie); return r ? r.nom : ""; }
+    readonly property string wifiDetail: !wifi ? "Désactivé" : wifiRelie ? wifiNom || "Connecté" : "Déconnecté"
     function basculerWifi() { Networking.wifiEnabled = !Networking.wifiEnabled; }
 
     // ----- le câble -----
@@ -33,7 +34,8 @@ Item {
     readonly property bool bluetoothPresent: adaptateur !== null
     readonly property bool bluetooth: adaptateur !== null && adaptateur.enabled
     readonly property int relies: adaptateur ? adaptateur.devices.values.filter(d => d.connected).length : 0
-    readonly property string bluetoothDetail: !bluetooth ? "éteint" : relies === 0 ? "aucun appareil" : relies === 1 ? "1 appareil relié" : relies + " appareils reliés"
+    readonly property string btNom: { var a = btAppareils.find(x => x.relie); return a ? a.nom : ""; }
+    readonly property string bluetoothDetail: !bluetooth ? "Désactivé" : relies === 0 ? "Aucun appareil" : relies === 1 ? btNom || "1 appareil" : relies + " appareils"
     function basculerBluetooth() { if (adaptateur) adaptateur.enabled = !adaptateur.enabled; }
 
     // ----- la liste des réseaux (croquis 220) -----

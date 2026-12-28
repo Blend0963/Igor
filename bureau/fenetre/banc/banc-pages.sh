@@ -20,7 +20,7 @@
 #   6. une sonde lancée dans la cloison ne voit du service que la prise des pages (ni la prise entière, ni celle de
 #      la fenêtre Maison), ni réseau, ni dossier personnel ;
 #   7. le VRAI service et sa VRAIE question native (service_question.py, igor_fenetre/question.py), face à un client
-#      DIRECT de la prise des pages : la fenêtre « Supprimer ce fil ? » s'ouvre hors de la cloison et nomme le fil ;
+#      DIRECT de la prise des pages : la fenêtre « Supprimer cette conversation ? » s'ouvre hors de la cloison et nomme le fil ;
 #      sans réponse rien ne part, le verrouillage la referme ; au clavier (clavier virtuel du compositeur, wtype),
 #      Entrée annule, Tab puis Espace supprime ce fil-là ; « Tout effacer » reste éteint tant que le mot EFFACER n'est
 #      pas tapé en entier, et efface une fois quand il l'est.

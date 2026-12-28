@@ -88,7 +88,7 @@ def test_un_fichier_au_nom_piege_reste_un_argument(poste):
 def test_un_echec_se_dit_par_une_notification(poste):
     (poste.dossier / "echec-igor-jetable-tor").touch()
     r, lance = poste("ouvrir", "tor")
-    assert r.returncode == 1 and lance[1:] == ["notify-send", "--app-name=Igor", "--", "Navigateur Tor jetable", "pas &lt;possible>"]
+    assert r.returncode == 1 and lance[1:] == ["notify-send", "--app-name=Igor", "--", "Navigateur Tor", "pas &lt;possible>"]
 
 
 @avec_node
@@ -97,7 +97,7 @@ def test_la_surcouche_ne_passe_qu_un_identifiant_strict(ident, bon):
     assert js("machines.js", "commande", ident) == (["igor-machines", "ouvrir", ident] if bon else None)
 
 
-LISTE = [{"id": A, "nom": "Banque", "detail": "En marche"}, {"id": "tor", "nom": "Navigateur Tor jetable", "detail": "Whonix, tout par Tor"}]
+LISTE = [{"id": A, "nom": "Banque", "detail": "En marche"}, {"id": "tor", "nom": "Navigateur Tor", "detail": "Whonix, tout par Tor"}]
 
 
 @avec_node
@@ -113,7 +113,7 @@ def test_une_liste_abimee_ne_montre_rien(texte):
 
 
 def test_le_raccourci_est_le_meme_partout():
-    assert '["Les machines", ["Super", "O"]]' in (BUREAU / "surcouche/panneaux/Raccourcis.js").read_text()
+    assert '["Machines virtuelles", ["Super", "O"]]' in (BUREAU / "surcouche/panneaux/Raccourcis.js").read_text()
     assert 'hl.bind("SUPER + O", lancer(${surcouche "machines"}))' in (BUREAU / "nixos/hyprland.nix").read_text()
 
 

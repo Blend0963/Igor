@@ -43,10 +43,9 @@
 #     découvert, navigateur isolé et machine jetable compris. Ce que le portable ROUTE (partage de connexion)
 #     reste refusé. WHONIX, LUI, NE SORT PAS DU TOUT pendant une pause : sa passerelle ne sort que par le tunnel,
 #     qui est descendu (voulu : jamais de Tor à découvert ; essayé dans essai-whonix.sh).
-#   - La pause dure jusqu'à « igor-tunnel reprise », une mise en veille, un redémarrage, ou un rechargement des
-#     règles du pare-feu. Une reconstruction du système ne recharge les règles que si elles ont changé : une
-#     reconstruction qui n'y touche pas LAISSE la pause. Il n'y a pas de durée maximale. La fin à la mise en
-#     veille (unité liée à « sleep.target ») n'a pas été essayée : ici, pas de systemd.
+#   - La pause dure jusqu'à « igor-tunnel reprise » ou un redémarrage, sans durée maximale. Choix du propriétaire
+#     (28 décembre 2026) : ni une mise en veille, ni une mise à jour du système n'y mettent fin. Un portable endormi
+#     en pause se réveille donc à découvert, sur n'importe quel réseau : la barre le dit en rouge.
 { config, lib, pkgs, ... }:
 
 let
@@ -187,8 +186,7 @@ let
 
   # ----- igor-tunnel pause | reprise | etat : une panne de la maison qui dure -----
   # Le tunnel ne monte plus, donc plus d'Internet (c'est le rôle du coupe-circuit). « pause » le suspend : le tunnel
-  # descend et tout sort à découvert, jusqu'à « reprise », une mise en veille, un rechargement des règles (une
-  # reconstruction qui les change ; une qui n'y touche pas laisse la pause), ou le prochain redémarrage. Rien n'est
+  # descend et tout sort à découvert, jusqu'à « reprise » ou le prochain redémarrage. Rien n'est
   # écrit sur le disque : l'état vit dans /run (en mémoire) et dans une liste des règles, vide à leur chargement.
   # Les règles ne sont ni vidées ni retirées : elles consultent la liste « pause ».
   # QUI PEUT LE FAIRE : comme « igor-portail », c'est une unité du système que votre compte demande à démarrer ;
@@ -196,27 +194,39 @@ let
   # d'Igor ni le site ne la lancent : le service ne fait que LIRE le fichier d'état (essai : tests/test_tunnel.py).
   unitePause = "igor-tunnel-pause.service";
   etatPause = "/run/igor-tunnel/pause";
+  # Les seules interfaces matérielles (Wi-Fi, Ethernet), sans limite de temps.
+  ouvrirPause = ''
+    for chemin in /sys/class/net/*; do
+      [ -e "$chemin/device" ] || continue
+      ${nft} add element inet ${table} pause "{ \"$(basename "$chemin")\" }" || true
+    done
+  '';
   # Lancé en root par l'unité, sans argument.
   suspendre = pkgs.writeShellScript "igor-tunnel-suspendre" ''
     set -u
     # Le tunnel descend d'abord : le DNS et la route redeviennent ceux du réseau où l'on est.
     systemctl stop ${unite} || true
-    # Puis on ouvre les seules interfaces matérielles (Wi-Fi, Ethernet), sans limite de temps.
-    for chemin in /sys/class/net/*; do
-      [ -e "$chemin/device" ] || continue
-      ${nft} add element inet ${table} pause "{ \"$(basename "$chemin")\" }" || true
-    done
+    ${ouvrirPause}
     umask 022
     printf 'depuis=%s\n' "$(date +%s)" > ${etatPause}
   '';
-  # Quoi qu'il arrive à la commande d'avant, et à chaque rechargement des règles : d'abord refermer, ensuite le tunnel.
+  # Après un rechargement des règles, en root, par « nftables.service » : la pause en cours continue. Sans pause, rien.
+  # Si la reprise passe pendant ce temps, on referme : jamais d'ouverture sans le fichier d'état qui la montre.
+  garderPause = pkgs.writeShellScript "igor-tunnel-garder-pause" ''
+    export PATH=${pkgs.coreutils}/bin
+    [ -e ${etatPause} ] || exit 0
+    ${ouvrirPause}
+    [ -e ${etatPause} ] || ${nft} flush set inet ${table} pause
+    exit 0
+  '';
+  # Quoi qu'il arrive à la commande d'avant : d'abord refermer, ensuite le tunnel.
   reprendre = pkgs.writeShellScript "igor-tunnel-reprendre" ''
-    ${nft} flush set inet ${table} pause || true
     rm -f ${etatPause}
+    ${nft} flush set inet ${table} pause || true
     timeout 20 systemctl start ${unite} || true
   '';
   # ----- igor-tunnel relance : le tunnel redémarre, le coupe-circuit RESTE FERMÉ -----
-  # C'est aussi le bouton « Réessayer » de l'avis « Le tunnel ne répond pas » (tunnel-etat.nix). Une unité fixe, sans
+  # C'est aussi le bouton « Réessayer » de l'avis « Tunnel déconnecté » (tunnel-etat.nix). Une unité fixe, sans
   # argument, demandée par votre compte comme les deux autres (polkit). Pendant une pause ou un portail, elle ne fait
   # rien : ces deux-là relancent le tunnel eux-mêmes en se refermant.
   uniteRelance = "igor-tunnel-relance.service";
@@ -249,7 +259,7 @@ let
         echo "Le tunnel va descendre et le coupe-circuit être suspendu : TOUT le portable sortira à découvert, sans la"
         echo "maison (le réseau où vous êtes voit votre trafic, les sites voient son adresse), y compris le navigateur"
         echo "isolé et la machine jetable. Whonix, lui, ne sort plus du tout (Tor ne passe que par le tunnel)."
-        echo "Cela dure jusqu'à « igor-tunnel reprise », la mise en veille ou le prochain redémarrage."
+        echo "Cela dure jusqu'à « igor-tunnel reprise » ou le prochain redémarrage, même après une mise en veille."
         # Le mot de passe administrateur (ou l'empreinte) est demandé par polkit.
         systemctl start ${unitePause} || { echo "Rien n'a changé : le coupe-circuit est toujours fermé." >&2; exit 1; }
         if [ -e ${etatPause} ]; then
@@ -329,7 +339,9 @@ in
         requires = lib.mkForce [ ];
         after = lib.mkForce [ "network.target" "nftables.service" ];
         # Sans le fichier, on ne s'acharne pas ; avec, on réessaie tant que le tunnel n'est pas monté.
-        unitConfig.ConditionPathExists = cfg.fichier;
+        # Et jamais pendant « igor-tunnel pause » : une mise à jour du système relance tout ce que veut le démarrage, donc
+        # ce tunnel, que vous aviez coupé, et l'écran le disait toujours « Désactivé ». La reprise efface ce fichier avant.
+        unitConfig.ConditionPathExists = [ cfg.fichier "!${etatPause}" ];
         unitConfig.StartLimitIntervalSec = 0;
         serviceConfig.Restart = "on-failure";
         serviceConfig.RestartSec = 20;
@@ -376,7 +388,7 @@ in
 
       # --- igor-portail : desserrer deux minutes pour la page d'accueil d'un Wi-Fi ; igor-tunnel : la pause ---
       environment.systemPackages = [ portail tunnel ];
-      igor.tunnel.commandes = { inherit suspendre reprendre relancer tunnel portail; };
+      igor.tunnel.commandes = { inherit suspendre reprendre garderPause relancer tunnel portail; };
       systemd.services.igor-tunnel-relance = {
         description = "Redémarre le tunnel de la maison, coupe-circuit fermé";
         path = [ pkgs.coreutils config.systemd.package ];
@@ -391,12 +403,9 @@ in
         description = "Pause du coupe-circuit (panne de la maison) : tout sort à découvert jusqu'à la reprise";
         path = [ pkgs.coreutils config.systemd.package ];
         # Jamais au démarrage : cette unité n'est voulue par rien, et son état vit dans /run.
-        # La pause ne survit pas à une mise en veille : on s'endort chez soi, on se réveille ailleurs, et tout
-        # sortirait à découvert sur un réseau inconnu. Entrer en veille arrête l'unité (donc referme, puis relance
-        # le tunnel) AVANT de s'endormir. Au réveil, si la maison ne répond toujours pas : « igor-tunnel pause ».
-        # (Non essayé : pas de systemd ici. Si cela ne prenait pas, la pause durerait comme avant.)
-        conflicts = [ "sleep.target" ];
-        before = [ "sleep.target" ];
+        # Elle survit à une mise en veille et à une mise à jour du système (qui, sinon, relancerait cette unité si elle
+        # change, donc remonterait le tunnel) : seuls « igor-tunnel reprise » et un redémarrage y mettent fin.
+        restartIfChanged = false;
         serviceConfig = {
           Type = "oneshot";
           RemainAfterExit = true;
@@ -407,12 +416,11 @@ in
           TimeoutStopSec = 40;
         };
       };
-      # Les règles rechargées (une reconstruction du système qui les change) repartent d'une liste « pause » vide :
-      # la pause s'arrête avec elles, pour que l'état affiché dise vrai. Une reconstruction qui ne change pas les
-      # règles ne les recharge pas : la pause continue, et l'état affiché le dit.
+      # Les règles rechargées (une mise à jour du système qui les change) repartent d'une liste « pause » vide : si une
+      # pause est en cours, la liste est remplie de nouveau. Au démarrage, il n'y a jamais de pause : rien ne s'ouvre.
       systemd.services.nftables.serviceConfig = {
-        ExecStartPost = lib.mkAfter [ "${config.systemd.package}/bin/systemctl stop --no-block ${unitePause}" ];
-        ExecReload = lib.mkAfter [ "${config.systemd.package}/bin/systemctl stop --no-block ${unitePause}" ];
+        ExecStartPost = lib.mkAfter [ "${garderPause}" ];
+        ExecReload = lib.mkAfter [ "${garderPause}" ];
       };
       systemd.services.igor-portail = {
         description = "Ouvre le coupe-circuit deux minutes (portail d'un Wi-Fi), puis le referme";

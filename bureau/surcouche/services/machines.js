@@ -13,7 +13,8 @@ function lire(texte) {
     try { l = JSON.parse(texte); } catch (e) { return []; }
     if (!Array.isArray(l)) return [];
     return l.filter(function (m) { return m && typeof m === "object" && commande(m.id) !== null && typeof m.nom === "string" && m.nom !== ""; }).slice(0, 40).map(function (m) {
-        return { id: m.id, nom: m.nom.slice(0, 80), detail: typeof m.detail === "string" ? m.detail.slice(0, 80) : "", picto: Object.prototype.hasOwnProperty.call(GENRES, m.genre) ? GENRES[m.genre] : "machine", marche: m.marche === true };
+        return { id: m.id, nom: m.nom.slice(0, 80), detail: typeof m.detail === "string" ? m.detail.slice(0, 80) : "", picto: Object.prototype.hasOwnProperty.call(GENRES, m.genre) ? GENRES[m.genre] : "machine", marche: m.marche === true,
+            groupe: m.genre === "tor" ? "Whonix" : m.genre === "gardee" || m.genre === "creer" ? "Permanentes" : "Jetables" };
     });
 }
 
@@ -35,4 +36,16 @@ function pour(texte, liste) {
         var t = sansAccent(m.nom + " " + m.detail);
         return t.split(/[^a-z0-9]+/).some(function (mot) { return mot.indexOf(q) === 0; }) || sansAccent(m.nom).indexOf(q) === 0;
     }).slice(0, 4);
+}
+
+// La page « Machines » : par groupe. Les gestes de la passerelle et les mises à jour de Whonix sont sur sa page : ils n'y
+// font qu'une ligne chacun, quand la surcouche connaît l'état de Whonix (`passerelle`, un mot).
+function groupes(liste, passerelle) {
+    var g = [];
+    ["Whonix", "Jetables", "Permanentes"].forEach(function (titre) {
+        var l = (liste || []).filter(function (m) { return m.groupe === titre && !(passerelle && m.id.indexOf("tor-") === 0); });
+        if (titre === "Whonix" && passerelle) l = l.concat([{ id: "page-whonix", nom: "Passerelle", detail: passerelle, picto: "passerelle", marche: false, groupe: titre }]);
+        if (l.length > 0) g.push({ titre: titre, lignes: l });
+    });
+    return g;
 }

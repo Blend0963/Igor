@@ -9,8 +9,8 @@ Singleton {
     readonly property bool pret: Theme.demo || (reel.item !== null && reel.item.pret)
     readonly property real volume: Theme.demo ? demoVolume : (reel.item ? reel.item.volume : 0)
     readonly property bool muet: Theme.demo ? demoMuet : (reel.item ? reel.item.muet : false)
-    readonly property string sortie: Theme.demo ? "casque" : (reel.item ? reel.item.sortie : "")
-    readonly property string micro: Theme.demo ? "celui du portable" : (reel.item ? reel.item.micro : "")
+    readonly property string sortie: Theme.demo ? "Casque" : (reel.item ? reel.item.sortie : "")
+    readonly property string micro: Theme.demo ? "Micro intégré" : (reel.item ? reel.item.micro : "")
     // Le pictogramme suit le volume : barré (coupé), sans arc (zéro), un arc (la moitié ou moins), deux arcs.
     readonly property string icone: muet ? "sonCoupe" : volume < 0.005 ? "son0" : volume <= 0.5 ? "son1" : "son"
     property real demoVolume: Quickshell.env("IGOR_DEMO_SON") === "fort" ? 0.8 : Quickshell.env("IGOR_DEMO_SON") === "zero" ? 0 : 0.4
@@ -24,8 +24,8 @@ Singleton {
     readonly property var entrees: Theme.demo ? demoEntrees.map(s => ({ id: s.id, nom: s.nom, courant: s.id === demoEntree })) : (reel.item ? reel.item.entrees : [])
     function choisirSortie(id) { if (Theme.demo) demoSortie = id; else if (reel.item) reel.item.choisir(id, true); }
     function choisirEntree(id) { if (Theme.demo) demoEntree = id; else if (reel.item) reel.item.choisir(id, false); }
-    readonly property var demoSorties: [{ id: 1, nom: "Haut-parleurs du portable" }, { id: 2, nom: "Casque" }, { id: 3, nom: "Écran HDMI" }]
-    readonly property var demoEntrees: [{ id: 4, nom: "Micro du portable" }, { id: 5, nom: "Micro du casque" }]
+    readonly property var demoSorties: [{ id: 1, nom: "Haut-parleurs intégrés" }, { id: 2, nom: "Casque" }, { id: 3, nom: "Écran HDMI" }]
+    readonly property var demoEntrees: [{ id: 4, nom: "Micro intégré" }, { id: 5, nom: "Micro du casque" }]
     property int demoSortie: 2
     property int demoEntree: 4
 

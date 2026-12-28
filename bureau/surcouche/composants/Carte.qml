@@ -1,7 +1,7 @@
 import QtQuick
 import qs
 
-// Un bloc mat qui range son contenu en colonne.
+// Un bloc, à plat sur le verre, qui range son contenu en colonne.
 Item {
     id: carte
     property real bordH: 16
@@ -10,7 +10,7 @@ Item {
     default property alias contenu: colonne.data
     implicitHeight: colonne.height + 2 * bordV
     height: implicitHeight
-    Matiere { anchors.fill: parent; genre: "doux"; rayon: Theme.rayonCarte }
+    Matiere { anchors.fill: parent; genre: "zone"; rayon: Theme.rayonCarte }
     Column {
         id: colonne
         x: carte.bordH

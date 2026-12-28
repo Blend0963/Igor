@@ -1,14 +1,14 @@
 [
-  {"nom": "maison", "libelle": "Maison", "groupe": "Maison", "renvoi": "Super + M"},
-  {"nom": "telephone", "libelle": "Retrouver mon téléphone", "groupe": "Dehors", "document": "telephone.html", "commandes": ["telephone", "sonner", "silence", "attente"]},
-  {"nom": "fils", "libelle": "Fils de discussion", "groupe": "Igor", "document": "fils.html", "commandes": ["fils", "fil", "fil_nouveau", "fil_message", "fil_arreter", "fil_regler", "fil_supprimer"]},
-  {"nom": "parler", "libelle": "Parler à Igor", "groupe": "Igor", "renvoi": "Super + I"},
-  {"nom": "memoire", "libelle": "Mémoire", "groupe": "Igor", "document": "memoire.html", "commandes": ["memoire", "memoire_ajouter", "memoire_corriger", "memoire_oublier", "memoire_rendre", "memoire_effacer", "memoire_effacer_confirmer"]},
-  {"nom": "agenda", "libelle": "Agenda", "groupe": "Vous", "document": "agenda.html", "commandes": ["agenda_calendriers", "agenda", "agenda_ajouter", "agenda_modifier", "agenda_supprimer"]},
-  {"nom": "notes", "libelle": "Notes", "groupe": "Vous", "document": "notes.html", "commandes": ["notes", "note", "note_creer", "note_ecrire", "note_regler", "note_jeter", "note_restaurer"]},
-  {"nom": "rappels", "libelle": "Rappels", "groupe": "Vous", "document": "rappels.html", "commandes": ["rappels", "rappel_creer", "rappel_modifier", "rappel_supprimer", "rappel_essayer"]},
-  {"nom": "bourse", "libelle": "Bourse", "groupe": "Vous", "document": "bourse.html", "commandes": ["bourse", "bourse_serie", "bourse_chercher", "bourse_actus", "bourse_portefeuille", "bourse_suivre"]},
-  {"nom": "actualites", "libelle": "Actualités", "groupe": "Vous", "document": "actualites.html", "commandes": ["actualites"]},
-  {"nom": "couts", "libelle": "Coûts", "groupe": "Système", "document": "couts.html", "commandes": ["couts", "couts_tarifs", "couts_alerte"]},
-  {"nom": "reglages", "libelle": "Réglages d'Igor", "groupe": "Système", "document": "reglages.html", "commandes": ["reglages", "reglages_cles"]}
+  {"nom": "maison", "libelle": "Maison", "titre": "Maison", "rang": 1, "groupe": "Maison", "renvoi": "Super + M"},
+  {"nom": "telephone", "libelle": "Téléphone", "titre": "Téléphone", "rang": 2, "groupe": "Dehors", "document": "telephone.html", "commandes": ["telephone", "sonner", "silence", "attente"]},
+  {"nom": "fils", "libelle": "Conversations", "titre": "Conversations", "rang": 3, "groupe": "Igor", "document": "fils.html", "commandes": ["fils", "fil", "fil_nouveau", "fil_message", "fil_arreter", "fil_regler", "fil_supprimer"]},
+  {"nom": "parler", "libelle": "Parler à Igor", "titre": "Parler", "rang": 0, "groupe": "Igor", "renvoi": "Super + I"},
+  {"nom": "memoire", "libelle": "Mémoire", "titre": "Mémoire", "rang": 9, "groupe": "Igor", "document": "memoire.html", "commandes": ["memoire", "memoire_ajouter", "memoire_corriger", "memoire_oublier", "memoire_rendre", "memoire_effacer", "memoire_effacer_confirmer"]},
+  {"nom": "agenda", "libelle": "Agenda", "titre": "Agenda", "rang": 4, "groupe": "Vous", "document": "agenda.html", "commandes": ["agenda_calendriers", "agenda", "agenda_ajouter", "agenda_modifier", "agenda_supprimer"]},
+  {"nom": "notes", "libelle": "Notes", "titre": "Notes", "rang": 5, "groupe": "Vous", "document": "notes.html", "commandes": ["notes", "note", "note_creer", "note_ecrire", "note_regler", "note_jeter", "note_restaurer"]},
+  {"nom": "rappels", "libelle": "Rappels", "titre": "Rappels", "rang": 6, "groupe": "Vous", "document": "rappels.html", "commandes": ["rappels", "rappel_creer", "rappel_modifier", "rappel_supprimer", "rappel_essayer"]},
+  {"nom": "bourse", "libelle": "Bourse", "titre": "Bourse", "rang": 7, "groupe": "Vous", "document": "bourse.html", "commandes": ["bourse", "bourse_serie", "bourse_chercher", "bourse_actus", "bourse_portefeuille", "bourse_suivre"]},
+  {"nom": "actualites", "libelle": "Actualités", "titre": "Actualités", "rang": 8, "groupe": "Vous", "document": "actualites.html", "commandes": ["actualites"]},
+  {"nom": "couts", "libelle": "Coûts", "titre": "Coûts", "rang": 10, "groupe": "Système", "document": "couts.html", "commandes": ["couts", "couts_tarifs", "couts_alerte"]},
+  {"nom": "reglages", "libelle": "Réglages d'Igor", "titre": "Réglages", "rang": 11, "groupe": "Système", "document": "reglages.html", "commandes": ["reglages", "reglages_cles"]}
 ]
