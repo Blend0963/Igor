@@ -178,7 +178,7 @@ Singleton {
             etat = "";
             if (!o.ok) {
                 // 403 : le rôle de ce PC n'a pas le droit « parler », ou le PC n'a pas de propriétaire sur le site.
-                dire(o.erreur === "pas_le_droit" ? "Accès à Igor non autorisé" : o.erreur === "requete_invalide" ? "Enregistrement refusé" : o.erreur === "aucun_enregistrement" && Audio.entrees.length === 0 ? "Aucun micro détecté" : Igor.phrase(o.erreur));
+                dire(o.erreur === "pas_le_droit" ? "Accès à Igor non autorisé" : o.erreur === "aucun_enregistrement" && Audio.entrees.length === 0 ? "Aucun micro détecté" : Igor.phrase(o.erreur));
                 return;
             }
             var texte = typeof o.texte === "string" ? o.texte.trim().slice(0, 500) : "";

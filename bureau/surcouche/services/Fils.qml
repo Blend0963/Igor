@@ -11,13 +11,13 @@ import "echanges.js" as Echanges
 // - un fil de discussion : seulement si l'on en a ouvert un (ou demandé un nouveau) dans « Conversations ». Le volet
 //   refermé, on revient à la conversation générale ; le fil reste dans la liste, sur tous les appareils.
 //
-// Rien de ce qui vient d'un fil n'est exécuté ni interprété : ce sont des textes, affichés en texte brut. Un fil
+// Rien de ce qui vient d'un fil n'est exécuté ni interprété : ce sont des textes ; leur mise en page (Riche.qml) ne connaît ni lien, ni image, ni balise venue d'eux. Un fil
 // d'Igor Code travaille sur le serveur d'Igor ; ici on ne voit que ce qu'il écrit.
 Singleton {
     id: fils
 
     // ----- ce que le volet montre : "" (l'accueil), "fil" (une conversation), "liste" (vos fils) -----
-    property string vue: Theme.demo ? ({ "conversation": "fil", "volet-fil": "fil", "volet-fils": "liste", "volet-parle": "fil" })[Bureau.demande] || "" : ""
+    property string vue: Theme.demo ? ({ "conversation": "fil", "volet-fil": "fil", "volet-fils": "liste", "volet-parle": "fil", "volet-compose": "fil", "volet-compose-haut": "fil" })[Bureau.demande] || "" : ""
 
     property bool general: true            // la conversation générale ; faux : un fil ouvert depuis la liste
     readonly property string nom: general ? "Conversation générale" : titre
@@ -39,7 +39,7 @@ Singleton {
     readonly property bool _relie: Igor.relie
     on_RelieChanged: { sansFils = false; _sansHistorique = false; _sansRoute = false; }
     readonly property string phraseSansFils: "Questions simples uniquement. Conversations disponibles sur le téléphone et le site."
-    // Les messages : { moi: bool, texte: string, erreur: bool, etapes: string (une étape par ligne) }
+    // Les messages : { moi: bool, texte: string, erreur: bool, etapes: string (une étape par ligne), compo: string }
     readonly property ListModel messages: general ? _commune : _duFil
     readonly property bool aGeneral: _commune.count > 0      // la conversation générale a déjà des messages, ici
     readonly property ListModel _commune: ListModel {}
@@ -48,6 +48,21 @@ Singleton {
     function dire(texte) { avis = texte; oubli.restart(); }
     Timer { id: oubli; interval: 6000; onTriggered: fils.avis = "" }
     function borne(texte, maxi) { return typeof texte === "string" ? texte.slice(0, maxi) : ""; }
+    // Ce qu'Igor a composé (tableau, graphe, liste, boutons), déjà réduit par le service ; gardé en texte dans la liste.
+    function composition(c) {
+        if (!c || typeof c !== "object" || !Array.isArray(c.blocs)) return "";
+        var t = JSON.stringify(c);
+        return t.length <= 40000 ? t : "";
+    }
+    // Un bouton d'une réponse : une phrase renvoyée à Igor, là où l'on est, ou une action que le site a préparée (il la
+    // revérifie ; une action lourde se confirme ailleurs, jamais d'ici).
+    function repondre(texte) { if (occupe) dire("Réponse en cours"); else demander(texte); }
+    property bool _agit: false
+    function agir(jeton) {
+        if (_agit || Theme.demo) return;
+        _agit = true;
+        Igor.demande({ commande: "piece_agir", jeton: jeton }, null, function (o) { fils._agit = false; dire(o.ok ? borne(o.message, 160) || "Fait" : Igor.phrase(o.erreur)); }, 30000);
+    }
     function uuid(v) { return typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v); }
     function ligneEtape(e) {
         if (!e || typeof e !== "object") return "";
@@ -81,8 +96,8 @@ Singleton {
             repere = Echanges.lignes(_dernier ? [_dernier, d] : [d], d.a).pop().repere;
             _dernier = d;
         }
-        messages.append({ moi: true, a: 0, texte: texte, erreur: false, etapes: "", repere: repere });
-        messages.append({ moi: false, a: 0, texte: "", erreur: false, etapes: "", repere: "" });
+        messages.append({ moi: true, a: 0, texte: texte, erreur: false, etapes: "", repere: repere, compo: "" });
+        messages.append({ moi: false, a: 0, texte: "", erreur: false, etapes: "", repere: "", compo: "" });
         var rang = messages.count - 1;
         if (Theme.demo) { faux.reste = Demo.reponse; faux.rang = rang; faux.start(); return; }
         if (general) { parler(rang, texte); return; }
@@ -111,6 +126,7 @@ Singleton {
                 if (pour !== courant) return;
                 if (o.ok) {
                     if (typeof o.reponse === "string" && o.reponse !== "") messages.setProperty(rang, "texte", o.reponse.slice(0, 32000));
+                    messages.setProperty(rang, "compo", composition(o.composition));
                     if (o.interrompu === true) ajouterEtape(rang, "Réponse arrêtée");
                     finir(rang, "", false);
                 } else {
@@ -178,6 +194,7 @@ Singleton {
                 _enCours = null;
                 if (o.ok) {
                     if (typeof o.reponse === "string" && o.reponse !== "" && rang < messages.count) messages.setProperty(rang, "texte", o.reponse.slice(0, 32000));
+                    if (rang < messages.count) messages.setProperty(rang, "compo", composition(o.composition));
                     if (o.interrompu === true) { vocale = false; ajouterEtape(rang, "Réponse arrêtée"); }
                     finir(rang, "", false);
                 } else finir(rang, o.erreur === "pas_le_droit" ? "Accès à Igor non autorisé" : Igor.phrase(o.erreur), true);
@@ -239,6 +256,16 @@ Singleton {
         vue = "fil";
     }
     function revenir() { vue = ""; }
+    // Sans un geste, le volet revient à son accueil (la conversation reste, à un clic). La règle est dans echanges.js.
+    property bool brouillon: false         // un message commencé dans le volet
+    function activite() { if (retour.running) retour.restart(); }
+    Timer {
+        id: retour
+        readonly property int delai: Theme.demo ? 0 : Echanges.retour(fils.vue, fils._ouvert, fils.occupe || fils.charge || Voix.etat !== "" || Voix.parle, fils.brouillon)
+        interval: Math.max(1, delai)
+        running: delai > 0
+        onTriggered: fils.revenir()
+    }
     // La conversation générale (ou la réponse encore en cours, où qu'elle soit).
     function montrer() { if (!occupe) general = true; vue = "fil"; }
     // Le volet est refermé : on ne reste pas dans un fil sans le voir ; la prochaine question ira dans la conversation générale.
@@ -271,11 +298,11 @@ Singleton {
             if (!m || typeof m !== "object" || typeof m.texte !== "string") continue;
             var etapes = [];
             if (Array.isArray(m.etapes)) for (var j = 0; j < m.etapes.length && j < 6; j++) { var l = ligneEtape(m.etapes[j]); if (l !== "") etapes.push(l); }
-            messages.append({ moi: m.moi === true, a: 0, texte: m.texte.slice(0, 32000), erreur: false, etapes: etapes.join("\n"), repere: "" });
+            messages.append({ moi: m.moi === true, a: 0, texte: m.texte.slice(0, 32000), erreur: false, etapes: etapes.join("\n"), repere: "", compo: composition(m.composition) });
         }
         // Une réponse encore en cours, lancée d'un autre appareil : on montre ce qui est déjà écrit, sans la suivre.
         if (f.enCours === true) {
-            messages.append({ moi: false, a: 0, texte: borne(f.partiel, 32000), erreur: false, etapes: "", repere: "" });
+            messages.append({ moi: false, a: 0, texte: borne(f.partiel, 32000), erreur: false, etapes: "", repere: "", compo: "" });
             dire("Réponse en cours depuis un autre appareil");
         }
     }
@@ -367,15 +394,17 @@ Singleton {
     Component.onCompleted: {
         if (!Theme.demo) return;
         if (Bureau.demande === "conversation") poser(Demo.fil);
+        else if (Bureau.demande === "volet-compose") poser(Demo.filCompose);
+        else if (Bureau.demande === "volet-compose-haut") poser(Object.assign({}, Demo.filCompose, { messages: Demo.filCompose.messages.slice(0, 2) }));
         else if (Bureau.demande === "volet-parle") {
             Echanges.lignes(Demo.echanges.map(m => ({ moi: m.moi, texte: m.texte, ou: m.ou, a: Horloge.date.getTime() - m.il })), Horloge.date.getTime()).forEach(m => messages.append(m));
-            messages.append({ moi: true, a: 0, texte: Demo.question, erreur: false, etapes: "", repere: "" });
-            messages.append({ moi: false, a: 0, texte: Demo.reponse, erreur: false, etapes: "", repere: "" });
+            messages.append({ moi: true, a: 0, texte: Demo.question, erreur: false, etapes: "", repere: "", compo: "" });
+            messages.append({ moi: false, a: 0, texte: Demo.reponse, erreur: false, etapes: "", repere: "", compo: "" });
         } else if (Bureau.demande === "volet-fil") {
             // Une réponse en train d'arriver : l'étape faite, l'état, le début du texte, le bouton « Arrêter ».
             poser(Demo.fil);
-            messages.append({ moi: true, a: 0, texte: Demo.question, erreur: false, etapes: "", repere: "" });
-            messages.append({ moi: false, a: 0, texte: Demo.reponse.slice(0, 63), erreur: false, etapes: Demo.etape, repere: "" });
+            messages.append({ moi: true, a: 0, texte: Demo.question, erreur: false, etapes: "", repere: "", compo: "" });
+            messages.append({ moi: false, a: 0, texte: Demo.reponse.slice(0, 63), erreur: false, etapes: Demo.etape, repere: "", compo: "" });
             occupe = true; etat = Demo.etatIgor;
         }
     }

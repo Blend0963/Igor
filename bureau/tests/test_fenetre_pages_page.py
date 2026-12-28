@@ -54,6 +54,9 @@ def test_aucun_script_n_interprete_ni_ne_charge_quoi_que_ce_soit():
 def test_les_reglages_n_ont_aucun_champ_et_aucune_page_ne_saisit_un_secret():
     assert "I.champ" not in SCRIPTS["reglages.js"] and "contentEditable" not in "".join(SCRIPTS.values())
     for nom, texte in SANS_COMMENTAIRES.items():
+        if nom in ("blocs.js", "fils.js"):         # le jeton d'un bouton composé par Igor : un repère à usage unique, reçu et rendu, jamais saisi ni montré
+            assert "I.champ(" not in SCRIPTS["blocs.js"] and not re.search(r"(?:el|dire)\([^)]*jeton", texte), nom
+            texte = re.sub(r"\bx\.jeton\b|\bagir: function \(jeton, b\)|\{ jeton: jeton \}", "", texte)
         assert not re.search(r"[\"']password[\"']|mot de passe|\bjeton\b|\bclé d", texte, re.IGNORECASE) or nom == "reglages.js", nom
     assert not re.search(r"champ\(|type\s*=\s*[\"']password", SANS_COMMENTAIRES["reglages.js"])
 

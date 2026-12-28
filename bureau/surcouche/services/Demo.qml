@@ -61,6 +61,16 @@ Singleton {
         { moi: true, texte: "Baisse la lampe du bureau.", etapes: [] },
         { moi: false, texte: "C'est fait : la lampe du bureau est à 40 %.", etapes: [{ outil: "Maison", resume: "lampe du bureau à 40 %" }] }
     ] })
+    // Des réponses mises en page : un tableau et un graphe écrits dans le texte, puis une composition.
+    readonly property var filCompose: ({ id: "00000000-0000-4000-8000-000000000001", titre: "La maison en chiffres", code: false, enCours: false, partiel: "", avant: 0, messages: [
+        { moi: true, texte: "Compare l'électricité des deux semaines", etapes: [] },
+        { moi: false, etapes: [], texte: "Vous avez consommé **un peu plus** que la semaine d'avant :\n\n| Semaine | Total | Coût |\n|---|--:|--:|\n| Celle-ci | 100 kWh | 21,50 € |\n| Avant | 92 kWh | 19,80 € |\n\n```chart\n"
+            + JSON.stringify({ type: "bar", title: "Par jour", unit: "kWh", labels: ["Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."], series: [{ name: "Celle-ci", data: [12, 14, 9, 11, 15, 21, 18] }, { name: "Avant", data: [10, 12, 13, 12, 12, 17, 16] }] }) + "\n```" },
+        { moi: true, texte: "Et maintenant ?", etapes: [] },
+        { moi: false, etapes: [], texte: "- [x] Chauffage baissé\n- [ ] Volets à fermer", composition: { suite: [{ libelle: "Par pièce", texte: "Montre-moi par pièce" }], blocs: [
+            { t: "graphe", titre: "Par usage", genre: "pie", unite: "kWh", reperes: ["Chauffage", "Eau", "Cuisine"], series: [{ nom: "", valeurs: [60, 25, 15] }], boutons: [] },
+            { t: "lignes", titre: "Encore allumé", grand: "", sous: "", lignes: [{ nom: "Lampe du bureau", detail: "40 %", etat: "Allumé", actif: true, jeton: "abcdefghijklmnopqrstuv" }], boutons: [] }] } }
+    ] })
     readonly property var echanges: [          // la conversation générale : au téléphone, puis au mur
         { moi: true, texte: "Ajoute du café à la liste de courses.", ou: null, il: 8000000 },
         { moi: false, texte: "C'est noté, le café est dans la liste de courses.", ou: null, il: 7990000 },
@@ -80,6 +90,8 @@ Singleton {
     // Le relevé des mises à jour (les heures sont des écarts par rapport à « maintenant ») : à jour, ou du nouveau depuis 3 jours.
     readonly property var miseAJour: ({ verifie: -7200000, depuis: null, entrees: [], nonSuivies: 0 })
     readonly property var miseAJourDisponible: ({ verifie: -7200000, depuis: -273600000, entrees: ["igor", "nixpkgs"], nonSuivies: 0 })
+    readonly property string nixos: "26.05"
+    readonly property string noyau: "6.18.3"
     readonly property string versionQuand: "aujourd'hui 21:10"
     readonly property var applis: [
         { id: "essai-0", name: "Bureau à distance", genericName: "application", picto: "ecran" },
@@ -99,14 +111,16 @@ Singleton {
     ]
     readonly property var usages: ({ "essai-2": 9, "essai-1": 7, "essai-3": 4, "essai-6": 2 })
     readonly property var machines: [
-        { id: "00000000-0000-4000-8000-00000000000a", nom: "Linux", detail: "En marche", genre: "gardee", marche: true },
+        { id: "00000000-0000-4000-8000-00000000000a", nom: "Linux", detail: "Allumée", genre: "gardee", marche: true },
         { id: "00000000-0000-4000-8000-00000000000b", nom: "Windows 11", detail: "Éteinte", genre: "gardee", marche: false },
+        { id: "jetable-fichier", nom: "Ouvrir un fichier", detail: "Machine jetable", genre: "jetable", marche: false },
         { id: "jetable", nom: "Machine jetable", detail: "Sans Internet", genre: "jetable", marche: false },
         { id: "jetable-reseau", nom: "Machine jetable avec Internet", detail: "Effacée à la fermeture", genre: "jetable", marche: false },
         { id: "lien", nom: "Ouvrir le lien copié", detail: "Machine jetable", genre: "lien", marche: false },
         { id: "tor", nom: "Navigateur Tor", detail: "Jetable", genre: "tor", marche: false },
-        { id: "banque", nom: "Navigateur isolé", detail: "Banque, impôts", genre: "banque", marche: false },
-        { id: "creer", nom: "Nouvelle machine", detail: "", genre: "creer", marche: false }
+        { id: "banque", nom: "Navigateur isolé", detail: "Banque, impôts", genre: "banque", marche: true },
+        { id: "creer", nom: "Nouvelle machine", detail: "", genre: "creer", marche: false },
+        { id: "creer-iso", nom: "Installer une image ISO", detail: "Nouvelle machine", genre: "creer", marche: false }
     ]
     readonly property var troisieme: ({ nom: "DP-2", titre: "Téléviseur", interne: false, mode: "3840x2160@60.00", modeAuto: true, modes: ["3840x2160@60.00", "1920x1080@60.00"], echelle: "2.00", echelles: ["1", "1.5", "2"], place: "droite", recopie: false })
     readonly property var ecrans: [

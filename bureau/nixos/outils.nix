@@ -36,7 +36,7 @@ let
   ] ++ lib.optionals (tunnel != null) [
     tunnel # igor-tunnel pause | reprise : le rond « Tunnel » et la pastille « Hors tunnel » (le système demande le mot de passe)
   ] ++ lib.optionals (maj != null) [
-    maj # igor-maj-terminal : le bouton « Mettre à jour » du volet ouvre un terminal sur « igor-maj » (aucun argument)
+    maj # igor-maj-terminal (« Installer » : un terminal sur « igor-maj ») et igor-maj-verifier (« Vérifier »), sans argument
   ] ++ lib.optionals (fenetre != null) [
     fenetre # igor-fenetre maison [--piece N] : la fenêtre « Maison » (liste d'arguments fixe, voir services/ouvrir.js)
   ] ++ lib.optionals (machines != null) [
@@ -61,6 +61,7 @@ in
   # igor-surcouche <geste>    lui demande un geste, c'est-à-dire « quickshell ipc call igor <geste> » :
   #                           parler, volet, lanceur, machines, concentration, telephone, reglages, aide, ecran, fermer,
   #                           sonPlus, sonMoins, muet, lumierePlus, lumiereMoins,
+  #                           gesteHaut, gesteBas (trois doigts sur le pavé tactile),
   #                           microAppui, microRelache (F12 : un appui ouvre le micro, un second envoie),
   #                           voixDebut, voixFin (la touche d'Igor enfoncée, puis relâchée),
   #                           finEveil (l'écran se verrouille : la veille reprend ses droits)
@@ -79,9 +80,10 @@ in
         muet) exec ${wpctl} set-mute @DEFAULT_AUDIO_SINK@ toggle ;;
         lumierePlus) exec ${lumiere} -e4 -n2 set 5%+ ;;
         lumiereMoins) exec ${lumiere} -e4 -n2 set 5%- ;;
-        lanceur | machines) exec ${lib.getExe pkgs.fuzzel} ;;
-        fermer | voixFin | microRelache | finEveil) exit 0 ;;
-        *) exec ${pkgs.libnotify}/bin/notify-send --app-name=Igor "Igor" "La surcouche du bureau ne répond pas." ;;
+        lanceur | machines | gesteHaut) exec ${lib.getExe pkgs.fuzzel} ;;
+        fermer | gesteBas | voixFin | microRelache | finEveil) exit 0 ;;
+        *) ${pkgs.libnotify}/bin/notify-send --app-name=Igor "Igor" "La surcouche du bureau ne répond pas." \
+          || { command -v hyprctl >/dev/null && exec hyprctl notify 0 6000 0 "Igor : la surcouche du bureau ne répond pas."; } ;;
       esac
     }
 
@@ -99,7 +101,7 @@ in
           exec ${lib.getExe pkgs.quickshell}
         fi
         exec ${lib.getExe pkgs.mako} ;;
-      parler|volet|lanceur|machines|concentration|telephone|reglages|aide|ecran|fermer|sonPlus|sonMoins|muet|lumierePlus|lumiereMoins|voixDebut|voixFin|microAppui|microRelache|finEveil)
+      parler|volet|lanceur|machines|concentration|telephone|reglages|aide|ecran|fermer|sonPlus|sonMoins|muet|lumierePlus|lumiereMoins|voixDebut|voixFin|microAppui|microRelache|gesteHaut|gesteBas|finEveil)
         if [ -n "$dossier" ] && [ -f "$dossier/shell.qml" ]; then
           QS_CONFIG_PATH="$dossier" ${lib.getExe pkgs.quickshell} ipc call igor "$geste" >/dev/null 2>&1 && exit 0
         fi

@@ -12,11 +12,13 @@ import threading
 import time
 
 from . import echanges, journee
+from .blocs import JETON, composition_propre
 from .capteurs import Releve
 from .client import Interrompu, Refuse, Silence, SiteErreur
 from .etat import concentration_propre, contenu_fichier, corps_etat, hors_tunnel as lire_hors_tunnel, lire_mise_a_jour, position_propre, reponse_position_propre, telephone_propre
 from .fils import ERREUR_MAX, FILS_MAX, evenement_propre, fil_propre, id_fil_valide, recherche_propre, resumes_propres
 from .derniere_vue import DerniereVue
+from .fond import fond_propre
 from .maison import (RESULTATS_MAX, action_vue_propre, alarme_propre, appareils_propres, code_alarme_propre, confirme_propre, id_valide,
                      mode_propre, question_propre, reponse_piece_propre, tuile_propre, tuile_vue_propre, tuiles_propres, une_ligne, vue_propre)
 from .ordres import Ordres
@@ -56,9 +58,9 @@ def code_erreur(e: Exception) -> str:
     return "erreur"
 
 
-# Ce que sert la prise réservée à la fenêtre « Maison » (`Bureau.commander_fenetre`) : ses huit commandes, et
+# Ce que sert la prise réservée à la fenêtre « Maison » (`Bureau.commander_fenetre`) : ses commandes, et
 # « session » (son hôte vide la page écran verrouillé). La même liste que le pont de l'hôte (fenetre/igor_fenetre/pont.py).
-COMMANDES_FENETRE = ("maison_vue", "maison_plan", "maison_action", "maison_ambiance", "maison_eteindre", "maison_alarme",
+COMMANDES_FENETRE = ("maison_vue", "maison_plan", "maison_fond", "maison_action", "maison_ambiance", "maison_eteindre", "maison_alarme",
                      "maison_appareils", "maison_placer", "ouvrir_page", "session")
 OUVRIR_TOUTES_LES_S = 1      # une page prise ne peut pas faire défiler les fenêtres
 
@@ -316,11 +318,11 @@ class Bureau:
                      "dire": self._c_dire, "taire": self._c_taire,
                      "fils": self._c_fils, "fil": self._c_fil, "fil_nouveau": self._c_fil_nouveau, "fil_message": self._c_fil_message,
                      "fil_arreter": self._c_fil_arreter, "session": self._c_session,
-                     "maison_vue": self._c_maison_vue, "maison_plan": self._c_maison_plan, "maison_ambiance": self._c_maison_ambiance,
+                     "maison_vue": self._c_maison_vue, "maison_plan": self._c_maison_plan, "maison_fond": self._c_maison_fond, "maison_ambiance": self._c_maison_ambiance,
                      "maison_eteindre": self._c_maison_eteindre, "maison_alarme": self._c_maison_alarme,
                      "maison_appareils": self._c_maison_appareils, "maison_placer": self._c_maison_placer,
                      "ouvrir_page": lambda r, e: self._c_ouvrir_page(r, e, self._noms_pages), "heure": self._c_heure,
-                     "conversation": self._c_conversation}.get(commande if isinstance(commande, str) else "")
+                     "conversation": self._c_conversation, "piece_agir": self._c_piece_agir}.get(commande if isinstance(commande, str) else "")
             if faire is None:
                 return {"ok": False, "erreur": "commande_inconnue"}
             return faire(requete, ecrire)
@@ -387,11 +389,29 @@ class Bureau:
         if not isinstance(texte, str) or not texte.strip() or len(texte) > TEXTE_MAX:
             return {"ok": False, "erreur": "requete_invalide"}
         # Le texte vient du réseau : nettoyé ici (texte.py) avant la prise, et encore une fois par la commande.
+        composee = []
         try:
-            reponse = self._site.parler(texte, lambda morceau: ecrire({"texte": texte_net(morceau)}), voix=requete.get("voix") is True)
+            reponse = self._site.parler(texte, lambda morceau: ecrire({"texte": texte_net(morceau)}), voix=requete.get("voix") is True, compose=composee.append)
         except Interrompu:
             return {"ok": True, "reponse": "", "interrompu": True}
-        return {"ok": True, "reponse": texte_net(reponse)}
+        blocs = composition_propre(composee[0], reponse) if composee else None
+        return {"ok": True, "reponse": texte_net(reponse), **({"composition": blocs} if blocs else {})}
+
+    def _c_piece_agir(self, requete, ecrire) -> dict:
+        """Un bouton ⚡ d'une réponse d'Igor. Le PC n'envoie que le jeton que le site a fabriqué pour lui ; le site revérifie
+        tout. Une action lourde (le portail, une machine à éteindre) n'est jamais confirmée d'ici : `a_confirmer`."""
+        jeton = requete.get("jeton")
+        if not isinstance(jeton, str) or JETON.match(jeton) is None or set(requete) - {"commande", "jeton", "page"}:
+            return {"ok": False, "erreur": "requete_invalide"}
+        if self._ecran_verrouille():
+            return {"ok": False, "erreur": "verrouille"}
+        try:
+            r = self._fils(lambda: self._site.piece_agir(jeton))
+        except _Dit as e:
+            return {"ok": False, "erreur": "expire" if e.code == "introuvable" else e.code}
+        if not isinstance(r, dict) or r.get("ok") is not True:
+            return {"ok": False, "erreur": "a_confirmer" if isinstance(r, dict) and r.get("confirmer") else "igor_indisponible"}
+        return {"ok": True, "message": une_ligne(r.get("message"), 160)}
 
     def _c_parler_arreter(self, requete, ecrire) -> dict:
         return {"ok": True} if self._site.parler_arreter() else {"ok": False, "erreur": "introuvable"}
@@ -547,6 +567,15 @@ class Bureau:
         plan, rev = self._derniere.plan()
         return {"ok": True, "fraiche": False, "plan": plan, "rev": rev, "modifiable": False}
 
+    def _c_maison_fond(self, requete, ecrire) -> dict:
+        """Le quartier de la maison, sous la maquette. Sans lui la page reste comme avant : `fond` vaut None."""
+        if self._ecran_verrouille():
+            return {"ok": False, "erreur": "verrouille"}
+        reponse, code = self._maison_lue(self._site.maison_fond)
+        if code is not None:
+            return {"ok": False, "erreur": code}
+        return {"ok": True, "fond": fond_propre(reponse.get("dessin")) if isinstance(reponse, dict) else None}
+
     def _c_maison_ambiance(self, requete, ecrire) -> dict:
         if self._ecran_verrouille():
             return {"ok": False, "erreur": "verrouille"}
@@ -666,18 +695,20 @@ class Bureau:
                 e.effacer()         # rien ne part au site écran verrouillé
                 return {"ok": False, "erreur": "pas_le_droit"}
             try:
-                son = e.prendre()
+                son = finaliser(e.prendre())        # un en-tête simple, aux tailles recalculées d'après la longueur réelle
             except PasDEnregistrement:
                 return {"ok": False, "erreur": "aucun_enregistrement"}
-            except ValueError:
-                return {"ok": False, "erreur": "requete_invalide"}
-            son = finaliser(son)        # les tailles de l'en-tête, recalculées d'après la longueur réelle
+            except ValueError as e2:
+                self._log(f"voix : enregistrement illisible sur ce PC ({e2})")
+                return {"ok": False, "erreur": "son_illisible"}
             if son is None:
                 return {"ok": True, "texte": ""}       # un appui trop court : aucun son, rien à envoyer
             try:
                 reponse = self._maison(lambda: self._site.voix(son))
             except _Dit as dit:
-                return {"ok": False, "erreur": dit.code}
+                # Le statut et la taille, jamais le son ni le texte : de quoi savoir QUI a refusé (le site, ou une porte avant lui).
+                self._log(f"voix : refusée par le site ({dit.statut}), {len(son)} octets")
+                return {"ok": False, "erreur": "voix_refusee" if dit.code == "requete_invalide" else dit.code}
             # Le texte reconnu vient du réseau : nettoyé, sur une ligne, borné. Il n'est ni gardé ni journalisé.
             return {"ok": True, "texte": une_ligne(reponse.get("texte") if isinstance(reponse, dict) else None, VOIX_TEXTE_MAX)}
         finally:
@@ -797,7 +828,7 @@ class Bureau:
         if "erreur" in fin:
             # Ce qu'Igor dit lui-même (« Igor n'a pas pu répondre », « réservé au propriétaire ») : montré tel quel, en texte.
             return {"ok": False, "erreur": "igor_a_refuse", "message": une_ligne(fin.get("erreur"), ERREUR_MAX)}
-        return {"ok": True, "reponse": texte_net(fin.get("texte"), 4 * 8000), "interrompu": fin.get("interrompu") is True}
+        return {"ok": True, "reponse": texte_net(fin.get("texte"), 4 * 8000), "interrompu": fin.get("interrompu") is True, **({"composition": blocs} if (blocs := composition_propre(fin.get("composition"), fin.get("texte"))) else {})}
 
 
 class _Dit(Exception):

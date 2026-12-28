@@ -4,6 +4,13 @@ var MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", 
 var LIEUX = { mur: "Mur", maison: "Maison" };
 var PAUSE = 30 * 60000;                    // au-delà, un nouveau repère
 
+// Le volet revient seul à son accueil : au bout de combien de temps sans un geste (ms ; 0 : il reste où il est).
+// Ouvert : 2 minutes, jamais avec un message commencé. Refermé : 1 minute. Jamais pendant qu'Igor répond, écoute ou parle.
+function retour(vue, ouvert, travail, brouillon) {
+    if (vue === "" || travail) return 0;
+    return ouvert ? (brouillon ? 0 : 2 * 60000) : 60000;
+}
+
 function deux(n) { return n < 10 ? "0" + n : "" + n; }
 function quand(a, maintenant) {
     if (typeof a !== "number" || !(a > 0)) return "";
@@ -18,7 +25,7 @@ function lignes(messages, maintenant) {
     return (Array.isArray(messages) ? messages : []).filter(function (m) { return m && typeof m === "object" && typeof m.texte === "string"; }).map(function (m) {
         var ou = LIEUX[m.ou] || "", neuf = avant === null || avant.ou !== ou || (m.a || 0) - (avant.a || 0) > PAUSE;
         avant = { ou: ou, a: m.a };
-        return { moi: m.moi === true, a: typeof m.a === "number" ? m.a : 0, texte: m.texte, erreur: false, etapes: m.coupe === true ? "Réponse arrêtée" : "",
+        return { moi: m.moi === true, a: typeof m.a === "number" ? m.a : 0, texte: m.texte, erreur: false, etapes: m.coupe === true ? "Réponse arrêtée" : "", compo: "",
                  repere: neuf ? [quand(m.a, maintenant), ou].filter(function (x) { return x !== ""; }).join(" · ") : "" };
     });
 }

@@ -10,6 +10,7 @@ wall/igor-wall.js
 wall/igor-journal-card.js
 system/igor-docker-card.js
 shared/history.js
+shared/relance-tunnel.js
 system/igor-net-card.js
 wall/igor-energy-card.js
 wall/igor-camera-card.js

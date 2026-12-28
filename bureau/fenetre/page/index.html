@@ -12,10 +12,11 @@
 <body>
 <nav id="menu" aria-label="Pages"></nav>
 <main>
-  <header><h1 id="titre-texte">Maison</h1><div id="onglets" class="seg" role="group" aria-label="Afficher"></div></header>
+  <header><div class="titre"><h1 id="titre-texte">Maison</h1><span id="temps" class="dim"></span></div><div id="onglets" class="seg" role="group" aria-label="Afficher"></div></header>
   <div id="zone">
     <div id="pieces" role="group" aria-label="Pièces"></div>
     <section id="scene">
+      <div id="fond"></div>
       <div id="maq"></div>
       <div id="pastilles"></div>
       <button id="placer" class="b" type="button" hidden></button>
@@ -34,6 +35,8 @@
 <script src="qwebchannel.js"></script>
 <script src="donnees.js"></script>
 <script src="maquette.js"></script>
+<script src="fondre.js"></script>
+<script src="fond.js"></script>
 <script src="placer.js"></script>
 <script src="alarme.js"></script>
 <script src="commandes.js"></script>

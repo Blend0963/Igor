@@ -52,7 +52,7 @@ Singleton {
         }
         return "";
     }
-    // Ouvre la page. « machines » reste au lanceur, qui les montre.
+    // Ouvre la page. « machines » a son panneau (le lanceur l'ouvre).
     readonly property var _pages: ({ wifi: "wifi", bluetooth: "bluetooth", whonix: "whonix", ecrans: "ecrans", son: "son" })
     function ouvrir(id) {
         if (id === "raccourcis") Bureau.ouvrir("aide");

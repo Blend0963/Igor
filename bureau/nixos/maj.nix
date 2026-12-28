@@ -1,5 +1,5 @@
-# La mise à jour assistée : rien ne se met à jour tout seul, mais le portable dit quand il y a du nouveau, et une
-# commande (« igor-maj », ou le bouton « Mettre à jour » du volet, qui ouvre un terminal) montre ce qui change avant
+# La mise à jour assistée : le système ne se met pas à jour tout seul (les cloisons, si : cloisons-maj.nix), mais le portable dit quand il y a du nouveau, et une
+# commande (« igor-maj », ou le bouton « Installer » du volet, qui ouvre un terminal) montre ce qui change avant
 # de l'installer. La commande elle-même est dans igor-maj.sh (essayée à blanc par tests/test_maj.py).
 #
 # TROIS MORCEAUX, chacun avec le moins de droits possible :
@@ -15,7 +15,8 @@
 #      demande confirmation, puis passe par « sudo » (le mot de passe est demandé par le système, jamais par Igor).
 #
 # CE QUE NI LE SITE NI LE SERVICE D'IGOR NE PEUVENT FAIRE : lancer « igor-maj ». Le service ne fait que LIRE le
-# fichier du relevé (igor_bureau/etat.py) ; la surcouche ne lance que « igor-maj-terminal », sans argument.
+# fichier du relevé (igor_bureau/etat.py) ; la surcouche ne lance que « igor-maj-terminal » et « igor-maj-verifier » (refaire
+# le relevé), sans argument.
 # LIMITE, franchement : un programme de votre session peut ouvrir ce terminal comme vous ; il ne peut pas répondre
 # à « sudo » à votre place. Lisez ce qui est affiché avant de taper votre mot de passe.
 #
@@ -66,9 +67,10 @@ let
   commande = envelopper "igor-maj" false ''"$@"'';
   # Lancées par systemd, à arguments fixes.
   verification = envelopper "igor-maj-verification" true "--verifier";
+  verificationDemandee = envelopper "igor-maj-verification-demandee" true "--verifier --maintenant";
   avis = envelopper "igor-maj-avis" false "--avis";
 
-  # Ce que le bouton « Mettre à jour » du volet ouvre : un terminal, la commande, et une pause pour lire la fin.
+  # Ce que le bouton « Installer » du volet ouvre : un terminal, la commande, et une pause pour lire la fin.
   fenetre = pkgs.writeShellScript "igor-maj-fenetre" ''
     ${commande}/bin/igor-maj
     echo
@@ -76,6 +78,15 @@ let
   '';
   terminal = pkgs.writeShellScriptBin "igor-maj-terminal" ''
     exec ${pkgs.foot}/bin/foot --app-id=igor-maj --title="Mise à jour" ${fenetre}
+  '';
+
+  # Ce que le bouton « Vérifier » du volet lance : le système refait le relevé, et l'on attend sa fin. Rien ne s'installe.
+  # 0 : le relevé est frais ; 3 : il n'a pas pu se faire (hors ligne, pause du coupe-circuit, droit refusé).
+  uniteDemandee = "igor-maj-verification-demandee.service";
+  verifier = pkgs.writeShellScriptBin "igor-maj-verifier" ''
+    avant="$(${pkgs.coreutils}/bin/date +%s)"
+    ${config.systemd.package}/bin/systemctl --no-ask-password start ${uniteDemandee} 2> /dev/null || exit 3
+    ${pkgs.jq}/bin/jq -e --argjson avant "$avant" '(.verifie // 0) >= $avant' ${releve} > /dev/null 2>&1 || exit 3
   '';
 
   enferme = {
@@ -105,18 +116,18 @@ in
   options.igor.bureau.miseAJour = {
     enable = lib.mkEnableOption ''
       la mise à jour assistée : un relevé quotidien (sans rien installer), une notification quand des mises à
-      jour existent, la commande « igor-maj » et le bouton « Mettre à jour » du volet. Rien n'est automatique'';
+      jour existent, la commande « igor-maj » et les boutons « Vérifier » et « Installer » du volet. Rien n'est automatique'';
     terminal = lib.mkOption {
       internal = true;
       type = lib.types.nullOr lib.types.package;
       default = null;
-      description = "La commande que la surcouche lance pour le bouton « Mettre à jour » (posée par ce fichier).";
+      description = "Les deux commandes que la surcouche lance pour « Vérifier » et « Installer » (posées par ce fichier).";
     };
   };
 
   config = lib.mkIf (cfg.enable && cfg.miseAJour.enable) {
     environment.systemPackages = [ commande terminal ];
-    igor.bureau.miseAJour.terminal = terminal;
+    igor.bureau.miseAJour.terminal = pkgs.symlinkJoin { name = "igor-maj-volet"; paths = [ terminal verifier ]; };
 
     # --- 1. le relevé : un compte à lui, qui ne peut écrire que son fichier ---
     users.groups.igor-maj = { };
@@ -143,6 +154,32 @@ in
         Nice = 10;
       } // enferme;
     };
+    # Le même relevé, demandé par le bouton « Vérifier » : même compte, même enfermement, sans la limite d'une fois par jour.
+    # Pas de réessai ni d'échec affiché ici : la commande regarde si le relevé est frais.
+    systemd.services.igor-maj-verification-demandee = {
+      description = "Regarde maintenant si des mises à jour existent (ne change rien, n'installe rien)";
+      unitConfig = {
+        inherit (config.systemd.services.igor-maj-verification.unitConfig) ConditionPathExists;
+        # Vingt demandes par heure au plus.
+        StartLimitIntervalSec = 3600;
+        StartLimitBurst = 20;
+      };
+      serviceConfig = config.systemd.services.igor-maj-verification.serviceConfig // {
+        ExecStart = "${verificationDemandee}/bin/igor-maj-verification-demandee";
+        TimeoutStartSec = 120;
+      };
+    };
+    # Votre compte, depuis la session ouverte à l'écran, lance cette unité-là, et rien d'autre. Un programme de votre
+    # session le peut donc aussi : il ne ferait que refaire le relevé (aucun argument, rien n'est installé).
+    security.polkit.extraConfig = ''
+      polkit.addRule(function(action, subject) {
+        if (action.id == "org.freedesktop.systemd1.manage-units"
+            && subject.user == ${builtins.toJSON cfg.utilisateur} && subject.local && subject.active
+            && action.lookup("unit") == "${uniteDemandee}" && action.lookup("verb") == "start") {
+          return polkit.Result.YES;
+        }
+      });
+    '';
     # Le minuteur passe toutes les trois heures, mais la commande ne redemande rien au réseau tant que le dernier
     # relevé réussi a moins de vingt heures : une vérification par jour au plus, rattrapée si le portable était
     # éteint ou hors ligne.

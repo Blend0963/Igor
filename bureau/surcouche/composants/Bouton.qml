@@ -9,6 +9,7 @@ Item {
     property bool actif: true
     property bool petit: false
     property real hauteur: petit ? 36 : 40
+    readonly property alias survole: zone.containsMouse
     signal active()
 
     height: hauteur

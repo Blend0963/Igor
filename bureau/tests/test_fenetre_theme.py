@@ -52,7 +52,8 @@ def verifier_la_matiere(feuille):
                   "--gorge: inset 4px 4px 9px rgba(0, 0, 0, .5), inset -3px -3px 7px rgba(255, 255, 255, .05);"):
         assert exact in jetons, exact
     assert set(re.findall(r"box-shadow:\s*([^;}]+)", reste)) <= {"var(--%s)" % j for j in ("haut", "petit", "gorge", "or-gorge", "bouton-ombre", "flotte")} | {"none"}
-    assert "gradient(" not in reste and "text-shadow" not in feuille and "backdrop-filter" not in feuille
+    sans_masque = re.sub(r"mask-image:[^;]+;", "", reste)      # un masque ne peint rien : il efface les bords de ce qui défile
+    assert "gradient(" not in sans_masque and "text-shadow" not in feuille and "backdrop-filter" not in feuille
     for bord in re.findall(r"border(?:-\w+)?:[^;]*(?:rgba\(255|--texte|--clair)[^;]*;", reste):
         raise AssertionError(bord)
     assert ":focus-visible { outline: 2px solid var(--ambre); outline-offset: 2px; }" in bloc
@@ -87,7 +88,7 @@ def test_la_page_ne_charge_rien_et_n_interprete_rien():
     html = (PAGE / "index.html").read_text()
     assert "default-src 'none'" in html and "connect-src 'none'" in html and "unsafe" not in html
     assert not re.search(r"<script(?![^>]*\bsrc=)[^>]*>", html) and not re.search(r"\son\w+\s*=", html) and "style=" not in html
-    assert set(re.findall(r'(?:src|href)="([^"]+)"', html)) == {"style.css", "qwebchannel.js", "donnees.js", "maquette.js", "placer.js", "alarme.js", "commandes.js", "app.js"}
+    assert set(re.findall(r'(?:src|href)="([^"]+)"', html)) == {"style.css", "qwebchannel.js", "donnees.js", "maquette.js", "fondre.js", "fond.js", "placer.js", "alarme.js", "commandes.js", "app.js"}
     for fichier in list(PAGE.glob("*.js")) + list(PAGE.glob("*.css")) + list(PAGE.glob("*.html")):
         texte = fichier.read_text().replace('"http://www.w3.org/2000/svg"', '"NS_SVG"')      # un nom d'espace, jamais chargé
         code = "\n".join(l.split("//", 1)[0] for l in texte.splitlines()) if fichier.suffix == ".js" else texte

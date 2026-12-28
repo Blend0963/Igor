@@ -27,6 +27,7 @@ const ENTITES = [
   { entity_id: "sensor.ct_web_state", platform: "portainer", device_id: "9f8e7d6c5b4a" },
   { entity_id: "light.salon", platform: "hue", device_id: "112233445566" },
   { entity_id: "sensor.cache", platform: "portainer", device_id: "9f8e7d6c5b4a", disabled_by: "user" },
+  { entity_id: "sensor.pve_hacs_cpu_utilise", platform: "proxmoxve_custom", device_id: "0a1b2c3d4e5f" },
   { entity_id: "switch.pve_prive", platform: "proxmoxve", device_id: "0a1b2c3d4e5f" },
 ];
 const APPAREILS = [{ id: "0a1b2c3d4e5f", name: "Node pve", name_by_user: null }, { id: "9f8e7d6c5b4a", name: "web", name_by_user: "Web" }, { id: "112233445566", name: "Salon" }];
@@ -98,7 +99,7 @@ describe("l'écran Homelab du mur : lectures", () => {
 describe("l'écran Homelab du mur : registres", () => {
   it("rend les entités Proxmox et Docker lisibles, et leurs appareils, rien d'autre", async () => {
     const r: any = await (await fetch(url + "/homelab/registre")).json();
-    expect(Object.keys(r.entities).sort()).toEqual(["sensor.ct_web_state", "sensor.pve_node_cpu_used"]);
+    expect(Object.keys(r.entities).sort()).toEqual(["sensor.ct_web_state", "sensor.pve_hacs_cpu_utilise", "sensor.pve_node_cpu_used"]);
     // Aucun identifiant de Home Assistant ne va à la page : des numéros locaux à la réponse (d0, d1…), cohérents entre entités et appareils.
     expect(r.entities["sensor.pve_node_cpu_used"]).toEqual({ platform: "proxmoxve", device_id: "d0", translation_key: "node_cpu" });
     expect(r.entities["sensor.ct_web_state"].device_id).toBe("d1");

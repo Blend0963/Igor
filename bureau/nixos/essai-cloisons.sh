@@ -77,7 +77,7 @@ SONDE
 # ----- la sonde de la machine : elle tourne à la place de QEMU, DANS le bac, et dit ce qu'elle voit (sur sa sortie) -----
 cat > "$t/sonde-vm.sh" <<SONDE
 echo "ECHANGE=\$IGOR_JETABLE_ECHANGE"; echo "TMPDIR=\$TMPDIR"; echo "USE_TMPDIR=\$USE_TMPDIR"; echo "QEMU_OPTS=[\$QEMU_OPTS]"
-echo "ARGS=\$#"; echo "NIX_DISK_IMAGE=[\${NIX_DISK_IMAGE-absent}]"; echo "SHARED_DIR=[\${SHARED_DIR-absent}]"
+echo "NOYAU=[\$QEMU_KERNEL_PARAMS]"; echo "ARGS=\$#"; echo "NIX_DISK_IMAGE=[\${NIX_DISK_IMAGE-absent}]"; echo "SHARED_DIR=[\${SHARED_DIR-absent}]"
 echo "FICHIERS \$(ls -A "\$IGOR_JETABLE_ECHANGE" | tr '\n' '|')"
 for f in "\$IGOR_JETABLE_ECHANGE"/* "\$IGOR_JETABLE_ECHANGE"/.igor-lien; do
   [ -e "\$f" ] || continue
@@ -292,11 +292,11 @@ ln -s "$t/maison/Documents/facture \$(touch PIRATE) ; x.pdf" "$t/maison/lien.pdf
 grep -qxF 'FICHIERS facture $(touch PIRATE) ; x.pdf|' "$r" && bon "le fichier est dans le dossier d'échange, sous son nom, seul" || rate "dossier d'échange : $(grep FICHIERS "$r")"
 grep -qx "DROITS -r--r--r-- regular file" "$r" && grep -qx "CONTENU le contenu" "$r" && bon "c'est une copie, en lecture seule" || rate "droits : $(grep DROITS "$r")"
 grep -qx "DOSSIER dr-xr-xr-x" "$r" && ! grep -q "^ECRIT" "$r" && grep -qx "TRAVAIL ecrit" "$r" && bon "le bac n'écrit ni dans l'échange, ni dans le magasin, ni à sa racine : seulement dans son dossier de travail" || rate "écritures du bac : $(grep -E '^(DOSSIER|ECRIT|TRAVAIL)' "$r")"
-sans_reseau='-display gtk -serial none -parallel none -monitor none -audio none -sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny'
+sans_reseau='-vga virtio -display gtk,zoom-to-fit=off,show-menubar=off -serial none -parallel none -monitor none -audio none -sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny'
 grep -qxF "QEMU_OPTS=[$sans_reseau]" "$r" && bon "QEMU reçoit : un affichage dans sa fenêtre, ni port série, ni parallèle, ni console, ni son, son filtre d'appels système, et pas de carte réseau" || rate "options de QEMU : $(grep QEMU_OPTS "$r")"
 grep -qx "CARTES lo" "$r" && grep -qx "NOMS absent" "$r" && grep -q "^RESEAU prive-192 refuse" "$r" && bon "sans « --reseau », le bac lui-même n'a aucun réseau" || rate "réseau du bac : $(grep -E '^(CARTES|NOMS|RESEAU)' "$r" | tr '\n' ' ')"
 grep -qxF "NIX_DISK_IMAGE=[absent]" "$r" && grep -qxF "SHARED_DIR=[absent]" "$r" && bon "l'environnement ne peut ajouter ni disque, ni dossier partagé, ni option de QEMU" || rate "l'environnement est passé"
-grep -qx "ENV GDK_BACKEND HOME IGOR_JETABLE_ECHANGE LANG PATH PWD QEMU_OPTS SHLVL TMPDIR USE_TMPDIR WAYLAND_DISPLAY XDG_RUNTIME_DIR XDG_SESSION_TYPE _ " "$r" && bon "l'environnement du bac est celui qu'on lui donne, rien de la session" || rate "environnement du bac : $(grep '^ENV' "$r")"
+grep -qx "ENV GDK_BACKEND HOME IGOR_JETABLE_ECHANGE LANG PATH PWD QEMU_KERNEL_PARAMS QEMU_OPTS SHLVL TMPDIR USE_TMPDIR WAYLAND_DISPLAY XDG_RUNTIME_DIR XDG_SESSION_TYPE _ " "$r" && bon "l'environnement du bac est celui qu'on lui donne, rien de la session" || rate "environnement du bac : $(grep '^ENV' "$r")"
 grep -qx "ARGS=0" "$r" || rate "des arguments sont passés à QEMU"
 for c in "$t/maison" "$t/maison/.ssh/id_ed25519" "$t/maison/.gnupg/private" "$t/maison/.config/igor/cle.json" "$t/maison/Documents" "$t/run" "$t/run/igor/prise" "$t/run/hypr/socket" "$t" /root /home /home/user /etc/passwd /etc/shadow /etc/igor /etc/nixos /var /run/dbus /tmp/.X11-unix /dev/dri /dev/snd /dev/net/tun /sys/class; do
   grep -qxF "invisible $c" "$r" && bon "invisible du bac : ${c#"$t"/}" || rate "VISIBLE dans le bac de QEMU : $c"

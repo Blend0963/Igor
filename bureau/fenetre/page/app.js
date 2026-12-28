@@ -60,8 +60,9 @@
         if (texte !== E.planTexte && !A.placer.actif()) { E.planTexte = texte; E.plan = JSON.parse(texte); monter(); }
       }
       E.exception = E.fraiche ? null : (E.vue ? "loin" : "injoignable");
-      if (E.piece !== null && (!E.vue || E.piece >= E.vue.pieces.length)) E.piece = null;
+      if (E.piece !== null && (!E.vue || C.seule() || E.piece >= E.vue.pieces.length)) E.piece = null;
       appliquerPieceVoulue();
+      if (E.fraiche) lireFond();
       rendre();
     }).then(function () {
       // Fenêtre cachée : rien n'est relu ; elle relit dès qu'elle redevient visible (plus bas).
@@ -81,7 +82,7 @@
     clearTimeout(minuterie);
     E.vue = null; E.plan = null; E.planTexte = ""; E.rev = null; E.a = null; E.piece = null; E.onglet = "maison"; E.choisi = null; E.fiche = null; E.fraiche = false; planLu = false;
     if (moteur) { moteur.detruire(); moteur = null; }
-    A.moteur = null; pastilles = {};
+    A.moteur = null; pastilles = {}; fond = null; fondDemande = false; toileFond = null; vider($("fond"));
     ["fiche", "question", "alarme", "mot"].forEach(function (id) { $(id).hidden = true; });
     ["pieces", "onglets", "pastilles", "gestes", "fiche", "question", "alarme", "cote", "bandeau", "bac", "mot"].forEach(function (id) { vider($(id)); });
     $("titre-texte").textContent = "Maison";
@@ -93,6 +94,9 @@
   function toutes() { var l = []; if (E.vue) { E.vue.pieces.forEach(function (p) { l = l.concat(p.tuiles); }); l = l.concat(E.vue.ailleurs); } return l; }
   function tuileDe(id) { var l = toutes(); for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; }
   A.toutes = toutes; A.tuileDe = tuileDe;
+  // Un geste parti, pas encore confirmé : la tuile montre tout de suite où elle va ; la réponse (ou le refus) tranche.
+  var route = {};
+  A.enRoute = function (id) { return Object.prototype.hasOwnProperty.call(route, id) ? route[id] : null; };
   function monter() {
     if (moteur) { moteur.detruire(); moteur = null; }
     vider($("pastilles")); pastilles = {};
@@ -101,7 +105,7 @@
     var boite = $("maq");
     debout = boite.clientHeight > boite.clientWidth;
     try {
-      moteur = window.IgorMaquette.maquette(boite, { plan: E.plan, repos: debout ? DEBOUT : PAYSAGE, jour: .9, volet: 1, apres: poser, prise: function (ev) { return A.placer.prise(ev); }, panne: function (oui) { $("scene").classList.toggle("panne", !!oui); } });
+      moteur = window.IgorMaquette.maquette(boite, { plan: E.plan, repos: debout ? DEBOUT : PAYSAGE, jour: .9, volet: 1, apres: function (ecran) { poser(ecran); peindreFond(ecran); }, prise: function (ev) { return A.placer.prise(ev); }, panne: function (oui) { $("scene").classList.toggle("panne", !!oui); } });
     } catch (e) { moteur = null; }
     if (!moteur) return;
     moteur.etat.retour = false;         // sur le PC, l'angle choisi reste
@@ -109,6 +113,23 @@
     moteur.el.addEventListener("pointerup", auClicToile);
     moteur.el.addEventListener("dblclick", function () { if (!A.placer.actif()) choisir(null); });
     A.moteur = moteur;
+  }
+  // Le quartier sous la maquette, demandé une fois ; sans lui, la page reste comme avant. Le haut du plan est le nord.
+  var fond = null, fondDemande = false, toileFond = null, RUE_M = 190;      // le plan couvre RUE_M mètres du quartier : un décor, pas un relevé
+  function lireFond() {
+    if (fondDemande || !E.plan) return;
+    fondDemande = true;
+    demander({ commande: "maison_fond" }).then(function (r) {
+      if (!r.ok) { setTimeout(function () { fondDemande = false; }, 10 * 60000); return; }
+      fond = window.IgorFond.propre(r.fond);
+      if (moteur) moteur.redessine();
+    });
+  }
+  function peindreFond(ecran) {
+    if (!fond) return;
+    if (!toileFond) { toileFond = document.createElement("canvas"); $("fond").appendChild(toileFond); }
+    var c = E.plan.cadre;
+    window.IgorFond.peindre(toileFond, fond, { ecran: ecran, x: (c[0] + c[2]) / 2, y: (c[1] + c[3]) / 2, parMetre: Math.max(c[2] - c[0], c[3] - c[1]) / RUE_M });
   }
   var clicToile = null;
   function auClicToile(ev) {
@@ -129,7 +150,7 @@
   // Une pièce choisie : le plan reste entier ; ses pastilles restent seules, ses commandes passent à droite.
   function choisir(i) {
     if (A.placer.actif()) return;
-    E.piece = i === null || !E.vue || !E.vue.pieces[i] ? null : i;
+    E.piece = i === null || !E.vue || !E.vue.pieces[i] || C.seule() ? null : i;
     E.choisi = null;
     fermerFiche(); rendre();
   }
@@ -137,7 +158,7 @@
   function appliquerPieceVoulue() {
     if (!pieceVoulue && pieceVoulue !== 0) return;
     if (pieceVoulue === 0) return;
-    if (E.vue && E.vue.pieces[pieceVoulue - 1]) { var i = pieceVoulue - 1; pieceVoulue = 0; E.piece = i; rendre(); }
+    if (E.vue && E.vue.pieces[pieceVoulue - 1]) { var i = pieceVoulue - 1; pieceVoulue = 0; E.piece = C.seule() ? null : i; rendre(); }
   }
   // Ce que le moteur dessine d'après la vue : les lampes posées, le jour, le volet.
   function nourrir() {
@@ -176,10 +197,10 @@
       var t = x.t;
       if (!places[t.id]) return;
       connus[t.id] = true;
-      var n = pastilles[t.id];
+      var n = pastilles[t.id], part = A.enRoute(t.id);
       if (!n) { n = pastilles[t.id] = el("button", "pa"); n.type = "button"; n.appendChild(icone(t.type)); n.appendChild(el("u")); gestesPastille(n, t.id); calque.appendChild(n); }
       var ko = t.texte === "indisponible";
-      n.className = "pa" + (t.actif && E.fraiche ? " on" : "") + (ko ? " ko" : "") + (!A.placer.actif() && !C.montre(t.id) ? " loin" : "") + (E.fiche && E.fiche.id === t.id ? " sel" : "") + (A.placer.actif() ? " place" : "");
+      n.className = "pa" + ((part ? part.vers : t.actif) && E.fraiche ? " on" : "") + (part ? " part" : "") + (ko ? " ko" : "") + (!A.placer.actif() && !C.montre(t.id) ? " loin" : "") + (E.fiche && E.fiche.id === t.id ? " sel" : "") + (A.placer.actif() ? " place" : "");
       n.title = ""; n.setAttribute("aria-label", t.nom + (t.texte ? ", " + D.etat(t) : ""));
       n.lastChild.textContent = A.placer.actif() || ko ? t.nom + (ko ? " · Hors ligne" : "") : "";
       n.lastChild.hidden = !n.lastChild.textContent;
@@ -224,11 +245,11 @@
     return demander(demande).then(function (r) {
       E.occupe--;
       if (r.ok) { dire(""); return r; }
-      if (r.erreur === "a_confirmer" && typeof r.question === "string" && typeof r.confirme === "string") return questionner(r.question).then(function (oui) {
+      if (r.erreur === "a_confirmer" && typeof r.question === "string" && typeof r.confirme === "string") { if (demande.id && A.enRoute(demande.id)) { delete route[demande.id]; rendre(); } return questionner(r.question).then(function (oui) {
         if (!oui) return { ok: false, erreur: "annule" };
         var suite = {}; Object.keys(demande).forEach(function (k) { suite[k] = demande[k]; }); suite.confirme = r.confirme;
         return agir(suite);        // un jeton refusé rend une nouvelle question : elle est reposée, jamais devinée
-      });
+      }); }
       if (r.erreur === "verrouille") { exception("verrouille"); return r; }
       dire(ERREURS[r.erreur] || ERREURS.erreur, true);
       if (r.erreur === "hors_ligne" || r.erreur === "service_absent") lire(false);
@@ -257,7 +278,11 @@
   function basculer(id) {
     var t = tuileDe(id);
     if (!t || !t.commandable || t.texte === "indisponible") return Promise.resolve(null);
-    return agir({ commande: "maison_action", id: id, action: "basculer" }).then(apresAction);
+    if (!peutAgir() || A.enRoute(id)) return Promise.resolve(null);
+    route[id] = { vers: !t.actif };
+    rendre();
+    function arrivee(r) { delete route[id]; if (!r || !r.ok) rendre(); return r; }
+    return agir({ commande: "maison_action", id: id, action: "basculer" }).then(arrivee, function (e) { arrivee(null); throw e; }).then(apresAction);
   }
   function regler(id, quoi, valeur) { return agir({ commande: "maison_action", id: id, action: "regler", quoi: quoi, valeur: valeur }).then(apresAction); }
   // « Tout éteindre » : la route « éteindre » du site, sans confirmation (c'est lui qui choisit les lampes).
@@ -320,12 +345,15 @@
     var t = tuileDe(E.fiche.id);
     if (!t) { fermerFiche(); return; }
     if (E.glisse) return;
-    vider(f);
-    var libre = peutAgir() && C.joignable(t), on = t.actif && E.fraiche;
+    window.IgorFondre.enfants(f, function (neuve) { remplirFiche(neuve, t); });
+    f.hidden = false; placerFiche();
+  }
+  function remplirFiche(f, t) {
+    var part = A.enRoute(t.id), libre = peutAgir() && C.joignable(t), on = (part ? part.vers : t.actif) && E.fraiche;
     var itr = el("button", "inter" + (on ? " on" : ""), null, el("i")); itr.type = "button"; itr.disabled = !libre; itr.setAttribute("role", "switch"); itr.setAttribute("aria-checked", String(on)); itr.setAttribute("aria-label", t.nom);
-    itr.addEventListener("click", function () { basculer(t.id); });
-    f.appendChild(el("div", "tete", null, el("h3", "", t.nom, el("i", "", E.fraiche ? D.etat(t) : "–")), itr));
-    function regle(nom, paire) { f.appendChild(el("div", "rgl", null, el("b", "", nom), paire[1])); f.appendChild(paire[0]); }
+    itr.onclick = function () { basculer(t.id); };
+    f.appendChild(el("div", "tete", null, el("h3", "", t.nom, el("i", "", !E.fraiche ? "–" : part ? D.enCours(t, part.vers) : D.etat(t))), itr));
+    function regle(nom, paire) { f.appendChild(el("div", "rgl", null, el("b", "", nom), paire[1])); paire[0].dataset.entier = ""; f.appendChild(paire[0]); }
     if (libre && (t.sait.indexOf("niveau") >= 0 || t.type === "volet")) regle(t.type === "volet" ? "Ouverture" : "Intensité", glissiere(typeof t.valeur === "number" ? t.valeur : 0, 0, 100, "niveau", pourcent, function (v) { regler(t.id, "niveau", v); }));
     if (libre && t.sait.indexOf("blanc") >= 0 && t.blanc) regle("Blanc", glissiere(t.blanc.k === null ? (t.blanc.min + t.blanc.max) / 2 : t.blanc.k, t.blanc.min, t.blanc.max, "chaud", kelvins, function (v) { regler(t.id, "blanc", v); }));
     if (libre && t.sait.indexOf("couleur") >= 0) {
@@ -333,12 +361,11 @@
       var tts = el("div", "tts");
       D.PALETTE.forEach(function (c, rang) {
         var b = el("button", "tt" + (t.couleur && t.couleur.join() === c.join() ? " on" : "")); b.type = "button"; b.style.background = "rgb(" + c.join(",") + ")"; b.setAttribute("aria-label", "Couleur " + (rang + 1));
-        b.addEventListener("click", function () { regler(t.id, "couleur", rang); });
+        b.onclick = function () { regler(t.id, "couleur", rang); };
         tts.appendChild(b);
       });
       f.appendChild(tts);
     }
-    f.hidden = false; placerFiche();
   }
 
   // Les états d'exception : injoignable (dernière vue estompée, « Réessayer » seulement), verrouillé, sans le droit.

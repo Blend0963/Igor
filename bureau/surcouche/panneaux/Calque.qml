@@ -20,7 +20,7 @@ PanelWindow {
     anchors { top: true; bottom: true; left: true; right: true }
     exclusionMode: ExclusionMode.Ignore
     color: "transparent"
-    visible: montre !== "" || volet.visible || rapide.visible || lanceur.visible || aide.visible || heure.visible
+    visible: montre !== "" || volet.visible || rapide.visible || lanceur.visible || aide.visible || heure.visible || machines.visible
     WlrLayershell.namespace: "igor-panneaux"
     WlrLayershell.layer: WlrLayer.Overlay
     // La fenêtre n'existe que le temps d'un panneau : elle prend le clavier tant qu'elle est là, pas plus.
@@ -87,6 +87,15 @@ PanelWindow {
             y: Theme.sousBarre
             width: Math.min(1000, parent.width - 2 * Theme.marge)
             depart: Qt.rect((width - 170) / 2, Theme.barreHaut - Theme.sousBarre, 170, Theme.barreHauteur)
+        }
+        PanneauMachines {
+            id: machines
+            copie: copie
+            ouvert: calque.montre === "machines"
+            x: Math.round((parent.width - width) / 2)
+            y: Theme.sousBarre
+            width: Math.min(1180, parent.width - 40)
+            hauteurMax: parent.height - Theme.sousBarre - Theme.marge
         }
         Aide {
             id: aide

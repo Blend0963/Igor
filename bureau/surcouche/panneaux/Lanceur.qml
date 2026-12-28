@@ -18,9 +18,9 @@ Panneau {
     Behavior on height { enabled: lanceur.ouverture === 1; NumberAnimation { duration: Theme.moyen; easing.type: Easing.OutCubic } }
     property real hauteurMax: 700          // la place sous le champ, donnée par le calque
 
-    property string page: ""               // "" : l'accueil ; "applis", "maison", "machines", "reglages", "fichiers", "conversations"
+    property string page: ""               // "" : l'accueil ; "applis", "maison", "reglages", "fichiers", "conversations"
     property int filtre: 0                 // la page « Maison » : tout, lumières, volets…
-    readonly property var titres: ({ applis: "Toutes les applications", maison: "Maison", machines: "Machines", reglages: "Réglages", fichiers: "Fichiers", conversations: "Conversations" })
+    readonly property var titres: ({ applis: "Toutes les applications", maison: "Maison", reglages: "Réglages", fichiers: "Fichiers", conversations: "Conversations" })
     readonly property string texte: saisie.text.trim()
     readonly property bool actif: ouvert || visible
     readonly property bool vide: texte === ""
@@ -32,7 +32,7 @@ Panneau {
     readonly property var pagesIgor: partout ? Fenetre.pagesPour(texte) : []
     // Les machines : toutes quand on tape « machine » ou « vm », et alors en tête ; sinon celles que le texte nomme.
     readonly property bool machinesDabord: partout && Machines.toutes(texte)
-    readonly property var machines: partout || (page === "machines" && !vide) ? Machines.pour(texte) : []
+    readonly property var machines: partout ? Machines.pour(texte) : []
     readonly property var reglages: partout || (page === "reglages" && !vide) ? Reglages.chercher(texte) : []
     // La maison, les fichiers et les conversations ne sont montrés que s'ils répondent au texte tel qu'il est écrit maintenant.
     readonly property var maison: partout && texte.length >= 2 && Maison.pour === texte.slice(0, 60) ? Maison.resultats : []
@@ -46,7 +46,7 @@ Panneau {
     }
 
     // ----- les lignes : { cle, genre, objet, nom, etat, picto, image, inter (un interrupteur), chevron } -----
-    readonly property var pictosPages: ({ telephone: "mobile", fils: "bulle", memoire: "pages", agenda: "horloge", notes: "notes", rappels: "cloche", bourse: "courbe", actualites: "web", couts: "pile", reglages: "reglages" })
+    readonly property var pictosPages: ({ telephone: "mobile", fils: "bulle", memoire: "pages", agenda: "horloge", notes: "notes", rappels: "cloche", bourse: "courbe", actualites: "web", couts: "euro", reglages: "reglages" })
     function lAppli(a, avant) { return { cle: avant + a.id, genre: "appli", objet: a, nom: a.name, picto: a.picto || "grille", image: a.picto || !a.icon ? "" : Quickshell.iconPath(a.icon, true), chevron: true }; }
     function lMachine(m) { return { cle: "v:" + m.id, genre: "machine", objet: m, nom: m.nom, etat: m.detail, picto: m.picto, chevron: true }; }
     function lReglage(r) { return { cle: "r:" + r.id, genre: "reglage", objet: r, nom: r.nom, etat: Reglages.etat(r.id), picto: r.picto, chevron: true }; }
@@ -74,7 +74,7 @@ Panneau {
         } else if (page === "") {
             var c = [{ page: "applis", nom: "Applications", etat: "" + Applis.toutes.length, picto: "grille" }];
             if (Igor.present) c.push({ page: "maison", nom: "Maison", etat: Maison.appareils === 0 ? "" : Maison.appareils === 1 ? "1 appareil" : Maison.appareils + " appareils", picto: "maison" });
-            if (Machines.la) c.push({ page: "machines", nom: "Machines", etat: Machines.enMarche > 0 ? Machines.enMarche + " en marche" : "", picto: "machine" });
+            if (Machines.la) c.push({ page: "machines", nom: "Machines", etat: Machines.enMarche > 0 ? Machines.enMarche + (Machines.enMarche === 1 ? " allumée" : " allumées") : "", picto: "machine" });
             c.push({ page: "reglages", nom: "Réglages", etat: "", picto: "reglages" });
             c.push({ page: "fichiers", nom: "Fichiers", etat: "Récents", picto: "pages" });
             if (Igor.present && !Fils.sansFils) c.push({ page: "conversations", nom: "Conversations", etat: Fils.liste.length === 0 ? "" : Fils.liste.length === 1 ? "1 récente" : Fils.liste.length + " récentes", picto: "bulle" });
@@ -86,9 +86,6 @@ Panneau {
             if (Fenetre.presente) liste("Igor", [lFenetre].concat(Fenetre.toutesPages.filter(p => p.nom !== "reglages").map(lPage)), "grille");
         } else if (page === "maison") {
             Regles.maison(Maison.pieces, Maison.ambiances, filtre, texte).forEach(g => liste(g.titre, g.lignes.map(filtre === 5 ? lAmbiance : t => lTuile(t, false))));
-        } else if (page === "machines") {
-            if (vide) Machines.groupes(Machines.liste).forEach(g => liste(g.titre, g.lignes.map(lMachine)));
-            else liste("", machines.map(lMachine));
         } else if (page === "reglages") {
             if (vide) Reglages.groupes.forEach(g => liste(g.titre, g.liste.map(lReglage)));
             else liste("", reglages.map(lReglage));
@@ -101,8 +98,8 @@ Panneau {
     property string cle: ""                // la ligne choisie ; "" : celle par défaut
     readonly property string cleParDefaut: {
         if (page === "maison") return "";                                          // jamais un appareil d'avance
-        var sure = Machines.parDefaut(partout ? machines : page === "machines" ? lignes.map(l => l.objet) : []);
-        if (!partout) return page === "machines" ? (sure ? "v:" + sure.id : "") : lignes.length > 0 ? lignes[0].cle : "";
+        var sure = Machines.parDefaut(partout ? machines : []);
+        if (!partout) return lignes.length > 0 ? lignes[0].cle : "";
         if (fenetre) return "fenetre";
         if (pagesIgor.length > 0) return "p:" + pagesIgor[0].nom;
         if (machinesDabord && sure) return "v:" + sure.id;
@@ -134,7 +131,6 @@ Panneau {
         page = nom; filtre = 0; cle = ""; vue.auClavier = false; saisie.text = "";
         vue.remonter(); chercher();
         if (nom === "maison") Maison.lireTout();
-        if (nom === "machines") Machines.rafraichir();
         saisie.forceActiveFocus();
     }
 
@@ -142,8 +138,7 @@ Panneau {
         if (!ouvert) { Maison.chercher(""); Fichiers.chercher(""); Fils.chercher(""); return; }
         var d = Bureau.demande, amorce = Bureau.amorce;
         Bureau.amorce = "";
-        page = Theme.demo ? ({ "lanceur-applis": "applis", "lanceur-maison": "maison", "lanceur-machines": "machines", "lanceur-reglages": "reglages", "lanceur-fichiers": "fichiers", "lanceur-conversations": "conversations" })[d] || "" : "";
-        if (amorce === "machines" && Machines.la) { page = "machines"; amorce = ""; }        // Super + O
+        page = Theme.demo ? ({ "lanceur-applis": "applis", "lanceur-maison": "maison", "lanceur-reglages": "reglages", "lanceur-fichiers": "fichiers", "lanceur-conversations": "conversations" })[d] || "" : "";
         filtre = 0; cle = ""; vue.auClavier = false; vue.remonter();
         saisie.text = Theme.demo && d === "lanceur" ? "bureau" : amorce;
         Machines.rafraichir(); Maison.lireTout(); Fichiers.relire(); Fils.lister("");
@@ -162,10 +157,11 @@ Panneau {
         if (retenue.running) { retenue.restart(); return; }
         var l = lignes.find(x => x.cle === laCle);
         if (!l) return;
-        if (l.genre === "categorie") entrer(l.objet.page);
+        if (l.genre === "categorie" && l.objet.page === "machines" || l.genre === "reglage" && l.objet.id === "machines") Bureau.ouvrir("machines");
+        else if (l.genre === "categorie") entrer(l.objet.page);
         else if (l.genre === "appli") { Bureau.fermer(); Applis.lancer(l.objet); }
-        else if (l.genre === "reglage") { if (l.objet.id === "machines") entrer("machines"); else Reglages.ouvrir(l.objet.id); }
-        else if (l.genre === "machine") { if (l.objet.id === "page-whonix") Reglages.ouvrir("whonix"); else { Bureau.fermer(); Machines.ouvrir(l.objet.id); } }
+        else if (l.genre === "reglage") Reglages.ouvrir(l.objet.id);
+        else if (l.genre === "machine") { Bureau.fermer(); Machines.ouvrir(l.objet.id); }
         else if (l.genre === "fenetre") { Bureau.fermer(); Fenetre.ouvrir(0); }
         else if (l.genre === "page") { Bureau.fermer(); Fenetre.pages(l.objet.nom, null); }
         else if (l.genre === "maison" && arrivee.running) return;

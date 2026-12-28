@@ -17,12 +17,22 @@ Panneau {
         if (!ouvert) return;
         Reseau.rafraichir();
         Maison.rafraichir();
+        Systeme.rafraichir();
         if (Bureau.amorce !== "") { var t = Bureau.amorce; Bureau.amorce = ""; Fils.demander(t); }
         champVoulu().prendre();
     }
     function champVoulu() { return enFil ? reponse : enListe ? recherche : question; }
     readonly property string vue: Fils.vue
     onVueChanged: { if (enListe) recherche.vider(); if (ouvert) champVoulu().prendre(); }
+
+    // Un geste dans le volet (souris, défilement, frappe) : il ne revient pas à son accueil tout de suite.
+    // Qt répète le survol à chaque image redessinée (le curseur qui clignote suffit) : seule une souris qui a bougé compte.
+    HoverHandler {
+        property point avant: Qt.point(-1, -1)
+        onPointChanged: { var p = point.scenePosition; if (p.x === avant.x && p.y === avant.y) return; avant = Qt.point(p.x, p.y); Fils.activite(); }
+    }
+    Component.onDestruction: Fils.brouillon = false      // un écran débranché emporte son message commencé
+    Binding { target: Fils; property: "brouillon"; value: volet.enFil && !reponse.vide }
 
     function depuis(ms) {
         if (ms === null || ms === undefined) return "";
@@ -177,9 +187,10 @@ Panneau {
             }
             Texte { visible: Igor.avis !== ""; width: parent.width; topPadding: 4; leftPadding: 16; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: Igor.avis; color: Theme.ambreClair; font.pixelSize: 14 }
 
-            // le système : le disque, puis la version et ses mises à jour. Le bouton ouvre un terminal sur « igor-maj »
-            // (rien ne s'installe d'ici : la commande montre ce qui change, puis le système demande le mot de passe).
-            Groupe { visible: disque.visible || versions.visible; titre: "Système" }
+            // le système : le disque, NixOS et son noyau, puis les mises à jour. « Vérifier » fait refaire le relevé par le
+            // système ; « Installer » ouvre un terminal sur « igor-maj » (rien ne s'installe d'ici : la commande montre ce
+            // qui change, puis le système demande le mot de passe).
+            Groupe { visible: disque.visible || nixos.visible || versions.visible; titre: "Système" }
             LigneListe {
                 id: disque
                 readonly property bool la: Igor.machine !== null && typeof Igor.machine.disqueTotal === "number" && Igor.machine.disqueTotal > 0 && typeof Igor.machine.disqueLibre === "number"
@@ -187,6 +198,14 @@ Panneau {
                 width: parent.width; inerte: true
                 icone: "machine"; nom: "Disque"
                 etat: la ? Math.round(100 - 100 * Igor.machine.disqueLibre / Igor.machine.disqueTotal) + " %" : ""
+            }
+            LigneListe {
+                id: nixos
+                visible: Systeme.nixos !== ""
+                width: parent.width; inerte: true
+                height: 58
+                icone: "reglages"; nom: "NixOS " + Systeme.nixos
+                detail: Systeme.noyau === "" ? "" : "Noyau Linux " + Systeme.noyau
             }
             LigneListe {
                 id: versions
@@ -200,9 +219,14 @@ Panneau {
                     visible: Systeme.majActive
                     anchors.verticalCenter: parent.verticalCenter
                     petit: true
-                    texte: Systeme.majDisponibles ? "Installer" : "Mettre à jour"
+                    texte: Systeme.majDisponibles ? "Installer" : Systeme.majVerifiable ? "Vérifier" : "Mettre à jour"
                     ton: Systeme.majDisponibles ? "or" : ""
-                    onActive: { Systeme.mettreAJour(); if (!Theme.demo) Bureau.fermer(); }
+                    actif: !Systeme.majVerifie
+                    onActive: {
+                        if (!Systeme.majDisponibles && Systeme.majVerifiable) { Systeme.verifier(); return; }
+                        Systeme.mettreAJour();
+                        if (!Theme.demo) Bureau.fermer();
+                    }
                 }
             }
             LigneListe {
@@ -302,6 +326,7 @@ Panneau {
             verticalLayoutDirection: ListView.BottomToTop
             boundsBehavior: Flickable.StopAtBounds
             model: Fils.messages
+            onContentYChanged: Fils.activite()
             // le plus récent en bas : la liste est lue à l'envers
             delegate: Item {
                 id: bulle
@@ -310,6 +335,7 @@ Panneau {
                 readonly property bool moi: message ? message.moi : false
                 readonly property string texte: message ? message.texte : ""
                 readonly property string etapes: message ? message.etapes : ""
+                readonly property string compo: message ? message.compo || "" : ""
                 readonly property bool enCours: Fils.occupe && index === 0
                 width: fil.width
                 readonly property string repere: message ? message.repere || "" : ""
@@ -330,7 +356,7 @@ Panneau {
                     Matiere { anchors.fill: parent; rayon: 20 }
                     Texte { id: texteDit; x: 16; y: 11; width: parent.width - 32; text: bulle.moi ? bulle.texte : ""; wrapMode: Text.Wrap; elide: Text.ElideNone; font.pixelSize: 14 }
                 }
-                // ce qu'Igor répond : l'œil, les étapes (ce qu'il a fait), puis le texte, brut
+                // ce qu'Igor répond : l'œil, les étapes (ce qu'il a fait), puis sa réponse mise en page (Riche.qml)
                 Oeil { visible: !bulle.moi; y: bulle.haut + 2; taille: 18; pense: bulle.enCours }
                 Column {
                     id: recu
@@ -345,14 +371,15 @@ Panneau {
                         wrapMode: Text.Wrap; elide: Text.ElideNone
                         color: Theme.muet; font.pixelSize: 12; lineHeight: 1.25
                     }
-                    Texte {
+                    Riche {
                         width: parent.width
-                        visible: !(bulle.moi || (bulle.texte === "" && bulle.etapes !== "" && !bulle.enCours))
-                        text: bulle.moi ? "" : (bulle.texte === "" ? "…" : bulle.texte)
-                        wrapMode: Text.Wrap; elide: Text.ElideNone
-                        font.pixelSize: 14
-                        lineHeight: 1.3
-                        color: bulle.message && bulle.message.erreur ? Theme.ambreClair : Theme.texte
+                        visible: !bulle.moi && (bulle.texte !== "" || bulle.compo !== "" || bulle.etapes === "" || bulle.enCours)
+                        texte: bulle.moi ? "" : (bulle.texte === "" && bulle.compo === "" ? "…" : bulle.texte)
+                        compo: bulle.moi ? "" : bulle.compo
+                        enCours: bulle.enCours
+                        couleur: bulle.message && bulle.message.erreur ? Theme.ambreClair : Theme.texte
+                        onPhrase: t => Fils.repondre(t)
+                        onGeste: j => Fils.agir(j)
                     }
                 }
             }
@@ -385,6 +412,7 @@ Panneau {
                 actif: !Fils.occupe && !Fils.charge && Igor.present
                 micro: Voix.possible || Voix.etat !== ""
                 ecoute: Voix.ecoute
+                onTexteChanged: Fils.activite()
                 onValide: t => { Voix.couper(""); vider(); Fils.demander(t); }
                 onVoixDebut: Voix.appui()
                 onVoixFin: { Voix.relache(); prendre(); }
@@ -415,7 +443,7 @@ Panneau {
             invite: "Rechercher"
             icone: "chevron"
             actif: Igor.present
-            onTexteChanged: if (volet.enListe) Fils.lister(texte)
+            onTexteChanged: { Fils.activite(); if (volet.enListe) Fils.lister(texte); }
             onValide: t => { if (Fils.liste.length > 0) Fils.ouvrir(Fils.liste[0].id); }
         }
         Etiquette {

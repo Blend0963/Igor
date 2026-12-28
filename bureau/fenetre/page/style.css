@@ -63,6 +63,28 @@ h1 { font-weight: 400; font-size: 29px; line-height: 1.2; margin: 0; }
 .rien { color: var(--doux); margin: 4px 0; }
 /* ===== fin de la matière commune ===== */
 
+/* ===== le mouvement, le même dans les deux fenêtres (un essai compare) =====
+   Les gestes du mur et du téléphone : ce qu'on presse s'enfonce, ce qui s'allume fond d'un état à l'autre, une liste nouvelle
+   arrive. La liste qui défile s'efface dans ses bords au lieu d'être coupée net (rien ne s'efface quand tout tient). */
+@property --bord-haut { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --bord-bas { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes bords { 0% { --bord-haut: 0px; --bord-bas: 34px; } 12%, 88% { --bord-haut: 34px; --bord-bas: 34px; } 100% { --bord-haut: 34px; --bord-bas: 0px; } }
+@keyframes arrive { from { opacity: 0; transform: translateY(14px); } }
+.b, .pg, .seg button, .inter { transition: transform .16s cubic-bezier(.2, .7, .2, 1), background-color .2s, color .2s, filter .2s, opacity .2s; }
+.pg .ic { transition: transform .2s cubic-bezier(.2, .7, .2, 1), color .2s; }
+.pg:hover .ic { transform: scale(1.12); }
+.b:not(:disabled):active, .pg:active { transform: scale(.96); }
+.pg:active .ic { transform: scale(.9); }
+.inter i { transition: margin-left .26s cubic-bezier(.3, 1.35, .5, 1); }
+.inter:not(:disabled):active i { transform: scale(.86); }
+.defile {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--bord-haut), #000 calc(100% - var(--bord-bas)), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--bord-haut), #000 calc(100% - var(--bord-bas)), transparent);
+}
+@supports (animation-timeline: scroll(self)) { .defile { animation: bords linear both; animation-timeline: scroll(self); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
+/* ===== fin du mouvement ===== */
+
 body { background: var(--fond); color: var(--texte); font: 400 15px/1.3 var(--police); display: flex; overflow: hidden; user-select: none; -webkit-user-select: none; cursor: default; }
 body.vide { background: var(--fond); }
 #menu { width: 216px; flex: none; padding: 22px 14px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; scrollbar-width: none; }
@@ -70,6 +92,19 @@ main { flex: 1; min-width: 0; padding: 22px 24px 24px 10px; display: flex; flex-
 header { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex: none; min-width: 0; }
 #zone { flex: 1; min-height: 0; position: relative; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) 372px; grid-template-rows: 64px minmax(0, 1fr) 116px; }
 .dim { color: var(--doux); }
+
+.titre { display: flex; align-items: baseline; gap: 14px; min-width: 0; }
+#temps { font-size: 16px; white-space: nowrap; }
+/* une seule pièce : pas de rangée de pièces, tout remonte */
+#zone.une { grid-template-rows: minmax(0, 1fr) 116px; }
+#zone.une #alarme { max-height: calc(100% - 132px); }
+
+/* le pavé clair glisse sous l'onglet choisi */
+.seg.glisse { position: relative; }
+.seg.glisse button { position: relative; }
+.seg.glisse button.on { background: none; box-shadow: none; }
+.pave { position: absolute; left: 0; top: 4px; bottom: 4px; border-radius: 18px; background: var(--lait); box-shadow: var(--petit); transition: transform .34s cubic-bezier(.2, .9, .25, 1), width .34s cubic-bezier(.2, .9, .25, 1); }
+.pave.net { transition: none; }
 
 /* les pièces, en haut (la marge laisse respirer le relief quand la rangée défile) */
 #pieces, #gestes { grid-column: 1 / -1; display: grid; grid-auto-flow: column; gap: 12px; overflow-x: auto; scrollbar-width: none; margin: -14px; padding: 14px; min-width: 0; }
@@ -82,9 +117,10 @@ header { min-height: 44px; display: flex; align-items: center; justify-content: 
 
 /* le plan */
 #scene { position: relative; min-width: 0; min-height: 0; border-radius: var(--rayon-carte); overflow: hidden; }
-#maq, #pastilles { position: absolute; inset: 0; }
+#maq, #pastilles, #fond { position: absolute; inset: 0; }
+#fond canvas { display: block; width: 100%; height: 100%; }
 #pastilles { pointer-events: none; }
-#scene.loin #maq { filter: grayscale(1) brightness(.5) blur(1.2px); }
+#scene.loin #maq, #scene.loin #fond { filter: grayscale(1) brightness(.5) blur(1.2px); }
 #scene.loin #maq canvas, #scene.loin .pa { pointer-events: none; }
 .pa { position: absolute; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%; display: grid; place-items: center; background: #3b3b39; box-shadow: var(--haut); pointer-events: auto; touch-action: none; }
 .pa:hover { filter: brightness(1.12); }
@@ -116,7 +152,6 @@ button.nom:focus-visible:after { outline: 2px solid var(--ambre); outline-offset
 .nom b, .nom span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nom b { font-weight: 500; }
 .nom span { color: var(--doux); font-size: 14px; }
-.tu.on { background: var(--braise); }
 .tu.on .tp > .ic { color: var(--ambre-clair); }
 .tu.mort { opacity: .5; }
 .tu.mort .inter { opacity: 1; }
@@ -128,6 +163,27 @@ button.nom:focus-visible:after { outline: 2px solid var(--ambre); outline-offset
 .cur.niveau:before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--p); border-radius: 16px; background: var(--or); }
 .cur.chaud { background: var(--blancs); }
 .cur.chaud:after { content: ""; position: absolute; left: clamp(4px, var(--p), calc(100% - 9px)); top: 0; bottom: 0; width: 5px; margin-left: -2px; background: var(--sur-clair); }
+
+/* les tuiles : s'enfoncent, s'allument en fondu, et leur dessin vit comme au mur */
+#cote .ct, #cote .tu, #cote .rien, #cote .regle { animation: arrive .32s cubic-bezier(.2, .7, .2, 1) backwards; }
+#cote .tu:nth-child(2) { animation-delay: .03s; } #cote .tu:nth-child(3) { animation-delay: .06s; } #cote .tu:nth-child(4) { animation-delay: .09s; } #cote .tu:nth-child(n + 5) { animation-delay: .12s; }
+.tu, .pi, .ge, .pa { transition: transform .16s cubic-bezier(.2, .7, .2, 1), opacity .2s, filter .2s; }
+.tu:has(button:not(:disabled):active), .pi:active, button.ge:active, .pa:active { transform: scale(.97); }
+.tu:before { content: ""; position: absolute; inset: 0; border-radius: var(--rayon-tuile); background: var(--braise); opacity: 0; transition: opacity .3s; pointer-events: none; }
+.tu.on:before { opacity: 1; }
+.tp, .tu .nom b, .tu .nom span { position: relative; }
+.tp > .ic { transition: color .3s, filter .3s, transform .3s; }
+@keyframes tourne { to { transform: rotate(360deg); } }
+@keyframes bat { 50% { transform: scale(1.12); } }
+@keyframes luit { 50% { filter: drop-shadow(0 0 7px rgba(240, 189, 99, .75)); } }
+@keyframes monte { 50% { transform: translateY(-5px); } }
+@keyframes descend { 50% { transform: translateY(5px); } }
+.tu.genre-ventilateur.on .tp > .ic { animation: tourne 2.4s linear infinite; }
+.tu.genre-son.on .tp > .ic { animation: bat 1.4s ease-in-out infinite; }
+.tu.genre-lampe.on .tp > .ic { animation: luit 3s ease-in-out infinite; }
+.tu.part .tp > .ic, .pa.part .ic { animation: bat .7s ease-in-out infinite; }
+.tu.genre-volet.part.monte .tp > .ic { animation: monte .9s ease-in-out infinite; }
+.tu.genre-volet.part.descend .tp > .ic { animation: descend .9s ease-in-out infinite; }
 
 /* la rangée du bas */
 #gestes { grid-auto-columns: minmax(114px, 1fr); }
@@ -194,6 +250,8 @@ button.pg:hover { background: rgba(255, 255, 255, .04); }
   .marque { margin-bottom: 4px; }
   main { padding-top: 16px; padding-bottom: 18px; gap: 14px; }
   #zone { grid-template-rows: 56px minmax(0, 1fr) 92px; }
+  #zone.une { grid-template-rows: minmax(0, 1fr) 92px; }
+  #zone.une #alarme { max-height: calc(100% - 108px); }
   .ge { padding: 14px; }
   .ge span { top: 14px; right: 13px; left: 36px; }
   #alarme { bottom: 108px; max-height: calc(100% - 180px); }
@@ -205,7 +263,8 @@ button.pg:hover { background: rgba(255, 255, 255, .04); }
   main { overflow-y: auto; scrollbar-width: none; padding: 22px 16px 24px 8px; }
   header { flex-wrap: wrap; }
   #zone { flex: none; min-height: calc(100% - 62px); grid-template-columns: minmax(0, 1fr); grid-template-rows: 60px minmax(300px, 46vh) auto 108px; }
+  #zone.une { grid-template-rows: minmax(300px, 46vh) auto 108px; }
   #cote { min-height: 0; }
-  .defile { overflow: visible; }
+  .defile { overflow: visible; -webkit-mask-image: none; mask-image: none; }
   #alarme { width: 372px; max-height: none; }
 }

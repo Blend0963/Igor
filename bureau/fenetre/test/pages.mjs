@@ -6,6 +6,7 @@
 //   NODE_PATH=$(npm root -g) node bureau/fenetre/test/pages.mjs      captures dans bureau/fenetre/banc/captures/pages-*.png
 // Les polices Barlow et Rubik sont celles du dépôt (cartes), ajoutées pour les captures seulement : sur le portable,
 // ce sont celles du système.
+import { quartier } from "./quartier.mjs";
 import { createRequire } from "node:module";
 import { readFileSync, mkdirSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -95,6 +96,7 @@ function fauxService() {
     if (c === "bourse_suivre") { D.valeurs = d.valeurs.map((nom) => D.valeurs.find((v) => v.nom === nom) || { nom, symbole: "INV.T", cours: 12.3, devise: "EUR", variation: 0.4, ouvert: false, mini: [] }); return { ok: true, favoris: d.valeurs }; }
     if (c === "actualites") return { ok: true, themes: D.themes };
     if (c === "telephone") return d.position ? { ok: true, position: { etat: "fraiche", position: { lat: 12.34601, lon: -23.45702, accuracy: 9, at: MAINTENANT } } } : { ok: true, telephone: D.telephone };
+    if (c === "telephone_fond") { const t = D.telephone.position; return S.sansFond ? { ok: false, erreur: "erreur" } : { ok: true, fond: QUARTIER, a: S.fondA || t.at }; }
     if (c === "sonner") { D.telephone.sonne = true; return { ok: true, etat: "sonne" }; }
     if (c === "silence") { D.telephone.sonne = false; return { ok: true }; }
     if (c === "attente") { D.telephone.attente = d.active; return { ok: true, attente: d.active }; }
@@ -110,6 +112,7 @@ function fauxService() {
 }
 
 const navigateur = await chromium.launch();
+const QUARTIER = process.env.IGOR_QUARTIER ? JSON.parse(readFileSync(process.env.IGOR_QUARTIER, "utf8")) : quartier(650, true);
 async function ouvrir(S, document, taille) {
   const contexte = await navigateur.newContext({ viewport: taille || { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-FR", timezoneId: "Europe/Paris" });
   const page = await contexte.newPage(), dehors = [], erreurs = [];
@@ -143,7 +146,9 @@ const capture = async (page, nom) => { await attendre(page, 100); await page.scr
 // Rien ne déborde : ni la page (pas d'ascenseur horizontal), ni un bloc hors de la fenêtre, ni le contenu d'une carte sur
 // le côté. En hauteur, seul ce qui est dans une zone qui défile peut dépasser ; en largeur, rien (sauf ce qui défile de
 // côté exprès : un segment, un bloc de code).
+// L'arrivée d'une page est animée : on mesure la page posée, pas en chemin.
 const deborde = (page) => page.evaluate(() => {
+  document.getAnimations().forEach((x) => { try { x.finish(); } catch (e) { /* une animation sans fin */ } });
   const L = document.documentElement.clientWidth, H = document.documentElement.clientHeight, fautes = [], nom = (e) => e.tagName + "." + e.className;
   if (document.documentElement.scrollWidth > L + 1) fautes.push("page:" + document.documentElement.scrollWidth);
   document.querySelectorAll("#colonne *, #cadre *").forEach((e) => {
@@ -296,6 +301,57 @@ check("F2 renomme le fil", S.depuis(n, "fils", "fil").some((d) => d.commande ===
 await page.evaluate((id) => window.__pont.montrer("fils", id), S.D.fils.find((f) => f.titre.startsWith("Recette")).id); await attendre(page);
 check("« montrer » (un second lancement avec --fil) ouvre ce fil", (await page.locator(".detail .ct > b").innerText()) === "Recette de soupe au potiron");
 check("Conversations : aucune requête sortie, aucune erreur, aucune commande hors de la page", dehors.length === 0 && erreurs.length === 0 && S.refuses.length === 1, { dehors, erreurs, refuses: S.refuses });
+await contexte.close();
+// Une réponse mise en page : tableau, graphes, question, composition.
+S = fauxService();
+const compose = S.D.fils.find((f) => f.titre.startsWith("Recette"));
+const chart = (o) => "```chart\n" + JSON.stringify(o) + "\n```";
+S.D.fils = [compose]; compose.titre = "La maison en chiffres";
+S.D.messages[compose.id] = [
+  { moi: true, texte: "Montre-moi l'électricité de la semaine", a: MAINTENANT, etapes: [] },
+  { moi: false, a: MAINTENANT, etapes: [], texte: "Voici, avec **le détail** :\n\n| Jour | Consommation | Note |\n|---|--:|---|\n| Lundi | 12,4 kWh | *normal* |\n| Mardi | 1 204 kWh | <img src=x onerror=alert(1)> |\n\n" +
+    chart({ type: "bar", title: "Consommation", unit: "kWh", labels: ["Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."], series: [{ name: "Cette semaine", data: [12, 14, 9, 11, 15, 21, 18] }, { name: "Avant", data: [10, 12, 13, 12, null, 17, 16] }] }) + "\n\n" +
+    chart({ type: "chaise", labels: "non" }) + "\n\n```sondage\n" + JSON.stringify({ question: "On continue ?", choix: ["Par pièce", "Par heure"] }) + "\n```" },
+  { moi: false, a: MAINTENANT, etapes: [], texte: "Le reste :", composition: { suite: [{ libelle: "Et hier ?", texte: "Montre-moi hier" }], blocs: [
+    { t: "graphe", titre: "Température", genre: "area", unite: "°", reperes: ["0 h", "6 h", "12 h", "18 h", "24 h"], series: [{ nom: "Dehors", valeurs: [2, 1, 7, null, 3] }, { nom: "Dedans", valeurs: [19, 18.5, 20, 21, 20] }], boutons: [] },
+    { t: "graphe", titre: "Par usage", genre: "pie", unite: "kWh", reperes: ["Chauffage", "Eau", "Cuisine"], series: [{ nom: "", valeurs: [60, 25, 15] }], boutons: [] },
+    { t: "graphe", titre: "Production", genre: "stacked", unite: "kWh", reperes: ["Lun.", "Mar.", "Mer."], series: [{ nom: "Toit", valeurs: [3, 5, 2] }, { nom: "Réseau", valeurs: [9, 7, 11] }], boutons: [] },
+    { t: "graphe", titre: "Une seule courbe", genre: "line", unite: "W", reperes: ["a", "b", "c"], series: [{ nom: "", valeurs: [1000, 2500, 1800] }], boutons: [] },
+    { t: "lignes", titre: "Lampes", grand: "", sous: "", lignes: [{ nom: "Lampe <b>x</b>", detail: "Bureau", etat: "Allumé", actif: true, jeton: "abcdefghijklmnopqrstuv" }, { nom: "Autre", detail: "", etat: "Éteint", actif: false, jeton: "" }], boutons: [] },
+    { t: "inconnu", boutons: [] },
+    { t: "question", question: "Lesquelles ?", multiple: true, choix: [{ texte: "Salon", detail: "2 lampes" }, { texte: "Cuisine", detail: "" }], boutons: [] }] } },
+];
+({ page, dehors, erreurs, contexte } = await ouvrir(S, "fils.html"));
+const m1 = page.locator(".msg.igor").nth(0), m2 = page.locator(".msg.igor").nth(1);
+check("un tableau écrit par Igor devient un tableau, les nombres à droite, rien d'interprété", await m1.locator("thead th").count() === 3 && await m1.locator("tbody tr").count() === 2 && await m1.locator("tbody td.n").count() === 2 && await m1.locator("td em").count() === 1 && (await m1.locator("tbody").innerText()).includes("<img") && await hostile(page) === 0);
+check("un graphe écrit par Igor est dessiné ; un graphe illisible reste du texte", await m1.locator("canvas").count() === 1 && await m1.locator("pre").count() === 1);
+const teintes = (l) => l.evaluate((c) => { const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, v = {}; for (let i = 0; i < d.length; i += 4) if (d[i + 3] === 255) { const k = [d[i], d[i + 1], d[i + 2]].join(); v[k] = (v[k] || 0) + 1; } return v; });
+let vues = await teintes(m1.locator("canvas"));
+check("les deux séries ont leur couleur, et leur nom en légende", vues["201,133,0"] > 200 && vues["25,158,112"] > 200 && (await m1.locator(".legende").innerText()).replace(/\s+/g, " ").includes("Cette semaine"), Object.keys(vues).length);
+check("les quatre autres formes se dessinent aussi", (await Promise.all([0, 1, 2, 3].map(async (i) => Object.entries(await teintes(m2.locator("canvas").nth(i))).reduce((a, [k, v]) => { const [r, g, b] = k.split(","); return a + (r > 180 && g > 115 && g < 140 && b < 25 ? v : 0); }, 0)))).every((x) => x > 40));
+check("le camembert dit ses parts", (await m2.locator(".rond .legende").innerText()).replace(/\s+/g, " ").includes("Chauffage 60 kWh · 60 %"));
+await m1.locator("canvas").scrollIntoViewIfNeeded();
+const boite = await m1.locator("canvas").boundingBox();
+await page.mouse.move(boite.x + boite.width - 20, boite.y + 60);
+check("la souris sur le graphe donne les valeurs du jour", /Dim\. Cette semaine 18\s?kWh Avant 16\s?kWh/.test((await m1.locator(".legende").innerText()).replace(/\s+/g, " ")), await m1.locator(".legende").innerText());
+await page.mouse.move(5, 5);
+await m1.locator(".graphe .titre .b").click();
+check("« Afficher les valeurs » montre les mêmes nombres en tableau", await m1.locator(".graphe tbody tr").count() === 7 && !await m1.locator(".graphe canvas").isVisible() && (await m1.locator(".graphe tbody tr").nth(4).innerText()).includes("–"));
+await m1.locator(".graphe .titre .b").click();
+await page.locator(".msgs").evaluate((e) => { e.scrollTop = 0; }); await capture(page, "fils-compose-1");
+await page.locator(".msgs").evaluate((e) => { e.scrollTop = 620; }); await capture(page, "fils-compose-2");
+await page.locator(".msgs").evaluate((e) => { e.scrollTop = e.scrollHeight; }); await capture(page, "fils-compose-3");
+check("rien ne déborde avec une réponse mise en page", (await deborde(page)).length === 0, await deborde(page));
+n = S.appels.length;
+await m2.locator("button.li").click(); await attendre(page);
+check("une ligne qui commande envoie son seul jeton", JSON.stringify(S.depuis(n, "fils", "fil")) === JSON.stringify([{ page: "fils", commande: "piece_agir", jeton: "abcdefghijklmnopqrstuv" }]) && await m2.locator("button.li").count() === 1, S.depuis(n, "fils", "fil"));
+await m2.locator(".question .choix .b").nth(1).click(); await m2.locator(".question .choix .b").nth(0).click();
+n = S.appels.length; await page.locator(".saisie textarea").fill("mon brouillon");
+await m2.locator(".question > .b").click(); await attendre(page);
+check("une question à plusieurs réponses les envoie ensemble, le brouillon reste", S.depuis(n, "fils", "fil")[0].texte === "Cuisine, Salon" && (await page.locator(".saisie textarea").inputValue()) === "mon brouillon", S.depuis(n, "fils", "fil"));
+n = S.appels.length; await m1.locator(".question .choix .b").first().click(); await attendre(page);
+check("une question simple répond au premier choix, une seule fois", S.depuis(n, "fils", "fil").length === 1 && S.depuis(n, "fils", "fil")[0].texte === "Par pièce" && await m1.locator(".question .choix .b:enabled").count() === 0);
+check("Réponse composée : aucune requête sortie, aucune erreur", dehors.length === 0 && erreurs.length === 0, { dehors, erreurs });
 await contexte.close();
 await autresTailles(fauxService(), "fils.html", "fils");
 
@@ -486,8 +542,14 @@ check("Actualités : un autre thème montre ses titres", await page.locator(".ar
 await page.locator(".themes button").first().click();
 check("Actualités : rien ne déborde", (await deborde(page)).length === 0, await deborde(page));
 await capture(page, "actualites");
-await page.aller("telephone.html");
-check("Téléphone : son état et sa position en chiffres, sans carte", (await page.locator(".lieu").innerText()).includes("12.34567, -23.45678") && (await page.locator(".etat-tel").innerText()).replace(/\s+/g, " ") === "Joignable Batterie 64 % Sonnerie Vibreur Vu il y a 2 min Précision 18 m" && await page.locator("#page canvas, #page img, #page .lieu svg").count() === 0);
+S.sansFond = true; await page.aller("telephone.html"); await attendre(page);
+check("Téléphone : son état et sa position en chiffres, sans fond de carte quand il manque", (await page.locator(".lieu").innerText()).includes("12.34567, -23.45678") && (await page.locator(".etat-tel").innerText()).replace(/\s+/g, " ") === "Joignable Batterie 64 % Sonnerie Vibreur Vu il y a 2 min Précision 18 m" && await page.locator("#page canvas, #page img, #page .lieu svg").count() === 0);
+const teintesDe = (p, ou) => p.evaluate((s) => { const c = document.querySelector(s); if (!c) return 0; const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, v = new Set(); for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 250) v.add(d[i] + "," + d[i + 1] + "," + d[i + 2]); return v.size; }, ou);
+S.sansFond = false; S.fondA = 1; await page.aller("telephone.html"); await attendre(page);
+check("Téléphone : le quartier d'une autre position n'est jamais montré sous celle-ci", await page.locator(".quartier").count() === 0);
+S.fondA = 0; n = S.appels.length; await page.aller("telephone.html"); await attendre(page);
+check("Téléphone : le quartier est peint sous la position, demandé sans aucune coordonnée", await page.locator(".quartier canvas").count() === 1 && await teintesDe(page, ".quartier canvas") > 5 && JSON.stringify(S.appels.slice(n).filter((d) => d.commande === "telephone_fond")) === JSON.stringify([{ page: "telephone", commande: "telephone_fond" }]) && (await page.locator(".coordonnees").innerText()) === "12.34567, -23.45678");
+await capture(page, "telephone-quartier");
 n = S.appels.length; await page.locator(".pile .b", { hasText: "Faire sonner" }).click(); await attendre(page);
 check("Téléphone : « Faire sonner »", S.appels.slice(n)[0].commande === "sonner" && (await page.locator("#mot").innerText()) === "Sonnerie en cours");
 n = S.appels.length; await page.locator(".pile .b", { hasText: "Arrêter la sonnerie" }).click(); await attendre(page);

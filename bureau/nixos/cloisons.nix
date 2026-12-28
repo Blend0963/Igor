@@ -11,6 +11,27 @@
 let
   nav = config.igor.portable.navigateurIsole;
   jet = config.igor.portable.machineJetable;
+  # L'échelle de l'écran où la fenêtre s'ouvre, dans « echelle » ; 1 dans le doute.
+  lireEchelle = ''
+    echelle="''${IGOR_ESSAI_ECHELLE:-$(LC_ALL=C ${pkgs.coreutils}/bin/timeout 2 ${hyprctl} monitors -j 2> /dev/null | ${pkgs.jq}/bin/jq -r '([.[] | select(.focused)] + .)[0].scale' 2> /dev/null)}" || echelle=1
+    printf '%s\n' "$echelle" | LC_ALL=C ${pkgs.gnugrep}/bin/grep -Eqx '[1-4]([.][0-9]{1,9})?' && [ "$(printf '%s\n' "$echelle" | ${pkgs.coreutils}/bin/wc -l)" = 1 ] || echelle=1
+  '';
+  # Ce qui tourne DANS les cloisons, et rien d'autre : c'est cela, et cela seul, que cloisons-maj.nix renouvelle chaque
+  # jour. Les commandes, cage, bubblewrap, slirp4netns et le pare-feu restent ceux du système (votre accord, igor-maj).
+  interieurs = {
+    navigateur = pkgs.writeShellScriptBin "igor-navigateur-interieur" ''exec ${dedans} ${lib.escapeShellArgs nav.commande} "$@"'';
+    jetable = pkgs.writeShellScriptBin "igor-jetable-interieur" "exec ${lanceurVm}";
+  };
+  # Pose « interieur » : la version renouvelée si elle a été faite pour CE système, sinon celle du système.
+  choisirInterieur = nom: let brut = interieurs.${nom}; programme = "igor-${nom}-interieur"; in ''
+    interieur=${brut}/bin/${programme}
+    ${lib.optionalString config.igor.portable.cloisons.majAutomatique ''
+      neuf="$(${pkgs.coreutils}/bin/readlink ${config.igor.portable.cloisons.dossierMaj}/${baseNameOf (builtins.unsafeDiscardStringContext "${brut}")} 2> /dev/null)" || neuf=""
+      if printf '%s\n' "$neuf" | LC_ALL=C ${pkgs.gnugrep}/bin/grep -Eqx '/nix/store/[0-9a-z]{32}-${programme}' && [ -x "$neuf/bin/${programme}" ]; then
+        interieur="$neuf/bin/${programme}"
+      fi
+    ''}
+  '';
   clavier = config.igor.bureau.clavier; # le navigateur isolé et la machine jetable ont le même clavier que le bureau
   cage = pkgs.callPackage ./cage { }; # retouché : il dessine à l'échelle de l'écran, et la fenêtre a un nom
   hyprctl = "${config.programs.hyprland.package}/bin/hyprctl";
@@ -116,7 +137,7 @@ let
     # Le son : seul le tuyau entre dans la cloison (jamais la prise de PipeWire).
     son="''${IGOR_NAVIGATEUR_SON:-}"
     if [ -n "$son" ] && [ ! -p "$son" ]; then son=""; fi
-
+    ${choisirInterieur "navigateur"}
     exec ${lib.getExe pkgs.bubblewrap} \
       --unshare-all --share-net --die-with-parent --new-session --clearenv \
       --hostname navigateur-isole \
@@ -156,7 +177,7 @@ let
       --setenv LOCALE_ARCHIVE /run/current-system/sw/lib/locale/locale-archive \
       --setenv LANG "''${LANG:-fr_FR.UTF-8}" \
       --setenv XCURSOR_SIZE "''${XCURSOR_SIZE:-24}" \
-      -- ${dedans} ${lib.escapeShellArgs nav.commande} "$@"
+      -- "$interieur" "$@"
   '';
   # Le premier programme DANS la cloison : il range les téléchargements dans le seul dossier prévu pour eux, puis
   # devient le navigateur. Ce fichier s'écrit ici, dedans, et jamais avant d'entrer : le profil appartient au
@@ -200,6 +221,7 @@ let
     ecran="''${WAYLAND_DISPLAY:-wayland-0}"
     case "$ecran" in */*) echo "igor-navigateur-banque : écran Wayland inattendu." >&2; exit 1 ;; esac
     [ -S "$courant/$ecran" ] || { echo "igor-navigateur-banque : pas d'écran Wayland (à lancer depuis le bureau)." >&2; exit 1; }
+    ${config.igor.portable.cloisons.avertirMaj}
     umask 077
     mkdir -p "$base/profil" "$base/Téléchargements"
     # Rien n'est écrit dans le profil depuis l'extérieur. Et un profil où le navigateur aurait remplacé un dossier
@@ -236,8 +258,7 @@ let
     # Le compositeur du navigateur : une fenêtre de votre bureau. Lui parle au bureau (dont la prise lui est donnée
     # par son chemin complet) ; le navigateur ne parle qu'à lui. Son dossier de session est « $etat » : sa prise y naît.
     # Il dessine à l'échelle de l'écran où il s'ouvre (sinon le bureau étire l'image, et tout est flou). 1 dans le doute.
-    echelle="''${IGOR_ESSAI_ECHELLE:-$(LC_ALL=C ${pkgs.coreutils}/bin/timeout 2 ${hyprctl} monitors -j 2> /dev/null | ${pkgs.jq}/bin/jq -r '([.[] | select(.focused)] + .)[0].scale' 2> /dev/null)}" || echelle=1
-    case "$echelle" in [1-4]|[1-4].[0-9]*) ;; *) echelle=1 ;; esac
+    ${lireEchelle}
     code=0
     ${pkgs.coreutils}/bin/env -u DISPLAY -u WAYLAND_SOCKET \
       IGOR_ECHELLE="$echelle" IGOR_NOM_FENETRE=igor-navigateur-isole \
@@ -343,6 +364,12 @@ let
   # LIMITES : une faille de QEMU, de virtiofsd ou de KVM donne le bac, pas votre session ; il faut encore sortir du
   # bac (même noyau : une faille du noyau en sort). Le trafic de la machine sort PAR LE TUNNEL de la maison quand il
   # est monté : le site visité voit l'adresse de la maison.
+  # Le navigateur de la machine jetable : Mullvad Browser (celui du projet Tor, sans Tor). Tous ses utilisateurs se
+  # ressemblent, ce que l'on veut pour un lien douteux ; il ne garde rien d'une fois sur l'autre, comme la machine.
+  # Fermer le navigateur éteint la machine : rien d'autre n'y tourne.
+  #
+  # LA NETTETÉ : QEMU montre les points de la machine un pour un (jamais étirés) ; la machine prend la taille de sa
+  # fenêtre et l'échelle de l'écran où elle s'ouvre (dite au démarrage par « igor.echelle= »).
   invitee = pkgs.nixos ({ modulesPath, pkgs, lib, ... }: {
     imports = [ "${modulesPath}/virtualisation/qemu-vm.nix" ];
 
@@ -371,7 +398,14 @@ let
     # Un compte sans mot de passe ni droit d'administrateur, ouvert tout seul sur un bureau minimal.
     users.users.jetable = { isNormalUser = true; description = "Machine jetable"; };
     security.sudo.enable = false;
+    security.polkit.enable = true; # le compte peut éteindre SA machine (à la fermeture du navigateur), rien de plus
     hardware.graphics.enable = true;
+    # Le bureau attend que la carte graphique soit confiée à la session (logind) : ouvert trop tôt, il échoue, et après
+    # cinq échecs rapprochés systemd renonce : la fenêtre resterait noire. Au bout d'une minute, on essaie quand même.
+    systemd.services.greetd.preStart = ''
+      until [ "$(${pkgs.systemd}/bin/loginctl show-seat seat0 -P CanGraphical 2>/dev/null)" = yes ] || [ "$SECONDS" -ge 60 ]; do sleep 0.1; done
+    '';
+    systemd.services.greetd.serviceConfig.TimeoutStartSec = 180;
     services.greetd = {
       enable = true;
       settings.default_session = {
@@ -379,24 +413,38 @@ let
         # Rendu logiciel (pas besoin d'accélération) ; et l'on n'attend pas le clavier ni la souris pour démarrer :
         # ils sont reconnus dès qu'ils se présentent.
         command = "${pkgs.coreutils}/bin/env WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 XKB_DEFAULT_LAYOUT=${lib.escapeShellArg clavier.disposition} XKB_DEFAULT_VARIANT=${lib.escapeShellArg clavier.variante} ${pkgs.labwc}/bin/labwc -s ${pkgs.writeShellScript "jetable-accueil" ''
+          export PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.gnugrep pkgs.gnused pkgs.wlr-randr ]}:"$PATH"
+          param() { sed -n "s/^\(.* \)\{0,1\}igor[.]$1=\([0-9.]*\)\( .*\)\{0,1\}$/\2/p" /proc/cmdline; }
+          echelle="$(param echelle)"; case "$echelle" in [1-4]|[1-4].[0-9]*) ;; *) echelle=1 ;; esac
+          # La taille de la fenêtre, suivie quand elle change (la carte virtuelle l'annonce).
+          ( vu=""
+            while sleep 0.5; do
+              for c in /sys/class/drm/card*-*; do [ "$(cat "$c/status" 2>/dev/null)" = connected ] && break; done
+              taille="$(head -n 1 "$c/modes" 2>/dev/null)"; [ -n "$taille" ] && [ "$taille" != "$vu" ] || continue
+              sortie="$(basename "$c")"
+              wlr-randr --output "''${sortie#card*-}" --custom-mode "$taille" --scale "$echelle" > /dev/null 2>&1 && vu="$taille"
+            done ) &
+          naviguer() { ${lib.getExe pkgs.mullvad-browser} "$@" || true; exec ${pkgs.systemd}/bin/systemctl poweroff; }
           # Un lien à visiter : relu et revérifié ici, donné tel quel au navigateur (jamais à un interpréteur).
           if [ -f /echange/${fichierLien} ]; then
             lien=""; IFS= read -r lien < /echange/${fichierLien} || true
             if [ "''${#lien}" -le ${toString longueurLien} ] && printf '%s\n' "$lien" | LC_ALL=C ${pkgs.gnugrep}/bin/grep -Eqx -e ${lib.escapeShellArg motifLien} \
               && [ "$(printf '%s\n' "$lien" | ${pkgs.coreutils}/bin/wc -l)" = 1 ]; then
-              exec ${pkgs.firefox}/bin/firefox --no-remote --private-window "$lien"
+              naviguer "$lien"
             fi
             exit 1
           fi
           # Le dossier d'échange ; s'il ne contient qu'un fichier, il s'ouvre aussi.
           set -- /echange/*
+          # Une machine avec Internet et sans fichier : le navigateur, tout de suite.
+          if [ "$(param reseau)" = 1 ] && [ ! -e "$1" ]; then naviguer; fi
           ${pkgs.pcmanfm}/bin/pcmanfm /echange &
           if [ "$#" = 1 ] && [ -f "$1" ]; then ${pkgs.xdg-utils}/bin/xdg-open "$1" & fi
           wait
         ''}";
       };
     };
-    environment.systemPackages = [ pkgs.pcmanfm pkgs.zathura pkgs.imv pkgs.mousepad pkgs.xdg-utils pkgs.foot pkgs.firefox ] ++ jet.paquets pkgs;
+    environment.systemPackages = [ pkgs.pcmanfm pkgs.zathura pkgs.imv pkgs.mousepad pkgs.xdg-utils pkgs.foot pkgs.mullvad-browser ] ++ jet.paquets pkgs;
     xdg.mime.defaultApplications = {
       "application/pdf" = "org.pwmt.zathura.desktop";
       "image/png" = "imv.desktop";
@@ -404,6 +452,7 @@ let
       "image/gif" = "imv.desktop";
       "image/webp" = "imv.desktop";
       "text/plain" = "org.xfce.mousepad.desktop";
+      "text/html" = "mullvad-browser.desktop";
     };
     fonts.packages = [ pkgs.dejavu_fonts ];
     networking.firewall.enable = true;
@@ -418,7 +467,7 @@ let
   motifLien = "https?://[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(:[0-9]{1,5})?([/?#][]A-Za-z0-9._~:/?#@!$&()*+,;=%[-]*)?";
 
   # Ce que QEMU reçoit toujours : le moins de périphériques possible, et son propre filtre d'appels système.
-  optionsQemu = "-display gtk -serial none -parallel none -monitor none -audio none -sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny";
+  optionsQemu = "-vga virtio -display gtk,zoom-to-fit=off,show-menubar=off -serial none -parallel none -monitor none -audio none -sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny";
   carteReseau = "-nic user,model=virtio-net-pci,ipv6=off";
 
   # Les destinations refusées à la machine jetable (IPv4 ; toute l'IPv6 l'est aussi).
@@ -456,6 +505,7 @@ let
     else
       reseau="--unshare-net"; options="${optionsQemu}"; noms=""
     fi
+    ${choisirInterieur "jetable"}
     exec ${lib.getExe pkgs.bubblewrap} \
       --unshare-user --unshare-ipc --unshare-pid --unshare-uts --unshare-cgroup-try $reseau \
       --uid "$IGOR_JETABLE_UID" --gid "$IGOR_JETABLE_GID" \
@@ -483,7 +533,8 @@ let
       --setenv USE_TMPDIR 1 \
       --setenv IGOR_JETABLE_ECHANGE /echange \
       --setenv QEMU_OPTS "$options" \
-      -- ${lanceurVm}
+      --setenv QEMU_KERNEL_PARAMS "igor.echelle=$IGOR_ECHELLE igor.reseau=$([ "$IGOR_JETABLE_RESEAU" = oui ] && echo 1 || echo 0)" \
+      -- "$interieur"
   '';
   # Dans le réseau à part (où ce programme a tous les droits, et le bac aucun) : attendre que slirp4netns ait
   # branché le réseau, charger le pare-feu, puis seulement lancer le bac. Si le pare-feu ne se charge pas : rien.
@@ -574,6 +625,7 @@ let
     if [ -L "$cloisons" ]; then echo "igor-jetable : « $cloisons » est un lien : rien n'est lancé." >&2; exit 1; fi
     ${pkgs.coreutils}/bin/mkdir -p -m 700 "$cloisons"
     session="$(${pkgs.coreutils}/bin/mktemp -d "$cloisons/jetable.XXXXXXXX")"
+    if [ "$reseau" = oui ]; then : > "$session/reseau"; fi      # « igor-machines » dit laquelle est ouverte
     ${pkgs.coreutils}/bin/mkdir "$t/echange" "$t/vm"
     if [ $# = 1 ]; then
       # Une COPIE (jamais l'original, jamais un lien), que même ce compte ne peut plus modifier.
@@ -583,12 +635,14 @@ let
     # Lisible de la machine quel que soit son compte, modifiable par personne ; le dossier parent reste à nous seuls.
     ${pkgs.coreutils}/bin/chmod -R a+rX,a-w -- "$t/echange"
 
+    ${config.igor.portable.cloisons.avertirMaj}
     [ -w /dev/kvm ] || echo "igor-jetable : pas d'accélération (KVM) : la machine sera très lente." >&2
     if [ "$reseau" = oui ]; then
       echo "igor-jetable : réseau ouvert pour cette machine, vers l'extérieur seulement (ni le portable, ni la maison)." >&2
     fi
+    ${lireEchelle}
     # Rien de l'environnement ne passe : le bac repart d'un environnement vide. cage est le compositeur de la machine.
-    ${pkgs.coreutils}/bin/env -u DISPLAY -u WAYLAND_SOCKET IGOR_NOM_FENETRE=igor-machine-jetable \
+    ${pkgs.coreutils}/bin/env -u DISPLAY -u WAYLAND_SOCKET IGOR_NOM_FENETRE=igor-machine-jetable IGOR_ECHELLE="$echelle" IGOR_POINTS=1 \
       WLR_BACKENDS=wayland XDG_RUNTIME_DIR="$session" WAYLAND_DISPLAY="$courant/$ecran" \
       IGOR_ECRAN_BUREAU="$courant/$ecran" IGOR_JETABLE_TRAVAIL="$t" IGOR_JETABLE_RESEAU="$reseau" \
       IGOR_JETABLE_UID="$uid" IGOR_JETABLE_GID="$(${pkgs.coreutils}/bin/id -g)" \
@@ -734,6 +788,12 @@ in
       default = { };
       description = "Ce que la machine jetable reçoit de QEMU, d'après sa configuration évaluée (pour les essais).";
     };
+    cloisons.interieurs = lib.mkOption {
+      internal = true;
+      type = lib.types.attrsOf lib.types.package;
+      default = { };
+      description = "Ce qui tourne dans les cloisons : la seule chose que la mise à jour quotidienne renouvelle.";
+    };
     cloisons.commandes = lib.mkOption {
       internal = true;
       type = lib.types.attrsOf lib.types.package;
@@ -743,6 +803,7 @@ in
   };
 
   config = lib.mkMerge [
+    { igor.portable.cloisons.interieurs = interieurs; }
     { igor.portable.cloisons.commandes = { inherit navigateur jetable pressePapiers jetableLien reglesReseau; }; }
     {
       igor.portable.cloisons.invitee = {

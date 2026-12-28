@@ -24,7 +24,9 @@ var colonnes = [
         ["Déplacer à la souris", ["Super", "Clic"]],
         ["Redimensionner", ["Super", "Clic droit"]],
         ["Fermer", ["Super", "Q"]],
-        ["Changer d'espace", ["Trois doigts"]]
+        ["Changer d'espace", ["Trois doigts", "Côté"]],
+        ["Lanceur", ["Trois doigts", "Haut"]],
+        ["Fermer, ou réglages rapides", ["Trois doigts", "Bas"]]
     ] },
     { titre: "Système", lignes: [
         ["Terminal", ["Super", "Entrée"]],

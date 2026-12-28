@@ -3,6 +3,7 @@
 #
 #   igor-maj              dans un terminal : montre ce qui change, demande confirmation, puis met à jour
 #   igor-maj --verifier   regarde seulement si des mises à jour existent (ne change rien)
+#   igor-maj --verifier --maintenant   le même relevé, sans attendre le lendemain (l'unité lancée par « Vérifier »)
 #   igor-maj --avis       la notification locale, si le dernier relevé en annonce (lancée par un minuteur)
 #
 # Ce fichier n'est pas lancé tel quel sur le portable : maj.nix l'enveloppe, avec un PATH fixe et les chemins
@@ -125,7 +126,7 @@ ecrire_etat() { # verifie depuis empreinte non-suivies noms…
     umask 022
     jq -cn --argjson verifie "$verifie" --argjson depuis "$depuis" --arg verrou "$marque" --argjson non "$non_suivies" \
         '{version: 1, verifie: $verifie, depuis: $depuis, entrees: $ARGS.positional, nonSuivies: $non, verrou: $verrou}' --args "$@" \
-        > "$ETAT.nouveau" && mv -f "$ETAT.nouveau" "$ETAT"
+        > "$ETAT.nouveau.$$" && mv -f "$ETAT.nouveau.$$" "$ETAT" # $$ : le relevé du jour et celui demandé peuvent se croiser
 }
 
 # Du relevé précédent : « verifie depuis verrou nombre » ("-" : rien).
@@ -133,14 +134,14 @@ ancien_etat() {
     jq -r 'select(.version == 1) | [(.verifie // "-"), (.depuis // "-"), (.verrou // "-"), (.entrees | length)] | map(tostring) | join(" ")' "$1" 2> /dev/null
 }
 
-verifier() {
-    local maintenant marque verifie="-" depuis="-" verrou="-" nombre=0 code
+verifier() { # [oui] : même si le dernier relevé est récent
+    local forcer="${1:-}" maintenant marque verifie="-" depuis="-" verrou="-" nombre=0 code
     maintenant="$(date +%s)"
     marque="$(empreinte)"
     if [ -n "$ETAT" ] && [ -f "$ETAT" ]; then
         read -r verifie depuis verrou nombre <<< "$(ancien_etat "$ETAT")"
         # Une fois par jour au plus : un relevé réussi, récent, du même verrou, n'est pas refait.
-        if [ "${verrou:-}" = "$marque" ] && printf '%s' "${verifie:-}" | grep -Eqx '[0-9]{1,12}' \
+        if [ -z "$forcer" ] && [ "${verrou:-}" = "$marque" ] && printf '%s' "${verifie:-}" | grep -Eqx '[0-9]{1,12}' \
             && [ $((maintenant - verifie)) -ge 0 ] && [ $((maintenant - verifie)) -lt "$PAS_AVANT" ]; then
             return 0
         fi
@@ -402,8 +403,10 @@ mettre_a_jour() {
 case "${1:-}" in
     "") [ $# -eq 0 ] || { erreur "Usage : igor-maj [--verifier]"; exit 2; }
         mettre_a_jour ;;
-    --verifier) [ $# -eq 1 ] || { erreur "Usage : igor-maj [--verifier]"; exit 2; }
-        verifier ;;
+    --verifier)
+        if [ $# -eq 2 ] && [ "$2" = --maintenant ]; then verifier oui
+        elif [ $# -eq 1 ]; then verifier
+        else erreur "Usage : igor-maj [--verifier]"; exit 2; fi ;;
     --avis) [ $# -eq 1 ] || exit 2
         avis ;;
     *) erreur "Usage : igor-maj              montre ce qui change, demande confirmation, met à jour"

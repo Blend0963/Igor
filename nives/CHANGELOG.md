@@ -1,3 +1,28 @@
+## 0.122.0 — Le portable : réponses mises en page, fonds de carte et machines à jour
+
+Le cœur d'Igor, igor-geo (la carte) et le bureau du portable : mettez les trois à jour.
+
+- **Les réponses d'Igor sont mises en page**, dans les conversations comme dans le volet : titres, listes, tableaux et graphes (courbe, barres, parts). Un bouton montre les valeurs d'un graphe.
+- **Igor compose ses réponses sur le portable, comme au mur** : des blocs, des questions avec leurs réponses à toucher, des boutons. Survolez un bouton pour lire ce qu'il fera. Un geste sensible (serrure, alarme, portail) ne part jamais d'ici.
+- **Un fond de carte aux couleurs d'Igor** : votre quartier sous le plan de la page Maison, et les rues autour de votre téléphone dans la page Téléphone. Le portable n'envoie aucune position : c'est Igor qui choisit le lieu. Si votre carte de secours ne couvre pas la zone, igor-geo lit les morceaux qui manquent chez Protomaps, qui voit alors la zone (à un kilomètre près), jamais l'adresse. Sans carte, les pages restent comme avant.
+- **La page Maison avec une seule pièce** : plus de rangée « Toutes », le plan remonte et la liste n'est plus coupée.
+- **Des animations** quand vous changez d'onglet et quand vous touchez une lampe, un volet ou une ambiance.
+- **Trois doigts sur le pavé tactile** : vers le haut, le lanceur ; vers le bas, ce qui est ouvert se referme, sinon les réglages rapides. À gauche et à droite, rien ne change.
+- **Un panneau « Machines virtuelles »** (Super + O) : une carte par machine, avec ce qu'elle atteint (Internet, la maison, vos fichiers), si ses données sont conservées et si elle est ouverte. On y choisit un fichier à ouvrir dans une machine jetable, ou une image ISO à installer. En haut, l'état des mises à jour automatiques.
+- **Un lien ouvert dans une machine jetable passe par Mullvad Browser**, et la machine s'affiche avec tous les points de l'écran : le texte n'est plus flou.
+- **La machine jetable et le navigateur isolé se mettent à jour seuls**, chaque jour, sur secteur. Ce qui les enferme attend votre accord, comme le reste du portable. Whonix et les machines que vous gardez se mettent à jour par leur propre système.
+- **Le volet d'Igor revient seul à son accueil** : au bout de deux minutes sans un geste dans une conversation ou dans la liste, ou une minute après l'avoir refermé. Jamais pendant qu'Igor répond, écoute ou parle, ni volet ouvert avec un message commencé. La conversation n'est pas perdue : elle reste à un clic.
+- **NixOS et son noyau, dans le volet** (groupe « Système ») : leurs versions, un bouton « Vérifier » qui cherche les mises à jour tout de suite, et « Installer » quand il y en a, avec ce qui change (NixOS, Igor). Rien ne s'installe sans votre accord ni votre mot de passe.
+- **F12** : un enregistrement refusé dit maintenant pourquoi, et la raison va au journal d'Igor.
+- **Les notifications d'Igor retrouvent leur apparence** à l'ouverture de la session, et « Coûts » a son logo dans le lanceur.
+
+## 0.121.0 — Relancer le tunnel d'internet depuis l'onglet Réseau
+
+Le cœur d'Igor et l'intégration (les cartes) : mettez les deux à jour.
+
+- **Un bouton pour relancer le tunnel d'internet**, sur la carte du routeur (onglet Réseau) et au mur (Machines, puis Réseau, onglets Éléments et Internet). Il apparaît seul dès qu'un script de Home Assistant nommé `script.relancer_tunnel` existe (`relancer_vpn` et `relancer_wireguard` marchent aussi). Il demande confirmation, montre que la relance est en cours, et dit quand a eu lieu la dernière, automatique comprise.
+- **Proxmox par l'intégration de HACS** (`proxmoxve_custom`) est reconnu : le processeur et la mémoire des machines s'affichent au mur et sur la carte Proxmox.
+
 ## 0.120.1 — Bourse : la valeur des fonds non cotés
 
 Le cœur d'Igor et le bureau du portable : mettez les deux à jour. Rien à changer dans vos valeurs suivies.

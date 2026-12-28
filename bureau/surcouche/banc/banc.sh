@@ -9,9 +9,10 @@
 # panneau : barre (rien d'ouvert), volet, conversation, rapide, indicateur, lanceur, notifs, aide, heure ;
 #           volet-fil : une conversation pendant qu'Igor répond ; volet-fils : la liste des conversations ;
 #           lanceur : la recherche (« bureau » tapé) ; lanceur-accueil : ses six catégories (croquis 226) ;
-#           lanceur-applis, lanceur-maison, lanceur-machines (Super + O), lanceur-reglages, lanceur-fichiers, lanceur-conversations : les catégories ;
+#           lanceur-applis, lanceur-maison, lanceur-reglages, lanceur-fichiers, lanceur-conversations : les catégories ;
 #           voix : le volet pendant qu'Igor écoute (témoin de micro dans la barre, œil ouvert) ;
 #           volet-parle : la conversation générale, la réponse lue à voix haute (« Arrêter ») ;
+#           volet-compose-haut, volet-compose : des réponses mises en page (tableau, graphes, liste, boutons) ;
 #           reglage : le volet avec la glissière de la lampe ;
 #           rapide-wifi, rapide-wifi-cle (le mot de passe), rapide-bluetooth : les listes ouvertes par la flèche des tuiles (croquis 220) ;
 #           volet-petit : le volet sur un écran de 1280×720, où son contenu dépasse (indice de défilement).
@@ -33,7 +34,7 @@ ici="$(cd "$(dirname "$0")" && pwd)"
 surcouche="$(dirname "$ici")"
 
 if [ "${1:-}" = "tout" ]; then
-    for p in barre barre-son-fort barre-son-zero barre-cable rapide-cable rapide-eveil barre-pile-80 barre-pile-15 barre-pile-7 barre-pile-45c barre-tunnel-essai notifs-tunnel barre-hors-tunnel volet volet-petit conversation volet-fil volet-fils rapide rapide-wifi rapide-wifi-cle rapide-bluetooth rapide-tunnel rapide-hors-tunnel rapide-whonix rapide-ecrans rapide-ecrans-essai rapide-ecrans-trois rapide-son barre-whonix-attente barre-whonix-recale barre-whonix-bloquee barre-whonix-arret indicateur lanceur lanceur-accueil lanceur-applis lanceur-maison lanceur-machines lanceur-reglages lanceur-fichiers lanceur-conversations notifs aide heure voix reglage volet-maj volet-maj-pause volet-parle notif-maj autorisation-doigt autorisation-doigt-rate autorisation-passe autorisation-passe-rate autorisation-usb autorisation-commande; do
+    for p in barre barre-son-fort barre-son-zero barre-cable rapide-cable rapide-eveil barre-pile-80 barre-pile-15 barre-pile-7 barre-pile-45c barre-tunnel-essai notifs-tunnel barre-hors-tunnel volet volet-petit conversation volet-fil volet-fils rapide rapide-wifi rapide-wifi-cle rapide-bluetooth rapide-tunnel rapide-hors-tunnel rapide-whonix rapide-ecrans rapide-ecrans-essai rapide-ecrans-trois rapide-son barre-whonix-attente barre-whonix-recale barre-whonix-bloquee barre-whonix-arret indicateur lanceur lanceur-accueil lanceur-applis lanceur-maison machines lanceur-reglages lanceur-fichiers lanceur-conversations notifs aide heure voix reglage volet-compose volet-compose-haut volet-maj volet-maj-pause volet-parle notif-maj autorisation-doigt autorisation-doigt-rate autorisation-passe autorisation-passe-rate autorisation-usb autorisation-commande; do
         bash "$0" "$p" "$ici/captures/$p.png" || exit 1
     done
     exit 0
