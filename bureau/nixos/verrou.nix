@@ -99,7 +99,7 @@ let
     ${piece { nom = "champ"; cote = 56; x = -35; y = -9; }}
     ${piece { nom = "ouvrir"; cote = 56; x = 177; y = -9; clic = "${pkgs.wtype}/bin/wtype -k Return"; }}
     ${lib.optionalString empreinte (piece { nom = "empreinte"; cote = 64; x = 0; y = -103; })}
-    # Veille, redémarrer, éteindre : ce que fait déjà le bouton de la machine. Rien d'autre ne se commande d'ici.
+    # Veille, redémarrer, éteindre : au premier clic, sans question (hyprlock n'en pose pas). Rien d'autre ne se commande d'ici.
     ${piece { nom = "veille"; cote = 44; x = -146; y = 6; h = "right"; v = "bottom"; clic = "${systemctl} suspend"; }}
     ${piece { nom = "redemarrer"; cote = 44; x = -88; y = 6; h = "right"; v = "bottom"; clic = "${systemctl} reboot"; }}
     ${piece { nom = "eteindre"; cote = 44; x = -30; y = 6; h = "right"; v = "bottom"; clic = "${systemctl} poweroff"; }}

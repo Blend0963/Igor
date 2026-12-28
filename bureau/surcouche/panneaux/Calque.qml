@@ -68,6 +68,7 @@ PanelWindow {
             x: parent.width - width - Theme.marge
             y: Theme.sousBarre
             width: 388
+            hauteurMax: parent.height - Theme.sousBarre - Theme.marge
         }
         Lanceur {
             id: lanceur
@@ -94,6 +95,7 @@ PanelWindow {
             x: Math.round((parent.width - width) / 2)
             y: Theme.sousBarre
             width: Math.min(1180, parent.width - 40)
+            hauteurMax: parent.height - Theme.sousBarre
         }
     }
 }

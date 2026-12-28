@@ -40,11 +40,14 @@
   function rangDe(f) { var i = CATEGORIES.findIndex(function (c) { return c[0] === f.categorie; }); return i < 0 ? 99 : i; }
 
   function dessiner() {
+    // Une saisie ouverte est gardée telle quelle (son texte, le curseur) quand la liste se redessine : une recherche, par exemple.
+    if (dom.saisie && dom.saisie.pour !== etat.ouvert) dom.saisie = null;
+    var tenu = dom.saisie && dom.saisie.boite.contains(document.activeElement) ? document.activeElement : null, neuve = !dom.saisie;
     var g = I.vider(dom.categories), l = I.vider(dom.liste);
     [["", "Tout", etat.faits.length]].concat(CATEGORIES.map(function (c) { return [c[0], c[1], etat.faits.filter(function (f) { return f.categorie === c[0]; }).length]; }), [[OUBLIES, "Oubliés", etat.oublies.length]]).forEach(function (c) {
       g.appendChild(I.ligne({ nom: c[1], droite: String(c[2]), classe: "sel nu", choisie: etat.categorie === c[0], action: function () { etat.categorie = c[0]; etat.ouvert = null; dessiner(); } }));
     });
-    if (etat.ouvert === "nouveau") l.appendChild(saisie(null));
+    if (etat.ouvert === "nouveau") l.appendChild(gardee(null));
     if (etat.categorie === OUBLIES) {
       if (!etat.oublies.length) l.appendChild(I.rien("Aucun souvenir"));
       etat.oublies.forEach(function (f) {
@@ -56,8 +59,9 @@
     }
     var vus = etat.faits.filter(function (f) { return !etat.categorie || f.categorie === etat.categorie; }).sort(function (a, b) { return rangDe(a) - rangDe(b); });
     if (!vus.length && etat.ouvert !== "nouveau") l.appendChild(I.rien(etat.q ? "Aucun résultat" : "Aucun souvenir"));
-    vus.forEach(function (f) { l.appendChild(etat.ouvert === f.id ? saisie(f) : souvenir(f)); });
-    var c = l.querySelector(".saisir input"); if (c) c.focus();
+    vus.forEach(function (f) { l.appendChild(etat.ouvert === f.id ? gardee(f) : souvenir(f)); });
+    if (tenu && tenu.isConnected) tenu.focus();
+    else if (neuve && dom.saisie) dom.saisie.boite.querySelector("input").focus();
   }
   function souvenir(f) {
     var modifier = I.bouton("", "", function () { etat.ouvert = f.id; dessiner(); }, "crayon"), supprimer = I.deuxTemps(I.bouton("", "", null, "corbeille"), "Supprimer ?", function () {
@@ -68,12 +72,13 @@
     l.title = I.ilYA(f.a); l.querySelector("b").classList.add("lisible");
     return l;
   }
+  function gardee(f) { if (!dom.saisie) dom.saisie = { pour: etat.ouvert, boite: saisie(f) }; return dom.saisie.boite; }
   // Le même champ pour ajouter et pour modifier : le texte, sa catégorie, Enregistrer.
   function saisie(f) {
     var c = I.champ("text", "", "Souvenir"), s = I.liste(CATEGORIES, f ? f.categorie : CATEGORIES.some(function (x) { return x[0] === etat.categorie; }) ? etat.categorie : "preference");
     c.value = f ? f.texte : ""; c.maxLength = 500; c.setAttribute("aria-label", "Souvenir");
     function fermer() { etat.ouvert = null; dessiner(); }
-    function enregistrer() {
+    var enregistrer = I.unique(function () {
       var t = c.value.trim();
       if (!f) {
         if (t.length < 2) return c.focus();
@@ -84,8 +89,8 @@
       if (s.value !== f.categorie) a.categorie = s.value;
       etat.ouvert = null;
       if (!a.texte && !a.categorie) return dessiner();
-      I.demander("memoire_corriger", a).then(function (r) { if (!r.ok) I.erreur(r); else I.dire("Souvenir modifié", "bon"); charger(); });
-    }
+      return I.demander("memoire_corriger", a).then(function (r) { if (!r.ok) I.erreur(r); else I.dire("Souvenir modifié", "bon"); charger(); });
+    });
     c.addEventListener("keydown", function (ev) { if (ev.key === "Enter") enregistrer(); if (ev.key === "Escape") { ev.stopPropagation(); fermer(); } });
     return el("div", "form saisir", null, [c, el("div", "act", null, [el("span", "choix", null, [s, I.ic("droite")]), I.bouton("Annuler", "", fermer), I.bouton("Enregistrer", "or", enregistrer)])]);
   }

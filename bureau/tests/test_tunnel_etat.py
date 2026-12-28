@@ -234,7 +234,7 @@ def test_sans_coupe_circuit_ni_bouton_ni_promesse(banc):
         (banc.t / "bin" / nom).unlink()
     banc.essai_qui_dure(3)
     banc.lancer("--avis", 3)
-    assert banc.notifs() == ["-a|Igor · système|-u|critical|Tunnel déconnecté|Internet est bloqué. Reconnexion en cours.|"]
+    assert banc.notifs() == ["-a|Igor · système|-u|critical|Tunnel déconnecté|Internet peut passer hors du tunnel. Reconnexion en cours.|"]
 
 
 def test_reessayer_passe_par_une_unite_fixe_qui_n_ouvre_jamais_rien():

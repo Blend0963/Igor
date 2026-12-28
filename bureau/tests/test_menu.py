@@ -1,5 +1,6 @@
 """Le lanceur par catégories (surcouche/services/menu.js, croquis 226, planche 5)."""
 import json
+import time
 import re
 from pathlib import Path
 
@@ -91,3 +92,13 @@ def test_les_fichiers_recents_restent_dans_le_dossier_personnel():
     for faux in ("", "<x", None):
         assert js("ouvrir.js", "recents", faux, "/home/user", 8) == []
     assert js("ouvrir.js", "recents", xml, "", 8) == []
+
+
+def test_les_recents_lisent_les_microsecondes_et_restent_rapides_sur_un_fichier_casse():
+    def marque(nom, quand):
+        return f'<bookmark href="file:///home/user/{nom}" modified="{quand}">'
+    xml = marque("vieux", "2026-12-01T10:00:00.123456Z") + marque("neuf", "2026-12-20T10:00:00.654321Z")
+    assert js("ouvrir.js", "recents", xml, "/home/user", 8) == ["/home/user/neuf", "/home/user/vieux"]
+    debut = time.monotonic()
+    assert js("ouvrir.js", "recents", "<bookmark " * 80000, "/home/user", 8) == []
+    assert time.monotonic() - debut < 3

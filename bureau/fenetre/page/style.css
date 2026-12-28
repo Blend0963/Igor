@@ -136,6 +136,8 @@ button.nom:focus-visible:after { outline: 2px solid var(--ambre); outline-offset
 .ge .ic { margin-bottom: auto; }
 .ge b { font-weight: 500; }
 .ge span { position: absolute; right: 16px; top: 17px; left: 44px; text-align: right; font-size: 13px; color: var(--doux); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gestes .ge span.danger, .tu .nom span.danger { color: var(--rouge-clair); }
+#gestes .ge span.ouverte, .tu .nom span.ouverte { color: var(--ambre-clair); }
 
 /* ce qui flotte : la fiche d'un appareil, l'alarme, la question, l'état de la maison, un mot */
 .flotte { position: absolute; z-index: 5; width: 316px; max-width: 100%; border-radius: 26px; padding: 18px; background: #353534; box-shadow: var(--flotte); }

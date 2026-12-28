@@ -7,7 +7,9 @@ import "Raccourcis.js" as Raccourcis
 Panneau {
     id: aide
     bord: 0
-    height: colonne.height + 56
+    property real hauteurMax: 100000       // donnée par le calque : sur un petit écran, les lignes se resserrent
+    readonly property int pas: hauteurMax < 720 ? 37 : 42
+    height: colonne.height + (pas < 42 ? 40 : 56)
 
     component Touches: Row {
         id: touches
@@ -26,7 +28,7 @@ Panneau {
 
     Column {
         id: colonne
-        x: 34; y: 28
+        x: 34; y: aide.pas < 42 ? 20 : 28
         width: parent.width - 68
 
         Texte { text: "Raccourcis"; font.pixelSize: 25; font.weight: Font.Medium }
@@ -46,7 +48,7 @@ Panneau {
                         Item {
                             id: ligne
                             required property var modelData
-                            width: groupe.width; height: 42
+                            width: groupe.width; height: aide.pas
                             Texte { anchors.verticalCenter: parent.verticalCenter; width: parent.width - lesTouches.width - 10; text: ligne.modelData[0]; font.pixelSize: 15 }
                             Touches { id: lesTouches; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; mots: ligne.modelData[1] }
                         }
@@ -54,7 +56,7 @@ Panneau {
                 }
             }
         }
-        Item { width: 1; height: 44; Etiquette { y: 20; text: "Touches de fonction" } }
+        Item { width: 1; height: aide.pas < 42 ? 36 : 44; Etiquette { y: aide.pas < 42 ? 12 : 20; text: "Touches de fonction" } }
         Row {
             id: rangee
             width: parent.width

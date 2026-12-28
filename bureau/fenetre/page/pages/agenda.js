@@ -147,7 +147,7 @@
         if (f.calendrier.value) a.calendrier = f.calendrier.value;
         promesse = I.demander("agenda_ajouter", a);
       }
-      promesse.then(function (r) {
+      return promesse.then(function (r) {
         if (!r.ok) return I.erreur(r);
         I.dire(r.occurrence && r.occurrence.enAttente ? "Envoi en attente" : "Événement enregistré", "bon");
         etat.jour = f.jour.lu(); etat.forme = null; charger();
@@ -160,7 +160,7 @@
         I.demander("agenda_supprimer", a).then(function (r) { if (!r.ok) return I.erreur(r); I.dire("Événement supprimé", "bon"); etat.forme = null; charger(); });
       }));
     }
-    if (!lecture) gestes.appendChild(I.bouton("Enregistrer", "or", enregistrer));
+    if (!lecture) gestes.appendChild(I.bouton("Enregistrer", "or", I.unique(enregistrer)));
     pied.appendChild(gestes);
     c.appendChild(pied);
     f.titre.addEventListener("keydown", function (ev) { if (ev.key === "Enter" && !lecture) enregistrer(); });

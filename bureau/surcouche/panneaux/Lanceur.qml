@@ -153,6 +153,11 @@ Panneau {
     }
     function demanderIgor() { if (!igor) return; Bureau.amorce = texte; Bureau.ouvrir("volet"); }
     Timer { id: retenue; interval: 700 }
+    // Les appareils arrivent un instant après la frappe et poussent la suite : ce qui vient d'apparaître sous le pointeur
+    // n'est pas ce qu'on visait.
+    readonly property string appareils: maison.map(t => t.id).join(" ")
+    onAppareilsChanged: if (appareils !== "") arrivee.restart()
+    Timer { id: arrivee; interval: 500 }
     function valider(laCle) {
         if (retenue.running) { retenue.restart(); return; }
         var l = lignes.find(x => x.cle === laCle);
@@ -163,6 +168,7 @@ Panneau {
         else if (l.genre === "machine") { if (l.objet.id === "page-whonix") Reglages.ouvrir("whonix"); else { Bureau.fermer(); Machines.ouvrir(l.objet.id); } }
         else if (l.genre === "fenetre") { Bureau.fermer(); Fenetre.ouvrir(0); }
         else if (l.genre === "page") { Bureau.fermer(); Fenetre.pages(l.objet.nom, null); }
+        else if (l.genre === "maison" && arrivee.running) return;
         else if (l.genre === "maison") Maison.basculer(l.objet.id);        // le lanceur reste : on voit le résultat
         else if (l.genre === "ambiance") Maison.ambiance(l.objet.id);
         else if (l.genre === "fichier") { Fichiers.ouvrir(l.objet.chemin); Bureau.fermer(); }      // avant de fermer : fermer oublie les résultats

@@ -266,24 +266,27 @@
     agir({ commande: "maison_eteindre" }).then(function (r) { if (r.ok) dire(r.eteintes ? r.eteintes + (r.eteintes > 1 ? " lampes éteintes" : " lampe éteinte") : "Aucune lampe allumée"); apresAction(r); });
   }
   // Les demandes d'une liste, une à une ; la première refusée arrête la suite.
-  function uneAUne(liste, faire) { (function suivant() { var t = liste.shift(); if (!t) { rendre(); return; } faire(t).then(function (r) { if (r && r.ok) suivant(); }); })(); }
+  function uneAUne(liste, faire) { return (function suivant() { var t = liste.shift(); if (!t) { rendre(); return Promise.resolve(); } return faire(t).then(function (r) { return r && r.ok ? suivant() : undefined; }); })(); }
+  // Une série à la fois : un double clic rebasculerait ce que le premier vient d'éteindre.
+  var enSerie = false;
+  function serie(choisir, faire) {
+    if (!peutAgir() || enSerie) return;
+    enSerie = true;
+    function fini() { enSerie = false; }
+    lire(false).then(function () { return peutAgir() ? uneAUne(choisir(), faire) : undefined; }).then(fini, fini);
+  }
+  function tuilesDe(nom) { if (nom === null) return toutes(); var p = E.vue.pieces.filter(function (x) { return x.nom === nom; })[0]; return p ? p.tuiles : []; }
+  function nomPiece() { return E.vue && E.piece !== null ? E.vue.pieces[E.piece].nom : null; }
   // Une pièce : ses lampes allumées, relues à l'instant.
   function eteindrePiece() {
     if (!peutAgir() || E.piece === null) return;
-    var nom = E.vue.pieces[E.piece].nom;
-    lire(false).then(function () {
-      if (!peutAgir()) return;
-      var p = E.vue.pieces.filter(function (x) { return x.nom === nom; })[0];
-      uneAUne(p ? p.tuiles.filter(function (t) { return t.type === "lampe" && t.actif && C.joignable(t); }) : [], function (t) { return basculer(t.id); });
-    });
+    var nom = nomPiece();
+    serie(function () { return tuilesDe(nom).filter(function (t) { return t.type === "lampe" && t.actif && C.joignable(t); }); }, function (t) { return basculer(t.id); });
   }
-  // Les volets de toute la maison, relus à l'instant : à 0 ou à 100 s'ils ont une position, sinon ils basculent.
+  // Les volets de la pièce choisie, ou de toute la maison, relus à l'instant : à 0 ou à 100 s'ils ont une position, sinon ils basculent.
   function volets(ouvrir) {
-    if (!peutAgir()) return;
-    lire(false).then(function () {
-      if (!peutAgir()) return;
-      uneAUne(toutes().filter(function (t) { return t.type === "volet" && C.joignable(t) && (ouvrir ? !t.actif : t.actif); }), function (t) { return typeof t.valeur === "number" ? regler(t.id, "niveau", ouvrir ? 100 : 0) : basculer(t.id); });
-    });
+    var nom = nomPiece();
+    serie(function () { return tuilesDe(nom).filter(function (t) { return t.type === "volet" && C.joignable(t) && (ouvrir ? !t.actif : t.actif); }); }, function (t) { return typeof t.valeur === "number" ? regler(t.id, "niveau", ouvrir ? 100 : 0) : basculer(t.id); });
   }
   function ambiance(id) { agir({ commande: "maison_ambiance", id: id }).then(function (r) { if (r.ok) dire("Ambiance activée"); apresAction(r); }); }
 

@@ -219,7 +219,7 @@ check("clic droit sur une tuile : la fiche (les couleurs y sont), rien n'est com
 await page.keyboard.press("Escape"); await piece(page, "Toutes"); await page.keyboard.press("1"); await page.waitForTimeout(200);
 check("la touche 1 choisit aussi la première pièce", (await page.locator("#cote .ct b").innerText()) === "Salon");
 n = S.appels.length;
-await page.locator("#cote .ct button", { hasText: "Éteindre" }).click(); await page.waitForTimeout(700);
+await page.locator("#cote .ct button", { hasText: "Éteindre" }).dblclick(); await page.waitForTimeout(700);
 const eteintes = S.depuis(n);
 check("« Éteindre », dans la carte de la pièce : ses lampes allumées s'éteignent une à une, sans question, et rien d'autre", eteintes.length === 2 && eteintes.every((d) => d.commande === "maison_action" && d.action === "basculer") && eteintes.map((d) => d.id).sort().join() === "light.essai_lampadaire,light.essai_plafond" && await page.locator("#question").isHidden(), eteintes);
 check("la pièce éteinte, le bouton disparaît", await page.locator("#cote .ct button").count() === 0);
@@ -278,8 +278,8 @@ await page.locator("#question .b", { hasText: "Confirmer" }).click(); await page
 check("« Confirmer » : le même appel repart avec le jeton reçu", S.depuis(n).length === 3 && S.depuis(n)[2].confirme === "jeton-" + S.jetons && S.depuis(n)[2].id === "script.essai_cinema", S.depuis(n));
 
 n = S.appels.length;
-await page.locator("#gestes button.ge", { hasText: "Fermer les volets" }).click(); await page.waitForTimeout(400);
-check("« Fermer les volets » : chaque volet ouvert va à 0, rien d'autre", JSON.stringify(S.depuis(n)) === JSON.stringify([{ commande: "maison_action", id: "cover.essai_volet", action: "regler", quoi: "niveau", valeur: 0 }]), S.depuis(n));
+await page.locator("#gestes button.ge", { hasText: "Fermer les volets" }).dblclick(); await page.waitForTimeout(400);
+check("« Fermer les volets », même d'un double clic : chaque volet ouvert va à 0, une seule fois", JSON.stringify(S.depuis(n)) === JSON.stringify([{ commande: "maison_action", id: "cover.essai_volet", action: "regler", quoi: "niveau", valeur: 0 }]), S.depuis(n));
 check("tous fermés, le bouton propose de les ouvrir", await page.locator("#gestes button.ge", { hasText: "Ouvrir les volets" }).count() === 1);
 n = S.appels.length;
 await page.locator("#gestes button.ge", { hasText: "Tout éteindre" }).click(); await page.waitForTimeout(300);

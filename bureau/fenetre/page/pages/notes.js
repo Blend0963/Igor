@@ -129,13 +129,13 @@
     z.appendChild(c);
     return z;
   }
-  function creer(sorte) {
+  var creer = I.unique(function (sorte) {
     if (etat.sale) return I.dire("Modification non enregistrée", "ko");
-    I.demander("note_creer", { corps: sorte === "liste" ? "# Nouvelle liste\n\n- [ ] " : "# Nouvelle note\n\n", sorte: sorte }).then(function (r) {
+    return I.demander("note_creer", { corps: sorte === "liste" ? "# Nouvelle liste\n\n- [ ] " : "# Nouvelle note\n\n", sorte: sorte }).then(function (r) {
       if (!r.ok) return I.erreur(r);
       poserCorbeille(false); etat.ouverte = r.note.id; etat.note = r.note; etat.edition = r.note.modifiable; dessinerNote(); lister();
     });
-  }
+  });
 
   // Ctrl + S enregistre la note en cours d'écriture, où que soit le curseur dans la fenêtre.
   document.addEventListener("keydown", function (ev) {

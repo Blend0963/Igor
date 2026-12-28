@@ -93,13 +93,13 @@
         });
       }));
     } else gestes.appendChild(I.bouton("Annuler", "", annuler));
-    if (!fixe) gestes.appendChild(I.bouton("Enregistrer", "or", function () {
+    if (!fixe) gestes.appendChild(I.bouton("Enregistrer", "or", I.unique(function () {
       var a = lu(); if (!a) return;
-      if (!r) { if (tous.valeur) a.repete = { tous: tous.valeur }; I.demander("rappel_creer", a).then(finir("Rappel enregistré")); return; }
+      if (!r) { if (tous.valeur) a.repete = { tous: tous.valeur }; return I.demander("rappel_creer", a).then(finir("Rappel enregistré")); }
       a.id = r.id;
       if (tous.valeur !== (r.repete ? r.repete.tous : "")) a.repete = tous.valeur ? { tous: tous.valeur } : null;
-      I.demander("rappel_modifier", a).then(finir("Rappel enregistré", r.id));
-    }));
+      return I.demander("rappel_modifier", a).then(finir("Rappel enregistré", r.id));
+    })));
     pied.appendChild(gestes); c.appendChild(pied);
     if (!r) f.texte.focus();
   }

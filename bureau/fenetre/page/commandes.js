@@ -77,11 +77,14 @@ window.IgorCommandes = function (A) {
     return n;
   }
   function tuiles(liste) { var g = el("div", "tus"); liste.forEach(function (t) { g.appendChild(tuile(t)); }); return g; }
-  function etatFixe(nom, picto, etat, faire) {
-    var corps = el(faire ? "button" : "div", "nom", null, el("b", "", nom), el("span", "", etat));
+  function etatFixe(nom, picto, etat, faire, ton) {
+    var corps = el(faire ? "button" : "div", "nom", null, el("b", "", nom), el("span", ton || "", etat));
     if (faire) { corps.type = "button"; corps.disabled = !A.peutAgir(); corps.addEventListener("click", faire); }
     return el("div", "tu", null, el("div", "tp", null, icone(picto)), corps);
   }
+  // Ce qui demande l'attention garde sa couleur : l'alarme qui sonne, une porte ouverte.
+  function tonAlarme() { return E.fraiche && E.vue.securite.alarme && E.vue.securite.alarme.etat === "declenchee" ? "danger" : ""; }
+  function tonSerrure(s) { return E.fraiche && s.etat === "ouverte" ? "ouverte" : ""; }
   function serrure(s) { return !E.fraiche ? "–" : s.etat === "verrouillee" ? "Verrouillée" : s.etat === "ouverte" ? "Ouverte" : "Inconnue"; }
 
   // Les réglages d'un appareil : le niveau (lampe, volet), puis le blanc. Les couleurs sont dans sa fiche.
@@ -104,8 +107,8 @@ window.IgorCommandes = function (A) {
     var corps = el("div", "defile"), piece = E.piece === null ? null : E.vue.pieces[E.piece], sans = !E.plan || !A.moteur;
     if (E.onglet === "securite") {
       var a = A.alarme.etat(), fixes = [];
-      if (a) fixes.push(etatFixe("Alarme", "bouclier", a, A.alarme.basculer));
-      E.vue.securite.serrures.forEach(function (s) { fixes.push(etatFixe(s.nom, "cadenas", serrure(s))); });
+      if (a) fixes.push(etatFixe("Alarme", "bouclier", a, A.alarme.basculer, tonAlarme()));
+      E.vue.securite.serrures.forEach(function (s) { fixes.push(etatFixe(s.nom, "cadenas", serrure(s), null, tonSerrure(s))); });
       entete(c, "Sécurité"); c.appendChild(corps);
       if (!fixes.length) corps.appendChild(el("p", "rien", "Aucun appareil"));
       else { var g = el("div", "tus"); fixes.forEach(function (n) { g.appendChild(n); }); corps.appendChild(g); }
@@ -140,8 +143,8 @@ window.IgorCommandes = function (A) {
     var n = D.sansAccent(nom);
     return /soir|jour|matin|reveil/.test(n) ? "soleil" : /lect|travail|bureau/.test(n) ? "notes" : /cine|film|tele/.test(n) ? "ecran" : /nuit|dodo|coucher/.test(n) ? "lune" : "ambiance";
   }
-  function geste(nom, picto, etat, faire, classe) {
-    var g = el(faire ? "button" : "div", "ge" + (classe ? " " + classe : ""), null, icone(picto), el("b", "", nom), etat ? el("span", "", etat) : null);
+  function geste(nom, picto, etat, faire, classe, ton) {
+    var g = el(faire ? "button" : "div", "ge" + (classe ? " " + classe : ""), null, icone(picto), el("b", "", nom), etat ? el("span", ton || "", etat) : null);
     if (faire) { g.type = "button"; g.addEventListener("click", faire); }
     $("gestes").appendChild(g);
   }
@@ -154,15 +157,15 @@ window.IgorCommandes = function (A) {
       geste("Tout éteindre", "lune", "", A.toutEteindre);
       var piece = E.piece === null ? null : E.vue.pieces[E.piece].nom;
       E.vue.ambiances.filter(function (a) { return piece === null || a.piece === null || a.piece === piece; }).forEach(function (a) { geste(a.nom, pictoAmbiance(a.nom), "", function () { A.ambiance(a.id); }); });
-      var volets = A.toutes().filter(function (t) { return t.type === "volet" && joignable(t); });
+      var volets = (piece === null ? A.toutes() : E.vue.pieces[E.piece].tuiles).filter(function (t) { return t.type === "volet" && joignable(t); });
       if (volets.length) {
         var fermer = volets.some(function (t) { return t.actif; });
         geste((fermer ? "Fermer" : "Ouvrir") + (volets.length > 1 || A.toutes().length > 1 ? " les volets" : " le volet"), "volet", "", function () { A.volets(!fermer); });
       }
     }
     var a = A.alarme.etat();
-    if (a) geste("Alarme", "bouclier", a, libre ? A.alarme.basculer : null, "alarme");
-    E.vue.securite.serrures.forEach(function (s) { geste(s.nom, "cadenas", serrure(s), null); });
+    if (a) geste("Alarme", "bouclier", a, libre ? A.alarme.basculer : null, "alarme", tonAlarme());
+    E.vue.securite.serrures.forEach(function (s) { geste(s.nom, "cadenas", serrure(s), null, "", tonSerrure(s)); });
   }
 
   function rendre() {

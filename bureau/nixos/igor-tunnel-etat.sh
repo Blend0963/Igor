@@ -88,7 +88,7 @@ demander() {
     command -v igor-tunnel > /dev/null && boutons+=(-A "reessayer=Réessayer")
     command -v igor-portail > /dev/null && boutons+=(-A "portail=Portail Wi-Fi")
     if [ "${#boutons[@]}" -eq 0 ]; then          # sans coupe-circuit, ces commandes n'existent pas
-        dire -u critical "Tunnel déconnecté" "Internet est bloqué. Reconnexion en cours."
+        dire -u critical "Tunnel déconnecté" "Internet peut passer hors du tunnel. Reconnexion en cours."
         return
     fi
     exec {REPONSES}< <(exec notify-send -a "Igor · système" -u critical "${boutons[@]}" \

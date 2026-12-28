@@ -232,6 +232,16 @@
     }, function (v) { return v; });
   }
   function etiquette(texte, champs) { return el("label", null, null, [el("span", null, texte)].concat(champs.map(function (c) { return c.tagName === "SELECT" ? el("span", "choix", null, [c, ic("droite")]) : c; }))); }
+  // Un envoi à la fois : un double clic sur « Enregistrer » ne crée pas deux fois la même chose.
+  function unique(faire) {
+    var parti = false;
+    function fini() { parti = false; }
+    return function () {
+      if (parti) return;
+      var p = faire.apply(null, arguments);
+      if (p && typeof p.then === "function") { parti = true; p.then(fini, fini); }
+    };
+  }
   function rien(texte) { return el("div", "rien", texte); }
   // Un problème, et le bouton pour recommencer.
   function echec(boite, r, action) { vider(boite).appendChild(el("div", "seul", null, [el("b", null, ERREURS[r && r.erreur] || ERREURS.erreur), bouton("Réessayer", "", action)])); }
@@ -241,7 +251,7 @@
   function pages() { return (Array.isArray(window.IgorTable) ? window.IgorTable : []).filter(function (p) { return p && typeof p.nom === "string" && typeof p.titre === "string" && p.rang > 0; }).sort(function (a, b) { return a.rang - b.rang; }); }
   function ouvrables() { return pages().filter(function (p) { return typeof p.document === "string" && /^[a-z]{3,12}\.html$/.test(p.document); }); }
   function aller(p) {
-    if (p && p.nom === "maison") return demander("ouvrir_page", { vers: "maison" }).then(function (r) { if (!r.ok) dire(erreur(r)); });
+    if (p && p.nom === "maison") return demander("ouvrir_page", { vers: "maison" }).then(function (r) { if (!r.ok) erreur(r); });
     if (p && p.document && p.nom !== document.body.dataset.page) location.href = p.document;
   }
   function colonne() {
@@ -313,7 +323,7 @@
 
   window.Igor = {
     el: el, ic: ic, bouton: bouton, vider: vider, champ: champ, option: option, demander: demander, dire: dire, erreur: erreur, ERREURS: ERREURS,
-    tete: tete, carte: carte, entete: entete, ligne: ligne, segments: segments, interrupteur: interrupteur, recherche: recherche, liste: liste, champDate: champDate, champHeure: champHeure, etiquette: etiquette, rien: rien, echec: echec,
+    tete: tete, carte: carte, entete: entete, ligne: ligne, segments: segments, interrupteur: interrupteur, recherche: recherche, liste: liste, champDate: champDate, champHeure: champHeure, etiquette: etiquette, rien: rien, echec: echec, unique: unique,
     heure: heure, jour: jour, quand: quand, age: age, ilYA: ilYA, nombre: nombre, deux: deux, MOIS: MOIS, JOURS: JOURS,
     // Une page se déclare : { charger, nouveau?, chercher?, fermer?, montrer? }.
     page: function (p) { laPage = p; if (montreAttendu && p.montrer) { p.montrer(montreAttendu[0], montreAttendu[1]); montreAttendu = null; } },
