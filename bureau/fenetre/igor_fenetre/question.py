@@ -1,4 +1,4 @@
-"""La question native d'Igor : « Supprimer ce fil ? », « Tout effacer la mémoire ? ». Une petite fenêtre, sans moteur web.
+"""La question native d'Igor : « Supprimer cette conversation ? », « Tout effacer la mémoire ? ». Une petite fenêtre, sans moteur web.
 
 Elle est lancée par le SERVICE d'Igor (igor_bureau/question.py), HORS de la cloison de la fenêtre « Igor » : ni la
 page, ni l'hôte de la fenêtre ne peuvent l'ouvrir eux-mêmes, la remplir ou y cliquer. C'est le service qui exécute le
@@ -21,12 +21,12 @@ DELAI_S = 60
 ENTREE_MAX = 2048
 TITRE_MAX = 80
 MOT = "EFFACER"
-HABIT = ("QWidget { background: #202020; color: #ece7de; font-family: 'Barlow'; font-size: 15px; } "
+HABIT = ("QWidget { background: #272727; color: #ece7de; font-family: 'Barlow'; font-size: 15px; } "
          "QLabel#titre { font-family: 'Rubik'; font-size: 18px; font-weight: 600; } "
-         "QLabel#fil { background: #171717; border-radius: 10px; padding: 10px 12px; font-family: 'Rubik'; } "
-         "QLineEdit { background: #171717; border: 0; border-radius: 10px; padding: 8px 10px; font-family: 'Rubik'; } "
-         "QPushButton { background: #343434; border: 0; border-radius: 12px; padding: 8px 18px; min-height: 24px; } "
-         "QPushButton:disabled { color: #767168; } QPushButton:default { background: #171717; } QPushButton:focus { outline: 2px solid #f0bd63; }")
+         "QLabel#fil { background: #232322; border-radius: 10px; padding: 10px 12px; font-family: 'Rubik'; } "
+         "QLineEdit { background: #232322; border: 0; border-radius: 10px; padding: 8px 10px; font-family: 'Rubik'; } "
+         "QPushButton { background: #373736; border: 0; border-radius: 20px; padding: 8px 18px; min-height: 24px; } "
+         "QPushButton:disabled { color: #767168; } QPushButton:default { background: #232322; } QPushButton:focus { outline: 2px solid #f0bd63; }")
 
 
 def detail_propre(sorte: str, ligne: str) -> dict | None:
@@ -52,7 +52,7 @@ def detail_propre(sorte: str, ligne: str) -> dict | None:
 def textes(sorte: str, detail: dict) -> tuple:
     """(question, ce qui est visé, explication, bouton). Seul « ce qui est visé » vient d'ailleurs (le titre du fil)."""
     if sorte == "fil":
-        return ("Supprimer ce fil ?", detail["titre"], "Ce fil et tous ses messages seront supprimés pour de bon, sur tous vos appareils.", "Supprimer")
+        return ("Supprimer cette conversation ?", detail["titre"], "Cette conversation et tous ses messages seront supprimés pour de bon, sur tous vos appareils.", "Supprimer")
     n = detail["nombre"]
     return ("Tout effacer la mémoire d'Igor ?", None,
             ("Les %d souvenirs d'Igor seront effacés." % n if n > 1 else "Tous les souvenirs d'Igor seront effacés.") + " Cela ne se défait pas.\n\nPour confirmer, tapez EFFACER (en majuscules) :",

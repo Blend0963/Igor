@@ -33,20 +33,32 @@ def test_les_couleurs_sont_celles_de_theme_qml():
         assert css(jeton_css) == qml(jeton_qml), jeton_css
 
 
+DEBUT, FIN = "/* ===== la matière du croquis 226", "/* ===== fin de la matière commune ===== */"
+
+
+def matiere(feuille):
+    """Le bloc de matière d'une feuille (jetons, boutons, segments, interrupteurs, colonne), le même dans les deux fenêtres."""
+    assert feuille.count(DEBUT) == 1 and feuille.count(FIN) == 1
+    return feuille[feuille.index(DEBUT):feuille.index(FIN)]
+
+
 def verifier_la_matiere(feuille):
-    """Croquis 223 : fond mat plein, simples aplats. Ni relief, ni dégradé gris, ni filet clair ; le focus se voit."""
-    assert "--fond: #272727;" in feuille and "--doux: #b5afa5;" in feuille
-    assert not re.search(r"--(bosse|creux|relief|gorge|ligne)|\binset\b.*rgba|text-shadow|backdrop-filter", feuille)
-    assert set(re.findall(r"box-shadow:\s*([^;]+);", feuille)) <= {"var(--flotte)"}      # une ombre diffuse, sous ce qui flotte seulement
-    for ligne in feuille.splitlines():
-        if "gradient(" in ligne:      # le seul dégradé dit une température de blanc
-            assert ligne.startswith(".cur.blanc:before"), ligne
-        for bord in re.findall(r"border(?:-\w+)?:[^;]*(?:rgba\(255|--texte|--clair)[^;]*;", ligne):
-            raise AssertionError(bord)
-    assert ":focus-visible { outline: 2px solid var(--ambre); outline-offset: 2px; }" in feuille
+    """Croquis 226, relief « A, doux » : fond mat plein, bosse pour ce qui se presse, creux pour ce qui se remplit. Les
+    ombres et les dégradés sont ceux des jetons, jamais écrits ailleurs ; ni filet clair, ni texte ombré ; le focus se voit."""
+    bloc = matiere(feuille)
+    jetons, reste = bloc[bloc.index(":root {"):bloc.index("\n}\n")], feuille.replace(bloc[bloc.index(":root {"):bloc.index("\n}\n")], "")
+    for exact in ("--fond: #272727;", "--carte: #313130;", "--doux: #b5afa5;", "--creux: #232322;", "--bosse: linear-gradient(145deg, #3d3d3b, #2f2f2e);", "--or: linear-gradient(145deg, #f0bd62, #cf9638);",
+                  "--haut: 5px 5px 12px rgba(0, 0, 0, .42), -4px -4px 10px rgba(255, 255, 255, .055);", "--petit: 3px 3px 7px rgba(0, 0, 0, .42), -2px -2px 6px rgba(255, 255, 255, .06);",
+                  "--gorge: inset 4px 4px 9px rgba(0, 0, 0, .5), inset -3px -3px 7px rgba(255, 255, 255, .05);"):
+        assert exact in jetons, exact
+    assert set(re.findall(r"box-shadow:\s*([^;}]+)", reste)) <= {"var(--%s)" % j for j in ("haut", "petit", "gorge", "or-gorge", "bouton-ombre", "flotte")} | {"none"}
+    assert "gradient(" not in reste and "text-shadow" not in feuille and "backdrop-filter" not in feuille
+    for bord in re.findall(r"border(?:-\w+)?:[^;]*(?:rgba\(255|--texte|--clair)[^;]*;", reste):
+        raise AssertionError(bord)
+    assert ":focus-visible { outline: 2px solid var(--ambre); outline-offset: 2px; }" in bloc
 
 
-def test_la_matiere_est_celle_du_croquis_223():
+def test_la_matiere_est_celle_du_croquis_226():
     verifier_la_matiere(CSS)
     assert 'FOND = "#272727"' in (BUREAU / "fenetre" / "igor_fenetre" / "hote.py").read_text()      # avant la page, la même couleur
 
@@ -75,11 +87,11 @@ def test_la_page_ne_charge_rien_et_n_interprete_rien():
     html = (PAGE / "index.html").read_text()
     assert "default-src 'none'" in html and "connect-src 'none'" in html and "unsafe" not in html
     assert not re.search(r"<script(?![^>]*\bsrc=)[^>]*>", html) and not re.search(r"\son\w+\s*=", html) and "style=" not in html
-    assert set(re.findall(r'(?:src|href)="([^"]+)"', html)) == {"style.css", "qwebchannel.js", "donnees.js", "maquette.js", "placer.js", "alarme.js", "app.js"}
+    assert set(re.findall(r'(?:src|href)="([^"]+)"', html)) == {"style.css", "qwebchannel.js", "donnees.js", "maquette.js", "placer.js", "alarme.js", "commandes.js", "app.js"}
     for fichier in list(PAGE.glob("*.js")) + list(PAGE.glob("*.css")) + list(PAGE.glob("*.html")):
         texte = fichier.read_text().replace('"http://www.w3.org/2000/svg"', '"NS_SVG"')      # un nom d'espace, jamais chargé
         code = "\n".join(l.split("//", 1)[0] for l in texte.splitlines()) if fichier.suffix == ".js" else texte
-        assert not re.search(r"https?:|wss?:|//[a-z0-9]", code), fichier.name
+        assert not re.search(r"https?:|\bwss?:|//[a-z0-9]", code), fichier.name
         assert not re.search(r"\beval\s*\(|new Function|innerHTML|outerHTML|insertAdjacentHTML|document\.write|setAttribute\(\s*[\"']on|srcdoc|\bimport\s*\(", code), fichier.name
         assert not re.search(r"localStorage|sessionStorage|indexedDB|document\.cookie|fetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|window\.open|location\.(href|assign|replace)", code), fichier.name
         assert not re.search(r"url\(", code), fichier.name
@@ -95,7 +107,7 @@ def test_le_code_de_l_alarme_n_est_jamais_garde_dans_la_page():
     alarme = (PAGE / "alarme.js").read_text()
     assert 'c.type = "password"' in alarme and 'autocomplete", "off"' in alarme
     assert alarme.index('champ.value = "";') < alarme.index("A.demander(demande)")        # vidé avant l'envoi
-    assert "E.code" not in alarme and "console." not in "".join((PAGE / f).read_text() for f in ("alarme.js", "app.js", "placer.js", "donnees.js"))
+    assert "E.code" not in alarme and "console." not in "".join((PAGE / f).read_text() for f in ("alarme.js", "app.js", "commandes.js", "placer.js", "donnees.js"))
 
 
 def test_le_moteur_de_la_page_est_celui_du_mur():

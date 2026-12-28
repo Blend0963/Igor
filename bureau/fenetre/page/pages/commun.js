@@ -4,22 +4,37 @@
 (function () {
   "use strict";
   var NS = "http://www.w3.org/2000/svg";
-  var ICONES = {
-    maison: "M4 11l8-7 8 7M6 10v9h12v-9M10 19v-5h4v5", telephone: "M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2",
-    fils: "M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-7l-4 4v-4H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", parler: "M12 4a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-5 0v-5A2.5 2.5 0 0 1 12 4zM6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v3",
-    memoire: "M12 4a8 8 0 1 0 8 8M12 8v4l3 2M17 3v4h4", agenda: "M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM4 10h16M8 4v4M16 4v4",
-    notes: "M7 4h8l4 4v11a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM9 11h6M9 15h6", rappels: "M12 4a5 5 0 0 1 5 5v4l2 3H5l2-3V9a5 5 0 0 1 5-5zM10 19a2 2 0 0 0 4 0",
-    bourse: "M4 18l5-6 4 3 7-9M15 6h5v5", actualites: "M5 5h11v14H6a1 1 0 0 1-1-1V5zM16 9h3v9a1 1 0 0 1-1 1h-2M8 9h5M8 13h5", couts: "M16 7a6 6 0 1 0 0 10M5 10.5h8M5 13.5h8",
-    reglages: "M5 7h9M18 7h1M5 12h2M11 12h8M5 17h7M16 17h3M16 5v4M9 10v4M14 15v4", plus: "M12 5v14M5 12h14", chercher: "M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM16 16l4 4",
-    epingle: "M9 4h6l-1 6 3 3H7l3-3-1-6zM12 13v7", corbeille: "M5 7h14M9 7V5h6v2M7 7l1 12h8l1-12", crayon: "M5 19l1-4L16 5l3 3L9 18l-4 1z", gauche: "M14 6l-6 6 6 6", droite: "M10 6l6 6-6 6",
-    code: "M9 8l-4 4 4 4M15 8l4 4-4 4", stop: "M7 7h10v10H7z", envoyer: "M5 12h13M13 6l6 6-6 6", ok: "M5 12l5 5 9-10", serveur: "M5 5h14v6H5zM5 13h14v6H5zM8 8h1M8 16h1",
+  var ICONES = {      // les tracés du croquis 226
+    maison: "M4 11l8-6.5 8 6.5v8.5h-5.5v-5.5h-5v5.5H4z",
+    telephone: "M9 2.5h6a2.5 2.5 0 0 1 2.5 2.5v14a2.5 2.5 0 0 1 -2.5 2.5h-6a2.5 2.5 0 0 1 -2.5 -2.5v-14a2.5 2.5 0 0 1 2.5 -2.5zM11 18.5h2",
+    fils: "M4 5.5h16v10.5h-9.5l-4 3.5v-3.5h-2.5z",
+    agenda: "M7 5.5h10a3 3 0 0 1 3 3v8.5a3 3 0 0 1 -3 3h-10a3 3 0 0 1 -3 -3v-8.5a3 3 0 0 1 3 -3zM4 10h16M8.5 3.5v4M15.5 3.5v4",
+    notes: "M6 3.5h8.5l4 4v13h-12.5zM14 3.5v4.5h4.5M9 12h6.5M9 16h4.5",
+    rappels: "M6 16.5c1-1.3 1.3-2.8 1.3-5.3a4.7 4.7 0 0 1 9.4 0c0 2.5.3 4 1.3 5.3zM10.3 19.5a2 2 0 0 0 3.4 0",
+    bourse: "M4 4v16h16M7.5 15l4-5 3 3 5-6.5",
+    actualites: "M6.5 4.5h11a2.5 2.5 0 0 1 2.5 2.5v10a2.5 2.5 0 0 1 -2.5 2.5h-11a2.5 2.5 0 0 1 -2.5 -2.5v-10a2.5 2.5 0 0 1 2.5 -2.5zM8 9h8M8 12.5h8M8 16h5",
+    memoire: "M4 12a8 8 0 1 0 16 0a8 8 0 1 0 -16 0zM12 8v4.5l3 1.5",
+    couts: "M17.5 6.5a7 7 0 1 0 0 11M4 10.5h9M4 13.5h9",
+    reglages: "M4 8h9M17 8h3M4 16h3M11 16h9M13 8a2 2 0 1 0 4 0a2 2 0 1 0 -4 0zM7 16a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z",
+    plus: "M12 5.5v13M5.5 12h13",
+    chercher: "M4.5 10.8a6.3 6.3 0 1 0 12.6 0a6.3 6.3 0 1 0 -12.6 0zM15.5 15.5l5 5",
+    epingle: "M9 4h6l-1 6 3 3H7l3-3zM12 13v7",
+    corbeille: "M5 7h14M9.5 7V4.5h5V7M7 7l1 13h8l1-13",
+    crayon: "M5 19l1-4L16 5l3 3L9 18z",
+    gauche: "M14.5 6l-6 6 6 6",
+    droite: "M9.5 6l6 6-6 6",
+    envoyer: "M12 19.5V5M6 11l6-6 6 6",
+    ok: "M5 12.5l4.5 4.5L19 7.5",
+    relancer: "M19 12a7 7 0 1 1-2.3-5.2M17.5 3.5v3.7h-3.7",
+    fermer: "M6 6l12 12M18 6L6 18",
+    stop: "M7 7h10v10H7z",
   };
   var ERREURS = {
-    hors_ligne: "Igor est injoignable.", igor_indisponible: "Igor ne répond pas pour le moment.", service_absent: "Le service d'Igor de ce portable ne répond pas.",
-    pas_le_droit: "Réservé au PC administrateur.", refuse: "Ce PC n'est plus reconnu par Igor.", introuvable: "Introuvable : cela a peut-être été supprimé ailleurs.",
-    requete_invalide: "Igor a refusé cette demande.", trop_de_demandes: "Trop de demandes : réessayez dans une minute.", conflit: "Déjà là, ou modifié ailleurs entre-temps.",
-    trop_long: "Trop long pour être envoyé d'ici.", annule: "Annulé.", sans_confirmation: "La fenêtre de confirmation n'est pas installée sur ce portable : faites-le depuis le téléphone ou le site.", occupe: "Une autre demande est en cours.", expire: "La demande a expiré : recommencez.", aucun_telephone: "Aucun téléphone n'est relié à Igor.",
-    verrouille: "", erreur: "Une erreur est survenue.",
+    hors_ligne: "Igor est hors ligne", igor_indisponible: "Igor est hors ligne", service_absent: "Service d'Igor arrêté",
+    pas_le_droit: "Action non autorisée", refuse: "Ordinateur non appairé", introuvable: "Élément introuvable",
+    requete_invalide: "Demande non comprise", trop_de_demandes: "Igor est occupé", conflit: "Déjà présent ou modifié ailleurs",
+    trop_long: "Texte trop long", annule: "Annulé", sans_confirmation: "Fenêtre de confirmation absente", occupe: "Igor est occupé", expire: "Demande expirée", aucun_telephone: "Aucun téléphone appairé",
+    verrouille: "", erreur: "Échec de l'action",
   };
   var INJOIGNABLE = { hors_ligne: 1, igor_indisponible: 1, service_absent: 1 };
   var pont = null, suivant = 0, attente = {}, flux = {}, laPage = null, relance = null, verrouillee = false, montreAttendu = null;
@@ -38,7 +53,7 @@
     return s;
   }
   function bouton(texte, classe, action, icone) {
-    var b = el("button", "bt" + (classe ? " " + classe : ""), null, [icone ? ic(icone) : null, texte ? el("span", null, texte) : null]);
+    var b = el("button", "b" + (classe ? " " + classe : ""), null, [icone ? ic(icone) : null, texte ? el("span", null, texte) : null]);
     b.type = "button";
     if (!texte && icone) b.classList.add("rond");
     if (action) b.addEventListener("click", function (ev) { action(ev, b); });
@@ -90,16 +105,16 @@
     if (!texte) return;
     b.appendChild(el("span", null, texte));
     if (reessayer) {
-      b.appendChild(el("i", null, "Nouvel essai toutes les 30 secondes. Ce que vous écriviez reste là ; rien ne partira tout seul."));
       b.appendChild(bouton("Réessayer", "", function () { relire(); }));
-      relance = setTimeout(relire, 30000);
+      relance = setTimeout(relire, 30000);      // une relecture seulement : rien de ce qui était écrit ne part tout seul
     }
   }
   function etatCommun(code) {
     if (code === "verrouille") return vide();
     if (code === "pas_le_droit" || code === "refuse") {
       var p = vider(document.getElementById("page"));
-      p.appendChild(el("div", "seul", null, [el("b", null, ERREURS[code]), el("i", null, code === "refuse" ? "Appairez-le de nouveau depuis le site d'Igor." : "Cette page s'ouvre depuis un PC administrateur, comme sur le téléphone.")]));
+      p.appendChild(el("div", "seul", null, [el("b", null, code === "refuse" ? ERREURS.refuse : "Accès non autorisé"), bouton("Réessayer", "", function () { location.reload(); })]));
+      laPage = null;
       bandeau(null);
       return;
     }
@@ -117,67 +132,146 @@
   function relire() { if (laPage && laPage.charger && !verrouillee) laPage.charger(); }
 
   // ----- les dates, à l'heure du portable -----
-  var JOURS = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."], MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+  var JOURS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"], MOIS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
   function deux(n) { return (n < 10 ? "0" : "") + n; }
-  function heure(ms) { var d = new Date(ms); return isNaN(d) ? "" : deux(d.getHours()) + ":" + deux(d.getMinutes()); }
-  function jour(ms, annee) { var d = new Date(ms); return isNaN(d) ? "" : JOURS[d.getDay()] + " " + d.getDate() + " " + MOIS[d.getMonth()] + (annee || d.getFullYear() !== new Date().getFullYear() ? " " + d.getFullYear() : ""); }
+  function heure(ms) { var d = new Date(ms); return isNaN(d) ? "" : d.getHours() + ":" + deux(d.getMinutes()); }
+  function jour(ms) { var d = new Date(ms); return isNaN(d) ? "" : JOURS[d.getDay()] + " " + d.getDate() + " " + MOIS[d.getMonth()].toLowerCase() + (d.getFullYear() !== new Date().getFullYear() ? " " + d.getFullYear() : ""); }
+  // « Aujourd'hui, 21:00 », « Mardi, 21:00 » dans la semaine qui vient, sinon « Mardi 12 janvier 2027, 8:00 ».
   function quand(ms) {
     if (typeof ms !== "number") return "";
-    var d = new Date(ms), a = new Date();
-    if (d.toDateString() === a.toDateString()) return heure(ms);
-    return jour(ms) + " · " + heure(ms);
+    var d = new Date(ms), n = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date().setHours(0, 0, 0, 0)) / 86400000);
+    return (n === 0 ? "Aujourd'hui" : n === 1 ? "Demain" : n === -1 ? "Hier" : n > 1 && n < 7 ? JOURS[d.getDay()] : jour(ms)) + ", " + heure(ms);
   }
-  function ilYA(ms) {
+  function age(ms) {
     if (typeof ms !== "number") return "";
     var s = Math.max(0, Math.round((Date.now() - ms) / 1000));
     if (s < 90) return "à l'instant";
-    if (s < 3600) return "il y a " + Math.round(s / 60) + " min";
-    if (s < 86400) return "il y a " + Math.round(s / 3600) + " h";
-    return "il y a " + Math.round(s / 86400) + " j";
+    if (s < 3600) return Math.round(s / 60) + " min";
+    if (s < 86400) return Math.round(s / 3600) + " h";
+    return Math.round(s / 86400) + " j";
   }
+  function ilYA(ms) { var t = age(ms); return !t || t === "à l'instant" ? t : "il y a " + t; }
   function nombre(v, decimales) { return typeof v === "number" && isFinite(v) ? v.toLocaleString("fr-FR", { minimumFractionDigits: decimales || 0, maximumFractionDigits: decimales === undefined ? 2 : decimales }) : "–"; }
 
+  // ----- les pièces de l'interface, les mêmes d'une page à l'autre -----
+  function tete(titre, outils) {
+    var h = el("h1", null, titre);
+    document.getElementById("page").appendChild(el("header", "tete", null, [h, outils && outils.length ? el("div", "act", null, outils) : null]));
+    return h;
+  }
+  function carte(titre, droite, classe) {
+    var c = el("section", "carte" + (classe ? " " + classe : ""));
+    if (titre !== null && titre !== undefined) c.appendChild(entete(titre, droite));
+    return c;
+  }
+  function entete(titre, droite) { return el("div", "ct", null, [typeof titre === "string" ? el("b", null, titre) : titre].concat(droite || [])); }
+  // Une ligne : { nom, sous, droite, action, choisie, classe } ; `droite` est un texte ou un élément.
+  function ligne(o) {
+    var g = el("div", "g", null, [el("b", null, o.nom), o.sous ? (typeof o.sous === "string" ? el("span", null, o.sous) : o.sous) : null]);
+    var d = o.droite === undefined || o.droite === null ? null : typeof o.droite === "object" ? o.droite : el("span", "d", o.droite);
+    var l = el(o.action ? "button" : "div", "li" + (o.classe ? " " + o.classe : "") + (o.choisie ? " on" : ""), null, [g, d]);
+    if (o.action) { l.type = "button"; l.addEventListener("click", o.action); }
+    return l;
+  }
+  // Un choix parmi quelques mots. `plusieurs` : chaque mot se choisit à part (valeur : une liste).
+  function segments(choix, valeur, action, plusieurs) {
+    var s = el("div", "seg"), boutons = [];
+    s.setAttribute("role", "group");
+    function pose() { boutons.forEach(function (b, i) { var oui = plusieurs ? s.valeur.indexOf(choix[i][0]) >= 0 : s.valeur === choix[i][0]; b.classList.toggle("on", oui); b.setAttribute("aria-pressed", oui ? "true" : "false"); }); }
+    choix.forEach(function (c) {
+      var b = el("button", null, c[1]);
+      b.type = "button";
+      b.addEventListener("click", function () {
+        if (plusieurs) { var i = s.valeur.indexOf(c[0]); if (i >= 0) s.valeur.splice(i, 1); else s.valeur.push(c[0]); } else s.valeur = c[0];
+        pose(); if (action) action(s.valeur);
+      });
+      boutons.push(b); s.appendChild(b);
+    });
+    s.valeur = plusieurs ? valeur.slice() : valeur; pose();
+    s.bloquer = function () { boutons.forEach(function (b) { b.disabled = true; }); };
+    return s;
+  }
+  function interrupteur(actif, nom, action) {
+    var b = el("button", "inter" + (actif ? " on" : ""), null, [el("i")]);
+    b.type = "button"; b.setAttribute("role", "switch"); b.setAttribute("aria-checked", actif ? "true" : "false"); b.setAttribute("aria-label", nom);
+    b.addEventListener("click", function () { var v = b.getAttribute("aria-checked") !== "true"; b.setAttribute("aria-checked", v ? "true" : "false"); b.classList.toggle("on", v); action(v); });
+    return b;
+  }
+  function recherche(action) {
+    var c = champ("text", "", "Rechercher"), boite = el("label", "cherche", null, [ic("chercher"), c]);
+    c.setAttribute("aria-label", "Rechercher");
+    c.addEventListener("input", function () { action(c.value.trim()); });
+    boite.champ = c;
+    return boite;
+  }
+  function liste(choix, valeur) {
+    var s = champ("select");
+    choix.forEach(function (c) { s.appendChild(option(c[0], c[1])); });
+    s.value = valeur;
+    return s;
+  }
+  // Une date (« 29/12/2026 ») et une heure (« 21:00 ») s'écrivent en texte : les champs du moteur suivraient la langue de la
+  // cloison (C), donc le format américain. `lu()` rend « 2026-12-29 » ou « 21:00 », « » si ce n'est pas valable.
+  function champLu(nom, valeur, lire, montrer) {
+    var c = champ("text", "", ""); c.maxLength = 10; c.inputMode = "numeric"; c.setAttribute("aria-label", nom); c.value = montrer(valeur);
+    c.lu = function () { return lire(c.value.trim()); };
+    c.addEventListener("change", function () { var v = c.lu(); c.classList.toggle("faux", !v); if (v) c.value = montrer(v); });
+    return c;
+  }
+  function champDate(iso) {
+    return champLu("Date", iso, function (t) {
+      var m = /^(\d{1,2})[\/. -](\d{1,2})[\/. -](\d{4}|\d{2})$/.exec(t); if (!m) return "";
+      var an = m[3].length === 2 ? 2000 + +m[3] : +m[3], d = new Date(an, +m[2] - 1, +m[1]);
+      return an >= 1970 && d.getMonth() === +m[2] - 1 && d.getDate() === +m[1] ? an + "-" + deux(+m[2]) + "-" + deux(+m[1]) : "";
+    }, function (v) { return v.split("-").reverse().join("/"); });
+  }
+  function champHeure(hm) {
+    return champLu("Heure", hm, function (t) {
+      var m = /^(\d{1,2})(?:\s*[:hH]\s*(\d{1,2})?)?$/.exec(t) || /^(\d{2})(\d{2})$/.exec(t);
+      return m && +m[1] < 24 && +(m[2] || 0) < 60 ? deux(+m[1]) + ":" + deux(+(m[2] || 0)) : "";
+    }, function (v) { return v; });
+  }
+  function etiquette(texte, champs) { return el("label", null, null, [el("span", null, texte)].concat(champs.map(function (c) { return c.tagName === "SELECT" ? el("span", "choix", null, [c, ic("droite")]) : c; }))); }
+  function rien(texte) { return el("div", "rien", texte); }
+  // Un problème, et le bouton pour recommencer.
+  function echec(boite, r, action) { vider(boite).appendChild(el("div", "seul", null, [el("b", null, ERREURS[r && r.erreur] || ERREURS.erreur), bouton("Réessayer", "", action)])); }
+
   // ----- la colonne -----
-  function pages() { return (Array.isArray(window.IgorTable) ? window.IgorTable : []).filter(function (p) { return p && typeof p.nom === "string" && typeof p.libelle === "string"; }); }
+  // Les pages de la table, dans l'ordre de leur rang (0 : hors de la colonne).
+  function pages() { return (Array.isArray(window.IgorTable) ? window.IgorTable : []).filter(function (p) { return p && typeof p.nom === "string" && typeof p.titre === "string" && p.rang > 0; }).sort(function (a, b) { return a.rang - b.rang; }); }
   function ouvrables() { return pages().filter(function (p) { return typeof p.document === "string" && /^[a-z]{3,12}\.html$/.test(p.document); }); }
   function aller(p) { if (p && p.document && p.nom !== document.body.dataset.page) location.href = p.document; }
   function colonne() {
-    var nav = vider(document.getElementById("colonne")), ici = document.body.dataset.page, rang = 0;
-    var recherche = champ("text", "cherche", "Chercher une page");
-    recherche.id = "cherche-page";
-    nav.appendChild(el("label", "ch", null, [ic("chercher"), recherche, el("kbd", null, "Ctrl K")]));
-    var liste = el("div", "pages");
-    nav.appendChild(liste);
+    var nav = vider(document.getElementById("colonne")), ici = document.body.dataset.page, boite = recherche(dessiner), saisie = boite.champ, trouvees = el("div", "pages");
+    saisie.id = "cherche-page";
+    nav.appendChild(el("div", "marque", null, [el("span", "oeil"), el("span", null, "Igor")]));
+    nav.appendChild(boite); nav.appendChild(trouvees);
     function dessiner() {
-      var q = recherche.value.trim().toLowerCase(), groupe = null, premiere = null;
-      vider(liste); rang = 0;
+      var q = saisie.value.trim().toLowerCase(), premiere = null;
+      vider(trouvees);
       pages().forEach(function (p) {
-        var ouvrable = !!p.document;
-        if (ouvrable) rang++;
-        if (q && p.libelle.toLowerCase().indexOf(q) < 0) return;
-        if (p.groupe !== groupe) { groupe = p.groupe; liste.appendChild(el("div", "et", groupe)); }
-        var ligne;
-        if (ouvrable) {
-          ligne = el("button", "pg" + (p.nom === ici ? " on" : ""), null, [ic(p.nom), el("b", null, p.libelle), rang <= 9 ? el("kbd", null, String(rang)) : null]);
-          ligne.type = "button"; ligne.title = p.libelle;
-          ligne.addEventListener("click", function () { aller(p); });
+        if (q && (p.titre + " " + p.libelle).toLowerCase().indexOf(q) < 0) return;
+        // Une page qui vit dans une autre fenêtre (Maison) est montrée à sa place, éteinte : rien ne se lance d'ici.
+        var ailleurs = !p.document, l = el(ailleurs ? "div" : "button", "pg" + (p.nom === ici ? " on" : "") + (ailleurs ? " ailleurs" : "") + (p.nom === "reglages" ? " bas" : ""), null, [ic(p.nom), el("span", null, p.titre)]);
+        l.title = p.titre;
+        if (ailleurs) l.setAttribute("aria-disabled", "true");
+        else {
+          l.type = "button"; if (p.nom === ici) l.setAttribute("aria-current", "page");
+          l.addEventListener("mousedown", function (ev) { ev.preventDefault(); });      // la recherche garde la main jusqu'au clic
+          l.addEventListener("click", function () { aller(p); });
           if (!premiere) premiere = p;
-        } else {
-          // Un renvoi : cette page vit ailleurs (la fenêtre Maison, le volet). La colonne dit son raccourci, rien ne se lance d'ici.
-          ligne = el("div", "pg renvoi", null, [ic(p.nom), el("b", null, p.libelle), el("kbd", null, p.renvoi)]);
-          ligne.title = p.libelle + " : " + p.renvoi;
         }
-        liste.appendChild(ligne);
+        trouvees.appendChild(l);
       });
-      if (!liste.firstChild) liste.appendChild(el("div", "rien", "Aucune page de ce nom."));
+      if (!trouvees.firstChild) trouvees.appendChild(rien("Aucun résultat"));
       return premiere;
     }
-    recherche.addEventListener("input", dessiner);
-    recherche.addEventListener("keydown", function (ev) {
-      if (ev.key === "Enter") { var p = dessiner(); if (p && recherche.value.trim()) aller(p); }
-      if (ev.key === "Escape") { recherche.value = ""; dessiner(); recherche.blur(); document.body.classList.remove("colonne-ouverte"); }
+    function refermer() { saisie.value = ""; dessiner(); document.body.classList.remove("colonne-ouverte"); }
+    saisie.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") { var q = saisie.value.trim(), p = dessiner(); if (p && q) aller(p); }
+      if (ev.key === "Escape") { ev.stopPropagation(); saisie.blur(); }
     });
-    recherche.addEventListener("blur", function () { document.body.classList.remove("colonne-ouverte"); });
+    saisie.addEventListener("blur", refermer);
     dessiner();
   }
 
@@ -219,15 +313,20 @@
 
   window.Igor = {
     el: el, ic: ic, bouton: bouton, vider: vider, champ: champ, option: option, demander: demander, dire: dire, erreur: erreur, ERREURS: ERREURS,
-    heure: heure, jour: jour, quand: quand, ilYA: ilYA, nombre: nombre, deux: deux, MOIS: MOIS, JOURS: JOURS,
+    tete: tete, carte: carte, entete: entete, ligne: ligne, segments: segments, interrupteur: interrupteur, recherche: recherche, liste: liste, champDate: champDate, champHeure: champHeure, etiquette: etiquette, rien: rien, echec: echec,
+    heure: heure, jour: jour, quand: quand, age: age, ilYA: ilYA, nombre: nombre, deux: deux, MOIS: MOIS, JOURS: JOURS,
     // Une page se déclare : { charger, nouveau?, chercher?, fermer?, montrer? }.
     page: function (p) { laPage = p; if (montreAttendu && p.montrer) { p.montrer(montreAttendu[0], montreAttendu[1]); montreAttendu = null; } },
     // « Supprimer » en deux temps, dans la page (pour ce qui se rattrape) : le premier appui arme, le second agit.
     deuxTemps: function (b, texte, action) {
-      var arme = false, t = null, avant = b.lastChild.textContent;
+      var arme = false, t = null, rond = b.classList.contains("rond"), mot = b.querySelector("span"), avant = mot ? mot.textContent : "";
+      if (!mot) mot = b.appendChild(el("span"));
+      mot.hidden = rond;
+      function poser(oui) { arme = oui; b.classList.toggle("arme", oui); mot.textContent = oui ? texte : avant; if (rond) { b.classList.toggle("rond", !oui); mot.hidden = !oui; } }
       b.addEventListener("click", function () {
-        if (!arme) { arme = true; b.classList.add("arme"); b.lastChild.textContent = texte; t = setTimeout(function () { arme = false; b.classList.remove("arme"); b.lastChild.textContent = avant; }, 4000); return; }
-        clearTimeout(t); arme = false; b.classList.remove("arme"); b.lastChild.textContent = avant; action();
+        clearTimeout(t);
+        if (!arme) { poser(true); t = setTimeout(function () { poser(false); }, 4000); return; }
+        poser(false); action();
       });
       return b;
     },

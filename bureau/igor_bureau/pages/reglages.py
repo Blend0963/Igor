@@ -19,7 +19,7 @@ def _valeur(cle: str, v) -> str:
     if SENT_LE_SECRET.search(cle):
         return MASQUE
     if isinstance(v, bool):
-        return "oui" if v else "non"
+        return "Activé" if v else "Désactivé"
     if isinstance(v, (int, float)):
         return ligne(str(v), 40)
     if isinstance(v, str):
