@@ -1,6 +1,6 @@
-// Le mode « Placer » de la fenêtre « Maison » (planche 6) : faire glisser les pastilles et les meubles non fixes.
+// Le mode « Placer » de la fenêtre « Maison » : faire glisser les pastilles et les meubles non fixes.
 // Réservé à l'administrateur : le bouton n'existe que si le site répond `modifiable`. La lumière suit (`bouger`,
-// `refaire` du moteur). « Terminé » n'envoie QUE ce qui a bougé (`maison_placer`, 16 Kio au plus) ; le service le pose
+// `refaire` du moteur). « Enregistrer » n'envoie QUE ce qui a bougé (`maison_placer`, 16 Kio au plus) ; le service le pose
 // sur le plan qu'il a lu et l'envoie avec son `rev`. Si le plan a changé ailleurs (le mur, le téléphone) : « conflit »,
 // rien n'est écrasé, la fenêtre le dit et relit. « Annuler » rend le plan lu. Les murs ne bougent jamais d'ici.
 window.IgorPlacer = function (A) {
@@ -11,7 +11,7 @@ window.IgorPlacer = function (A) {
   function rond(v) { return Math.round(v * 10) / 10; }
   function entrer() {
     if (P || !A.peutAgir() || !E.modifiable || !A.moteur) return;
-    A.fermerFiche(); E.aide = false; E.piece = null;
+    A.fermerFiche(); E.piece = null; E.onglet = "maison"; E.choisi = null;
     var m = A.moteur, g = m.angle();
     P = { places: JSON.parse(JSON.stringify(E.plan.emplacements)), bouges: {}, meubles: {}, appareils: [], avant: g };
     var boite = A.$("maq"); m.viser(); m.foyer(); m.aller(boite.clientHeight > boite.clientWidth ? 0 : -Math.PI / 2, 1.5, .84);   // vu de dessus, couché dans une fenêtre large : on pose juste
@@ -35,8 +35,8 @@ window.IgorPlacer = function (A) {
     Object.keys(P.meubles).forEach(function (m) { E.plan.meubles[m].boites.forEach(function (b, k) { var a = lu.meubles[m].boites[k]; if (a[0] !== b[0] || a[1] !== b[1]) changements.meubles.push({ m: +m, b: k, boite: b.slice(0, 4).map(rond) }); }); });
     if (!Object.keys(changements.emplacements).length && !changements.meubles.length) { quitter(false); return; }
     A.agir(changements).then(function (r) {
-      if (r.ok) { A.dire("Les places sont enregistrées : le mur et le téléphone les voient aussi."); quitter(true); }
-      else if (r.erreur === "conflit") { A.dire("Le plan a changé ailleurs entre-temps (le mur ou le téléphone) : rien n'a été écrasé. Voici le plan à jour.", true); quitter(true); }
+      if (r.ok) { A.dire("Emplacements enregistrés"); quitter(true); }
+      else if (r.erreur === "conflit") { A.dire("Plan modifié sur un autre appareil : vos changements n'ont pas été enregistrés.", true); quitter(true); }
     });
   }
   // Une pastille (ou un appareil du bac) suit la souris ; lâchée hors de la maquette, elle retourne dans « À placer ».
@@ -93,13 +93,10 @@ window.IgorPlacer = function (A) {
     bandeau.hidden = bac.hidden = !P;
     if (!P) return;
     if (!A.peutAgir()) { quitter(false); return; }      // la maison n'est plus joignable : on sort, rien n'est envoyé
-    A.$("titre-texte").textContent = "Maison · placer";
-    var annuler = A.pilule("Annuler", "", "", function () { quitter(false); }), fini = A.pilule("Terminé", "", "or", terminer);
-    bandeau.appendChild(D.icone("cadenas")); bandeau.appendChild(el("b", "", "Placer les lampes et les meubles"));
-    bandeau.appendChild(el("span", "dim", "Faites glisser une pastille ou un meuble là où il est vraiment. La lumière se recalcule en suivant la souris."));
+    var annuler = A.bouton("Annuler", "", "", function () { quitter(false); }), fini = A.bouton("Enregistrer", "", "or", terminer);
     bandeau.appendChild(annuler); bandeau.appendChild(fini);
     var reste = P.appareils.filter(function (a) { return !P.places[a.id]; });
-    bac.appendChild(el("span", "", reste.length ? "À placer" : "Tout est placé"));
+    bac.appendChild(el("span", "", reste.length ? "À placer" : "Aucun appareil à placer"));
     reste.slice(0, 8).forEach(function (a) {
       var n = el("button", "pa place", null, D.icone(a.type)), ligne = el("span", "ap", null, n, el("b", "", a.nom));
       n.type = "button"; n.addEventListener("pointerdown", function (ev) { saisir(ev, a.id, n); });

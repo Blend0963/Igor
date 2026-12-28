@@ -10,31 +10,33 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header id="titre"><span class="oeil"></span><b id="titre-texte">Maison</b><i id="titre-gestes"></i></header>
-<main id="zone">
-  <nav id="pieces"></nav>
-  <section id="scene">
-    <div id="maq"></div>
-    <div id="pastilles"></div>
-    <div id="haut-gauche"></div>
-    <div id="haut-droite"></div>
-    <div id="bandeau" hidden></div>
-    <div id="bac" hidden></div>
+<nav id="menu" aria-label="Pages"></nav>
+<main>
+  <header><h1 id="titre-texte">Maison</h1><div id="onglets" class="seg" role="group" aria-label="Afficher"></div></header>
+  <div id="zone">
+    <div id="pieces" role="group" aria-label="Pièces"></div>
+    <section id="scene">
+      <div id="maq"></div>
+      <div id="pastilles"></div>
+      <button id="placer" class="b" type="button" hidden></button>
+      <div id="bandeau" hidden></div>
+      <div id="bac" hidden></div>
+    </section>
+    <aside id="cote" class="carte"></aside>
     <div id="gestes"></div>
-    <div id="sansplan" hidden></div>
-    <div id="fiche" hidden></div>
-    <div id="question" hidden></div>
-    <div id="alarme" hidden></div>
-    <div id="exception" hidden></div>
-    <div id="mot" hidden></div>
-  </section>
-  <aside id="cote" hidden></aside>
+    <div id="fiche" class="flotte" hidden></div>
+    <div id="question" class="flotte" hidden></div>
+    <div id="alarme" class="flotte" hidden></div>
+    <div id="exception" class="flotte" hidden></div>
+    <div id="mot" role="status" hidden></div>
+  </div>
 </main>
 <script src="qwebchannel.js"></script>
 <script src="donnees.js"></script>
 <script src="maquette.js"></script>
 <script src="placer.js"></script>
 <script src="alarme.js"></script>
+<script src="commandes.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
