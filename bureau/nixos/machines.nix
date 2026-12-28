@@ -16,9 +16,14 @@ let
   installees = lib.optional p.machineJetable.enable "jetable" ++ lib.optional p.whonix.enable "tor"
     ++ lib.optional p.navigateurIsole.enable "banque" ++ lib.optional cfg.enable "boxes";
 
+  # Ce que la mise à jour automatique renouvelle (cloisons-maj.nix), pour en dire l'état ; vide : elle n'est pas activée.
+  suivies = lib.optionals p.cloisons.majAutomatique (map (x: baseNameOf (builtins.unsafeDiscardStringContext "${x}"))
+    (lib.optional p.machineJetable.enable p.cloisons.interieurs.jetable ++ lib.optional p.navigateurIsole.enable p.cloisons.interieurs.navigateur));
+
   # Lancé du lanceur, de Fichiers ou de Firefox : les commandes des machines sont celles du système.
   commande = pkgs.writeShellScriptBin "igor-machines" ''
     export IGOR_MACHINES=${lib.escapeShellArg (lib.concatStringsSep " " installees)}
+    export IGOR_MACHINES_SUIVIES=${lib.escapeShellArg (lib.concatStringsSep " " suivies)}
     export PATH=/run/current-system/sw/bin:${lib.makeBinPath [ pkgs.libnotify pkgs.zenity ]}:"$PATH"
     exec ${pkgs.python3}/bin/python3 -I ${builtins.path { path = ./machines/igor-machines.py; name = "igor-machines.py"; }} "$@"
   '';

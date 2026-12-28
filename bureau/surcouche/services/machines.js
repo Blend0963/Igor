@@ -40,7 +40,8 @@ function pour(texte, liste) {
 
 // Le panneau « Machines virtuelles » (croquis 228) : une carte par machine installée, et ce qu'elle atteint.
 //   { id, titre, sous, picto, ton, acces: [{ picto, mot, oui }], garde (rien n'est effacé), etat, bouton: { texte, id } }
-// `passerelle` : l'état de Whonix en un mot, "" s'il n'est pas connu.
+// `tor` : l'état de la passerelle (whonix.js) et le nombre de navigateurs Tor ouverts.
+var TOR = { arret: "Passerelle éteinte", demarre: "Démarrage", recale: "Démarrage", fin: "Arrêt en cours", heure: "Heure incorrecte", coupee: "Tunnel coupé", attente: "Tor en attente", bloquee: "Tor bloqué" };
 var CARTES = [
     { id: "jetable-fichier", titre: "Machine jetable", sous: "Fichiers à risque", picto: "cube", ton: "rouge", acces: ["", "", "Copie du fichier"], bouton: { texte: "Choisir un fichier", id: "jetable-fichier" } },
     { id: "jetable-reseau", titre: "Navigateur jetable", sous: "Mullvad Browser", picto: "web", ton: "rouge", acces: ["Internet", "", ""], bouton: { texte: "Ouvrir le lien copié", id: "lien" } },
@@ -50,17 +51,18 @@ var CARTES = [
 function acces(a) {
     return [{ picto: "web", mot: a[0] || "Internet", oui: a[0] !== "" }, { picto: "maison", mot: "Maison", oui: a[1] !== "" }, { picto: "fichier", mot: a[2] || "Fichiers", oui: a[2] !== "" }];
 }
-function cartes(liste, passerelle) {
+function cartes(liste, tor) {
     var l = liste || [], sortie = [];
     CARTES.forEach(function (c) {
         var m = l.find(function (x) { return x.id === c.id; });
         if (!m) return;
-        var tor = c.id === "tor" && passerelle !== "";
+        var t = c.id === "tor" && tor ? tor : { etat: "", postes: 0 }, ouvert = m.marche || t.postes > 0;
+        var panne = !ouvert && ["coupee", "attente", "bloquee"].indexOf(t.etat) >= 0;        // l'ouvrir ne chargerait rien
         sortie.push({ id: c.id, titre: c.titre, sous: c.id === "tor" && /^Images/.test(m.detail) ? m.detail : c.sous, picto: c.picto, ton: c.ton, acces: acces(c.acces), garde: c.garde === true,
-            etat: m.marche ? "Ouvert" : tor ? "Passerelle " + passerelle.toLowerCase() : "", bouton: tor ? { texte: "Passerelle", id: "page-whonix" } : c.bouton });
+            etat: ouvert ? "Ouvert" : TOR[t.etat] || "", bouton: panne ? { texte: "Passerelle", id: "page-whonix" } : c.bouton });
     });
     l.filter(function (m) { return m.groupe === "Permanentes" && m.id.indexOf("creer") !== 0; }).forEach(function (m) {
-        sortie.push({ id: m.id, titre: m.nom, sous: "Boxes", picto: "ecran", ton: "", acces: acces(["Internet", "Maison", ""]), garde: true, etat: m.marche ? "Allumée" : "", bouton: { texte: "Ouvrir", id: m.id } });
+        sortie.push({ id: m.id, titre: m.nom, sous: "Boxes", picto: "ecran", ton: "", acces: acces(["Internet", "Maison", "Partage"]), garde: true, etat: m.marche ? "Allumée" : "", bouton: { texte: "Ouvrir", id: m.id } });
     });
     return sortie;
 }
@@ -72,6 +74,6 @@ function majMot(maj, maintenant) {
     var depuis = maj.verifie > 0 ? maj.verifie : maj.installe, jours = Math.floor((maintenant - depuis) / 86400);
     if (!(jours >= 0)) return { mot: "Mise à jour en attente", ton: "" };
     if (jours >= 7) return { mot: "Mise à jour en retard de " + jours + " jours" + (CAUSES[maj.cause] || ""), ton: "ambre" };
-    if (!(maj.verifie > 0)) return { mot: "Mise à jour en attente", ton: "" };
+    if (maj.attente === true || !(maj.verifie > 0)) return { mot: "Mise à jour en attente", ton: "" };
     return jours === 0 ? { mot: "À jour", ton: "vert" } : { mot: "Vérifié il y a " + jours + (jours === 1 ? " jour" : " jours"), ton: "" };
 }

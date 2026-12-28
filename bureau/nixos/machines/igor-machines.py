@@ -109,6 +109,11 @@ def ouvertes():
 
 
 def maj():
+    # Les intérieurs que le système en service fait renouveler ; aucun : la mise à jour automatique n'est pas activée.
+    noms = [n for n in os.environ.get("IGOR_MACHINES_SUIVIES", "").split() if re.fullmatch(r"[0-9a-z]{32}-[a-z-]{1,60}", n)]
+    if not noms:
+        return None
+
     def lire(nom):
         try:
             with open(MAJ / nom) as f:
@@ -120,7 +125,9 @@ def maj():
     except OSError:
         return None
     verifie, cause = lire("verifie"), lire("cause")
-    return {"verifie": int(verifie) if re.fullmatch(r"[0-9]{1,11}", verifie) else 0, "installe": installe, "cause": cause if cause in CAUSES else ""}
+    return {"verifie": int(verifie) if re.fullmatch(r"[0-9]{1,11}", verifie) else 0, "installe": installe, "cause": cause if cause in CAUSES else "",
+            # Le système vient de changer : la version renouvelée pour lui n'est pas encore faite.
+            "attente": not all((MAJ / n).is_symlink() for n in noms)}
 
 
 def choisir(ident):
@@ -131,6 +138,9 @@ def choisir(ident):
         r = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, check=False)
     except OSError as e:
         prevenir(titre, f"zenity : {e.strerror}")
+        return None
+    if r.returncode not in (0, 1):                 # 1 : la fenêtre a été fermée
+        prevenir(titre, "La fenêtre de choix ne s'ouvre pas")
         return None
     chemin = os.fsdecode(r.stdout.removesuffix(b"\n"))
     return chemin if r.returncode == 0 and chemin.startswith("/") and os.path.isfile(chemin) else None

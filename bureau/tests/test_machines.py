@@ -116,7 +116,9 @@ def test_ce_qui_est_ouvert_se_voit_et_un_reste_ne_trompe_pas(poste):
 
 def test_l_etat_des_mises_a_jour(poste, tmp_path):
     d = tmp_path / "maj"
+    nom = "a" * 32 + "-igor-jetable-interieur"
     os.environ["IGOR_MACHINES_MAJ"] = str(d)
+    os.environ["IGOR_MACHINES_SUIVIES"] = nom
     try:
         assert json.loads(poste("maj")[0].stdout) is None
         d.mkdir()
@@ -126,12 +128,18 @@ def test_l_etat_des_mises_a_jour(poste, tmp_path):
         (d / "cause").write_text("place\n")
         r = json.loads(poste("maj")[0].stdout)
         assert (r["verifie"], r["cause"]) == (1798480000, "place") and r["installe"] > 0
+        assert r["attente"] is True
+        (d / nom).symlink_to("/nix/store/x")
+        assert json.loads(poste("maj")[0].stdout)["attente"] is False
+        os.environ["IGOR_MACHINES_SUIVIES"] = ""
+        assert json.loads(poste("maj")[0].stdout) is None
+        os.environ["IGOR_MACHINES_SUIVIES"] = nom
         (d / "verifie").write_text("$(id)")
         (d / "cause").write_text("<b>x</b>")
         r = json.loads(poste("maj")[0].stdout)
         assert (r["verifie"], r["cause"]) == (0, "")
     finally:
-        del os.environ["IGOR_MACHINES_MAJ"]
+        del os.environ["IGOR_MACHINES_MAJ"], os.environ["IGOR_MACHINES_SUIVIES"]
 
 
 def test_seul_ce_qui_est_installe_est_montre_et_se_lance(poste):
@@ -216,7 +224,8 @@ def test_le_panneau_dit_ce_que_chaque_machine_atteint():
     assert acces["jetable-fichier"] == [("Internet", False), ("Maison", False), ("Copie du fichier", True)]
     assert acces["jetable-reseau"] == [("Internet", True), ("Maison", False), ("Fichiers", False)]
     assert acces["tor"] == [("Tor", True), ("Maison", False), ("Fichiers", False)]
-    assert acces["banque"] == acces[A] == [("Internet", True), ("Maison", True), ("Fichiers", False)]
+    assert acces["banque"] == [("Internet", True), ("Maison", True), ("Fichiers", False)]
+    assert acces[A] == [("Internet", True), ("Maison", True), ("Partage", True)]
     assert {x["id"]: x["garde"] for x in c} == {"jetable-fichier": False, "jetable-reseau": False, "tor": False, "banque": True, A: True}
     assert [x["etat"] for x in c] == ["", "", "", "Ouvert", "Allumée"]
     assert [x["bouton"]["id"] for x in c] == ["jetable-fichier", "lien", "tor", "banque", A]
@@ -228,9 +237,17 @@ def test_le_panneau_ne_montre_que_ce_qui_est_installe():
 
 
 @avec_node
-def test_la_passerelle_se_regle_depuis_la_carte_tor():
-    c = js("machines.js", "cartes", _liste("tor"), "Éteinte")[0]
-    assert c["etat"] == "Passerelle éteinte" and c["bouton"] == {"texte": "Passerelle", "id": "page-whonix"}
+@pytest.mark.parametrize("etat, postes, mot, bouton", [
+    ("absent", 0, "", "tor"), ("reliee", 0, "", "tor"), ("repos", 0, "", "tor"), ("reliee", 1, "Ouvert", "tor"), ("arret", 1, "Ouvert", "tor"),
+    ("arret", 0, "Passerelle éteinte", "tor"), ("demarre", 0, "Démarrage", "tor"), ("coupee", 0, "Tunnel coupé", "page-whonix"), ("bloquee", 0, "Tor bloqué", "page-whonix")])
+def test_la_carte_tor_dit_l_etat_de_la_passerelle(etat, postes, mot, bouton):
+    c = js("machines.js", "cartes", _liste("tor"), {"etat": etat, "postes": postes})[0]
+    assert (c["etat"], c["bouton"]["id"]) == (mot, bouton)
+
+
+def test_un_double_appui_n_ouvre_rien():
+    t = (BUREAU / "surcouche/panneaux/PanneauMachines.qml").read_text()
+    assert "if (!ouvert || retenue.running) return;" in t and "retenue.restart()" in t
 
 
 JOUR = 86400
@@ -241,6 +258,7 @@ JOUR = 86400
     (None, "", ""),
     ({"verifie": 0, "installe": 10 * JOUR, "cause": ""}, "Mise à jour en attente", ""),
     ({"verifie": 10 * JOUR, "installe": 1, "cause": ""}, "À jour", "vert"),
+    ({"verifie": 10 * JOUR, "installe": 1, "cause": "", "attente": True}, "Mise à jour en attente", ""),
     ({"verifie": 8 * JOUR, "installe": 1, "cause": "reseau"}, "Vérifié il y a 2 jours", ""),
     ({"verifie": 2 * JOUR, "installe": 1, "cause": "place"}, "Mise à jour en retard de 8 jours : disque plein", "ambre"),
     ({"verifie": 0, "installe": 1, "cause": "construction"}, "Mise à jour en retard de 10 jours : échec de préparation", "ambre"),

@@ -4,7 +4,7 @@ import qs.composants
 import qs.services
 
 // Les machines virtuelles (croquis 228) : ce que chacune atteint (Internet, la maison, vos fichiers), ce qu'il en reste
-// après la fermeture, et si elle est ouverte. Un clic sur la carte l'ouvre. Rien n'est lancé d'ici : « igor-machines ».
+// après la fermeture, et si elle est ouverte (« Partage » : Boxes sait partager un dossier, si on le lui demande). Un clic sur la carte l'ouvre. Rien n'est lancé d'ici : « igor-machines ».
 Panneau {
     id: page
     bord: 26
@@ -14,12 +14,24 @@ Panneau {
     property int choix: -1                 // la carte choisie aux flèches ; -1 : aucune
     height: Math.min(hauteurMax, tete.height + grille.height + 2 * bord)
 
-    onOuvertChanged: if (ouvert) { choix = -1; vue.contentY = 0; Machines.rafraichir(); vue.forceActiveFocus(); }
+    onOuvertChanged: if (ouvert) { retenue.restart(); choix = -1; vue.contentY = 0; Machines.rafraichir(); vue.forceActiveFocus(); }
+    // Un double appui n'ouvre rien : ni la carte arrivée sous le pointeur, ni deux fois la même machine.
+    Timer { id: retenue; interval: 700 }
     function ouvrir(id) {
+        if (!ouvert || retenue.running) return;
         if (id === "page-whonix") { Reglages.ouvrir("whonix"); return; }
         Bureau.fermer(); Machines.ouvrir(id);
     }
-    function aller(pas) { if (cartes.length > 0) choix = choix < 0 ? 0 : Math.max(0, Math.min(cartes.length - 1, choix + pas)); }
+    // Aux flèches : les cartes, puis les deux boutons de « Nouvelle machine ».
+    readonly property int total: cartes.length + (Machines.boxes ? 2 : 0)
+    function aller(pas) {
+        if (total === 0) return;
+        var n = choix < 0 ? 0 : choix + pas;
+        if (choix >= 0 && choix < cartes.length && pas > 1 && n >= cartes.length) n = Machines.boxes ? cartes.length : cartes.length - 1;
+        choix = Math.max(0, Math.min(total - 1, n));
+        var haut = choix < cartes.length ? Math.floor(choix / grille.colonnes) * 212 : vue.contentHeight, bas = haut + 196 + 24;
+        vue.contentY = Math.max(0, Math.min(vue.contentHeight - vue.height, haut < vue.contentY ? haut : bas > vue.contentY + vue.height ? bas - vue.height : vue.contentY));
+    }
     // Une machine s'ouvre ou se ferme pendant qu'on regarde.
     Timer { interval: 3000; repeat: true; running: page.ouvert && !Theme.demo; onTriggered: Machines.rafraichir() }
 
@@ -107,7 +119,7 @@ Panneau {
         Keys.onPressed: event => {
             var pas = ({ [Qt.Key_Left]: -1, [Qt.Key_Right]: 1, [Qt.Key_Up]: -grille.colonnes, [Qt.Key_Down]: grille.colonnes })[event.key];
             if (pas) { page.aller(pas); event.accepted = true; }
-            else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && page.choix >= 0 && !event.isAutoRepeat) { page.ouvrir(page.cartes[page.choix].id); event.accepted = true; }
+            else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && page.choix >= 0 && !event.isAutoRepeat) { page.ouvrir(page.choix < page.cartes.length ? page.cartes[page.choix].id : page.choix === page.cartes.length ? "creer" : "creer-iso"); event.accepted = true; }
         }
         Column {
             id: grille
@@ -137,8 +149,8 @@ Panneau {
                 Row {
                     anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter
                     spacing: 12
-                    Bouton { texte: "Ouvrir Boxes"; onActive: page.ouvrir("creer") }
-                    Bouton { texte: "Installer une image ISO"; ton: "or"; onActive: page.ouvrir("creer-iso") }
+                    Bouton { texte: "Ouvrir Boxes"; opacity: page.choix === page.cartes.length ? 0.7 : 1; onActive: page.ouvrir("creer") }
+                    Bouton { texte: "Installer une image ISO"; ton: "or"; opacity: page.choix === page.cartes.length + 1 ? 0.7 : 1; onActive: page.ouvrir("creer-iso") }
                 }
             }
         }

@@ -14,7 +14,7 @@ Singleton {
     function rafraichir() { if (!Theme.demo && la && !releve.running) { releve.running = true; relevemaj.running = true; } }
     function toutes(texte) { return la && Regles.toutes(texte); }
     function pour(texte) { return la ? Regles.pour(texte, liste) : []; }
-    readonly property var cartes: Regles.cartes(liste, !Whonix.present ? "" : Whonix.etat === "arret" ? "Éteinte" : Whonix.etat === "reliee" ? "" : "Déconnectée")
+    readonly property var cartes: Regles.cartes(liste, { etat: Whonix.etat, postes: Whonix.lu.postes })
     readonly property bool boxes: liste.some(m => m.id === "creer-iso")
     property var maj: Theme.demo ? { verifie: Math.floor(Date.now() / 1000), installe: 1, cause: "" } : null
     property real lu: Date.now()
