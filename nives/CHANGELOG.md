@@ -1,3 +1,17 @@
+## 0.120.0 — Le bureau du portable, refait en relief
+
+Le bureau du portable seulement. Le verre reste ; les boutons, les curseurs et les champs prennent un relief doux, partout, écran verrouillé compris.
+
+- **La page Maison est plus claire.** Le plan est au centre, vos pièces en haut, les commandes de la pièce choisie à droite, les ambiances, l'alarme et la porte en bas. Des filtres montrent les lumières, les volets, le chauffage ou la sécurité.
+- **Toutes les pages ont la même disposition** : Téléphone, Conversations, Agenda, Notes, Rappels, Bourse, Actualités, Mémoire, Coûts et Réglages. La colonne de gauche passe de l'une à l'autre, Maison comprise. Les dates et les heures se tapent à la française (29/12/2026, 8h30).
+- **Le lanceur s'ouvre sur des catégories** : Applications, Maison, Machines, Réglages, Fichiers récents, Conversations. Tapez pour chercher partout.
+- **L'heure ouvre un panneau** : le calendrier, les rendez-vous, la météo et les rappels.
+- **Des mots plus simples, partout** : « conversations », « Ne pas déranger », « Rester actif », « Désactivé ». Les longues explications ont disparu.
+- **L'écran verrouillé** reprend le même relief. Il propose la mise en veille, le redémarrage et l'extinction : ces trois boutons agissent au premier clic, sans mot de passe.
+- **Sur un petit écran**, les réglages rapides défilent au lieu d'être coupés, et les fenêtres d'Igor s'adaptent.
+- **Sans le blocage d'internet hors tunnel** (`coupeCircuit = false`), le message d'un tunnel coupé dit bien qu'internet peut passer hors du tunnel.
+- La page Téléphone donne la position en texte ; il n'y a pas encore de carte.
+
 ## 0.119.2 — Les applications se rouvrent, et le micro marche d'un clic
 
 Le bureau du portable seulement.

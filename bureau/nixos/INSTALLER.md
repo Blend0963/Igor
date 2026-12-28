@@ -267,7 +267,7 @@ Dans la colonne, « Maison » et « Parler à Igor » rappellent seulement leurs
 - *« La fenêtre de confirmation n'est pas installée »* : le service a démarré sans son programme de question ; `systemctl --user restart igor-bureau` après la mise à jour. *La question ne s'ouvre pas, « Annulé » aussitôt* : `systemctl --user show igor-bureau -p Environment` doit montrer `IGOR_QUESTION` ; signalez-le sinon (ce chemin n'a pas été essayé sous systemd).
 - *« Igor est injoignable »* : le tunnel n'est pas monté ; rien n'est gardé d'une fois sur l'autre, la page se remplit au retour du tunnel (F5).
 
-**S'en passer** : `igor.bureau.pages.enable = false;` (la fenêtre « Maison » reste). Sans la fenêtre « Maison » (`maison.enable = false`), il n'y a pas non plus de pages : c'est le même programme.
+**S'en passer** : `igor.bureau.pages.enable = false;` (la fenêtre « Maison » reste). Sans la fenêtre « Maison » (`maison.enable = false`), il n'y a pas non plus de pages : c'est le même programme. Les autres pages de la colonne de « Maison » ne s'ouvrent alors pas.
 
 **À vérifier sur le portable**, car cela n'a pas pu l'être sans lui : que Super + G ouvre et ramène la fenêtre, que les deux fenêtres (Maison et Igor) vivent côte à côte, que les dates et les heures des champs sont au format français, que la petite fenêtre de confirmation (lancée par le service, depuis son unité systemd enfermée) s'ouvre, flotte et passe bien devant, et chaque page devant votre vrai Igor.
 
