@@ -8,6 +8,7 @@ Le cœur d'Igor, igor-geo (la carte) et le bureau du portable : mettez les trois
 - **La page Maison avec une seule pièce** : plus de rangée « Toutes », le plan remonte et la liste n'est plus coupée.
 - **Des animations** quand vous changez d'onglet et quand vous touchez une lampe, un volet ou une ambiance.
 - **Trois doigts sur le pavé tactile** : vers le haut, le lanceur ; vers le bas, ce qui est ouvert se referme, sinon les réglages rapides. À gauche et à droite, rien ne change.
+- **Un panneau « Machines virtuelles »** (Super + O) : une carte par machine, avec ce qu'elle atteint (Internet, la maison, vos fichiers), si ses données sont conservées et si elle est ouverte. On y choisit un fichier à ouvrir dans une machine jetable, ou une image ISO à installer. En haut, l'état des mises à jour automatiques.
 - **Un lien ouvert dans une machine jetable passe par Mullvad Browser**, et la machine s'affiche avec tous les points de l'écran : le texte n'est plus flou.
 - **La machine jetable et le navigateur isolé se mettent à jour seuls**, chaque jour, sur secteur. Ce qui les enferme attend votre accord, comme le reste du portable. Whonix et les machines que vous gardez se mettent à jour par leur propre système.
 - **F12** : un enregistrement refusé dit maintenant pourquoi, et la raison va au journal d'Igor.

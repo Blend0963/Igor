@@ -6,7 +6,7 @@ import qs
 // L'état de la surcouche : quel panneau est ouvert, sur quel écran, et l'indicateur de volume ou de luminosité.
 Singleton {
     id: bureau
-    readonly property var panneaux: ["volet", "rapide", "lanceur", "aide", "heure"]
+    readonly property var panneaux: ["volet", "rapide", "lanceur", "aide", "heure", "machines"]
     property string panneau: ""
     property string ecran: ""              // nom de l'écran qui porte les panneaux ("" : le premier)
     property string page: ""               // la page des réglages rapides à montrer à l'ouverture ("whonix"), une seule fois

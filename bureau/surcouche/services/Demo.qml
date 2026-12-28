@@ -109,14 +109,16 @@ Singleton {
     ]
     readonly property var usages: ({ "essai-2": 9, "essai-1": 7, "essai-3": 4, "essai-6": 2 })
     readonly property var machines: [
-        { id: "00000000-0000-4000-8000-00000000000a", nom: "Linux", detail: "En marche", genre: "gardee", marche: true },
+        { id: "00000000-0000-4000-8000-00000000000a", nom: "Linux", detail: "Allumée", genre: "gardee", marche: true },
         { id: "00000000-0000-4000-8000-00000000000b", nom: "Windows 11", detail: "Éteinte", genre: "gardee", marche: false },
+        { id: "jetable-fichier", nom: "Ouvrir un fichier", detail: "Machine jetable", genre: "jetable", marche: false },
         { id: "jetable", nom: "Machine jetable", detail: "Sans Internet", genre: "jetable", marche: false },
         { id: "jetable-reseau", nom: "Machine jetable avec Internet", detail: "Effacée à la fermeture", genre: "jetable", marche: false },
         { id: "lien", nom: "Ouvrir le lien copié", detail: "Machine jetable", genre: "lien", marche: false },
         { id: "tor", nom: "Navigateur Tor", detail: "Jetable", genre: "tor", marche: false },
-        { id: "banque", nom: "Navigateur isolé", detail: "Banque, impôts", genre: "banque", marche: false },
-        { id: "creer", nom: "Nouvelle machine", detail: "", genre: "creer", marche: false }
+        { id: "banque", nom: "Navigateur isolé", detail: "Banque, impôts", genre: "banque", marche: true },
+        { id: "creer", nom: "Nouvelle machine", detail: "", genre: "creer", marche: false },
+        { id: "creer-iso", nom: "Installer une image ISO", detail: "Nouvelle machine", genre: "creer", marche: false }
     ]
     readonly property var troisieme: ({ nom: "DP-2", titre: "Téléviseur", interne: false, mode: "3840x2160@60.00", modeAuto: true, modes: ["3840x2160@60.00", "1920x1080@60.00"], echelle: "2.00", echelles: ["1", "1.5", "2"], place: "droite", recopie: false })
     readonly property var ecrans: [

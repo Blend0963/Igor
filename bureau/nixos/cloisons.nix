@@ -625,6 +625,7 @@ let
     if [ -L "$cloisons" ]; then echo "igor-jetable : « $cloisons » est un lien : rien n'est lancé." >&2; exit 1; fi
     ${pkgs.coreutils}/bin/mkdir -p -m 700 "$cloisons"
     session="$(${pkgs.coreutils}/bin/mktemp -d "$cloisons/jetable.XXXXXXXX")"
+    if [ "$reseau" = oui ]; then : > "$session/reseau"; fi      # « igor-machines » dit laquelle est ouverte
     ${pkgs.coreutils}/bin/mkdir "$t/echange" "$t/vm"
     if [ $# = 1 ]; then
       # Une COPIE (jamais l'original, jamais un lien), que même ce compte ne peut plus modifier.

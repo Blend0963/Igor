@@ -2,6 +2,7 @@
 """igor-machines : les machines du portable, pour le lanceur et les clics droits. Il ne fait que montrer et ouvrir.
 
   igor-machines liste            en JSON : [{ id, nom, detail, genre, marche }]
+  igor-machines maj              en JSON : où en est la mise à jour automatique des cloisons (null : pas activée)
   igor-machines ouvrir ID        ID : un mot de la table ci-dessous, ou l'UUID d'une machine persistante
   igor-machines fichier CHEMIN   ouvre une COPIE de ce fichier dans une machine jetable
   igor-machines lien [ADRESSE]   ouvre ce lien (sinon celui du presse-papiers) dans une machine jetable
@@ -13,6 +14,7 @@ Les machines persistantes sont lues dans les fichiers de libvirt (votre session)
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import threading
@@ -22,9 +24,12 @@ from pathlib import Path
 
 UUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 IMAGES_WHONIX = Path(os.environ.get("IGOR_MACHINES_IMAGES", "/var/lib/igor/whonix"))
+MAJ = Path(os.environ.get("IGOR_MACHINES_MAJ", "/var/lib/igor-cloisons"))      # nixos/cloisons-maj.nix
+CAUSES = ("reseau", "place", "construction", "recul")
 
 # id : (il faut, nom, détail, genre, commande)
 TABLE = {
+    "jetable-fichier": ("jetable", "Ouvrir un fichier", "Machine jetable", "jetable", ["igor-jetable", "--"]),
     "jetable": ("jetable", "Machine jetable", "Sans Internet", "jetable", ["igor-jetable"]),
     "jetable-reseau": ("jetable", "Machine jetable avec Internet", "Effacée à la fermeture", "jetable", ["igor-jetable", "--reseau"]),
     "lien": ("jetable", "Ouvrir le lien copié", "Machine jetable", "lien", ["igor-jetable-lien"]),
@@ -36,6 +41,12 @@ TABLE = {
     "tor-maj-poste": ("tor", "Mises à jour du navigateur Tor", "Vérifier", "tor", ["igor-whonix", "maj", "poste"]),
     "banque": ("banque", "Navigateur isolé", "Banque, impôts", "banque", ["igor-navigateur-banque"]),
     "creer": ("boxes", "Nouvelle machine", "", "creer", ["gnome-boxes"]),
+    "creer-iso": ("boxes", "Installer une image ISO", "Nouvelle machine", "creer", ["gnome-boxes"]),
+}
+# Ceux-là demandent d'abord un fichier, donné ensuite à la commande : (titre de la fenêtre, filtre).
+CHOISIR = {
+    "jetable-fichier": ("Ouvrir dans une machine jetable", None),
+    "creer-iso": ("Choisir une image ISO", "Images disque | *.iso *.ISO *.img *.qcow2"),
 }
 
 
@@ -62,8 +73,67 @@ def persistantes():
             continue
         enMarche = (marche / f.name).exists()
         nom = propre(racine.findtext("title")) or propre(racine.findtext("name")) or "Machine sans nom"
-        trouvees.append({"id": uuid, "nom": nom, "detail": "En marche" if enMarche else "Éteinte", "genre": "gardee", "marche": enMarche})
+        trouvees.append({"id": uuid, "nom": nom, "detail": "Allumée" if enMarche else "Éteinte", "genre": "gardee", "marche": enMarche})
     return sorted(trouvees, key=lambda m: m["nom"].lower())
+
+
+def ecoute(dossier):
+    """Une prise d'écran où quelqu'un écoute : la fenêtre est ouverte. Le dossier seul ne prouve rien (il survit à un arrêt brutal)."""
+    try:
+        prises = [p for p in dossier.iterdir() if re.fullmatch(r"wayland-\d{1,3}", p.name)]
+        fd = os.open(dossier, os.O_PATH | os.O_NOFOLLOW)
+    except OSError:
+        return False
+    try:
+        for p in prises:
+            with socket.socket(socket.AF_UNIX) as s:
+                s.settimeout(1)
+                try:
+                    s.connect(f"/proc/self/fd/{fd}/{p.name}")
+                    return True
+                except OSError:
+                    continue
+    finally:
+        os.close(fd)
+    return False
+
+
+def ouvertes():
+    """Les cloisons ouvertes en ce moment (cloisons.nix y pose « reseau » quand la machine jetable a Internet)."""
+    base = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "igor-cloisons"
+    la = {"banque"} if ecoute(base / "navigateur-isole") else set()
+    for d in list(base.glob("jetable.*"))[:20]:
+        if ecoute(d):
+            la.add("jetable-reseau" if (d / "reseau").exists() else "jetable-fichier")
+    return la
+
+
+def maj():
+    def lire(nom):
+        try:
+            with open(MAJ / nom) as f:
+                return f.read(32).strip()
+        except (OSError, ValueError):
+            return ""
+    try:
+        installe = int((MAJ / "installe").stat().st_mtime)
+    except OSError:
+        return None
+    verifie, cause = lire("verifie"), lire("cause")
+    return {"verifie": int(verifie) if re.fullmatch(r"[0-9]{1,11}", verifie) else 0, "installe": installe, "cause": cause if cause in CAUSES else ""}
+
+
+def choisir(ident):
+    """Le fichier choisi par l'utilisateur, ou None (il a fermé la fenêtre)."""
+    titre, filtre = CHOISIR[ident]
+    argv = ["zenity", "--file-selection", "--title", titre] + (["--file-filter", filtre] if filtre else [])
+    try:
+        r = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, check=False)
+    except OSError as e:
+        prevenir(titre, f"zenity : {e.strerror}")
+        return None
+    chemin = os.fsdecode(r.stdout.removesuffix(b"\n"))
+    return chemin if r.returncode == 0 and chemin.startswith("/") and os.path.isfile(chemin) else None
 
 
 def passerelle_allumee():
@@ -74,7 +144,7 @@ def passerelle_allumee():
 
 
 def liste():
-    la = installes()
+    la, ouvert = installes(), ouvertes()
     lignes = []
     if "boxes" in la:
         lignes += persistantes()
@@ -86,7 +156,7 @@ def liste():
             continue
         if cle == "tor" and not all((IMAGES_WHONIX / f"{i}.qcow2").exists() for i in ("passerelle", "poste")):
             detail = "Images à installer : sudo igor-suite vm"
-        lignes.append({"id": cle, "nom": nom, "detail": detail, "genre": genre, "marche": False})
+        lignes.append({"id": cle, "nom": nom, "detail": detail, "genre": genre, "marche": cle in ouvert})
     return lignes
 
 
@@ -135,11 +205,19 @@ def main(args):
     if args == ["liste"]:
         print(json.dumps(liste(), ensure_ascii=False))
         return 0
+    if args == ["maj"]:
+        print(json.dumps(maj()))
+        return 0
     if len(args) == 2 and args[0] == "ouvrir":
         c = commande(args[1])
         if c is None:
             print("igor-machines : cette machine n'existe pas ici.", file=sys.stderr)
             return 2
+        if args[1] in CHOISIR:
+            fichier = choisir(args[1])
+            if fichier is None:
+                return 0
+            c.append(fichier)
         nom = next((m["nom"] for m in liste() if m["id"] == args[1]), "Machine")
         return lancer(c, nom)
     if len(args) == 2 and args[0] == "fichier" and "jetable" in installes():

@@ -38,14 +38,40 @@ function pour(texte, liste) {
     }).slice(0, 4);
 }
 
-// La page « Machines » : par groupe. Les gestes de la passerelle et les mises à jour de Whonix sont sur sa page : ils n'y
-// font qu'une ligne chacun, quand la surcouche connaît l'état de Whonix (`passerelle`, un mot).
-function groupes(liste, passerelle) {
-    var g = [];
-    ["Whonix", "Jetables", "Permanentes"].forEach(function (titre) {
-        var l = (liste || []).filter(function (m) { return m.groupe === titre && !(passerelle && m.id.indexOf("tor-") === 0); });
-        if (titre === "Whonix" && passerelle) l = l.concat([{ id: "page-whonix", nom: "Passerelle", detail: passerelle, picto: "passerelle", marche: false, groupe: titre }]);
-        if (l.length > 0) g.push({ titre: titre, lignes: l });
+// Le panneau « Machines virtuelles » (croquis 228) : une carte par machine installée, et ce qu'elle atteint.
+//   { id, titre, sous, picto, ton, acces: [{ picto, mot, oui }], garde (rien n'est effacé), etat, bouton: { texte, id } }
+// `passerelle` : l'état de Whonix en un mot, "" s'il n'est pas connu.
+var CARTES = [
+    { id: "jetable-fichier", titre: "Machine jetable", sous: "Fichiers à risque", picto: "cube", ton: "rouge", acces: ["", "", "Copie du fichier"], bouton: { texte: "Choisir un fichier", id: "jetable-fichier" } },
+    { id: "jetable-reseau", titre: "Navigateur jetable", sous: "Mullvad Browser", picto: "web", ton: "rouge", acces: ["Internet", "", ""], bouton: { texte: "Ouvrir le lien copié", id: "lien" } },
+    { id: "tor", titre: "Navigateur Tor", sous: "Whonix", picto: "passerelle", ton: "ambre", acces: ["Tor", "", ""], bouton: { texte: "Ouvrir", id: "tor" } },
+    { id: "banque", titre: "Navigateur isolé", sous: "Banque, impôts", picto: "cadenas", ton: "vert", acces: ["Internet", "Maison", ""], garde: true, bouton: { texte: "Ouvrir", id: "banque" } }
+];
+function acces(a) {
+    return [{ picto: "web", mot: a[0] || "Internet", oui: a[0] !== "" }, { picto: "maison", mot: "Maison", oui: a[1] !== "" }, { picto: "fichier", mot: a[2] || "Fichiers", oui: a[2] !== "" }];
+}
+function cartes(liste, passerelle) {
+    var l = liste || [], sortie = [];
+    CARTES.forEach(function (c) {
+        var m = l.find(function (x) { return x.id === c.id; });
+        if (!m) return;
+        var tor = c.id === "tor" && passerelle !== "";
+        sortie.push({ id: c.id, titre: c.titre, sous: c.id === "tor" && /^Images/.test(m.detail) ? m.detail : c.sous, picto: c.picto, ton: c.ton, acces: acces(c.acces), garde: c.garde === true,
+            etat: m.marche ? "Ouvert" : tor ? "Passerelle " + passerelle.toLowerCase() : "", bouton: tor ? { texte: "Passerelle", id: "page-whonix" } : c.bouton });
     });
-    return g;
+    l.filter(function (m) { return m.groupe === "Permanentes" && m.id.indexOf("creer") !== 0; }).forEach(function (m) {
+        sortie.push({ id: m.id, titre: m.nom, sous: "Boxes", picto: "ecran", ton: "", acces: acces(["Internet", "Maison", ""]), garde: true, etat: m.marche ? "Allumée" : "", bouton: { texte: "Ouvrir", id: m.id } });
+    });
+    return sortie;
+}
+
+// La mise à jour automatique des cloisons, en quelques mots (`maintenant` en secondes). Une semaine de retard : ambre, avec la cause.
+var CAUSES = { place: " : disque plein", construction: " : échec de préparation", recul: " : version refusée", reseau: " : hors ligne" };
+function majMot(maj, maintenant) {
+    if (!maj || typeof maj !== "object") return { mot: "", ton: "" };
+    var depuis = maj.verifie > 0 ? maj.verifie : maj.installe, jours = Math.floor((maintenant - depuis) / 86400);
+    if (!(jours >= 0)) return { mot: "Mise à jour en attente", ton: "" };
+    if (jours >= 7) return { mot: "Mise à jour en retard de " + jours + " jours" + (CAUSES[maj.cause] || ""), ton: "ambre" };
+    if (!(maj.verifie > 0)) return { mot: "Mise à jour en attente", ton: "" };
+    return jours === 0 ? { mot: "À jour", ton: "vert" } : { mot: "Vérifié il y a " + jours + (jours === 1 ? " jour" : " jours"), ton: "" };
 }

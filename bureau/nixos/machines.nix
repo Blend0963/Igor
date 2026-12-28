@@ -19,7 +19,7 @@ let
   # Lancé du lanceur, de Fichiers ou de Firefox : les commandes des machines sont celles du système.
   commande = pkgs.writeShellScriptBin "igor-machines" ''
     export IGOR_MACHINES=${lib.escapeShellArg (lib.concatStringsSep " " installees)}
-    export PATH=/run/current-system/sw/bin:${lib.makeBinPath [ pkgs.libnotify ]}:"$PATH"
+    export PATH=/run/current-system/sw/bin:${lib.makeBinPath [ pkgs.libnotify pkgs.zenity ]}:"$PATH"
     exec ${pkgs.python3}/bin/python3 -I ${builtins.path { path = ./machines/igor-machines.py; name = "igor-machines.py"; }} "$@"
   '';
 

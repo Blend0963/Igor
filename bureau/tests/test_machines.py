@@ -2,6 +2,7 @@
 import json
 import os
 import pathlib
+import socket
 import subprocess
 import sys
 
@@ -26,7 +27,7 @@ def poste(tmp_path):
     marche.mkdir(parents=True)
     bac = tmp_path / "bin"
     bac.mkdir()
-    for nom in ("igor-jetable", "igor-jetable-lien", "igor-jetable-tor", "igor-navigateur-banque", "igor-whonix", "gnome-boxes", "notify-send"):
+    for nom in ("igor-jetable", "igor-jetable-lien", "igor-jetable-tor", "igor-navigateur-banque", "igor-whonix", "gnome-boxes", "notify-send", "zenity"):
         f = bac / nom
         f.write_text(f'#!/bin/sh\nprintf "%s\\n" {nom} "$@" >> "{tmp_path}/lance"\n[ ! -e "{tmp_path}/echec-{nom}" ] || {{ echo "pas <possible>" >&2; exit 1; }}\n')
         f.chmod(0o755)
@@ -42,11 +43,11 @@ def poste(tmp_path):
 
 def test_la_liste_montre_les_machines_gardees_puis_les_autres(poste):
     l = json.loads(poste("liste")[0].stdout)
-    assert [m["id"] for m in l] == [A, "jetable", "jetable-reseau", "lien", "tor", "banque", "creer"]
+    assert [m["id"] for m in l] == [A, "jetable-fichier", "jetable", "jetable-reseau", "lien", "tor", "banque", "creer", "creer-iso"]
     assert (l[0]["nom"], l[0]["marche"]) == ("Banque & impôts", False)
-    assert "igor-suite vm" in l[4]["detail"]             # Whonix sans ses images : la ligne dit quoi faire
+    assert "igor-suite vm" in l[5]["detail"]             # Whonix sans ses images : la ligne dit quoi faire
     (poste.marche / "debian13.xml").touch()
-    assert json.loads(poste("liste")[0].stdout)[0]["detail"] == "En marche"
+    assert json.loads(poste("liste")[0].stdout)[0]["detail"] == "Allumée"
 
 
 def test_la_passerelle_s_allume_ou_s_eteint_selon_ce_qu_elle_fait(poste, tmp_path):
@@ -61,6 +62,76 @@ def test_la_passerelle_s_allume_ou_s_eteint_selon_ce_qu_elle_fait(poste, tmp_pat
             assert [m["id"] for m in json.loads(poste("liste", installes="tor")[0].stdout)] == ["tor", *voulu, "tor-maj-passerelle", "tor-maj-poste"]
     finally:
         del os.environ["IGOR_MACHINES_IMAGES"]
+
+
+def _choix(poste, chemin):
+    f = poste.dossier / "bin" / "zenity"
+    f.write_text(f"#!/bin/sh\nprintf '%s\\n' '{chemin}'\n" if chemin else "#!/bin/sh\nexit 1\n")
+    f.chmod(0o755)
+
+
+@pytest.mark.parametrize("ident, attendu", [("jetable-fichier", ["igor-jetable", "--"]), ("creer-iso", ["gnome-boxes"])])
+def test_un_fichier_se_choisit_puis_s_ouvre(poste, ident, attendu):
+    f = poste.dossier / "--piège; id.iso"
+    f.touch()
+    _choix(poste, f)
+    assert poste("ouvrir", ident)[1] == [*attendu, str(f)]
+
+
+@pytest.mark.parametrize("ident", ["jetable-fichier", "creer-iso"])
+@pytest.mark.parametrize("chemin", [None, "relatif.iso", "/n/existe/pas"])
+def test_sans_fichier_choisi_rien_ne_s_ouvre(poste, ident, chemin):
+    _choix(poste, chemin)
+    r, lance = poste("ouvrir", ident)
+    assert lance == [] and r.returncode == 0
+
+
+def _prise(dossier):
+    dossier.mkdir(parents=True)
+    s = socket.socket(socket.AF_UNIX)
+    ici = os.getcwd()
+    os.chdir(dossier)                    # un chemin de prise est court (108 caractères)
+    try:
+        s.bind("wayland-0")
+    finally:
+        os.chdir(ici)
+    s.listen(4)
+    return s
+
+
+def test_ce_qui_est_ouvert_se_voit_et_un_reste_ne_trompe_pas(poste):
+    def ouverts():
+        return {m["id"] for m in json.loads(poste("liste")[0].stdout) if m["marche"]}
+    c = poste.dossier / "run" / "igor-cloisons"
+    assert ouverts() == set()
+    prises = [_prise(c / "navigateur-isole"), _prise(c / "jetable.aaaaaaaa")]
+    assert ouverts() == {"banque", "jetable-fichier"}
+    prises.append(_prise(c / "jetable.bbbbbbbb"))
+    (c / "jetable.bbbbbbbb" / "reseau").touch()
+    assert ouverts() == {"banque", "jetable-fichier", "jetable-reseau"}
+    for s in prises:
+        s.close()                        # tué net : le dossier reste, plus personne n'écoute
+    assert ouverts() == set()
+
+
+def test_l_etat_des_mises_a_jour(poste, tmp_path):
+    d = tmp_path / "maj"
+    os.environ["IGOR_MACHINES_MAJ"] = str(d)
+    try:
+        assert json.loads(poste("maj")[0].stdout) is None
+        d.mkdir()
+        (d / "installe").touch()
+        assert json.loads(poste("maj")[0].stdout)["verifie"] == 0
+        (d / "verifie").write_text("1798480000\n")
+        (d / "cause").write_text("place\n")
+        r = json.loads(poste("maj")[0].stdout)
+        assert (r["verifie"], r["cause"]) == (1798480000, "place") and r["installe"] > 0
+        (d / "verifie").write_text("$(id)")
+        (d / "cause").write_text("<b>x</b>")
+        r = json.loads(poste("maj")[0].stdout)
+        assert (r["verifie"], r["cause"]) == (0, "")
+    finally:
+        del os.environ["IGOR_MACHINES_MAJ"]
 
 
 def test_seul_ce_qui_est_installe_est_montre_et_se_lance(poste):
@@ -130,3 +201,57 @@ def test_entree_ne_ferme_jamais_tor_d_elle_meme():
     assert js("machines.js", "parDefaut", arret + LISTE)["id"] == A
     q = (BUREAU / "surcouche/panneaux/Lanceur.qml").read_text()
     assert "machines[0]" not in q
+
+
+# ----- le panneau « Machines virtuelles » (croquis 228) -----
+def _liste(*ids):
+    return [{"id": i, "nom": i, "detail": "", "marche": i in ("banque", A), "groupe": "Permanentes" if i == A else ""} for i in ids]
+
+
+@avec_node
+def test_le_panneau_dit_ce_que_chaque_machine_atteint():
+    c = js("machines.js", "cartes", _liste(A, "jetable-fichier", "jetable", "jetable-reseau", "lien", "tor", "banque", "creer", "creer-iso"), "")
+    assert [(x["titre"], x["id"]) for x in c] == [("Machine jetable", "jetable-fichier"), ("Navigateur jetable", "jetable-reseau"), ("Navigateur Tor", "tor"), ("Navigateur isolé", "banque"), (A, A)]
+    acces = {x["id"]: [(a["mot"], a["oui"]) for a in x["acces"]] for x in c}
+    assert acces["jetable-fichier"] == [("Internet", False), ("Maison", False), ("Copie du fichier", True)]
+    assert acces["jetable-reseau"] == [("Internet", True), ("Maison", False), ("Fichiers", False)]
+    assert acces["tor"] == [("Tor", True), ("Maison", False), ("Fichiers", False)]
+    assert acces["banque"] == acces[A] == [("Internet", True), ("Maison", True), ("Fichiers", False)]
+    assert {x["id"]: x["garde"] for x in c} == {"jetable-fichier": False, "jetable-reseau": False, "tor": False, "banque": True, A: True}
+    assert [x["etat"] for x in c] == ["", "", "", "Ouvert", "Allumée"]
+    assert [x["bouton"]["id"] for x in c] == ["jetable-fichier", "lien", "tor", "banque", A]
+
+
+@avec_node
+def test_le_panneau_ne_montre_que_ce_qui_est_installe():
+    assert [x["id"] for x in js("machines.js", "cartes", _liste("banque"), "")] == ["banque"] and js("machines.js", "cartes", [], "") == []
+
+
+@avec_node
+def test_la_passerelle_se_regle_depuis_la_carte_tor():
+    c = js("machines.js", "cartes", _liste("tor"), "Éteinte")[0]
+    assert c["etat"] == "Passerelle éteinte" and c["bouton"] == {"texte": "Passerelle", "id": "page-whonix"}
+
+
+JOUR = 86400
+
+
+@avec_node
+@pytest.mark.parametrize("maj, mot, ton", [
+    (None, "", ""),
+    ({"verifie": 0, "installe": 10 * JOUR, "cause": ""}, "Mise à jour en attente", ""),
+    ({"verifie": 10 * JOUR, "installe": 1, "cause": ""}, "À jour", "vert"),
+    ({"verifie": 8 * JOUR, "installe": 1, "cause": "reseau"}, "Vérifié il y a 2 jours", ""),
+    ({"verifie": 2 * JOUR, "installe": 1, "cause": "place"}, "Mise à jour en retard de 8 jours : disque plein", "ambre"),
+    ({"verifie": 0, "installe": 1, "cause": "construction"}, "Mise à jour en retard de 10 jours : échec de préparation", "ambre"),
+    ({"verifie": 99 * JOUR, "installe": 1, "cause": ""}, "Mise à jour en attente", ""),
+])
+def test_le_panneau_dit_si_les_mises_a_jour_se_font(maj, mot, ton):
+    assert js("machines.js", "majMot", maj, 10 * JOUR + 60) == {"mot": mot, "ton": ton}
+
+
+def test_super_o_et_le_lanceur_ouvrent_le_panneau():
+    assert 'function machines(): void { Bureau.basculer("machines"); }' in (BUREAU / "surcouche/Commandes.qml").read_text()
+    lanceur = (BUREAU / "surcouche/panneaux/Lanceur.qml").read_text()
+    assert 'entrer("machines")' not in lanceur and lanceur.count('Bureau.ouvrir("machines")') == 1
+    assert 'Machines {' in (BUREAU / "surcouche/panneaux/Calque.qml").read_text().replace("PanneauMachines {", "Machines {")
