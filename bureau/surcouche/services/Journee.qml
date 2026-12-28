@@ -6,7 +6,7 @@ import "heure.js" as Regles
 
 // Le panneau de l'heure (croquis 221) : le mois regardé, le jour choisi, et ce qu'Igor en dit. Tout est LU par la
 // prise du service (« heure ») et gardé en mémoire seulement ; oublié quand l'écran se verrouille. Rien ne s'écrit
-// d'ici : un rendez-vous se crée dans la page Agenda.
+// d'ici : un événement se crée dans la page Agenda.
 Singleton {
     id: journee
     readonly property bool ouvert: Bureau.panneau === "heure"
@@ -42,6 +42,8 @@ Singleton {
     }
     property var _demRappels: null
     property var _demMeteo: null
+    readonly property bool rappelsAttend: _demRappels !== null
+    readonly property bool meteoAttend: _demMeteo !== null
     // Le mois change (flèches, molette) : une seule demande part, une fois le mois posé.
     onCasesChanged: if (ouvert) { attend = !Theme.demo; pose.restart(); }
     Timer { id: pose; interval: 250; onTriggered: if (journee.ouvert) journee.lire() }
@@ -51,14 +53,14 @@ Singleton {
         pose.stop();
         if (Theme.demo) { occurrences = Demo.occurrences; return; }
         if (_demande) { _demande.abandonner(); _demande = null; }
-        if (!Igor.present) { vider(); erreur = "Igor n'est pas joignable."; return; }
+        if (!Igor.present) { vider(); erreur = "Igor est hors ligne"; return; }
         attend = true;
         _demande = Igor.demande({ commande: "heure", quoi: "agenda", de: cases[0].cle, a: cases[cases.length - 1].cle }, null, o => {
             journee._demande = null;
             journee.attend = false;
             journee.occurrences = o.ok && Array.isArray(o.occurrences) ? o.occurrences : [];
-            journee.erreur = o.ok ? "" : o.erreur === "pas_le_droit" ? "Ce PC n'a pas le droit de lire l'agenda."
-                : ["hors_ligne", "igor_indisponible"].indexOf(o.erreur) >= 0 ? "Igor n'est pas joignable." : Igor.phrase(o.erreur);
+            journee.erreur = o.ok ? "" : o.erreur === "pas_le_droit" ? "Accès à l'agenda non autorisé"
+                : ["hors_ligne", "igor_indisponible"].indexOf(o.erreur) >= 0 ? "Igor est hors ligne" : Igor.phrase(o.erreur);
         }, 30000);
     }
     function vider() { occurrences = []; rappels = []; meteo = []; erreur = ""; attend = false; }

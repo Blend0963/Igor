@@ -114,7 +114,7 @@ def test_mois_voisin_et_jour_voisin():
 
 @sans_node
 def test_le_jour_choisi_suit_le_mois_regarde():
-    """Sinon le jour choisi sort de la période lue, et le panneau dirait à tort « Rien ce jour-là »."""
+    """Sinon le jour choisi sort de la période lue, et le panneau dirait à tort « Aucun événement »."""
     assert js("heure.js", "jourDuMois", 2027, 1, "2026-12-27") == "2027-02-01"
     assert js("heure.js", "jourDuMois", 2026, 11, "2026-12-27") == "2026-12-27"
     assert "Regles.jourDuMois(" in (SERVICES / "Journee.qml").read_text()
@@ -133,21 +133,31 @@ def test_les_rendez_vous_d_un_jour():
     egaux = [{**matin, "titre": t} for t in "DBAC"]
     assert [o["titre"] for o in js("heure.js", "duJour", egaux, "2026-12-29")] == ["A", "B", "C", "D"]
     assert js("heure.js", "horaires", matin, "2026-12-29") == {"de": "09:30", "a": "10:15"}
-    assert js("heure.js", "horaires", soir, "2026-12-29") == {"de": "suite", "a": "01:00"}
+    assert js("heure.js", "horaires", soir, "2026-12-29") == {"de": "En cours", "a": "01:00"}
     assert js("heure.js", "horaires", soir, "2026-12-28") == {"de": "23:00", "a": ""}
-    assert js("heure.js", "horaires", entier, "2026-12-29") == {"de": "journée", "a": ""}
+    assert js("heure.js", "horaires", entier, "2026-12-29") == {"de": "Journée", "a": "entière"}
     assert js("heure.js", "horaires", sans_fin, "2026-12-29") == {"de": "00:00", "a": ""}
 
 
 @sans_node
 def test_textes():
-    assert js("heure.js", "titreMois", 2026, 11) == "décembre 2026"
-    assert js("heure.js", "titreJour", "2026-12-29") == "mardi 29 décembre"
-    assert js("heure.js", "titreJour", "2027-01-01") == "vendredi 1er janvier"
-    assert js("heure.js", "quandRappel", ms(2026, 12, 27, 20), "2026-12-27") == "20:00"
-    assert js("heure.js", "quandRappel", ms(2026, 12, 29, 20), "2026-12-27") == "29 déc."
-    assert js("heure.js", "jourMeteo", "2026-12-27", "2026-12-27") == "auj." and js("heure.js", "jourMeteo", "2026-12-28", "2026-12-27") == "lun."
-    assert js("heure.js", "degres", -0.4) == "0°" and js("heure.js", "degres", None) == "–"
+    assert js("heure.js", "titreMois", 2026, 11) == "Décembre 2026"
+    assert js("heure.js", "titreJour", "2026-12-29") == "Mardi 29 décembre"
+    assert js("heure.js", "titreJour", "2027-01-01") == "Vendredi 1er janvier"
+    assert js("heure.js", "jourRappel", ms(2026, 12, 27, 20), "2026-12-27") == "Aujourd'hui"
+    assert js("heure.js", "jourRappel", ms(2026, 12, 28, 9), "2026-12-27") == "Demain"
+    assert js("heure.js", "jourRappel", ms(2026, 12, 29, 20), "2026-12-27") == "Mardi 29 décembre"
+    assert js("heure.js", "jourMeteo", "2026-12-27", "2026-12-27") == "Aujourd'hui" and js("heure.js", "jourMeteo", "2026-12-28", "2026-12-27") == "Lundi"
+    assert js("heure.js", "degres", -0.4) == "0°" and js("heure.js", "degres", None) == "–" and js("heure.js", "degres", -2) == "\u22122°"
+    assert [js("heure.js", "mot", c) for c in (0, 2, 3, 61, 75, 95, 45, None)] == ["Ensoleillé", "Éclaircies", "Nuageux", "Pluie", "Neige", "Orage", "Brouillard", ""]
+
+
+@sans_node
+def test_quatre_jours_de_meteo_a_partir_d_aujourd_hui():
+    """Un relevé d'hier encore gardé ne décale rien : la première carte est toujours aujourd'hui."""
+    jours = [{"date": f"2026-12-{j}", "min": 1, "max": 2, "code": 3} for j in (26, 27, 28, 29, 30, 31)]
+    assert [j["date"][-2:] for j in js("heure.js", "aVenir", jours, "2026-12-27")] == ["27", "28", "29", "30"]
+    assert js("heure.js", "aVenir", None, "2026-12-27") == []
 
 
 @sans_node

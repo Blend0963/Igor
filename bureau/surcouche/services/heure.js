@@ -1,8 +1,7 @@
-// Les règles du panneau de l'heure (croquis 221) : la grille du mois, les rendez-vous d'un jour, les petits textes.
+// Les règles du panneau de l'heure (croquis 227) : la grille du mois, les rendez-vous d'un jour, les petits textes.
 // Fonctions pures, essayées par bureau/tests/test_journee.py avec node. Un jour est une clé « AAAA-MM-JJ », à l'heure
 // de la machine ; jamais « + 24 h » : deux jours par an n'en font pas 24.
 var MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
-var MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 var JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
 
 function deux(n) { return n < 10 ? "0" + n : "" + n; }
@@ -35,16 +34,18 @@ function duJour(occurrences, c) {
     });
 }
 function horaires(o, c) {
-    if (o.journee) return { de: "journée", a: "" };
+    if (o.journee) return { de: "Journée", a: "entière" };
     var a = date(c).getTime(), b = date(c, 1).getTime();
-    return { de: o.debut < a ? "suite" : heure(o.debut), a: o.fin && o.fin > o.debut && o.fin < b ? heure(o.fin) : "" };
+    return { de: o.debut < a ? "En cours" : heure(o.debut), a: o.fin && o.fin > o.debut && o.fin < b ? heure(o.fin) : "" };
 }
 
-function titreMois(annee, mois) { return MOIS[mois] + " " + annee; }
-function titreJour(c) { var d = date(c); return JOURS[d.getDay()] + " " + (d.getDate() === 1 ? "1er" : d.getDate()) + " " + MOIS[d.getMonth()]; }
-function quandRappel(ms, aujourdhui) { var d = new Date(ms); return cle(d) === aujourdhui ? heure(ms) : d.getDate() + " " + MOIS_COURTS[d.getMonth()]; }
-function jourMeteo(c, aujourdhui) { return c === aujourdhui ? "auj." : JOURS[date(c).getDay()].slice(0, 3) + "."; }
-function degres(v) { return typeof v === "number" ? (Math.round(v) || 0) + "°" : "–"; }
+function majuscule(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
+function titreMois(annee, mois) { return majuscule(MOIS[mois]) + " " + annee; }
+function titreJour(c) { var d = date(c); return majuscule(JOURS[d.getDay()]) + " " + (d.getDate() === 1 ? "1er" : d.getDate()) + " " + MOIS[d.getMonth()]; }
+function jourRappel(ms, aujourdhui) { var c = cle(new Date(ms)); return c === aujourdhui ? "Aujourd'hui" : c === jourVoisin(aujourdhui, 1) ? "Demain" : titreJour(c); }
+function jourMeteo(c, aujourdhui) { return c === aujourdhui ? "Aujourd'hui" : majuscule(JOURS[date(c).getDay()]); }
+function aVenir(jours, aujourdhui) { return (jours || []).filter(function (j) { return j.date >= aujourdhui; }).slice(0, 4); }
+function degres(v) { if (typeof v !== "number") return "–"; var n = Math.round(v) || 0; return (n < 0 ? "\u2212" : "") + Math.abs(n) + "°"; }
 
 // Le pictogramme d'un code de temps (table WMO, celle d'igor-geo) ; inconnu : le nuage.
 function ciel(code) {
@@ -56,12 +57,5 @@ function ciel(code) {
     if (code >= 51 && code <= 82) return "pluie";
     return "nuage";
 }
-var MOTS = { soleil: "du soleil", nuage: "des nuages", pluie: "de la pluie", neige: "de la neige", orage: "de l'orage", brouillard: "du brouillard" };
-function mot(code) { return code === 2 ? "des éclaircies" : MOTS[ciel(code)]; }
-// Le temps en une ligne : « des nuages, de la pluie demain ». Demain n'est dit que s'il change.
-function temps(jours, aujourdhui) {
-    var a = null, d = null, demain = jourVoisin(aujourdhui, 1);
-    (jours || []).forEach(function (j) { if (j.date === aujourdhui) a = j; else if (j.date === demain) d = j; });
-    if (!a) return "";
-    return mot(a.code) + (!d ? "" : mot(d.code) === mot(a.code) ? ", demain aussi" : ", " + mot(d.code) + " demain");
-}
+var MOTS = { soleil: "Ensoleillé", nuage: "Nuageux", pluie: "Pluie", neige: "Neige", orage: "Orage", brouillard: "Brouillard" };
+function mot(code) { return typeof code !== "number" ? "" : code === 2 ? "Éclaircies" : MOTS[ciel(code)]; }

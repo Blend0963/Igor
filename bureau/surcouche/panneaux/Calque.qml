@@ -26,7 +26,7 @@ PanelWindow {
     // La fenêtre n'existe que le temps d'un panneau : elle prend le clavier tant qu'elle est là, pas plus.
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
-    // L'image ne se prend que calque absent (il se verrait lui-même), un instant après que l'heure et les notifications
+    // L'image ne se prend que calque absent (il se verrait lui-même), un instant après que les notifications
     // se sont effacées. Si elle tarde, le panneau s'ouvre sans elle : simple teinte, floutée par Hyprland.
     onVouluChanged: {
         if (voulu === "") { effacement.stop(); garde.stop(); pret = false; if (!visible) copie.voulue = false; return; }
@@ -83,9 +83,9 @@ PanelWindow {
             copie: copie
             ouvert: calque.montre === "heure"
             x: Math.round((parent.width - width) / 2)
-            y: Theme.barreHaut
-            width: Math.min(740, parent.width - 2 * Theme.marge)
-            depart: Qt.rect((width - 170) / 2, 0, 170, Theme.barreHauteur)
+            y: Theme.sousBarre
+            width: Math.min(1000, parent.width - 2 * Theme.marge)
+            depart: Qt.rect((width - 170) / 2, Theme.barreHaut - Theme.sousBarre, 170, Theme.barreHauteur)
         }
         Aide {
             id: aide

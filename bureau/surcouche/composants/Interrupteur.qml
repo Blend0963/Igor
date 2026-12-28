@@ -1,30 +1,36 @@
 import QtQuick
 import qs
+import qs.relief
 
-// Un interrupteur : allumé, il devient clair, comme les ronds des réglages.
+// Un interrupteur : une gorge et une bille en relief ; allumé, la gorge prend l'ambre.
 Item {
     id: inter
     property bool allume: false
     property bool actif: true
     signal bascule()
-    width: 40
-    height: 22
+    width: 42
+    height: 25
     opacity: actif ? 1 : 0.4
-    Rectangle {
+    Relief {
         anchors.fill: parent
-        radius: 11
-        color: inter.allume ? Theme.plein : Theme.aplatFort
-        Behavior on color { ColorAnimation { duration: Theme.moyen } }
+        rayon: 12.5; grain: 0.8; gorge: 1
+        haute: inter.allume ? "#c98f33" : "#3d000000"
+        basse: inter.allume ? "#e9b356" : "#3d000000"
+        Behavior on haute { ColorAnimation { duration: Theme.moyen } }
+        Behavior on basse { ColorAnimation { duration: Theme.moyen } }
     }
-    Rectangle {
-        y: 2
-        x: inter.allume ? 20 : 2
-        width: zone.pressed ? 20 : 18
-        height: 18
-        radius: 9
-        color: inter.allume ? Theme.surPlein : Theme.texte
+    Relief {
+        y: 3
+        x: inter.allume ? inter.width - width - 3 : 3
+        width: zone.pressed ? 21 : 19
+        height: 19
+        rayon: 9.5; grain: 0.45; bosse: 1
+        haute: inter.allume ? "#38342c" : "#fffaf0"
+        basse: inter.allume ? "#15130e" : "#cfc9bd"
         Behavior on x { NumberAnimation { duration: Theme.moyen; easing.type: Theme.courbe } }
         Behavior on width { NumberAnimation { duration: Theme.court } }
+        Behavior on haute { ColorAnimation { duration: Theme.moyen } }
+        Behavior on basse { ColorAnimation { duration: Theme.moyen } }
     }
     MouseArea { id: zone; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true; enabled: inter.actif; onClicked: inter.bascule() }
 }

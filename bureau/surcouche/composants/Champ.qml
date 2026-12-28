@@ -1,7 +1,7 @@
 import QtQuick
 import qs
 
-// Le champ de saisie, une pilule mate, avec son bouton rond à droite. Le texte saisi reste du texte brut.
+// Le champ de saisie, une pilule en creux, avec son bouton rond à droite. Le texte saisi reste du texte brut.
 // Avec `micro`, le bouton devient un micro tant que le champ est vide : enfoncé = `voixDebut`, relâché =
 // `voixFin` (c'est le volet qui décide quoi en faire : un clic, ou une touche tenue).
 Item {
@@ -20,11 +20,11 @@ Item {
     signal voixFin()
     function prendre() { saisie.forceActiveFocus(); }
     function vider() { saisie.text = ""; }
-    height: 52
+    height: 46
 
-    Matiere { anchors.fill: parent; genre: "doux"; rayon: 26 }
+    Matiere { anchors.fill: parent; genre: "creux"; rayon: 23 }
     Texte {
-        anchors.left: parent.left; anchors.leftMargin: 22
+        anchors.left: parent.left; anchors.leftMargin: 18
         anchors.verticalCenter: parent.verticalCenter
         text: champ.invite
         color: Theme.doux
@@ -32,7 +32,7 @@ Item {
     }
     TextInput {
         id: saisie
-        anchors.left: parent.left; anchors.leftMargin: 22
+        anchors.left: parent.left; anchors.leftMargin: 18
         anchors.right: rond.left; anchors.rightMargin: 10
         anchors.verticalCenter: parent.verticalCenter
         clip: true
@@ -52,13 +52,13 @@ Item {
     }
     Item {
         id: rond
-        width: 38; height: 38
-        anchors.right: parent.right; anchors.rightMargin: 7
+        width: 34; height: 34
+        anchors.right: parent.right; anchors.rightMargin: 6
         anchors.verticalCenter: parent.verticalCenter
         scale: zone.pressed ? 0.94 : 1
         Behavior on scale { NumberAnimation { duration: Theme.court } }
-        Matiere { anchors.fill: parent; rayon: 19; presse: zone.pressed }
-        Rectangle { anchors.fill: parent; radius: 19; color: Theme.rouge; opacity: champ.ecoute ? 0.22 : 0; Behavior on opacity { NumberAnimation { duration: Theme.court } } }
+        Matiere { anchors.fill: parent; rayon: 17; petit: true; presse: zone.pressed }
+        Rectangle { anchors.fill: parent; radius: 17; color: Theme.rouge; opacity: champ.ecoute ? 0.22 : 0; Behavior on opacity { NumberAnimation { duration: Theme.court } } }
         Icone {
             anchors.centerIn: parent; taille: 18
             nom: champ.micro && champ.vide ? "micro" : champ.icone

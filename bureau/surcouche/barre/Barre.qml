@@ -111,15 +111,13 @@ PanelWindow {
         }
 
         // ----- au centre -----
-        // L'heure : un clic ouvre le mois et la journée ; le panneau naît de sa place même, elle s'efface donc le temps qu'il est là.
+        // L'heure : un clic ouvre le calendrier, l'agenda, la météo et les rappels. Elle reste en vue, le panneau naît d'elle.
         Item {
             id: heure
-            readonly property bool ouverte: Bureau.panneau === "heure" && Bureau.porte(fenetre.nomEcran, fenetre.rang)
             anchors.centerIn: parent
             width: rangHeure.width + 30; height: 38
-            opacity: ouverte ? 0 : zoneHeure.pressed ? 0.6 : 1
-            Behavior on opacity { enabled: !heure.ouverte; NumberAnimation { duration: Theme.moyen } }       // (elle s'efface d'un coup, revient en douceur)
-            Matiere { anchors.fill: parent; anchors.topMargin: 4; anchors.bottomMargin: 4; genre: "rien"; rayon: 15; survol: zoneHeure.containsMouse && !heure.ouverte }
+            opacity: zoneHeure.pressed ? 0.6 : 1
+            Matiere { anchors.fill: parent; anchors.topMargin: 4; anchors.bottomMargin: 4; genre: "rien"; rayon: 15; survol: zoneHeure.containsMouse }
             Row {
                 id: rangHeure
                 anchors.centerIn: parent
