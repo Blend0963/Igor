@@ -110,6 +110,7 @@ function fauxService() {
     if (c === "couts") return { ok: true, ...D.couts, ...(d.mois ? { mois: d.mois, enCours: false } : {}) };
     if (c === "couts_tarifs") return { ok: true, tarifs: D.tarifs };
     if (c === "couts_alerte") { D.couts.alerte = d.eur; return { ok: true, alerte: d.eur }; }
+    if (S.homelabAncien && /^homelab(_reseau|_dns)?$/.test(c)) return { ok: false, erreur: "coeur_ancien" };
     if (c === "homelab") return { ok: true, ...D.homelab };
     if (c === "homelab_reseau") return { ok: true, ...D.homelabReseau };
     if (c === "homelab_dns") { const l = D.homelabDns.requetes.filter((x) => (!d.bloquees || x.etat === "bloquee") && (!d.q || x.domaine.includes(d.q))); return { ok: true, ...D.homelabDns, requetes: l }; }
@@ -155,7 +156,7 @@ async function ouvrir(S, document, taille) {
   return { page, dehors, erreurs, contexte };
 }
 const attendre = async (page, ms) => { await page.clock.runFor(ms || 400); await page.waitForTimeout(60); };
-const capture = async (page, nom) => { await attendre(page, 100); await page.evaluate(() => document.querySelectorAll(".defile").forEach((n) => { n.style.animation = "none"; }));      // horloge figée : le fondu des bords n'y vit pas
+const capture = async (page, nom) => { await attendre(page, 100); await page.evaluate(() => document.querySelectorAll(".defile, .msgs, .note-corps, .g-titres, #colonne").forEach((n) => { n.style.animation = "none"; }));      // horloge figée : le fondu des bords n'y vit pas
   await page.screenshot({ path: join(SORTIE, "pages-" + nom + ".png") }); console.log("  (capture pages-" + nom + ".png)"); };
 // Rien ne déborde : ni la page (pas d'ascenseur horizontal), ni un bloc hors de la fenêtre, ni le contenu d'une carte sur
 // le côté. En hauteur, seul ce qui est dans une zone qui défile peut dépasser ; en largeur, rien (sauf ce qui défile de
@@ -619,6 +620,9 @@ check("Coûts : rien ne déborde", (await deborde(page)).length === 0, await deb
 await capture(page, "couts");
 n = S.appels.length; await page.locator(".alerte .b[title='Modifier l\\'alerte']").click(); await page.locator(".alerte input").fill("20"); await page.keyboard.press("Enter"); await attendre(page);
 check("Coûts : le seuil d'alerte, seul réglage modifiable", S.appels.slice(n).some((d) => d.commande === "couts_alerte" && d.eur === 20) && !TABLE.find((p) => p.nom === "couts").commandes.some((c) => /tarif.+(ecrire|regler|modifier)/.test(c)));
+S.homelabAncien = true; await page.aller("homelab.html"); await attendre(page);
+check("Homelab : un cœur d'Igor d'avant la page le dit, sans « introuvable »", (await page.locator(".g-homelab").innerText()).includes("Le cœur d'Igor est à mettre à jour") && (await page.locator(".g-homelab .li").count()) === 0);
+S.homelabAncien = false;
 await page.aller("homelab.html"); await attendre(page);
 check("Homelab : les machines par genre, leur charge, ce qui est à voir", (await page.locator(".g-homelab .li.sel").count()) === S.D.homelab.elements.length && (await page.locator(".avoir .li").count()) === 2 && (await page.locator(".fiche .ct b").innerText()) === "vm-essai-un");
 check("Homelab : rien ne déborde (Machines)", (await deborde(page)).length === 0, await deborde(page));

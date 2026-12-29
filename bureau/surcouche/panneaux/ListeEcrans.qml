@@ -93,10 +93,10 @@ FocusScope {
             Flickable {
                 id: defilant
                 Elan { vue: defilant }
+                Bords { vue: defilant }
                 width: parent.width
                 height: Math.min(contentHeight, Ecrans.liste.length > 2 ? 138 : 230)
                 contentHeight: resolutions.height
-                clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 Column {
                     id: resolutions

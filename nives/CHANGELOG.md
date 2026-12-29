@@ -1,15 +1,26 @@
-## 0.127.0 — L'interphone : Igor sait ouvrir la porte (le moteur, sans les boutons)
+## 0.127.0 — L'interphone : Igor sait ouvrir la porte
 
-Le cœur d'Igor seulement. Rien ne change à l'écran pour l'instant : cette version pose le moteur, les boutons (Réglages, autoradio) viennent ensuite.
+Le cœur d'Igor, et une section « Interphone » dans les Réglages d'Igor. Le bouton « Porte » de l'autoradio vient avec la prochaine version de l'application.
 
 - **Igor peut ouvrir la porte de l'interphone**, sans passer par Home Assistant, par le service en ligne du fabricant. Il faut donc Internet, et la machine d'Igor doit pouvoir sortir vers ce service.
 - **Il ne ferme pas** : l'interphone ne sait donner qu'une impulsion, la gâche se reverrouille seule. Igor ne connaît pas non plus l'état de la porte.
+- **Réglages d'Igor → Interphone** : déposer le fichier de l'appairage, chercher les platines, choisir la platine et la sortie, voir la date de fin du certificat, essayer, effacer. Réservé au propriétaire d'Igor, au navigateur ; la section n'apparaît pas sur le mur.
 - **Qui peut ouvrir** : vous au navigateur, votre téléphone et votre PC administrateurs, et un appareil dont le rôle porte `interphone: true` dans le fichier des rôles (à ajouter au rôle de l'autoradio). Jamais le mur, jamais un PC ordinaire, jamais par la voix ni dans une discussion.
 - **L'identité de l'appairage** (le fichier rendu par l'appairage fait sur place) se dépose une fois ; elle reste sur la machine d'Igor et n'est jamais relue ni affichée. Une identité ne sert qu'à un programme à la fois : une fois déposée, ne l'utilisez plus ailleurs.
 - **Son certificat a une date de fin.** Passé cette date, il faut refaire l'appairage sur place : la bibliothèque ne sait pas le renouveler.
 - Une ouverture à la fois, trois secondes d'écart au moins, et chaque ouverture est notée dans le journal avec son auteur.
 - **À savoir** : la bibliothèque qui parle à l'interphone n'est pas officielle. Si le fabricant change son service, l'ouverture peut cesser de marcher.
 - **Ce qui est essayé, et ce qui ne l'est pas** : le programme et les droits, face à un interphone inventé ; la bibliothèque réelle jusqu'au refus du réseau. Pas encore : une vraie ouverture depuis la machine d'Igor, ni la fabrication de l'image.
+
+## 0.126.2 — Le portable : plus de boutons coupés net
+
+- **Les réglages rapides** (Wi-Fi, Bluetooth…) : sur un écran où le volet ne tient pas en entier, une barre invisible coupait les boutons en haut et en bas. Le contenu va maintenant jusqu'au bord du verre et s'y efface en douceur, seulement du côté où il y a une suite.
+- **La même correction partout sur le portable** : le volet d'Igor, les conversations, le lanceur, les machines virtuelles, les listes du Wi-Fi, du Bluetooth et des écrans, l'agenda et les rappels. Dans les fenêtres : les messages, les notes, les actualités, la colonne des pages et la rangée des pièces.
+- **Le panneau de l'heure** ne dépasse plus d'un écran bas quand le mois compte six semaines.
+
+## 0.126.1 — Le portable : la page Homelab dit quand le cœur d'Igor est en retard
+
+- **« Élément introuvable » en ouvrant Homelab** : c'est ce qui s'affichait quand le portable était à jour, mais pas encore le cœur d'Igor. La page dit maintenant que le cœur est à mettre à jour, et se remplit d'elle-même une fois que c'est fait.
 
 ## 0.126.0 — Le portable : la page Homelab, et le PC administrateur a tout
 

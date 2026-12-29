@@ -50,17 +50,19 @@ Panneau {
     Flickable {
         id: vue
         Elan { vue: vue }
+        Bords { vue: vue; deborde: vue.utile }
         readonly property bool utile: rapide.voulue + 2 * rapide.bord > rapide.hauteurMax + 1
         anchors.fill: parent
-        anchors.leftMargin: -rapide.bord; anchors.rightMargin: -rapide.bord        // les ombres ne sont pas coupées
-        contentHeight: rapide.voulue
-        clip: utile; interactive: utile
+        anchors.margins: -rapide.bord        // jusqu'au bord du verre : ni les ombres ni un bouton ne sont coupés
+        contentHeight: rapide.voulue + 2 * rapide.bord
+        interactive: utile
         boundsBehavior: Flickable.StopAtBounds
         // Une question se pose tout en bas : elle doit se voir en entier.
         onContentHeightChanged: if (rapide.aConfirmer !== "") contentY = Math.max(0, contentHeight - height)
 
         Loader {
             id: liste
+            y: rapide.bord
             width: vue.width - 2 * rapide.bord
             active: rapide.page !== ""
             source: rapide.page === "wifi" ? "ListeWifi.qml" : rapide.page === "bluetooth" ? "ListeBluetooth.qml" : rapide.page === "whonix" ? "DetailWhonix.qml" : rapide.page === "ecrans" ? "ListeEcrans.qml" : rapide.page === "son" ? "ListeSon.qml" : ""
@@ -74,6 +76,7 @@ Panneau {
 
         Column {
             id: colonne
+            y: rapide.bord
             width: vue.width - 2 * rapide.bord
             move: Transition { enabled: rapide.ouverture === 1; NumberAnimation { property: "y"; duration: Theme.long_; easing.type: Theme.courbe } }
             visible: opacity > 0.001
@@ -251,8 +254,9 @@ Panneau {
     Rectangle {
         visible: vue.utile
         x: vue.x + vue.width - 9; width: 3; radius: 1.5
-        height: Math.max(30, vue.height * vue.height / Math.max(1, vue.contentHeight))
-        y: (vue.height - height) * vue.contentY / Math.max(1, vue.contentHeight - vue.height)
+        readonly property real course: parent.height
+        height: Math.max(30, course * vue.height / Math.max(1, vue.contentHeight))
+        y: (course - height) * vue.contentY / Math.max(1, vue.contentHeight - vue.height)
         color: Theme.doux; opacity: 0.55
     }
 }

@@ -20,9 +20,9 @@ Item {
     Flickable {
         id: defile
         Elan { vue: defile }
-        anchors.fill: parent
+        Bords { vue: defile }
+        anchors.fill: parent; anchors.leftMargin: -12; anchors.rightMargin: -12        // la place des ombres
         contentHeight: pile.height
-        clip: contentHeight > height
         boundsBehavior: Flickable.StopAtBounds
         function montrer(item) {
             var y = item.mapToItem(pile, 0, 0).y;
@@ -31,7 +31,8 @@ Item {
         }
         Column {
             id: pile
-            width: defile.width
+            x: 12
+            width: defile.width - 24
             Repeater {
                 model: categorie.sections
                 Column {

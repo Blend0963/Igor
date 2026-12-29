@@ -54,6 +54,16 @@ def test_reseau_et_dns(tmp_path):
     assert b.parti()[-1] == ("GET", BASE + "/dns", None)
 
 
+@pytest.mark.parametrize("commande, chemin", [("homelab", ""), ("homelab_reseau", "/reseau"), ("homelab_dns", "/dns")])
+def test_un_coeur_d_avant_la_page_se_dit(tmp_path, commande, chemin):
+    b = Banc(tmp_path)
+
+    def absente(_corps):
+        raise SiteErreur(404, {"error": "not found"})
+    b.pose("GET", BASE + chemin, absente)
+    assert b.c("homelab", commande) == {"ok": False, "erreur": "coeur_ancien"}
+
+
 def test_ce_qui_coupe_est_demande_par_le_service_puis_part_avec_le_jeton(tmp_path):
     b, q = banc(tmp_path)
     assert b.c("homelab", "homelab_agir", ref=REF) == {"ok": True}
