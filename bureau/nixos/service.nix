@@ -54,6 +54,12 @@ let
     libvirt="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/libvirt"
     if [ -L "$libvirt" ]; then echo "igor-bureau : « $libvirt » est un lien ; supprimez-le." >&2; exit 1; fi
     mkdir -p -m 700 "$libvirt"
+    # Et le terminal des machines (nixos/poste.nix) : sa prise, son tmux et ses connexions, et la liste que vous avez faite.
+    poste="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/igor-poste"
+    for d in "$poste" "$dossier/poste"; do
+      if [ -L "$d" ]; then echo "igor-bureau : « $d » est un lien ; supprimez-le." >&2; exit 1; fi
+      mkdir -p -m 700 "$d"
+    done
     fichier="$dossier/bureau.toml"
     if [ ! -e "$fichier" ] || [ "$(head -n 1 "$fichier")" = ${lib.escapeShellArg marque} ]; then
       cp --remove-destination ${reglages} "$fichier.nouveau"
@@ -73,7 +79,10 @@ let
     # Les prises des cloisons (voir en haut) : celles du navigateur isolé et de la machine jetable, créées par la
     # préparation ci-dessus (sans tiret : si le dossier manque, le service ne démarre pas plutôt que de les voir) ;
     # celles des machines Whonix (avec tiret : le dossier n'existe que si Whonix est activé).
-    InaccessiblePaths = [ "%t/igor-cloisons" "%t/libvirt" "-/run/igor-whonix" ];
+    # Celles du terminal des machines, sa liste, et les agents SSH : Igor aide à écrire une commande, il n'a ni clé, ni
+    # accès aux machines (nixos/poste.nix).
+    InaccessiblePaths = [ "%t/igor-cloisons" "%t/libvirt" "-/run/igor-whonix" "%t/igor-poste" "%h/.config/igor/poste"
+                          "-%t/ssh-agent" "-%t/gcr" "-%t/keyring" "-%t/gnupg" ];
     # --- le noyau ---
     ProtectKernelTunables = true;
     ProtectKernelModules = true;
@@ -119,7 +128,8 @@ in
       unitConfig.StartLimitIntervalSec = 0;
       wantedBy = [ "default.target" ];
       requires = [ "igor-bureau-preparer.service" ];
-      after = [ "igor-bureau-preparer.service" ];
+      # Les agents SSH d'abord : un chemin absent au démarrage du service ne lui serait pas caché.
+      after = [ "igor-bureau-preparer.service" "ssh-agent.service" "gcr-ssh-agent.socket" ];
       serviceConfig = {
         Type = "simple";
         ExecStart = "${paquet}/bin/igor-bureau service";

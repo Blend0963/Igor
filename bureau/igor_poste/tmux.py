@@ -1,0 +1,199 @@
+"""tmux : les terminaux eux-mêmes. Un serveur à nous (sa prise dans notre dossier 0700, son réglage écrit ici), une session.
+
+Chaque machine a UNE case ; une case garde son nom (`@igor-nom`) et son jeton de suivi, si bien qu'un redémarrage de ce
+service retrouve tout : la session tmux continue sans lui. On agit par des listes d'arguments ; on écoute par le mode de
+contrôle (`tmux -C`), qui rend la sortie brute des cases (suivi.py) sans compter dans la taille des fenêtres."""
+import os
+import re
+import subprocess
+import threading
+
+SESSION = "igor"
+CASE = re.compile(r"\A%[0-9]{1,9}\Z")
+_OCTAL = re.compile(rb"\\([0-7]{3})")
+
+REGLAGE = """# Écrit par igor-poste à chaque démarrage.
+set -s exit-empty off
+set -s escape-time 10
+set -s set-clipboard off
+set -s copy-command "@COPIER@"
+set -g default-terminal "tmux-256color"
+set -s terminal-features[90] "foot*:RGB"
+set -g status off
+set -g mouse on
+set -g history-limit 20000
+set -g remain-on-exit on
+set -g remain-on-exit-format ""
+set -g allow-passthrough off
+set -g allow-rename off
+set -g allow-set-title off
+set -g automatic-rename off
+set -g set-titles off
+set -g detach-on-destroy off
+set -g destroy-unattached off
+set -g window-size latest
+set -g focus-events on
+set -g update-environment ""
+set -g pane-border-style "fg=#3a3936"
+set -g pane-active-border-style "fg=#3a3936"
+set -g prefix None
+set -g prefix2 None
+unbind-key -aq -T prefix
+"""
+
+
+class TmuxErreur(Exception):
+    pass
+
+
+def argument(texte: str) -> str:
+    """Un argument pour tmux : un « ; » final y sépare deux commandes, sauf précédé d'une barre oblique inverse."""
+    return texte[:-1] + "\\;" if texte.endswith(";") else texte
+
+
+class Tmux:
+    def __init__(self, dossier: str, copier: str = "wl-copy", programme: str = "tmux"):
+        self.prise = os.path.join(dossier, "tmux")
+        self._reglage = os.path.join(dossier, "tmux.conf")
+        self._copier, self._programme = copier, programme
+
+    def _args(self, *mots) -> list:
+        return [self._programme, "-S", self.prise, "-f", self._reglage, *mots]
+
+    def faire(self, *mots) -> str:
+        try:
+            r = subprocess.run(self._args(*mots), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise TmuxErreur(type(e).__name__) from None
+        if r.returncode:
+            raise TmuxErreur(r.stderr.decode("utf-8", "replace").strip()[:200])
+        return r.stdout.decode("utf-8", "replace")
+
+    def demarrer(self, premiere: list, dossier: str) -> str | None:
+        """Ouvre la session si elle n'existe pas ; rend la première case si elle vient de naître."""
+        with open(self._reglage, "w", encoding="utf-8", opener=lambda c, d: os.open(c, d, 0o600)) as f:
+            f.write(REGLAGE.replace("@COPIER@", self._copier))
+        try:
+            self.faire("has-session", "-t", "=" + SESSION)
+        except TmuxErreur:
+            return self.faire("new-session", "-d", "-P", "-F", "#{pane_id}", "-s", SESSION, "-x", "120", "-y", "32", "-c", dossier, "--", *map(argument, premiere)).strip()
+        try:
+            self.faire("source-file", self._reglage)
+        except TmuxErreur:
+            pass                                # l'ancien réglage reste en place
+        return None
+
+    def ouvrir(self, args: list, dossier: str) -> str:
+        """Une case de plus, dans sa fenêtre, sans y aller."""
+        return self.faire("new-window", "-d", "-P", "-F", "#{pane_id}", "-t", "=" + SESSION + ":", "-c", dossier, "--", *map(argument, args)).strip()
+
+    def relancer(self, case: str, args: list, dossier: str) -> None:
+        self.faire("respawn-pane", "-k", "-t", case, "-c", dossier, "--", *map(argument, args))
+
+    def marquer(self, case: str, nom: str, jeton: str) -> None:
+        self.faire("set-option", "-p", "-t", case, "@igor-nom", nom, ";", "set-option", "-p", "-t", case, "@igor-jeton", jeton)
+
+    def cases(self) -> list:
+        rendu = self.faire("list-panes", "-s", "-t", "=" + SESSION, "-F", "#{pane_id} #{pane_dead} #{?pane_dead_status,#{pane_dead_status},-} #{window_id} #{pane_active} #{window_active} #{@igor-nom} #{@igor-jeton}")
+        champs = ("case", "mort", "code", "fenetre", "active", "devant", "nom", "jeton")
+        return [dict(zip(champs, l.split(" "))) for l in rendu.splitlines() if l.count(" ") == len(champs) - 1]
+
+    def ecran(self, case: str) -> str:
+        """Le texte de la case, lignes repliées recollées."""
+        return self.faire("capture-pane", "-p", "-J", "-t", case)
+
+    def montrer(self, case: str) -> None:
+        self.faire("select-window", "-t", case, ";", "select-pane", "-t", case)
+
+    def fermer(self, case: str) -> None:
+        self.faire("kill-pane", "-t", case)
+
+    def cote_a_cote(self, gauche: str, droite: str) -> None:
+        self.faire("join-pane", "-d", "-h", "-l", "50%", "-s", droite, "-t", gauche)
+
+    def separer(self, case: str) -> None:
+        self.faire("break-pane", "-d", "-s", case)
+
+    def ensemble(self, case: str, oui: bool) -> None:
+        """Ce que la personne tape dans une case va aussi dans l'autre."""
+        self.faire("set-option", "-w", "-t", case, "synchronize-panes", "on" if oui else "off")
+
+    def ecrire(self, case: str, texte: str, effacer: bool = False) -> None:
+        """Pose `texte` à l'invite, tel quel et sans retour à la ligne (`send-keys -l`). `effacer` : la ligne que NOUS y avions écrite."""
+        if effacer:
+            self.faire("send-keys", "-t", case, "C-u")
+        self.faire("send-keys", "-t", case, "-l", "--", argument(texte))
+
+    def fenetres(self) -> int:
+        """Combien de vrais terminaux (foot) montrent la session."""
+        return sum(1 for l in self.faire("list-clients", "-t", "=" + SESSION, "-F", "#{client_control_mode}").splitlines() if l == "0")
+
+    def attacher(self) -> list:
+        return self._args("attach-session", "-t", "=" + SESSION)
+
+
+class Ecoute:
+    """Le mode de contrôle : `sortie(case, octets)`, `perdue(case)` (trop de sortie d'un coup), `change()` (une case est née, morte, active)."""
+
+    def __init__(self, tmux: Tmux, sortie, perdue, change):
+        self._tmux, self._sortie, self._perdue, self._change = tmux, sortie, perdue, change
+        self._p, self._verrou = None, threading.Lock()
+        self.prete = threading.Event()          # la première case ne lance son shell qu'écoutée : sa première invite compte
+
+    def tourner(self, arret: threading.Event) -> None:
+        while not arret.is_set():
+            try:
+                self._une_fois()
+            except (OSError, ValueError):
+                pass
+            if arret.wait(1):
+                break
+
+    def arreter(self) -> None:
+        p = self._p
+        if p is not None:
+            p.terminate()
+
+    def _dire(self, ligne: str) -> None:
+        with self._verrou:
+            self._p.stdin.write(ligne.encode() + b"\n")
+            self._p.stdin.flush()
+
+    def _une_fois(self) -> None:
+        self._p = subprocess.Popen(self._tmux._args("-C", "attach-session", "-t", "=" + SESSION, "-f", "ignore-size,pause-after=3"),
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        try:
+            self._dire("refresh-client -B 'igor:%*:#{pane_dead},#{pane_dead_status},#{pane_active},#{window_active}'")
+            self._change()
+            for ligne in self._p.stdout:
+                self.prete.set()
+                self._ligne(ligne.rstrip(b"\n"))
+        finally:
+            self._p.terminate()
+            self._p.wait()
+            self._p.stdout.close()
+            try:
+                self._p.stdin.close()
+            except OSError:
+                pass
+
+    def _ligne(self, ligne: bytes) -> None:
+        if ligne.startswith((b"%extended-output ", b"%output ")):
+            tete, _, reste = ligne.partition(b" ")
+            case, _, reste = reste.partition(b" ")
+            if tete == b"%extended-output":
+                reste = reste.partition(b" : ")[2]
+            self._sortie(case.decode("ascii", "replace"), _OCTAL.sub(lambda m: bytes([int(m.group(1), 8) & 255]), reste))
+        elif ligne.startswith(b"%pause "):
+            case = ligne[7:].decode("ascii", "replace")
+            if CASE.match(case):
+                self._perdue(case)
+                threading.Timer(1.0, self._reprendre, (case,)).start()
+        elif ligne.startswith((b"%subscription-changed ", b"%window-close", b"%unlinked-window-close", b"%layout-change", b"%window-pane-changed", b"%session-window-changed")):
+            self._change()
+
+    def _reprendre(self, case: str) -> None:
+        try:
+            self._dire(f"refresh-client -A '{case}:continue'")
+        except (OSError, ValueError, AttributeError):
+            pass

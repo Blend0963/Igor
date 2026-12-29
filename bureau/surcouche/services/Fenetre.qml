@@ -40,6 +40,8 @@ Singleton {
     property double _derniere: 0
     function demandee(ouvrir) {
         if (Theme.demo) return;
+        const machine = Regles.terminalDemande(ouvrir, _derniere, Date.now());
+        if (machine !== "") { _derniere = ouvrir.a; Poste.demander(machine); return; }
         const c = Regles.demandee(ouvrir, _derniere, Date.now());
         if (!c) return;
         _derniere = ouvrir.a;

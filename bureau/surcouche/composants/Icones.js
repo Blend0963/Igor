@@ -74,6 +74,11 @@ var TRAITS = {
     brouillard: "<path d='M4 8h12M7 12h13M4 16h11M18.500 16h1.500M19 8h1'/>",
     // les machines virtuelles
     cube: "<path d='M12 3l8 4.500v9L12 21l-8-4.500v-9zM12 12l8-4.500M12 12L4 7.500M12 12v9'/>",
+    dossier: "<path d='M3.500 18V7a1.800 1.800 0 0 1 1.800-1.800h4l2 2.300h7.400a1.800 1.800 0 0 1 1.800 1.800V18a1.800 1.800 0 0 1-1.800 1.800H5.300A1.800 1.800 0 0 1 3.500 18z'/>",
+    archive: "<path d='M4 8h16v11.500H4zM5.500 4.500h13L20 8H4zM12 11v4.500M10 13.700l2 2 2-2'/>",
+    code: "<path d='M6 3h8l4 4v14H6zM14 3v4h4M10.500 12l-2 2.300 2 2.300M13.500 12l2 2.300-2 2.300'/>",
+    colonnes: "<rect x='3.500' y='5' width='17' height='14' rx='3'/><path d='M12 5v14'/>",
+    monter: "<path d='M12 19V6M6.500 11L12 5.500l5.500 5.500'/>",
     fichier: "<path d='M6 3h8l4 4v14H6zM14 3v4h4'/>",
     corbeille: "<path d='M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13'/>",
     disquette: "<path d='M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6'/>",

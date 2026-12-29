@@ -67,6 +67,14 @@ function demandee(ouvrir, derniere, maintenant) {
     return PAGES.some(function (p) { return p.nom === ouvrir.page; }) ? commandePages(ouvrir.page, null) : null;
 }
 
+// La page « Homelab » demande le terminal d'une machine, {page: "terminal", nom, a} : un nom de forme stricte, ou "". La
+// liste des machines est ailleurs (igor-poste) ; un nom qui n'y est pas n'ouvre que le formulaire.
+function terminalDemande(ouvrir, derniere, maintenant) {
+    if (!ouvrir || typeof ouvrir !== "object" || ouvrir.page !== "terminal" || typeof ouvrir.a !== "number" || ouvrir.a === derniere) return "";
+    if (!(Math.abs(maintenant - ouvrir.a) <= 15000) || typeof ouvrir.nom !== "string") return "";
+    return /^[a-z0-9][a-z0-9-]{0,39}$/.test(ouvrir.nom) ? ouvrir.nom : "";
+}
+
 // Un geste demandé par une fenêtre enfermée (gestes.py), {genre, jeton, a}. Rend {genre, jeton}, ou null : déjà fait,
 // vieux, d'un genre inconnu ou au jeton mal formé. Rien d'autre n'atteint une ligne de commande.
 var GESTES = ["joindre", "dicter", "dicter_fin"];

@@ -11,7 +11,7 @@ Le journal ne reçoit ni position, ni texte, ni nom de réseau.
 import threading
 import time
 
-from . import echanges, explorer, journee
+from . import echanges, explorer, journee, terminal
 from .blocs import JETON, composition_propre
 from .capteurs import Releve
 from .client import Interrompu, Refuse, Silence, SiteErreur
@@ -122,10 +122,10 @@ class Bureau:
         self._parole = Parole(lambda t: self._maison(lambda: self._site.dire(t)), self._pas_de_voix)   # Igor à voix haute
         self._session = session                    # l'état de la session relu À L'INSTANT (actif, verrouille, veille), ou rien
         self._derniere = DerniereVue()             # la dernière vue de la maison : en mémoire seulement, jamais sur le disque
-        from .pages import PAGES, Pages              # (ici : pages/ lit des bornes de ce module-ci)
+        from .pages import PAGES                     # (ici : pages/ lit des bornes de ce module-ci)
         self._ouvrir, self._ouvrir_a = None, None  # la fenêtre demandée par l'autre : dite à la surcouche par le fichier d'état
         self._noms_pages = tuple(PAGES)
-        self._pages = Pages(site, self, code_erreur, horloge, question)   # `question` : la fenêtre native du service (question.py)
+        self._pages = terminal.PagesDuPoste(site, self, code_erreur, horloge, question)   # `question` : la fenêtre native du service (question.py)
         self.gestes = Gestes(self._ecrire_fichier, self._ecran_verrouille)      # le micro, le choix d'un fichier : faits par la surcouche
         self.joints = Joints(getattr(fichier, "chemin", None) and fichier.chemin.parent or "/nonexistent")
         self.ordres = Ordres(site, actions, self._poser_concentration, log=self._log)
@@ -355,7 +355,7 @@ class Bureau:
                      "maison_eteindre": self._c_maison_eteindre, "maison_alarme": self._c_maison_alarme, "maison_serrure": self._c_maison_serrure,
                      "maison_appareils": self._c_maison_appareils, "maison_placer": self._c_maison_placer,
                      **{nom: lambda r, e, faire=faire: self._salon(r, faire) for nom, faire in GESTES_SALON.items()},
-                     "ouvrir_page": lambda r, e: self._c_ouvrir_page(r, e, ("explorer", *self._noms_pages)), "heure": self._c_heure,
+                     "ouvrir_page": lambda r, e: self._c_ouvrir_page(r, e, ("explorer", *self._noms_pages)), "heure": self._c_heure, "terminal": self._c_terminal,
                      "conversation": self._c_conversation, "piece_agir": self._c_piece_agir}.get(commande if isinstance(commande, str) else "")
             if faire is None:
                 return {"ok": False, "erreur": "commande_inconnue"}
@@ -431,6 +431,16 @@ class Bureau:
         vers = requete.get("vers")
         if not isinstance(vers, str) or vers not in permises or set(requete) - {"commande", "vers", "page"}:
             return {"ok": False, "erreur": "requete_invalide"}
+        return self._demander_ouverture({"page": vers})
+
+    def ouvrir_terminal(self, nom: str) -> dict:
+        """La page « Homelab » demande le terminal d'une machine : un NOM, de forme stricte, posé dans le fichier d'état. Ce
+        service n'a ni la liste des machines, ni un accès à elles : la surcouche ouvre, ou montre « Ajouter une machine »."""
+        if not isinstance(nom, str) or terminal.NOM.match(nom) is None:
+            return {"ok": False, "erreur": "requete_invalide"}
+        return self._demander_ouverture({"page": "terminal", "nom": nom})
+
+    def _demander_ouverture(self, quoi: dict) -> dict:
         if self._ecran_verrouille():
             return {"ok": False, "erreur": "verrouille"}
         with self._verrou:
@@ -438,9 +448,13 @@ class Bureau:
             if self._ouvrir_a is not None and 0 <= maintenant - self._ouvrir_a < OUVRIR_TOUTES_LES_S:
                 return {"ok": False, "erreur": "occupe"}
             self._ouvrir_a = maintenant
-            self._ouvrir = {"page": vers, "a": int(time.time() * 1000)}      # (l'heure de CE portable : la surcouche la compare à la sienne)
+            self._ouvrir = {**quoi, "a": int(time.time() * 1000)}      # (l'heure de CE portable : la surcouche la compare à la sienne)
         self._ecrire_fichier()
         return {"ok": True}
+
+    def _c_terminal(self, requete, ecrire) -> dict:
+        """Igor à côté du terminal : une question, des procédures, un instantané (terminal.py). Aucun accès aux machines."""
+        return terminal.commander(self._pages, requete, ecrire)
 
     def _c_heure(self, requete, ecrire) -> dict:
         """Le panneau de l'heure : l'agenda, les rappels, la météo ; en lecture, sous les gardes des pages (journee.py)."""

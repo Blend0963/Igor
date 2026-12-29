@@ -40,6 +40,18 @@
     whonix.enable = true; # « igor-jetable-tor » : un poste Whonix jetable, par Tor (images à installer : WHONIX.md)
   };
 
+  # Le terminal des machines de la maison (Super + Maj + Entrée) : ssh, vos clés, les fichiers dessous, Igor à côté.
+  # Les machines s'ajoutent à l'écran, ou ici ; celles d'ici ne se modifient pas à l'écran. Aucun secret : la clé privée
+  # reste dans ~/.ssh.
+  igor.poste = {
+    enable = true;
+    # machines = [
+    #   { nom = "serveur-1"; titre = "Serveur 1"; adresse = "ADRESSE_OU_NOM"; utilisateur = "admin"; }
+    #   { nom = "pare-feu"; adresse = "ADRESSE_OU_NOM"; utilisateur = "admin"; genre = "freebsd"; }   # OPNsense
+    #   { nom = "vm-exemple"; adresse = "ADRESSE_OU_NOM"; utilisateur = "moi"; port = 2222; cle = "~/.ssh/id_ed25519"; }
+    # ];
+  };
+
   # Le disque chiffré au démarrage : à la maison il s'ouvre seul (par câble), ailleurs par une clé FIDO2, et
   # toujours par son mot de passe. À n'activer qu'en suivant DEMARRAGE.md, mot de passe du disque en main.
   # igor.portable.demarrage = {

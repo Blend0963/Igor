@@ -191,7 +191,9 @@ def test_l_enfermement_rend_au_service_le_dossier_de_la_session():
     # « ProtectHome = tmpfs » vide aussi /run/user : sans « %t », le service ne démarre pas (essai-service.nix le montre).
     n = (BUREAU / "nixos" / "service.nix").read_text()
     assert 'BindPaths = [ "%h/.config/igor" "%t" ];' in n
-    assert 'InaccessiblePaths = [ "%t/igor-cloisons" "%t/libvirt" "-/run/igor-whonix" ];' in n
+    caches = re.search(r"InaccessiblePaths = \[([^\]]*)\];", n).group(1)
+    assert re.findall(r'"([^"]+)"', caches) == ["%t/igor-cloisons", "%t/libvirt", "-/run/igor-whonix", "%t/igor-poste", "%h/.config/igor/poste",
+                                                "-%t/ssh-agent", "-%t/gcr", "-%t/keyring", "-%t/gnupg"]
 
 
 # ----- une fenêtre d'Igor en demande une autre (la colonne, croquis 226) -----

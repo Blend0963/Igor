@@ -23,7 +23,7 @@ let
     else map (m: builtins.elemAt m 0)
       (builtins.filter builtins.isList (builtins.split "function ([A-Za-z]+)\\(\\)" (builtins.readFile commandes)));
   # Ceux que la commande « igor-surcouche » laisse passer (voir outils.nix) ; « lancer » démarre la surcouche.
-  gestesPermis = [ "parler" "volet" "lanceur" "concentration" "telephone" "reglages" "aide" "ecran" "machines" "fermer"
+  gestesPermis = [ "parler" "volet" "lanceur" "concentration" "telephone" "reglages" "aide" "ecran" "machines" "terminal" "fermer"
                    "sonPlus" "sonMoins" "muet" "lumierePlus" "lumiereMoins" "voixDebut" "voixFin" "microAppui" "microRelache" "gesteHaut" "gesteBas" ];
   surcouche = geste:
     assert lib.assertMsg (geste == "lancer" || lib.elem geste gestesPermis)
@@ -306,6 +306,19 @@ let
     if not rappelee then hl.bind("SUPER + X", lancer(explorer)) end
     sur("la fenêtre Explorer revient devant", function()
       hl.window_rule({ name = "igor-explorer", match = { class = "^igor-explorer$" }, focus_on_activate = true })
+    end)
+    ''}
+    ${lib.optionalString config.igor.poste.enable ''
+    -- L'espace « Terminal » (nixos/poste.nix) : la surcouche dessine autour, le vrai terminal (foot) se pose dans le trou
+    -- qu'elle laisse. Les marges sont celles de surcouche/services/poste.js (« mesures »), la barre (44) en moins en haut.
+    sur("Super + Maj + Entrée (terminal des machines)", function()
+      hl.bind("SUPER + SHIFT + Return", lancer(${surcouche "terminal"}))
+    end)
+    sur("l'espace Terminal", function()
+      hl.workspace_rule({ workspace = "name:Terminal", gaps_out = { top = 72, right = 334, bottom = 280, left = 240 }, no_rounding = true, no_shadow = true })
+    end)
+    sur("le terminal des machines", function()
+      hl.window_rule({ name = "igor-terminal", match = { class = "^igor-terminal$" }, workspace = "name:Terminal", no_dim = true, focus_on_activate = true })
     end)
     ''}
     sur("Super + ? (aide)", function()

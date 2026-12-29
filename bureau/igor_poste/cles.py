@@ -1,0 +1,85 @@
+"""Les clés d'HÔTE : reconnaître la machine avant de s'y fier.
+
+`ssh` tourne toujours avec `StrictHostKeyChecking=yes` : devant une machine inconnue, il refuse, et ne demande rien. Alors
+seulement, et sur un geste, on relève la clé que la machine présente (`ssh-keyscan`) et on MONTRE son empreinte ; la personne
+la compare avec celle que la machine affiche chez elle, puis l'accepte. C'est exactement la clé montrée qui est ajoutée à
+known_hosts, rien d'autre. Une clé qui a CHANGÉ ne s'accepte pas d'ici : c'est ce que verrait quelqu'un qu'on écoute.
+
+Aucune clé privée n'est lue par ce module (ni par aucun autre du paquet) : `ssh` et l'agent s'en chargent."""
+import base64
+import binascii
+import hashlib
+import os
+import re
+import subprocess
+import time
+
+from .machines import Machine
+
+SYSTEME = "/etc/ssh/ssh_known_hosts"
+VALABLE_S = 300
+GENRES = ("ssh-ed25519", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", "ssh-rsa")
+LIGNE = re.compile(r"\A(\S+) (" + "|".join(GENRES) + r") ([A-Za-z0-9+/]{40,4000}={0,2})\Z")
+
+
+def empreinte(cle: str) -> str:
+    """L'empreinte telle que l'écrit `ssh-keygen -lf` : « SHA256:… »."""
+    return "SHA256:" + base64.b64encode(hashlib.sha256(base64.b64decode(cle, validate=True)).digest()).decode().rstrip("=")
+
+
+class Cles:
+    def __init__(self, connus: str | None = None, systeme: str = SYSTEME, lancer=subprocess.run, horloge=time.monotonic):
+        self.connus = connus or os.path.expanduser("~/.ssh/known_hosts")
+        self._systeme, self._lancer, self._horloge = systeme, lancer, horloge
+        self._vues = {}                         # nom de machine -> (genre, clé, quand) : la clé montrée, celle qu'on accepterait
+
+    def _sortie(self, args: list, delai: float) -> str:
+        try:
+            return self._lancer(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=delai).stdout.decode("utf-8", "replace")
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+
+    def connue(self, m: Machine) -> bool:
+        return any(LIGNE_CONNUE.search(self._sortie(["ssh-keygen", "-F", m.hote_connu, "-f", f], 5)) for f in (self.connus, self._systeme) if os.path.isfile(f))
+
+    def relever(self, m: Machine) -> dict | None:
+        """`{"genre", "empreinte"}` de la clé que la machine présente à l'instant, ou None (muette)."""
+        trouvees = {}
+        for l in self._sortie(["ssh-keyscan", "-T", "6", "-p", str(m.port), "-t", "ed25519,ecdsa,rsa", "--", m.adresse], 25).splitlines():
+            r = LIGNE.match(l.strip())
+            if r:
+                trouvees.setdefault(r.group(2), r.group(3))
+        for genre in GENRES:
+            if genre in trouvees:
+                try:
+                    vue = empreinte(trouvees[genre])
+                except (binascii.Error, ValueError):
+                    continue
+                self._vues[m.nom] = (genre, trouvees[genre], self._horloge())
+                return {"genre": genre, "empreinte": vue}
+        return None
+
+    def accepter(self, m: Machine, empreinte_lue) -> str | None:
+        """Ajoute à known_hosts LA clé montrée, si `empreinte_lue` est bien la sienne. Rend un code d'erreur, ou None."""
+        genre, cle, quand = self._vues.get(m.nom, (None, None, 0))
+        if cle is None or not isinstance(empreinte_lue, str) or empreinte_lue != empreinte(cle) or not 0 <= self._horloge() - quand <= VALABLE_S:
+            return "expire"
+        if self.connue(m):
+            return "cle_changee"
+        try:
+            os.makedirs(os.path.dirname(self.connus), mode=0o700, exist_ok=True)
+            fd = os.open(self.connus, os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_CLOEXEC, 0o600)
+            with os.fdopen(fd, "r+b") as f:
+                fin = f.seek(0, os.SEEK_END)
+                debut = b""
+                if fin:
+                    f.seek(fin - 1)
+                    debut = b"" if f.read(1) == b"\n" else b"\n"
+                f.write(debut + f"{m.hote_connu} {genre} {cle}\n".encode())
+        except OSError:
+            return "connus_illisible"           # posé en lecture seule par une configuration, par exemple
+        self._vues.pop(m.nom, None)
+        return None
+
+
+LIGNE_CONNUE = re.compile(r"^(?!#)\S+", re.M)
