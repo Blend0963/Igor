@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { z } from "zod";
 
-const TAILLE_MAX = 512 * 1024;
+const TAILLE_MAX = 4 * 1024 * 1024;
 
 export interface Fichier<T> {
   /** undefined : il n'existe pas. « abime » : il existe et ne se lit pas. */

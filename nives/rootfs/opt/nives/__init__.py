@@ -3110,23 +3110,27 @@ def _dns_rule_domain(value: Any) -> str:
 
 
 DNS_RULE_SCHEMA = vol.Schema(
-    {vol.Required("domaine"): _dns_rule_domain, vol.Required("action"): vol.In(["autoriser", "bloquer"])}
+    {vol.Required("domaine"): _dns_rule_domain, vol.Required("action"): vol.In(["autoriser", "bloquer"]), vol.Optional("preuve"): str}
 )
 
 
 @callback
 def _async_register_dns_rule(hass: HomeAssistant) -> None:
     """`nives.dns_rule`: allows or blocks one domain in AdGuard Home's user
-    rules (dns.py). Administrators only; Igor's core asks a confirmation first,
-    and never gives it to the language model."""
+    rules (dns.py). Administrators only, and only with the core's proof: signed
+    with the hash of the pairing token, after the owner said yes on the Homelab page. An
+    automation or a script, even one the language model wrote, cannot make it."""
     if hass.services.has_service(DOMAIN, SERVICE_DNS_RULE):
         return
     from homeassistant.exceptions import HomeAssistantError
     from homeassistant.helpers.service import async_register_admin_service
 
-    from .dns import async_set_rule
+    from .dns import async_set_rule, check_proof
 
     async def _dns_rule(call: ServiceCall) -> ServiceResponse:
+        token = next((t for e in hass.config_entries.async_entries(DOMAIN) if (t := entry_token(e.data))), None)
+        if not check_proof(call.data.get("preuve"), call.data["domaine"], call.data["action"], token, time.time()):
+            raise HomeAssistantError("Only the Homelab page of Igor can change AdGuard Home's rules")
         try:
             changed = await async_set_rule(hass, call.data["domaine"], call.data["action"] == "autoriser")
         except LookupError as err:
@@ -3408,7 +3412,7 @@ def _async_register_net_map(hass: HomeAssistant) -> None:
     from homeassistant.helpers.service import async_register_admin_service
 
     from .openwrt import UbusError
-    from .opnsense import MAX_STATES, add_vpn, build_blocked, build_map, ip_kind, parse_log, parse_rules, parse_states, parse_wireguard, rules_total
+    from .opnsense import MAX_STATES, add_vpn, build_blocked, build_map, ip_kind, parse_log, parse_rules, parse_states, parse_wireguard, rules_full, rules_total
     from .opnsense_debits import (ECART_MAX_S, debits, memoire_etats, octets_frais, parse_gateways, parse_traffic,
                                   poser_debits)
 
@@ -3501,7 +3505,7 @@ def _async_register_net_map(hass: HomeAssistant) -> None:
             out["notes"].append(f"firewall log: {err}")
         try:
             corps = await router.rules(session)
-            out["rules"], out["rules_total"] = parse_rules(corps), rules_total(corps)
+            out["rules"], out["rules_total"], out["rules_full"] = parse_rules(corps), rules_total(corps), rules_full(corps)
         except (PermissionError, FileNotFoundError, ValueError, aiohttp.ClientError, TimeoutError):
             out["rules"] = []
         # WireGuard's peers: who is on the VPN, from where outside the house.
@@ -3514,13 +3518,17 @@ def _async_register_net_map(hass: HomeAssistant) -> None:
         except Exception as err:  # noqa: BLE001 - the VPN is a bonus: never the whole map
             out["notes"].append(f"wireguard: {err}")
         # What flows through each interface, and the ways out to the internet: bonuses too, a note says what is missing.
-        for cle, lire, droit in (
+        # Read together and cut short: Igor's core gives the whole map 8 s.
+        bonus = (
             ("traffic", _trafic, "Reporting: Traffic"),
             ("gateways", type(router).gateways, "System: Gateways"),
-        ):
+        )
+        lus = await asyncio.gather(*(asyncio.wait_for(lire(router, session), 3) for _, lire, _ in bonus), return_exceptions=True)
+        for (cle, _, droit), lu in zip(bonus, lus):
             out[cle] = []
             try:
-                lu = await asyncio.wait_for(lire(router, session), 4)  # never long enough to lose the map
+                if isinstance(lu, BaseException):
+                    raise lu
                 out[cle] = parse_gateways(*lu) if cle == "gateways" else lu
             except (PermissionError, FileNotFoundError) as err:
                 out["notes"].append(f"{cle}: {err} (privilege « {droit} »)")

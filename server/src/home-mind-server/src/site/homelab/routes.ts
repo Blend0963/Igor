@@ -12,7 +12,7 @@ import { empreinteId } from "../mur/machines-modele.js";
 import type { Role } from "../roles.js";
 import type { HaGate } from "../router.js";
 import { aideSchema, demanderAide } from "./aide.js";
-import { domaineNet, questionDomaine, questionPause, type Pause } from "./dns.js";
+import { domaineNet, preuveDeRegle, questionDomaine, questionPause, type Pause } from "./dns.js";
 import type { Lu } from "./lecture.js";
 import { MAJ_MAX, mettreAJour, preparer, questionMaj } from "./maj.js";
 import { creerProcedures, idProcedure, procedureSchema } from "./procedures.js";
@@ -33,7 +33,7 @@ export interface HomelabRoutesOptions {
   outils: OutilsMaison; garde: Garde; lire: (role: Role) => Promise<Lu | undefined>;
   ha: Pick<HaGate, "call" | "states">; ask?: HaAsk; bodyOf: (req: Request) => unknown; log: (l: string) => void; now: () => number;
   pause: Pause; peutSuspendre: (domaine: string, service: string) => Promise<boolean>;
-  dataDir?: string; aide?: OneShot; dormir?: (ms: number) => Promise<void>;
+  dataDir?: string; aide?: OneShot; cleLien?: () => string | undefined; dormir?: (ms: number) => Promise<void>;
 }
 
 export function homelabRoutes(router: Router, options: HomelabRoutesOptions): void {
@@ -90,24 +90,28 @@ export function homelabRoutes(router: Router, options: HomelabRoutesOptions): vo
     // `nives.dns_rule` est fermé partout ailleurs (router.ts NEVER) : ici, c'est le droit sur la protection du DNS qui vaut.
     if (!l.dns?.protection) { refuser(req, res); return; }
     if (!o.confirme(req, res, `homelab domaine ${x.autoriser ? "autoriser" : "bloquer"} ${domaine}`, questionDomaine(domaine, x.autoriser), x.confirme)) return;
-    await options.ha.call("nives", "dns_rule", [], { domaine, action: x.autoriser ? "autoriser" : "bloquer" });
+    const action = x.autoriser ? "autoriser" : "bloquer", preuve = preuveDeRegle(domaine, action, options.now(), options.cleLien?.());
+    if (!preuve) { options.log("[homelab] domaine : Home Assistant n'est pas appairé, il refuserait l'ordre"); res.status(503).json(PANNE); return; }
+    await options.ha.call("nives", "dns_rule", [], { domaine, action, preuve });
     noter(req, `un domaine ${x.autoriser ? "autorisé" : "bloqué"}`);
     res.json({ ok: true });
   });
 
   let enCours = false;
   poster(deux("maj"), "homelab action", ACTIONS, majSchema, async ({ ids, confirme }, role, req, res) => {
-    const l = await lire(role), lots = l && preparer(l, [...new Set(ids)]);
+    const l = await lire(role), prets = l && preparer(l, [...new Set(ids)]);
     if (!l) { res.status(503).json(PANNE); return; }
-    if (!lots) { res.status(404).json({ error: "inconnue" }); return; }
-    if (enCours) { res.status(429).json({ error: "too many requests" }); return; }
+    if (!prets) { res.status(404).json({ error: "inconnue" }); return; }
+    const { lots, ecartes } = prets;
+    if (enCours) { res.status(429).json({ error: "en_cours" }); return; }
     // Le jeton vaut pour cette question exacte : si l'instantané n'est plus possible entre-temps, elle est reposée.
-    const question = questionMaj(lots), quoi = empreinteId("m", JSON.stringify([question, lots.map((x) => [x.bouton ?? "", x.conteneurs.map((c) => c.entite).sort()])]));
+    const question = questionMaj(lots), quoi = empreinteId("m", JSON.stringify([question, lots.map((x) => [x.bouton ?? "", x.compte ?? "", x.conteneurs.map((c) => c.entite).sort()])]));
     if (!o.confirme(req, res, `homelab maj ${quoi}`, question, confirme)) return;
     enCours = true;
     try {
       const r = await mettreAJour(lots, { ha: options.ha, dormir, log: options.log });
-      noter(req, `${r.faites} mise(s) à jour de conteneur lancée(s), ${r.instantanes.length} instantané(s), ${r.refusees.length} refusée(s)`);
+      r.refusees.push(...ecartes);
+      noter(req, `${r.faites} mise(s) à jour de conteneur lancée(s), ${r.instantanes.length} instantané(s) créé(s), ${r.nonVerifies.length} demandé(s) sans vérification, ${r.refusees.length} refusée(s)`);
       res.json({ ok: true, ...r });
     } finally { enCours = false; }
   });

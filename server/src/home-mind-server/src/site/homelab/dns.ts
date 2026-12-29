@@ -6,6 +6,7 @@
  * jamais la protection en promettant de la rétablir. `jusqua` est retenu dans un petit fichier, et n'est dit que tant
  * que la protection est réellement coupée.
  */
+import { createHmac, randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { HaAsk } from "../ha-ws.js";
 import { fabriquer, montrer, objet, trouver, type Commande, type Droits } from "./commandes.js";
@@ -29,6 +30,18 @@ export function reglagesDns(d: Droits): ReglagesDns | null {
   const protection = p && fabriquer(d, p.id, "Protection", { off: "Couper la protection d'AdGuard ? Plus rien ne sera bloqué, jusqu'à ce que vous la rallumiez." });
   const reglages = REGLAGES.flatMap((r) => { const e = trouver(l, r.cles, r.suffixe), c = e && e !== p ? fabriquer(d, e.id, r.nom, { off: r.off }) : undefined; return c ? [c] : []; });
   return protection || reglages.length ? { ...(protection ? { protection } : {}), reglages, commandes: [...(protection ? [protection] : []), ...reglages] } : null;
+}
+
+/**
+ * La preuve que l'ordre vient de la page Homelab, après sa question : `nives.dns_rule` la vérifie (nives/dns.py) et ne
+ * l'accepte qu'une fois, pendant deux minutes. Une automatisation ou un script, même écrits par le modèle, ne savent pas
+ * la fabriquer : elle demande l'empreinte (SHA-256, en hexadécimal) du
+ * jeton de Home Assistant, que seuls le cœur et l'intégration connaissent.
+ */
+export function preuveDeRegle(domaine: string, action: string, now: number, cle: string | undefined): string | undefined {
+  if (!cle) return undefined;
+  const debut = `${Math.floor(now / 1000)}.${randomBytes(8).toString("hex")}`;
+  return `${debut}.${createHmac("sha256", cle).update(`nives.dns_rule\n${debut}\n${action}\n${domaine}`).digest("hex")}`;
 }
 
 /** Un nom de domaine et rien d'autre : le même contrôle que `nives.dns_rule` (nives/rootfs/opt/nives/dns.py). */

@@ -129,7 +129,7 @@ def test_les_blocs_de_la_0_129_sont_reduits(tmp_path):
     assert s["routeur"] == {"nom": "OPNsense", "refus": 5} and s["equipements"] == [{"id": VM, "nom": "x", "etat": "inconnu"}] and s["reseaux"] == [{"id": "20", "nom": "Services", "appareils": 3}]
     assert s["serveur"] == {"id": VM, "nom": "hote", "etat": "on", "machines": 3, "aVoir": 1} and len(s["echanges"]) == 1 and set(s) == {"internet", "routeur", "equipements", "wifi", "serveur", "reseaux", "echanges"}
     c = r["conteneurs"]
-    assert len(c) == 2 and "\x1b" not in c[0]["nom"] and c[0]["etat"] == "pause" and c[0]["redemarrages"] == 0 and c[1]["etat"] == "inconnu" and c[1]["memoireMo"] is None and set(c[0]) == {"id", "nom", "hote", "pile", "etat", "cpu", "memoireMo", "redemarrages", "image", "majDispo", "actions"}
+    assert len(c) == 2 and "\x1b" not in c[0]["nom"] and c[0]["etat"] == "pause" and c[0]["redemarrages"] == 0 and c[1]["etat"] == "inconnu" and c[1]["memoireMo"] is None and set(c[0]) == {"id", "nom", "hote", "pile", "etat", "raison", "cpu", "memoireMo", "redemarrages", "image", "majDispo", "actions"}
     assert r["docker"] == [{"hote": VM, "imagesOctets": 5e9, "volumesOctets": None, "nettoyer": c[0]["actions"][0]}]
     assert r["proxmox"][0] == {"hote": VM, "stockages": [{"nom": "local", "utilise": 5, "total": 10}], "sauvegarde": {"quand": 1000, "ok": None}} and len(r["proxmox"]) == 6 and r["proxmox"][1] == {"hote": None, "stockages": [], "sauvegarde": None}
     assert r["piles"][0]["hote"] is None and [a["ref"] for a in r["piles"][0]["actions"]] == [REF] and len(r["piles"]) == 1 and "entite" not in str(r["piles"])
@@ -161,7 +161,7 @@ def test_ce_qui_coupe_dans_les_nouvelles_commandes_passe_par_la_question_du_serv
         return {"ok": True, "faites": 1, "instantanes": ["vm-a"], "refusees": ["x"], "entite": "update.x"}
     b.pose("POST", BASE + chemin, site)
     r = b.c("homelab", commande, **args)
-    assert r == ({"ok": True, "faites": 1, "instantanes": ["vm-a"], "refusees": ["x"]} if commande == "homelab_maj" else {"ok": True})
+    assert r == ({"ok": True, "faites": 1, "instantanes": ["vm-a"], "nonVerifies": [], "refusees": ["x"]} if commande == "homelab_maj" else {"ok": True})
     assert b.parti() == [("POST", BASE + chemin, args), ("POST", BASE + chemin, {**args, "confirme": "j" * 32})] and len(q.vues) == 1
     non, _ = banc(tmp_path, None)
     non.pose("POST", BASE + chemin, site)

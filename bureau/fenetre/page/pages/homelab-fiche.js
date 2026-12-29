@@ -114,7 +114,7 @@
     if (cpu !== null) l.push(H.barre("Processeur", cpu, 100, H.pct(cpu)));
     if (e.memoire !== null) l.push(H.barre("Mémoire", e.memoire, 100, H.pct(e.memoire)));
     if (c && c.memoireMo !== null) ajoute("Mémoire utilisée", H.octets(c.memoireMo * 1e6));
-    if (c) ajoute("État", H.ETATS_CT[c.etat], c.etat === "on" ? "vert" : c.etat === "alerte" ? "rge" : "");
+    if (c) ajoute("État", c.etat === "alerte" ? H.etatCt(c)[0] : H.ETATS_CT[c.etat], c.etat === "on" ? "vert" : c.etat === "alerte" ? "rge" : "");
     else ajoute("État", H.ETATS[e.etat], e.etat === "on" ? "vert" : e.etat === "alerte" ? "rge" : "");
     if (hote) l.push(H.cle(I.ligne({ nom: hote.type === "hote" ? "Serveur" : "Machine", droite: hote.nom, classe: "nu", action: function () { H.choisir(hote.id); } }), "h" + hote.id));
     if (c) {

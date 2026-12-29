@@ -25,9 +25,11 @@ const compose: Regle = (a) => { let i = 0; while (["-f", "-p", "--file", "--proj
 const parmi: Record<string, Regle> = { container: sous("ls list ps logs inspect stats top port"), image: sous("ls list inspect history"), volume: sous("ls inspect"), network: sous("ls inspect"), system: sous("df info events"), compose };
 
 const LECTURES: Record<string, Regle> = {
-  ...Object.fromEntries("ls ll pwd cat head tail wc stat du df free uptime uname whoami id groups ps pgrep lsof ping dig nslookup host whereis which lsblk lscpu lsmem lsusb lsmod findmnt last w who nproc arch pveversion vmstat iostat grep egrep fgrep zgrep readlink realpath basename dirname cmp md5sum sha1sum sha256sum getent tac nl cut echo printenv".split(" ").map((x) => [x, libre])),
+  ...Object.fromEntries("ls ll pwd wc stat du df free uptime uname whoami id groups ps pgrep ping dig nslookup host whereis which lsblk lscpu lsmem lsusb lsmod findmnt last w who nproc arch pveversion vmstat iostat grep egrep fgrep zgrep readlink realpath basename dirname cmp md5sum sha1sum sha256sum getent tac nl cut echo printenv".split(" ").map((x) => [x, libre])),
+  // Un périphérique : le lire peut agir (`/dev/watchdog`).
+  cat: sauf(/\/dev(\/|$)/), head: sauf(/\/dev(\/|$)/), tail: sauf(/\/dev(\/|$)/), lsof: sauf(/^-\w*D/),
   date: que(/^(\+|-u$|-I|-R$)/), hostname: que(/^-[fIiAs]$/), mount: (a) => !a.length, sensors: que(/^-[ufjA]$/), sort: que(/^(-[nrhkuVbfdgMtsc0-9,.]+|[^-].*)$/),
-  uniq: que(/^-/), ss: sauf(/^(-\w*[KDF]|--[kdf])/), netstat: libre, dmesg: que(/^(-[THxewkudLP]+|--(ctime|human|decode|follow|kernel|userspace|level=[\w,]+|since=.*|until=.*))$/), tree: sauf(/^(-\w*o|--o)/),
+  uniq: que(/^-/), ss: sauf(/^(-\w*[KDF]|--[kdf])/), netstat: libre, dmesg: que(/^(-[THxewkudLP]+|--(ctime|human|decode|follow|kernel|userspace|level=[\w,]+|since=.*|until=.*))$/), tree: sauf(/^(-\w*[oR]|--o)/),
   find: sauf(/^-(delete|exec|ok|fprint|fls)/), file: sauf(/^(-\w*C|--c)/), sysctl: que(/^(-a|-n|[a-zA-Z0-9_.]+)$/),
   journalctl: que(/^(-[a-zA-Z0-9]+|--(no-pager|since|until|unit|lines|priority|boot|follow|reverse|output|user|disk-usage|list-boots)(=.*)?|[^-].*)$/),
   systemctl: (a) => a.every((x) => /^--(failed|all|no-pager|user)$/.test(x)) || sous("status list-units list-timers list-unit-files list-dependencies list-sockets is-active is-enabled is-failed show cat")(a),
@@ -37,7 +39,7 @@ const LECTURES: Record<string, Regle> = {
   git: sous("status log diff show blame shortlog describe rev-parse ls-files", /^(--ou|--ext|-O)/),
   apt: sous("list search show policy"), "apt-cache": sous("search show policy depends rdepends"), pkg: sous("info search version"),
   qm: sous("list status config pending listsnapshot"), pct: sous("list status config pending listsnapshot"), pvesm: sous("status list"), pvesh: sous("get ls"),
-  zpool: sous("status list iostat history"), zfs: sous("list get"), wg: (a) => !a.length || a[0] === "show", tailscale: sous("status ip"), pfctl: que(/^-s[a-zA-Z]*$|^(rules|nat|states|info|all|Tables|memory|timeouts)$/),
+  zpool: sous("status list iostat history"), zfs: sous("list get"), wg: (a) => !a.length || (a[0] === "show" && !a.some((x) => /^(private-key|preshared-keys|dump)$/.test(x))), tailscale: sous("status ip"), pfctl: que(/^-s[a-zA-Z]*$|^(rules|nat|states|info|all|Tables|memory|timeouts)$/),
 };
 
 export function modifie(ligne: unknown): boolean {

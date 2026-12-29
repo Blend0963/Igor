@@ -13,10 +13,15 @@ import { empreinteId, type Corrections, type ElementModele, type EntiteHa, type 
 import { chiffre, cite, fabriquer, lisible, montrer, octets, quand, trouver, type Commande, type Droits } from "./commandes.js";
 
 export type ActionMontree = ReturnType<typeof montrer>;
+/** Pourquoi un conteneur est en alerte. */
+export type RaisonAlerte = "relances" | "memoire" | "sante";
+const RAISONS: Record<RaisonAlerte, string> = { relances: "redémarre sans cesse", memoire: "a épuisé sa mémoire", sante: "est en mauvaise santé" };
 export type EtatConteneur = "on" | "off" | "pause" | "alerte" | "inconnu";
 export interface Conteneur {
-  id: string; nom: string; hote: string | null; pile: string | null; etat: EtatConteneur; cpu: number | null; memoireMo: number | null;
-  redemarrages: number | null; image: string | null; majDispo: boolean; actions: ActionMontree[];
+  id: string; nom: string; hote: string | null; pile: string | null; etat: EtatConteneur; raison: RaisonAlerte | null; cpu: number | null; memoireMo: number | null;
+  redemarrages: number | null; image: string | null;
+  /** Une version plus récente, que Home Assistant sait installer maintenant. */
+  majDispo: boolean; actions: ActionMontree[];
 }
 export interface HoteDocker { hote: string; imagesOctets: number | null; volumesOctets: number | null; nettoyer: ActionMontree | null }
 export interface Pile { nom: string; hote: string | null; actions: ActionMontree[] }
@@ -95,18 +100,18 @@ export function conteneursDe(c: Contexte): Conteneurs {
     if (!de(l, "etat") || vus.has(e.id)) continue;
     vus.add(e.id);
     const etat = lu(l, "etat")?.state.toLowerCase(), depuis = quand(lu(l, "demarre")), relances = chiffre(lu(l, "relances"));
-    const raison = !etat ? undefined
-      : etat === "restarting" || (etat === "running" && depuis !== undefined && relances !== undefined && relances >= RELANCES_ALERTE && c.now - depuis >= 0 && c.now - depuis < RECENT_MS) ? "redémarre sans cesse"
-      : lu(l, "memoireEpuisee")?.state === "on" ? "a épuisé sa mémoire"
-      : etat === "running" && lu(l, "sante")?.state === "unhealthy" ? "est en mauvaise santé" : undefined;
-    if (raison) r.raisons.set(e.id, raison);
+    const raison: RaisonAlerte | undefined = !etat ? undefined
+      : etat === "restarting" || (etat === "running" && depuis !== undefined && relances !== undefined && relances >= RELANCES_ALERTE && c.now - depuis >= 0 && c.now - depuis < RECENT_MS) ? "relances"
+      : lu(l, "memoireEpuisee")?.state === "on" ? "memoire"
+      : etat === "running" && lu(l, "sante")?.state === "unhealthy" ? "sante" : undefined;
+    if (raison) r.raisons.set(e.id, RAISONS[raison]);
     const marche = etat === "running", memoire = marche ? octets(lu(l, "memoire")) : undefined, cpu = marche ? chiffre(lu(l, "cpu")) : undefined;
-    const maj = de(l, "maj"), stMaj = lisible(c, maj?.id), dispo = stMaj?.state === "on";
-    if (dispo && (Number(stMaj.attributes?.supported_features) & INSTALLER) && stMaj.attributes?.in_progress !== true) r.majs.set(e.id, { entite: maj!.id, version: nomNet(stMaj.attributes?.latest_version, 80) });
+    const maj = de(l, "maj"), stMaj = lisible(c, maj?.id), dispo = stMaj?.state === "on" && !!(Number(stMaj.attributes?.supported_features) & INSTALLER) && !stMaj.attributes?.in_progress;
+    if (dispo) r.majs.set(e.id, { entite: maj!.id, version: nomNet(stMaj.attributes?.latest_version, 80) });
     const pile = a.via && estPile(parAppareil.get(a.via)) ? nomNet(appareils.get(a.via)?.nom, 60) : "";
     r.conteneurs.push({
       id: e.id, nom: e.nom, hote: e.hote ?? null, pile: pile || null,
-      etat: !etat ? "inconnu" : raison ? "alerte" : marche ? "on" : etat === "paused" ? "pause" : "off",
+      etat: !etat ? "inconnu" : raison ? "alerte" : marche ? "on" : etat === "paused" ? "pause" : "off", raison: raison ?? null,
       cpu: cpu !== undefined ? Math.round(cpu * 10) / 10 : null, memoireMo: memoire !== undefined ? Math.round(memoire / 1e6) : null,
       redemarrages: relances !== undefined ? Math.round(relances) : null, image: nomNet(lu(l, "image")?.state, 120) || null, majDispo: dispo, actions: c.commandesDe(e.id).map(montrer),
     });

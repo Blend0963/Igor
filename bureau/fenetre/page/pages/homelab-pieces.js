@@ -36,7 +36,9 @@
   H.pile = function (c) { return c && c.pile ? H.trouver(etat.h.piles || [], function (p) { return p.nom === c.pile && (p.hote === c.hote || !p.hote); }) : null; };
   H.nouveau = function (id) { return !!etat.h && (etat.h.nouveaux || []).indexOf(id) >= 0; };
   H.marche = function (e) { return e.etat === "on" || e.etat === "alerte"; };
-  H.etatCt = function (c) { return c.etat === "alerte" ? [H.ETATS_CT.alerte, "rge"] : c.majDispo ? ["À mettre à jour", "ambre"] : [H.ETATS_CT[c.etat], c.etat === "on" ? "vert" : ""]; };
+  // Pourquoi un conteneur est à surveiller, quand Docker le dit.
+  var RAISONS = { relances: "Redémarre sans cesse", memoire: "Mémoire épuisée", sante: "En mauvaise santé" };
+  H.etatCt = function (c) { return c.etat === "alerte" ? [RAISONS[c.raison] || H.ETATS_CT.alerte, "rge"] : c.majDispo ? ["À mettre à jour", "ambre"] : [H.ETATS_CT[c.etat], c.etat === "on" ? "vert" : ""]; };
 
   // Le réseau tel que le module des blocs le lit (homelab-blocs.js) : une valeur inconnue y est absente, pas nulle.
   function plein(x) { var r = {}; Object.keys(x).forEach(function (k) { if (x[k] !== null && x[k] !== "") r[k] = x[k]; }); return r; }
@@ -120,8 +122,8 @@
   H.maj = function (ids, cle) {
     return H.envoyer("homelab_maj", { ids: ids.slice(0, 60) }, cle, function (r) {
       var faits = r.faites ? (r.faites > 1 ? r.faites + " mises à jour lancées" : "Mise à jour lancée") : "Aucune mise à jour lancée";
-      return faits + (r.instantanes.length ? ". Instantané créé : " + r.instantanes.join(", ") : "") + (r.refusees.length ? ". Mise à jour refusée : " + r.refusees.join(", ") : "");
-    }).then(function (r) { if (r.erreur === "trop_de_demandes") I.dire("Mise à jour déjà en cours", "ko"); return r; });
+      return faits + (r.instantanes.length ? ". Instantané créé : " + r.instantanes.join(", ") : "") + (r.nonVerifies.length ? ". Instantané demandé, non vérifié : " + r.nonVerifies.join(", ") : "") + (r.refusees.length ? ". Mise à jour refusée : " + r.refusees.join(", ") : "");
+    }).then(function (r) { if (r.erreur === "trop_de_demandes") I.dire("Mise à jour déjà en cours, ou trop de demandes à la suite", "ko"); return r; });
   };
   H.aJour = function () { return H.conteneurs().filter(function (c) { return c.majDispo; }); };
 

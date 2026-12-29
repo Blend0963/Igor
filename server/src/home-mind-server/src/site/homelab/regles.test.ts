@@ -9,7 +9,7 @@ const M = { sources: { reseau: "ok" }, zones: [zone("a", "Bureau", 1), zone("b",
 const regle = (x: object) => ({ enabled: true, action: "pass", iface: "opt1", dir: "in", proto: "any", src: "any", dst: "any", port: "", descr: "règle", quick: true, src_not: false, dst_not: false, iface_not: false, ...x });
 const DEFAUT = regle({ action: "block", iface: "", quick: false, descr: "Refus par défaut" });
 const lire = (rules: object[], plus: object = {}, m = M) => matriceDesRegles(m, { carte: {
-  rules, rules_total: rules.length, traffic: [{ key: "wan", name: "WAN" }, { key: "opt1", name: "Bureau" }, { key: "opt2", name: "Objets" }], vlans: [{ name: "Bureau", gateway: "10.9.1.1" }, { name: "Objets", gateway: "10.9.2.1" }],
+  rules, rules_total: rules.length, rules_full: true, traffic: [{ key: "wan", name: "WAN" }, { key: "opt1", name: "Bureau" }, { key: "opt2", name: "Objets" }], vlans: [{ name: "Bureau", gateway: "10.9.1.1" }, { name: "Objets", gateway: "10.9.2.1" }],
   gateways: [{ key: "wan" }], nodes: [{ id: "net:X", kind: "remote" }], blocked: [{ a: "10.9.2.5", b: "net:X", count: 4 }], ...plus,
 } } as any);
 const case_ = (rules: object[], de: string, vers: string, plus: object = {}) => lire(rules, plus).cases.find((c) => c.de === de && c.vers === vers)!;
@@ -54,6 +54,20 @@ describe("la matrice des règles", () => {
     expect(case_([regle({ iface: "opt2" })], "a", "b")).toMatchObject({ etat: "inconnu", detail: ["Aucune règle lue ne tranche"] });
     expect(etat([regle({ ipv: "inet6" }), DEFAUT])).toBe("inconnu");
     expect(etat([regle({}), DEFAUT], "a", "b", { traffic: [] })).toBe("inconnu");
+  });
+  it("OPNsense ne dit pas s'il donne tout : rien n'est affirmé", () => {
+    for (const rules_full of [false, undefined]) expect(case_([regle({}), DEFAUT], "a", "b", { rules_full })).toMatchObject({ etat: "inconnu", detail: ["La liste des règles est incomplète", "Autorise : règle"] });
+  });
+  it("l'ordre est celui d'OPNsense, pas celui de la liste ; un ordre à trous vaut « inconnu »", () => {
+    const bloque = regle({ action: "block", order: "400000.0000001" }), passe = regle({ iface: "", order: "200000.0000010" }), avant = regle({ action: "block", order: "200000.0000009" });
+    expect(etat([bloque, passe])).toBe("tout");
+    expect(etat([bloque, passe, avant])).toBe("bloque");
+    expect(etat([bloque, regle({})])).toBe("inconnu");
+  });
+  it("un alias qui porte le nom d'un réseau n'est pas ce réseau", () => {
+    expect(etat([regle({ dst: "Objets", action: "block" }), regle({})])).toBe("inconnu");
+    expect(etat([regle({ dst: "Objets net", action: "block" }), regle({})])).toBe("bloque");
+    expect(etat([regle({ dst: "__opt2_network", action: "block" }), regle({})])).toBe("bloque");
   });
   it("les règles internes d'OPNsense ne brouillent rien", () => {
     const internes = [regle({ action: "block", src: "<virusprot>", iface: "" }), regle({ action: "block", port: "0", iface: "" }), regle({ iface: "", dst: "(self)" }), regle({ iface: "lo0" }), regle({ iface: "", ipv: "inet6", proto: "ipv6-icmp" }), regle({ dir: "out", iface: "" })];

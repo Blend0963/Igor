@@ -4,7 +4,8 @@
  * Le fichier privé `homelab_connus.json` retient ce qui est connu. Au premier relevé d'une source (réseau, Proxmox,
  * Docker), tout ce qu'elle montre est réputé enregistré : pas d'avalanche. Ensuite :
  *  - un élément connu le reste, même absent des mois : le fichier ne s'oublie pas avec la dernière vue ;
- *  - une machine ou un conteneur recréé sous le même nom (et, pour un conteneur, sur le même hôte) n'est pas neuf ;
+ *  - une machine ou un conteneur recréé sous le même nom (et, pour un conteneur, sur le même hôte) n'est pas neuf ; si
+ *    l'ancien est toujours là, c'est un second du même nom : il est neuf ;
  *  - un appareil du réseau ne se reconnaît qu'à sa MAC ou à sa clé WireGuard, jamais à son nom, qu'il choisit lui-même ;
  *    connu par sa seule adresse, il n'est pas signalé : l'adresse change ;
  *  - ce que le propriétaire a nommé, rangé ou ajouté sur la page est enregistré.
@@ -57,10 +58,13 @@ export function creerNouveaux(dataDir: string | undefined, log: (l: string) => v
   return {
     lire: (m, corrections, sourceDe) => {
       const avant = charger(), x = { sources: new Set(avant.sources), cles: new Set(avant.cles) }, neufs: string[] = [];
+      // Les noms déjà pris par un élément présent et connu par lui-même.
+      const parNom = (k: string): boolean => /^(m|ct):/.test(k), pris = new Map<string, string>();
+      for (const e of m.elements) { const cles = clesDe(e, m); if (cles.some((k) => !parNom(k) && avant.cles.has(k))) for (const k of cles) if (parNom(k)) pris.set(k, e.id); }
       for (const e of m.elements) {
         if (e.id.startsWith("a_")) continue;
         const cles = clesDe(e, m), source = sourceDe(e);
-        const connu = cles.some((k) => x.cles.has(k)) || cles.some((k) => corrige(corrections, k)) || !avant.sources.has(source);
+        const connu = cles.some((k) => x.cles.has(k) && !(parNom(k) && (pris.get(k) ?? e.id) !== e.id)) || cles.some((k) => corrige(corrections, k)) || !avant.sources.has(source);
         // La source n'a pas encore répondu une première fois : on ne sait pas, donc rien n'est neuf ni retenu.
         if (!avant.sources.has(source) && m.sources[source] !== "ok") continue;
         if (connu) for (const k of cles) x.cles.add(k);

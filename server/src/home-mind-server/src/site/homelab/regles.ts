@@ -10,6 +10,8 @@
  *  - « bloque »  : une règle bloque tout, et rien de lu ni de douteux ne laisse passer avant elle ;
  *  - « partie »  : une partie passe à coup sûr ;
  *  - « inconnu » : tout le reste, dont une liste tronquée ou l'absence de règle qui tranche.
+ * OPNsense ne rend toutes ses règles (celles des interfaces, les anciennes, les siennes) que depuis la 26.1 ; avant, les
+ * règles flottantes seules, sans le dire. `rules_full` (nives/opnsense.py) le reconnaît ; sans lui, tout est « inconnu ».
  * L'IPv4 seule est suivie ; une règle IPv6 qui laisse passer empêche seulement de dire « bloque ».
  */
 import { isIPv4 } from "node:net";
@@ -32,6 +34,8 @@ const TABLES = new Set(["virusprot", "sshlockout", "webconfiguratorlockout", "bo
 const SOI = /^(\(self\)|self|this firewall|loopback|lo0|.+ip|.+ address)$/;
 const BOUCLE = new Set(["lo0", "loopback"]);
 
+/** « 400000.0000001 » : le groupe de priorité, puis la place dans le groupe. */
+const rang = (x: unknown): [number, number] | undefined => { const m = /^(\d{1,9})\.(\d{1,12})$/.exec(texte(x)); return m ? [Number(m[1]), Number(m[2])] : undefined; };
 const adresse = (ip: string): number => ip.split(".").reduce((n, x) => n * 256 + Number(x), 0);
 function plage(x: string): [number, number] | undefined {
   const [ip, bits = "32", trop] = x.split("/");
@@ -53,7 +57,9 @@ export function matriceDesRegles(m: Modele, s: Pick<Sources, "carte">): Matrice 
   if (!toutes.length) return { etat: "absente", zones: [], cases: [] };
   const zones = m.zones.filter((z) => !z.distant).slice(0, ZONES_MAX), regles = toutes.filter((r) => r.enabled !== false);
   // Une liste coupée ne dit pas ce qui vient après, ni ce qui passe avant.
-  const total = carte.rules_total, coupee = typeof total === "number" && total > toutes.length;
+  const total = carte.rules_total, rangs = toutes.map((r) => rang(r.order)), range = rangs.every(Boolean);
+  const coupee = carte.rules_full !== true || (typeof total === "number" && total > toutes.length) || (!range && rangs.some(Boolean));
+  if (range) regles.sort((a, b) => { const [x, y] = [rang(a.order)!, rang(b.order)!]; return x[0] - y[0] || x[1] - y[1]; });
 
   // Les interfaces : leur clé (« opt1 »), leur nom, et le réseau qu'elles portent.
   const interfaces = liste(carte.traffic).map((t) => ({ cle: nu(texte(t.key)), nom: nu(texte(t.name)) })).filter((x) => x.cle);
@@ -64,6 +70,8 @@ export function matriceDesRegles(m: Modele, s: Pick<Sources, "carte">): Matrice 
     if (l && !l.cle) l.cle = i.cle;
   }
   const cleDe = (mot: string): string | undefined => interfaces.find((i) => i.cle === mot)?.cle ?? interfaces.find((i) => i.nom === mot)?.cle;
+  // Dans une adresse, un nom nu est celui d'un alias, même s'il ressemble à celui d'un réseau : seule la clé vaut le réseau.
+  const cleAdresse = (x: string): string | undefined => { const m = /^(.+) (?:net|network)$/.exec(x), k = x.replace(/^__(.+)_network$/, "$1"); return m ? cleDe(m[1]) : interfaces.find((i) => i.cle === k)?.cle; };
   const sorties = new Set(liste(carte.gateways).map((g) => nu(texte(g.key))));
   for (const i of interfaces) if (/^wan/.test(i.cle) || /^wan/.test(i.nom)) sorties.add(i.cle);
 
@@ -83,7 +91,7 @@ export function matriceDesRegles(m: Modele, s: Pick<Sources, "carte">): Matrice 
     const p = union((mots.length ? mots : ["any"]).map((x): Portee => {
       if (x === "any" || x === "*" || x === "0.0.0.0/0") return "tout";
       if (TABLES.has(x)) return "non";
-      const cle = cleDe(x.replace(/ (net|network)$/, "").replace(/^__(.+)_network$/, "$1"));
+      const cle = cleAdresse(x);
       if (cle) return l ? (l.cle ? (cle === l.cle ? "tout" : "non") : "?") : sorties.has(cle) ? "partie" : lieuDe(cle) ? "non" : "?";
       if (SOI.test(x) && (x.startsWith("(") || BOUCLE.has(x) || x === "self" || x === "this firewall" || cleDe(x.replace(/( address|ip)$/, "")))) return "non";
       if (x.includes(":") && /^[0-9a-f:/.]+$/.test(x)) return "non";

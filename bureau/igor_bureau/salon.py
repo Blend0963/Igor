@@ -21,7 +21,7 @@ LECTEUR = re.compile(r"media_player\.[a-z0-9_]{1,100}")
 # L'adresse d'un élément de Music Assistant : `fournisseur://genre/identifiant` (library://playlist/3). Jamais une adresse du
 # réseau ni un fichier, même portés par un fournisseur (builtin) ; le site a la même règle.
 URI = re.compile(r"(?!(?:https?|ftps?|file|rtsps?|rtmps?|smb|nfs|data)://)[a-z][a-z0-9_+.-]{1,40}://(?:artist|album|track|playlist|radio|podcast|podcast_episode|audiobook)/"
-                 r"(?![/])(?!.*:(?:/|%2f|%252f))(?!(?:.*/)?\.\.(?:/|$))[^\s\\<>]{1,250}", re.I)
+                 r"(?![/])(?!.*(?::|%3a|%253a)(?:/|%2f|%252f))(?!(?:.*/)?\.\.(?:/|$))[^\s\\<>]{1,250}", re.I)
 IMAGE = re.compile(r"[A-Za-z0-9_-]{16}")
 MAC = re.compile(r"[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}")
 

@@ -15,6 +15,8 @@ other rule stays as it is, in its place.
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
 import logging
 import re
 from typing import Any
@@ -214,6 +216,31 @@ def with_rule(rules: Any, domain: str, allow: bool) -> list[str]:
     return kept if any(r.strip() == wanted for r in kept) else [*kept, wanted]
 
 
+PROOF_S = 120
+_PROOF = re.compile(r"(\d{1,12})\.([0-9a-f]{16})\.([0-9a-f]{64})")
+_SEEN: dict[str, float] = {}
+
+
+def check_proof(proof: Any, domain: str, action: str, token: str | None, now: float) -> bool:
+    """The core's word that the owner said yes: « seconds.random.HMAC-SHA256 »,
+    signed with the hash of this integration's own token, all the core keeps of
+    it (preuveDeRegle in site/homelab/dns.ts). Good for this domain and this action, for two minutes,
+    once. Without a token, nothing is accepted."""
+    match = _PROOF.fullmatch(proof) if isinstance(proof, str) and token else None
+    if not match or abs(now - int(match[1])) > PROOF_S:
+        return False
+    key = hashlib.sha256(token.encode()).hexdigest().encode()
+    text = f"nives.dns_rule\n{match[1]}.{match[2]}\n{action}\n{domain}"
+    if not hmac.compare_digest(hmac.new(key, text.encode(), hashlib.sha256).hexdigest(), match[3]):
+        return False
+    for old in [k for k, t in _SEEN.items() if now - t > 2 * PROOF_S]:
+        del _SEEN[old]
+    if match[2] in _SEEN:
+        return False
+    _SEEN[match[2]] = now
+    return True
+
+
 _RULES_LOCK: dict[Any, asyncio.Lock] = {}
 
 
@@ -232,7 +259,7 @@ async def async_set_rule(hass, domain: str, allow: bool) -> bool:
     loop = asyncio.get_running_loop()
     for old in [k for k in _RULES_LOCK if k is not loop]:
         del _RULES_LOCK[old]
-    changed = False
+    after_all = []
     async with _RULES_LOCK.setdefault(loop, asyncio.Lock()):
         for entry in entries:
             data = dict(entry.data)
@@ -256,8 +283,13 @@ async def async_set_rule(hass, domain: str, allow: bool) -> bool:
             try:
                 before = await rules()
                 after = with_rule(before, domain, allow)
-                if after == before:
-                    continue
+            except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+                raise LookupError(f"AdGuard Home: {type(err).__name__}") from err
+            if after != before:
+                after_all.append((rules, after, session, write, options))
+        # Every list is read, hence every AdGuard answers: only now is one written.
+        for rules, after, session, write, options in after_all:
+            try:
                 async with session.post(write, json={"rules": after}, **options) as response:
                     if response.status != 200:
                         raise LookupError(f"AdGuard Home answered {response.status}")
@@ -265,5 +297,4 @@ async def async_set_rule(hass, domain: str, allow: bool) -> bool:
                     raise LookupError("AdGuard Home's rules changed meanwhile")
             except (aiohttp.ClientError, TimeoutError, ValueError) as err:
                 raise LookupError(f"AdGuard Home: {type(err).__name__}") from err
-            changed = True
-    return changed
+    return bool(after_all)

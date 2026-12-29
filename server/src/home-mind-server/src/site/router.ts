@@ -12,6 +12,7 @@
  * file. Everything else is refused, and every refusal and every call is
  * logged with the user's name.
  */
+import { NEVER } from "./jamais.js";
 import { demandeDuSite } from "../pieces/portes.js";
 import type { DemandePieces } from "../pieces/demande.js";
 import type { Composition } from "../pieces/schema.js";
@@ -121,7 +122,7 @@ export const SECRET_ATTRIBUTES = ["access_token", "entity_picture"];
  * Services no page of the site may call, whatever a role says, even « * »:
  * they stop or rewrite the house itself. They are done in Home Assistant.
  */
-export const NEVER = /^(hassio\.|homeassistant\.(stop|restart|reload_all|reload_core_config|set_location)$|shell_command\.|python_script\.|pyscript\.|recorder\.|backup\.|system_log\.|logger\.|persistent_notification\.dismiss_all$|nives\.dns_rule$)/;
+export { NEVER };
 /** Services that only read: allowed on what the role may read. */
 const READ_SERVICES = ["weather.get_forecasts"];
 const PICTURE_PATH = /^\/api\/(camera_proxy|media_player_proxy|image_proxy)\//;

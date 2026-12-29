@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // La page Homelab en 0.129.0 : deux serveurs, des conteneurs, le DNS, les coupures, ce qui est neuf. Tout est inventé.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createHmac } from "node:crypto";
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -15,13 +16,14 @@ const ROLES = { roles: [
   { name: "pc_except", device: true, bureau: true, admin: true, except: ["switch.adguard_protection", "sensor.appli_a_state", "update.appli_b"] },
   { name: "tel", device: true, admin: true, phone: "tout", ...TOUT }, { name: "voiture", device: true, admin: true, phone: "tout", vehicle: true, ...TOUT }, { name: "invite", device: true, ...TOUT },
 ] };
+const CLE = "cle-partagee-d-essai";
 const SECRET = "FAUX-secret-exemple-1";
 const st = (entity_id: string, state: string, attributes: Record<string, unknown> = {}) => ({ entity_id, state, attributes });
 const json = async (r: Response) => ({ status: r.status, body: await r.json() as any });
 type Appareil = Awaited<ReturnType<Bench["device"]>>;
 
 describe("la page Homelab, conteneurs, DNS, règles et nouveautés", () => {
-  let machines: Machines, b: Bench, pc: Appareil, appels: { s: string; ids: string[]; data?: any }[], etats: any[], entites: any[], appareils: any[], carte: any, services: any, dossier: string, temps: number, echoue: string, reponse: string | undefined, vu: string[], sommeils: number, pendant: () => void, stats: any;
+  let machines: Machines, b: Bench, pc: Appareil, appels: { s: string; ids: string[]; data?: any }[], etats: any[], entites: any[], appareils: any[], carte: any, services: any, dossier: string, temps: number, echoue: string, reponse: string | undefined, vu: string[], relues: string[], cle: string | undefined, sommeils: number, pendant: () => void, stats: any;
   const etat = (id: string, state: string, attributes?: any) => { const x = etats.find((y) => y.entity_id === id); if (x) { x.state = state; if (attributes) x.attributes = attributes; } else etats.push(st(id, state, attributes)); };
   const e = (entity_id: string, platform: string, device_id: string, translation_key?: string, plus: object = {}) => ({ entity_id, platform, device_id, ...(translation_key ? { translation_key } : {}), ...plus });
   const vm = (nom: string, n: number, noeud: string) => {
@@ -37,7 +39,7 @@ describe("la page Homelab, conteneurs, DNS, règles et nouveautés", () => {
       st(`update.${id}`, plus.maj ? "on" : "off", { supported_features: 1, latest_version: "2" }), st(`button.${id}_restart`, "unknown"));
   };
   beforeEach(async () => {
-    appels = []; etats = []; entites = []; appareils = []; echoue = ""; reponse = undefined; vu = []; sommeils = 0; pendant = () => {}; temps = 2_000_000_000_000; stats = {};
+    appels = []; etats = []; entites = []; appareils = []; echoue = ""; reponse = undefined; vu = []; relues = []; cle = CLE; sommeils = 0; pendant = () => {}; temps = 2_000_000_000_000; stats = {};
     services = { adguard: { pause_protection: {} } };
     carte = {
       error: "", notes: [], edges: [], rules: [], rules_total: 0, blocked: [],
@@ -62,13 +64,14 @@ describe("la page Homelab, conteneurs, DNS, règles et nouveautés", () => {
       states: async () => etats,
       call: async (d: string, s: string, ids: string[], data?: any) => {
         if (d === "nives" && s === "net_map") return carte;
+        if (d === "homeassistant") { relues.push(...ids); return []; }
         if (echoue && (`${d}.${s}` === echoue || ids[0] === echoue)) throw new Error("non");
         appels.push({ s: `${d}.${s}`, ids, data }); return [];
       },
     };
     const ask = async (m: readonly any[]) => m.map((x) => x.type === "config/entity_registry/list" ? entites : x.type === "config/device_registry/list" ? appareils : x.type === "get_services" ? services : x.type === "recorder/statistics_during_period" ? (vu.push(JSON.stringify(x)), stats) : undefined);
     machines = creerMachines({ ha, ask, etats: async () => etats, dataDir: dossier, now: () => temps } as any);
-    b = await bench(parseRoles(ROLES), { ha, ask, machines: () => machines, proprietaire: () => "alice", homelab: { dataDir: dossier, dormir: async () => { sommeils++; pendant(); }, aide: async (s: string, u: string) => { vu.push(s, u); return reponse; } } } as any);
+    b = await bench(parseRoles(ROLES), { ha, ask, machines: () => machines, proprietaire: () => "alice", homelab: { dataDir: dossier, cleLien: () => cle, dormir: async () => { sommeils++; pendant(); }, aide: async (s: string, u: string) => { vu.push(s, u); return reponse; } } } as any);
     pc = await b.device("pc", "PC", "alice");
   });
   afterEach(() => b.close());
@@ -159,6 +162,15 @@ describe("la page Homelab, conteneurs, DNS, règles et nouveautés", () => {
     expect(v.nouveaux).toEqual([v.elements.find((x: any) => x.mac === "02:00:00:00:00:77").id]);
   });
 
+  it("une VM neuve qui porte le nom d'une VM toujours là est signalée", async () => {
+    await vue(); vm("vm-exemple", 202, "n2"); etats.pop(); etats.pop(); entites.splice(-2, 2);
+    entites.push(e("sensor.seconde_cpu_used", "proxmoxve", "d202"), e("binary_sensor.seconde_status", "proxmoxve", "d202")); etats.push(st("sensor.seconde_cpu_used", "3"), st("binary_sensor.seconde_status", "on"));
+    apres(10 * 60_000);
+    const v = await vue();
+    expect(v.elements.filter((x: any) => x.nom === "vm-exemple")).toHaveLength(2); expect(v.nouveaux).toHaveLength(1);
+    await post("enregistrer", { ids: v.nouveaux }); expect((await vue()).nouveaux).toEqual([]);
+  });
+
   it("une source muette au premier relevé ne rend pas tout neuf ensuite ; un fichier abîmé non plus", async () => {
     const la = carte; carte = { error: "injoignable" };
     await vue(); carte = la; apres(10 * 60_000);
@@ -198,7 +210,12 @@ describe("la page Homelab, conteneurs, DNS, règles et nouveautés", () => {
   it("un domaine : contrôlé, demandé, confié au service réservé ; jamais au rôle sans la protection, ni au téléphone par /service", async () => {
     for (const domaine of ["com", "a b.test", "exemple.test\n", "||exemple.test^", "*.exemple.test", "192.0.2.1", "-a.test"]) expect([domaine, (await post("domaine", { domaine, autoriser: false })).status]).toEqual([domaine, 400]);
     expect((await confirmer("domaine", { domaine: "Pub.Exemple.test", autoriser: false }, /^Bloquer pub\.exemple\.test et ses sous-domaines/)).status).toBe(200);
-    expect(appels).toEqual([{ s: "nives.dns_rule", ids: [], data: { domaine: "pub.exemple.test", action: "bloquer" } }]);
+    expect(appels).toEqual([{ s: "nives.dns_rule", ids: [], data: { domaine: "pub.exemple.test", action: "bloquer", preuve: expect.any(String) } }]);
+    const [secondes, alea, signe] = appels[0].data.preuve.split(".");
+    expect(Number(secondes)).toBe(Math.floor(temps / 1000));
+    expect(signe).toBe(createHmac("sha256", CLE).update(`nives.dns_rule\n${secondes}.${alea}\nbloquer\npub.exemple.test`).digest("hex"));
+    cle = undefined; expect((await confirmer("domaine", { domaine: "exemple.test", autoriser: false }, /./)).status).toBe(503); cle = CLE;
+    expect(appels).toHaveLength(1);
     expect((await post("domaine", { domaine: "pub.exemple.test", autoriser: true }, await b.device("pc_except", "PC 2", "alice"))).status).toBe(403);
     const tel = await b.device("tel", "Téléphone", "alice");
     expect((await tel("POST", "/service", { domain: "nives", service: "dns_rule", data: { domaine: "a.test", action: "bloquer" } })).status).toBeGreaterThanOrEqual(400);
@@ -209,15 +226,40 @@ describe("la page Homelab, conteneurs, DNS, règles et nouveautés", () => {
   it("mettre à jour : l'instantané de l'hôte d'abord, dit dans la question ; en échec, rien n'est installé", async () => {
     const v = await vue(), ids = [id(v, "appli_b"), id(v, "appli_c")];
     expect((await post("maj", { ids: [id(v, "appli_a")] })).status).toBe(404);
-    expect((await confirmer("maj", { ids }, /^Mettre à jour « appli_b » et « appli_c » \? Un instantané de « vm-docker » sera créé avant\.$/)).body).toEqual({ ok: true, faites: 2, instantanes: ["vm-docker"], refusees: [] });
+    expect((await confirmer("maj", { ids }, /^Mettre à jour « appli_b » et « appli_c » \? Un instantané de « vm-docker » sera demandé avant, sans vérification possible\.$/)).body).toEqual({ ok: true, faites: 2, instantanes: [], nonVerifies: ["vm-docker"], refusees: [] });
     expect(appels.map((x) => x.s + x.ids[0])).toEqual(["button.pressbutton.vm_docker_snapshot", "update.installupdate.appli_b", "update.installupdate.appli_c"]);
     appels = []; echoue = "button.press";
-    expect((await confirmer("maj", { ids }, /instantané/)).body).toEqual({ ok: true, faites: 0, instantanes: [], refusees: ["appli_b", "appli_c"] });
+    expect((await confirmer("maj", { ids }, /instantané/)).body).toEqual({ ok: true, faites: 0, instantanes: [], nonVerifies: [], refusees: ["appli_b", "appli_c"] });
     expect(appels).toEqual([]);
     // Une tâche en échec de plus sur le serveur : l'instantané n'est pas tenu pour bon.
     echoue = ""; pendant = () => etat("sensor.serveur_1_failed_tasks", "1");
     expect((await confirmer("maj", { ids }, /instantané/)).body.refusees).toHaveLength(2);
     expect(appels.map((x) => x.s)).toEqual(["button.press"]);
+  });
+
+  it("l'instantané n'est dit créé que si leur nombre augmente ; sinon rien n'est installé", async () => {
+    entites.push(e("sensor.vm_docker_snapshots", "proxmoxve", "d101")); etats.push(st("sensor.vm_docker_snapshots", "2"));
+    const v = await vue(), ids = [id(v, "appli_b")];
+    expect((await confirmer("maj", { ids }, /sera créé avant\.$/)).body).toEqual({ ok: true, faites: 0, instantanes: [], nonVerifies: [], refusees: ["appli_b"] });
+    expect(appels.map((x) => x.s)).toEqual(["button.press"]);
+    expect(relues).toContain("sensor.vm_docker_snapshots");
+    pendant = () => { if (sommeils > 40) etat("sensor.vm_docker_snapshots", "3"); }; sommeils = 37;
+    expect((await confirmer("maj", { ids }, /sera créé avant\.$/)).body).toMatchObject({ faites: 1, instantanes: ["vm-docker"], nonVerifies: [] });
+  });
+
+  it("jamais un bouton qui supprime ou restaure un instantané", async () => {
+    for (const x of ["delete_snapshot", "rollback_snapshot", "supprimer_instantane"]) { entites.unshift(e(`button.vm_docker_${x}`, "proxmoxve", "d101", x.replace(/(.*)_(.*)/, "$2_$1"))); etats.push(st(`button.vm_docker_${x}`, "unknown")); }
+    etats = etats.filter((x) => x.entity_id !== "button.vm_docker_snapshot"); entites = entites.filter((x) => x.entity_id !== "button.vm_docker_snapshot");
+    const v = await vue();
+    expect((await confirmer("maj", { ids: [id(v, "appli_b")] }, /Aucun instantané n'est possible/)).body.faites).toBe(1);
+    expect(appels.map((x) => x.s)).toEqual(["update.install"]);
+  });
+
+  it("un conteneur qui s'installe déjà n'empêche pas les autres, et il est nommé", async () => {
+    etat("update.appli_c", "on", { supported_features: 1, in_progress: true });
+    const v = await vue(), ids = [id(v, "appli_b"), id(v, "appli_c")];
+    expect(v.conteneurs.filter((c: any) => c.majDispo).map((c: any) => c.nom)).toEqual(["appli_b"]);
+    expect((await confirmer("maj", { ids }, /^Mettre à jour « appli_b » \?/)).body).toMatchObject({ faites: 1, refusees: ["appli_c"] });
   });
 
   it("sans bouton d'instantané, la question le dit ; un jeton ne vaut plus si ce qui sera fait a changé", async () => {
@@ -226,7 +268,7 @@ describe("la page Homelab, conteneurs, DNS, règles et nouveautés", () => {
     const q2 = await post("maj", { ids, confirme: q.body.confirme });
     expect(q2).toMatchObject({ status: 409, body: { question: "Mettre à jour « appli_b » ? Aucun instantané n'est possible : pas de retour en arrière." } });
     echoue = "update.appli_b";
-    expect((await post("maj", { ids, confirme: q2.body.confirme })).body).toEqual({ ok: true, faites: 0, instantanes: [], refusees: ["appli_b"] });
+    expect((await post("maj", { ids, confirme: q2.body.confirme })).body).toEqual({ ok: true, faites: 0, instantanes: [], nonVerifies: [], refusees: ["appli_b"] });
   });
 
   it("le trafic vient des statistiques de Home Assistant, sinon il est absent", async () => {

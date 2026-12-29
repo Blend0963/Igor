@@ -219,6 +219,14 @@ export class HaLink {
     return ok;
   }
 
+  /**
+   * Ce que le cœur et l'intégration savent tous deux sans se le redire : l'empreinte du jeton. Elle signe un ordre que
+   * l'intégration ne doit accepter que du cœur (`nives.dns_rule`, site/homelab/dns.ts). Jamais journalisée ni affichée.
+   */
+  cleDeSignature(): string | undefined {
+    return this.saved?.empreinte;
+  }
+
   status(): HaLinkStatus {
     if (!this.saved) return { lie: false };
     return { lie: true, lieA: this.saved.lieA, ...(this.seenAt !== undefined ? { vuA: this.seenAt } : {}) };

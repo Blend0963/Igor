@@ -118,7 +118,7 @@ function fauxService() {
     if (c === "homelab_regles") return { ok: true, ...D.homelabRegles };
     if (c === "homelab_pause") { D.homelab.dnsReglages.pause.jusqua = d.minutes ? MAINTENANT + d.minutes * 60000 : null; return { ok: true }; }
     if (c === "homelab_domaine") return { ok: true };
-    if (c === "homelab_maj") { D.homelab.conteneurs.forEach((x) => { if (d.ids.includes(x.id)) x.majDispo = false; }); return { ok: true, faites: d.ids.length, instantanes: ["vm-essai-un"], refusees: [] }; }
+    if (c === "homelab_maj") { D.homelab.conteneurs.forEach((x) => { if (d.ids.includes(x.id)) x.majDispo = false; }); return { ok: true, faites: d.ids.length, instantanes: ["vm-essai-un"], nonVerifies: ["vm-essai-deux"], refusees: [] }; }
     if (c === "homelab_enregistrer") { D.homelab.nouveaux = D.homelab.nouveaux.filter((x) => !d.ids.includes(x)); D.homelab.aVoir = D.homelab.aVoir.filter((x) => x.genre !== "appareil"); return { ok: true }; }
     if (c === "terminal_ouvrir") return { ok: true };
     if (c === "homelab") return { ok: true, ...D.homelab };

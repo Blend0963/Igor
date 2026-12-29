@@ -139,7 +139,7 @@ def _conteneur(x):
     if not isinstance(x, dict) or _id(x.get("id")) is None or not ligne(x.get("nom"), 60):
         return None
     return {"id": x["id"], "nom": ligne(x["nom"], 60), "hote": _id(x.get("hote")), "pile": ligne(x.get("pile"), 60) or None,
-            "etat": dans(x.get("etat"), ("on", "off", "pause", "alerte", "inconnu"), "inconnu"), "cpu": nombre(x.get("cpu"), 0, 1e5), "memoireMo": nombre(x.get("memoireMo"), 0, 1e8),
+            "etat": dans(x.get("etat"), ("on", "off", "pause", "alerte", "inconnu"), "inconnu"), "raison": dans(x.get("raison"), ("relances", "memoire", "sante"), None), "cpu": nombre(x.get("cpu"), 0, 1e5), "memoireMo": nombre(x.get("memoireMo"), 0, 1e8),
             "redemarrages": nombre(x.get("redemarrages"), 0, 1e6), "image": ligne(x.get("image"), 120) or None, "majDispo": x.get("majDispo") is True,
             "actions": elements(x.get("actions"), _action, 16)}
 
@@ -341,7 +341,8 @@ def _maj(p, requete, ecrire):
         raise ValueError("ids")
     r = p.site_confirme(BASE + "/maj", a, MAJ_DELAI_S)
     faites = r.get("faites")
-    return {"ok": True, "faites": len(faites[:MAJ_MAX]) if isinstance(faites, list) else naturel(faites, MAJ_MAX), "instantanes": _mots(r.get("instantanes"), 20, 60), "refusees": _mots(r.get("refusees"), MAJ_MAX, 60)}
+    return {"ok": True, "faites": len(faites[:MAJ_MAX]) if isinstance(faites, list) else naturel(faites, MAJ_MAX), "instantanes": _mots(r.get("instantanes"), 20, 60),
+            "nonVerifies": _mots(r.get("nonVerifies"), 20, 60), "refusees": _mots(r.get("refusees"), MAJ_MAX, 60)}
 
 
 def _enregistrer(p, requete, ecrire):

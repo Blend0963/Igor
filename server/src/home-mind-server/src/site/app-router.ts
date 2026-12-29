@@ -266,7 +266,7 @@ export interface AppOptions {
   /** Le modèle de la page Machines du mur : la page « Homelab » du PC (site/app-bureau-homelab.ts). */
   machines?: () => Machines | undefined;
   /** La page « Homelab » : ses fichiers privés, et le modèle sans outil de « Demander à Igor » (site/homelab/aide.ts). */
-  homelab?: { dataDir?: string; aide?: OneShot; dormir?: (ms: number) => Promise<void> };
+  homelab?: { dataDir?: string; aide?: OneShot; cleLien?: () => string | undefined; dormir?: (ms: number) => Promise<void> };
   now?: () => number;
   log?: (line: string) => void;
 }

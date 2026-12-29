@@ -335,6 +335,13 @@ def rules_total(body: Any) -> int | None:
     return total if isinstance(total, int) and not isinstance(total, bool) else None
 
 
+def rules_full(body: Any) -> bool:
+    """Whether OPNsense gave ALL its rules. Before 26.1 it silently gives the
+    floating ones only; since, its own rules (marked « legacy ») always come
+    with the others: seeing one proves the list is whole."""
+    return any(r.get("legacy") for r in _rows(body))
+
+
 _RULE_REACH = (
     ("quick", "quick", False), ("src_not", "source_not", False), ("dst_not", "destination_not", False),
     ("iface_not", "interfacenot", False), ("sport", "source_port", True), ("gateway", "gateway", True),

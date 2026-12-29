@@ -666,5 +666,57 @@
 {
 "commande": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
 "modifie": true
+},
+{
+"commande": "tree -R -L 2 /srv",
+"modifie": true
+},
+{
+"commande": "tree -aR /srv",
+"modifie": true
+},
+{
+"commande": "tree -L 2 /srv",
+"modifie": false
+},
+{
+"commande": "wg show wg0 private-key",
+"modifie": true
+},
+{
+"commande": "wg show all preshared-keys",
+"modifie": true
+},
+{
+"commande": "wg show wg0 dump",
+"modifie": true
+},
+{
+"commande": "wg show wg0",
+"modifie": false
+},
+{
+"commande": "cat /dev/watchdog",
+"modifie": true
+},
+{
+"commande": "head -c 10 /dev/sda",
+"modifie": true
+},
+{
+"commande": "tail /srv/../dev/sda",
+"modifie": true
+},
+{
+"commande": "cat /srv/devis.txt",
+"modifie": false
+},
+{
+"commande": "lsof -Db",
+"modifie": true
+},
+{
+"commande": "lsof -i",
+"modifie": false
 }
 ]

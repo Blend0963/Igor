@@ -76,6 +76,8 @@ export interface AppBureauHomelabOptions {
   dataDir?: string;
   /** Le modèle de « Demander à Igor », sans outil ; absent : 503. */
   aide?: OneShot;
+  /** L'empreinte du jeton de Home Assistant (api/ha-link.ts) : elle signe `nives.dns_rule`. */
+  cleLien?: () => string | undefined;
   /** Pour les essais : l'attente de l'instantané. */
   dormir?: (ms: number) => Promise<void>;
 }

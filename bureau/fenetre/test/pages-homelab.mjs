@@ -86,7 +86,7 @@ export async function homelab({ ouvrir, fauxService, attendre, capture, deborde,
   check("Homelab : supprimer les images inutilisées", memes(await presser(".haut3", "Supprimer les images inutilisées"), [{ commande: "homelab_agir", ref: "c_000000000400" }]));
   await page.locator(".tab .seg button", { hasText: "À mettre à jour" }).click(); await attendre(page);
   check("Homelab : le filtre « À mettre à jour »", await page.locator(".tab .tr.li").count() === 3);
-  check("Homelab : tout mettre à jour, et le résultat dit ce qui a été fait", memes(await presser(".haut3", "Tout mettre à jour"), [{ commande: "homelab_maj", ids: ["h_0000000004", "a_00000002", "a_00000008"] }]) && (await page.locator("#mot").innerText()) === "3 mises à jour lancées. Instantané créé : vm-essai-un");
+  check("Homelab : tout mettre à jour, et le résultat dit ce qui a été fait", memes(await presser(".haut3", "Tout mettre à jour"), [{ commande: "homelab_maj", ids: ["h_0000000004", "a_00000002", "a_00000008"] }]) && (await page.locator("#mot").innerText()) === "3 mises à jour lancées. Instantané créé : vm-essai-un. Instantané demandé, non vérifié : vm-essai-deux");
   await attendre(page, 2000); check("Homelab : après la mise à jour, la liste est relue", (await page.locator(".tab .rien").innerText()) === "Aucun conteneur");
 
   // ----- DNS -----

@@ -100,6 +100,41 @@ def _hass(monkeypatch, *adguards):
     return types.SimpleNamespace(sessions=list(adguards), config_entries=types.SimpleNamespace(async_entries=lambda d: [entree] * (1 if adguards else 0)))
 
 
+def test_la_preuve_du_coeur():
+    import hashlib
+    import hmac as h
+
+    def preuve(domaine="un.test", action="autoriser", quand=1000, cle="jeton-d-essai", alea="0123456789abcdef"):
+        debut = f"{quand}.{alea}"
+        return f"{debut}." + h.new(hashlib.sha256(cle.encode()).hexdigest().encode(), f"nives.dns_rule\n{debut}\n{action}\n{domaine}".encode(), hashlib.sha256).hexdigest()
+
+    bon = preuve()
+    for faux in (None, "", 3, bon[:-1], preuve(cle="autre"), preuve(quand=800), preuve(quand=1300), preuve(domaine="deux.test"), preuve(action="bloquer")):
+        assert D.check_proof(faux, "un.test", "autoriser", "jeton-d-essai", 1000.5) is False
+    for sans in (None, ""):
+        assert D.check_proof(preuve(cle=""), "un.test", "autoriser", sans, 1000.5) is False
+    assert D.check_proof(bon, "un.test", "autoriser", "jeton-d-essai", 1000.5) is True
+    assert D.check_proof(bon, "un.test", "autoriser", "jeton-d-essai", 1001) is False  # une seule fois
+    assert D.check_proof(preuve(alea="f" * 16), "un.test", "autoriser", "jeton-d-essai", 1001) is True
+    # Le même calcul que le cœur (site/homelab/dns.ts), sur la même preuve.
+    assert D.check_proof("1000.aaaaaaaaaaaaaaaa.dfec719e5d9a5b896ca44d1acd2f9dfbad0591ab7d56e2ba318da8b84e7f78a1", "un.test", "autoriser", "jeton-d-essai", 1000) is True
+
+
+def test_deux_adguard_rien_n_est_ecrit_si_l_un_ne_repond_pas(monkeypatch):
+    bon, muet = _AdGuard(["||a.test^"]), _AdGuard([], statut=500)
+    h = _hass(monkeypatch, bon, muet)
+    entree = h.config_entries.async_entries("adguard")[0]
+    h.config_entries.async_entries = lambda d: [entree, entree]
+    with pytest.raises(LookupError):
+        asyncio.run(D.async_set_rule(h, "un.test", False))
+    assert bon.ecrits == []
+
+
+def test_toutes_les_regles_ou_seulement_les_flottantes():
+    assert O.rules_full({"rows": [{"uuid": "x"}, {"legacy": True}]}) is True
+    assert O.rules_full({"rows": [{"uuid": "x"}]}) is False and O.rules_full({}) is False
+
+
 def test_deux_ordres_en_meme_temps_ne_se_perdent_pas(monkeypatch):
     a = _AdGuard(["||garde.test^"])
 

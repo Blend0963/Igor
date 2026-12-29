@@ -25,6 +25,7 @@
  * 26 décembre 2026 : une clé de PC borné volée ne doit ouvrir aucun fil.
  * Le corps y est lu tel que le routeur l'a gardé (octets bruts, signés).
  */
+import { NEVER } from "./jamais.js";
 import { json, type NextFunction, type Request, type Response, type Router } from "express";
 import type { Role } from "./roles.js";
 import type { Identity } from "./roles.js";
@@ -35,7 +36,7 @@ import type { DemandePieces } from "../pieces/demande.js";
 import { demandeDeLAppareil, demandeDuSite } from "../pieces/portes.js";
 
 /** Ce qu'aucun bouton ne lance (router.ts NEVER) : la porte des fils n'est ouverte qu'aux appareils administrateurs. */
-const JAMAIS = /^(hassio\.|homeassistant\.(stop|restart|reload_all|reload_core_config|set_location)$|shell_command\.|python_script\.|pyscript\.|recorder\.|backup\.|system_log\.|logger\.|persistent_notification\.dismiss_all$)/;
+const JAMAIS = NEVER;
 
 /** Le plus gros corps : 4 images de 8 Mo en tout, en base64, et le texte. */
 export const FILS_MAX_BODY = 12 * 1024 * 1024;
