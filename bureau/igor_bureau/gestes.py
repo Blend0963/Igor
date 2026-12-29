@@ -5,8 +5,9 @@ La fenêtre n'a ni micro, ni dossier personnel, et ce service non plus : il n'ou
 fichiers. Il pose un MOT de sa liste fermée et un jeton dans le fichier d'état ; la surcouche, qui a sa propre liste,
 fait le geste (le micro avec son témoin à l'écran, trente secondes au plus ; le choix d'un fichier dans une fenêtre du
 système) et rend le résultat par la prise entière, que la fenêtre n'a pas. Un seul geste à la fois. Écran verrouillé :
-aucun, et celui en cours est abandonné. Limite, dite franchement : une page prise pourrait DEMANDER une dictée ; elle
-serait visible à l'écran, et bornée.
+aucun, et celui en cours est abandonné. L'hôte de la fenêtre n'accepte ces
+demandes que juste après un vrai clic ou une vraie touche. Limite, dite franchement : une page prise pourrait détourner un
+de vos clics pour DEMANDER une dictée ; elle serait visible à l'écran, et bornée.
 """
 import re
 import secrets

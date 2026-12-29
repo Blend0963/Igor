@@ -296,3 +296,32 @@ def test_le_jeton_et_les_reperes_vont_a_l_hote(tmp_path):
     threading.Thread(target=servir, args=({"ok": False, "erreur": "sans_carte"},), daemon=True).start()
     assert pont.carte() is None
     s.close()
+
+
+def test_le_micro_et_le_choix_d_un_fichier_demandent_un_vrai_geste(tmp_path):
+    pont, partis = PontPages("x", TABLE.commandes), []
+    pont._echanger_au_fil = lambda ligne, flux, delai=None: partis.append(json.loads(ligne)["commande"]) or '{"ok":true}'
+    for commande in ("dicter", "fil_joindre"):
+        assert json.loads(pont.demander(json.dumps({"commande": commande}), "fils.html")) == {"ok": False, "erreur": "annule"} and not partis
+        pont.geste = lambda: True
+        assert json.loads(pont.demander(json.dumps({"commande": commande}), "fils.html"))["ok"] and partis.pop() == commande
+        pont.geste = lambda: False
+    pont.demander('{"commande":"fils"}', "fils.html")
+    assert partis == ["fils"]
+
+
+def test_la_voix_s_arrete_quand_la_page_s_en_va():
+    pont, partis = PontPages("x", TABLE.commandes), []
+
+    def echanger(ligne, flux, delai=None):
+        partis.append(json.loads(ligne)["commande"])
+        if partis[-1] == "lire":
+            pont.taire()
+        return '{"ok":true}'
+    pont._echanger_au_fil = echanger
+    pont.taire()
+    assert partis == []                                  # rien n'est lu : rien à taire
+    pont.demander('{"commande":"lire","texte":"bonjour"}', "fils.html")
+    assert partis == ["lire", "taire"]
+    pont.taire()
+    assert len(partis) == 2

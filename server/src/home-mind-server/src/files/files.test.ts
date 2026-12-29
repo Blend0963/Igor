@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { deflateRawSync } from "node:zlib";
 import { readZip, writeZip } from "./zip.js";
-import { extractFileText, shortenAttachedFiles, MAX_FILE_CHARS, OLD_FILE_EXCERPT } from "./extract.js";
+import { extractFileText, xlsxText, shortenAttachedFiles, MAX_FILE_CHARS, OLD_FILE_EXCERPT } from "./extract.js";
 import { createFile, buildPdf, parseCsv, neutralizeCsv } from "./create.js";
 import { documentBlock } from "../llm/mistral-platform.js";
 
@@ -69,6 +69,12 @@ describe("creating and reading files", () => {
     const text = await extractFileText(f.filename, f.mime, f.data);
     expect(text).toContain("## Sheet: Oct\nJour,kWh\nLundi,12.4\nTotal,=SUM(B2:B2)");
     expect(text).toContain("## Sheet: Notes\né");
+  });
+
+  it("ignores a cell beyond Excel's last column instead of padding the row to it", () => {
+    const sheet = '<row r="1"><c r="A1"><v>1</v></c><c r="ZZZZZZ1"><v>2</v></c><c r="ZZZZZZZZZZZZ1"><v>3</v></c><c r="C1"><v>4</v></c></row>';
+    const text = xlsxText([{ name: "xl/worksheets/sheet1.xml", data: Buffer.from(sheet) }] as never);
+    expect(text).toBe("## Sheet: Sheet1\n1,,4");
   });
 
   it("builds a workbook from CSV content", () => {

@@ -22,12 +22,15 @@ from .maison import une_ligne
 
 PIECES_MAX = 4
 OCTETS_MAX = 8 * 1024 * 1024        # la borne du site, pour un message entier
-GARDEES_MAX = 12                    # dans tout le service : trois conversations en préparation
+GARDEES_MAX = 12                    # dans tout le service : trois conversations en préparation ; au-delà, les plus anciennes s'oublient
+TOTAL_MAX = 3 * OCTETS_MAX
 OUBLI_S = 3600
 NOM_MAX = 120
 JETON = re.compile(r"\A[0-9a-f]{32}\Z")
 DOSSIER = "joints"
-CHOIX = ["zenity", "--file-selection", "--multiple", "--separator=\n", "--title=Joindre à la conversation"]
+# Un nom de dossier peut contenir un retour à la ligne, pas deux « / » de suite : ce séparateur ne peut pas venir d'un chemin.
+SEPARATEUR = "\n//\n"
+CHOIX = ["zenity", "--file-selection", "--multiple", "--separator=" + SEPARATEUR, "--title=Joindre à la conversation"]
 
 
 def genre_image(octets: bytes) -> str | None:
@@ -95,8 +98,9 @@ class Joints:
         rendues = []
         with self._verrou:
             self._oublier_vieilles()
-            if len(self._pieces) + len(lues) > GARDEES_MAX:
-                raise Refuse("trop_de_pieces")
+            # Des pièces abandonnées (fenêtre fermée, conversation quittée) ne bloquent pas les suivantes.
+            while self._pieces and (len(self._pieces) + len(lues) > GARDEES_MAX or sum(len(p["octets"]) for p in self._pieces.values()) + sum(len(o) for _, o in lues) > TOTAL_MAX):
+                del self._pieces[next(iter(self._pieces))]
             for nom, octets in lues:
                 j = secrets.token_hex(16)
                 self._pieces[j] = {"nom": nom, "type": genre_image(octets), "octets": octets, "a": self._horloge()}
@@ -139,9 +143,12 @@ def choisir(jeton: str, execution, demander, lancer=subprocess.run) -> int:
     erreur, dossier = None, os.path.join(str(execution), DOSSIER, jeton)
     try:
         r = lancer(CHOIX, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
-        chemins = [c for c in r.stdout.decode("utf-8", "surrogateescape").split("\n") if c.startswith("/")] if r.returncode == 0 else []
+        rendu = r.stdout.decode("utf-8", "surrogateescape").removesuffix("\n") if r.returncode == 0 else ""
+        chemins = rendu.split(SEPARATEUR) if rendu else []
         if not chemins:
             erreur = "annule"
+        elif not all(c.startswith("/") for c in chemins):
+            erreur = "fichier_illisible"
         elif len(chemins) > PIECES_MAX:
             erreur = "trop_de_pieces"
         else:

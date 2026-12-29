@@ -93,7 +93,8 @@ Singleton {
         }, 320000);
     }
     function oter(rang) { Igor.demande({ commande: "fil_oter", jeton: joints[rang].jeton }, null, null); joints = joints.filter((j, i) => i !== rang); }
-    onCourantChanged: if (!occupe) joints = []
+    onCourantChanged: if (!occupe) abandonner()
+    function abandonner() { joints.forEach(j => Igor.demande({ commande: "fil_oter", jeton: j.jeton }, null, null)); joints = []; }
 
     // Une question : dans le fil ouvert sous les yeux (créé s'il est neuf), sinon dans la conversation générale.
     // `vocale` : la question a été dite au micro ; sa réponse sera dite aussi (Voix.qml).
@@ -125,8 +126,8 @@ Singleton {
         if (courant !== "") { envoyer(rang, texte, pieces); return; }
         Igor.demande({ commande: "fil_nouveau" }, null, function (o) {
             // Les fils sont fermés à ce PC : la même question part dans la conversation générale.
-            if (!o.ok && o.erreur === "pas_le_droit") { sansFils = true; occupe = false; fermerLesFils(); demander(texte, vocale); return; }
-            if (!o.ok || !uuid(o.id)) { finir(rang, Igor.phrase(o.ok ? "erreur" : o.erreur), true); return; }
+            if (!o.ok && o.erreur === "pas_le_droit") { sansFils = true; occupe = false; joints = pieces; abandonner(); fermerLesFils(); if (pieces.length > 0) { aReprendre(texte); dire(phraseSansFils); } else demander(texte, vocale); return; }
+            if (!o.ok || !uuid(o.id)) { joints = pieces; finir(rang, Igor.phrase(o.ok ? "erreur" : o.erreur), true); return; }
             courant = o.id; titre = ""; code = false; avant = 0;
             envoyer(rang, texte, pieces);
         });
@@ -151,6 +152,7 @@ Singleton {
                     if (o.interrompu === true) ajouterEtape(rang, "Réponse arrêtée");
                     finir(rang, "", false);
                 } else {
+                    if (o.erreur !== "piece_oubliee") joints = pieces.concat(joints).slice(0, 4);          // rien n'est parti : les fichiers restent à joindre
                     if (o.erreur === "introuvable") courant = "";          // supprimé depuis un autre appareil : le prochain message en ouvre un neuf
                     // Ce qu'Igor dit lui-même est montré tel quel (texte brut) ; sinon la phrase de l'erreur.
                     finir(rang, o.erreur === "igor_a_refuse" && typeof o.message === "string" && o.message !== "" ? borne(o.message, 200) : Igor.phrase(o.erreur), true);

@@ -27,6 +27,8 @@ DELAI_QUESTION_S = 90       # le service y pose sa question : une minute au plus
 # Celles qui attendent une personne : une question, le choix d'un fichier, une dictée, une lecture à voix haute.
 DELAIS = {"fil_supprimer": DELAI_QUESTION_S, "memoire_effacer_confirmer": DELAI_QUESTION_S, "fil_joindre": 320, "dicter": 140, "lire": 600}
 EN_FLUX = "fil_message"
+SUR_GESTE = ("dicter", "fil_joindre")
+SANS_GESTE = '{"ok":false,"erreur":"annule"}'
 COTE_MIN, COTE_MAX = 120, 8000     # le cadre de la carte (page « Téléphone »), en pixels
 PARTOUT = ("ouvrir_page",)      # la colonne, la même sur toutes les pages : ouvrir la fenêtre « Maison »
 
@@ -147,6 +149,8 @@ class PontPages(Pont):
         """`commandes` : document -> ses commandes (la table)."""
         super().__init__(prise, **kw)
         self._commandes = {d: tuple(c) for d, c in commandes.items()}
+        self.geste = lambda: False      # vrai, une fois, si l'on vient de cliquer ou de taper dans la fenêtre (posé par l'hôte)
+        self._lectures = 0
 
     def demander(self, texte, document=None, flux=None) -> str:
         """De la page vers le service. `document` : celui que l'hôte a servi en dernier (jamais dit par la page).
@@ -155,6 +159,9 @@ class PontPages(Pont):
         demande = demande_propre(texte, permises) if permises else None
         if demande is None:
             return REFUS
+        if demande["commande"] in SUR_GESTE and self.geste() is not True:
+            return SANS_GESTE           # une page ne rouvre pas seule le micro ni le choix d'un fichier
+        lecture = demande["commande"] == "lire"
         demande["page"] = document[:-len(".html")]
         ligne = (json.dumps(demande, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
         en_flux = flux if demande["commande"] == EN_FLUX else None
@@ -162,7 +169,16 @@ class PontPages(Pont):
         del demande
         if len(ligne) > DEMANDE_MAX:
             return REFUS
-        return self._echanger_au_fil(ligne, en_flux, delai)
+        self._lectures += lecture
+        try:
+            return self._echanger_au_fil(ligne, en_flux, delai)
+        finally:
+            self._lectures -= lecture
+
+    def taire(self) -> None:
+        """La page s'en va : la voix qu'elle avait lancée s'arrête avec elle (son bouton d'arrêt n'est plus là)."""
+        if self._lectures > 0:
+            self._echanger_au_fil(b'{"commande":"taire","page":"fils"}\n', None)
 
     def carte(self):
         """Pour l'HÔTE seul (carte_lieu.py ; `FORMES` ne connaît pas cette commande, la page ne peut donc pas l'envoyer) : le

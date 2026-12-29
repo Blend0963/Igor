@@ -43,6 +43,8 @@ def _fond(p, requete, ecrire):
 
 def _carte(p, requete, ecrire):
     from .. import explorer         # ici : explorer.py se sert lui-même du module commun des pages
+    arguments(requete)
+    p.bureau.carte_demandee()       # ouvre la porte des pages, pour une minute et demie
     lire = explorer.COMMANDES
     carte = lire["explorer_carte"](p, requete, ecrire)
     try:

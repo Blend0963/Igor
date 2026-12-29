@@ -1,3 +1,19 @@
+## 0.124.0 — Le portable : la même carte que le téléphone, et des conversations complètes
+
+Le cœur d'Igor et le bureau du portable : mettez les deux à jour.
+
+- **La même carte partout** : Explorer et la page Téléphone du PC prennent la carte Mapbox du téléphone, avec les couleurs d'Igor. Dans Explorer, elle ne change plus de lumière selon l'heure.
+- **Vos lieux sont dessus** : votre maison, votre voiture là où elle est garée, votre travail et vos lieux gardés. Les douze familles de lieux du téléphone y sont aussi, avec leurs icônes et leurs couleurs. L'écran est plus grand, il en montre donc davantage. Dans la recherche vide, vos lieux sont proposés d'abord.
+- **Explorer est dans la colonne des pages** et parmi les applications d'Igor.
+- **Conversations** : joignez des photos et des documents, dictez un message, et faites lire une réponse à voix haute.
+- **F12** : l'enregistrement passe par un autre chemin du site. L'ancien refusait les fichiers de plus de 16 Ko, donc presque tous vos messages.
+- **Machines virtuelles** : « Nouvelle machine » est en tête, avec deux choix : depuis une image ISO (votre fichier), ou depuis le catalogue (Fedora, Debian, Ubuntu…, téléchargés par Boxes).
+- **Le défilement garde son élan** à deux doigts, vers le haut comme vers le bas, dans tous les menus et toutes les pages d'Igor.
+- **Un message qui échoue ne perd plus rien** : son texte et ses fichiers reviennent, prêts à être renvoyés.
+- **Un tableur piégé** ne peut plus faire tomber Igor.
+- **À savoir** : la page Téléphone joint maintenant Mapbox pour sa carte. Mapbox voit donc la zone affichée, comme avec le téléphone, et cette sortie se referme dès que la carte n'est plus montrée. Explorer s'ouvre maintenant sur votre maison : Mapbox voit cette zone. Sans jeton public ou sans Internet, le quartier dessiné par Igor reste affiché.
+- **Ce qui est essayé, et ce qui ne l'est pas** : les vraies fenêtres, enfermées, face à un faux Mapbox et à un pavé simulé. Pas encore : le vrai Mapbox, le vrai site pour F12 et la dictée, la carte graphique et le pavé du portable.
+
 ## 0.123.0 — Explorer sur le PC
 
 Le cœur d'Igor et le bureau du portable : mettez les deux à jour.

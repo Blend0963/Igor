@@ -21,8 +21,9 @@ import re
 import socket
 import sys
 import threading
+import time
 
-from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtNetwork import QLocalServer
 from PySide6.QtWebChannel import QWebChannel
@@ -38,6 +39,7 @@ POLITIQUE = hote.POLITIQUE.replace(b"igor://maison", b"igor://pages")
 VIDE = QUrl("igor://pages/vide.html")
 ACCUEIL = "fils.html"
 EN_COURS_MAX = 6
+GESTE_S = 2
 MESSAGE = re.compile(rb"^pages(?: ([a-z]{3,12}))?(?: ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?\n$")
 
 
@@ -95,6 +97,27 @@ class PasserellePages(QObject):
             self.montrer.emit(attendu[0], attendu[1])
 
 
+class Gestes(QObject):
+    """Les vrais clics et les vraies touches de cette fenêtre, vus par Qt avant la page : elle ne peut pas les inventer."""
+    GENRES = (QEvent.Type.MouseButtonPress, QEvent.Type.KeyPress, QEvent.Type.TouchBegin)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._verrou, self._a = threading.Lock(), None
+
+    def eventFilter(self, objet, e):
+        if e.type() in self.GENRES and e.spontaneous():
+            with self._verrou:
+                self._a = time.monotonic()
+        return False
+
+    def prendre(self) -> bool:
+        """Un geste de moins de deux secondes ? Il ne sert qu'une fois."""
+        with self._verrou:
+            a, self._a = self._a, None
+        return a is not None and time.monotonic() - a < GESTE_S
+
+
 class FenetrePages(QMainWindow):
     _session_lue = Signal(object)
 
@@ -118,6 +141,8 @@ class FenetrePages(QMainWindow):
         fichiers = hote.Fichiers(hote.lire_fichiers(dossier, self._table.fichiers, fabriques), self, HOTE, self._table.fichiers, POLITIQUE, self._servi)
         self.profil, self.barrage, self.page = hote.moteur(self, fichiers, hote.Barrage(self, HOTE, self._servi), Page)
         self._pont = PontPages(prise, self._table.commandes)
+        self.gestes = Gestes(self)
+        self._pont.geste = self.gestes.prendre
         self.passerelle = PasserellePages(self._pont, self._affiche, self._a_montrer, self._placer_carte, self)
         self.passerelle.destroyed.connect(self._pont_detruit)
         self.canal = QWebChannel(self)
@@ -133,6 +158,7 @@ class FenetrePages(QMainWindow):
         if mapbox:
             self._carte = carte_lieu.CarteLieu(self, os.path.join(os.path.dirname(dossier), "explorer"), mapbox, self._pont.carte)
             self.page.loadStarted.connect(self._carte.fermer)       # une autre page, ou la page vide : plus de carte
+        self.page.loadStarted.connect(self._taire)
         self._fil = fil if self._courant == "fils.html" else None
         self.page.load(adresse(self._courant))
 
@@ -150,6 +176,14 @@ class FenetrePages(QMainWindow):
         qu'elle dit d'elle-même. Écran verrouillé : aucun."""
         document = self._servi.document()
         return document if document in self._table.documents and not self._verrouillee else None
+
+    @Slot()
+    def _taire(self):
+        threading.Thread(target=self._pont.taire).start()       # pas un fil « démon » : à la fermeture, il finit de le dire
+
+    def closeEvent(self, e):
+        self._taire()
+        super().closeEvent(e)
 
     def _placer_carte(self, texte):
         if self._carte is not None:
@@ -278,6 +312,8 @@ def ecouter_instance(fenetre: FenetrePages) -> QLocalServer:
 
 
 def lancer(page, fil, dossier: str, prise: str, mapbox: str = "") -> int:
+    if not os.path.isfile(os.path.join(mapbox, "mapbox-gl.js")):
+        mapbox = ""         # sans le moteur de carte, les pages s'ouvrent quand même ; le quartier peint par Igor reste
     hote.declarer_schema(dehors=bool(mapbox))
     QGuiApplication.setDesktopFileName("igor-pages")        # l'identifiant de la fenêtre pour Hyprland
     app = QApplication([sys.argv[0]])                       # aucune option de la ligne de commande ne va à Qt
@@ -287,5 +323,6 @@ def lancer(page, fil, dossier: str, prise: str, mapbox: str = "") -> int:
     fenetre = FenetrePages(dossier, prise, page, fil, mapbox)
     fenetre._instance = ecouter_instance(fenetre)
     fenetre.show()
+    fenetre.windowHandle().installEventFilter(fenetre.gestes)
     elan.poser(fenetre)         # deux doigts sur le pavé tactile : la page continue sur sa lancée
     return app.exec()

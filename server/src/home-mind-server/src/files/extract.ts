@@ -76,6 +76,9 @@ export function docxText(entries: ZipEntry[]): string {
   return tidy(out + line);
 }
 
+/** Excel's last column is XFD; a crafted reference beyond it would pad a row until memory runs out. */
+const MAX_COLUMNS = 16384;
+
 function columnIndex(ref: string): number {
   const letters = /^[A-Z]+/.exec(ref)?.[0] ?? "A";
   let n = 0;
@@ -133,6 +136,7 @@ export function xlsxText(entries: ZipEntry[], budget = MAX_FILE_CHARS): string {
           if (f) value = `=${decodeXml(f)}`;
         }
         const at = ref ? columnIndex(ref) : cells.length;
+        if (at >= MAX_COLUMNS) continue;
         while (cells.length < at) cells.push("");
         cells[at] = csvCell(value);
       }

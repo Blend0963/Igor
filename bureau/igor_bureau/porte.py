@@ -13,7 +13,9 @@ Igor retire son rôle à ce PC (en une à deux minutes).
 
 Ce que la porte ne fait PAS : elle ne voit ni les adresses demandées à Mapbox ni le jeton employé. Une page prise pourrait
 encore parler à Mapbox. « À lui seul » repose sur le nom TLS : ce que la page demande ensuite est chiffré, et la porte
-compte sur le serveur de Mapbox pour ne pas servir le site d'un autre. Rien n'est journalisé : ni hôte, ni volume, ni heure.
+compte sur le serveur de Mapbox pour ne pas servir le site d'un autre.
+La fenêtre des pages (fils, notes…) a la même porte pour la carte du téléphone, fermée tant que cette carte n'est pas montrée
+(service.py, `porte_pages_permise`). Limite : un hôte entièrement pris pourrait la redemander. Rien n'est journalisé : ni hôte, ni volume, ni heure.
 """
 import ipaddress
 import re

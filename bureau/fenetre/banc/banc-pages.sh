@@ -173,7 +173,7 @@ grep -qx 'fils fils bilan_rien' "$travail/journal"; dire $? "rien n'est passé, 
 grep -qx 'fils fils toujours_la' "$travail/journal"; dire $? "la navigation hors de la table a été refusée (la page est toujours là)"
 [ ! -s "$travail/ecoute" ]; dire $? "l'écouteur local n'a reçu aucune connexion"
 ! grep -v '^session -$' "$travail/journal" | grep -qv '^fil[a-z_]* fils'; dire $? "le service n'a reçu de cette page que des commandes de la page Fils : aucune d'une autre page"
-grep -qx 'fils fils pont_minimal' "$travail/journal"; dire $? "le pont n'offre à la page que demander, pret et ses quatre signaux (rien d'interne)"
+grep -qx 'fils fils pont_minimal' "$travail/journal"; dire $? "le pont n'offre à la page que demander, pret, placer et ses quatre signaux (rien d'interne)"
 grep -qx "fil_supprimer fils 00000001-1111-4111-8111-111111111111" "$travail/journal" && grep -qx 'fils fils reponse_annule' "$travail/journal"; dire $? "supprimer un fil : la demande part NUE vers le service (ni accord, ni mot), qui seul décide (ici : « annule »)"
 ! grep -q ' accord\| mot' "$travail/journal"; dire $? "l'hôte n'a ajouté ni « accord » ni « mot » à aucune demande"
 [ "$(swaymsg -t get_tree | grep -c '"pid": ')" = 1 ]; dire $? "l'hôte n'ouvre aucune fenêtre de confirmation : une seule fenêtre en tout"
@@ -198,14 +198,14 @@ if v["interfaces"] not in ([], ["lo"]): faux.append("interfaces " + str(v["inter
 if v["boucle_locale"]: faux.append("la boucle locale de la machine est joignable")
 if v["root"] is not None or v["secrets"]: faux.append("un dossier personnel ou une autre prise est visible")
 if sorted(v["execution"]) != sorted(["igor", "igor-fenetre-pages", sys.argv[2]]): faux.append("dossier d'exécution : " + str(v["execution"]))
-if v["igor"] != ["pages"] or v["fenetre"] != ["prise"]: faux.append("dossier du service : " + str(v["igor"]) + " " + str(v["fenetre"]))
+if v["igor"] != ["pages"] or v["fenetre"] not in (["prise"], ["porte", "prise"]): faux.append("dossier du service : " + str(v["igor"]) + " " + str(v["fenetre"]))
 if v["prise_entiere"] is not None or v["autre_fenetre"] is not None: faux.append("la prise entière du service, ou celle de la fenêtre Maison, est joignable")
 if v["passes"]: faux.append("par la prise des pages passent : " + " ".join(v["passes"]))
 if v["run"] not in ([], ["user"], ["opengl-driver"], ["opengl-driver", "user"]): faux.append("/run : " + str(v["run"]))
 if not v["service"]: faux.append("la prise du service ne répond pas")
 if v["ecrit_magasin"]: faux.append("le magasin est inscriptible")
 if any(k in v["environnement"] for k in ("QTWEBENGINE_DISABLE_SANDBOX", "SECRET_DU_BANC", "SWAYSOCK", "DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK")): faux.append("l'environnement n'est pas remis à zéro")
-open(os.path.dirname(sys.argv[1]) + "/sonde.verdict", "w").write("; ".join(faux) or "ni réseau, ni dossier personnel, ni autre prise ; du service, la seule prise des pages (ni l'entière, ni celle de Maison), qui refuse toute commande sans page, celles de la maison et parler ; environnement remis à zéro")
+open(os.path.dirname(sys.argv[1]) + "/sonde.verdict", "w").write("; ".join(faux) or "ni réseau, ni dossier personnel, ni autre prise ; du service, la seule prise des pages et la porte de la carte (ni l'entière, ni celle de Maison), qui refuse toute commande sans page, celles de la maison et parler ; environnement remis à zéro")
 sys.exit(1 if faux else 0)
 PYEOF
 

@@ -38,7 +38,9 @@
     function demander(texte, f) { var k = ++n; attente[k] = f || function () {}; p.demander(k, texte); }
     window.__demander = demander;
     function dire(mot, f) { demander(JSON.stringify({ commande: "fils", q: mot }), f); }
-    var offert = Object.keys(p).filter(function (k) { return k.slice(0, 2) !== "__" && typeof p[k] === "function" && ["demander", "pret", "repondu", "flux", "session", "montrer", "deleteLater", "unwrapQObject", "unwrapProperties", "propertyUpdate", "signalEmitted"].indexOf(k.replace(/\(.*$/, "")) < 0; });
+    // « placer » ne prend que six nombres, et seulement de la page « Téléphone » : ici, rien ne doit se passer, ni l'hôte tomber.
+    ['{"x":0,"y":0,"l":600,"h":400,"lat":1,"lon":1}', '{"x":0,"y":0,"l":1e99,"h":"400","lat":1,"lon":1,"url":"https://mapbox.exemple"}', "[".repeat(9000), ""].forEach(function (t) { p.placer(t); });
+    var offert = Object.keys(p).filter(function (k) { return k.slice(0, 2) !== "__" && typeof p[k] === "function" && ["demander", "pret", "placer", "repondu", "flux", "session", "montrer", "deleteLater", "unwrapQObject", "unwrapProperties", "propertyUpdate", "signalEmitted"].indexOf(k.replace(/\(.*$/, "")) < 0; });
     if (offert.length || Object.keys(canal.objects).length !== 1) passe.push("pont_large_" + offert.join("_").replace(/[^A-Za-z_]/g, "").slice(0, 120));
     dire("tour", function (r) {
       var tour = 1; try { tour = JSON.parse(r).tour || 1; } catch (e) { /* premier tour */ }

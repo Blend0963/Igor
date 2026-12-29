@@ -55,6 +55,7 @@ function fauxService() {
     if (c === "fil") { const f = D.fils.find((x) => x.id === d.id); if (!f) return { ok: false, erreur: "introuvable" }; return { ok: true, fil: { id: f.id, titre: f.titre, code: f.code, enCours: false, partiel: "", messages: D.messages[f.id] || [], avant: 0, coupe: false } }; }
     if (c === "fil_nouveau") { const id = `${String(D.fils.length + 1).padStart(8, "0")}-2222-4222-8222-222222222222`; D.fils.unshift({ id, titre: "Nouvelle conversation", maj: MAINTENANT, enCours: false, extrait: "", epingle: false, code: d.mode === "code", messages: 0 }); D.messages[id] = []; return { ok: true, id, code: d.mode === "code" }; }
     if (c === "fil_message") {
+      if (S.refuse) return { ok: false, erreur: S.refuse };
       const f = D.fils.find((x) => x.id === d.id), reponse = "Bien reçu : " + d.texte;
       D.messages[d.id].push({ moi: true, texte: d.texte, a: MAINTENANT, etapes: [] });
       for (const e of [{ etat: "Igor cherche…" }, { etape: { outil: "memoire", resume: "deux souvenirs lus" } }, { texte: "Bien reçu : " }, { texte: d.texte }]) { await S.flux(n, JSON.stringify(e)); }
@@ -205,6 +206,13 @@ async function autresTailles(S, document, nom, avant) {
   await capture(p, "fils-dictee");
   await p.locator(".saisie [title='Arrêter la dictée']").click(); await attendre(p);
   check("le texte dicté se pose dans le champ, sans partir", await p.locator(".saisie textarea").inputValue() === "ajoute du pain" && S.appels.filter((d) => d.commande === "fil_message").length === 1);
+  // Un envoi qui échoue : ses fichiers et son texte reviennent.
+  await p.locator(".saisie textarea").fill("");
+  S.joindre = { ok: true, joints: [piece(6, "contrat.pdf", false)] }; S.refuse = "hors_ligne";
+  await p.locator(".saisie [title='Joindre un fichier']").click(); await attendre(p);
+  await p.locator(".saisie textarea").focus(); await p.keyboard.press("Enter"); await attendre(p, 800);
+  check("envoi échoué : le fichier est de nouveau joint, et aucun texte inventé n'est posé dans le champ", await p.locator(".joint").count() === 1 && await p.locator(".saisie textarea").inputValue() === "");
+  S.refuse = null;
   await p.locator(".lire").last().click(); await attendre(p);
   check("un message d'Igor se lit à voix haute", S.appels.at(-1).commande === "lire" && S.appels.at(-1).texte.startsWith("Bien reçu") && await p.locator(".lire.on").count() === 1, S.appels.at(-1));
   await p.locator(".lire.on").click(); await attendre(p);

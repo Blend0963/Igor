@@ -16,7 +16,7 @@ import json
 import threading
 import time
 
-from PySide6.QtCore import QObject, QRect, Qt, QUrl, Signal, Slot
+from PySide6.QtCore import QObject, QRect, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtWebEngineWidgets import QWebEngineView
 
 from . import hote, hote_explorer
@@ -26,6 +26,8 @@ FICHIERS = {c: t for c, t in hote_explorer.FICHIERS.items() if c not in ("/index
 FICHIERS.update({"/lieu.html": "text/html", "/lieu.js": "text/javascript"})
 RELIRE_S = 60           # les repères (la voiture bouge)
 REESSAYER_S = 10
+BATTRE_S = 5
+PATIENCE_S, PATIENCE_MAX_S = 25, 300     # une carte qui n'est pas prête : rechargée, de moins en moins souvent
 
 
 class PageLieu(hote.Page):
@@ -51,6 +53,10 @@ class CarteLieu(QObject):
         self._lue.connect(self._recue, Qt.ConnectionType.QueuedConnection)
         self.page.loadFinished.connect(self._fini)
         self.page.titleChanged.connect(self._titre)
+        self._chargee_a, self._patience = 0.0, PATIENCE_S
+        self._minuterie = QTimer(self)
+        self._minuterie.setInterval(BATTRE_S * 1000)
+        self._minuterie.timeout.connect(self._battre)
 
     def placer(self, cadre) -> None:
         """Le cadre de la page (déjà relu par pont_pages.py `cadre_propre`), ou None : plus de carte à montrer pour l'instant."""
@@ -59,8 +65,35 @@ class CarteLieu(QObject):
             self.vue.hide()
             return
         self._poser()
-        if self._donnees is not None:
+        self._charger()
+        self._battre()
+        if not self._minuterie.isActive():
+            self._minuterie.start()
+
+    def _charger(self):
+        """La carte, dès que les données et le cadre sont là."""
+        if self._cadre is None or self._donnees is None:
+            return
+        if self.page.url() != LIEU:
+            self._recharger()
+        else:
             self._montrer()
+
+    def _recharger(self):
+        self._chargee = self._prete = False
+        self._chargee_a = time.monotonic()
+        self._poser()
+        self.vue.show()
+        self.page.load(LIEU)
+
+    @Slot()
+    def _battre(self):
+        """Tant que la carte est montrée : les repères relus (cela garde aussi ouverte la porte du service), et une carte en panne relancée."""
+        if self._cadre is None:
+            return
+        if self._donnees is not None and not self._prete and self._chargee_a and time.monotonic() - self._chargee_a > self._patience:
+            self._patience = min(self._patience * 2, PATIENCE_MAX_S)
+            self._recharger()
         if not self._en_cours and time.monotonic() - self._lue_a > (REESSAYER_S if self._donnees is None else RELIRE_S):
             self._en_cours, tour = True, self._tour
             lue, lire = self._lue, self._lire
@@ -83,15 +116,7 @@ class CarteLieu(QObject):
         self._donnees = donnees
         if adresse:
             self.barrage.adresse = adresse.encode("ascii")
-        if self._cadre is None:
-            return
-        if self.page.url() != LIEU:
-            self._chargee = False
-            self._poser()
-            self.vue.show()
-            self.page.load(LIEU)
-        else:
-            self._montrer()
+        self._charger()
 
     @Slot(bool)
     def _fini(self, bon):
@@ -109,6 +134,8 @@ class CarteLieu(QObject):
     @Slot(str)
     def _titre(self, titre):
         self._prete = titre == "prete"
+        if self._prete:
+            self._patience = PATIENCE_S
         self._poser()
 
     def _poser(self):
@@ -123,6 +150,8 @@ class CarteLieu(QObject):
     def fermer(self) -> None:
         """La page d'Igor s'en va, ou l'écran se verrouille : la vue est cachée, vidée, et tout est oublié."""
         self._tour += 1
+        self._minuterie.stop()
+        self._chargee_a, self._patience = 0.0, PATIENCE_S
         self._cadre = self._donnees = None
         self._chargee = self._en_cours = self._prete = False
         self._lue_a = -1e9

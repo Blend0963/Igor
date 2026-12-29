@@ -143,7 +143,7 @@ def test_dicter_le_texte_va_a_la_fenetre_pas_a_la_surcouche(tmp_path):
 # --- le programme « joindre » et le dossier ------------------------------------------------------------------------
 
 def zenity(*chemins, code=0):
-    return lambda commande, **k: SimpleNamespace(returncode=code, stdout="\n".join(map(str, chemins)).encode() + b"\n")
+    return lambda commande, **k: SimpleNamespace(returncode=code, stdout=joints.SEPARATEUR.join(map(str, chemins)).encode() + b"\n")
 
 
 def test_choisir_copie_puis_previent_le_service(tmp_path):
@@ -208,3 +208,42 @@ def test_le_client_envoie_images_et_documents():
     import inspect
     source = inspect.getsource(Site.fil_message)
     assert '"images" if p["type"] else "documents"' in source
+
+
+def test_un_retour_a_la_ligne_dans_un_dossier_ne_designe_pas_un_autre_fichier(tmp_path):
+    secret = tmp_path / "secret"
+    secret.write_text("clé")
+    piege = tmp_path / "x\n" / str(secret)[1:]          # affiché « x⏎/…/secret » : c'est un leurre
+    piege.parent.mkdir(parents=True)
+    piege.write_text("leurre")
+    (tmp_path / "x").write_text("autre")
+    assert choisir(J, tmp_path / "igor", [].append, zenity(piege, tmp_path / "x")) == 0
+    assert [p.read_text() for p in sorted((tmp_path / "igor" / "joints" / J).iterdir())] == ["leurre", "autre"]
+
+
+def test_des_pieces_abandonnees_ne_bloquent_pas_les_suivantes(tmp_path):
+    j = Joints(tmp_path)
+    tout = []
+    for n in range(20):
+        deposer(tmp_path, J, a=b"x")
+        tout += j.prendre(J)
+    assert len(j._pieces) == joints.GARDEES_MAX and j.pour([tout[-1]["jeton"]])
+    with pytest.raises(Refuse, match="piece_oubliee"):
+        j.pour([tout[0]["jeton"]])
+    for n in range(4):
+        deposer(tmp_path, J, a=b"x" * OCTETS_MAX)
+        j.prendre(J)
+    assert sum(len(p["octets"]) for p in j._pieces.values()) <= joints.TOTAL_MAX
+
+
+def test_la_porte_des_pages_ne_s_ouvre_que_pour_une_carte(tmp_path):
+    b = Banc(tmp_path)
+    s = b.bureau
+    s.porte_permise = lambda: True
+    assert s.porte_pages_permise() is False and s.porte_pages_fermee() is True
+    b.c("fils", "telephone_carte")                       # une autre page ne l'ouvre pas
+    assert s.porte_pages_permise() is False
+    b.c("telephone", "telephone_carte")
+    assert s.porte_pages_permise() is True and s.porte_pages_fermee() is False
+    b.temps += 91
+    assert s.porte_pages_permise() is False and s.porte_pages_fermee() is True

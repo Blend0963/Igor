@@ -212,7 +212,7 @@
   function occupe(oui) { dom.envoyer.hidden = oui; dom.arreter.hidden = !oui; }
 
   function envoyer(phrase) {
-    var choisie = typeof phrase === "string", id = fil && fil.id, pieces = choisie || !id ? [] : joints[id] || [], texte = (choisie ? phrase : dom.texte.value).trim() || (pieces.length ? "Voir " + (pieces.length > 1 ? "les fichiers joints" : "le fichier joint") : "");
+    var choisie = typeof phrase === "string", id = fil && fil.id, pieces = choisie || !id ? [] : joints[id] || [], saisi = (choisie ? phrase : id ? dom.texte.value : "").trim(), texte = saisi || (pieces.length ? "Voir " + (pieces.length > 1 ? "les fichiers joints" : "le fichier joint") : "");
     if (!texte || !id || enEnvoi[id]) return;
     enEnvoi[id] = true;
     if (!choisie) { dom.texte.value = ""; hauteur(); delete brouillons[id]; }        // une phrase choisie ne touche pas au brouillon
@@ -240,7 +240,9 @@
       else {
         // Rien n'est renvoyé tout seul : le message revient dans la zone d'écriture.
         reponse.texte = reponse.texte || ("*" + (r.erreur === "igor_a_refuse" && typeof r.message === "string" && r.message ? r.message : (I.ERREURS[r.erreur] || I.ERREURS.erreur)) + "*");
-        if (ouvert === id && dom.texte && !dom.texte.value) { dom.texte.value = texte; hauteur(); } else if (ouvert !== id) brouillons[id] = texte;
+        if (saisi && ouvert === id && dom.texte && !dom.texte.value) { dom.texte.value = saisi; hauteur(); } else if (saisi && ouvert !== id) brouillons[id] = saisi;
+        // Ses fichiers aussi, sauf si le service les a oubliés.
+        if (pieces.length && r.erreur !== "piece_oubliee") { joints[id] = pieces.concat(joints[id] || []).slice(0, 4); if (ouvert === id) dessinerJoints(); }
       }
       if (ouvert === id) { fil.messages.push(reponse); redessiner(); occupe(false); etat(""); }
       lister();

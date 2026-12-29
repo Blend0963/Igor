@@ -29,6 +29,7 @@ from .gestes import Gestes
 from .joints import JETON as JETON_JOINT, Joints, Refuse as JointRefuse
 from .voix import PasDEnregistrement, finaliser
 
+CARTE_S = 90            # la porte des pages, après la dernière demande de carte
 TIC_S = 5                  # un relevé des capteurs toutes les 5 s
 ENVOI_TOUTES_LES_S = 60
 ENVOI_ECART_S = 2
@@ -77,6 +78,7 @@ class Bureau:
         self._fichier = fichier
         self._log = log or (lambda ligne: None)
         self._horloge = horloge
+        self._carte_a = None            # quand l'hôte des pages a demandé la carte du téléphone
         self._verrou = threading.RLock()
         self._releve = Releve(None, None, None, None, None)
         self._lien = "hors_ligne"
@@ -376,6 +378,20 @@ class Bureau:
     def porte_permise(self) -> bool:
         """La fenêtre « Explorer » peut-elle joindre Mapbox, à cet instant ? (porte.py)"""
         return explorer.permis(self._pages)
+
+    # La porte des PAGES ne s'ouvre que le temps d'une carte : l'hôte la redemande chaque minute tant que la page « Téléphone »
+    # la montre. Le reste du temps, la fenêtre des fils et des notes n'a aucune sortie, quoi qu'il arrive dans le moteur web.
+    def carte_demandee(self) -> None:
+        self._carte_a = self._horloge()
+
+    def _carte_passee(self) -> bool:
+        return self._carte_a is None or not 0 <= self._horloge() - self._carte_a <= CARTE_S
+
+    def porte_pages_permise(self) -> bool:
+        return not self._carte_passee() and self.porte_permise()
+
+    def porte_pages_fermee(self) -> bool:
+        return self._carte_passee() or self.ecran_verrouille()
 
     def porte_retiree(self) -> bool:
         return explorer.retire(self._pages)
