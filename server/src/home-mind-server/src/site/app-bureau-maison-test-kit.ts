@@ -76,6 +76,8 @@ export interface Maison {
   zones: unknown[];
   perso: PersoMaison;
   haEnPanne: boolean;
+  /** Le faux Home Assistant, pour y ajouter une image ou un historique. */
+  ha: Record<string, unknown>;
   /** Le code de l'alarme du banc (jamais celui d'une vraie maison). */
   code: string;
   remettre(): void;
@@ -85,20 +87,21 @@ export const CODE_BANC = "135790";
 
 export async function maison(options: Partial<AppOptions> = {}): Promise<Maison> {
   const m: Maison = {
-    b: undefined as never, appels: [], etats: ETATS_MAISON, zones: registreMaison(), perso: PERSO, haEnPanne: false, code: CODE_BANC,
+    b: undefined as never, appels: [], etats: ETATS_MAISON, zones: registreMaison(), perso: PERSO, haEnPanne: false, ha: {}, code: CODE_BANC,
     remettre() { this.etats = ETATS_MAISON; this.zones = registreMaison(); this.perso = PERSO; this.haEnPanne = false; this.appels.length = 0; this.b.journal.length = 0; this.b.advance(3_700_000); },
   };
+  Object.assign(m.ha, {
+    states: async () => { if (m.haEnPanne) throw new Error("panne"); return m.etats; },
+    call: async (domain: string, service: string, ids: string[], data: Record<string, unknown>) => {
+      if (m.haEnPanne) throw new Error("panne");
+      if (domain === "persistent_notification") return undefined;
+      m.appels.push({ service: `${domain}.${service}`, ids, data });
+      if (domain === "nives" && service === "disarm") return { ok: data.code === m.code };
+      return undefined;
+    },
+  });
   m.b = await bench(ROLES_MAISON, {
-    ha: {
-      states: async () => { if (m.haEnPanne) throw new Error("panne"); return m.etats; },
-      call: async (domain: string, service: string, ids: string[], data: Record<string, unknown>) => {
-        if (m.haEnPanne) throw new Error("panne");
-        if (domain === "persistent_notification") return undefined;
-        m.appels.push({ service: `${domain}.${service}`, ids, data });
-        if (domain === "nives" && service === "disarm") return { ok: data.code === m.code };
-        return undefined;
-      },
-    } as never,
+    ha: m.ha as never,
     ask: async () => m.zones,
     protectedEntities: new Set(["light.protegee"]),
     persoMaison: () => m.perso,

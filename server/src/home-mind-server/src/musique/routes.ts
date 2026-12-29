@@ -1,9 +1,10 @@
 /**
  * Les routes de la musique d'Igor (croquis 132, conception du 12 décembre 2026 § 6) : un seul jeu de routes,
- * monté sous deux préfixes avec deux gardes.
+ * monté sous trois préfixes avec trois gardes.
  *
  *   le mur   `/site/app/mur/api/toile/musique…` : rôle `wall`, clé présente ; les gestes exigent en plus `son`
  *            (le droit du son de la maison) ; les reconnues (du propriétaire du mur) seulement clé présente.
+ *   les appareils `/site/app/musique/lecteur…` : un appareil signé dont le rôle a `son` (le PC, le téléphone) ;
  *   le site  `/site/api/musique/lecteur…` (les pièces dans les fils) : la personne dont le rôle a `son`, ou le
  *            propriétaire d'Igor ; `X-Igor-Site` sur les gestes.
  *
@@ -23,7 +24,7 @@
  * 502 `injoignable`, 503 `non_reglee`. Le journal dit le geste, jamais un titre ni une recherche.
  * NON ESSAYÉ contre un vrai Music Assistant : Home Assistant est simulé dans les essais.
  */
-import { json, Router, type Request, type Response } from "express";
+import { json, Router, type Request, type RequestHandler, type Response } from "express";
 import { z } from "zod";
 import { ErreurMusique, LECTEUR, TYPES_MEDIA, type ElementMusique, type MusicAssistant, type PorteHaMusique, type ResultatsRecherche } from "./ma.js";
 import { COMMANDES, adressePochette, etatDuLecteur, sansDoublons, versionPochette, type Lecteur } from "./lecteur.js";
@@ -31,6 +32,8 @@ import type { RelaisImages } from "../site/lecture/images.js";
 import type { ReconnuesStore } from "./reconnues.js";
 
 export const MUSIQUE_PAR_MINUTE = 60;
+/** Les images (pochettes, bibliothèque) ont leur propre compte : une page de playlists en demande trente d'un coup. */
+export const IMAGES_PAR_MINUTE = 180;
 
 /** La garde d'une porte : rend la clé de quota, ou undefined quand la réponse (refus) est déjà partie. */
 export type GardeMusique = (req: Request, res: Response, geste: boolean) => string | undefined;
@@ -44,13 +47,20 @@ export interface MusiqueDeps {
   reconnues?: (req: Request, res: Response) => { store: ReconnuesStore; personne: string } | undefined;
   log?: (l: string) => void;
   now?: () => number;
+  /** La lecture du corps, quand la porte ne donne pas du JSON (les appareils : des octets signés). */
+  corps?: RequestHandler;
+  /** Vrai : seulement un lecteur que Music Assistant connaît, jamais un autre `media_player` de la maison (404). */
+  connusSeulement?: boolean;
 }
+
+class LecteurInconnu extends Error {}
 
 const erreur = (res: Response, code: number, error: string): void => {
   res.status(code).json({ ok: false, error });
 };
 
 function echec(res: Response, e: unknown): void {
+  if (e instanceof LecteurInconnu) return erreur(res, 404, "introuvable");
   if (e instanceof ErreurMusique) {
     if (e.code === "non_reglee") return erreur(res, 503, "non_reglee");
     if (e.code === "refuse") return erreur(res, 400, "requete");
@@ -97,14 +107,15 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
   const log = deps.log ?? (() => {});
   const now = deps.now ?? Date.now;
   const fenetres = new Map<string, number[]>();
-  const corps = json({ limit: "4kb" });
+  const corps = deps.corps ?? json({ limit: "4kb" });
 
-  const passer = (req: Request, res: Response, geste: boolean): string | undefined => {
-    const cle = garde(req, res, geste);
-    if (!cle) return undefined;
+  const passer = (req: Request, res: Response, geste: boolean, image = false): string | undefined => {
+    const qui = garde(req, res, geste);
+    if (!qui) return undefined;
+    const cle = image ? `${qui}|images` : qui;
     const t = now();
     const f = (fenetres.get(cle) ?? []).filter((x) => t - x < 60_000);
-    if (f.length >= MUSIQUE_PAR_MINUTE) {
+    if (f.length >= (image ? IMAGES_PAR_MINUTE : MUSIQUE_PAR_MINUTE)) {
       erreur(res, 429, "limite");
       return undefined;
     }
@@ -112,11 +123,14 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
     fenetres.set(cle, f);
     if (fenetres.size > 500) fenetres.delete(fenetres.keys().next().value as string);
     res.setHeader("Cache-Control", "no-store");
-    return cle;
+    return qui;
   };
 
-  const leLecteur = async (demande: unknown): Promise<string | undefined> =>
-    typeof demande === "string" && LECTEUR.test(demande) ? demande : deps.lecteur.parDefaut();
+  const leLecteur = async (demande: unknown): Promise<string | undefined> => {
+    if (typeof demande !== "string" || !LECTEUR.test(demande)) return deps.lecteur.parDefaut();
+    if (deps.connusSeulement && !(await deps.ma.lecteurs()).some((e) => e.entity_id === demande)) throw new LecteurInconnu();
+    return demande;
+  };
 
   router.get(prefixe, async (req, res) => {
     if (!passer(req, res, false)) return;
@@ -135,10 +149,11 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
   });
 
   router.get(`${prefixe}/pochette`, async (req, res) => {
-    if (!passer(req, res, false)) return;
+    if (!passer(req, res, false, true)) return;
     const lecteur = typeof req.query.lecteur === "string" && LECTEUR.test(req.query.lecteur) ? req.query.lecteur : undefined;
     if (!lecteur) return erreur(res, 400, "requete");
     try {
+      await leLecteur(lecteur);
       const e = await deps.ma.etat(lecteur);
       const adresse = typeof e?.attributes?.entity_picture === "string" ? e.attributes.entity_picture : "";
       if (!adresse || (req.query.v !== undefined && req.query.v !== versionPochette(adresse))) return erreur(res, 404, "introuvable");
@@ -152,7 +167,7 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
   });
 
   router.get(`${prefixe}/image/:id`, async (req, res) => {
-    if (!passer(req, res, false)) return;
+    if (!passer(req, res, false, true)) return;
     const image = await deps.images.servir(String(req.params.id)).catch(() => undefined);
     if (!image) return erreur(res, 404, "introuvable");
     res.setHeader("Content-Type", image.type);

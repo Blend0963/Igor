@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CODE_BANC, e, json, maison, type Maison } from "./app-bureau-maison-test-kit.js";
 import { ALARME_PAR_MINUTE, AMBIANCE_PAR_MINUTE, ETEINDRE_PAR_MINUTE } from "./app-bureau-maison-gestes.js";
-import { CONFIRME_MS } from "./bureau-confirme.js";
 
 type Pc = Awaited<ReturnType<Maison["b"]["device"]>>;
 const ROUTES: [string, unknown][] = [
@@ -102,40 +101,16 @@ describe("le PC administrateur : ambiances, tout éteindre, alarme", () => {
   // ----- l'alarme -----
   const armer = (pc: Pc, corps: unknown) => pc("POST", "/bureau/maison/alarme", corps);
 
-  it("armer : jamais au premier appel ; la question, puis le jeton ; sans code", async () => {
+  it("armer : d'un clic, sans code ni question ; un jeton d'un PC pas à jour ne gêne pas", async () => {
     const pc = await m.b.device("pc_sans_code", "PC", "alice");
     const un = await json(await armer(pc, { mode: "absence" }));
-    expect(un.status).toBe(409);
-    expect(un.body.question).toBe("Armer l'alarme, mode absence ?");
-    expect(m.appels).toEqual([]);
-    const deux = await json(await armer(pc, { mode: "absence", confirme: un.body.confirme }));
-    expect(deux).toEqual({ status: 200, body: { ok: true, alarme: { etat: "en_cours", mode: "absence", modes: ["absence", "presence", "nuit"], desarmable: false } } });
+    expect(un).toEqual({ status: 200, body: { ok: true, alarme: { etat: "en_cours", mode: "absence", modes: ["absence", "presence", "nuit"], desarmable: false } } });
     expect(m.appels).toEqual([{ service: "alarm_control_panel.alarm_arm_away", ids: ["alarm_control_panel.maison"], data: {} }]);
     m.appels.length = 0;
     for (const [mode, service] of [["presence", "alarm_arm_home"], ["nuit", "alarm_arm_night"]] as const) {
-      const j = (await json(await armer(pc, { mode }))).body.confirme;
-      expect((await armer(pc, { mode, confirme: j })).status).toBe(200);
+      expect((await armer(pc, { mode, confirme: "x".repeat(32) })).status).toBe(200);
       expect(m.appels.at(-1)!.service).toBe(`alarm_control_panel.${service}`);
     }
-  });
-
-  it("armer : le jeton est lié au mode et à l'appareil, périme en 60 s et ne sert qu'une fois", async () => {
-    const pc = await m.b.device("pc", "PC", "alice");
-    const autre = await m.b.device("pc", "PC 2", "alice");
-    const jeton = async () => (await json(await armer(pc, { mode: "absence" }))).body.confirme as string;
-    expect((await armer(pc, { mode: "nuit", confirme: await jeton() })).status).toBe(409);
-    expect((await armer(autre, { mode: "absence", confirme: await jeton() })).status).toBe(409);
-    const j = await jeton();
-    m.b.advance(CONFIRME_MS + 1);
-    expect((await armer(pc, { mode: "absence", confirme: j })).status).toBe(409);
-    // Le jeton d'une action lourde n'arme pas l'alarme.
-    const garage = (await json(await pc("POST", "/bureau/maison/action", { id: "cover.garage", action: "basculer" }))).body.confirme;
-    expect((await armer(pc, { mode: "absence", confirme: garage })).status).toBe(409);
-    expect(m.appels).toEqual([]);
-    const bon = await jeton();
-    expect((await armer(pc, { mode: "absence", confirme: bon })).status).toBe(200);
-    expect((await armer(pc, { mode: "absence", confirme: bon })).status).toBe(409);
-    expect(m.appels).toHaveLength(1);
   });
 
   it("armer : seulement un mode que la centrale offre, seulement désarmée ; jamais « désarmer » par ici", async () => {
@@ -168,18 +143,16 @@ describe("le PC administrateur : ambiances, tout éteindre, alarme", () => {
 
   it("armer : le journal dit le geste, sans le mode ni l'entité ; quota (429) ; 503 quand Home Assistant ne répond pas", async () => {
     const pc = await m.b.device("pc", "PC", "alice");
-    const j = (await json(await armer(pc, { mode: "nuit" }))).body.confirme;
-    expect((await armer(pc, { mode: "nuit", confirme: j })).status).toBe(200);
+    expect((await armer(pc, { mode: "nuit" })).status).toBe(200);
     const lignes = m.b.journal.filter((l) => l.includes(pc.id));
     expect(lignes.some((l) => /alarme armée/.test(l))).toBe(true);
     expect(lignes.filter((l) => /nuit|alarm_control_panel|armed|arm_night/.test(l))).toEqual([]);
-    expect(m.b.journal.join("\n")).not.toContain(j);
     m.b.advance(61_000);
     m.haEnPanne = true;
     expect((await armer(pc, { mode: "nuit" })).status).toBe(503);
     m.haEnPanne = false;
     m.b.advance(61_000);
-    for (let i = 0; i < ALARME_PAR_MINUTE; i++) expect((await armer(pc, { mode: "nuit" })).status).toBe(409);
+    for (let i = 0; i < ALARME_PAR_MINUTE; i++) expect((await armer(pc, { mode: "nuit" })).status).toBe(200);
     expect((await armer(pc, { mode: "nuit" })).status).toBe(429);
   });
 

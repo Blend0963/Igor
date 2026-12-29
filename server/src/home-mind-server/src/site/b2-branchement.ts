@@ -39,6 +39,7 @@ import { mountPontMur, mountPontSite, Pont } from "./pont.js";
 import { setVieAcces } from "../pieces/resolveurs-vie.js";
 import { setAnnoncesMaison } from "./annonces-maison.js";
 import { droitSon } from "../son/routes.js";
+import { corpsDe } from "./coeur-acces.js";
 import { RAISON_NIVEAU1 } from "./toile.js";
 import { versPieceIgor, type PlanToile } from "./toile-pieces.js";
 import type { PieceIgor } from "../pieces/schema.js";
@@ -55,6 +56,8 @@ export interface B2 {
   fermerPage: (appareil: string) => number;
   /** Les routes de la porte « site » (`/site/api`). */
   monterSite: (router: Router) => void;
+  /** Les routes de la musique à la porte des appareils (`/site/app/musique/lecteur…`), pour un rôle qui a `son`. */
+  monterApp: (router: Router) => void;
   /** La voix de la maison (api/routes.ts) : la musique baisse puis revient. */
   voix: (etape: "debut" | "fin", reponse?: string) => void;
   /** L'appel entrant (site/appel/maison.ts) : met en pause les lecteurs qui jouent, puis les relance. */
@@ -194,6 +197,14 @@ export function brancherB2(o: {
     monterSite: (router) => {
       mountMusique(router, "/musique/lecteur", { ma, lecteur, images, ha: o.ha, log }, (req, res) => droitSon(req, res, "site", o.proprietaire(), log)?.cle);
       mountPontSite(router, pont, log);
+    },
+    // À la porte des appareils, la signature couvre le corps : il arrive en octets, lu ici après elle (`corpsDe`).
+    monterApp: (router) => {
+      mountMusique(router, "/musique/lecteur", { ma, lecteur, images, ha: o.ha, log, connusSeulement: true, corps: (req, res, next) => {
+        if (Buffer.isBuffer(req.body) && req.body.length > 4096) { res.status(413).json({ ok: false, error: "requete" }); return; }
+        req.body = corpsDe(req);
+        next();
+      } }, (req, res) => droitSon(req, res, "app", o.proprietaire(), log)?.cle);
     },
     voix: (etape, reponse) => {
       if (etape === "debut") void baisse.debut();

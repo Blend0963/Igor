@@ -4,7 +4,7 @@
  *
  *   POST /bureau/maison/ambiance  { id, confirme? }    → { ok: true } ou 409 { question, confirme }
  *   POST /bureau/maison/eteindre  {}                   → { ok: true, eteintes: n }
- *   POST /bureau/maison/alarme    { mode, confirme? }  → { ok: true, alarme: Alarme } ou 409 { question, confirme }
+ *   POST /bureau/maison/alarme    { mode }             → { ok: true, alarme: Alarme }
  *
  * Les règles :
  *  - aucune requête ne porte un nom de service ni une liste d'entités : le site traduit (`AMBIANCES`, `MODES`,
@@ -17,7 +17,9 @@
  *    appel ; sans confirmation (décision du propriétaire, 27 décembre 2026) ; une lampe dont l'extinction serait une
  *    action lourde, ou protégée, n'est pas touchée ;
  *  - l'alarme : ARMER seulement, sans code, dans un mode que la centrale offre, et seulement quand elle est
- *    désarmée (changer le mode d'une alarme armée pourrait protéger moins) ; toujours en deux temps (409 puis jeton).
+ *    désarmée (changer le mode d'une alarme armée pourrait protéger moins) ; d'un clic, sans question (décision du
+ *    propriétaire, 29 décembre 2026 ; un `confirme` d'un PC pas encore à jour est accepté et ne sert à rien).
+ *    L'alarme est celle des Réglages d'Igor (`alarme_armee`) ; si c'est un interrupteur, armer l'allume, rien d'autre.
  *    Le journal dit le geste, jamais le mode ni l'entité. DÉSARMER n'existe pas ici : le seul chemin est celui du
  *    téléphone, `POST /alarme/desarmer { code }` (rôle `disarm`, code tapé à chaque fois, vérifié par Home Assistant
  *    seul, jamais gardé ni écrit, trois essais comptés par appareil puis 423, propriétaire prévenu) ;
@@ -29,9 +31,9 @@ import { z } from "zod";
 import type { Role } from "./roles.js";
 import type { HaGate } from "./router.js";
 import type { DeviceReach } from "../llm/device-turn.js";
-import { ID_MAX, nomNet, type OutilsMaison } from "./app-bureau-maison.js";
+import { ID_MAX, type OutilsMaison } from "./app-bureau-maison.js";
 import { JETON } from "./bureau-confirme.js";
-import { alarmeVue, AMBIANCES, ambiancesVues, MODES, type AppBureauMaisonVueOptions } from "./app-bureau-maison-vue.js";
+import { alarmeVue, AMBIANCES, ARMER_INTERRUPTEUR, ambiancesVues, MODES, type AppBureauMaisonVueOptions } from "./app-bureau-maison-vue.js";
 
 export const AMBIANCE_PAR_MINUTE = 10;
 export const ETEINDRE_PAR_MINUTE = 6;
@@ -125,20 +127,20 @@ export function appBureauMaisonGestesRoutes(router: Router, options: AppBureauMa
     try {
       const [reach, etats] = await Promise.all([options.reach(role), options.ha.states()]);
       const peutDesarmer = role.disarm && !options.bloque(device.id);
-      const lue = alarmeVue({ reach, etats, protegees: options.protegees }, peutDesarmer);
+      const lue = alarmeVue({ reach, etats, protegees: options.protegees, alarme: options.alarme?.() }, peutDesarmer);
       const mode = MODES.find((m) => m.mode === parsed.data.mode)!;
+      const interrupteur = !!lue?.id.startsWith("input_boolean.");
+      const service = interrupteur ? ARMER_INTERRUPTEUR : mode.service;
       // Armer seulement, une alarme désarmée, dans un mode qu'elle offre à ce rôle.
-      if (!lue || lue.alarme.etat !== "desarmee" || !lue.alarme.modes.includes(mode.mode) || !reach.mayCall(mode.service, [lue.id])) {
+      if (!lue || lue.alarme.etat !== "desarmee" || !lue.alarme.modes.includes(mode.mode) || !reach.mayCall(service, [lue.id])) {
         options.log(`[app] ${device.id} (${role.name}): REFUSÉ, maison alarme`);
         res.status(403).json(REFUS);
         return;
       }
-      // Toujours en deux temps, quel que soit le mode.
-      if (!o.confirme(req, res, ["alarme", lue.id, mode.service].join("|"), nomNet(`Armer l'alarme, mode ${mode.dit} ?`, 80), parsed.data.confirme)) return;
-      const [dom, nom] = mode.service.split(".");
+      const [dom, nom] = service.split(".");
       await options.ha.call(dom, nom, [lue.id], {});
       options.log(`[app] ${device.id} (${role.name}): maison, alarme armée`);
-      res.json({ ok: true, alarme: { ...lue.alarme, etat: "en_cours", mode: mode.mode, desarmable: peutDesarmer } });
+      res.json({ ok: true, alarme: { ...lue.alarme, etat: interrupteur ? "armee" : "en_cours", mode: interrupteur ? null : mode.mode, desarmable: peutDesarmer } });
     } catch {
       res.status(503).json(PANNE);
     }

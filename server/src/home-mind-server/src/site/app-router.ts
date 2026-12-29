@@ -122,6 +122,7 @@ import { appBureauFondRoutes } from "./app-bureau-fond.js";
 import { appBureauExplorerRoutes } from "./app-bureau-explorer.js";
 import { appBureauMaisonVueRoutes } from "./app-bureau-maison-vue.js";
 import { appBureauMaisonGestesRoutes } from "./app-bureau-maison-gestes.js";
+import { alarmeChoisie, appBureauSecuriteRoutes, type ReglagesSecurite } from "./app-bureau-securite.js";
 import type { PersoMaison } from "./mur/maison-perso.js";
 import { appBureauConversationRoutes } from "./app-bureau-conversation.js";
 import { appBureauVoixRoutes, VOIX_MAX_OCTETS } from "./app-bureau-voix.js";
@@ -235,6 +236,8 @@ export interface AppOptions {
   maj?: MajOptions;
   /** Quelques mots sur un lieu touché (llm/phrase-lieu.ts) ; sans elle, /igor/lieu n'existe pas. */
   lieu?: PhraseLieu;
+  /** L'alarme et la caméra choisies dans les Réglages d'Igor (site/app-bureau-securite.ts). */
+  securite?: ReglagesSecurite;
   /** La reconnaissance musicale (musique/service.ts) ; sans elle, /igor/musique répond 503 `non_reglee`. */
   musique?: Musique;
   /**
@@ -586,7 +589,10 @@ export function createAppRouter(options: AppOptions): Router {
     // Le mur : la confirmation des actions lourdes n'existe que dans sa session (site/mur/service-confirme.ts,
     // pieces/agir-routes.ts) ; à cette porte signée, une action lourde est refusée, `confirme` ou non.
     const lourdAuMur = !!req.role!.wall && questionLourde({ service, entites: entities, protegees: options.protectedEntities }) !== undefined;
-    if (isUpdate || lourdAuMur || NO_DISARM.test(service) || (!isFavorite && !(await reachOf(req.role!)).mayCall(service, entities))) {
+    // L'alarme choisie dans les Réglages peut n'être qu'un interrupteur : l'éteindre, c'est désarmer. Par ici, on ne fait que l'allumer.
+    const armee = alarmeChoisie(options.securite).armee;
+    const desarme = !!armee && entities.some((e) => e.toLowerCase() === armee) && !/\.turn_on$/.test(service);
+    if (isUpdate || lourdAuMur || desarme || NO_DISARM.test(service) || (!isFavorite && !(await reachOf(req.role!)).mayCall(service, entities))) {
       log(`[app] ${who}: REFUSED ${service} on ${entities.join(",") || "(no entity)"}`);
       res.status(403).json({ error: "not allowed" });
       return;
@@ -1144,6 +1150,7 @@ export function createAppRouter(options: AppOptions): Router {
   const fenetreMaison = {
     outils: outilsMaison, ha: options.ha, reach: reachOf, protegees: options.protectedEntities, perso: options.persoMaison,
     bloque: (id: string) => (options.devices.list().find((d) => d.id === id)?.wrongDisarm ?? 0) >= DISARM_TRIES,
+    alarme: () => alarmeChoisie(options.securite),
   };
   appBureauMaisonVueRoutes(router, fenetreMaison);
   appBureauFondRoutes(router, { ha: options.ha, geo: options.geo, outils: fenetreMaison.outils, now });
@@ -1152,6 +1159,7 @@ export function createAppRouter(options: AppOptions): Router {
     ...(options.messages ? { destination: (owner, d) => options.messages!.destination(owner, d) } : {}),
   });
   appBureauMaisonGestesRoutes(router, { ...fenetreMaison, bodyOf: (req) => object(req), log });
+  appBureauSecuriteRoutes(router, { ...fenetreMaison, reglages: options.securite, bodyOf: (req) => object(req), log, now });
   appBureauConversationRoutes(router, { conversations: options.conversations, devices: options.devices, roles: options.roles, log });
   appBureauVoixRoutes(router, { bureau: options.bureau, transcribe: options.transcribe, bytesOf: bytes, log });
   appGuidageRoutes(router, { guidage, ...(traces ? { traces, leLong: leLongAutoradio } : {}), bodyOf: (req) => object(req), log });
