@@ -6,7 +6,8 @@ import { empreinteId, nomEntite } from "../mur/machines-modele.js";
 import type { Machines } from "../mur/machines.js";
 import type { Role } from "../roles.js";
 import { cite, commandesDe, MUET, RELANCES, type Commande, type Droits } from "./commandes.js";
-import { conteneursDe, type Conteneurs } from "./conteneurs.js";
+import { conteneursDe, indexer, type Conteneurs } from "./conteneurs.js";
+import type { Nouveaux } from "./nouveaux.js";
 import { reglagesDns, type ReglagesDns } from "./dns.js";
 
 const REGLAGES_MAX = 400;
@@ -21,6 +22,7 @@ export interface Lu extends Droits {
   memes: (id: string) => string[];
   /** L'élément qui porte cet identifiant, un de ses alias ou un élément qu'une correction lui confond. */
   elementDe: (id: string) => ElementModele | undefined;
+  nouveaux: Nouveaux;
   /** Toutes les commandes que la page a pu recevoir. */
   commandes: Commande[];
 }
@@ -40,10 +42,8 @@ export async function lireHomelab(o: LectureOptions, role: Role): Promise<Lu | u
   if (!machines) return undefined;
   const [reach, { s, m, c }] = await Promise.all([o.reach(role), machines.modele(role)]);
   const interdites = o.interdites?.() ?? new Set<string>();
-  const memes = (id: string): string[] => Object.entries(c.corrections.elements).filter(([, x]) => x.meme === id).map(([x]) => x);
+  const { memes, parId } = indexer(m, c.corrections);
   const parElement = new Map(m.elements.map((e) => [e.id, commandesDe(e, s, memes(e.id), reach, interdites)]));
-  const parId = new Map<string, ElementModele>();
-  for (const e of m.elements) for (const id of [...memes(e.id), ...(e.alias ?? []), e.id]) parId.set(id, e);
 
   // Le pare-feu : les interrupteurs que l'intégration OPNsense donne (règles, redirections, services).
   const parefeu: Lu["parefeu"] = [], coupes = new Map<string, Commande | null>();
@@ -76,7 +76,7 @@ export async function lireHomelab(o: LectureOptions, role: Role): Promise<Lu | u
   const docker = conteneursDe({ ...droits, elementDe: (a) => parId.get(empreinteId("h", `ha:${a}`)), commandesDe: (id) => parElement.get(id) ?? [], now: (o.now ?? Date.now)() });
   const dns = reglagesDns(droits);
   return {
-    ...droits, m, corrections: c.corrections, parElement, parefeu, ...(tunnel ? { tunnel } : {}), docker, dns, memes, elementDe: (id) => parId.get(id),
+    ...droits, m, corrections: c.corrections, nouveaux: machines.nouveaux, parElement, parefeu, ...(tunnel ? { tunnel } : {}), docker, dns, memes, elementDe: (id) => parId.get(id),
     coupures: [...coupes].flatMap(([zone, commande]) => (commande ? [{ zone, commande }] : [])),
     commandes: [...parefeu, ...(tunnel ? [tunnel] : []), ...docker.commandes, ...(dns ? dns.commandes : []), ...[...parElement.values()].flat()],
   };

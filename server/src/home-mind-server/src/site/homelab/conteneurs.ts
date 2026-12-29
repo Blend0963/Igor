@@ -9,7 +9,7 @@
  * Un grand nombre de redémarrages anciens, seul, n'est pas une alerte.
  */
 import { nomNet } from "../app-bureau-maison.js";
-import type { ElementModele, EntiteHa } from "../mur/machines-modele.js";
+import { empreinteId, type Corrections, type ElementModele, type EntiteHa, type Modele, type Sources } from "../mur/machines-modele.js";
 import { chiffre, cite, fabriquer, lisible, montrer, octets, quand, trouver, type Commande, type Droits } from "./commandes.js";
 
 export type ActionMontree = ReturnType<typeof montrer>;
@@ -32,6 +32,18 @@ export interface Conteneurs {
   commandes: Commande[];
   /** Pour « À voir » et les mises à jour : ce que la page ne reçoit pas. */
   raisons: Map<string, string>; majs: Map<string, { entite: string; version: string }>;
+}
+
+/** L'élément qui porte un identifiant, un de ses alias, ou un élément qu'une correction lui confond. */
+export function indexer(m: Modele, corrections: Corrections): { memes: (id: string) => string[]; parId: Map<string, ElementModele> } {
+  const memes = (id: string): string[] => Object.entries(corrections.elements).filter(([, x]) => x.meme === id).map(([x]) => x), parId = new Map<string, ElementModele>();
+  for (const e of m.elements) for (const id of [...memes(e.id), ...(e.alias ?? []), e.id]) parId.set(id, e);
+  return { memes, parId };
+}
+/** Les conteneurs en lecture seule (la page Machines du mur) : aucune commande n'est fabriquée. */
+export function conteneursLus(s: Sources, m: Modele, corrections: Corrections, mayRead: (id: string) => boolean, now: number): Conteneurs {
+  const { parId } = indexer(m, corrections);
+  return conteneursDe({ s, reach: { mayRead, mayCall: () => false } as Contexte["reach"], interdites: new Set(), elementDe: (a) => parId.get(empreinteId("h", `ha:${a}`)), commandesDe: () => [], now });
 }
 
 export const RECENT_MS = 10 * 60_000, RELANCES_ALERTE = 3;

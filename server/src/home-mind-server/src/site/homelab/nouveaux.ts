@@ -10,13 +10,22 @@
  *  - ce que le propriétaire a nommé, rangé ou ajouté sur la page est enregistré.
  */
 import { z } from "zod";
-import { nomNu, type Corrections, type ElementModele, type Modele } from "../mur/machines-modele.js";
+import { empreinteId, nomNu, type Corrections, type ElementModele, type Modele, type Sources } from "../mur/machines-modele.js";
 import { fichier } from "./fichier.js";
 
+/** Une vraie correction : une entrée vide ne range rien. */
+const corrige = (c: Corrections, id: string): boolean => Object.hasOwn(c.elements, id) && Object.keys(c.elements[id]).length > 0;
 export const CONNUS_MAX = 5000;
 export type Source = "reseau" | "proxmox" | "docker";
 const schema = z.object({ v: z.literal(1), sources: z.array(z.enum(["reseau", "proxmox", "docker"])), cles: z.array(z.string().max(200)).max(CONNUS_MAX) });
 
+/** La source qui montre un élément, d'après l'intégration de son appareil. */
+export function sourceDe(l: { s: Pick<Sources, "registres"> }): (e: ElementModele) => Source {
+  const docker = new Set((l.s.registres?.entites ?? []).filter((x) => x.plateforme === "portainer").map((x) => empreinteId("h", `ha:${x.appareil}`)));
+  return (e) => (e.id.startsWith("r_") ? "reseau" : docker.has(e.id) || (e.origine?.type ?? e.type) === "ct" ? "docker" : "proxmox");
+}
+
+/** Une seule instance par cœur, tenue par `creerMachines` (mur/machines.ts) : le mur, le PC et le téléphone la partagent. */
 export interface Nouveaux {
   /** Les identifiants de ce qui est nouveau, dans l'ordre du modèle. */
   lire(m: Modele, corrections: Corrections, sourceDe: (e: ElementModele) => Source): string[];
@@ -51,7 +60,7 @@ export function creerNouveaux(dataDir: string | undefined, log: (l: string) => v
       for (const e of m.elements) {
         if (e.id.startsWith("a_")) continue;
         const cles = clesDe(e, m), source = sourceDe(e);
-        const connu = cles.some((k) => x.cles.has(k)) || cles.some((k) => Object.hasOwn(corrections.elements, k)) || !avant.sources.has(source);
+        const connu = cles.some((k) => x.cles.has(k)) || cles.some((k) => corrige(corrections, k)) || !avant.sources.has(source);
         // La source n'a pas encore répondu une première fois : on ne sait pas, donc rien n'est neuf ni retenu.
         if (!avant.sources.has(source) && m.sources[source] !== "ok") continue;
         if (connu) for (const k of cles) x.cles.add(k);

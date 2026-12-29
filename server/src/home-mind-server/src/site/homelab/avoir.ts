@@ -1,5 +1,5 @@
 /** « À voir » de la page Homelab : ce que le modèle dit déjà, avec son genre, plus les conteneurs, les mises à jour, ce qui est neuf et le routeur. Pur. */
-import type { AVoir, ElementModele, Modele, Sources } from "../mur/machines-modele.js";
+import type { AVoir, ElementModele, Modele } from "../mur/machines-modele.js";
 import { lisible, liste, objet, type Droits } from "./commandes.js";
 import type { Conteneurs } from "./conteneurs.js";
 
@@ -10,7 +10,7 @@ const NEUF: Record<string, [string, string, AVoir["genre"]]> = {
 const genreDe = (e: ElementModele | undefined): AVoir["genre"] => (e?.type === "ct" ? "conteneur" : "machine");
 const noms = (l: string[]): string => (l.length > 4 ? `${l.slice(0, 4).join(", ")} et ${l.length - 4} autre${l.length > 5 ? "s" : ""}` : l.join(", ")).slice(0, 160);
 
-export function aVoirDe(m: Modele, d: Droits & { s: Sources }, docker: Conteneurs, nouveaux: readonly string[]): AVoir[] {
+export function aVoirDe(m: Modele, d: Pick<Droits, "s" | "reach">, docker: Conteneurs, nouveaux: readonly string[]): AVoir[] {
   const par = new Map(m.elements.map((e) => [e.id, e])), r: AVoir[] = [];
   for (const [id, raison] of docker.raisons) if (par.has(id)) r.push({ id, titre: `${par.get(id)!.nom} ${raison}`, detail: "dit par Docker", genre: "conteneur" });
   for (const x of m.aVoir) if (!(x.id && x.detail === "dit par Docker" && docker.raisons.has(x.id))) r.push({ ...x, genre: genreDe(x.id ? par.get(x.id) : undefined) });

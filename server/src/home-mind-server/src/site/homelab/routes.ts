@@ -8,14 +8,13 @@ import type { OneShot } from "../../llm/one-shot.js";
 import type { OutilsMaison } from "../app-bureau-maison.js";
 import { JETON } from "../bureau-confirme.js";
 import type { HaAsk } from "../ha-ws.js";
-import { empreinteId, type ElementModele } from "../mur/machines-modele.js";
+import { empreinteId } from "../mur/machines-modele.js";
 import type { Role } from "../roles.js";
 import type { HaGate } from "../router.js";
 import { aideSchema, demanderAide } from "./aide.js";
 import { domaineNet, questionDomaine, questionPause, type Pause } from "./dns.js";
 import type { Lu } from "./lecture.js";
 import { MAJ_MAX, mettreAJour, preparer, questionMaj } from "./maj.js";
-import type { Nouveaux, Source } from "./nouveaux.js";
 import { creerProcedures, idProcedure, procedureSchema } from "./procedures.js";
 import { matriceDesRegles } from "./regles.js";
 import { traficDe } from "./trafic.js";
@@ -30,16 +29,10 @@ const majSchema = z.strictObject({ ids: z.array(idElement).min(1).max(MAJ_MAX), 
 const enregistrerSchema = z.strictObject({ ids: z.array(idElement).min(1).max(200) });
 const retirerSchema = z.strictObject({ id: idProcedure });
 
-/** La source qui montre un élément, d'après l'intégration de son appareil. */
-export function sourceDe(l: Pick<Lu, "s">): (e: ElementModele) => Source {
-  const docker = new Set((l.s.registres?.entites ?? []).filter((x) => x.plateforme === "portainer").map((x) => empreinteId("h", `ha:${x.appareil}`)));
-  return (e) => (e.id.startsWith("r_") ? "reseau" : docker.has(e.id) || (e.origine?.type ?? e.type) === "ct" ? "docker" : "proxmox");
-}
-
 export interface HomelabRoutesOptions {
   outils: OutilsMaison; garde: Garde; lire: (role: Role) => Promise<Lu | undefined>;
   ha: Pick<HaGate, "call" | "states">; ask?: HaAsk; bodyOf: (req: Request) => unknown; log: (l: string) => void; now: () => number;
-  nouveaux: Nouveaux; pause: Pause; peutSuspendre: (domaine: string, service: string) => Promise<boolean>;
+  pause: Pause; peutSuspendre: (domaine: string, service: string) => Promise<boolean>;
   dataDir?: string; aide?: OneShot; dormir?: (ms: number) => Promise<void>;
 }
 
@@ -122,7 +115,7 @@ export function homelabRoutes(router: Router, options: HomelabRoutesOptions): vo
   poster(deux("enregistrer"), "homelab action", ACTIONS, enregistrerSchema, async ({ ids }, role, req, res) => {
     const l = await lire(role);
     if (!l) { res.status(503).json(PANNE); return; }
-    const n = options.nouveaux.enregistrer(ids, l.m);
+    const n = l.nouveaux.enregistrer(ids, l.m);
     if (!n) { res.status(404).json({ error: "inconnue" }); return; }
     noter(req, `${n} élément(s) enregistré(s)`);
     res.json({ ok: true });

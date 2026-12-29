@@ -41,9 +41,9 @@ import { aVoirDe } from "./homelab/avoir.js";
 import { citer, domaineDe, liste, montrer, mots, nombre, objet } from "./homelab/commandes.js";
 import { connaitService, memoirePause, montrerDns } from "./homelab/dns.js";
 import { eteintes, infos, lireHomelab, type Lu } from "./homelab/lecture.js";
-import { creerNouveaux } from "./homelab/nouveaux.js";
+import { sourceDe } from "./homelab/nouveaux.js";
 import { proxmoxDe } from "./homelab/proxmox.js";
-import { homelabRoutes, sourceDe, type Garde } from "./homelab/routes.js";
+import { homelabRoutes, type Garde } from "./homelab/routes.js";
 export { commandesDe, gesteDe } from "./homelab/commandes.js";
 
 export const HOMELAB_PAR_MINUTE = 60;
@@ -72,7 +72,7 @@ export interface AppBureauHomelabOptions {
   now?: () => number;
   /** Le propriétaire d'Igor : son téléphone ouvre `/homelab`. */
   proprietaire?: () => string | undefined;
-  /** Les fichiers privés (enregistrés, pause, procédures) ; sans lui, rien n'est gardé. */
+  /** Les fichiers privés (pause, procédures) ; sans lui, rien n'est gardé. */
   dataDir?: string;
   /** Le modèle de « Demander à Igor », sans outil ; absent : 503. */
   aide?: OneShot;
@@ -92,7 +92,7 @@ export function appBureauHomelabRoutes(router: Router, options: AppBureauHomelab
 
   const now = options.now ?? Date.now;
   const lire = (role: Role): Promise<Lu | undefined> => lireHomelab({ ...options, now }, role);
-  const nouveaux = creerNouveaux(options.dataDir, options.log), pause = memoirePause(options.dataDir, now), peutSuspendre = connaitService(options.ask, now);
+  const pause = memoirePause(options.dataDir, now), peutSuspendre = connaitService(options.ask, now);
 
   /** La porte `/homelab` : le téléphone du propriétaire d'Igor (son appareil personnel), et lui seul. Ni mur, ni voiture, ni invité. */
   const telephoneDuProprietaire = (req: Request, res: Response): boolean => {
@@ -114,7 +114,7 @@ export function appBureauHomelabRoutes(router: Router, options: AppBureauHomelab
     try {
       const l = await lire(role);
       if (!l) { res.status(503).json(PANNE); return; }
-      const neufs = nouveaux.lire(l.m, l.corrections, sourceDe(l)), dns = l.dns;
+      const neufs = l.nouveaux.lire(l.m, l.corrections, sourceDe(l)), dns = l.dns;
       const possible = !!dns?.protection && l.reach.mayCall("adguard.pause_protection", []) && await peutSuspendre("adguard", "pause_protection");
       res.json({
         schema: schemaReseau(l.m, l.s, (id) => l.reach.mayRead(id)) ?? null,
@@ -247,7 +247,7 @@ export function appBureauHomelabRoutes(router: Router, options: AppBureauHomelab
     }
   });
 
-  homelabRoutes(router, { ...options, outils: o, now, garde, lire, nouveaux, pause, peutSuspendre });
+  homelabRoutes(router, { ...options, outils: o, now, garde, lire, pause, peutSuspendre });
 
   router.post(["/bureau/homelab/corriger", "/homelab/corriger"], async (req: Request, res: Response) => {
     const role = garde(req, res, "homelab action", ACTIONS_PAR_MINUTE);

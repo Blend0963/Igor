@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { bench, type Bench } from "../app-test-kit.js";
 import { parseRoles } from "../roles.js";
-import { creerMachines } from "../mur/machines.js";
+import { creerMachines, type Machines } from "../mur/machines.js";
+import { sourceDe } from "./nouveaux.js";
 
 const TOUT = { read: ["*"], call: [{ services: ["*"], entities: ["*"], bare: true }] };
 const ROLES = { roles: [
@@ -20,7 +21,7 @@ const json = async (r: Response) => ({ status: r.status, body: await r.json() as
 type Appareil = Awaited<ReturnType<Bench["device"]>>;
 
 describe("la page Homelab, conteneurs, DNS, règles et nouveautés", () => {
-  let b: Bench, pc: Appareil, appels: { s: string; ids: string[]; data?: any }[], etats: any[], entites: any[], appareils: any[], carte: any, services: any, dossier: string, temps: number, echoue: string, reponse: string | undefined, vu: string[], sommeils: number, pendant: () => void, stats: any;
+  let machines: Machines, b: Bench, pc: Appareil, appels: { s: string; ids: string[]; data?: any }[], etats: any[], entites: any[], appareils: any[], carte: any, services: any, dossier: string, temps: number, echoue: string, reponse: string | undefined, vu: string[], sommeils: number, pendant: () => void, stats: any;
   const etat = (id: string, state: string, attributes?: any) => { const x = etats.find((y) => y.entity_id === id); if (x) { x.state = state; if (attributes) x.attributes = attributes; } else etats.push(st(id, state, attributes)); };
   const e = (entity_id: string, platform: string, device_id: string, translation_key?: string, plus: object = {}) => ({ entity_id, platform, device_id, ...(translation_key ? { translation_key } : {}), ...plus });
   const vm = (nom: string, n: number, noeud: string) => {
@@ -66,7 +67,7 @@ describe("la page Homelab, conteneurs, DNS, règles et nouveautés", () => {
       },
     };
     const ask = async (m: readonly any[]) => m.map((x) => x.type === "config/entity_registry/list" ? entites : x.type === "config/device_registry/list" ? appareils : x.type === "get_services" ? services : x.type === "recorder/statistics_during_period" ? (vu.push(JSON.stringify(x)), stats) : undefined);
-    const machines = creerMachines({ ha, ask, etats: async () => etats, dataDir: dossier, now: () => temps } as any);
+    machines = creerMachines({ ha, ask, etats: async () => etats, dataDir: dossier, now: () => temps } as any);
     b = await bench(parseRoles(ROLES), { ha, ask, machines: () => machines, proprietaire: () => "alice", homelab: { dataDir: dossier, dormir: async () => { sommeils++; pendant(); }, aide: async (s: string, u: string) => { vu.push(s, u); return reponse; } } } as any);
     pc = await b.device("pc", "PC", "alice");
   });
@@ -132,6 +133,15 @@ describe("la page Homelab, conteneurs, DNS, règles et nouveautés", () => {
     const f = path.join(dossier, "homelab_connus.json");
     expect(statSync(f).mode & 0o777).toBe(0o600);
     expect(JSON.parse(readFileSync(f, "utf8")).cles).toContain(ids[0]);
+  });
+
+  it("le mur et le PC partagent la même mémoire : enregistré d'un côté, rangé de l'autre, sans fichier relu", async () => {
+    await vue(); vm("vm-neuve", 103, "n2"); apres(70_000);
+    const role = parseRoles(ROLES).find((r) => r.name === "pc")!, auMur = async () => { const { m, c } = await machines.modele(role), s = (await machines.modele(role)).s; return machines.nouveaux.lire(m, c.corrections, sourceDe({ s })); };
+    const v = await vue(), neuve = id(v, "vm-neuve");
+    expect(v.nouveaux).toEqual([neuve]); expect(await auMur()).toEqual([neuve]);
+    await post("enregistrer", { ids: [neuve] });
+    expect(await auMur()).toEqual([]); expect((await vue()).nouveaux).toEqual([]);
   });
 
   it("absente puis revenue, ou recréée sous le même nom : pas neuve ; un appareil inconnu qui prend un nom connu l'est", async () => {
