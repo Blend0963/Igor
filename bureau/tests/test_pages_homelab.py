@@ -38,6 +38,9 @@ def test_le_modele_est_reduit(tmp_path):
     assert e["memoire"] is None and "\x1b" not in e["nom"] and e["dormantes"] == 2 and e["infos"] == [{"nom": "Disque", "valeur": "40 %"}]
     assert e["actions"] == [{"ref": REF, "nom": "Redémarrer", "genre": "bouton", "actif": None, "coupe": True}]
     assert r["parefeu"] == [{"ref": REF, "nom": "Règle", "groupe": "Autres réglages", "actif": True}] and len(r["aVoir"]) == 1
+    # Un cœur d'avant la 0.129.0 : ce qu'il ne dit pas est inconnu, pas « aucun ».
+    assert r["schema"] is None and r["conteneurs"] is None and r["proxmox"] is None and r["dnsReglages"] is None and r["docker"] == r["coupures"] == r["nouveaux"] == []
+    assert r["aVoir"][0]["genre"] is None and r["aVoir"][0]["ids"] == []
     assert "button." not in json.dumps(r) and "switch." not in json.dumps(r)
 
 
@@ -54,7 +57,7 @@ def test_reseau_et_dns(tmp_path):
     assert b.parti()[-1] == ("GET", BASE + "/dns", None)
 
 
-@pytest.mark.parametrize("commande, chemin", [("homelab", ""), ("homelab_reseau", "/reseau"), ("homelab_dns", "/dns")])
+@pytest.mark.parametrize("commande, chemin", [("homelab", ""), ("homelab_reseau", "/reseau"), ("homelab_dns", "/dns"), ("homelab_trafic", "/trafic"), ("homelab_regles", "/regles")])
 def test_un_coeur_d_avant_la_page_se_dit(tmp_path, commande, chemin):
     b = Banc(tmp_path)
 
@@ -89,7 +92,13 @@ def test_une_action_simple_ne_demande_rien_et_un_409_sans_question_est_un_confli
 
 @pytest.mark.parametrize("commande,mauvais", [
     ("homelab_agir", {}), ("homelab_agir", {"ref": "button.vm_a_start"}), ("homelab_agir", {"ref": REF, "confirme": "x"}), ("homelab_agir", {"ref": REF, "sens": "toggle"}),
-    ("homelab_activer", {"id": "x"}), ("homelab_corriger", {"id": VM}), ("homelab_corriger", {"id": VM, "type": "x"}), ("homelab_corriger", {"id": VM, "nom": "x" * 41}), ("homelab_dns", {"q": "x" * 101}), ("homelab", {"x": 1})])
+    ("homelab_activer", {"id": "x"}), ("homelab_corriger", {"id": VM}), ("homelab_corriger", {"id": VM, "type": "x"}), ("homelab_corriger", {"id": VM, "nom": "x" * 41}), ("homelab_dns", {"q": "x" * 101}), ("homelab", {"x": 1}),
+    ("homelab_pause", {}), ("homelab_pause", {"minutes": 10}), ("homelab_pause", {"minutes": True}), ("homelab_pause", {"minutes": 5, "confirme": "x"}),
+    ("homelab_domaine", {"domaine": "pub.exemple.test"}), ("homelab_domaine", {"autoriser": True}), ("homelab_domaine", {"domaine": "||pub^", "autoriser": True}), ("homelab_domaine", {"domaine": "a b.test", "autoriser": True}),
+    ("homelab_domaine", {"domaine": "sanspoint", "autoriser": True}), ("homelab_domaine", {"domaine": "a.test\n", "autoriser": True}), ("homelab_domaine", {"domaine": "a." * 130 + "test", "autoriser": True}),
+    ("homelab_maj", {}), ("homelab_maj", {"ids": []}), ("homelab_maj", {"ids": ["update.x"]}), ("homelab_maj", {"ids": [VM, VM]}), ("homelab_maj", {"ids": VM}), ("homelab_enregistrer", {}), ("homelab_enregistrer", {"ids": ["x"]}),
+    ("homelab_trafic", {"x": 1}), ("homelab_regles", {"x": 1})] + [("terminal_ouvrir", x) for x in (
+        {}, {"nom": ""}, {"nom": "-x"}, {"nom": "vm a"}, {"nom": "vm-a;reboot"}, {"nom": "VM-A"}, {"nom": "vm-a\n"}, {"nom": "../vm"}, {"nom": "a" * 41}, {"nom": ["vm-a"]}, {"nom": "vm-a", "commande_a_taper": "ls"})])
 def test_formes_fermees(tmp_path, commande, mauvais):
     b, _ = banc(tmp_path)
     assert b.c("homelab", commande, **mauvais) == {"ok": False, "erreur": "requete_invalide"}
@@ -100,3 +109,93 @@ def test_corriger(tmp_path):
     b = Banc(tmp_path)
     assert b.c("homelab", "homelab_corriger", id=VM, nom="Serveur web", zone=None) == {"ok": True}
     assert b.parti() == [("POST", BASE + "/corriger", {"id": VM, "nom": "Serveur web", "zone": None})]
+
+
+def test_les_blocs_de_la_0_129_sont_reduits(tmp_path):
+    b = Banc(tmp_path)
+    action = {"ref": REF, "nom": "Redémarrer", "genre": "bouton", "coupe": True, "entite": "button.x"}
+    b.pose("GET", BASE, {
+        "schema": {"internet": {"fibre": {"nom": "Internet", "etat": "on", "active": True, "debit": {"recu": 40, "envoye": 2}, "delai": 8, "perte": 0, "ip": "203.0.113.4"}, "mobile": {"etat": "on"}, "autre": {"nom": "x"}},
+                   "routeur": {"nom": "OPNsense", "refus": 5, "cpu": 400}, "equipements": [{"id": VM, "nom": "x", "etat": "?"}, {"id": "sensor.x", "nom": "x"}], "wifi": {"n": 4}, "serveur": {"id": VM, "nom": "hote", "etat": "on", "machines": 3, "aVoir": 1},
+                   "reseaux": [{"id": "20", "nom": "Services", "appareils": 3, "debit": {"recu": "x"}}], "echanges": [{"de": "PC", "vers": "Internet", "internet": True, "debit": 3.5}, {"de": "PC"}], "reste": 1},
+        "conteneurs": [{"id": VM, "nom": "web " + HOSTILE, "hote": "h_9876543210", "pile": "pile", "etat": "pause", "cpu": 3, "memoireMo": 120.5, "redemarrages": 0, "image": "web:1", "majDispo": True, "actions": [action], "docker_id": "x"}, {"id": "x", "nom": "y"}, {"id": VM, "nom": "z", "etat": "?"}],
+        "docker": [{"hote": VM, "imagesOctets": 5e9, "volumesOctets": None, "nettoyer": action}, {"hote": "x"}],
+        "proxmox": [{"hote": VM, "stockages": [{"nom": "local", "utilise": 5, "total": 10}, {"nom": "vide", "utilise": 0, "total": 0}], "sauvegarde": {"quand": 1000, "ok": "oui"}}, {"hote": None, "stockages": []}] + [{"hote": VM}] * 9, "piles": [{"nom": "web", "hote": "sensor.x", "actions": [action, {"ref": "x"}]}, {"hote": VM}],
+        "dnsReglages": {"protection": {**action, "genre": "bascule", "actif": True}, "reglages": [action, {}], "pause": {"possible": True, "jusqua": None}},
+        "coupures": [{"zone": "20", "action": {**action, "genre": "bascule", "actif": False}}, {"zone": "20"}], "nouveaux": [VM, "x", 3], "aVoir": [{"titre": "Un appareil", "genre": "appareil", "ids": [VM, "x"]}, {"titre": "y", "genre": "z"}]})
+    r = b.c("homelab", "homelab")
+    s = r["schema"]
+    assert s["internet"] == {"fibre": {"nom": "Internet", "etat": "on", "active": True, "debit": {"recu": 40, "envoye": 2}, "delai": 8, "perte": 0}}
+    assert s["routeur"] == {"nom": "OPNsense", "refus": 5} and s["equipements"] == [{"id": VM, "nom": "x", "etat": "inconnu"}] and s["reseaux"] == [{"id": "20", "nom": "Services", "appareils": 3}]
+    assert s["serveur"] == {"id": VM, "nom": "hote", "etat": "on", "machines": 3, "aVoir": 1} and len(s["echanges"]) == 1 and set(s) == {"internet", "routeur", "equipements", "wifi", "serveur", "reseaux", "echanges"}
+    c = r["conteneurs"]
+    assert len(c) == 2 and "\x1b" not in c[0]["nom"] and c[0]["etat"] == "pause" and c[0]["redemarrages"] == 0 and c[1]["etat"] == "inconnu" and c[1]["memoireMo"] is None and set(c[0]) == {"id", "nom", "hote", "pile", "etat", "cpu", "memoireMo", "redemarrages", "image", "majDispo", "actions"}
+    assert r["docker"] == [{"hote": VM, "imagesOctets": 5e9, "volumesOctets": None, "nettoyer": c[0]["actions"][0]}]
+    assert r["proxmox"][0] == {"hote": VM, "stockages": [{"nom": "local", "utilise": 5, "total": 10}], "sauvegarde": {"quand": 1000, "ok": None}} and len(r["proxmox"]) == 6 and r["proxmox"][1] == {"hote": None, "stockages": [], "sauvegarde": None}
+    assert r["piles"][0]["hote"] is None and [a["ref"] for a in r["piles"][0]["actions"]] == [REF] and len(r["piles"]) == 1 and "entite" not in str(r["piles"])
+    assert r["dnsReglages"]["protection"]["actif"] is True and len(r["dnsReglages"]["reglages"]) == 1 and r["dnsReglages"]["pause"] == {"possible": True, "jusqua": None}
+    assert len(r["coupures"]) == 1 and r["nouveaux"] == [VM] and [(a["genre"], a["ids"]) for a in r["aVoir"]] == [("appareil", [VM]), (None, [])]
+    assert "button." not in json.dumps(r) and "203.0.113" not in json.dumps(r)
+
+
+def test_le_trafic_et_la_matrice(tmp_path):
+    b = Banc(tmp_path)
+    b.pose("GET", BASE + "/trafic", {"etat": "ok", "points": [{"t": 2000 + i, "recu": 3, "envoye": 1} for i in range(400)] + ["x"]})
+    r = b.c("homelab", "homelab_trafic")
+    assert r["etat"] == "ok" and len(r["points"]) == 288
+    b.pose("GET", BASE + "/trafic", {"etat": "ok", "points": [{"t": 2, "recu": 3, "envoye": -1}]})
+    assert b.c("homelab", "homelab_trafic") == {"ok": True, "etat": "absent", "points": []}
+    b.pose("GET", BASE + "/regles", {"etat": "ok", "zones": [{"id": "10", "nom": "Bureau"}, {"id": "20", "nom": "Objets"}, {"id": ""}],
+                                     "cases": [{"de": "10", "vers": "20", "etat": "tout", "detail": ["a"] * 9, "refus": 3}, {"de": "20", "vers": "internet", "etat": "peut-être"}, {"de": "99", "vers": "20", "etat": "tout"}]})
+    r = b.c("homelab", "homelab_regles")
+    assert len(r["zones"]) == 2 and r["cases"] == [{"de": "10", "vers": "20", "etat": "tout", "detail": ["a"] * 6, "refus": 3}, {"de": "20", "vers": "internet", "etat": "inconnu", "detail": [], "refus": 0}]
+
+
+@pytest.mark.parametrize("commande,chemin,args", [("homelab_pause", "/pause", {"minutes": 5}), ("homelab_domaine", "/domaine", {"domaine": "pub.exemple.test", "autoriser": True}), ("homelab_maj", "/maj", {"ids": [VM]})])
+def test_ce_qui_coupe_dans_les_nouvelles_commandes_passe_par_la_question_du_service(tmp_path, commande, chemin, args):
+    b, q = banc(tmp_path)
+
+    def site(corps):
+        if "confirme" not in corps:
+            raise SiteErreur(409, {"question": "Vraiment ?", "confirme": "j" * 32})
+        return {"ok": True, "faites": 1, "instantanes": ["vm-a"], "refusees": ["x"], "entite": "update.x"}
+    b.pose("POST", BASE + chemin, site)
+    r = b.c("homelab", commande, **args)
+    assert r == ({"ok": True, "faites": 1, "instantanes": ["vm-a"], "refusees": ["x"]} if commande == "homelab_maj" else {"ok": True})
+    assert b.parti() == [("POST", BASE + chemin, args), ("POST", BASE + chemin, {**args, "confirme": "j" * 32})] and len(q.vues) == 1
+    non, _ = banc(tmp_path, None)
+    non.pose("POST", BASE + chemin, site)
+    assert non.c("homelab", commande, **args) == {"ok": False, "erreur": "annule"} and len(non.parti()) == 1
+
+
+def test_enregistrer_un_appareil(tmp_path):
+    b = Banc(tmp_path)
+    assert b.c("homelab", "homelab_enregistrer", ids=[VM]) == {"ok": True} and b.parti() == [("POST", BASE + "/enregistrer", {"ids": [VM]})]
+
+
+def test_le_terminal_ne_recoit_qu_un_nom_et_rien_ne_part_vers_le_site(tmp_path, monkeypatch):
+    b, demandes = Banc(tmp_path), []
+    monkeypatch.setattr(type(b.bureau._pages), "ouvrir_terminal", lambda self, nom: demandes.append(nom), raising=False)
+    assert b.c("homelab", "terminal_ouvrir", nom="serveur-1") == {"ok": True} and demandes == ["serveur-1"] and b.parti() == []
+    b.session = "verrouille"
+    assert b.c("homelab", "terminal_ouvrir", nom="serveur-1") == {"ok": False, "erreur": "verrouille"} and len(demandes) == 1
+    b.session = "actif"
+    monkeypatch.setattr(type(b.bureau._pages), "ouvrir_terminal", lambda self, nom: {"ok": False, "erreur": "occupe"}, raising=False)
+    assert b.c("homelab", "terminal_ouvrir", nom="serveur-1") == {"ok": False, "erreur": "occupe"}
+
+
+def test_une_mise_a_jour_a_le_temps_de_se_faire(tmp_path):
+    b, delais = Banc(tmp_path), []
+    vrai = b.site.page
+    b.site.page = lambda *a, **k: (delais.append(k.get("delai")), vrai(*a, **k))[1]
+    b.c("homelab", "homelab_maj", ids=[VM])
+    b.c("homelab", "homelab")
+    assert delais == [540, None]
+
+
+def test_plusieurs_serveurs(tmp_path):
+    b = Banc(tmp_path)
+    un = {"id": VM, "nom": "serveur-1", "etat": "on", "cpu": 12, "machines": 3, "aVoir": 0, "adresse": "x"}
+    b.pose("GET", BASE, {"schema": {"internet": {}, "equipements": [], "reseaux": [], "echanges": [], "serveur": un, "serveurs": [un, {"id": "sensor.x", "nom": "x"}] + [un] * 9}})
+    s = b.c("homelab", "homelab")["schema"]
+    assert len(s["serveurs"]) == 6 and s["serveurs"][0] == s["serveur"] == {k: un[k] for k in ("id", "nom", "etat", "cpu", "machines", "aVoir")}

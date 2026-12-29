@@ -93,13 +93,13 @@ class Pages:
         except (SiteErreur, Silence) as e:
             raise self._traduire(e) from None
 
-    def site(self, methode: str, chemin: str, corps=None, question: dict | None = None, maxi: int = CORPS_MAX) -> dict:
+    def site(self, methode: str, chemin: str, corps=None, question: dict | None = None, maxi: int = CORPS_MAX, delai: float | None = None) -> dict:
         """UNE route du site (`chemin` est écrit dans le module, ses parties variables sont des identifiants de forme
         stricte). Une erreur devient un `Refus` au code court ; le texte d'une erreur du site ne passe jamais."""
         if question:
             chemin += "?" + urllib.parse.urlencode(question)
         try:
-            reponse = self._site.page(methode, chemin, corps, maxi)
+            reponse = self._site.page(methode, chemin, corps, maxi, **({"delai": delai} if delai else {}))
         except (SiteErreur, Silence) as e:
             raise self._traduire(e) from None
         return reponse if isinstance(reponse, dict) else {}
@@ -118,15 +118,16 @@ class Pages:
         self.confirmer("action", {"question": question}, True)
         return jeton
 
-    def site_confirme(self, chemin: str, corps: dict) -> dict:
-        """Un `POST` que le site peut faire confirmer : une question au plus, puis le même appel avec son jeton."""
+    def site_confirme(self, chemin: str, corps: dict, delai: float | None = None) -> dict:
+        """Un `POST` que le site peut faire confirmer : une question au plus, puis le même appel avec son jeton.
+        `delai` : pour ce que le site met longtemps à faire (mettre à jour des conteneurs)."""
         try:
-            return self.site("POST", chemin, corps)
+            return self.site("POST", chemin, corps, delai=delai)
         except Refus as e:
             if e.statut != 409:
                 raise
             jeton = self.confirmer_site(e.corps)
-        return self.site("POST", chemin, {**corps, "confirme": jeton})
+        return self.site("POST", chemin, {**corps, "confirme": jeton}, delai=delai)
 
     def _admin(self) -> bool:
         maintenant = self._horloge()

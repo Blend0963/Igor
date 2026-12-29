@@ -3,10 +3,13 @@
 Le site rend un modèle sans aucun identifiant de Home Assistant : une commande est une référence opaque (`c_…`).
 Ce qui coupe quelque chose (arrêter, redémarrer, le pare-feu, le tunnel) revient d'abord avec une question du site ;
 c'est le SERVICE qui la pose, dans sa propre fenêtre, hors de la cloison (`Pages.confirmer`), puis refait l'appel avec
-le jeton. Ni la question, ni le jeton ne passent par la page."""
+le jeton. Ni la question, ni le jeton ne passent par la page.
+
+Un cœur d'Igor d'avant la 0.129.0 ne rend ni conteneurs, ni stockages, ni réglages du DNS : ils valent None (inconnus),
+jamais une liste vide qui se lirait « aucun »."""
 import re
 
-from .commun import Refus, arguments, booleen, dans, elements, ligne, moment, motif, naturel, nombre, nul_ou, objet, parmi, texte
+from .commun import Refus, arguments, booleen, dans, elements, entier, ligne, liste, moment, motif, naturel, nombre, nul_ou, objet, parmi, texte
 
 BASE = "/site/app/bureau/homelab"
 REF = re.compile(r"\Ac_[0-9a-f]{12}\Z")
@@ -15,10 +18,17 @@ TYPES = ("vm", "ct", "hote", "reseau", "appareil")
 ETATS = ("on", "off", "alerte", "absent", "inconnu")
 SOURCES = ("ok", "injoignable", "absente")
 MAXI = 1024 * 1024
+TERMINAL = re.compile(r"\A[a-z0-9][a-z0-9-]{0,39}\Z")      # le nom d'une machine de la liste du terminal ; la surcouche tient la liste
+DOMAINE = re.compile(r"\A(?=.{3,253}\Z)[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?(\.[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?)+\Z")
+MAJ_MAX, MAJ_DELAI_S = 60, 540      # un instantané, puis chaque conteneur : le site répond quand tout est fait
 
 
 def _id(v, forme=ELEMENT):
     return v if isinstance(v, str) and forme.match(v) is not None else None
+
+
+def _ids(v, maxi):
+    return elements(v, _id, maxi)
 
 
 def _pct(v):
@@ -59,13 +69,125 @@ def _zone(x):
 def _voir(x):
     if not isinstance(x, dict) or not ligne(x.get("titre"), 120):
         return None
-    return {"id": _id(x.get("id")), "titre": ligne(x["titre"], 120), "detail": ligne(x.get("detail"), 80), "valeur": ligne(x.get("valeur"), 12)}
+    return {"id": _id(x.get("id")), "titre": ligne(x["titre"], 120), "detail": ligne(x.get("detail"), 160), "valeur": ligne(x.get("valeur"), 12),
+            "genre": dans(x.get("genre"), ("machine", "conteneur", "maj", "appareil", "routeur")), "ids": _ids(x.get("ids"), MAJ_MAX)}
 
 
 def _reglage(x):
     if not isinstance(x, dict) or _id(x.get("ref"), REF) is None or not ligne(x.get("nom"), 80):
         return None
     return {"ref": x["ref"], "nom": ligne(x["nom"], 80), "groupe": dans(x.get("groupe"), ("Règles", "Redirections", "Services", "Autres réglages"), "Autres réglages"), "actif": x.get("actif") is True}
+
+
+def _sans_vide(**champs):
+    """Le schéma du réseau : une valeur que personne ne donne y est absente (toile-reseau-blocs.js le lit ainsi)."""
+    return {cle: v for cle, v in champs.items() if v is not None}
+
+
+def _debit(x):
+    if not isinstance(x, dict):
+        return None
+    recu, envoye = nombre(x.get("recu"), 0, 1e6), nombre(x.get("envoye"), 0, 1e6)
+    return {"recu": recu, "envoye": envoye} if recu is not None and envoye is not None else None
+
+
+def _sortie(x):
+    if not isinstance(x, dict) or not ligne(x.get("nom"), 40):
+        return None
+    return _sans_vide(nom=ligne(x["nom"], 40), etat=dans(x.get("etat"), ("on", "lent", "off", "inconnu"), "inconnu"), active=x.get("active") is True,
+                      debit=_debit(x.get("debit")), delai=nombre(x.get("delai"), 0, 1e5), perte=_pct(x.get("perte")))
+
+
+def _reseau_du_schema(x):
+    if not isinstance(x, dict) or not ligne(x.get("id"), 40) or not ligne(x.get("nom"), 40):
+        return None
+    return _sans_vide(id=ligne(x["id"], 40), nom=ligne(x["nom"], 40), appareils=naturel(x.get("appareils"), 10000), debit=_debit(x.get("debit")))
+
+
+def _en_cours(x):
+    debit = nombre(x.get("debit"), 0, 1e6) if isinstance(x, dict) else None
+    if debit is None or not ligne(x.get("de"), 60) or not ligne(x.get("vers"), 60):
+        return None
+    return _sans_vide(de=ligne(x["de"], 60), vers=ligne(x["vers"], 60), sous=ligne(x.get("sous"), 60) or None, internet=x.get("internet") is True, debit=debit)
+
+
+def _equipement(x):
+    if not isinstance(x, dict) or _id(x.get("id")) is None or not ligne(x.get("nom"), 60):
+        return None
+    return {"id": x["id"], "nom": ligne(x["nom"], 60), "etat": dans(x.get("etat"), ETATS, "inconnu")}
+
+
+def _serveur(x):
+    base = _equipement(x)
+    return _sans_vide(**base, cpu=_pct(x.get("cpu")), machines=naturel(x.get("machines"), 1000), aVoir=naturel(x.get("aVoir"), 1000)) if base else None
+
+
+def _schema(x):
+    if not isinstance(x, dict):
+        return None
+    internet, routeur, wifi = objet(x.get("internet")), x.get("routeur"), x.get("wifi")
+    return _sans_vide(
+        internet=_sans_vide(**{nom: _sortie(internet.get(nom)) for nom in ("fibre", "mobile", "tunnel")}),
+        routeur=_sans_vide(nom=ligne(routeur.get("nom"), 40) or "OPNsense", debit=_debit(routeur.get("debit")), refus=nombre(routeur.get("refus"), 0, 1e9),
+                           cpu=_pct(routeur.get("cpu")), memoire=_pct(routeur.get("memoire"))) if isinstance(routeur, dict) else None,
+        equipements=elements(x.get("equipements"), _equipement, 12), wifi={"n": naturel(wifi.get("n"), 10000)} if isinstance(wifi, dict) else None,
+        serveur=_serveur(x.get("serveur")), serveurs=_liste_ou_rien(x.get("serveurs"), _serveur, 6),
+        reseaux=elements(x.get("reseaux"), _reseau_du_schema, 40), echanges=elements(x.get("echanges"), _en_cours, 40))
+
+
+def _conteneur(x):
+    if not isinstance(x, dict) or _id(x.get("id")) is None or not ligne(x.get("nom"), 60):
+        return None
+    return {"id": x["id"], "nom": ligne(x["nom"], 60), "hote": _id(x.get("hote")), "pile": ligne(x.get("pile"), 60) or None,
+            "etat": dans(x.get("etat"), ("on", "off", "pause", "alerte", "inconnu"), "inconnu"), "cpu": nombre(x.get("cpu"), 0, 1e5), "memoireMo": nombre(x.get("memoireMo"), 0, 1e8),
+            "redemarrages": nombre(x.get("redemarrages"), 0, 1e6), "image": ligne(x.get("image"), 120) or None, "majDispo": x.get("majDispo") is True,
+            "actions": elements(x.get("actions"), _action, 16)}
+
+
+def _docker(x):
+    if not isinstance(x, dict) or _id(x.get("hote")) is None:
+        return None
+    return {"hote": x["hote"], "imagesOctets": nombre(x.get("imagesOctets"), 0, 1e18), "volumesOctets": nombre(x.get("volumesOctets"), 0, 1e18), "nettoyer": _action(x.get("nettoyer"))}
+
+
+def _pile(x):
+    if not isinstance(x, dict) or not ligne(x.get("nom"), 60):
+        return None
+    return {"nom": ligne(x["nom"], 60), "hote": _id(x.get("hote")), "actions": elements(x.get("actions"), _action, 4)}
+
+
+def _stockage(x):
+    if not isinstance(x, dict) or not ligne(x.get("nom"), 40):
+        return None
+    utilise, total = nombre(x.get("utilise"), 0, 1e18), nombre(x.get("total"), 1, 1e18)
+    return {"nom": ligne(x["nom"], 40), "utilise": utilise, "total": total} if utilise is not None and total is not None else None
+
+
+def _proxmox(x):
+    """Les stockages et la dernière sauvegarde d'un serveur ; il peut y en avoir plusieurs."""
+    if not isinstance(x, dict):
+        return None
+    s = x.get("sauvegarde")
+    return {"hote": _id(x.get("hote")), "stockages": elements(x.get("stockages"), _stockage, 20),
+            "sauvegarde": {"quand": moment(s.get("quand")), "ok": s["ok"] if isinstance(s.get("ok"), bool) else None} if isinstance(s, dict) else None}
+
+
+def _dns_reglages(x):
+    if not isinstance(x, dict):
+        return None
+    pause = objet(x.get("pause"))
+    return {"protection": _action(x.get("protection")), "reglages": elements(x.get("reglages"), _action, 12),
+            "pause": {"possible": pause.get("possible") is True, "jusqua": moment(pause.get("jusqua"))}}
+
+
+def _coupure(x):
+    if not isinstance(x, dict) or not ligne(x.get("zone"), 40) or _action(x.get("action")) is None:
+        return None
+    return {"zone": ligne(x["zone"], 40), "action": _action(x["action"])}
+
+
+def _liste_ou_rien(v, reduire, maxi):
+    return elements(v, reduire, maxi) if isinstance(v, list) else None
 
 
 def _relever(p, chemin="", question=None):
@@ -86,7 +208,9 @@ def _lire(p, requete, ecrire):
         if isinstance(t, dict) and _id(t.get("ref"), REF) else None
     return {"ok": True, "sources": {nom: dans(sources.get(nom), SOURCES, "absente") for nom in ("reseau", "proxmox", "docker")},
             "bloques": nombre(objet(r.get("resume")).get("bloques"), 0, 1e9), "aVoir": elements(r.get("aVoir"), _voir, 30),
-            "zones": elements(r.get("zones"), _zone, 40), "elements": elements(r.get("elements"), _element, 400), "tunnel": tunnel, "parefeu": elements(r.get("parefeu"), _reglage, 400)}
+            "zones": elements(r.get("zones"), _zone, 40), "elements": elements(r.get("elements"), _element, 400), "tunnel": tunnel, "parefeu": elements(r.get("parefeu"), _reglage, 400),
+            "schema": _schema(r.get("schema")), "conteneurs": _liste_ou_rien(r.get("conteneurs"), _conteneur, 300), "docker": elements(r.get("docker"), _docker, 20), "piles": elements(r.get("piles"), _pile, 100), "proxmox": _liste_ou_rien(r.get("proxmox"), _proxmox, 6),
+            "dnsReglages": _dns_reglages(r.get("dnsReglages")), "coupures": elements(r.get("coupures"), _coupure, 40), "nouveaux": _ids(r.get("nouveaux"), 100)}
 
 
 def _mots(v, maxi, taille):
@@ -121,6 +245,34 @@ def _reseau(p, requete, ecrire):
     r = _relever(p, "/reseau")
     return {"ok": True, "etat": dans(r.get("etat"), SOURCES, "absente"), "bavards": elements(r.get("bavards"), _bavard, 30), "echanges": elements(r.get("echanges"), _echange, 150),
             "refuses": elements(r.get("refuses"), _refus, 150), "regles": elements(r.get("regles"), _regle, 300), "notes": _mots(r.get("notes"), 6, 200)}
+
+
+def _point(x):
+    if not isinstance(x, dict):
+        return None
+    t, recu, envoye = moment(x.get("t")), nombre(x.get("recu"), 0, 1e6), nombre(x.get("envoye"), 0, 1e6)
+    return {"t": t, "recu": recu, "envoye": envoye} if None not in (t, recu, envoye) else None
+
+
+def _trafic(p, requete, ecrire):
+    arguments(requete)
+    r = _relever(p, "/trafic")
+    points = sorted(elements(r.get("points"), _point, 288), key=lambda x: x["t"])
+    return {"ok": True, "etat": "ok" if r.get("etat") == "ok" and len(points) > 1 else "absent", "points": points}
+
+
+def _matrice(p, requete, ecrire):
+    """Qui peut joindre qui. Un doute reste un doute : ce que le site ne dit pas vaut « inconnu », jamais « bloqué »."""
+    arguments(requete)
+    r = _relever(p, "/regles")
+    zones = elements(r.get("zones"), lambda x: {"id": ligne(x["id"], 40), "nom": ligne(x["nom"], 40)} if isinstance(x, dict) and ligne(x.get("id"), 40) and ligne(x.get("nom"), 40) else None, 40)
+    connues = {z["id"] for z in zones}
+
+    def case(x):
+        if not isinstance(x, dict) or ligne(x.get("de"), 40) not in connues or ligne(x.get("vers"), 40) not in connues | {"internet"}:
+            return None
+        return {"de": ligne(x["de"], 40), "vers": ligne(x["vers"], 40), "etat": dans(x.get("etat"), ("tout", "partie", "bloque", "inconnu"), "inconnu"), "detail": _mots(x.get("detail"), 6, 160), "refus": naturel(x.get("refus"))}
+    return {"ok": True, "etat": dans(r.get("etat"), SOURCES, "absente"), "zones": zones, "cases": elements(r.get("cases"), case, 1600)}
 
 
 def _requete(x):
@@ -167,4 +319,48 @@ def _corriger(p, requete, ecrire):
     return {"ok": True}
 
 
-COMMANDES = {"homelab": _lire, "homelab_reseau": _reseau, "homelab_dns": _dns, "homelab_agir": _agir, "homelab_activer": _activer, "homelab_corriger": _corriger}
+def _pause(p, requete, ecrire):
+    a = arguments(requete, minutes=entier(0, 30))
+    if a.get("minutes") not in (0, 5, 30):
+        raise ValueError("minutes")
+    p.site_confirme(BASE + "/pause", a)
+    return {"ok": True}
+
+
+def _domaine(p, requete, ecrire):
+    a = arguments(requete, domaine=motif(DOMAINE), autoriser=booleen)
+    if len(a) != 2:
+        raise ValueError("domaine")
+    p.site_confirme(BASE + "/domaine", a)
+    return {"ok": True}
+
+
+def _maj(p, requete, ecrire):
+    a = arguments(requete, ids=liste(motif(ELEMENT), MAJ_MAX, 1))
+    if "ids" not in a or len(set(a["ids"])) != len(a["ids"]):
+        raise ValueError("ids")
+    r = p.site_confirme(BASE + "/maj", a, MAJ_DELAI_S)
+    faites = r.get("faites")
+    return {"ok": True, "faites": len(faites[:MAJ_MAX]) if isinstance(faites, list) else naturel(faites, MAJ_MAX), "instantanes": _mots(r.get("instantanes"), 20, 60), "refusees": _mots(r.get("refusees"), MAJ_MAX, 60)}
+
+
+def _enregistrer(p, requete, ecrire):
+    a = arguments(requete, ids=liste(motif(ELEMENT), 100, 1))
+    if "ids" not in a:
+        raise ValueError("ids")
+    p.site("POST", BASE + "/enregistrer", a)
+    return {"ok": True}
+
+
+def _terminal(p, requete, ecrire):
+    """La page demande le terminal d'une machine. Le service ne lance rien et n'écrit rien dans ce terminal : il note un nom de
+    forme stricte (`Pages.ouvrir_terminal`) ; la surcouche, qui a sa propre liste de machines, l'ouvre ou l'ignore."""
+    a = arguments(requete, nom=motif(TERMINAL))
+    if "nom" not in a:
+        raise ValueError("nom")
+    r = p.ouvrir_terminal(a["nom"])
+    return {"ok": True} if not isinstance(r, dict) or r.get("ok") is True else {"ok": False, "erreur": r["erreur"] if isinstance(r.get("erreur"), str) else "erreur"}
+
+
+COMMANDES = {"homelab": _lire, "homelab_reseau": _reseau, "homelab_trafic": _trafic, "homelab_regles": _matrice, "homelab_dns": _dns, "homelab_agir": _agir, "homelab_activer": _activer, "homelab_corriger": _corriger,
+             "homelab_pause": _pause, "homelab_domaine": _domaine, "homelab_maj": _maj, "homelab_enregistrer": _enregistrer, "terminal_ouvrir": _terminal}
