@@ -224,10 +224,17 @@
   }
   function construireOnglet() { CONSTRUIRE[etat.onglet](I.vider(dom.corps)); }
   function dessiner() { if (dom.pret && document.contains(dom.corps) && (etat.h || etat.onglet === "dns")) DESSINER[etat.onglet](); }
+  // Le portable connaît la page, le cœur d'Igor pas encore : rien à montrer tant qu'il n'est pas à jour.
+  function ancien() {
+    var c = I.carte("Le cœur d'Igor est à mettre à jour");
+    c.appendChild(el("div", "sous", "Cette page demande la version 0.126.0 ou une version plus récente."));
+    etat.h = etat.r = etat.d = null;
+    I.vider(dom.corps).appendChild(c); dom.pret = false;
+  }
   function charger() {
     if (!dom.pret || !document.contains(dom.corps)) construire();
     var o = etat.onglet, n = attente = {}, demandes = [];
-    function lue(cle) { return function (r) { if (attente !== n) return; if (r.ok) { etat[cle] = r; dessiner(); } else if (!etat[cle] && r.erreur !== "verrouille") I.erreur(r); }; }
+    function lue(cle) { return function (r) { if (attente !== n) return; if (r.ok) { etat[cle] = r; dessiner(); } else if (r.erreur === "coeur_ancien") ancien(); else if (!etat[cle] && r.erreur !== "verrouille") I.erreur(r); }; }
     if (o !== "dns") demandes.push(I.demander("homelab", {}).then(lue("h")));
     if (o === "reseau") demandes.push(I.demander("homelab_reseau", {}).then(lue("r")));
     if (o === "dns") demandes.push(I.demander("homelab_dns", { q: etat.qd || undefined, bloquees: etat.bloquees || undefined }).then(lue("d")));

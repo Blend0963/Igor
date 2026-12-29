@@ -1,3 +1,13 @@
+## 0.126.2 — Le portable : plus de boutons coupés net
+
+- **Les réglages rapides** (Wi-Fi, Bluetooth…) : sur un écran où le volet ne tient pas en entier, une barre invisible coupait les boutons en haut et en bas. Le contenu va maintenant jusqu'au bord du verre et s'y efface en douceur, seulement du côté où il y a une suite.
+- **La même correction partout sur le portable** : le volet d'Igor, les conversations, le lanceur, les machines virtuelles, les listes du Wi-Fi, du Bluetooth et des écrans, l'agenda et les rappels. Dans les fenêtres : les messages, les notes, les actualités, la colonne des pages et la rangée des pièces.
+- **Le panneau de l'heure** ne dépasse plus d'un écran bas quand le mois compte six semaines.
+
+## 0.126.1 — Le portable : la page Homelab dit quand le cœur d'Igor est en retard
+
+- **« Élément introuvable » en ouvrant Homelab** : c'est ce qui s'affichait quand le portable était à jour, mais pas encore le cœur d'Igor. La page dit maintenant que le cœur est à mettre à jour, et se remplit d'elle-même une fois que c'est fait.
+
 ## 0.126.0 — Le portable : la page Homelab, et le PC administrateur a tout
 
 Le cœur d'Igor et le bureau du portable : mettez les deux à jour.

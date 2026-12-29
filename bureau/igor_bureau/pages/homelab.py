@@ -6,7 +6,7 @@ c'est le SERVICE qui la pose, dans sa propre fenêtre, hors de la cloison (`Page
 le jeton. Ni la question, ni le jeton ne passent par la page."""
 import re
 
-from .commun import arguments, booleen, dans, elements, ligne, moment, motif, naturel, nombre, nul_ou, objet, parmi, texte
+from .commun import Refus, arguments, booleen, dans, elements, ligne, moment, motif, naturel, nombre, nul_ou, objet, parmi, texte
 
 BASE = "/site/app/bureau/homelab"
 REF = re.compile(r"\Ac_[0-9a-f]{12}\Z")
@@ -68,9 +68,19 @@ def _reglage(x):
     return {"ref": x["ref"], "nom": ligne(x["nom"], 80), "groupe": dans(x.get("groupe"), ("Règles", "Redirections", "Services", "Autres réglages"), "Autres réglages"), "actif": x.get("actif") is True}
 
 
+def _relever(p, chemin="", question=None):
+    """Une lecture de la page. Elle ne vise jamais un élément précis : un 404, c'est un cœur d'Igor d'avant la 0.126.0."""
+    try:
+        return p.site("GET", BASE + chemin, question=question, maxi=MAXI)
+    except Refus as e:
+        if e.statut != 404:
+            raise
+        raise Refus("coeur_ancien", 404) from None
+
+
 def _lire(p, requete, ecrire):
     arguments(requete)
-    r = p.site("GET", BASE, maxi=MAXI)
+    r = _relever(p)
     sources, t = objet(r.get("sources")), r.get("tunnel")
     tunnel = {"ref": t["ref"], "nom": ligne(t.get("nom"), 60) or "Relancer le tunnel", "encours": t.get("encours") is True, "quand": moment(t.get("quand"))} \
         if isinstance(t, dict) and _id(t.get("ref"), REF) else None
@@ -108,7 +118,7 @@ def _regle(x):
 
 def _reseau(p, requete, ecrire):
     arguments(requete)
-    r = p.site("GET", BASE + "/reseau", maxi=MAXI)
+    r = _relever(p, "/reseau")
     return {"ok": True, "etat": dans(r.get("etat"), SOURCES, "absente"), "bavards": elements(r.get("bavards"), _bavard, 30), "echanges": elements(r.get("echanges"), _echange, 150),
             "refuses": elements(r.get("refuses"), _refus, 150), "regles": elements(r.get("regles"), _regle, 300), "notes": _mots(r.get("notes"), 6, 200)}
 
@@ -127,7 +137,7 @@ def _compte(x):
 def _dns(p, requete, ecrire):
     a = arguments(requete, q=texte(100, 0), bloquees=booleen)
     question = {**({"q": a["q"]} if a.get("q") else {}), **({"bloquees": "1"} if a.get("bloquees") else {})}
-    r = p.site("GET", BASE + "/dns", question=question or None, maxi=MAXI)
+    r = _relever(p, "/dns", question or None)
     s = r.get("resume")
     resume = {"total": naturel(s.get("total")), "bloquees": naturel(s.get("bloquees")), "cache": naturel(s.get("cache")), "depuis": moment(s.get("depuis")),
               "clients": elements(s.get("clients"), _compte, 20), "domaines": elements(s.get("domaines"), _compte, 20)} if isinstance(s, dict) else None

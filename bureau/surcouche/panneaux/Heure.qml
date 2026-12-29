@@ -10,6 +10,8 @@ Panneau {
     id: heure
     bord: 20
     readonly property real ecart: 16
+    property real hauteurMax: 100000       // donnée par le calque : sur un écran bas, les semaines se resserrent (un mois peut en avoir six)
+    readonly property bool serre: hauteurMax < 680
     readonly property real demi: (interieur.width - ecart) / 2
     height: calendrier.height + ecart + meteo.height + 2 * bord
     Behavior on height { enabled: heure.ouverture === 1; NumberAnimation { duration: Theme.moyen; easing.type: Easing.OutCubic } }
@@ -63,7 +65,7 @@ Panneau {
             y: 28
             width: parent.width
             columns: 7
-            rowSpacing: 3
+            rowSpacing: heure.serre ? 0 : 3
             Repeater {
                 model: Journee.cases
                 Item {
@@ -71,8 +73,8 @@ Panneau {
                     required property var modelData
                     readonly property bool auj: modelData.cle === Journee.aujourdhui
                     readonly property bool vise: modelData.cle === Journee.choisi && !auj
-                    width: mois.width / 7; height: 38
-                    Matiere { anchors.centerIn: parent; width: 42; height: 38; rayon: 19; petit: true; genre: jour.auj ? "ambre" : jour.vise ? "creux" : "rien"; survol: zoneJour.containsMouse; presse: zoneJour.pressed }
+                    width: mois.width / 7; height: heure.serre ? 35 : 38
+                    Matiere { anchors.centerIn: parent; width: 42; height: parent.height; rayon: height / 2; petit: true; genre: jour.auj ? "ambre" : jour.vise ? "creux" : "rien"; survol: zoneJour.containsMouse; presse: zoneJour.pressed }
                     Texte {
                         anchors.centerIn: parent
                         text: jour.modelData.jour
@@ -106,10 +108,10 @@ Panneau {
         Flickable {
             id: jourChoisi
             Elan { vue: jourChoisi }
+            Bords { vue: jourChoisi }
             width: parent.width
             height: Math.min(evenements.height, agenda.place - (gestes.visible ? gestes.height + 14 : 0))
             contentHeight: evenements.height
-            clip: contentHeight > height
             boundsBehavior: Flickable.StopAtBounds
             Column {
                 id: evenements
@@ -189,9 +191,9 @@ Panneau {
         Flickable {
             id: suiteRappels
             Elan { vue: suiteRappels }
+            Bords { vue: suiteRappels }
             anchors.fill: parent
             contentHeight: lesRappels.height
-            clip: contentHeight > height
             boundsBehavior: Flickable.StopAtBounds
             Column {
                 id: lesRappels

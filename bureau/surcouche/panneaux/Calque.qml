@@ -86,6 +86,7 @@ PanelWindow {
             x: Math.round((parent.width - width) / 2)
             y: Theme.sousBarre
             width: Math.min(1000, parent.width - 2 * Theme.marge)
+            hauteurMax: parent.height - Theme.sousBarre - Theme.marge
             depart: Qt.rect((width - 170) / 2, Theme.barreHaut - Theme.sousBarre, 170, Theme.barreHauteur)
         }
         PanneauMachines {

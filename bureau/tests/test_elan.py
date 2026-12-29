@@ -61,6 +61,19 @@ def test_tout_ce_qui_defile_dans_la_surcouche_a_son_elan():
     assert vus >= 11
 
 
+def test_rien_n_est_coupe_net_dans_la_surcouche():
+    """Une barre invisible en haut et en bas du volet coupait les boutons : tout ce qui défile s'efface dans ses bords."""
+    for f in (BUREAU / "surcouche").rglob("*.qml"):
+        if f.name in ("Elan.qml", "Bords.qml"):
+            continue
+        texte = f.read_text()
+        defile = re.findall(r"^\s*(?:\w+: )?(?:Flickable|ListView|GridView) \{", texte, re.M)
+        assert len(defile) == len(re.findall(r"\bBords \{ vue: \w+", texte)), f.name
+        if defile and f.name != "Lanceur.qml":
+            assert not re.search(r"^\s*clip:", texte, re.M), f.name
+    assert (BUREAU / "surcouche/bords/bords.frag.qsb").stat().st_size > 500
+
+
 def test_les_trois_fenetres_ont_leur_elan_et_les_cartes_l_ignorent():
     for nom in ("hote.py", "hote_pages.py", "hote_explorer.py"):
         assert "elan.poser(fenetre)" in (BUREAU / "fenetre/igor_fenetre" / nom).read_text(), nom
