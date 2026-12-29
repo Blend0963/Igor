@@ -30,6 +30,7 @@ in
     ./maj.nix # la mise à jour assistée : le relevé quotidien, la notification, « igor-maj » (rien d'automatique)
     ./suite.nix # « igor-suite » : ce qui reste à faire après l'installation (mots de passe, disque, empreinte, tunnel…)
     ./fenetre.nix # la fenêtre « Maison » : la commande igor-fenetre, son moteur web, sa cloison
+    ./photos.nix # « Prendre une photo » de la caméra : la range dans ~/Images/Caméra
   ];
 
   options.igor = {

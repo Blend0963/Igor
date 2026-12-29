@@ -18,6 +18,9 @@ DELAI_S = 40                        # le service attend le site 20 s au plus, et
 
 _TEXTE = lambda v: isinstance(v, str) and len(v) <= 256           # noqa: E731
 _NOMBRE = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)   # noqa: E731
+_OUI_NON = lambda v: isinstance(v, bool)     # noqa: E731
+_MOT = lambda v: isinstance(v, str) and re.fullmatch(r"[a-z]{3,12}", v) is not None      # noqa: E731
+_ADRESSE = lambda v: isinstance(v, str) and len(v) <= 320         # noqa: E731
 _OBJET = lambda v: isinstance(v, dict)       # noqa: E731
 _LISTE = lambda v: isinstance(v, list)       # noqa: E731
 
@@ -25,7 +28,6 @@ _LISTE = lambda v: isinstance(v, list)       # noqa: E731
 COMMANDES = {
     "maison_vue": {},
     "maison_plan": {},
-    "maison_fond": {},
     "maison_action": {"id": _TEXTE, "action": lambda v: v in ("basculer", "regler"), "quoi": lambda v: v in ("niveau", "blanc", "couleur"),
                       "valeur": _NOMBRE, "confirme": _TEXTE},
     "maison_ambiance": {"id": _TEXTE, "confirme": _TEXTE},
@@ -34,6 +36,18 @@ COMMANDES = {
                       "code": lambda v: isinstance(v, str) and 4 <= len(v) <= 12 and v.isascii() and v.isdigit()},
     "maison_appareils": {},
     "ouvrir_page": {"vers": lambda v: isinstance(v, str) and re.fullmatch(r"[a-z]{3,12}", v) is not None},
+    # Les onglets « Sécurité » et « Son ».
+    "maison_securite": {},
+    "maison_camera": {},
+    "maison_camera_regler": {"position": _TEXTE, "masquee": _OUI_NON, "confirme": _TEXTE},
+    "maison_photo": {},
+    "maison_musique": {"lecteur": _TEXTE},
+    "maison_musique_image": {"image": _TEXTE, "lecteur": _TEXTE, "v": _TEXTE},
+    "maison_musique_liste": {"type": lambda v: v in ("playlist", "album", "radio"), "q": _TEXTE},
+    "maison_musique_agir": {"geste": _MOT, "lecteur": _TEXTE, "avec": _TEXTE, "uri": _ADRESSE, "type": _MOT, "valeur": _NOMBRE},
+    "maison_son": {},
+    "maison_son_agir": {"geste": lambda v: v in ("volume", "muet", "bluetooth"), "cible": lambda v: v in ("tele", "igor"), "valeur": _NOMBRE, "muet": _OUI_NON,
+                        "action": _MOT, "appareil": _TEXTE},
     "maison_placer": {"rev": _TEXTE, "emplacements": _OBJET, "meubles": _LISTE},
 }
 

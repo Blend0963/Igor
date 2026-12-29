@@ -1,3 +1,17 @@
+## 0.125.0 — La page Maison du portable : la sécurité et le son
+
+Le cœur d'Igor et le bureau du portable : mettez les deux à jour.
+
+- **Un onglet Sécurité complet** : la caméra en grand, qui se renouvelle environ une fois par seconde, sa position, « Prendre une photo » (rangée dans Images/Caméra) et « Masquer la caméra ». À côté, l'alarme, les détecteurs, la porte et ce qui s'est passé aujourd'hui. Quand l'alarme sonne, sa carte devient rouge.
+- **L'alarme s'arme d'un clic.** La désarmer demande toujours son code, comme au téléphone.
+- **Si votre alarme n'est qu'un interrupteur** (réglage « ce qui dit si elle est armée »), l'éteindre, c'est désarmer. Vos appareils ne peuvent plus le faire sans le code, ni directement, ni par un groupe, ni par une scène. Au mur, clé présente, et dans une conversation, Igor demande une confirmation. Un script ou une automatisation que vous avez écrits gardent leur effet.
+- **Une ambiance qui touche à l'alarme** ne se lance pas depuis le PC tant que l'alarme est armée.
+- **Un nouvel onglet Son** : la musique en cours avec sa pochette, la recherche, vos playlists, albums et radios de Music Assistant. Les volumes de la musique, de la télé et d'Igor sont séparés, sans volume général. Les enceintes se groupent, et le Bluetooth se connecte d'ici. Igor ne fait jouer que des éléments de Music Assistant, jamais une adresse Internet donnée à la place.
+- **La caméra reste discrète** : son image n'est demandée que lorsque l'onglet est affiché, et jamais écran verrouillé. Masquée, ni le PC ni les applications n'en montrent d'image. L'afficher de nouveau demande une confirmation. « Direct » disparaît dès que l'image a plus de trois secondes.
+- **Plus de quartier dessiné sous le plan 3D de la maison** : il n'apportait rien. Les cartes d'Explorer et de la page Téléphone ne changent pas.
+- **À faire une fois** : dans les Réglages d'Igor, choisissez l'alarme, la caméra et les détecteurs. Pour le son et pour désarmer, le rôle du PC doit avoir les droits `son` et `disarm`.
+- **Ce qui est essayé, et ce qui ne l'est pas** : les deux onglets face à une maison inventée. Pas encore : votre vraie caméra, votre vraie alarme, Music Assistant et vos enceintes.
+
 ## 0.124.0 — Le portable : la même carte que le téléphone, et des conversations complètes
 
 Le cœur d'Igor et le bureau du portable : mettez les deux à jour.

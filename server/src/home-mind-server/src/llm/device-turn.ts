@@ -21,6 +21,7 @@
  * input_boolean): the owner names such things in DEVICE_PROTECTED_ENTITIES,
  * and no device turn touches them, whatever the role says.
  */
+import { avecAlarme } from "./alarme-interrupteur.js";
 
 const ID = /^[a-z_]+\.[a-z0-9_]+$/;
 
@@ -73,7 +74,7 @@ let protegeesEnVigueur: ReadonlySet<string> = parseProtected(process.env.DEVICE_
 export function setProtegeesEnVigueur(s: ReadonlySet<string>): void {
   protegeesEnVigueur = s;
 }
-export const protegeesActuelles = (): ReadonlySet<string> => protegeesEnVigueur;
+export const protegeesActuelles = (): ReadonlySet<string> => avecAlarme(protegeesEnVigueur);
 
 function ids(value: unknown): string[] {
   const list = Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : value === undefined || value === null ? [] : [value];

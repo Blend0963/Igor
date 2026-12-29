@@ -1,18 +1,20 @@
 // La fenêtre « Maison » (croquis 226, variante A), tout ce qui entoure le plan : la colonne des pages, les onglets
-// (Maison, Lumières, Volets, Chauffage, Sécurité), les pièces en haut, les commandes de la pièce choisie à droite,
+// (Maison, Lumières, Volets, Chauffage, Son, Sécurité), les pièces en haut, les commandes de la pièce choisie à droite,
 // les ambiances en bas. Ce fichier ne parle pas au pont : il passe par `A.basculer`, `A.regler`, `A.agir` (app.js),
 // qui gardent chaque commande. Choisir un onglet ou une pièce ne commande jamais rien.
 window.IgorCommandes = function (A) {
   "use strict";
   var D = A.D, el = D.el, icone = D.icone, E = A.E, $ = A.$, F = window.IgorFondre;
-  var ONGLETS = [["maison", "Maison"], ["lumieres", "Lumières"], ["volets", "Volets"], ["chauffage", "Chauffage"], ["securite", "Sécurité"]];
+  var ONGLETS = [["maison", "Maison"], ["lumieres", "Lumières"], ["volets", "Volets"], ["chauffage", "Chauffage"], ["son", "Son"], ["securite", "Sécurité"]];
   var TYPE = { lumieres: "lampe", volets: "volet", chauffage: "thermo" };
   var VIDES = { maison: "Aucun appareil", lumieres: "Aucune lumière", volets: "Aucun volet", chauffage: "Aucun chauffage" };
   // Les pages d'Igor sont une AUTRE fenêtre, cloisonnée à part : la colonne en demande l'ouverture au service, par son nom.
   var PAGES = [["maison", "Maison", "maison"], ["lieu", "Explorer", "explorer"], ["mobile", "Téléphone", "telephone"], ["bulle", "Conversations", "fils"], ["agenda", "Agenda", "agenda"], ["notes", "Notes", "notes"], ["cloche", "Rappels", "rappels"], ["courbe", "Bourse", "bourse"], ["journal", "Actualités", "actualites"], ["souvenir", "Mémoire", "memoire"], ["euro", "Coûts", "couts"], ["reglages", "Réglages", "reglages"]];
 
   // ----- les filtres -----
-  // Un appareil est-il montré par l'onglet choisi ? (« Sécurité » : l'alarme et les serrures, aucun appareil du plan.)
+  // « Son » (son.js) et « Sécurité » (securite.js) prennent toute la place : ni plan, ni pièces, ni rangée du bas.
+  function salon() { return !!E.vue && !A.placer.actif() && (E.onglet === "son" || E.onglet === "securite"); }
+  // Un appareil est-il montré par l'onglet choisi ?
   function garde(t) { return E.onglet === "maison" ? true : TYPE[E.onglet] === t.type; }
   // Et sur le plan : par l'onglet, et par la pièce choisie.
   function montre(id) {
@@ -57,7 +59,7 @@ window.IgorCommandes = function (A) {
   }
   var poserPave = null;
   function rendrePieces() {
-    $("pieces").hidden = !E.vue || seule();
+    $("pieces").hidden = !E.vue || seule() || salon();
     var temps = !seule() ? [] : [E.vue.pieces[0] && E.vue.pieces[0].temperature !== null ? D.degres(E.vue.pieces[0].temperature) : "", E.vue.dehors !== null ? "Dehors " + D.degres(E.vue.dehors) : ""].filter(Boolean);
     $("temps").textContent = E.fraiche && !A.placer.actif() ? temps.join(" · ") : "";
     F.enfants($("pieces"), remplirPieces);
@@ -90,12 +92,6 @@ window.IgorCommandes = function (A) {
     return n;
   }
   function tuiles(liste) { var g = el("div", "tus"); liste.forEach(function (t) { g.appendChild(tuile(t)); }); return g; }
-  function etatFixe(nom, picto, etat, faire, ton) {
-    var corps = el(faire ? "button" : "div", "nom", null, el("b", "", nom), el("span", ton || "", etat));
-    if (faire) { corps.type = "button"; corps.disabled = !A.peutAgir(); corps.onclick = faire; }
-    var n = el("div", "tu", null, el("div", "tp", null, icone(picto)), corps); n.dataset.cle = "f:" + nom;
-    return n;
-  }
   // Ce qui demande l'attention garde sa couleur : l'alarme qui sonne, une porte ouverte.
   function tonAlarme() { return E.fraiche && E.vue.securite.alarme && E.vue.securite.alarme.etat === "declenchee" ? "danger" : ""; }
   function tonSerrure(s) { return E.fraiche && s.etat === "ouverte" ? "ouverte" : ""; }
@@ -113,24 +109,14 @@ window.IgorCommandes = function (A) {
   function entete(c, titre, bout) { c.appendChild(el("div", "ct", null, el("b", "", titre), bout)); }
   function rendreCote() {
     if (E.glisse) return;
-    $("cote").hidden = !E.vue || A.placer.actif();
+    $("cote").hidden = !E.vue || A.placer.actif() || salon();
     F.enfants($("cote"), remplirCote);
   }
   function remplirCote(c) {
-    if (!E.vue || A.placer.actif()) return;
+    if (!E.vue || A.placer.actif() || salon()) return;
     // Un autre onglet, une autre pièce : une autre liste, qui arrive ; la même : ses tuiles restent en place (et le défilement).
     var corps = el("div", "defile"); corps.dataset.cle = E.onglet + E.piece;
     var une = seule(), piece = E.piece === null ? null : E.vue.pieces[E.piece], sans = !E.plan || !A.moteur;
-    if (E.onglet === "securite") {
-      var a = A.alarme.etat(), fixes = [];
-      if (a) fixes.push(etatFixe("Alarme", "bouclier", a, A.alarme.basculer, tonAlarme()));
-      E.vue.securite.serrures.forEach(function (s) { fixes.push(etatFixe(s.nom, "cadenas", serrure(s), null, tonSerrure(s))); });
-      if (!une) entete(c, "Sécurité");
-      c.appendChild(corps);
-      if (!fixes.length) corps.appendChild(el("p", "rien", "Aucun appareil"));
-      else { var g = el("div", "tus"); fixes.forEach(function (n) { g.appendChild(n); }); corps.appendChild(g); }
-      return;
-    }
     var liste = (piece ? piece.tuiles : A.toutes()).filter(garde), eteindre = null;
     if (piece) {
       if (A.peutAgir() && (E.onglet === "maison" || E.onglet === "lumieres") && piece.tuiles.some(function (t) { return t.type === "lampe" && t.actif && joignable(t); })) {
@@ -165,7 +151,7 @@ window.IgorCommandes = function (A) {
     g.dataset.cle = picto + ":" + nom; bas.appendChild(g);
   }
   function rendreGestes() {
-    $("gestes").hidden = !E.vue || A.placer.actif();
+    $("gestes").hidden = !E.vue || A.placer.actif() || salon();
     $("gestes").className = A.peutAgir() ? "" : "peu";
     F.enfants($("gestes"), remplirGestes);
   }
@@ -189,8 +175,9 @@ window.IgorCommandes = function (A) {
 
   function rendre() {
     var sans = !!E.vue && !A.placer.actif() && (!E.plan || !A.moteur);
-    $("zone").className = (sans ? "sansplan" : "") + (A.placer.actif() ? " placer" : "") + (seule() ? " une" : "");
+    $("zone").className = (sans ? "sansplan" : "") + (A.placer.actif() ? " placer" : "") + (seule() ? " une" : "") + (salon() ? " salon" : "");
+    $("salon").hidden = !salon();
     rendreMenu(); rendreOnglets(); rendrePieces(); rendreCote(); rendreGestes();
   }
-  return { rendre: rendre, seule: seule, montre: montre, bouton: bouton, joignable: joignable };
+  return { rendre: rendre, salon: salon, serrure: serrure, seule: seule, montre: montre, bouton: bouton, joignable: joignable };
 };

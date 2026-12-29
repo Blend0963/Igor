@@ -84,6 +84,7 @@ import { IgorAutoradio } from "./igor-autoradio.js";
 import { appDeviceRoutes } from "./app-devices.js";
 import { ANSWER_MAX_BYTES, type PhoneBridge } from "./phone-bridge.js";
 import { forwardTo, GEO_MAX_BODY, geoPath, type GeoRelay } from "./geo-relay.js";
+import { alarmeInterrupteur, avecAlarme, desarmerait } from "../llm/alarme-interrupteur.js";
 import { appReadRoutes } from "./app-read.js";
 import { appSourceRoutes } from "./app-sources.js";
 import { appSettingsRoutes, KEYS_MAX_BODY } from "./settings-keys.js";
@@ -122,6 +123,7 @@ import { appBureauFondRoutes } from "./app-bureau-fond.js";
 import { appBureauExplorerRoutes } from "./app-bureau-explorer.js";
 import { appBureauMaisonVueRoutes } from "./app-bureau-maison-vue.js";
 import { appBureauMaisonGestesRoutes } from "./app-bureau-maison-gestes.js";
+import { alarmeChoisie, appBureauSecuriteRoutes, cameraMasquee, masqueChoisi, type ReglagesSecurite } from "./app-bureau-securite.js";
 import type { PersoMaison } from "./mur/maison-perso.js";
 import { appBureauConversationRoutes } from "./app-bureau-conversation.js";
 import { appBureauVoixRoutes, VOIX_MAX_OCTETS } from "./app-bureau-voix.js";
@@ -235,6 +237,8 @@ export interface AppOptions {
   maj?: MajOptions;
   /** Quelques mots sur un lieu touché (llm/phrase-lieu.ts) ; sans elle, /igor/lieu n'existe pas. */
   lieu?: PhraseLieu;
+  /** L'alarme et la caméra choisies dans les Réglages d'Igor (site/app-bureau-securite.ts). */
+  securite?: ReglagesSecurite;
   /** La reconnaissance musicale (musique/service.ts) ; sans elle, /igor/musique répond 503 `non_reglee`. */
   musique?: Musique;
   /**
@@ -507,6 +511,9 @@ export function createAppRouter(options: AppOptions): Router {
     return deviceReach(role, shown, options.protectedEntities);
   };
 
+  /** L'alarme des Réglages quand elle n'est qu'un interrupteur : l'éteindre demande le code. */
+  const interrupteurAlarme = (): string | undefined => alarmeInterrupteur(alarmeChoisie(options.securite).armee ?? "");
+
   /** The favourites its views offer, read now (a failure to read them offers none). */
   const favoritesOf = async (role: Role): Promise<Set<string>> =>
     options.dashboards ? await options.dashboards().then((d) => favoritesShown(d, role)).catch(() => new Set<string>()) : new Set<string>();
@@ -585,8 +592,11 @@ export function createAppRouter(options: AppOptions): Router {
     const isUpdate = service.startsWith("update.") || entities.some((e) => e.startsWith("update."));
     // Le mur : la confirmation des actions lourdes n'existe que dans sa session (site/mur/service-confirme.ts,
     // pieces/agir-routes.ts) ; à cette porte signée, une action lourde est refusée, `confirme` ou non.
-    const lourdAuMur = !!req.role!.wall && questionLourde({ service, entites: entities, protegees: options.protectedEntities }) !== undefined;
-    if (isUpdate || lourdAuMur || NO_DISARM.test(service) || (!isFavorite && !(await reachOf(req.role!)).mayCall(service, entities))) {
+    const lourdAuMur = !!req.role!.wall && questionLourde({ service, entites: entities, protegees: avecAlarme(options.protectedEntities, interrupteurAlarme()) }) !== undefined;
+    // L'alarme choisie dans les Réglages peut n'être qu'un interrupteur : l'éteindre, c'est désarmer. Par ici, on ne fait que l'allumer.
+    // Ni directement, ni par un groupe, une scène ou des données qui la nomment (llm/alarme-interrupteur.ts) ; illisible : refusé.
+    const desarme = await desarmerait({ service, ids: entities, data }, () => options.ha.states(), interrupteurAlarme()).catch(() => true);
+    if (isUpdate || lourdAuMur || desarme || NO_DISARM.test(service) || (!isFavorite && !(await reachOf(req.role!)).mayCall(service, entities))) {
       log(`[app] ${who}: REFUSED ${service} on ${entities.join(",") || "(no entity)"}`);
       res.status(403).json({ error: "not allowed" });
       return;
@@ -1081,7 +1091,7 @@ export function createAppRouter(options: AppOptions): Router {
 
   appSttDirectRoutes(router, { ...(options.sttDirect ? { direct: options.sttDirect } : {}), bodyOf: (req) => object(req), bytesOf: bytes });
 
-  appReadRoutes(router, { ha: options.ha, ask: options.ask, dashboards: options.dashboards, reach: reachOf, bodyOf: (req) => object(req), log, now });
+  appReadRoutes(router, { ha: options.ha, ask: options.ask, dashboards: options.dashboards, reach: reachOf, bodyOf: (req) => object(req), log, now, masquee: (id, etats) => cameraMasquee(options.securite, id, etats) });
   // Les sources affichées d'un lecteur, sur ses tuiles (site/app-sources.ts) : pour tout appareil qui le commande.
   appSourceRoutes(router, { ha: options.ha, dashboards: options.dashboards, editor: options.editor, reach: reachOf, bodyOf: (req) => object(req), log, now });
 
@@ -1138,12 +1148,15 @@ export function createAppRouter(options: AppOptions): Router {
 
   appPhoneRoutes(router, { phone: options.phone, bodyOf: (req) => object(req), log, now });
   appBureauRoutes(router, { bureau: options.bureau, bodyOf: (req) => object(req), log });
+  // L'interrupteur de l'alarme et le masque de la caméra : à l'onglet « Sécurité » seulement, jamais des tuiles.
+  const reserveesSecurite = (): ReadonlySet<string> => new Set([interrupteurAlarme(), masqueChoisi(options.securite)].filter((x): x is string => !!x));
   // La maison et la voix du PC : après le refus de rôle posé par appBureauRoutes.
-  const outilsMaison = appBureauMaisonRoutes(router, { bureau: options.bureau, ha: options.ha, ask: options.ask, reach: reachOf, protegees: options.protectedEntities, bodyOf: (req) => object(req), log, now });
+  const outilsMaison = appBureauMaisonRoutes(router, { bureau: options.bureau, ha: options.ha, ask: options.ask, reach: reachOf, protegees: options.protectedEntities, reservees: reserveesSecurite, bodyOf: (req) => object(req), log, now });
   // La fenêtre « Maison » : au PC administrateur seulement (vue, ambiances, tout éteindre, armer l'alarme). Aucune route pour la serrure.
   const fenetreMaison = {
     outils: outilsMaison, ha: options.ha, reach: reachOf, protegees: options.protectedEntities, perso: options.persoMaison,
     bloque: (id: string) => (options.devices.list().find((d) => d.id === id)?.wrongDisarm ?? 0) >= DISARM_TRIES,
+    alarme: () => alarmeChoisie(options.securite),
   };
   appBureauMaisonVueRoutes(router, fenetreMaison);
   appBureauFondRoutes(router, { ha: options.ha, geo: options.geo, outils: fenetreMaison.outils, now });
@@ -1152,6 +1165,7 @@ export function createAppRouter(options: AppOptions): Router {
     ...(options.messages ? { destination: (owner, d) => options.messages!.destination(owner, d) } : {}),
   });
   appBureauMaisonGestesRoutes(router, { ...fenetreMaison, bodyOf: (req) => object(req), log });
+  appBureauSecuriteRoutes(router, { ...fenetreMaison, reglages: options.securite, bodyOf: (req) => object(req), log, now });
   appBureauConversationRoutes(router, { conversations: options.conversations, devices: options.devices, roles: options.roles, log });
   appBureauVoixRoutes(router, { bureau: options.bureau, transcribe: options.transcribe, bytesOf: bytes, log });
   appGuidageRoutes(router, { guidage, ...(traces ? { traces, leLong: leLongAutoradio } : {}), bodyOf: (req) => object(req), log });

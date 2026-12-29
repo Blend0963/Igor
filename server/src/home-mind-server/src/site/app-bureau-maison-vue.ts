@@ -85,16 +85,28 @@ const lisible = (reach: DeviceReach, protegees: ReadonlySet<string> | undefined,
   ID.test(id) && id.length <= ID_MAX && domaine(id) === dom && !protegees?.has(id) && reach.mayRead(id);
 const parId = (a: SiteState, b: SiteState): number => (a.entity_id < b.entity_id ? -1 : a.entity_id > b.entity_id ? 1 : 0);
 
-export interface Lecture { reach: DeviceReach; etats: readonly SiteState[]; protegees?: ReadonlySet<string> }
+/** L'alarme choisie dans les Réglages : `armee` dit si elle veille (et s'arme), `sonne` dit qu'elle s'est déclenchée. */
+export interface AlarmeChoisie { armee?: string; sonne?: string }
+export interface Lecture { reach: DeviceReach; etats: readonly SiteState[]; protegees?: ReadonlySet<string>; alarme?: AlarmeChoisie }
+/** Une alarme qui n'est qu'un interrupteur n'a qu'une façon d'être armée : elle se dit « absence ». */
+export const ARMER_INTERRUPTEUR = "input_boolean.turn_on";
 
 /**
  * L'alarme de la maison pour ce rôle : la première centrale qu'il lit (hors entités protégées), et ce qu'il peut
  * en faire. `id` ne sort jamais du site. `peutDesarmer` : le rôle porte `disarm` et l'appareil n'est pas bloqué.
  */
 export function alarmeVue(l: Lecture, peutDesarmer: boolean): { id: string; alarme: Alarme } | undefined {
-  const s = l.etats.filter((x) => lisible(l.reach, l.protegees, "alarm_control_panel", x.entity_id)).sort(parId)[0];
+  // Celle des Réglages d'abord, même protégée ailleurs (le propriétaire l'a désignée) ; sinon la première centrale lue.
+  const choisie = l.alarme?.armee ?? (l.alarme?.sonne?.startsWith("alarm_control_panel.") ? l.alarme.sonne : undefined);
+  const s = choisie ? l.etats.find((x) => x.entity_id === choisie && l.reach.mayRead(choisie)) : l.etats.filter((x) => lisible(l.reach, l.protegees, "alarm_control_panel", x.entity_id)).sort(parId)[0];
   if (!s) return undefined;
-  const etat: Alarme["etat"] = s.state === "disarmed" ? "desarmee" : /^armed_[a-z_]{1,30}$/.test(s.state) ? "armee" : s.state === "arming" || s.state === "pending" || s.state === "disarming" ? "en_cours" : s.state === "triggered" ? "declenchee" : "inconnue";
+  const alerte = l.alarme?.sonne && l.reach.mayRead(l.alarme.sonne) ? l.etats.find((x) => x.entity_id === l.alarme!.sonne)?.state : undefined;
+  const sonne = alerte === "triggered" || (alerte === "on" && l.alarme?.sonne !== s.entity_id);
+  if (s.entity_id.startsWith("input_boolean.")) {
+    const etat: Alarme["etat"] = sonne ? "declenchee" : s.state === "on" ? "armee" : s.state === "off" ? "desarmee" : "inconnue";
+    return { id: s.entity_id, alarme: { etat, mode: null, modes: etat !== "inconnue" && l.reach.mayCall(ARMER_INTERRUPTEUR, [s.entity_id]) ? ["absence"] : [], desarmable: peutDesarmer && etat !== "desarmee" } };
+  }
+  const etat: Alarme["etat"] = sonne ? "declenchee" : s.state === "disarmed" ? "desarmee" : /^armed_[a-z_]{1,30}$/.test(s.state) ? "armee" : s.state === "arming" || s.state === "pending" || s.state === "disarming" ? "en_cours" : s.state === "triggered" ? "declenchee" : "inconnue";
   const bits = nombre(s.attributes?.supported_features) ?? 0;
   // On arme d'ici sans code : une centrale qui demande son code pour armer n'offre aucun mode.
   const armable = etat !== "inconnue" && s.attributes?.code_arm_required !== true;
@@ -130,6 +142,8 @@ export interface AppBureauMaisonVueOptions {
   perso?: () => PersoMaison;
   /** Vrai : trois codes faux ont bloqué le désarmement sur cet appareil. */
   bloque: (appareil: string) => boolean;
+  /** L'alarme choisie dans les Réglages d'Igor (`alarme_armee`, `alarme_entite`), relue à chaque fois. */
+  alarme?: () => AlarmeChoisie;
 }
 
 /** À brancher après `appBureauMaisonRoutes`. */
@@ -145,7 +159,7 @@ export function appBureauMaisonVueRoutes(router: Router, options: AppBureauMaiso
     try {
       const [reach, etats, reg] = await Promise.all([options.reach(role), options.ha.states(), o.registre()]);
       const perso = options.perso?.() ?? {};
-      const l: Lecture = { reach, etats, protegees: options.protegees };
+      const l: Lecture = { reach, etats, protegees: options.protegees, alarme: options.alarme?.() };
       const noms = o.nomsDesPieces(reg);
       const etatDe = new Map(etats.map((s) => [s.entity_id, s]));
 

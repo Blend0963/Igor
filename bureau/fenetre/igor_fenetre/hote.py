@@ -38,8 +38,8 @@ VIDE = QUrl("igor://maison/vide.html")
 # La table fixe : ce que le schéma interne sert, et rien d'autre. Le dernier vient de Qt lui-même (le pont, côté page).
 FICHIERS = {
     "/index.html": "text/html", "/vide.html": "text/html", "/style.css": "text/css",
-    "/donnees.js": "text/javascript", "/maquette.js": "text/javascript", "/placer.js": "text/javascript", "/fondre.js": "text/javascript", "/fond.js": "text/javascript",
-    "/alarme.js": "text/javascript", "/commandes.js": "text/javascript", "/app.js": "text/javascript", "/qwebchannel.js": "text/javascript",
+    "/donnees.js": "text/javascript", "/maquette.js": "text/javascript", "/placer.js": "text/javascript", "/fondre.js": "text/javascript",
+    "/alarme.js": "text/javascript", "/images.js": "text/javascript", "/securite.js": "text/javascript", "/son.js": "text/javascript", "/commandes.js": "text/javascript", "/app.js": "text/javascript", "/qwebchannel.js": "text/javascript",
 }
 POLITIQUE = (b"default-src 'none'; script-src igor://maison; style-src igor://maison; img-src igor://maison; font-src igor://maison; "
              b"connect-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'")

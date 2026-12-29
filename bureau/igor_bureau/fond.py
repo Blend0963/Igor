@@ -1,4 +1,4 @@
-"""Le fond de carte (page « Maison » et position du téléphone) : le dessin du quartier rendu par le site, en mètres autour
+"""Le fond de carte (position du téléphone) : le dessin du quartier rendu par le site, en mètres autour
 du point, réduit à sa forme avant d'atteindre une page. Des nombres entiers bornés et des noms de rues, rien d'autre ;
 aucune coordonnée géographique n'y est. Rien n'est gardé ici."""
 import re

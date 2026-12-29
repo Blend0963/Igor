@@ -327,7 +327,7 @@ Le rôle dit ce que ce PC a le droit de demander à Igor. Le site ne crée pas d
 **Le PC administrateur** : il fait presque tout ce que fait le téléphone (vos fils de discussion, Igor Code compris, toute la maison, la voix, les pages d'administration).
 
 ```json
-{ "name": "pc", "device": true, "bureau": true, "admin": true, "talk": true, "notify": true,
+{ "name": "pc", "device": true, "bureau": true, "admin": true, "talk": true, "notify": true, "son": true, "disarm": true,
   "read": ["*"], "call": [{ "services": ["*"], "entities": ["*"], "bare": true }] }
 ```
 

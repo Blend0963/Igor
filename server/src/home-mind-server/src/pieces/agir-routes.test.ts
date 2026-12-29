@@ -10,7 +10,8 @@ import { parseRoles, type Role } from "../site/roles.js";
 import type { Device } from "../site/devices.js";
 import { deviceReach } from "../site/app-router.js";
 import { JetonsAction, type Acteur } from "./actions.js";
-import { mountAgir } from "./agir-routes.js";
+import { brancherAlarme } from "../llm/alarme-interrupteur.js";
+import { agirSurJeton, mountAgir } from "./agir-routes.js";
 import { setPiecesAcces } from "./demande.js";
 import { fabriqueJetons } from "../site/mur/jetons-mur.js";
 import { jetonsAppareil } from "../site/mur/maison.js";
@@ -281,6 +282,22 @@ describe("POST /pieces/agir", () => {
     const lampe = m.jetons.creer({ acteur, libelle: "x", outil: "call_service", arguments: allumer });
     expect((await m.poster("/app/pieces/agir", { jeton: lampe }, { "x-test-device": MUR })).status).toBe(200);
     expect(m.appels).toEqual(["light.turn_on light.salon"]);
+  });
+
+  it("l'alarme qui n'est qu'un interrupteur : le bouton ⚡ d'un appareil, même administrateur, ne l'éteint pas ; au mur, une question", async () => {
+    brancherAlarme(() => "input_boolean.veille");
+    try {
+      const partis: string[] = [], lignes: string[] = [], jetons = new JetonsAction();
+      const ha = { call: async (d: string, n: string) => { partis.push(`${d}.${n}`); return []; }, states: async () => [{ entity_id: "input_boolean.veille", state: "on", attributes: {} }] };
+      const toucher = (porte: "app" | "mur") => {
+        const acteur: Acteur = { porte, personne: "camille", role: "x", appareil: TEL };
+        const jeton = jetons.creer({ acteur, libelle: "x", outil: "call_service", arguments: { domain: "input_boolean", service: "turn_off", entity_id: ["input_boolean.veille"] } });
+        return agirSurJeton({ ha, log: (l) => lignes.push(l) }, jetons, { acteur, qui: "x", droits: { peutAppeler: () => true, son: false }, lisible: () => true }, { jeton });
+      };
+      expect((await toucher("app")).status).toBe(403); expect(lignes.join()).toContain("demande son code");
+      expect((await toucher("mur")).body).toHaveProperty("confirmer");
+      expect(partis).toEqual([]);
+    } finally { brancherAlarme(() => undefined); }
   });
 
   it("M-2 : GET /pieces/meteo refusé à un appareil verrouillé (clé retirée) ou sans lecture", async () => {

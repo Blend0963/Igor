@@ -88,7 +88,7 @@ def test_la_page_ne_charge_rien_et_n_interprete_rien():
     html = (PAGE / "index.html").read_text()
     assert "default-src 'none'" in html and "connect-src 'none'" in html and "unsafe" not in html
     assert not re.search(r"<script(?![^>]*\bsrc=)[^>]*>", html) and not re.search(r"\son\w+\s*=", html) and "style=" not in html
-    assert set(re.findall(r'(?:src|href)="([^"]+)"', html)) == {"style.css", "qwebchannel.js", "donnees.js", "maquette.js", "fondre.js", "fond.js", "placer.js", "alarme.js", "commandes.js", "app.js"}
+    assert set(re.findall(r'(?:src|href)="([^"]+)"', html)) == {"style.css", "qwebchannel.js", "donnees.js", "maquette.js", "fondre.js", "placer.js", "images.js", "alarme.js", "securite.js", "son.js", "commandes.js", "app.js"}
     for fichier in list(PAGE.glob("*.js")) + list(PAGE.glob("*.css")) + list(PAGE.glob("*.html")):
         texte = fichier.read_text().replace('"http://www.w3.org/2000/svg"', '"NS_SVG"')      # un nom d'espace, jamais chargé
         code = "\n".join(l.split("//", 1)[0] for l in texte.splitlines()) if fichier.suffix == ".js" else texte

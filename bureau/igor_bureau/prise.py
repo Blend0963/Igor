@@ -41,7 +41,6 @@ dernière porte toujours `ok` (vrai ou faux, avec `erreur`), puis la connexion s
 La fenêtre « Maison » (igor-fenetre, PC administrateur ; écran verrouillé : `verrouille` pour toutes) :
     {"commande":"maison_vue"}                             -> {"ok":true,"fraiche":bool,"a":ms|null,"vue":Vue|null}   (pas fraîche : la dernière
                                                              vue, gardée en mémoire seulement ; `hors_tunnel` dit la pause du coupe-circuit)
-    {"commande":"maison_fond"}                            -> {"ok":true,"fond":{rayon,eau,vert,bati,routes}|null}   (en mètres autour de la maison)
     {"commande":"maison_plan"}                            -> {"ok":true,"fraiche":bool,"plan":Plan|null,"rev":"…"|null,"modifiable":bool}
     {"commande":"maison_action","id","action","quoi"?,"valeur"?,"confirme"?} -> {"ok":true,"tuile":Tuile|null}
                                                              (quoi : niveau 0 à 100, blanc en kelvins, couleur 0 à 6)
@@ -52,6 +51,17 @@ La fenêtre « Maison » (igor-fenetre, PC administrateur ; écran verrouillé :
                                                              (4 à 12 chiffres ; jamais gardé, jamais journalisé)
     {"commande":"maison_appareils"}                       -> {"ok":true,"appareils":[{"id","nom","type"}]}
     {"commande":"maison_placer","rev":"…","emplacements":{id:{x,y,z}|null},"meubles":[{"m","b","boite":[x0,y0,x1,y1]}]} -> {"ok":true,"rev":"…"|null}
+    {"commande":"maison_securite"}                        -> {"ok":true,"securite":{"alarme","depuis","camera","detecteurs","journal"}}   (salon.py)
+    {"commande":"maison_camera"}                          -> {"ok":true,"type":"image/jpeg|png","image":"<base 64>"} ; `masquee`, `aucune_camera`
+    {"commande":"maison_camera_regler","position":"…"} ou {…,"masquee":bool,"confirme"?} -> {"ok":true}
+    {"commande":"maison_photo"}                           -> {"ok":true} ; `photo_impossible`   (le service lit l'image et la pose, photos.py)
+    {"commande":"maison_musique","lecteur"?}              -> {"ok":true,"musique":{"etat","lecteurs"}} ; `non_regle`
+    {"commande":"maison_musique_image","image":"…"} ou {…,"lecteur","v"} -> comme maison_camera
+    {"commande":"maison_musique_liste","type":"playlist|album|radio"}    -> {"ok":true,"elements":[…]}
+    {"commande":"maison_musique_liste","q":"…"}           -> {"ok":true,"trouve":{"titres","albums","artistes","playlists","radios"}}
+    {"commande":"maison_musique_agir","geste","lecteur",…} -> {"ok":true}   (geste_musique : lecture, volume, jouer, joindre, favori…)
+    {"commande":"maison_son"}                             -> {"ok":true,"son":{"muet","tele","igor","bluetooth"}}
+    {"commande":"maison_son_agir","geste","…"}            -> idem   (geste_son : volume de la télé ou d'Igor, muet, Bluetooth)
     {"commande":"ouvrir_page","vers":"<page>"}            -> {"ok":true}   (l'autre fenêtre : une page d'ici, « maison » depuis les pages ;
                                                              le service ne lance rien, la surcouche ouvre)
 Vue, Alarme : maison.py (`vue_propre`) ; Plan : plan.py (`plan_propre`, la forme de site/mur/plan.ts).

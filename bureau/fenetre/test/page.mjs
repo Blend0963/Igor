@@ -1,133 +1,7 @@
-// Essai de la page embarquée de la fenêtre « Maison », dans Chromium (Playwright), avec un FAUX pont et une maison
-// inventée (maison-fictive.mjs). Le vrai pont (QWebChannel de l'hôte) est remplacé par un faux qui a la même forme :
-// `pont.demander(n, json)`, signaux `repondu`, `session`, `montrer`. La page est servie avec la politique de l'hôte ;
-// toute requête vers autre chose que ses propres fichiers est comptée (il ne doit y en avoir aucune).
+// Essai de la page embarquée de la fenêtre « Maison » : la vue d'ensemble, les gestes, les filtres, l'alarme, « Placer », le
+// hors-ligne, l'écran verrouillé, les tailles. Ses onglets « Sécurité » et « Son » : salon.mjs (les deux peuvent tourner ensemble).
 //   NODE_PATH=$(npm root -g) node bureau/fenetre/test/page.mjs      captures dans bureau/fenetre/banc/captures/
-import { quartier } from "./quartier.mjs";
-import { createRequire } from "node:module";
-import { readFileSync, mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { PLAN, vue, APPAREILS } from "./maison-fictive.mjs";
-const require = createRequire(import.meta.url);
-let chromium;
-try { ({ chromium } = require("playwright")); } catch (e) { console.error("Playwright est absent : npm install -g playwright && npx playwright install chromium ; puis NODE_PATH=$(npm root -g)"); process.exit(2); }
-
-const ici = dirname(fileURLToPath(import.meta.url)), PAGE = join(ici, "..", "page"), SORTIE = join(ici, "..", "banc", "captures");
-// Barlow et Rubik du dépôt, ajoutées pour les captures seulement : sur le portable, ce sont celles du système.
-const POLICES = join(ici, "..", "..", "..", "nives", "rootfs", "opt", "nives", "frontend", "fonts");
-mkdirSync(SORTIE, { recursive: true });
-const TYPES = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8" };
-const POLITIQUE = /POLITIQUE = \(b"([^"]+)"\s+b"([^"]+)"\)/.exec(readFileSync(join(ici, "..", "igor_fenetre", "hote.py"), "utf8"));
-const CSP = (POLITIQUE[1] + POLITIQUE[2]).replaceAll("igor://maison", "'self'");
-const FAUX_PONT = `window.qt = { webChannelTransport: {} };
-window.QWebChannel = function (t, pret) {
-  function signal() { var l = []; var s = function () { var a = arguments; l.forEach(function (f) { f.apply(null, a); }); }; s.connect = function (f) { l.push(f); }; return s; }
-  var pont = { repondu: signal(), session: signal(), montrer: signal(), demander: function (n, texte) { window.__service(texte).then(function (r) { pont.repondu(n, r); }); }, pret: function () { window.__pret = true; } };
-  window.__pont = pont; setTimeout(function () { pret({ objects: { pont: pont } }); }, 0);
-};`;
-
-let rate = 0, passe = 0;
-function check(quoi, ok, detail) { if (ok) passe++; else rate++; console.log((ok ? "  ok   " : "  RATÉ ") + quoi + (ok || detail === undefined ? "" : "  →  " + JSON.stringify(detail))); }
-
-// ----- le faux service : l'état de la maison inventée, et le journal de ce que la page a demandé -----
-function fauxService() {
-  const S = { vue: vue(), plan: JSON.parse(JSON.stringify(PLAN)), rev: "rev-1", modifiable: false, fraiche: true, erreur: null, appels: [], jetons: 0, essais: 3, conflit: false, sansPlan: false };
-  const tuile = (id) => S.vue.pieces.flatMap((p) => p.tuiles).find((x) => x.id === id);
-  S.repondre = (texte) => {
-    const d = JSON.parse(texte);
-    S.appels.push(d);
-    if (S.erreur) return { ok: false, erreur: S.erreur };
-    if (d.commande === "maison_vue") return { ok: true, vue: S.vue, a: Date.parse("2026-12-27T21:04:00"), fraiche: S.fraiche, ...(S.fraiche ? {} : { hors_tunnel: true }) };
-    if (d.commande === "maison_plan") return { ok: true, plan: S.sansPlan ? null : S.plan, rev: S.sansPlan ? null : S.rev, modifiable: S.modifiable && S.fraiche, fraiche: S.fraiche };
-    if (d.commande === "maison_fond") return S.sansFond ? { ok: false, erreur: "erreur" } : { ok: true, fond: QUARTIER };
-    if (d.commande === "ouvrir_page") return { ok: true };
-    if (!S.fraiche) return { ok: false, erreur: "hors_ligne" };
-    if (d.commande === "maison_appareils") return { ok: true, appareils: APPAREILS };
-    if (d.commande === "maison_action") {
-      if (S.refus) return { ok: false, erreur: S.refus };
-      const t = tuile(d.id);
-      if (d.action === "basculer") { t.actif = !t.actif; t.texte = t.actif ? (t.type === "lampe" ? "70 %" : "ouvert") : (t.type === "lampe" ? "éteinte" : "fermé"); t.valeur = t.actif ? 70 : (t.type === "volet" ? 0 : null); }
-      else if (d.quoi === "niveau") { t.valeur = d.valeur; t.actif = d.valeur > 0; t.texte = d.valeur + " %"; }
-      else if (d.quoi === "blanc") t.blanc.k = d.valeur;
-      else if (d.quoi === "couleur") t.couleur = [[255, 60, 50], [255, 140, 30], [255, 210, 60], [70, 210, 110], [50, 200, 210], [70, 120, 255], [170, 90, 255]][d.valeur];
-      return { ok: true, tuile: t };
-    }
-    if (d.commande === "maison_eteindre") { let n = 0; S.vue.pieces.forEach((p) => p.tuiles.forEach((t) => { if (t.type === "lampe" && t.actif) { t.actif = false; t.texte = "éteinte"; n++; } })); return { ok: true, eteintes: n }; }
-    if (d.commande === "maison_ambiance") {
-      if (d.id.startsWith("script.") && d.confirme !== "jeton-" + S.jetons) return { ok: false, erreur: "a_confirmer", question: "Lancer « Cinéma » ?", confirme: "jeton-" + ++S.jetons };
-      return { ok: true };
-    }
-    if (d.commande === "maison_alarme") {
-      const a = S.vue.securite.alarme;
-      if (d.action === "armer") {
-        // Comme le site : toujours deux temps, et un jeton refusé (ici le premier, « périmé ») rend une NOUVELLE question.
-        if (d.confirme !== "jeton-" + S.jetons || S.jetons < 2) return { ok: false, erreur: "a_confirmer", question: "Armer l'alarme, mode " + d.mode + " ?", confirme: "jeton-" + ++S.jetons };
-        a.etat = "armee"; a.mode = d.mode; return { ok: true, alarme: a };
-      }
-      if (S.essais <= 0) return { ok: false, erreur: "bloque" };
-      if (d.code !== "4821") { S.essais--; return { ok: false, erreur: "code_faux", reste: S.essais }; }
-      a.etat = "desarmee"; a.mode = null; return { ok: true };
-    }
-    if (d.commande === "maison_placer") {
-      if (S.conflit || d.rev !== S.rev) return { ok: false, erreur: "conflit" };
-      Object.entries(d.emplacements || {}).forEach(([id, p]) => { if (p) S.plan.emplacements[id] = p; else delete S.plan.emplacements[id]; });
-      (d.meubles || []).forEach((m) => { S.plan.meubles[m.m].boites[m.b].splice(0, 4, ...m.boite); });
-      S.rev = "rev-" + (+S.rev.split("-")[1] + 1);
-      return { ok: true, rev: S.rev };
-    }
-    return { ok: false, erreur: "requete_invalide" };
-  };
-  S.depuis = (n) => S.appels.slice(n).filter((d) => d.commande !== "maison_vue" && d.commande !== "maison_plan" && d.commande !== "maison_fond");
-  return S;
-}
-
-const QUARTIER = process.env.IGOR_QUARTIER ? JSON.parse(readFileSync(process.env.IGOR_QUARTIER, "utf8")) : quartier(450, false);
-const navigateur = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-async function ouvrir(S, taille) {
-  const contexte = await navigateur.newContext({ viewport: taille || { width: 1440, height: 900 }, deviceScaleFactor: 1 });
-  const page = await contexte.newPage(), dehors = [], erreurs = [];
-  await page.route("**/*", (route) => {
-    const u = new URL(route.request().url());
-    if (u.origin !== "http://maison.essai") { dehors.push(u.href); return route.abort(); }
-    const nom = u.pathname.slice(1) || "index.html";
-    if (nom.startsWith("__polices/") && /^__polices\/[a-z0-9-]+\.woff2$/.test(nom)) return route.fulfill({ status: 200, contentType: "font/woff2", body: readFileSync(join(POLICES, nom.slice(10))) });
-    if (nom === "qwebchannel.js") return route.fulfill({ status: 200, contentType: TYPES.js, body: FAUX_PONT, headers: { "Content-Security-Policy": CSP } });
-    if (!/^[a-z]+\.(html|js|css)$/.test(nom)) { dehors.push(u.href); return route.abort(); }
-    let corps; try { corps = readFileSync(join(PAGE, nom)); } catch (e) { dehors.push(u.href); return route.abort(); }
-    route.fulfill({ status: 200, contentType: TYPES[nom.split(".").pop()], body: corps, headers: { "Content-Security-Policy": CSP } });
-  });
-  page.on("pageerror", (e) => erreurs.push(String(e)));
-  page.on("console", (m) => { if (m.type() === "error") erreurs.push(m.text()); });
-  await page.exposeFunction("__service", (texte) => JSON.stringify(S.repondre(texte)));
-  await page.goto("http://maison.essai/index.html");
-  await page.waitForFunction("window.__pret === true");
-    await page.evaluate(async (liste) => { for (const [famille, fichier, poids] of liste) { const f = new FontFace(famille, "url(/__polices/" + fichier + ")", { weight: poids }); document.fonts.add(await f.load()); } },
-      [["Barlow", "barlow-latin-300-normal.woff2", "300"], ["Barlow", "barlow-latin-400-normal.woff2", "400"], ["Barlow", "barlow-latin-500-normal.woff2", "500"], ["Rubik", "rubik-latin-400-normal.woff2", "400"], ["Rubik", "rubik-latin-500-normal.woff2", "500"]]).catch(() => {});
-  return { page, dehors, erreurs, contexte };
-}
-const calme = async (page) => { await page.waitForTimeout(250); await page.evaluate("new Promise((ok) => { let a = -1, n = 0; const m = document.querySelector('#maq canvas'); if (!m) return ok(); const t = setInterval(() => { const b = m.toDataURL().length; n = a === b ? n + 1 : 0; a = b; if (n >= 3) { clearInterval(t); ok(); } }, 250); setTimeout(() => { clearInterval(t); ok(); }, 9000); })"); };
-const capture = async (page, nom) => { await calme(page); await page.screenshot({ path: join(SORTIE, nom) }); console.log("  (capture " + nom + ")"); };
-const pastille = (page, nom) => page.locator('#pastilles .pa[aria-label^="' + nom + '"]');
-const relire = (page) => page.evaluate("document.dispatchEvent(new Event('visibilitychange'))").then(() => page.waitForTimeout(300));
-
-// Rien ne déborde : ni la page en largeur, ni un bloc hors de la fenêtre (sauf dans ce qui défile).
-const deborde = (page) => page.evaluate(() => {
-  const L = document.documentElement.clientWidth, H = document.documentElement.clientHeight, fautes = [];
-  if (document.documentElement.scrollWidth > L + 1) fautes.push("page:" + document.documentElement.scrollWidth);
-  document.querySelectorAll("body *").forEach((e) => {
-    const r = e.getBoundingClientRect(); if (!r.width || !r.height || e.closest("#pastilles")) return;
-    let q = e.parentElement, coupe = false;
-    while (q && q !== document.body) { const s = getComputedStyle(q); if (/auto|scroll|hidden/.test(s.overflowX + s.overflowY)) { coupe = true; break; } q = q.parentElement; }
-    if (!coupe && (r.right > L + 1 || r.bottom > H + 1 || r.left < -1)) fautes.push(e.tagName + "#" + e.id + "." + e.className + ":" + Math.round(r.right) + "x" + Math.round(r.bottom));
-  });
-  // Un nom de bouton ou de tuile coupé se verrait aussi : on compare la largeur du texte à celle de sa boîte.
-  document.querySelectorAll("h1, .ge b, .seg button, .pi b").forEach((e) => { if (e.offsetWidth && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).textOverflow !== "ellipsis") fautes.push("coupé:" + e.textContent); });
-  return fautes.slice(0, 5);
-});
-const onglet = (page, nom) => page.locator("#onglets button", { hasText: nom }).click().then(() => page.waitForTimeout(150));
-const piece = (page, nom) => page.locator("#pieces .pi", { hasText: nom }).click().then(() => page.waitForTimeout(150));
-const tuile = (page, nom) => page.locator("#cote .tu", { hasText: nom });
+import { navigateur, capture, calme, pastille, relire, deborde, onglet, piece, tuile, ouvrir, fauxService, check, finir } from "./outils.mjs";
 
 // ===== 1. la vue d'ensemble =====
 console.log("La vue d'ensemble");
@@ -139,7 +13,7 @@ check("les pièces sont en haut, « Toutes » d'abord, avec leur température (�
 check("les appareils actifs ont une pastille allumée (deux lampes, le volet ouvert, le chevet, le radiateur)", await page.locator("#pastilles .pa.on").count() === 5, await page.locator("#pastilles .pa.on").count());
 check("un nom hostile reste un texte : aucune balise n'est née de lui", await page.locator("img, script:not([src]), iframe").count() === 0 && (await page.locator("#pastilles .pa").evaluateAll((l) => l.map((n) => n.getAttribute("aria-label")))).some((x) => x.startsWith("<img src=x")));
 check("l'angle de départ est celui d'une maquette couchée, en paysage", await page.evaluate("document.querySelector('#maq').clientWidth > document.querySelector('#maq').clientHeight"));
-check("la colonne des pages est celle du croquis ; Maison est la page ouverte, les dix autres des boutons", (await page.locator("#menu .pg").allInnerTexts()).join("|") === "Maison|Téléphone|Conversations|Agenda|Notes|Rappels|Bourse|Actualités|Mémoire|Coûts|Réglages" && await page.locator("#menu button").count() === 10 && await page.locator("#menu div.pg.on").count() === 1);
+check("la colonne des pages est celle du croquis ; Maison est la page ouverte, les onze autres des boutons", (await page.locator("#menu .pg").allInnerTexts()).join("|") === "Maison|Explorer|Téléphone|Conversations|Agenda|Notes|Rappels|Bourse|Actualités|Mémoire|Coûts|Réglages" && await page.locator("#menu button").count() === 11 && await page.locator("#menu div.pg.on").count() === 1);
 {
   const n = S.appels.length;
   await page.locator("#menu .pg", { hasText: "Conversations" }).click();
@@ -154,15 +28,7 @@ check("pas de bouton « Placer » sur un poste sans le droit", await page.locato
 check("rien ne déborde à 1440×900", (await deborde(page)).length === 0, await deborde(page));
 await capture(page, "01-vue-ensemble.png");
 
-// ===== le quartier sous la maquette =====
-const fondPeint = () => page.evaluate(() => { const c = document.querySelector("#fond canvas"); if (!c) return 0; const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 40) n++; return n / (c.width * c.height); });
-check("le quartier est peint sous la maquette, demandé une seule fois et sans rien dire d'autre", await fondPeint() > .2 && JSON.stringify(S.appels.filter((d) => d.commande === "maison_fond")) === '[{"commande":"maison_fond"}]', await fondPeint());
-const avantTour = await page.evaluate(() => document.querySelector("#fond canvas").toDataURL());
-await page.locator("body").press("ArrowLeft"); await calme(page);
-check("il tourne avec elle", await page.evaluate(() => document.querySelector("#fond canvas").toDataURL()) !== avantTour);
-const cout = await page.evaluate(() => { const c = document.querySelector("#fond canvas"), f = { ecran: (x, y) => [.5 + x / 2000, .5 + y / 1400], x: 0, y: 0, parMetre: 3 }; return new Promise((ok) => { let q = null; const vrai = window.IgorFond.peindre; window.IgorFond.peindre = (t, fond, o) => { q = fond; return vrai(t, fond, o); }; dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" })); document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); setTimeout(() => { const a = performance.now(); for (let i = 0; i < 20; i++) { f.x = i; vrai(c, q, f); } c.getContext("2d").getImageData(0, 0, 1, 1); ok((performance.now() - a) / 20); }, 400); }); });
-console.log("  (une image du quartier : " + cout.toFixed(1) + " ms ici, sans carte graphique)");
-await calme(page);
+check("rien sous la maquette : ni quartier dessiné, ni demande de carte", await page.locator("#scene canvas").count() === 1 && S.appels.every((d) => d.commande !== "maison_fond"), S.appels.map((d) => d.commande));
 
 // ===== 2. les gestes sur une pastille =====
 console.log("Les gestes");
@@ -300,7 +166,7 @@ await page.keyboard.press("Escape");
 console.log("Les filtres");
 const noms = () => page.locator("#cote .tu b").allInnerTexts().then((l) => l.join("|"));
 const visibles = () => page.locator("#pastilles .pa:not(.loin)").evaluateAll((l) => l.map((e) => e.getAttribute("aria-label").split(",")[0]).sort().join("|"));
-check("cinq onglets, « Maison » choisi", (await page.locator("#onglets button").allInnerTexts()).join("|") === "Maison|Lumières|Volets|Chauffage|Sécurité" && (await page.locator("#onglets .on").innerText()) === "Maison");
+check("six onglets, « Maison » choisi", (await page.locator("#onglets button").allInnerTexts()).join("|") === "Maison|Lumières|Volets|Chauffage|Son|Sécurité" && (await page.locator("#onglets .on").innerText()) === "Maison");
 n = S.appels.length;
 await onglet(page, "Lumières");
 check("Lumières : les lampes seulement, à droite comme sur le plan", (await noms()) === "Plafonnier|Lampadaire|Suspension|Chevet|Établi" && (await visibles()) === "Chevet|Lampadaire|Plafonnier|Suspension|Établi", [await noms(), await visibles()]);
@@ -313,11 +179,6 @@ await onglet(page, "Chauffage");
 check("rien de tel dans la pièce : « Aucun chauffage »", await page.locator("#cote .tu").count() === 0 && (await page.locator("#cote .rien").innerText()) === "Aucun chauffage");
 await piece(page, "Toutes");
 check("Chauffage, toutes les pièces", (await noms()) === "Radiateur");
-await onglet(page, "Sécurité");
-check("Sécurité : l'alarme et la porte, aucune pastille ; la porte n'a aucun geste", (await noms()) === "Alarme|Porte" && (await visibles()) === "" && await page.locator("#cote div.tu", { hasText: "Porte" }).locator("button").count() === 0);
-await tuile(page, "Alarme").locator(".nom").click(); await page.waitForTimeout(150);
-check("l'alarme s'y ouvre", await page.locator("#alarme").isVisible());
-await page.keyboard.press("Escape");
 await onglet(page, "Maison");
 check("changer d'onglet ou de pièce ne commande jamais rien ; « Maison » rend tout", S.depuis(n).length === 0 && await page.locator("#cote .tu").count() === 10, S.depuis(n));
 
@@ -348,12 +209,8 @@ console.log("L'alarme");
 S.jetons = 0; n = S.appels.length;
 await page.locator("#gestes .ge.alarme").click();
 check("le panneau de l'alarme : les modes que la centrale offre, pas de champ de code tant qu'elle est désarmée", await page.locator("#alarme").isVisible() && (await page.locator("#alarme .modes .b").allInnerTexts()).join().toLowerCase() === "absence,nuit" && await page.locator("#alarme input").count() === 0);
-await page.locator("#alarme .modes .b", { hasText: "Nuit" }).click(); await page.waitForTimeout(200);
-check("armer : le site pose toujours sa question", await page.locator("#question").isVisible() && (await page.locator("#question p").innerText()) === "Armer l'alarme, mode nuit ?");
-await page.locator("#question .b", { hasText: "Confirmer" }).click(); await page.waitForTimeout(250);
-check("un jeton refusé par le site : la question est reposée, l'alarme n'a pas bougé", await page.locator("#question").isVisible() && S.vue.securite.alarme.etat === "desarmee" && S.depuis(n).length === 2);
-await page.locator("#question .b", { hasText: "Confirmer" }).click(); await page.waitForTimeout(500);
-check("confirmée : l'alarme est armée, aucun champ « code » n'est allé à la route d'armement", S.vue.securite.alarme.etat === "armee" && S.depuis(n).length === 3 && S.depuis(n).every((d) => !("code" in d)), S.depuis(n));
+await page.locator("#alarme .modes .b", { hasText: "Nuit" }).click(); await page.waitForTimeout(500);
+check("armer : un clic, aucune question, l'alarme est armée, aucun champ « code » n'est parti", S.vue.securite.alarme.etat === "armee" && await page.locator("#question").isHidden() && JSON.stringify(S.depuis(n)) === JSON.stringify([{ commande: "maison_alarme", action: "armer", mode: "nuit" }]), S.depuis(n));
 await relire(page);
 const champ = page.locator("#alarme input");
 check("armée : le champ du code, masqué, sans saisie automatique", await champ.count() === 1 && await champ.getAttribute("type") === "password" && await champ.getAttribute("autocomplete") === "off");
@@ -487,6 +344,4 @@ check("aucune requête n'est sortie, aucune erreur", dehors.length === 0 && erre
 S.repondre = () => "<script>alert(1)</script>";
 await page.evaluate("location.reload()"); await page.waitForTimeout(800);
 check("une réponse qui n'a pas la forme attendue : la page dit que la maison est hors ligne, rien n'est interprété", (await page.locator("#exception").innerText()).includes("Maison hors ligne") && await page.locator("script:not([src])").count() === 0);
-await navigateur.close();
-console.log(rate ? "\n" + rate + " essai(s) RATÉ(S) sur " + (rate + passe) + "." : "\nTout passe : " + passe + " essais.");
-process.exit(rate ? 1 : 0);
+await finir();

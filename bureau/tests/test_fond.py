@@ -1,15 +1,13 @@
-"""Le fond de carte (page « Maison », position du téléphone) : le dessin du site réduit à sa forme, les deux commandes,
-et le fichier de dessin, le même dans les deux dossiers de pages."""
+"""Le fond de carte (position du téléphone) : le dessin du site réduit à sa forme, la commande et le fichier de dessin."""
 import copy
 import os
 import re
 
 import pytest
 
-from igor_bureau.client import SiteErreur
 from igor_bureau.fond import CHEMIN, ETENDUE, FORMES_MAX, NOM_MAX, POINTS_MAX, fond_propre
+from igor_bureau.service import COMMANDES_FENETRE
 from pages_banc import HOSTILE, Banc as BancPages
-from test_maison_fenetre import Banc
 
 PAGE = os.path.join(os.path.dirname(__file__), "..", "fenetre", "page")
 CARRE = [0, 0, 9, 0, 9, 9]
@@ -46,16 +44,6 @@ def test_les_comptes_sont_bornes():
     assert sum(len(x["p"]) // 2 for x in r["routes"]) <= POINTS_MAX
 
 
-def test_maison_fond(tmp_path):
-    b = Banc(tmp_path)
-    b.site.reponses["maison_fond"] = {"dessin": {**D, "lat": 1}, "a": None}
-    assert b.c(commande="maison_fond") == {"ok": True, "fond": D}
-    b.site.reponses["maison_fond"] = {"dessin": "x"}
-    assert b.c(commande="maison_fond") == {"ok": True, "fond": None}
-    b.site.reponses["maison_fond"] = SiteErreur(503, {})
-    assert b.c(commande="maison_fond")["ok"] is False
-
-
 def test_telephone_fond_ne_dit_jamais_ou_regarder(tmp_path):
     b = BancPages(tmp_path)
     b.pose("GET", CHEMIN, {"dessin": D, "a": 1700000000000, "lat": 47.9})
@@ -67,7 +55,12 @@ def test_telephone_fond_ne_dit_jamais_ou_regarder(tmp_path):
     assert len(b.parti()) == 1
 
 
-def test_le_fichier_de_dessin_est_le_meme_et_ne_touche_a_rien():
-    lus = [open(os.path.join(PAGE, d, "fond.js"), encoding="utf-8").read() for d in (".", "pages")]
-    assert lus[0] == lus[1]
-    assert not re.search(r"innerHTML|fetch\(|XMLHttpRequest|WebSocket|localStorage|eval\(|new Image|\.src\b|https?:", lus[0])
+def test_la_page_maison_n_a_que_la_maquette():
+    """Demande de l'utilisateur (29 décembre) : pas de quartier dessiné sous le plan."""
+    assert not os.path.exists(os.path.join(PAGE, "fond.js"))
+    assert "maison_fond" not in COMMANDES_FENETRE
+
+
+def test_le_fichier_de_dessin_ne_touche_a_rien():
+    lu = open(os.path.join(PAGE, "pages", "fond.js"), encoding="utf-8").read()
+    assert not re.search(r"innerHTML|fetch\(|XMLHttpRequest|WebSocket|localStorage|eval\(|new Image|\.src\b|https?:", lu)

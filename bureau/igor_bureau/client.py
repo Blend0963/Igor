@@ -18,8 +18,8 @@ from typing import Iterator
 
 from .blocs import ENTETE as PIECES_DU_PC, JETON as JETON_PIECE
 from .fils import FILS_MAX, id_fil_valide, recherche_propre
-from .fond import CHEMIN as CHEMIN_FOND, FOND_MAX
 from .maison import action_propre, code_alarme_propre, confirme_propre, id_valide, mode_propre, question_propre
+from .salon import IMAGE, IMAGE_MAX, TYPES_MUSIQUE, genre_image, lecteur_valide, question_musique
 from .signature import Cle, entetes
 from .sse import Lecteur
 
@@ -42,6 +42,7 @@ VOIX_MAX = 2 * 1024 * 1024      # un enregistrement de la voix (≈ 60 s en 16 k
 DELAI_VOIX_S = 45               # l'envoi du son et sa transcription
 SON_MAX = 4 * 1024 * 1024       # une phrase dite, en MP3 (600 caractères au plus : moins d'une minute)
 DELAI_SON_S = 65                # le site laisse 60 s à la synthèse
+DELAI_CASQUE_S = 36         # connecter un casque ; sous les 40 s du pont de la fenêtre
 VUE_MAX = 512 * 1024            # toute la maison en une vue (30 pièces de 40 tuiles au plus)
 PLAN_MAX = 320 * 1024           # le plan (256 Kio au plus côté site) et son enveloppe
 PLAN_ECRITURE_MAX = 64 * 1024   # la borne du site pour une écriture du plan
@@ -352,6 +353,74 @@ class Site:
         jeton = confirme_propre(confirme)
         return self._appel("POST", "/site/app/bureau/maison/alarme", _corps({"mode": mode_propre(mode), **({"confirme": jeton} if jeton else {})}))
 
+    # Les onglets « Sécurité » et « Son » (salon.py) : la caméra, la musique et le son de la maison.
+
+    def _image(self, chemin: str) -> bytes:
+        """Une image du site, 1 Mio au plus ; ce qui n'en est pas une (premiers octets) n'est pas rendu."""
+        try:
+            with self._ouvrir_signe("GET", chemin, b"", DELAI_S) as r:
+                octets = _lire_corps(r, IMAGE_MAX)
+        except Silence as e:
+            raise SiteErreur(0, None, "le site ne répond pas") from e
+        except (TimeoutError, OSError) as e:
+            raise SiteErreur(0, None, f"connexion coupée ({type(e).__name__})") from e
+        if octets is None or genre_image(octets) is None:
+            raise SiteErreur(502, None, "ce n'est pas une image")
+        return octets
+
+    def maison_securite(self) -> dict:
+        return self._appel("GET", "/site/app/bureau/maison/securite")
+
+    def maison_camera(self) -> bytes:
+        return self._image("/site/app/bureau/maison/camera")
+
+    def maison_camera_regler(self, corps: dict) -> dict:
+        """Tourner ou masquer la caméra ; le corps vient de `salon.geste_camera`."""
+        return self._appel("POST", "/site/app/bureau/maison/camera", _corps(corps))
+
+    def musique(self, lecteur=None) -> dict:
+        return self._appel("GET", "/site/app/musique/lecteur" + (f"?lecteur={lecteur_valide(lecteur)}" if lecteur is not None else ""))
+
+    def musique_pochette(self, lecteur: str, version: str) -> bytes:
+        return self._image(f"/site/app/musique/lecteur/pochette?lecteur={lecteur_valide(lecteur)}&v={urllib.parse.quote(version, safe='')}")
+
+    def musique_image(self, identifiant: str) -> bytes:
+        if not IMAGE.fullmatch(identifiant):
+            raise ValueError("image inconnue")
+        return self._image(f"/site/app/musique/lecteur/image/{identifiant}")
+
+    def musique_liste(self, genre: str) -> dict:
+        if genre not in TYPES_MUSIQUE:
+            raise ValueError("genre inconnu")
+        return self._appel("GET", f"/site/app/musique/lecteur/bibliotheque?type={genre}")
+
+    def musique_chercher(self, q: str) -> dict:
+        return self._appel("GET", "/site/app/musique/lecteur/chercher?q=" + urllib.parse.quote(question_musique(q), safe=""))
+
+    def musique_agir(self, route: str, corps: dict) -> dict:
+        """`(route, corps)` viennent de `salon.geste_musique`."""
+        if route not in ("commande", "jouer", "groupe", "favori"):
+            raise ValueError("geste inconnu")
+        return self._appel("POST", f"/site/app/musique/lecteur/{route}", _corps(corps))
+
+    def son(self) -> dict:
+        return self._appel("GET", "/site/app/son")
+
+    def son_agir(self, route: str, corps: dict) -> dict:
+        """`(route, corps)` viennent de `salon.geste_son`. Un casque met du temps à répondre."""
+        if route not in ("volume", "muet", "bluetooth"):
+            raise ValueError("geste inconnu")
+        if route != "bluetooth":
+            return self._appel("POST", f"/site/app/son/{route}", _corps(corps), DELAI_S)
+        debut = time.monotonic()
+        try:
+            return self._appel("POST", f"/site/app/son/{route}", _corps(corps), DELAI_CASQUE_S)
+        except (SiteErreur, Silence) as e:
+            # Le site laisse 50 s à un casque, la fenêtre moins : ce n'est pas « hors ligne », l'appareil finit de se connecter.
+            if getattr(e, "statut", 0) == 0 and time.monotonic() - debut >= DELAI_CASQUE_S - 1:
+                raise SiteErreur(504, {"error": "trop_long"}) from None
+            raise
+
     def alarme_desarmer(self, code: str) -> dict:
         """La route comptée du téléphone. Le code est tapé à chaque fois ; il n'est ni gardé ni écrit ici."""
         return self._appel("POST", "/site/app/alarme/desarmer", _corps({"code": code_alarme_propre(code)}))
@@ -359,10 +428,6 @@ class Site:
     def plan(self) -> dict:
         """`{plan, rev, modifiable}` ; 256 Kio de plan au plus."""
         return self._appel("GET", "/site/app/toile/plan", maxi=PLAN_MAX)
-
-    def maison_fond(self) -> dict:
-        """Le quartier de la maison, en mètres autour d'elle (fond.py). Le PC n'envoie aucune coordonnée."""
-        return self._appel("GET", CHEMIN_FOND + "?lieu=maison", maxi=FOND_MAX)
 
     def plan_appareils(self) -> dict:
         return self._appel("GET", "/site/app/toile/plan/appareils")
