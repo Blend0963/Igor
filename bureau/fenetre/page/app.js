@@ -11,7 +11,7 @@
   var ERREURS = {
     hors_ligne: "Maison hors ligne", pas_le_droit: "Action non autorisée", trop_de_demandes: "Igor est occupé",
     igor_indisponible: "Échec de l'action", requete_invalide: "Action impossible sur cet appareil", verrouille: "Écran verrouillé",
-    service_absent: "Service d'Igor arrêté", occupe: "Igor est occupé", refuse: "Ordinateur non appairé", erreur: "Échec de l'action", photo_impossible: "Photo non enregistrée", masquee: "Caméra masquée", aucune_camera: "Aucune caméra", non_regle: "Music Assistant absent"
+    service_absent: "Service d'Igor arrêté", occupe: "Igor est occupé", refuse: "Ordinateur non appairé", erreur: "Échec de l'action", photo_impossible: "Photo non enregistrée", alarme_armee: "Alarme armée : ambiance impossible", trop_long: "Toujours en connexion", masquee: "Caméra masquée", aucune_camera: "Aucune caméra", non_regle: "Music Assistant absent"
   };
   // L'état de la page. Rien n'est gardé ailleurs : ni stockage, ni fichier.
   var E = { vue: null, a: null, fraiche: false, horsTunnel: false, plan: null, planTexte: "", rev: null, modifiable: false, piece: null, onglet: "maison", choisi: null, fiche: null, exception: null, glisse: false, occupe: 0 };
@@ -36,9 +36,17 @@
       lire(true).then(function () { p.pret(); });
     });
   }
-  function demander(o) { return pont ? pont.demander(o) : Promise.resolve({ ok: false, erreur: "service_absent" }); }
+  // « occupe » : le pont n'a RIEN envoyé (trop de demandes en même temps). On repasse un peu après, sauf avec un code
+  // d'alarme, qui ne reste jamais en attente dans la page.
+  function demander(o, essai) {
+    if (!pont) return Promise.resolve({ ok: false, erreur: "service_absent" });
+    return pont.demander(o).then(function (r) {
+      if (r.erreur !== "occupe" || o.code || (essai || 0) >= 12) return r;
+      return new Promise(function (ok) { setTimeout(ok, 250); }).then(function () { return demander(o, (essai || 0) + 1); });
+    });
+  }
   function peutAgir() { return !!pont && E.fraiche && !!E.vue && !E.exception; }
-  A.demander = demander; A.peutAgir = peutAgir;
+  A.demander = function (o) { return demander(o); }; A.peutAgir = peutAgir;
   // Une page d'Igor (la colonne) : une autre fenêtre, que le service fait ouvrir.
   A.ouvrirPage = function (nom) { demander({ commande: "ouvrir_page", vers: nom }).then(function (r) { if (!r.ok) dire("Page indisponible", true); }); };
 
@@ -48,6 +56,7 @@
     var plan = avecPlan || !planLu ? demander({ commande: "maison_plan" }) : Promise.resolve(null);
     return Promise.all([plan, demander({ commande: "maison_vue" })]).then(function (r) {
       var p = r[0], v = r[1];
+      if (v.erreur === "occupe" && E.vue) return;      // rien n'est parti : la vue d'avant reste, on relit
       if (!v.ok) { exception(v.erreur === "verrouille" ? "verrouille" : v.erreur === "pas_le_droit" || v.erreur === "refuse" ? "pas_le_droit" : v.erreur === "service_absent" ? "service_absent" : "injoignable"); return; }
       var vue = D.vue(v.vue);
       E.fraiche = v.fraiche === true && !!vue; E.horsTunnel = v.hors_tunnel === true;

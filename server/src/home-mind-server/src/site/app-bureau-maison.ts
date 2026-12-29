@@ -244,6 +244,8 @@ export interface AppBureauMaisonOptions {
   reach: (role: Role) => Promise<DeviceReach>;
   /** Les entités protégées : jamais rendues, jamais commandées d'ici. */
   protegees?: ReadonlySet<string>;
+  /** Ce qui a son propre écran et n'est jamais une tuile (l'interrupteur de l'alarme, le masque de la caméra), relu à chaque fois. */
+  reservees?: () => ReadonlySet<string>;
   bodyOf: (req: Request) => Record<string, unknown> | undefined;
   log: (line: string) => void;
   now: () => number;
@@ -292,7 +294,7 @@ export function appBureauMaisonRoutes(router: Router, options: AppBureauMaisonOp
   /** Vrai : cette entité peut devenir une tuile pour ce rôle. Revérifié à chaque requête, l'action comprise. */
   const visible = (reach: DeviceReach, id: string, large = false): boolean =>
     ID.test(id) && id.length <= ID_MAX && Object.hasOwn(large ? TYPES_LARGES : TYPES, domaine(id)) && !BUREAU_JAMAIS.includes(domaine(id)) &&
-    !options.protegees?.has(id) && reach.mayRead(id);
+    !options.protegees?.has(id) && !options.reservees?.().has(id) && reach.mayRead(id);
 
   const tuile = (reach: DeviceReach, s: SiteState, reg: Registry | undefined, pieces: ReadonlyMap<string, string>): Tuile => {
     const type = TYPES_LARGES[domaine(s.entity_id)];

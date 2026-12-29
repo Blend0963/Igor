@@ -77,7 +77,7 @@ GESTES_SALON = {
     "maison_securite": lambda s, r, p: {"securite": salon.securite_propre(s.maison_securite())},
     "maison_camera": lambda s, r, p: salon.image_rendue(s.maison_camera()),
     "maison_camera_regler": lambda s, r, p: _rien(s.maison_camera_regler(salon.geste_camera(r))),
-    "maison_photo": lambda s, r, p: _rien(_photographier(s, p)),
+    "maison_photo": lambda s, r, p: _rien(p()),
     "maison_musique": lambda s, r, p: {"musique": salon.musique_propre(s.musique(r.get("lecteur")))},
     "maison_musique_image": lambda s, r, p: salon.image_rendue(s.musique_image(salon.image_valide(r["image"])) if "image" in r else s.musique_pochette(*salon.pochette_valide(r))),
     "maison_musique_liste": lambda s, r, p: {"trouve": salon.recherche_propre(s.musique_chercher(r["q"]))} if "q" in r else {"elements": salon.elements_propres(s.musique_liste(salon.genre_valide(r)).get("elements"))},
@@ -89,13 +89,6 @@ GESTES_SALON = {
 
 def _rien(_reponse) -> dict:
     return {}
-
-
-def _photographier(site, photos) -> None:
-    """Une photo : la page demande, le SERVICE lit une image fraîche au site et la pose ; la page ne fournit rien."""
-    if photos is None:
-        raise PhotoImpossible()
-    photos.poser(site.maison_camera())
 
 
 class Bureau:
@@ -720,20 +713,31 @@ class Bureau:
         except _Dit as e:
             return e.reponse()
 
+    def _photographier(self) -> None:
+        """Une photo : la page demande, le SERVICE lit une image fraîche au site et la pose ; la page ne fournit rien.
+        L'écran verrouillé pendant la lecture : l'image est jetée, rien n'est écrit."""
+        if self._photos is None:
+            raise PhotoImpossible()
+        self._photos.compter()
+        octets = self._site.maison_camera()
+        if self._ecran_verrouille():
+            raise PhotoImpossible()
+        self._photos.poser(octets)
+
     def _salon(self, requete, faire) -> dict:
         """Une commande des onglets « Sécurité » et « Son » (GESTES_SALON) : refusée écran verrouillé, avant de partir et
         une seconde fois avant d'être rendue (une image demandée juste avant le verrou ne sort pas après)."""
         if self._ecran_verrouille():
             return {"ok": False, "erreur": "verrouille"}
         try:
-            reponse = {"ok": True, **self._maison(lambda: faire(self._site, requete, self._photos))}
+            reponse = {"ok": True, **self._maison(lambda: faire(self._site, requete, self._photographier))}
         except ValueError:
             return {"ok": False, "erreur": "requete_invalide"}
         except _Dit as e:
-            precis = {"non_reglee": "non_regle", "masquee": "masquee", "aucune_camera": "aucune_camera"}.get(str(e.corps.get("error")))
+            precis = {"non_reglee": "non_regle", "masquee": "masquee", "aucune_camera": "aucune_camera", "trop_long": "trop_long"}.get(str(e.corps.get("error")))
             return {"ok": False, "erreur": precis} if precis else e.reponse()
         except PhotoImpossible:
-            return {"ok": False, "erreur": "photo_impossible"}
+            return {"ok": False, "erreur": "verrouille" if self._ecran_verrouille() else "photo_impossible"}
         return {"ok": False, "erreur": "verrouille"} if self._ecran_verrouille() else reponse
 
     def _c_maison_placer(self, requete, ecrire) -> dict:
@@ -987,6 +991,8 @@ class _Dit(Exception):
     def reponse(self) -> dict:
         """La dernière ligne de la prise. Un 409 du site qui porte une question et un jeton : « à confirmer »."""
         if self.statut == 409:
+            if self.corps.get("error") == "alarme_armee":
+                return {"ok": False, "erreur": "alarme_armee"}
             question = une_ligne(self.corps.get("question"), QUESTION_CONFIRME_MAX)
             try:
                 jeton = confirme_propre(self.corps.get("confirme"))

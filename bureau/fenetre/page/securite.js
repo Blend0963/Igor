@@ -4,21 +4,24 @@
 // range ; la page ne fournit ni image ni nom.
 window.IgorSecurite = function (A) {
   "use strict";
-  var D = A.D, el = D.el, icone = D.icone, E = A.E, boite = A.$("salon"), RELIRE_MS = 5000, IMAGE_MS = 1000, REPRENDRE_MS = 5000;
-  var S = null, vivant = false, minuterie = 0, prochaine = 0, vueA = 0, panne = false, occupe = false, toile = null;
+  var D = A.D, el = D.el, icone = D.icone, E = A.E, boite = A.$("salon"), RELIRE_MS = 5000, IMAGE_MS = 1000, REPRENDRE_MS = 5000, DIRECT_MS = 3500;
+  var S = null, vivant = false, minuterie = 0, prochaine = 0, vueA = 0, panne = false, occupe = false, toile = null, tic = 0, echecs = 0;
   var NOMS = { desarmee: "Alarme désarmée", armee: "Alarme armée", en_cours: "Armement en cours", declenchee: "Alarme déclenchée", inconnue: "Alarme hors ligne" };
   var MODES = { absence: "Absence", presence: "Présence", nuit: "Nuit", vacances: "Vacances" };
   var PICTOS = { mouvement: "mouvement", ouverture: "porte", fumee: "alerte", gaz: "alerte", monoxyde: "alerte", eau: "humidificateur" };
 
   function ici() { return E.onglet === "securite" && !!E.vue && E.fraiche && !E.exception && document.visibilityState !== "hidden"; }
   function camera() { return S && S.camera; }
-  function alarme() { return S && S.alarme || E.vue && E.vue.securite.alarme; }
+  // Une seule alarme pour toute la page : celle de la vue, que cette lecture et les gestes d'alarme.js tiennent à jour.
+  function alarme() { return E.vue && E.vue.securite.alarme; }
 
   function lire() {
     clearTimeout(minuterie);
+    var geste = A.alarme.tour();
     return A.images.file({ commande: "maison_securite" }).then(function (r) {
       if (!vivant) return;
-      if (r.ok) { S = D.securite(r.securite); if (S.alarme && E.vue) E.vue.securite.alarme = S.alarme; A.rendre(); filmer(); }
+      if (r.ok) { S = D.securite(r.securite); echecs = 0; if (S.alarme && E.vue && geste === A.alarme.tour()) E.vue.securite.alarme = S.alarme; A.rendre(); filmer(); }
+      else if (++echecs === 3 && S) { S = null; oublier(); A.rendre(); }      // trop vieux pour être encore montré comme vrai
       clearTimeout(minuterie); minuterie = setTimeout(function () { if (vivant) lire(); }, RELIRE_MS);
     });
   }
@@ -36,7 +39,7 @@ window.IgorSecurite = function (A) {
       prochaine = setTimeout(function () { prochaine = 0; filmer(); }, b ? IMAGE_MS : REPRENDRE_MS);
     });
   }
-  function direct() { return !!vueA && !panne; }
+  function direct() { return !!vueA && !panne && Date.now() - vueA < DIRECT_MS; }
   function dater() {
     var t = boite.querySelector(".quand"), d = boite.querySelector(".direct");
     if (t) t.textContent = quand();
@@ -86,6 +89,7 @@ window.IgorSecurite = function (A) {
   function carteDetecteurs(col) {
     var c = el("section", "carte reste"), corps = el("div", "defile"), serrures = E.vue.securite.serrures; c.dataset.cle = "detecteurs";
     c.appendChild(el("div", "ct", null, el("b", "", "Détecteurs"))); c.appendChild(corps);
+    if (!S && echecs) corps.appendChild(el("p", "rien", "Détecteurs hors ligne"));
     if (S && !S.detecteurs.length) corps.appendChild(el("p", "rien", "Aucun détecteur"));
     if (S) S.detecteurs.forEach(function (d, i) { corps.appendChild(ligne("d" + i, PICTOS[d.genre], d.nom, dit(d), d.etat === "detecte" ? el("em", "rg", D.heure(d.depuis)) : null)); });
     if (serrures.length) { corps.appendChild(el("div", "sous", "Serrures")); serrures.forEach(function (s, i) { corps.appendChild(ligne("s" + i, "cadenas", s.nom, A.serrure(s))); }); }
@@ -103,6 +107,7 @@ window.IgorSecurite = function (A) {
     toile.dataset.cle = "film"; toile.hidden = !k || k.masquee;
     v.appendChild(toile); v.appendChild(el("span", "direct", ""));
     if (S && (!k || k.masquee)) v.appendChild(el("div", "voile", null, icone(k ? "oeilbarre" : "camera"), el("p", "", k ? "Caméra masquée" : "Aucune caméra")));
+    else if (!S && echecs) v.appendChild(el("div", "voile", null, icone("camera"), el("p", "", "Caméra hors ligne")));
     c.appendChild(v);
     if (k && A.peutAgir()) {
       var r = el("div", "rang");
@@ -119,11 +124,11 @@ window.IgorSecurite = function (A) {
   }
   function remplir(b) { var col = el("aside", "col"); carteCamera(b); carteAlarme(col); carteDetecteurs(col); b.appendChild(col); }
 
-  function arreter() { vivant = false; clearTimeout(minuterie); clearTimeout(prochaine); prochaine = 0; oublier(); }
+  function arreter() { vivant = false; A.images.lacher(); clearInterval(tic); clearTimeout(minuterie); clearTimeout(prochaine); prochaine = 0; oublier(); }
   // Appelé à chaque dessin de la page : commence quand l'onglet arrive à l'écran, s'arrête dès qu'il n'y est plus.
   function rendre() {
     var on = ici();
-    if (on && !vivant) { vivant = true; lire(); }
+    if (on && !vivant) { vivant = true; echecs = 0; tic = setInterval(dater, 1000); lire(); }
     if (!on && vivant) arreter();
     if (E.onglet !== "securite" || !E.vue) return;
     window.IgorFondre.enfants(boite, remplir);

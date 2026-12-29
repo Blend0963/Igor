@@ -50,7 +50,8 @@ import { createFile, type FileSpec } from "../files/create.js";
 import { getConfigDir, handleHomeTool, HOME_TOOL_NAMES } from "./home-tools.js";
 import { handleSandboxTool, SANDBOX_TOOL_NAMES } from "./sandbox-tools.js";
 import { questionLourde } from "../site/mur/lourdes.js";
-import { appelsDeScene, deviceToolRefusal, sceneRefusal, scenesDemandees, updateRefusal, normalizedCall, onlyReadable, parseProtected, setProtegeesEnVigueur, type DeviceReach } from "./device-turn.js";
+import { REFUS_DESARMER, desarmerait } from "./alarme-interrupteur.js";
+import { appelsDeScene, deviceToolRefusal, protegeesActuelles, sceneRefusal, scenesDemandees, updateRefusal, normalizedCall, onlyReadable, parseProtected, setProtegeesEnVigueur, type DeviceReach } from "./device-turn.js";
 import { demandeToutesLumieres, exclusionsReglees, lumieresDeLaMaison, reecrireToutesLumieres } from "./toutes-lumieres.js";
 import { INVITE_DOMAINES, inviteLit, toolRefusal } from "./tool-policy.js";
 import { ECOUTER_MUSIQUE, MUSIQUE_PAS_PREMIER, ecouterMusique } from "./musique-outil.js";
@@ -324,6 +325,16 @@ async function runToolCall(
       console.log(`[tool] ${toolName} REFUSED (la serrure, depuis un PC)`);
       return { error: pasLaSerrure };
     }
+    // L'alarme qui n'est qu'un interrupteur (llm/alarme-interrupteur.ts) : un appareil ne la désarme jamais par un tour
+    // (le mur, clé présente, a la question des actions lourdes) ; ailleurs, la confirmation des services sensibles.
+    const alarmeCoupee = toolName === "call_service" && await desarmerait({
+      service: `${String(input.domain ?? "").trim().toLowerCase()}.${String(canonicalService(String(input.domain ?? "").trim().toLowerCase(), String(input.service ?? "").trim().toLowerCase()))}`,
+      ids: ([] as unknown[]).concat(input.entity_id ?? []).flatMap((x) => (typeof x === "string" ? x.split(",") : [])), data: input.data,
+    }, () => ha.getEntities());
+    if (alarmeCoupee && (ctx?.sansSerrure || (ctx?.fromDevice && !ctx.fromDevice.sansProtegees))) {
+      console.log(`[tool] ${toolName} REFUSED (l'alarme, sans son code)`);
+      return { error: REFUS_DESARMER };
+    }
     if (ctx?.invite && (toolName === "get_state" || toolName === "get_history" || toolName === "get_statistics")) {
       const ids = ([] as unknown[]).concat(input.entity_id ?? input.entity_ids ?? input.statistic_ids ?? []).flatMap((x) => typeof x === "string" ? x.split(",") : [x]);
       if (!ids.length || !ids.every(inviteLit)) {
@@ -365,7 +376,7 @@ async function runToolCall(
           }
         }));
         // Une action lourde parmi ce que la scène peut faire (portail, garage, machine…) : le chemin ordinaire.
-        const lourde = () => appelsDeScene(membres).some((a) => questionLourde({ service: a.service, entites: [a.entite], protegees: protectedEntities }));
+        const lourde = () => appelsDeScene(membres).some((a) => questionLourde({ service: a.service, entites: [a.entite], protegees: protegeesActuelles() }));
         if (!sceneRefusal(scenes, membres, ctx.fromDevice, protectedEntities) && !lourde()) {
           const data = asked.data && typeof asked.data === "object" ? (asked.data as Record<string, unknown>) : {};
           input = { domain: "scene", service: "turn_on", entity_id: scenes, ...(Object.keys(data).length ? { data } : {}) };
@@ -383,7 +394,7 @@ async function runToolCall(
         // Une action lourde (site/mur/lourdes.ts) n'est jamais faite par le modèle d'un tour d'appareil, même au mur
         // clé présente : un bouton ⚡ de confirmation est posé à sa place, que la personne touche (la clé et le droit
         // sont revérifiés au toucher, pieces/agir-routes.ts). Sans écran pour le poser : refusé.
-        const question = questionLourde({ service: `${input.domain}.${input.service}`, entites: input.entity_id as string[], protegees: protectedEntities });
+        const question = questionLourde({ service: `${input.domain}.${input.service}`, entites: input.entity_id as string[], protegees: protegeesActuelles() });
         if (question) {
           const libelle = question.replace(/\s*\?$/, "");
           const pose = ctx.compositeur?.proposerAction(libelle.length > 40 ? `${libelle.slice(0, 39)}…` : libelle, "call_service", input);
@@ -690,7 +701,7 @@ async function runToolCall(
         // "open" for a cover is open_cover: fix the name before anything checks it.
         // (Un tour d'appareil a déjà son nom jugé et traduit plus haut : il part tel quel.)
         if (!ctx?.fromDevice) input.service = canonicalService(input.domain, input.service);
-        const sensitive = sensitiveServiceIdentity(input);
+        const sensitive = sensitiveServiceIdentity(input) ?? (alarmeCoupee && !ctx?.fromDevice ? `${input.domain}.${input.service}:alarme:${JSON.stringify(input.entity_id ?? "")}` : undefined);
         if (sensitive) {
           const gate = gateSensitiveService(ctx, sensitive, input);
           if (!gate.proceed) {

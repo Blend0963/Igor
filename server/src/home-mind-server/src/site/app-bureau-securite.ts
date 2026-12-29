@@ -37,6 +37,9 @@ export const DETECTEURS_MAX = 12;
 export const POSITIONS_MAX = 6;
 export const JOURNAL_MAX = 30;
 const JOURNAL_GARDE_MS = 20_000;
+/** L'historique de Home Assistant peut être long : l'onglet ne l'attend pas plus, et ne le redemande pas tout de suite. */
+export const JOURNAL_DELAI_MS = 3500;
+const JOURNAL_ECHEC_MS = 60_000;
 /** Un détecteur de mouvement bavarde : deux passages à moins de cinq minutes n'en font qu'un. */
 const MEME_PASSAGE_MS = 5 * 60_000;
 const NOM = 40;
@@ -71,9 +74,19 @@ export const alarmeChoisie = (r: ReglagesSecurite | undefined): AlarmeChoisie =>
   sonne: entite(r, "alarme_entite", /^(alarm_control_panel|binary_sensor|input_boolean)\.[a-z0-9_]+$/),
 });
 
+const cameraChoisie = (r: ReglagesSecurite | undefined): string | undefined => entite(r, "alarme_camera", /^camera\.[a-z0-9_]+$/);
+/** L'interrupteur du mode privé de la caméra, choisi dans les Réglages. */
+export const masqueChoisi = (r: ReglagesSecurite | undefined): string | undefined => entite(r, "camera_masque", /^(switch|input_boolean)\.[a-z0-9_]+$/);
+/** Vrai : `id` est la caméra réglée et son masque est mis, ou illisible (on préfère ne rien montrer). */
+export function cameraMasquee(r: ReglagesSecurite | undefined, id: string, etats: readonly SiteState[]): boolean {
+  const m = masqueChoisi(r);
+  return !!m && id === cameraChoisie(r) && etats.find((s) => s.entity_id === m)?.state !== "off";
+}
+
 export interface AppBureauSecuriteOptions extends AppBureauMaisonGestesOptions {
   reglages?: ReglagesSecurite;
   now: () => number;
+  delaiJournalMs?: number;
 }
 
 interface Ligne { quoi: "armee" | "desarmee" | "declenchee" | "detecte"; genre?: GenreDetecteur; nom?: string; a: number }
@@ -84,25 +97,33 @@ export function appBureauSecuriteRoutes(router: Router, options: AppBureauSecuri
   const o = options.outils;
   if (!o) return;
   const instant = (v: unknown): number | null => { const t = typeof v === "string" ? Date.parse(v) : NaN; return Number.isFinite(t) && t > 0 ? t : null; };
-  const camera = (): string | undefined => entite(options.reglages, "alarme_camera", /^camera\.[a-z0-9_]+$/);
+  const camera = (): string | undefined => cameraChoisie(options.reglages);
   const position = (): string | undefined => entite(options.reglages, "camera_position", /^(select|input_select)\.[a-z0-9_]+$/);
-  const masque = (): string | undefined => entite(options.reglages, "camera_masque", /^(switch|input_boolean)\.[a-z0-9_]+$/);
+  const masque = (): string | undefined => masqueChoisi(options.reglages);
   const positionsDe = (s: SiteState | undefined): string[] => {
     const l = s?.attributes?.options;
     return Array.isArray(l) ? l.filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= NOM && !/[<>]/.test(x) && nomNet(x, NOM) === x).slice(0, POSITIONS_MAX) : [];
   };
-  let garde: { cle: string; a: number; lignes: Ligne[] } | undefined;
+  let garde: { cle: string; a: number; lignes: Ligne[]; echec?: boolean } | undefined;
 
   /** Ce qui s'est passé depuis minuit (heure de la maison), le plus récent d'abord ; illisible : rien. */
   const journal = async (alarme: { armee?: string; sonne?: string }, detecteurs: readonly Detecteur[]): Promise<Ligne[]> => {
     const ids = [...new Set([alarme.armee, alarme.sonne, ...detecteurs.map((d) => d.id)].filter((x): x is string => !!x))];
     if (!ids.length || !options.ha.history) return [];
     const now = options.now(), cle = ids.join(",");
-    if (garde && garde.cle === cle && now - garde.a >= 0 && now - garde.a < JOURNAL_GARDE_MS) return garde.lignes;
+    if (garde && garde.cle === cle && now - garde.a >= 0 && now - garde.a < (garde.echec ? JOURNAL_ECHEC_MS : JOURNAL_GARDE_MS)) return garde.lignes;
     let brut: unknown;
     const fuseau = options.reglages?.fuseau() ?? "Europe/Paris";
     const debut = minuitLocal(dateLocale(now, fuseau), fuseau);
-    try { brut = await options.ha.history(new Date(debut).toISOString(), ids); } catch { return garde?.cle === cle ? garde.lignes : []; }
+    let minuterie: NodeJS.Timeout | undefined;
+    try {
+      const lue = options.ha.history(new Date(debut).toISOString(), ids);
+      lue.catch(() => undefined);
+      brut = await Promise.race([lue, new Promise<never>((_, non) => { minuterie = setTimeout(() => non(new Error("trop long")), options.delaiJournalMs ?? JOURNAL_DELAI_MS); })]);
+    } catch {
+      garde = { cle, a: now, lignes: garde?.cle === cle ? garde.lignes.filter((l) => l.a >= debut) : [], echec: true };
+      return garde.lignes;
+    } finally { clearTimeout(minuterie); }
     const lignes: Ligne[] = [];
     for (const serie of Array.isArray(brut) ? brut : []) {
       if (!Array.isArray(serie) || !serie.length) continue;
@@ -116,7 +137,9 @@ export function appBureauSecuriteRoutes(router: Router, options: AppBureauSecuri
         const change = avant !== undefined && etat !== avant;
         avant = etat;
         if (!change || a === null || a < debut || a > now + 60_000) continue;
-        if (id === alarme.sonne && (etat === "triggered" || (etat === "on" && id !== alarme.armee))) lignes.push({ quoi: "declenchee", a });
+        // Sans entité de déclenchement réglée, c'est la centrale elle-même qui dit qu'elle sonne.
+        if (id === alarme.armee && etat === "triggered") lignes.push({ quoi: "declenchee", a });
+        else if (id === alarme.sonne && (etat === "triggered" || (etat === "on" && id !== alarme.armee))) lignes.push({ quoi: "declenchee", a });
         else if (id === alarme.armee && (etat === "on" || etat.startsWith("armed_"))) lignes.push({ quoi: "armee", a });
         else if (id === alarme.armee && (etat === "off" || etat === "disarmed")) lignes.push({ quoi: "desarmee", a });
         else if (det && etat === "on") {
@@ -159,8 +182,10 @@ export function appBureauSecuriteRoutes(router: Router, options: AppBureauSecuri
           etat: s.state === "on" ? "detecte" : s.state === "off" ? "calme" : "indisponible", depuis: instant(s.last_changed),
         });
       }
+      // Trop nombreux : ceux qui détectent restent d'abord, puis la fumée, le gaz, le monoxyde et l'eau.
+      const poids = (d: Detecteur): number => (d.etat === "detecte" ? 0 : 2) + (d.genre === "mouvement" || d.genre === "ouverture" ? 1 : 0);
+      detecteurs.sort((a, b) => poids(a) - poids(b) || a.nom.localeCompare(b.nom, "fr") || (a.id < b.id ? -1 : 1)).splice(DETECTEURS_MAX);
       detecteurs.sort((a, b) => RANG.indexOf(a.genre) - RANG.indexOf(b.genre) || a.nom.localeCompare(b.nom, "fr") || (a.id < b.id ? -1 : 1));
-      detecteurs.splice(DETECTEURS_MAX);
 
       const cam = lu(camera()), pos = lu(position()), msq = lu(masque());
       const positions = pos && reach.mayCall(`${pos.entity_id.split(".")[0]}.select_option`, [pos.entity_id]) ? positionsDe(pos) : [];
@@ -188,10 +213,10 @@ export function appBureauSecuriteRoutes(router: Router, options: AppBureauSecuri
     const { role } = o.qui(req);
     try {
       const [reach, etats] = await Promise.all([options.reach(role), options.ha.states()]);
-      const id = camera(), m = masque();
+      const id = camera();
       if (!id || !options.ha.picture || !reach.mayRead(id) || !etats.some((s) => s.entity_id === id)) { res.status(404).json({ error: "aucune_camera" }); return; }
       // Masquée, ou masque illisible : aucune image. On préfère ne rien montrer.
-      if (m && etats.find((s) => s.entity_id === m)?.state !== "off") { res.status(409).json({ error: "masquee" }); return; }
+      if (cameraMasquee(options.reglages, id, etats)) { res.status(409).json({ error: "masquee" }); return; }
       const image = await options.ha.picture(`/api/camera_proxy/${id}`);
       const type = image.type.split(";")[0].trim().toLowerCase();
       if (!/^image\/(jpeg|jpg|png)$/.test(type) || !image.body.length || image.body.length > IMAGE_MAX) { res.status(503).json(PANNE); return; }
@@ -223,10 +248,10 @@ export function appBureauSecuriteRoutes(router: Router, options: AppBureauSecuri
         if (!positionsDe(s).includes(corps.position)) return refuse();
         await options.ha.call(dom, service, [s.entity_id], { option: corps.position });
       } else {
-        // Masquer la caméra pendant que l'alarme veille : une question d'abord.
+        // Remontrer la caméra (quelqu'un a pu la masquer exprès), ou la masquer pendant que l'alarme veille : une question d'abord.
         const a = alarmeVue({ reach, etats, protegees: options.protegees, alarme: alarmeChoisie(options.reglages) }, false)?.alarme.etat;
-        if (corps.masquee && a !== undefined && a !== "desarmee" &&
-          !o.confirme(req, res, ["camera", s.entity_id, service].join("|"), a === "inconnue" ? "Masquer la caméra ?" : "L'alarme est armée. Masquer la caméra ?", corps.confirme)) return;
+        const question = !corps.masquee ? "Afficher la caméra ?" : a === undefined || a === "desarmee" ? undefined : a === "inconnue" ? "Masquer la caméra ?" : "L'alarme est armée. Masquer la caméra ?";
+        if (question && !o.confirme(req, res, ["camera", s.entity_id, service].join("|"), question, corps.confirme)) return;
         await options.ha.call(dom, service, [s.entity_id], {});
       }
       options.log(`[app] ${device.id} (${role.name}): maison, caméra ${"position" in corps ? "tournée" : corps.masquee ? "masquée" : "montrée"}`);

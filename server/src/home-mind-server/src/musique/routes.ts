@@ -83,12 +83,26 @@ const recherchePourEcran = (r: ResultatsRecherche, images: RelaisImages) => ({
   radios: r.radios.map((e) => pourEcran(e, images)),
 });
 
+/**
+ * Ce que Music Assistant peut jouer d'ici : `fournisseur://genre/identifiant`, la forme de ses propres éléments. Jamais une
+ * adresse du réseau ni un fichier, même portés par un fournisseur (`builtin://radio/http://…`) : il irait les chercher.
+ */
+export function uriMusique(uri: string): boolean {
+  const m = /^([a-z][a-z0-9_+.-]{1,40}):\/\/(artist|album|track|playlist|radio|podcast|podcast_episode|audiobook)\/([^\s\\]{1,250})$/i.exec(uri);
+  if (!m || /^(https?|ftps?|file|rtsps?|rtmps?|smb|nfs|data)$/i.test(m[1])) return false;
+  let reste = m[3];
+  for (let i = 0; i < 3; i++) { try { reste = decodeURIComponent(reste); } catch { break; } }
+  return !/:\/|:%2f|^\/|(^|\/)\.\.(\/|$)/i.test(reste);
+}
+/** Des mots, jamais une adresse : Music Assistant ouvrirait un « http://… » ou un chemin de fichier donné en recherche. */
+export const rechercheMusique = (q: string): boolean => !/:\/\/|^[\s\u0000-\u001f\u007f<>]*[\/\\]/.test(q);
+
 const lecteurOpt = z.string().regex(LECTEUR).optional();
 const commandeSchema = z.object({ lecteur: lecteurOpt, commande: z.enum(COMMANDES), valeur: z.number().finite().optional() }).strict();
 const jouerSchema = z.object({
   lecteur: lecteurOpt,
-  uri: z.string().min(3).max(300).regex(/^[a-z][a-z0-9_+.-]{1,40}:\/\/\S+$/i).optional(),
-  recherche: z.string().min(1).max(100).optional(),
+  uri: z.string().min(3).max(300).refine(uriMusique).optional(),
+  recherche: z.string().min(1).max(100).refine(rechercheMusique).optional(),
   type: z.enum(TYPES_MEDIA).optional(),
   mode: z.enum(["play", "next", "add", "replace"]).optional(),
   radio: z.boolean().optional(),

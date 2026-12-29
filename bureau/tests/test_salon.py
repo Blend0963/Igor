@@ -11,7 +11,7 @@ from igor_bureau.client import SiteErreur
 from test_client import FauxOuvrir, Reponse
 from igor_bureau import salon
 from igor_bureau.client import Site
-from igor_bureau.photos import EN_ATTENTE_MAX, PhotoImpossible, Photos
+from igor_bureau.photos import EN_ATTENTE_MAX, PAR_MINUTE, PhotoImpossible, Photos
 from igor_bureau.signature import Cle
 from test_maison_fenetre import Banc, ID
 
@@ -70,7 +70,7 @@ def test_un_geste_de_musique(requete, attendu):
 @pytest.mark.parametrize("requete", [
     {}, {"geste": "pause"}, {"geste": "pause", "lecteur": "light.a"}, {"geste": "exploser", "lecteur": "media_player.a"}, {"geste": "volume", "lecteur": "media_player.a"},
     {"geste": "volume", "lecteur": "media_player.a", "valeur": 101}, {"geste": "volume", "lecteur": "media_player.a", "valeur": True}, {"geste": "joindre", "lecteur": "media_player.a", "avec": "switch.x"},
-    *({"geste": "jouer", "lecteur": "media_player.a", "type": "track", "uri": u} for u in ("https://x/y.mp3", "http://10.0.0.1/", "file:///etc/passwd", "HTTP://x/", "x", "deezer://a b", 3, None)),
+    *({"geste": "jouer", "lecteur": "media_player.a", "type": "track", "uri": u} for u in ("https://x/y.mp3", "http://10.0.0.1/", "file:///etc/passwd", "HTTP://x/", "x", "deezer://a b", 3, None, "builtin://radio/http://10.0.0.1/x", "builtin://track/http%3A%2F%2Fx", "library://track//etc/passwd", "filesystem://track/../../x", "deezer://autre/1")),
     {"geste": "jouer", "lecteur": "media_player.a", "uri": "deezer://track/5", "type": ["track"]}, {"geste": ["pause"], "lecteur": "media_player.a"},
 ])
 def test_un_geste_de_musique_hors_contrat(requete):
@@ -206,3 +206,46 @@ def test_la_photo_refuse_un_faux_dossier_une_fausse_image_et_l_encombrement(tmp_
     b = banc(tmp_path / "b" if (tmp_path / "b").mkdir() is None else tmp_path)
     b.bureau._photos = None
     assert b.c(commande="maison_photo") == {"ok": False, "erreur": "photo_impossible"}
+
+
+def test_l_ecran_verrouille_pendant_la_lecture_aucune_photo_n_est_ecrite(tmp_path):
+    b = banc(tmp_path)
+    def camera():
+        b.session = "verrouille"
+        return JPEG
+    b.site.maison_camera = camera
+    assert b.c(commande="maison_photo") == {"ok": False, "erreur": "verrouille"} and not b.photos.exists()
+
+
+def test_dix_photos_par_minute_au_plus_la_camera_n_est_pas_lue_ensuite(tmp_path):
+    b, t = banc(tmp_path), [0.0]
+    b.bureau._photos = Photos(b.photos, horloge=lambda: t[0])
+    for _ in range(PAR_MINUTE):
+        assert b.c(commande="maison_photo") == {"ok": True}
+    b.site.appels.clear()
+    assert b.c(commande="maison_photo") == {"ok": False, "erreur": "photo_impossible"} and b.site.appels == []
+    t[0] = 61.0
+    assert b.c(commande="maison_photo") == {"ok": True}
+
+
+def test_une_ambiance_qui_toucherait_l_alarme_armee_a_son_mot(tmp_path):
+    b = banc(tmp_path)
+    b.site.reponses["maison_ambiance"] = SiteErreur(409, {"error": "alarme_armee"})
+    assert b.c(commande="maison_ambiance", id="scene.depart") == {"ok": False, "erreur": "alarme_armee"}
+
+
+def test_un_casque_long_n_est_pas_hors_ligne(tmp_path, monkeypatch):
+    site, t = Site.__new__(Site), iter([0.0, 36.0, 0.0, 1.0])
+    monkeypatch.setattr("igor_bureau.client.time.monotonic", lambda: next(t))
+    def tombe(*_a):
+        raise SiteErreur(0, None, "x")
+    site._appel = tombe
+    with pytest.raises(SiteErreur) as long:
+        site.son_agir("bluetooth", {"action": "allumer"})
+    assert (long.value.statut, long.value.corps) == (504, {"error": "trop_long"})
+    with pytest.raises(SiteErreur) as coupe:
+        site.son_agir("bluetooth", {"action": "allumer"})
+    assert coupe.value.statut == 0
+    b = banc(tmp_path)
+    b.site.reponses["son_agir"] = SiteErreur(504, {"error": "trop_long"})
+    assert b.c(commande="maison_son_agir", geste="bluetooth", action="allumer") == {"ok": False, "erreur": "trop_long"}

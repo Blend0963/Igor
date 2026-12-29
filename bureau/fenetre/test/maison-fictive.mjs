@@ -71,6 +71,7 @@ export function repondreSalon(S, d, images) {
   if (d.commande === "maison_photo") return { ok: true };
   if (d.commande === "maison_camera_regler") {
     if (d.masquee === false && d.confirme !== "jeton-" + S.jetons) return { ok: false, erreur: "a_confirmer", question: "Afficher la caméra ?", confirme: "jeton-" + ++S.jetons };
+    if (d.masquee === true && S.vue.securite.alarme && S.vue.securite.alarme.etat !== "desarmee" && d.confirme !== "jeton-" + S.jetons) return { ok: false, erreur: "a_confirmer", question: "L'alarme est armée. Masquer la caméra ?", confirme: "jeton-" + ++S.jetons };
     if (d.position) M.securite.camera.position = d.position; else M.securite.camera.masquee = d.masquee;
     return { ok: true };
   }

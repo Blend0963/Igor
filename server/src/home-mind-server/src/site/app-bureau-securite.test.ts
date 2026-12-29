@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CODE_BANC, e, ETATS_MAISON, json, maison, registreMaison, type Etat, type Maison } from "./app-bureau-maison-test-kit.js";
-import { CAMERA_PAR_MINUTE, IMAGE_MAX } from "./app-bureau-securite.js";
+import { CAMERA_PAR_MINUTE, IMAGE_MAX, JOURNAL_DELAI_MS } from "./app-bureau-securite.js";
 
 // Une maison inventée : une alarme qui n'est qu'un interrupteur, et un capteur qui dit qu'elle sonne.
 const REGLAGES: Record<string, unknown> = {
@@ -18,7 +18,7 @@ const sec = (veille: string, sirene: string, prive = "off"): Etat[] => [
 describe("le PC administrateur : l'onglet Sécurité", () => {
   let m: Maison, reglages: Record<string, unknown>, image: { type: string; body: Buffer }, histoire: unknown, lues: string[], historiques: string[][];
   beforeAll(async () => {
-    m = await maison({ securite: { reglage: (cle) => reglages[cle], fuseau: () => "Europe/Paris" }, protectedEntities: new Set(["light.protegee", "input_boolean.veille"]) });
+    m = await maison({ securite: { reglage: (cle) => reglages[cle], fuseau: () => "Europe/Paris" }, protectedEntities: new Set(["light.protegee"]) });
     // Le banc remplace `ha` en entier : on y ajoute l'image et l'historique.
     Object.assign(m.ha, { picture: async (p: string) => { lues.push(p); return image; }, history: async (_d: string, ids: string[]) => { historiques.push(ids); if (histoire instanceof Error) throw histoire; return histoire; } });
   });
@@ -83,6 +83,39 @@ describe("le PC administrateur : l'onglet Sécurité", () => {
     expect(m.appels.map((a) => a.service)).toEqual(["nives.disarm"]);
   });
 
+  it("ni par un groupe, ni par une scène, ni par des données : aucun chemin détourné ne l'éteint ; désarmée, la scène passe", async () => {
+    const plus = [e("group.tout", "on", { entity_id: ["light.atelier", "group.fond"] }), e("group.fond", "on", { entity_id: ["input_boolean.veille"] }), e("scene.depart", "2026", { friendly_name: "Départ", entity_id: ["light.atelier", "input_boolean.veille"] })];
+    const pc = await m.b.device("pc", "PC", "alice");
+    const appels: [string, unknown, unknown?][] = [
+      ["homeassistant.turn_off", "group.tout"], ["homeassistant.toggle", "group.fond"], ["scene.turn_on", "scene.depart"], ["homeassistant.turn_on", "scene.depart"],
+      ["scene.apply", undefined, { entities: { "input_boolean.veille": "off" } }], ["scene.create", undefined, { scene_id: "x", snapshot_entities: ["Input_Boolean.Veille"] }],
+    ];
+    m.etats = [...sec("on", "off"), ...plus];
+    for (const [service, entity_id, data] of appels) expect((await pc("POST", "/service", { service, ...(entity_id ? { entity_id } : {}), ...(data ? { data } : {}) })).status, service).toBe(403);
+    expect(await json(await pc("POST", "/bureau/maison/ambiance", { id: "scene.depart" }))).toEqual({ status: 409, body: { error: "alarme_armee" } });
+    expect(m.appels).toEqual([]);
+    m.etats = [...sec("off", "off"), ...plus];
+    expect((await pc("POST", "/bureau/maison/ambiance", { id: "scene.depart" })).status).toBe(200);
+    m.etats = [...sec("on", "off"), ...plus];
+    expect((await pc("POST", "/service", { service: "homeassistant.turn_off", entity_id: "light.atelier" })).status).toBe(200);
+  });
+
+  it("l'interrupteur de l'alarme et le masque de la caméra ne sont pas des tuiles, et ne se basculent pas comme telles", async () => {
+    const pc = await m.b.device("pc", "PC", "alice");
+    m.etats = sec("on", "off", "on");
+    expect(JSON.stringify((await json(await pc("GET", "/bureau/maison/vue"))).body)).not.toMatch(/jardin_prive|input_boolean\.veille/);
+    for (const id of ["switch.jardin_prive", "input_boolean.veille"]) expect((await pc("POST", "/bureau/maison/action", { id, action: "basculer" })).status, id).toBe(403);
+    expect(m.appels).toEqual([]);
+  });
+
+  it("masquée, la caméra ne donne d'image par aucune porte des appareils", async () => {
+    const pc = await m.b.device("pc", "PC", "alice");
+    expect((await pc("GET", "/image?entity=camera.jardin")).status).toBe(200);
+    lues = []; m.etats = sec("off", "off", "on");
+    expect(await json(await pc("GET", "/image?entity=camera.jardin"))).toEqual({ status: 409, body: { error: "masquee" } });
+    expect(lues).toEqual([]);
+  });
+
   it("l'image : celle de la caméra réglée, bornée ; masquée ou masque illisible, elle n'est pas même lue", async () => {
     const pc = await m.b.device("pc", "PC", "alice");
     const r = await pc("GET", "/bureau/maison/camera");
@@ -109,7 +142,9 @@ describe("le PC administrateur : l'onglet Sécurité", () => {
     const geste = async (corps: unknown) => json(await pc("POST", "/bureau/maison/camera", corps));
     expect((await geste({ position: "Allée" })).status).toBe(200);
     expect((await geste({ masquee: true })).status).toBe(200);
-    expect((await geste({ masquee: false })).status).toBe(200);
+    const montrer = await geste({ masquee: false });
+    expect(montrer.status).toBe(409); expect(montrer.body.question).toBe("Afficher la caméra ?");
+    expect((await geste({ masquee: false, confirme: montrer.body.confirme })).status).toBe(200);
     expect(m.appels).toEqual([
       { service: "select.select_option", ids: ["select.jardin_vue"], data: { option: "Allée" } },
       { service: "switch.turn_on", ids: ["switch.jardin_prive"], data: {} }, { service: "switch.turn_off", ids: ["switch.jardin_prive"], data: {} },
@@ -162,5 +197,29 @@ describe("le PC administrateur : l'onglet Sécurité", () => {
     const r = await json(await pc("GET", "/bureau/maison/securite"));
     expect(r.body.detecteurs.map((d: { nom: string }) => d.nom)).toEqual(["Un navigateur"]); expect(r.body.journal).toEqual([]);
     expect(historiques[0]).toEqual(["input_boolean.veille", "binary_sensor.sirene", "binary_sensor.navigateur"]);
+  });
+
+  it("un historique qui traîne n'est ni attendu ni redemandé tout de suite ; la centrale dit elle-même qu'elle sonne", async () => {
+    const pc = await m.b.device("pc", "PC", "alice");
+    reglages = { ...REGLAGES, alarme_armee: "alarm_control_panel.maison", alarme_entite: "", securite_detecteurs: ["binary_sensor.navigateur"] };
+    m.etats = [...sec("off", "off").filter((s) => !s.entity_id.startsWith("alarm_control_panel.")), e("alarm_control_panel.maison", "armed_away", {})];
+    histoire = new Promise(() => undefined);
+    const debut = Date.now();
+    expect((await json(await pc("GET", "/bureau/maison/securite"))).body.journal).toEqual([]);
+    expect(Date.now() - debut).toBeLessThan(JOURNAL_DELAI_MS + 1500);
+    await pc("GET", "/bureau/maison/securite");
+    expect(historiques).toHaveLength(1);
+    m.b.advance(61_000);
+    const T = 2_000_000_000_000 + 61_000, quand = (min: number) => new Date(T - min * 60_000).toISOString();
+    histoire = [[{ entity_id: "alarm_control_panel.maison", state: "armed_away", last_changed: quand(90) }, { state: "triggered", last_changed: quand(20) }]];
+    expect((await json(await pc("GET", "/bureau/maison/securite"))).body.journal.map((x: { quoi: string }) => x.quoi)).toEqual(["declenchee"]);
+  }, 10_000);
+
+  it("trop de détecteurs : ceux qui détectent, puis la fumée, passent avant les mouvements calmes", async () => {
+    const pc = await m.b.device("pc", "PC", "alice"), noms = Array.from({ length: 14 }, (_, i) => `binary_sensor.m${i}`);
+    reglages.securite_detecteurs = [...noms, "binary_sensor.fumee"];
+    m.etats = [...sec("off", "off"), ...noms.map((id, i) => e(id, i === 13 ? "on" : "off", { friendly_name: `M${i}`, device_class: "motion" }))];
+    const lus = (await json(await pc("GET", "/bureau/maison/securite"))).body.detecteurs.map((d: { nom: string }) => d.nom);
+    expect(lus).toHaveLength(12); expect(lus).toContain("M13"); expect(lus).toContain("Fumée");
   });
 });

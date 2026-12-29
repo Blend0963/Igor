@@ -8,23 +8,26 @@ let
   cfg = config.igor.bureau;
   ranger = pkgs.writeShellScriptBin "igor-photo" ''
     set -u
-    export PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.findutils pkgs.libnotify ]}
+    export PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.libnotify ]}
     attente="''${XDG_RUNTIME_DIR:?}/igor/photos"
     dossier="''${XDG_PICTURES_DIR:-$HOME/Images}/Caméra"
     [ -d "$attente" ] && [ ! -L "$attente" ] || exit 0
     umask 077
     mkdir -p "$dossier" || exit 1
     rangee=
+    shopt -s nullglob dotglob
     for f in "$attente"/*; do
       nom="''${f##*/}"
-      [[ "$nom" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}\.(jpg|png)$ ]] || continue
-      [ -f "$f" ] && [ ! -L "$f" ] && [ "$(stat -c %s -- "$f")" -le 4194304 ] || continue
-      [ -e "$dossier/$nom" ] && continue
-      mv -nT -- "$f" "$dossier/$nom" || exit 1
-      rangee="$dossier/$nom"
+      if [[ "$nom" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}\.(jpg|png)$ ]] &&
+        [ -f "$f" ] && [ ! -L "$f" ] && [ "$(stat -c %s -- "$f")" -le 4194304 ] && [ ! -e "$dossier/$nom" ]; then
+        mv -nT -- "$f" "$dossier/$nom" || exit 1
+        rangee="$dossier/$nom"
+      else
+        # Ce qui n'est pas une photo ne reste pas (l'unité repartirait sans fin). Seulement ce qui vient d'être
+        # examiné : une photo posée pendant ce temps attend le passage suivant.
+        rm -rf -- "$f"
+      fi
     done
-    # Ce qui n'est pas une photo ne reste pas : l'unité repartirait sans fin.
-    find "$attente" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
     [ -z "$rangee" ] || notify-send --app-name=Igor "Photo enregistrée" "$rangee" || true
   '';
 in

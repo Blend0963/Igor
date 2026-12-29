@@ -19,7 +19,7 @@ import type { Request, Response, Router } from "express";
 import { z } from "zod";
 import type { Device } from "./devices.js";
 import type { Role } from "./roles.js";
-import type { Dashboard, HaGate } from "./router.js";
+import type { Dashboard, HaGate, SiteState } from "./router.js";
 import type { HaAsk } from "./ha-ws.js";
 import type { DeviceReach } from "../llm/device-turn.js";
 import { viewsOf } from "./shown.js";
@@ -32,6 +32,8 @@ export interface AppReadOptions {
   /** What the device's role reads and drives now (app-router.ts). */
   reach: (role: Role) => Promise<DeviceReach>;
   bodyOf: (req: Request) => Record<string, unknown> | undefined;
+  /** Vrai : cette caméra est masquée (réglage `camera_masque`), aucune image. */
+  masquee?: (id: string, etats: readonly SiteState[]) => boolean;
   log: (line: string) => void;
   now: () => number;
 }
@@ -356,7 +358,13 @@ export function appReadRoutes(router: Router, options: AppReadOptions): void {
       return;
     }
     try {
-      if (!(await options.ha.states()).some((s) => s.entity_id === id)) {
+      const etats = await options.ha.states();
+      // La caméra réglée comme masquée dans les Réglages : aucune image, ici non plus.
+      if (options.masquee?.(id, etats)) {
+        res.status(409).json({ error: "masquee" });
+        return;
+      }
+      if (!etats.some((s) => s.entity_id === id)) {
         res.status(404).json({ error: "not found" });
         return;
       }

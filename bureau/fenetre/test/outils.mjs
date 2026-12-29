@@ -105,7 +105,13 @@ export async function ouvrir(S, taille) {
   });
   page.on("pageerror", (e) => erreurs.push(String(e)));
   page.on("console", (m) => { if (m.type() === "error") erreurs.push(m.text()); });
-  await page.exposeFunction("__service", (texte) => JSON.stringify(S.repondre(texte)));
+  await page.exposeFunction("__service", async (texte) => {
+    const c = JSON.parse(texte).commande;
+    if (S.occupes > 0) { S.occupes--; return '{"ok":false,"erreur":"occupe"}'; }
+    const r = JSON.stringify(S.pannes?.[c] ? { ok: false, erreur: S.pannes[c] } : S.repondre(texte));
+    if (S.lent?.[c]) await new Promise((ok) => setTimeout(ok, S.lent[c]));
+    return r;
+  });
   await page.goto("http://maison.essai/index.html");
   await page.waitForFunction("window.__pret === true");
     await page.evaluate(async (liste) => { for (const [famille, fichier, poids] of liste) { const f = new FontFace(famille, "url(/__polices/" + fichier + ")", { weight: poids }); document.fonts.add(await f.load()); } },

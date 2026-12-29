@@ -410,7 +410,16 @@ class Site:
         """`(route, corps)` viennent de `salon.geste_son`. Un casque met du temps à répondre."""
         if route not in ("volume", "muet", "bluetooth"):
             raise ValueError("geste inconnu")
-        return self._appel("POST", f"/site/app/son/{route}", _corps(corps), DELAI_CASQUE_S if route == "bluetooth" else DELAI_S)
+        if route != "bluetooth":
+            return self._appel("POST", f"/site/app/son/{route}", _corps(corps), DELAI_S)
+        debut = time.monotonic()
+        try:
+            return self._appel("POST", f"/site/app/son/{route}", _corps(corps), DELAI_CASQUE_S)
+        except (SiteErreur, Silence) as e:
+            # Le site laisse 50 s à un casque, la fenêtre moins : ce n'est pas « hors ligne », l'appareil finit de se connecter.
+            if getattr(e, "statut", 0) == 0 and time.monotonic() - debut >= DELAI_CASQUE_S - 1:
+                raise SiteErreur(504, {"error": "trop_long"}) from None
+            raise
 
     def alarme_desarmer(self, code: str) -> dict:
         """La route comptée du téléphone. Le code est tapé à chaque fois ; il n'est ni gardé ni écrit ici."""

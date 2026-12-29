@@ -13,6 +13,9 @@ export const CACHE_MAX = 40;
 export const CACHE_MS = 10 * 60_000;
 export const ID_IMAGE = /^[A-Za-z0-9_-]{16}$/;
 
+/** De Home Assistant, seulement les pochettes : une page lue ou une réponse ne fait jamais relayer autre chose de son API. */
+const HA_IMAGE = /^\/api\/(media_player_proxy|image_proxy)\//;
+
 export interface Image { type: string; corps: Buffer }
 
 export class RelaisImages {
@@ -20,10 +23,10 @@ export class RelaisImages {
   private readonly cache = new Map<string, { a: number; image: Image }>();
   constructor(private readonly o: { picture?: (path: string) => Promise<{ type: string; body: Buffer }>; resoudre?: Resoudre; transport?: Transport; now?: () => number } = {}) {}
 
-  /** L'identifiant d'une adresse (le même pour la même adresse), ou undefined si elle n'est ni de Home Assistant ni https. */
+  /** L'identifiant d'une adresse (le même pour la même adresse), ou undefined si elle n'est ni une image de Home Assistant ni https. */
   garder(adresse: string | undefined): string | undefined {
     if (!adresse || adresse.length > 2000) return undefined;
-    if (!(adresse.startsWith("/api/") && !adresse.includes("..")) && !adresse.startsWith("https://")) return undefined;
+    if (!(HA_IMAGE.test(adresse) && !adresse.includes("..")) && !adresse.startsWith("https://")) return undefined;
     const id = createHash("sha256").update(adresse).digest("base64url").slice(0, 16);
     this.ids.delete(id);
     this.ids.set(id, adresse);

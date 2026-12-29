@@ -25,6 +25,7 @@
  * un autre lieu), lue par la météo d'Igor (pieces/resolveurs-base.ts `meteoDuLieu`) → `{etat, lieu, meteo?,
  * lieux}` ; 400 lieu mal formé, 404 lieu inconnu. Le mur l'a aussi sous `/toile/meteo`.
  */
+import { desarmerait } from "../llm/alarme-interrupteur.js";
 import { json, type Request, type Response, type Router } from "express";
 import { z } from "zod";
 import type { Device } from "../site/devices.js";
@@ -240,6 +241,15 @@ async function executer(
   const lourde = !!cible && questionLourde({ service: cible.service, entites: cible.entites, toucher }) !== undefined;
   if (!actionPermise(garde.outil, args, t.droits) || (lourde && t.sansLourdes)) {
     deps.log(`[pieces] ${t.qui} : ${quoi} : refusé`);
+    return refus(403, "not allowed");
+  }
+
+  // L'alarme qui n'est qu'un interrupteur : d'un appareil, elle ne s'éteint qu'avec son code (/alarme/desarmer).
+  if (cible && t.acteur.porte === "app" && await desarmerait({ service: cible.service, ids: cible.entites, data: args.data }, async () => {
+    if (!deps.ha.states) throw new Error("états illisibles");
+    return deps.ha.states();
+  }).catch(() => true)) {
+    deps.log(`[pieces] ${t.qui} : ${quoi} : refusé (l'alarme demande son code)`);
     return refus(403, "not allowed");
   }
 

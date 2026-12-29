@@ -5,7 +5,7 @@
 // La serrure n'a aucun geste ici. Ce code n'est pas le mot de passe de la session.
 window.IgorAlarme = function (A) {
   "use strict";
-  var D = A.D, el = D.el, E = A.E, ouvert = false, message = "", rouge = false, envoi = false;
+  var D = A.D, el = D.el, E = A.E, ouvert = false, message = "", rouge = false, envoi = false, tour = 0;
   var ETATS = { desarmee: "Désarmée", armee: "Armée", en_cours: "Armement en cours", declenchee: "Déclenchée", inconnue: "Inconnue" };
   var MODES = { absence: "Absence", presence: "Présence", nuit: "Nuit", vacances: "Vacances" };
   function alarme() { return E.vue ? E.vue.securite.alarme : null; }
@@ -17,7 +17,7 @@ window.IgorAlarme = function (A) {
     if (envoi) return;
     envoi = true;
     A.agir({ commande: "maison_alarme", action: "armer", mode: mode }).then(function (r) {
-      envoi = false;
+      envoi = false; tour++;
       if (r.ok) { var a = D.alarme(r.alarme); if (a && E.vue) E.vue.securite.alarme = a; message = a && a.etat === "armee" ? "Alarme armée" : "Armement en cours : " + MODES[mode]; rouge = false; if (!ouvert) A.dire(message); A.rendre(); A.lire(false); }
       else if (r.erreur !== "annule") { message = r.erreur === "pas_le_droit" ? "Armement non autorisé" : "Alarme non armée"; rouge = true; }
       rendre(true);
@@ -34,12 +34,13 @@ window.IgorAlarme = function (A) {
     var attente = A.demander(demande);
     demande.code = null; demande = null;    // plus aucune référence au code de ce côté
     attente.then(function (r) {
-      envoi = false; rouge = !r.ok;
+      envoi = false; rouge = !r.ok; tour++;
       if (r.ok) { message = "Alarme désarmée"; A.lire(false); }
       else if (r.erreur === "code_faux") message = "Code incorrect." + (typeof r.reste === "number" ? (r.reste > 0 ? " Il reste " + r.reste + " essai" + (r.reste > 1 ? "s" : "") + "." : " Trop d'essais : le désarmement est bloqué sur cet ordinateur.") : "");
       else if (r.erreur === "bloque") message = "Trop d'essais : le désarmement est bloqué sur cet ordinateur. Il se rétablit sur le site, page « Appareils ».";
       else if (r.erreur === "pas_le_droit") message = "Désarmement non autorisé";
       else if (r.erreur === "verrouille") message = "Écran verrouillé";
+      else if (r.erreur === "occupe") message = "Igor est occupé : l'alarme n'a pas changé.";
       else if (r.erreur === "trop_de_demandes") message = "Centrale occupée";
       else message = "Maison hors ligne : l'alarme n'a pas changé.";
       rendre(true);
@@ -73,5 +74,6 @@ window.IgorAlarme = function (A) {
     if (message) p.appendChild(el("p", rouge ? "msg al" : "msg", message));
     p.hidden = false;
   }
-  return { etat: etat, basculer: basculer, armer: armer, montrer: function () { if (!ouvert) basculer(); }, rendre: function () { rendre(false); }, ouvert: function () { return ouvert; }, fermer: function () { fermer(); A.rendre(); } };
+  // `tour` change à chaque geste : une lecture partie avant ne remet pas l'ancien état (securite.js).
+  return { tour: function () { return tour; }, etat: etat, basculer: basculer, armer: armer, montrer: function () { if (!ouvert) basculer(); }, rendre: function () { rendre(false); }, ouvert: function () { return ouvert; }, fermer: function () { fermer(); A.rendre(); } };
 };

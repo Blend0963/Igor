@@ -3,7 +3,7 @@
 window.IgorSon = function (A) {
   "use strict";
   var D = A.D, el = D.el, icone = D.icone, E = A.E, boite = A.$("salon"), RELIRE_MS = 4000;
-  var M = null, son = null, lecteur = null, a = 0, vivant = false, minuterie = 0, tic = 0, erreur = "", genre = "playlist", listes = {}, trouve = null, cherche = "", frappe = 0;
+  var M = null, son = null, lecteur = null, a = 0, vivant = false, minuterie = 0, tic = 0, erreur = "", genre = "playlist", listes = {}, trouve = null, cherche = "", frappe = 0, passe = 0;
   var GENRES = [["playlist", "Playlists"], ["album", "Albums"], ["radio", "Radios"]];
   var ETATS = { lecture: "En lecture", pause: "En pause", arret: "Arrêtée", indisponible: "Hors ligne" };
 
@@ -12,19 +12,21 @@ window.IgorSon = function (A) {
   function etat() { return M && M.etat; }
   function position() { var e = etat(); return !e || e.position === null ? 0 : Math.min(e.duree || Infinity, e.position + (e.etat === "lecture" ? (Date.now() - a) / 1000 : 0)); }
 
+  // Une lecture partie avant un geste, ou avant une autre lecture, est périmée : elle n'écrase rien.
   function lire() {
     clearTimeout(minuterie);
-    var d = { commande: "maison_musique" }, voulu = lecteur;
+    var d = { commande: "maison_musique" }, moi = ++passe;
     if (lecteur) d.lecteur = lecteur;
     return Promise.all([A.images.file(d), A.images.file({ commande: "maison_son" })]).then(function (r) {
-      if (!vivant || voulu !== lecteur) return;
+      if (!vivant || moi !== passe) return;
       if (r[0].ok) { M = D.musique(r[0].musique); a = Date.now(); erreur = M.etat ? "" : "Aucune enceinte"; }
       else erreur = r[0].erreur === "non_regle" ? "Music Assistant absent" : r[0].erreur === "pas_le_droit" ? "Musique non autorisée sur cet ordinateur" : "Music Assistant hors ligne";
       if (!r[0].ok) { M = null; if (lecteur) lecteur = null; }
       son = r[1].ok ? D.son(r[1].son) : null;
       if (M && M.etat) lister();
+      prevoir(RELIRE_MS);
       A.rendre();
-    }).then(function () { if (vivant && voulu === lecteur) prevoir(RELIRE_MS); });
+    });
   }
   function prevoir(ms) { clearTimeout(minuterie); minuterie = setTimeout(function () { if (vivant) lire(); }, ms); }
   function lister() {
@@ -51,11 +53,12 @@ window.IgorSon = function (A) {
     if (!e) return Promise.resolve({ ok: false });
     var d = { commande: "maison_musique_agir", geste: geste, lecteur: e.lecteur };
     Object.keys(plus || {}).forEach(function (k) { d[k] = plus[k]; });
-    return A.agir(d).then(function (r) { if (vivant) prevoir(700); return r; });
+    passe++; prevoir(RELIRE_MS);
+    return A.agir(d).then(function (r) { passe++; if (vivant) prevoir(700); return r; });
   }
   // L'état demandé se voit tout de suite ; la relecture suivante tranche.
   function basculer() { var e = etat(), va = e.etat === "lecture" ? "pause" : "lecture"; e.position = position(); a = Date.now(); e.etat = va; A.rendre(); jouer(va).then(function (r) { if (!r.ok) lire(); }); }
-  function changerSon(d) { d.commande = "maison_son_agir"; return A.agir(d).then(function (r) { if (r.ok) son = D.son(r.son); if (vivant) A.rendre(); return r; }); }
+  function changerSon(d) { d.commande = "maison_son_agir"; passe++; prevoir(RELIRE_MS); return A.agir(d).then(function (r) { passe++; if (r.ok) son = D.son(r.son); if (vivant) { prevoir(r.ok ? RELIRE_MS : 700); A.rendre(); } return r; }); }
 
   function rond(picto, nom, classe, faire, libre) { var b = A.bouton("", picto, "rond" + (classe || ""), faire); b.setAttribute("aria-label", nom); b.dataset.cle = nom === "Lire" ? "Pause" : nom; b.disabled = !libre; return b; }
   function carteLecture(deux) {
@@ -143,7 +146,7 @@ window.IgorSon = function (A) {
     c.style.setProperty("--p", (position() / e.duree * 100).toFixed(1) + "%"); t.textContent = mmss(position());
     if (position() >= e.duree) prevoir(600);
   }
-  function arreter() { vivant = false; clearTimeout(minuterie); clearInterval(tic); clearTimeout(frappe); }
+  function arreter() { vivant = false; passe++; A.images.lacher(); clearTimeout(minuterie); clearInterval(tic); clearTimeout(frappe); }
   function rendre() {
     var on = ici();
     if (on && !vivant) { vivant = true; tic = setInterval(avancer, 1000); lire(); }

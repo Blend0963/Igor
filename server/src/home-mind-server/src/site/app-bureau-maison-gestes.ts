@@ -26,6 +26,7 @@
  *  - la SERRURE n'a aucune route : elle se lit dans la vue, c'est tout ;
  *  - quotas par PC (429) : ambiance 10/min, éteindre 6/min, alarme 6/min ; Home Assistant muet : 503.
  */
+import { alarmeInterrupteur, desarmerait } from "../llm/alarme-interrupteur.js";
 import type { Request, Response, Router } from "express";
 import { z } from "zod";
 import type { Role } from "./roles.js";
@@ -83,6 +84,12 @@ export function appBureauMaisonGestesRoutes(router: Router, options: AppBureauMa
         return;
       }
       const service = AMBIANCES[domaine(id)];
+      // Une ambiance qui contient l'interrupteur de l'alarme, alors qu'elle veille, pourrait la désarmer sans le code.
+      if (await desarmerait({ service, ids: [id] }, async () => etats, alarmeInterrupteur(options.alarme?.().armee ?? ""))) {
+        options.log(`[app] ${device.id} (${role.name}): REFUSÉ, maison ambiance ${id} (l'alarme est armée)`);
+        res.status(409).json({ error: "alarme_armee" });
+        return;
+      }
       const q = o.question(service, id, ambiance.nom, true);
       if (q !== undefined && !o.confirme(req, res, ["ambiance", id, service].join("|"), q, parsed.data.confirme)) return;
       const [dom, nom] = service.split(".");

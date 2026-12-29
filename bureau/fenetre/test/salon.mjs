@@ -53,6 +53,20 @@ check("sans caméra, ni alarme, ni détecteur : c'est dit, sans bouton", await p
 check("aucune requête n'est sortie, aucune erreur", dehors.length === 0 && erreurs.length === 0, { dehors, erreurs });
 await page.context().close();
 
+// ===== ce qui traîne, ce qui échoue =====
+console.log("Sécurité : lenteurs et pannes");
+S = fauxService();
+({ page, dehors, erreurs } = await ouvrir(S));
+await page.waitForSelector("#pastilles .pa"); await onglet(page, "Sécurité"); await page.waitForTimeout(500);
+S.occupes = 2; await page.locator(".ala + .modes .b, .sous + .modes .b", { hasText: "Absence" }).click(); await page.waitForTimeout(1200);
+check("pont occupé : le geste repasse, aucune erreur n'est dite", S.vue.securite.alarme.etat === "armee" && await page.locator("#mot.al").isHidden() && (await page.locator(".ala").innerText()).includes("Alarme armée"));
+S.lent = { maison_camera: 6000 }; await page.waitForTimeout(5200);
+check("l'image tarde : « Direct » disparaît", (await page.locator(".direct").innerText()) === "Image figée" && (await page.locator(".quand").innerText()).startsWith("Dernière image"), await page.locator(".direct").innerText());
+S.lent = {}; S.pannes = { maison_securite: "igor_indisponible" }; await page.evaluate(() => 0); await page.waitForTimeout(16500);
+check("les détecteurs illisibles depuis trop longtemps ne sont plus montrés ; l'alarme, si", (await page.locator("#salon").innerText()).includes("Détecteurs hors ligne") && (await page.locator(".ala").innerText()).includes("Alarme armée"), await page.locator("#salon").innerText());
+check("aucune requête n'est sortie, aucune erreur", dehors.length === 0 && erreurs.length === 0, { dehors, erreurs });
+await page.context().close();
+
 // ===== 5 ter. l'onglet « Son » =====
 console.log("Son");
 S = fauxService();
@@ -93,6 +107,13 @@ n = S.appels.length; await page.locator(".li button", { hasText: "Cuisine" }).fi
 check("choisir une autre enceinte : c'est elle qu'on lit", vues(S, "maison_musique", n)[0].lecteur === "media_player.essai_cuisine" && await page.locator(".li.choisi").innerText().then((x) => x.includes("Cuisine")));
 S.salon.panne = "non_regle"; await page.waitForTimeout(4500);
 check("sans Music Assistant : c'est dit, le reste du son demeure", (await page.locator("#salon").innerText()).includes("Music Assistant absent") && (await page.locator(".vol b").allInnerTexts()).join("|") === "Télé|Igor");
+S.salon.panne = null; await page.waitForTimeout(4600);
+check("Music Assistant revient : la musique aussi, sans rien faire", (await page.locator(".joue").innerText()).includes("Matin clair"));
+S.lent = { maison_musique: 900 }; await page.waitForTimeout(4200); n = S.appels.length;
+await page.locator('.cmd .b.gros').click(); await page.waitForTimeout(950);
+const bouton = await page.locator('.cmd .b.gros').getAttribute("aria-label");
+check("une lecture partie avant le geste n'écrase pas son résultat", bouton === (mAgir(n)[0].geste === "pause" ? "Lire" : "Pause"), [bouton, mAgir(n)]);
+S.lent = {};
 await onglet(page, "Maison"); vuesAvant = S.appels.filter((d) => /^maison_(musique|son)/.test(d.commande)).length; await page.waitForTimeout(4500);
 check("onglet quitté : la musique n'est plus relue", S.appels.filter((d) => /^maison_(musique|son)/.test(d.commande)).length === vuesAvant);
 check("aucune requête n'est sortie, aucune erreur", dehors.length === 0 && erreurs.length === 0, { dehors, erreurs });

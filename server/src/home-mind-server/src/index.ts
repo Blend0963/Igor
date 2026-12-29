@@ -1,4 +1,5 @@
 import { prenomAffiche } from "./site/maison/phrases.js";
+import { brancherAlarme } from "./llm/alarme-interrupteur.js";
 import "dotenv/config";
 import type { Composition } from "./pieces/schema.js";
 import { extrasVoix } from "./site/mur/pieces-voix.js";
@@ -229,6 +230,8 @@ app.use("/api/chat", express.json({ limit: "80mb" }));
 app.use("/api", express.json({ limit: "1mb" }));
 // Home Assistant's door: pairing by code, /api/auth/check, and its requests stored with the
 // right person (one memory: the owner's, or the one `ha_personnes` names).
+// L'alarme qui n'est qu'un interrupteur : la règle de llm/alarme-interrupteur.ts vaut pour toutes les portes.
+brancherAlarme(() => getSetting("alarme_armee"));
 mountHaLink(app, { link: haLink, getSetting, sansAppairage: true });
 
 // The installed app (the panel opened outside Home Assistant, through the

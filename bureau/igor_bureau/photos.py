@@ -11,6 +11,7 @@ from .config import ErreurConfig, ecrire_prive, preparer_dossier
 from .salon import genre_image
 
 EN_ATTENTE_MAX = 10
+PAR_MINUTE = 10                 # rangées aussitôt, elles s'accumuleraient sinon sans fin dans vos images
 
 
 class PhotoImpossible(Exception):
@@ -18,9 +19,19 @@ class PhotoImpossible(Exception):
 
 
 class Photos:
-    def __init__(self, dossier, maintenant=time.localtime):
+    def __init__(self, dossier, maintenant=time.localtime, horloge=time.monotonic):
         self._dossier = Path(dossier)
         self._maintenant = maintenant
+        self._horloge = horloge
+        self._prises = []
+
+    def compter(self) -> None:
+        """Avant de lire la caméra : dix photos par minute au plus."""
+        t = self._horloge()
+        self._prises = [x for x in self._prises if 0 <= t - x < 60]
+        if len(self._prises) >= PAR_MINUTE:
+            raise PhotoImpossible()
+        self._prises.append(t)
 
     def poser(self, octets: bytes) -> None:
         suffixe = {"image/jpeg": "jpg", "image/png": "png"}.get(genre_image(octets))

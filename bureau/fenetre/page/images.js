@@ -1,7 +1,8 @@
 // Les images de la fenêtre « Maison » : la caméra, les pochettes. Elles arrivent par le pont, en octets (jamais une adresse),
 // et sont dessinées dans un canvas ; rien n'est gardé hors de la mémoire, tout s'efface avec `vider`.
 //   A.images.toile(demande, l, h, classe) : un canvas à peindre ; A.images.peindre(boite) : demande et peint ceux qui attendent.
-//   A.images.file(demande) : le pont, deux demandes à la fois au plus (les gestes gardent toujours de la place).
+//   A.images.file(demande) : le pont, deux demandes à la fois au plus (les gestes gardent toujours de la place) ; les états
+//   passent avant les images (`lente`). A.images.lacher() : onglet quitté, les images qui attendaient leur tour ne partent plus.
 window.IgorImages = function (A) {
   "use strict";
   var GENRES = ["image/jpeg", "image/png", "image/webp"], GARDEES = 60, garde = new Map(), attente = [], partis = 0, tour = 0;
@@ -10,7 +11,14 @@ window.IgorImages = function (A) {
     var x = attente.shift(), t = tour; partis++;
     A.demander(x.d).then(function (r) { partis--; x.ok(t === tour ? r : { ok: false, erreur: "verrouille" }); suivant(); });
   }
-  function file(d) { return new Promise(function (ok) { attente.push({ d: d, ok: ok }); suivant(); }); }
+  function file(d, lente) {
+    return new Promise(function (ok) {
+      var x = { d: d, ok: ok, lente: !!lente }, i = lente ? -1 : attente.findIndex(function (y) { return y.lente; });
+      if (i < 0) attente.push(x); else attente.splice(i, 0, x);
+      suivant();
+    });
+  }
+  function lacher() { attente.splice(0).forEach(function (x) { x.ok({ ok: false, erreur: "annule" }); }); }
   // Les octets deviennent une image, ou rien : `createImageBitmap` refuse ce qui n'en est pas une.
   function lire(r) {
     if (!r || r.ok !== true || GENRES.indexOf(r.type) < 0 || typeof r.image !== "string" || r.image.length > 1500000) return Promise.resolve(null);
@@ -35,7 +43,7 @@ window.IgorImages = function (A) {
       if (c.peinte === cle) return;
       c.peinte = cle;
       if (garde.has(cle)) { if (garde.get(cle)) dessiner(c, garde.get(cle)); return; }
-      file(JSON.parse(cle)).then(lire).then(function (b) {
+      file(JSON.parse(cle), true).then(function (r) { if (r.erreur === "annule" && c.peinte === cle) c.peinte = null; return lire(r); }).then(function (b) {
         // Refusée ou manquante : demandée de nouveau à la prochaine ouverture seulement, pas à chaque dessin.
         if (!b) return;
         garde.set(cle, b);
@@ -45,5 +53,5 @@ window.IgorImages = function (A) {
     });
   }
   function vider() { tour++; attente.splice(0).forEach(function (x) { x.ok({ ok: false, erreur: "verrouille" }); }); garde.forEach(function (b) { b.close(); }); garde.clear(); }
-  return { file: file, lire: lire, dessiner: dessiner, toile: toile, peindre: peindre, vider: vider };
+  return { file: file, lire: lire, dessiner: dessiner, toile: toile, peindre: peindre, lacher: lacher, vider: vider };
 };
