@@ -3368,9 +3368,23 @@ def _async_register_net_map(hass: HomeAssistant) -> None:
     from homeassistant.helpers.service import async_register_admin_service
 
     from .openwrt import UbusError
-    from .opnsense import add_vpn, build_blocked, build_map, ip_kind, parse_log, parse_rules, parse_states, parse_wireguard
+    from .opnsense import MAX_STATES, add_vpn, build_blocked, build_map, ip_kind, parse_log, parse_rules, parse_states, parse_wireguard
+    from .opnsense_debits import (ECART_MAX_S, debits, memoire_etats, octets_frais, parse_gateways, parse_traffic,
+                                  poser_debits)
 
-    state: dict[str, Any] = {"cache": None}
+    # `etats` : (heure, octets par connexion, relevé complet) ; `trafic` : les compteurs du relevé d'avant.
+    state: dict[str, Any] = {"cache": None, "etats": None, "trafic": None}
+
+    async def _trafic(router, session) -> list[dict]:
+        """Each interface's Mbit/s since the last reading; the first time, two readings a moment apart."""
+        lu = parse_traffic(await router.traffic(session))
+        avant = state["trafic"]
+        if not avant or not 0 <= lu["time"] - avant["time"] <= ECART_MAX_S:
+            avant = lu
+            await asyncio.sleep(1.5)
+            lu = parse_traffic(await router.traffic(session))
+        state["trafic"] = lu
+        return debits(avant, lu)
 
     async def _net_map(call: ServiceCall) -> ServiceResponse:
         conf = hass.data.get(OPNSENSE_KEY)
@@ -3412,9 +3426,14 @@ def _async_register_net_map(hass: HomeAssistant) -> None:
             ready = await hass.async_add_executor_job(db.open)
         except ImportError:
             ready = False
+        connexions, lu_a, avant = parse_states(states_body), time.monotonic(), state["etats"]
+        if avant:
+            octets_frais(avant[1], connexions, avant[2])
+        state["etats"] = (lu_a, memoire_etats(connexions), len(connexions) < MAX_STATES)
         out = await hass.async_add_executor_job(
-            build_map, parse_states(states_body), hosts, own, db.locate if ready else None, extra
+            build_map, connexions, hosts, own, db.locate if ready else None, extra
         )
+        poser_debits(out["edges"], lu_a - avant[0] if avant else 0.0)
         out["error"] = ""
         out["notes"] = list(inv["notes"])
         # What the firewall refused (its log) and its rules, when the key may read them.
@@ -3453,6 +3472,19 @@ def _async_register_net_map(hass: HomeAssistant) -> None:
             out["notes"].append(f"wireguard: {err} (privilege « VPN: WireGuard: Status »)")
         except Exception as err:  # noqa: BLE001 - the VPN is a bonus: never the whole map
             out["notes"].append(f"wireguard: {err}")
+        # What flows through each interface, and the ways out to the internet: bonuses too, a note says what is missing.
+        for cle, lire, droit in (
+            ("traffic", _trafic(router, session), "Reporting: Traffic"),
+            ("gateways", router.gateways(session), "System: Gateways"),
+        ):
+            out[cle] = []
+            try:
+                lu = await lire
+                out[cle] = parse_gateways(*lu) if cle == "gateways" else lu
+            except (PermissionError, FileNotFoundError) as err:
+                out["notes"].append(f"{cle}: {err} (privilege « {droit} »)")
+            except Exception as err:  # noqa: BLE001
+                out["notes"].append(f"{cle}: {err}" if str(err) else f"{cle}: {type(err).__name__}")
         # Each network (VLAN) and the router's address on it.
         out["vlans"] = sorted(
             ({"name": hosts[ip].get("net", ""), "gateway": ip} for ip in own

@@ -24,6 +24,7 @@ from collections import defaultdict
 from typing import Any
 
 from .geo import short_org
+from .opnsense_debits import GATEWAYS_PATH, GATEWAYS_STATUS_PATH, TRAFFIC_PATH
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -198,6 +199,8 @@ def build_map(states: list[dict], hosts: dict[str, dict], own: set[str],
         e = edges.setdefault((a, b), {"a": a, "b": b, "count": 0, "bytes": 0, "ports": defaultdict(int)})
         e["count"] += 1
         e["bytes"] += s["bytes"]
+        if "frais" in s:
+            e["frais"] = e.get("frais", 0) + s["frais"]
         e["ports"][SERVICES.get(s["port"], s["proto"] + "/" + s["port"] if s["port"] else s["proto"])] += 1
         for n in (a, b):
             if n.startswith("net:"):
@@ -212,6 +215,8 @@ def build_map(states: list[dict], hosts: dict[str, dict], own: set[str],
         f = folded.setdefault((a2, b2), {"a": a2, "b": b2, "count": 0, "bytes": 0, "ports": defaultdict(int)})
         f["count"] += e["count"]
         f["bytes"] += e["bytes"]
+        if "frais" in e:
+            f["frais"] = f.get("frais", 0) + e["frais"]
         for p, n in e["ports"].items():
             f["ports"][p] += n
     edge_list = sorted(folded.values(), key=lambda e: -(e["bytes"] + e["count"]))[:MAX_EDGES]
@@ -238,7 +243,7 @@ def build_map(states: list[dict], hosts: dict[str, dict], own: set[str],
     for e in edge_list:
         ports = sorted(e["ports"].items(), key=lambda kv: -kv[1])[:4]
         out_edges.append({"a": e["a"], "b": e["b"], "count": e["count"], "bytes": e["bytes"],
-                          "ports": [p for p, _ in ports]})
+                          "ports": [p for p, _ in ports], **({"frais": e["frais"]} if "frais" in e else {})})
     return {"nodes": nodes, "edges": out_edges, "states": len(seen)}
 
 
@@ -440,6 +445,13 @@ class OPNsense:
 
     async def wireguard(self, session) -> Any:
         return await self._req(session, "GET", WIREGUARD_PATH)
+
+    async def traffic(self, session) -> Any:
+        return await self._req(session, "GET", TRAFFIC_PATH)
+
+    async def gateways(self, session) -> tuple[Any, Any]:
+        """The ways out: their interface and which one is used, then their health."""
+        return await self._req(session, "GET", GATEWAYS_PATH), await self._req(session, "GET", GATEWAYS_STATUS_PATH)
 
     async def states(self, session) -> Any:
         return await self._req(session, "POST", STATES_PATH,
