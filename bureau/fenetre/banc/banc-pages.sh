@@ -57,7 +57,7 @@ trap 'exit 130' INT TERM
 
 polices="${IGOR_BANC_POLICES:-$(nix build --no-link --print-out-paths nixpkgs#barlow nixpkgs#rubik 2>/dev/null)}"
 { echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>'; for p in $polices; do echo "<dir>$p/share/fonts</dir>"; done; echo "<cachedir>/tmp/maison/cache/fontconfig</cachedir></fontconfig>"; } > "$travail/fonts.conf"
-node -e 'import(process.argv[1]).then((m) => console.log(JSON.stringify(m.donnees())))' "$fenetre/test/donnees-fictives.mjs" > "$travail/donnees.json"
+node -e 'import(process.argv[1]).then((m) => { const d = m.donnees(); for (const k in d.messages) d.messages[k] = Array(6).fill(d.messages[k]).flat(); console.log(JSON.stringify(d)); })' "$fenetre/test/donnees-fictives.mjs" > "$travail/donnees.json"
 FIL="$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1])).fils[2].id)' "$travail/donnees.json")"
 # La page hostile : les mêmes pages, fils.js remplacé.
 mkdir -p "$travail/hostile/pages"; cp "$fenetre"/page/pages/* "$travail/hostile/pages/"; cp "$ici/hostile-pages.js" "$travail/hostile/pages/fils.js"
@@ -99,13 +99,27 @@ attente="${IGOR_BANC_ATTENTE:-12}"
 
 echo "1. La fenêtre « Igor », dans sa cloison"
 "$travail/igor-fenetre" pages > "$travail/hote.log" 2>&1 & H=$!; LANCES="$LANCES $H"
-sleep "$attente"
+for _ in $(seq 60); do grep -q '^fil fils 0000' "$travail/journal" 2>/dev/null && break; sleep 0.5; done; sleep 2.5      # une machine chargée met plus de temps à démarrer le moteur
 grim "$travail/hote-pages-fils.png"
 [ "$(fenetres)" = 1 ]; dire $? "une fenêtre « igor-pages » est ouverte"
 grep -qx 'fils fils' "$travail/journal" && grep -q '^fil fils 0000' "$travail/journal"; dire $? "la page Fils a lu la liste et un fil par le pont, qui a posé « page » (vrai QWebChannel, vraie prise)"
 ! grep -v '^session -$' "$travail/journal" | grep -qv ' fils'; dire $? "aucune demande d'une autre page n'est partie"
 [ "$(couleurs "$travail/hote-pages-fils.png")" -gt 40 ]; dire $? "la capture n'est pas vide ($(couleurs "$travail/hote-pages-fils.png") couleurs)"
 case "$(titres)" in *Week-end*|*montagne*|*Corriger*) false ;; *) true ;; esac; dire $? "le titre de la fenêtre ne dit pas ce qu'elle montre ($(titres))"
+
+# Deux doigts sur un pavé tactile simulé, sur la conversation (vers le haut), puis levés : la page continue, puis se pose.
+glisser() { # $1 sens
+    : > "$travail/leves"; "$PY" "$fenetre/../surcouche/banc/pointeur.py" 1440 900 1000 450 "$1" > "$travail/leves" & P=$!
+    for _ in $(seq 400); do grep -q leves "$travail/leves" && break; sleep 0.01; done
+    sleep 0.1; grim "$travail/elan-1.png"; sleep 1.4; grim "$travail/elan-2.png"; sleep 0.3; grim "$travail/elan-3.png"; wait $P
+    for i in 1 2 3; do cp "$travail/elan-$i.png" "$travail/hote-pages-elan-$1-$i.png"; done
+    # La zone des messages seulement : le curseur du champ de saisie clignote.
+    "$PY" -c 'import sys
+from PySide6.QtGui import QImage
+a, b, c = (QImage(f).copy(600, 160, 780, 580) for f in sys.argv[1:4]); sys.exit(0 if a != b and b == c else 1)' "$travail/elan-1.png" "$travail/elan-2.png" "$travail/elan-3.png"
+}
+glisser haut; dire $? "au pavé tactile, la conversation continue sur sa lancée vers le haut, puis se pose"
+glisser bas; dire $? "… et vers le bas"
 
 echo "2. Le bac à sable de Chromium et la cloison"
 moteurs="$(pgrep -f QtWebEngineProcess)"
@@ -115,6 +129,8 @@ rendu=""; for p in $moteurs; do grep -q '^Seccomp:[[:space:]]*2' /proc/$p/status
 [ -n "$rendu" ]; dire $? "un processus du moteur web au moins est sous seccomp, mode filtre (processus$rendu)"
 hote=""; for p in $(pgrep -f -- '-m igor_fenetre'); do [ "$(cat /proc/$p/comm)" = bwrap ] || hote=$p; done
 [ "$(readlink /proc/$hote/ns/net)" != "$(readlink /proc/self/ns/net)" ] && [ "$(readlink /proc/$hote/ns/user)" != "$(readlink /proc/self/ns/user)" ] && [ "$(readlink /proc/$hote/ns/mnt)" != "$(readlink /proc/self/ns/mnt)" ]; dire $? "l'hôte entier est dans la cloison (espaces réseau, utilisateur et montage à lui)"
+
+[ "${1:-}" = elan ] && { [ $rate -eq 0 ]; exit; }       # seulement la fenêtre et l'élan
 
 echo "3. Une seule fenêtre, la page ou le fil demandés"
 : > "$travail/journal"

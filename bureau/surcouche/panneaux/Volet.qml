@@ -423,9 +423,9 @@ Panneau {
                         required property int index
                         width: Math.min(nomJoint.implicitWidth + 74, pied.width); height: 34
                         Matiere { anchors.fill: parent; rayon: 17; petit: true }
-                        Icone { x: 12; anchors.verticalCenter: parent.verticalCenter; nom: joint.modelData.image ? "image" : "notes"; taille: 16; couleur: Theme.doux }
+                        Icone { x: 12; anchors.verticalCenter: parent.verticalCenter; nom: joint.modelData.image ? "photo" : "notes"; taille: 16; couleur: Theme.doux }
                         Texte { id: nomJoint; x: 36; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 72; text: joint.modelData.nom; font.pixelSize: 13 }
-                        Lien { anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter; icone: "fermer"; texte: ""; onActive: Fils.oter(joint.index) }
+                        Lien { anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter; icone: "croix"; texte: ""; onActive: Fils.oter(joint.index) }
                     }
                 }
             }
@@ -433,7 +433,7 @@ Panneau {
                 id: reponse
                 width: parent.width - (Fils.joignable ? 54 : 0)
                 x: Fils.joignable ? 54 : 0
-                BoutonRond { visible: Fils.joignable; x: -54; anchors.verticalCenter: parent.verticalCenter; icone: "trombone"; opacity: Fils.occupe ? 0.4 : 1; onActive: Fils.joindre() }
+                BoutonRond { visible: Fils.joignable; x: -54; anchors.verticalCenter: parent.verticalCenter; icone: "trombone"; actif: !Fils.occupe; onActive: Fils.joindre() }
                 invite: Voix.ecoute ? "Écoute en cours" : Fils.charge ? "Chargement…" : Fils.occupe ? "Réponse en cours" : "Message"
                 separe: true
                 actif: !Fils.occupe && !Fils.charge && Igor.present

@@ -114,6 +114,8 @@ def poser(fenetre) -> None:
                 return False
             t, phase = time.monotonic(), e.phase()
             if phase == phases.ScrollEnd:
+                if self.minuterie.isActive():
+                    return True             # Qt annonce souvent deux fois les doigts levés : la seconde ne coupe pas l'élan
                 if not e.modifiers() and self.dernier is not None and self.elan.lacher(t):
                     self.a = t
                     self.minuterie.start()

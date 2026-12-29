@@ -3,7 +3,7 @@
     python3 pointeur.py LARGEUR HAUTEUR X Y gauche|milieu|droit|survol|bas|haut
 
 « survol » : la souris reste trois secondes sans cliquer. « bas », « haut » : deux doigts sur un pavé tactile font
-défiler dans ce sens pendant 0,15 seconde, se lèvent (« leves » s'affiche alors), et le pointeur reste deux secondes.
+défiler dans ce sens pendant 0,15 seconde, se lèvent (« leves » s'affiche alors), et le pointeur reste un peu.
 
 Le compositeur sans écran du banc n'a aucune souris : ce petit client en déclare une, le temps d'un clic. Il parle
 le protocole Wayland à la main (aucune bibliothèque) et ne sert qu'aux essais."""
@@ -61,7 +61,7 @@ def main(largeur, hauteur, x, y, bouton):
             time.sleep(0.01)
         s.sendall(message(5, 5, struct.pack("<I", 1)) + message(5, 6, struct.pack("<II", ms(), 0)) + message(5, 4))        # axis_stop
         print("leves", flush=True)
-        time.sleep(2)
+        time.sleep(2.5)
     if bouton == "survol":
         time.sleep(3)
     for etat in (1, 0) if bouton in BOUTONS else ():

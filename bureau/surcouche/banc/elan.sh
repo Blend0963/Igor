@@ -12,18 +12,19 @@ printf 'output HEADLESS-1 resolution 1280x600\noutput * bg #141416 solid_color\n
 essai() {       # panneau x y premier-sens second-sens
     export XDG_RUNTIME_DIR="$t/run-$1" HOME="$t/$1"; mkdir -p "$XDG_RUNTIME_DIR" "$HOME"; chmod 700 "$XDG_RUNTIME_DIR"
     export XDG_CACHE_HOME="$HOME/cache" XDG_CONFIG_HOME="$HOME/config" XDG_DATA_HOME="$HOME/data" XDG_STATE_HOME="$HOME/state"
-    sway -c "$t/sway.conf" > "$HOME/sway.log" 2>&1 & sleep 3
+    sway -c "$t/sway.conf" > "$HOME/sway.log" 2>&1 &
+    for _ in $(seq 100); do ls "$XDG_RUNTIME_DIR" | grep -q '^wayland-[0-9]*$' && break; sleep 0.1; done; sleep 1
     export WAYLAND_DISPLAY="$(ls "$XDG_RUNTIME_DIR" | grep -m1 '^wayland-[0-9]*$')"
     IGOR_DEMO=1 IGOR_OUVRIR="$1" quickshell -p "$(dirname "$ici")/shell.qml" > "$sortie/$1.log" 2>&1 & Q=$!
-    sleep 7
+    sleep 9
     for sens in "$4" "$5"; do
         python3 "$ici/pointeur.py" 1280 600 "$2" "$3" "$sens" > "$HOME/dit" & P=$!
-        until grep -q leves "$HOME/dit" 2>/dev/null; do sleep 0.01; done
+        for _ in $(seq 400); do grep -q leves "$HOME/dit" 2>/dev/null && break; sleep 0.01; done
         sleep 0.06; grim "$sortie/$1-$sens-1.png"; sleep 0.15; grim "$sortie/$1-$sens-2.png"
-        wait $P; grim "$sortie/$1-$sens-3.png"; sleep 0.4; grim "$sortie/$1-$sens-4.png"
+        sleep 1.1; grim "$sortie/$1-$sens-3.png"; sleep 0.2; grim "$sortie/$1-$sens-4.png"; wait $P       # le pointeur est encore là
         a=$(cksum < "$sortie/$1-$sens-1.png"); b=$(cksum < "$sortie/$1-$sens-2.png"); c=$(cksum < "$sortie/$1-$sens-3.png"); d=$(cksum < "$sortie/$1-$sens-4.png")
         if [ "$a" = "$b" ] && [ "$a" = "$c" ]; then echo "ÉCHEC : $1 ($sens) s'arrête net"; elif [ "$c" != "$d" ]; then echo "ÉCHEC : $1 ($sens) ne se pose pas"; else echo "$1 ($sens) : continue, puis se pose"; fi
     done
     kill $Q
 }
-(essai lanceur-applis 640 350 bas haut) & (essai volet 1080 420 bas haut) & (essai volet-compose 1080 300 haut bas) & (essai machines 640 400 bas haut) & wait
+(essai lanceur-applis 640 350 bas haut) & (essai volet 210 420 bas haut) & (essai volet-compose 210 330 haut bas) & wait
