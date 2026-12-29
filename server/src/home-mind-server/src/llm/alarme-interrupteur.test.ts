@@ -33,7 +33,7 @@ describe("l'alarme qui n'est qu'un interrupteur", () => {
     const partis: unknown[] = [];
     const ha = { getEntities: etats("on"), callService: async (...a: unknown[]) => { partis.push(a); return []; } } as unknown as Parameters<typeof handleToolCall>[0];
     const appel = { domain: "input_boolean", service: "off", entity_id: A };
-    expect(JSON.stringify(await handleToolCall(ha, "call_service", { ...appel }, { sansSerrure: true, conversationId: "c", turnId: "t" } as never))).toContain("alarm");
+    expect(JSON.stringify(await handleToolCall(ha, "call_service", { ...appel }, { depuisPc: true, conversationId: "c", turnId: "t" } as never))).toContain("alarm");
     expect(await handleToolCall(ha, "call_service", { ...appel }, { conversationId: "c", turnId: "t" } as never)).toMatchObject({ confirmation_required: true });
     expect(await handleToolCall(ha, "call_service", { ...appel }, { unattended: true } as never)).toHaveProperty("error");
     expect(partis).toEqual([]);

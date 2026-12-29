@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<!-- Page EMBARQUÉE de la fenêtre « Igor » (Homelab) : rien n'est chargé du réseau, aucun script en ligne, pas d'eval.
+     La même politique est posée en en-tête par l'hôte (igor_fenetre/hote_pages.py). Le titre ne dit jamais ce que la page montre. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Igor</title>
+<link rel="stylesheet" href="commun.css">
+</head>
+<body data-page="homelab">
+<nav id="colonne" aria-label="Pages"></nav>
+<div id="cadre">
+  <div id="bandeau" hidden></div>
+  <main id="page"></main>
+  <div id="mot" role="status" hidden></div>
+</div>
+<script src="qwebchannel.js"></script>
+<script src="table.js"></script>
+<script src="commun.js"></script>
+<script src="homelab.js"></script>
+</body>
+</html>

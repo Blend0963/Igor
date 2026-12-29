@@ -9,7 +9,7 @@ import { IMAGES_PAR_MINUTE, MUSIQUE_PAR_MINUTE } from "../musique/routes.js";
 const ROLES = parseRoles({ roles: [
   { name: "proprietaire", groups: ["admins"], talk: true },
   { name: "pc", device: true, bureau: true, admin: true, son: true, read: ["*"], call: [{ services: ["media_player.media_pause"], entities: ["media_player.*"] }] },
-  { name: "pc_sans_son", device: true, bureau: true, admin: true, read: ["*"], call: [{ services: ["media_player.media_pause"], entities: ["media_player.*"] }] },
+  { name: "tablette_sans_son", device: true, admin: true, read: ["*"], call: [{ services: ["media_player.media_pause"], entities: ["media_player.*"] }] },
 ] });
 
 describe("la musique par un appareil signé", () => {
@@ -24,7 +24,7 @@ describe("la musique par un appareil signé", () => {
   afterEach(() => { b.close(); process.env = { ...avant }; });
 
   it("le PC qui a `son` lit et commande ; sans `son`, rien ne passe et rien n'est commandé", async () => {
-    const pc = await b.device("pc", "PC", "alice"), sans = await b.device("pc_sans_son", "PC 2", "alice");
+    const pc = await b.device("pc", "PC", "alice"), sans = await b.device("tablette_sans_son", "Tablette", "alice");
     const r = await (await pc("GET", "/musique/lecteur")).json() as { etat: { titre: string } };
     expect(r.etat.titre).toBe("So What"); expect(JSON.stringify(r)).not.toMatch(/token|entity_picture|media_player_proxy/);
     const p = await pc("POST", "/musique/lecteur/commande", { commande: "pause" });

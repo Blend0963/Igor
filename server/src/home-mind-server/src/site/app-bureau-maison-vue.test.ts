@@ -1,3 +1,4 @@
+import { refSerrure } from "./app-bureau-maison-vue.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { e, ETATS_MAISON, json, maison, registreMaison, type Maison } from "./app-bureau-maison-test-kit.js";
 import { VUE_PAR_MINUTE } from "./app-bureau-maison-vue.js";
@@ -56,12 +57,12 @@ describe("le PC administrateur : GET /bureau/maison/vue", () => {
     expect(par.get("vacuum.robot")).toMatchObject({ type: "aspirateur", actif: false, valeur: 80, texte: "à sa base", piece: null });
   });
 
-  it("la serrure et l'alarme ne sont que dans « securite », en lecture ; jamais une tuile, jamais un identifiant de serrure", async () => {
+  it("la serrure et l'alarme ne sont que dans « securite » ; jamais une tuile, jamais un identifiant de serrure", async () => {
     const pc = await m.b.device("pc", "PC", "alice");
     const vue = (await json(await pc("GET", "/bureau/maison/vue"))).body;
     expect(vue.securite).toEqual({
       alarme: { etat: "desarmee", mode: null, modes: ["absence", "presence", "nuit"], desarmable: false },
-      serrures: [{ nom: "Porte d'entrée", etat: "verrouillee" }],
+      serrures: [{ id: refSerrure("lock.entree"), nom: "Porte d'entrée", commandable: true, etat: "verrouillee" }],
       alertes: [],
     });
     expect(toutes(vue).some((t) => /^(lock|alarm_control_panel|camera|person|device_tracker|sensor|scene|script)\./.test(t.id))).toBe(false);
@@ -69,9 +70,8 @@ describe("le PC administrateur : GET /bureau/maison/vue", () => {
     expect(JSON.stringify(vue)).not.toContain("alarm_control_panel.");
   });
 
-  it("l'alarme : ses états, son mode, et « desarmable » seulement pour un rôle qui désarme, armée, appareil non bloqué", async () => {
+  it("l'alarme : ses états, son mode, et « desarmable » seulement armée, appareil non bloqué", async () => {
     const pc = await m.b.device("pc", "PC", "alice");
-    const sans = await m.b.device("pc_sans_code", "PC 2", "alice");
     const alarme = async (d: typeof pc, etat: string, attrs: Record<string, unknown> = { supported_features: 39 }) => {
       m.etats = [e("alarm_control_panel.maison", etat, attrs)];
       return (await json(await d("GET", "/bureau/maison/vue"))).body.securite.alarme;
@@ -88,7 +88,6 @@ describe("le PC administrateur : GET /bureau/maison/vue", () => {
     expect(await alarme(pc, "n'importe <b>quoi</b>")).toMatchObject({ etat: "inconnue" });
     // Une centrale qui demande son code pour armer : aucun mode n'est offert d'ici (on arme sans code, ou pas).
     expect(await alarme(pc, "disarmed", { supported_features: 7, code_arm_required: true })).toMatchObject({ etat: "desarmee", modes: [] });
-    expect(await alarme(sans, "armed_away")).toMatchObject({ etat: "armee", desarmable: false });
     // Trois codes faux : l'appareil est bloqué, la vue le dit.
     for (let i = 0; i < 3; i++) expect((await pc("POST", "/alarme/desarmer", { code: "000000" })).status).toBe(403);
     expect(await alarme(pc, "armed_away")).toMatchObject({ etat: "armee", desarmable: false });
@@ -96,15 +95,15 @@ describe("le PC administrateur : GET /bureau/maison/vue", () => {
     expect((await json(await pc("GET", "/bureau/maison/vue"))).body.securite).toEqual({ alarme: null, serrures: [], alertes: [] });
   });
 
-  it("les serrures : nom et état seulement, six au plus", async () => {
+  it("les serrures : une référence, un nom et un état, six au plus ; muette, elle ne se commande pas", async () => {
     const pc = await m.b.device("pc", "PC", "alice");
     m.etats = [
-      e("lock.a", "unlocked", { friendly_name: "Porte A" }), e("lock.b", "jammed", { friendly_name: "Porte B" }), e("lock.c", "open", {}),
+      e("lock.a", "unlocked", { friendly_name: "Porte A" }), e("lock.b", "jammed", { friendly_name: "Porte B" }), e("lock.c", "unavailable", {}),
       ...Array.from({ length: 6 }, (_, n) => e(`lock.plus_${n}`, "locked", { friendly_name: `Porte ${n}` })),
     ];
     const s = (await json(await pc("GET", "/bureau/maison/vue"))).body.securite.serrures;
     expect(s).toHaveLength(6);
-    expect(s.slice(0, 3)).toEqual([{ nom: "Porte A", etat: "ouverte" }, { nom: "Porte B", etat: "inconnue" }, { nom: "c", etat: "ouverte" }]);
+    expect(s.slice(0, 3)).toEqual([["a", "Porte A", "ouverte", true], ["b", "Porte B", "inconnue", true], ["c", "c", "inconnue", false]].map(([x, nom, etat, commandable]) => ({ id: refSerrure(`lock.${x}`), nom, commandable, etat })));
   });
 
   it("les alertes : les détecteurs déclenchés que le rôle lit, par leur nom ; jamais un identifiant, six au plus", async () => {
@@ -137,18 +136,16 @@ describe("le PC administrateur : GET /bureau/maison/vue", () => {
     expect((await json(await pc("GET", "/bureau/maison/vue"))).body.ambiances.map((a: any) => a.id)).toEqual(["scene.masquee", "scene.soiree"]);
   });
 
-  it("borné par le rôle : ce qu'il ne lit pas n'existe pas ; ce qu'il ne commande pas n'est pas commandable ; les entités protégées sont absentes", async () => {
+  it("« except » retire : ce qu'il nomme n'existe pas ; les entités protégées sont absentes", async () => {
     const etroit = await m.b.device("pc_etroit", "PC", "alice");
     const vue = (await json(await etroit("GET", "/bureau/maison/vue"))).body;
     const ids = toutes(vue).map((t) => t.id).sort();
-    expect(ids).toEqual(["light.atelier", "light.blanche", "light.serre", "light.simple"]);
-    expect(toutes(vue).filter((t) => t.commandable).map((t) => t.id).sort()).toEqual(["light.atelier", "light.blanche"]);
+    expect(ids).toEqual(["light.atelier", "light.blanche", "light.serre"]);
     expect(vue.securite.serrures).toEqual([]);
-    // Il lit l'alarme mais ne l'arme pas : aucun mode offert. Il lit les scènes mais ne les lance pas : aucune ambiance.
-    expect(vue.securite.alarme).toEqual({ etat: "desarmee", mode: null, modes: [], desarmable: false });
+    expect(vue.securite.alarme).toBeNull();
     expect(vue.ambiances).toEqual([]);
     expect(vue.dehors).toBeNull();
-    expect(vue.jour).toBe(true);
+    expect(vue.jour).toBe(false);      // il lit le soleil, comme tout PC administrateur
     const pc = await m.b.device("pc", "PC", "alice");
     expect(JSON.stringify((await json(await pc("GET", "/bureau/maison/vue"))).body)).not.toContain("protegee");
   });

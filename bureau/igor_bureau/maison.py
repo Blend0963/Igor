@@ -6,6 +6,7 @@ Tout autre champ est jeté : rien de ce que le site ajouterait (une adresse, une
 Les types sont une liste fermée : ni serrure, ni alarme, ni caméra ne peuvent apparaître ici, même si le site en rend.
 """
 import math
+import re
 
 from .texte import texte_net
 
@@ -206,6 +207,7 @@ def alarme_propre(a) -> dict | None:
             "mode": une_ligne(a.get("mode"), MODE_MAX) or None, "modes": modes, "desarmable": a.get("desarmable") is True}
 
 
+SERRURE = re.compile(r"\As_[0-9a-f]{12}\Z")      # une référence du site, jamais l'identifiant de la serrure
 GENRES_ALERTE = ("fumee", "gaz", "monoxyde", "eau")
 ALERTES_MAX = 6
 
@@ -217,7 +219,8 @@ def _securite(s) -> dict:
         nom = une_ligne(x.get("nom"), NOM_MAX) if isinstance(x, dict) else ""
         if nom:
             etat = x.get("etat")
-            serrures.append({"nom": nom, "etat": etat if isinstance(etat, str) and etat in ETATS_SERRURE else "inconnue"})
+            ref = x.get("id") if isinstance(x.get("id"), str) and SERRURE.match(x["id"]) else None
+            serrures.append({"id": ref, "nom": nom, "etat": etat if isinstance(etat, str) and etat in ETATS_SERRURE else "inconnue", "commandable": ref is not None and x.get("commandable") is True})
             if len(serrures) >= SERRURES_MAX:
                 break
     # Un cœur plus ancien n'envoie pas d'alertes : la liste est vide.

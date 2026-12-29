@@ -58,7 +58,7 @@ describe("le PC administrateur : ambiances, tout éteindre, alarme", () => {
       { id: "scene.*" }, { id: ["scene.soiree"] }, { id: `scene.${"a".repeat(80)}` }, {}, { id: "scene.soiree", service: "lock.unlock" }, { id: "scene.soiree", data: { entity_id: "lock.entree" } },
       { id: "scene.soiree", confirme: "court" },
     ]) expect((await pc("POST", "/bureau/maison/ambiance", corps)).status, JSON.stringify(corps)).toBe(400);
-    // Un rôle qui lit les scènes sans les lancer : refusé.
+    // Un rôle dont « except » nomme les scènes : refusé.
     const etroit = await m.b.device("pc_etroit", "PC étroit", "alice");
     expect((await etroit("POST", "/bureau/maison/ambiance", { id: "scene.soiree" })).status).toBe(403);
     expect(m.appels).toEqual([]);
@@ -104,7 +104,7 @@ describe("le PC administrateur : ambiances, tout éteindre, alarme", () => {
   it("armer : d'un clic, sans code ni question ; un jeton d'un PC pas à jour ne gêne pas", async () => {
     const pc = await m.b.device("pc_sans_code", "PC", "alice");
     const un = await json(await armer(pc, { mode: "absence" }));
-    expect(un).toEqual({ status: 200, body: { ok: true, alarme: { etat: "en_cours", mode: "absence", modes: ["absence", "presence", "nuit"], desarmable: false } } });
+    expect(un).toEqual({ status: 200, body: { ok: true, alarme: { etat: "en_cours", mode: "absence", modes: ["absence", "presence", "nuit"], desarmable: true } } });
     expect(m.appels).toEqual([{ service: "alarm_control_panel.alarm_arm_away", ids: ["alarm_control_panel.maison"], data: {} }]);
     m.appels.length = 0;
     for (const [mode, service] of [["presence", "alarm_arm_home"], ["nuit", "alarm_arm_night"]] as const) {
@@ -132,7 +132,7 @@ describe("le PC administrateur : ambiances, tout éteindre, alarme", () => {
     m.b.advance(61_000);
     m.etats = [e("alarm_control_panel.maison", "disarmed", { supported_features: 7, code_arm_required: true })];
     expect((await armer(pc, { mode: "absence" })).status).toBe(403);
-    // Pas d'alarme, ou un rôle qui la lit sans l'armer.
+    // Pas d'alarme, ou un rôle dont « except » la nomme.
     m.etats = [];
     expect((await armer(pc, { mode: "absence" })).status).toBe(403);
     m.remettre();
@@ -179,13 +179,13 @@ describe("le PC administrateur : ambiances, tout éteindre, alarme", () => {
     expect((await pc("POST", "/bureau/maison/action", { id: "alarm_control_panel.maison", action: "basculer", code: CODE_BANC })).status).toBe(400);
   });
 
-  it("désarmer : trois essais comptés par appareil, puis bloqué (423) même avec le bon code ; un rôle sans « disarm » n'essaie jamais", async () => {
+  it("désarmer : trois essais comptés par appareil, puis bloqué (423) même avec le bon code ; un PC administrateur l'a d'office, un PC borné jamais", async () => {
     const pc = await m.b.device("pc", "PC", "alice");
     for (const reste of [2, 1, 0]) expect(await json(await pc("POST", "/alarme/desarmer", { code: "000000" }))).toEqual({ status: 403, body: { error: "wrong code", left: reste } });
     expect((await pc("POST", "/alarme/desarmer", { code: CODE_BANC })).status).toBe(423);
     expect(m.appels.filter((a) => a.service === "nives.disarm")).toHaveLength(3);
     m.appels.length = 0;
-    for (const role of ["pc_sans_code", "bureau", "pc_etroit"]) {
+    for (const role of ["bureau", "tablette"]) {
       const d = await m.b.device(role, "X", "alice");
       expect((await d("POST", "/alarme/desarmer", { code: CODE_BANC })).status, role).toBe(403);
     }
@@ -196,25 +196,28 @@ describe("le PC administrateur : ambiances, tout éteindre, alarme", () => {
   });
 
   // ----- la serrure -----
-  it("la serrure reste en lecture seule : aucune route de la fenêtre Maison ne la commande, quel que soit le corps", async () => {
-    const pc = await m.b.device("pc", "PC", "alice");
-    const essais: [string, unknown][] = [
-      ["/bureau/maison/action", { id: "lock.entree", action: "basculer" }],
-      ["/bureau/maison/action", { id: "lock.entree", action: "regler", valeur: 0 }],
-      ["/bureau/maison/ambiance", { id: "lock.entree" }],
-      ["/bureau/maison/eteindre", { id: "lock.entree" }],
-      ["/bureau/maison/eteindre", {}],
-      ["/bureau/maison/alarme", { mode: "absence", id: "lock.entree" }],
-      ["/bureau/maison/serrure", { id: "lock.entree", action: "ouvrir" }],
-      ["/bureau/maison/serrures", {}],
-      ["/bureau/maison/verrou", {}],
-    ];
-    for (const [route, corps] of essais) {
-      const r = await json(await pc("POST", route, corps));
-      const j = r.body.confirme;
-      if (j) await pc("POST", route, { ...(corps as object), confirme: j });
-    }
-    expect(m.appels.filter((a) => a.service.startsWith("lock.") || a.ids.some((id) => id.startsWith("lock.")) || /lock\./.test(JSON.stringify(a.data)))).toEqual([]);
-    for (const route of ["/bureau/maison/serrure", "/bureau/maison/serrures", "/bureau/maison/verrou"]) expect((await pc("POST", route, {})).status).toBe(404);
+  const serrure = async (pc: Pc): Promise<string> => (await json(await pc("GET", "/bureau/maison/vue"))).body.securite.serrures[0].id;
+  it("la serrure : verrouiller d'un clic ; déverrouiller après une question, par la référence de la vue", async () => {
+    const pc = await m.b.device("pc", "PC", "alice"), id = await serrure(pc);
+    const agir = async (corps: unknown) => json(await pc("POST", "/bureau/maison/serrure", corps));
+    expect(await agir({ id, action: "verrouiller" })).toEqual({ status: 200, body: { ok: true } });
+    const q = await agir({ id, action: "deverrouiller" });
+    expect(q).toMatchObject({ status: 409, body: { question: "Déverrouiller « Porte d'entrée » ?" } });
+    expect(m.appels.map((a) => a.service)).toEqual(["lock.lock"]);
+    expect((await agir({ id, action: "deverrouiller", confirme: q.body.confirme })).status).toBe(200);
+    expect((await agir({ id, action: "deverrouiller", confirme: q.body.confirme })).status).toBe(409);   // le jeton ne sert qu'une fois
+    expect(m.appels.map((a) => [a.service, ...a.ids])).toEqual([["lock.lock", "lock.entree"], ["lock.unlock", "lock.entree"]]);
+    expect((await agir({ id, action: "verrouiller" })).status).toBe(200);
+    expect((await agir({ id, action: "verrouiller" })).status).toBe(200);
+    expect((await agir({ id, action: "verrouiller" })).status).toBe(429);
+  });
+
+  it("la serrure : ni par son identifiant, ni par une tuile ou une ambiance, ni depuis un autre rôle", async () => {
+    const pc = await m.b.device("pc", "PC", "alice"), id = await serrure(pc);
+    for (const corps of [{ id: "lock.entree", action: "verrouiller" }, { id, action: "ouvrir" }, { id, action: "verrouiller", service: "lock.open" }, {}]) expect((await pc("POST", "/bureau/maison/serrure", corps)).status).toBe(400);
+    expect((await pc("POST", "/bureau/maison/serrure", { id: "s_000000000000", action: "verrouiller" })).status).toBe(403);
+    for (const role of ["bureau", "telephone", "pc_etroit"]) expect((await (await m.b.device(role, "X", "alice"))("POST", "/bureau/maison/serrure", { id, action: "verrouiller" })).status, role).toBe(403);
+    for (const [route, corps] of [["action", { id: "lock.entree", action: "basculer" }], ["ambiance", { id: "lock.entree" }], ["eteindre", {}]] as const) await pc("POST", `/bureau/maison/${route}`, corps);
+    expect(m.appels.some((a) => a.service.startsWith("lock.") || a.ids.some((x) => x.startsWith("lock.")))).toBe(false);
   });
 });

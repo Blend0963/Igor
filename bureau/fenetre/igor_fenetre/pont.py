@@ -14,6 +14,8 @@ import socket
 
 DEMANDE_MAX = 16 * 1024
 REPONSE_MAX = 2 * 1024 * 1024       # un plan (256 Kio au plus) ou une vue (30 pièces) tiennent largement
+DELAI_QUESTION_S = 110               # le service y pose sa question : une minute au plus
+A_CONFIRMER = ("maison_serrure",)
 DELAI_S = 40                        # le service attend le site 20 s au plus, et le relit une fois si l'horloge est fausse
 
 _TEXTE = lambda v: isinstance(v, str) and len(v) <= 256           # noqa: E731
@@ -34,6 +36,7 @@ COMMANDES = {
     "maison_eteindre": {},
     "maison_alarme": {"action": lambda v: v in ("armer", "desarmer"), "mode": _TEXTE, "confirme": _TEXTE,
                       "code": lambda v: isinstance(v, str) and 4 <= len(v) <= 12 and v.isascii() and v.isdigit()},
+    "maison_serrure": {"id": _TEXTE, "action": lambda v: v in ("verrouiller", "deverrouiller")},
     "maison_appareils": {},
     "ouvrir_page": {"vers": lambda v: isinstance(v, str) and re.fullmatch(r"[a-z]{3,12}", v) is not None},
     # Les onglets « Sécurité » et « Son ».
@@ -118,10 +121,12 @@ class Pont:
         s.connect(self._prise)
         return s
 
-    def _echanger(self, ligne: bytes) -> str:
+    def _echanger(self, ligne: bytes, delai: float | None = None) -> str:
         """Une ligne à la prise ; rend la DERNIÈRE ligne de la réponse (celle qui porte `ok`), telle quelle."""
         try:
             s = self._connecter()
+            if delai:
+                s.settimeout(delai)
         except OSError:
             return ABSENT
         try:
@@ -156,10 +161,11 @@ class Pont:
         if demande is None:
             return REFUS
         ligne = (json.dumps(demande, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+        delai = DELAI_QUESTION_S if demande["commande"] in A_CONFIRMER else None
         del demande
         if len(ligne) > DEMANDE_MAX:
             return REFUS
-        return self._echanger(ligne)
+        return self._echanger(ligne, delai)
 
     def session_verrouillee(self) -> bool | None:
         """Pour l'hôte seul (jamais offert à la page) : l'écran est-il verrouillé ou en veille ?

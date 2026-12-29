@@ -62,12 +62,12 @@ def test_les_valeurs_douteuses_deviennent_sures(champ, valeur, attendu):
 def test_la_securite_est_reduite_a_ses_champs():
     v = vue()
     v["securite"] = {"alarme": {**ALARME, "etat": "bizarre", "code": "1234", "modes": ["absence", "x" * 99, "nuit", "a", "b", "c", 4]},
-                     "serrures": [{"nom": "Porte", "etat": "ouverte", "id": "lock.porte", "jeton": "x"}, {"nom": "", "etat": "ouverte"}, "x"] + [{"nom": f"P{i}", "etat": "?"} for i in range(9)],
+                     "serrures": [{"nom": "Porte", "etat": "ouverte", "id": "s_0123456789ab", "commandable": True, "jeton": "x"}, {"nom": "", "etat": "ouverte"}, "x", {"nom": "Cave", "id": "lock.cave", "commandable": True}] + [{"nom": f"P{i}", "etat": "?"} for i in range(9)],
                      "cameras": ["x"]}
     s = vue_propre(v)["securite"]
     assert set(s) == {"alarme", "serrures", "alertes"} and s["alertes"] == []
     assert s["alarme"] == {"etat": "inconnue", "mode": None, "modes": ["absence", "nuit", "a", "b"], "desarmable": True}
-    assert s["serrures"][0] == {"nom": "Porte", "etat": "ouverte"} and len(s["serrures"]) == 6 and s["serrures"][1]["etat"] == "inconnue"
+    assert s["serrures"][0] == {"id": "s_0123456789ab", "nom": "Porte", "etat": "ouverte", "commandable": True} and s["serrures"][1] == {"id": None, "nom": "Cave", "etat": "inconnue", "commandable": False} and len(s["serrures"]) == 6 and s["serrures"][1]["etat"] == "inconnue"
     assert alarme_propre("x") is None
 
 
@@ -128,6 +128,7 @@ def site(*reponses):
     (lambda s: s.maison_ambiance("ambiance-1", "j1"), "POST", "/site/app/bureau/maison/ambiance", {"id": "ambiance-1", "confirme": "j1"}),
     (lambda s: s.maison_ambiance("ambiance-1"), "POST", "/site/app/bureau/maison/ambiance", {"id": "ambiance-1"}),
     (lambda s: s.maison_eteindre(), "POST", "/site/app/bureau/maison/eteindre", {}),
+    (lambda s: s.maison_serrure("s_0123456789ab", "verrouiller"), "POST", "/site/app/bureau/maison/serrure", {"id": "s_0123456789ab", "action": "verrouiller"}),
     (lambda s: s.maison_alarme("absence"), "POST", "/site/app/bureau/maison/alarme", {"mode": "absence"}),
     (lambda s: s.maison_alarme("absence", "j2"), "POST", "/site/app/bureau/maison/alarme", {"mode": "absence", "confirme": "j2"}),
     (lambda s: s.alarme_desarmer(CODE), "POST", "/site/app/alarme/desarmer", {"code": CODE}),
@@ -145,7 +146,7 @@ def test_chaque_route_est_une_demande_signee(appel, methode, chemin, corps):
 
 
 @pytest.mark.parametrize("appel", [
-    lambda s: s.maison_ambiance("a\nb"), lambda s: s.maison_alarme(""), lambda s: s.maison_alarme("x" * 99), lambda s: s.maison_alarme("absence", "j j"),
+    lambda s: s.maison_serrure("lock.porte", "verrouiller"), lambda s: s.maison_serrure("s_0123456789ab", "ouvrir"), lambda s: s.maison_ambiance("a\nb"), lambda s: s.maison_alarme(""), lambda s: s.maison_alarme("x" * 99), lambda s: s.maison_alarme("absence", "j j"),
     lambda s: s.alarme_desarmer("12a4"), lambda s: s.alarme_desarmer("123"), lambda s: s.alarme_desarmer("1" * 13), lambda s: s.alarme_desarmer(1234),
     lambda s: s.plan_ecrire({"rev": "r", "emplacements": {}, "meubles": [], "x": "y" * 70_000}),
 ])
@@ -244,7 +245,7 @@ def test_le_pc_borne_ou_retire_n_a_rien_et_la_derniere_vue_est_oubliee(tmp_path,
 
 COMMANDES = [{"commande": "maison_vue"}, {"commande": "maison_plan"}, {"commande": "maison_action", "id": "light.essai_un", "action": "basculer"},
              {"commande": "maison_ambiance", "id": "ambiance-1"}, {"commande": "maison_eteindre"}, {"commande": "maison_alarme", "action": "armer", "mode": "absence"},
-             {"commande": "maison_alarme", "action": "desarmer", "code": CODE}, {"commande": "maison_appareils"},
+             {"commande": "maison_alarme", "action": "desarmer", "code": CODE}, {"commande": "maison_appareils"}, {"commande": "maison_serrure", "id": "s_0123456789ab", "action": "verrouiller"},
              {"commande": "maison_placer", "rev": "rev1", "emplacements": {}, "meubles": []}]
 
 
@@ -306,6 +307,31 @@ def test_un_script_d_ambiance_demande_sa_confirmation_une_scene_part(tmp_path):
     assert b.c(commande="maison_ambiance", id="script.essai") == {"ok": False, "erreur": "a_confirmer", "question": "Lancer « Départ » ?", "confirme": "j3"}
     b.site.reponses["maison_ambiance"] = {"ok": True}
     assert b.c(commande="maison_ambiance", id="script.essai", confirme="j3") == {"ok": True} and b.site.appels[-1] == ("maison_ambiance", "script.essai", "j3")
+
+
+def test_deverrouiller_attend_la_reponse_donnee_au_service_jamais_a_la_page(tmp_path):
+    vues, reponses = [], [None, True]
+    b = Banc(tmp_path)
+    b.bureau._pages._question = lambda sorte, detail, arreter: (vues.append((sorte, detail)), reponses.pop(0))[1]
+    heure = [0.0]
+    b.bureau._pages._horloge = lambda: heure[0]
+    s = {"commande": "maison_serrure", "id": "s_0123456789ab"}
+    assert b.c(**s, action="verrouiller") == {"ok": True} and vues == []
+
+    def site(serrure, action, confirme=None):
+        b.site.appels.append(("maison_serrure", serrure, action, confirme))
+        if confirme is None:
+            raise SiteErreur(409, {"question": "Déverrouiller « Porte » ?", "confirme": "j1"})
+        return {"ok": True}
+    b.site.maison_serrure = site
+    # Refusée : rien d'autre ne part, et ni la question ni le jeton ne reviennent à la page.
+    assert b.c(**s, action="deverrouiller") == {"ok": False, "erreur": "annule"}
+    assert [a for a in b.site.appels if a[-1] == "j1"] == []
+    assert b.c(**s, action="deverrouiller") == {"ok": False, "erreur": "occupe"}      # pas de nouvelle fenêtre tout de suite
+    heure[0] = 60.0
+    assert b.c(**s, action="deverrouiller") == {"ok": True}
+    assert b.site.appels[-1] == ("maison_serrure", "s_0123456789ab", "deverrouiller", "j1")
+    assert vues == [("action", {"question": "Déverrouiller « Porte » ?"})] * 2
 
 
 def test_les_formes_du_site_reel_passent(tmp_path):

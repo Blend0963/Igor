@@ -125,6 +125,8 @@ import { appBureauMaisonVueRoutes } from "./app-bureau-maison-vue.js";
 import { appBureauMaisonGestesRoutes } from "./app-bureau-maison-gestes.js";
 import { alarmeChoisie, appBureauSecuriteRoutes, cameraMasquee, masqueChoisi, type ReglagesSecurite } from "./app-bureau-securite.js";
 import type { PersoMaison } from "./mur/maison-perso.js";
+import { appBureauHomelabRoutes } from "./app-bureau-homelab.js";
+import type { Machines } from "./mur/machines.js";
 import { appBureauConversationRoutes } from "./app-bureau-conversation.js";
 import { appBureauVoixRoutes, VOIX_MAX_OCTETS } from "./app-bureau-voix.js";
 
@@ -259,6 +261,8 @@ export interface AppOptions {
   proprietaire?: () => string | undefined;
   /** Les appareils de la Maison qui se posent sur la maquette, tels que le mur les nomme, parmi ceux qui sont lisibles. */
   placables?: (lisible: (id: string) => boolean) => Promise<Placable[]>;
+  /** Le modèle de la page Machines du mur : la page « Homelab » du PC (site/app-bureau-homelab.ts). */
+  machines?: () => Machines | undefined;
   now?: () => number;
   log?: (line: string) => void;
 }
@@ -269,8 +273,8 @@ const NEVER_SHOWN_DOMAINS = new Set(["lock", "alarm_control_panel"]);
 /**
  * What a device reads and drives, from its role (one rule for /states,
  * /service, the stream and Igor's turns):
- * - admin: what the role lists, like the owner on the site, never NEVER;
- *   a PC (`bureau`) reads a lock but never drives one;
+ * - admin: what the role lists, like the owner on the site, never NEVER
+ *   (the PC like the phone, its lock included: decision of 29 December 2026);
  * - views: only the entities its views show (`shown`), by the ordinary
  *   services and scenes, never a lock, the alarm, or a protected entity;
  *   without the dashboards (`shown` undefined), nothing;
@@ -284,14 +288,7 @@ export function deviceReach(role: Role, shown: Set<string> | undefined, protecte
     return { mayCall: (service, ids) => !NEVER.test(service) && canCall(role, service, ids), mayRead: (id) => canRead(role, id), sansProtegees: true };
   }
   if (role.admin) {
-    // Un PC, même administrateur, LIT la serrure mais ne la commande jamais (décision du 27 décembre 2026) : ni le
-    // domaine `lock`, ni une entité `lock.*` par un autre service (homeassistant.turn_off…), ni mêlée à d'autres.
-    // Une seule règle pour /service, les tours d'Igor, les pièces et les scènes ; le téléphone ne change pas.
-    const serrure = (service: string, ids: readonly string[]) => service.startsWith("lock.") || ids.some((id) => id.trim().toLowerCase().startsWith("lock."));
-    return {
-      mayCall: (service, ids) => !NEVER.test(service) && !(role.bureau && serrure(service, ids)) && canCall(role, service, ids),
-      mayRead: (id) => canRead(role, id),
-    };
+    return { mayCall: (service, ids) => !NEVER.test(service) && canCall(role, service, ids), mayRead: (id) => canRead(role, id) };
   }
   if (role.views) {
     const may = (id: string) => !!shown?.has(id) && !protectedEntities.has(id) && !NEVER_SHOWN_DOMAINS.has(id.slice(0, id.indexOf(".")));
@@ -1152,7 +1149,7 @@ export function createAppRouter(options: AppOptions): Router {
   const reserveesSecurite = (): ReadonlySet<string> => new Set([interrupteurAlarme(), masqueChoisi(options.securite)].filter((x): x is string => !!x));
   // La maison et la voix du PC : après le refus de rôle posé par appBureauRoutes.
   const outilsMaison = appBureauMaisonRoutes(router, { bureau: options.bureau, ha: options.ha, ask: options.ask, reach: reachOf, protegees: options.protectedEntities, reservees: reserveesSecurite, bodyOf: (req) => object(req), log, now });
-  // La fenêtre « Maison » : au PC administrateur seulement (vue, ambiances, tout éteindre, armer l'alarme). Aucune route pour la serrure.
+  // La fenêtre « Maison » : au PC administrateur seulement (vue, ambiances, tout éteindre, armer l'alarme, la serrure).
   const fenetreMaison = {
     outils: outilsMaison, ha: options.ha, reach: reachOf, protegees: options.protectedEntities, perso: options.persoMaison,
     bloque: (id: string) => (options.devices.list().find((d) => d.id === id)?.wrongDisarm ?? 0) >= DISARM_TRIES,
@@ -1166,6 +1163,7 @@ export function createAppRouter(options: AppOptions): Router {
   });
   appBureauMaisonGestesRoutes(router, { ...fenetreMaison, bodyOf: (req) => object(req), log });
   appBureauSecuriteRoutes(router, { ...fenetreMaison, reglages: options.securite, bodyOf: (req) => object(req), log, now });
+  appBureauHomelabRoutes(router, { outils: fenetreMaison.outils, machines: options.machines, ha: options.ha, ask: options.ask, reach: reachOf, interdites: () => new Set([...(options.protectedEntities ?? []), ...reserveesSecurite()]), bodyOf: (req) => object(req), log });
   appBureauConversationRoutes(router, { conversations: options.conversations, devices: options.devices, roles: options.roles, log });
   appBureauVoixRoutes(router, { bureau: options.bureau, transcribe: options.transcribe, bytesOf: bytes, log });
   appGuidageRoutes(router, { guidage, ...(traces ? { traces, leLong: leLongAutoradio } : {}), bodyOf: (req) => object(req), log });

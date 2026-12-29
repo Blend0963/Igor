@@ -5,6 +5,7 @@
  *   POST /bureau/maison/ambiance  { id, confirme? }    → { ok: true } ou 409 { question, confirme }
  *   POST /bureau/maison/eteindre  {}                   → { ok: true, eteintes: n }
  *   POST /bureau/maison/alarme    { mode }             → { ok: true, alarme: Alarme }
+ *   POST /bureau/maison/serrure   { id, action: "verrouiller"|"deverrouiller", confirme? } → { ok: true }
  *
  * Les règles :
  *  - aucune requête ne porte un nom de service ni une liste d'entités : le site traduit (`AMBIANCES`, `MODES`,
@@ -23,8 +24,10 @@
  *    Le journal dit le geste, jamais le mode ni l'entité. DÉSARMER n'existe pas ici : le seul chemin est celui du
  *    téléphone, `POST /alarme/desarmer { code }` (rôle `disarm`, code tapé à chaque fois, vérifié par Home Assistant
  *    seul, jamais gardé ni écrit, trois essais comptés par appareil puis 423, propriétaire prévenu) ;
- *  - la SERRURE n'a aucune route : elle se lit dans la vue, c'est tout ;
- *  - quotas par PC (429) : ambiance 10/min, éteindre 6/min, alarme 6/min ; Home Assistant muet : 503.
+ *  - la SERRURE se commande (décision du propriétaire, 29 décembre 2026 : « le PC a accès à tout ») par la référence
+ *    que la vue a rendue, jamais par son identifiant : verrouiller agit d'un clic, déverrouiller demande une
+ *    confirmation, que le service du PC pose dans sa propre fenêtre ;
+ *  - quotas par PC (429) : ambiance 10/min, éteindre 6/min, alarme 6/min, serrure 6/min ; Home Assistant muet : 503.
  */
 import { alarmeInterrupteur, desarmerait } from "../llm/alarme-interrupteur.js";
 import type { Request, Response, Router } from "express";
@@ -32,9 +35,9 @@ import { z } from "zod";
 import type { Role } from "./roles.js";
 import type { HaGate } from "./router.js";
 import type { DeviceReach } from "../llm/device-turn.js";
-import { ID_MAX, type OutilsMaison } from "./app-bureau-maison.js";
+import { ID_MAX, nomNet, type OutilsMaison } from "./app-bureau-maison.js";
 import { JETON } from "./bureau-confirme.js";
-import { alarmeVue, AMBIANCES, ARMER_INTERRUPTEUR, ambiancesVues, MODES, type AppBureauMaisonVueOptions } from "./app-bureau-maison-vue.js";
+import { alarmeVue, AMBIANCES, ARMER_INTERRUPTEUR, ambiancesVues, MODES, refSerrure, type AppBureauMaisonVueOptions } from "./app-bureau-maison-vue.js";
 
 export const AMBIANCE_PAR_MINUTE = 10;
 export const ETEINDRE_PAR_MINUTE = 6;
@@ -48,6 +51,7 @@ const ambianceSchema = z.object({
   id: z.string().min(3).max(ID_MAX).regex(/^(scene|script|input_button)\.[a-z0-9_]+$/),
   confirme: z.string().regex(JETON).optional(),
 }).strict();
+const serrureSchema = z.object({ id: z.string().regex(/^s_[0-9a-f]{12}$/), action: z.enum(["verrouiller", "deverrouiller"]), confirme: z.string().regex(JETON).optional() }).strict();
 const alarmeSchema = z.object({
   mode: z.enum(["absence", "presence", "nuit", "vacances"]),
   confirme: z.string().regex(JETON).optional(),
@@ -150,6 +154,31 @@ export function appBureauMaisonGestesRoutes(router: Router, options: AppBureauMa
       res.json({ ok: true, alarme: { ...lue.alarme, etat: interrupteur ? "armee" : "en_cours", mode: interrupteur ? null : mode.mode, desarmable: peutDesarmer } });
     } catch {
       res.status(503).json(PANNE);
+    }
+  });
+
+  router.post("/bureau/maison/serrure", async (req: Request, res: Response) => {
+    res.setHeader("Cache-Control", "no-store");
+    if (!o.administrateur(req, res)) return;
+    const { device, role } = o.qui(req);
+    const parsed = serrureSchema.safeParse(options.bodyOf(req));
+    if (!parsed.success) { res.status(400).json(MAUVAIS); return; }
+    if (!o.quota(req, res, "serrure", ALARME_PAR_MINUTE)) return;
+    const { id, action, confirme } = parsed.data, geste = action === "verrouiller" ? "lock" : "unlock";
+    try {
+      const [reach, etats] = await Promise.all([options.reach(role), options.ha.states()]);
+      const s = etats.find((x) => /^lock\./.test(x.entity_id) && refSerrure(x.entity_id) === id);
+      if (!s || options.protegees?.has(s.entity_id) || !reach.mayRead(s.entity_id) || !reach.mayCall(`lock.${geste}`, [s.entity_id])) {
+        options.log(`[app] ${device.id} (${role.name}): REFUSÉ, maison serrure`);
+        res.status(403).json(REFUS);
+        return;
+      }
+      if (geste === "unlock" && !o.confirme(req, res, `serrure ${id} unlock`, `Déverrouiller « ${nomNet(s.attributes?.friendly_name, 40) || "la serrure"} » ?`, confirme)) return;
+      await options.ha.call("lock", geste, [s.entity_id], {});
+      options.log(`[app] ${device.id} (${role.name}): maison, serrure ${geste === "lock" ? "verrouillée" : "déverrouillée"}`);
+      res.json({ ok: true });
+    } catch {
+      if (!res.headersSent) res.status(503).json(PANNE);
     }
   });
 }

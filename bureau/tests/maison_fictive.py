@@ -20,7 +20,7 @@ ALARME = {"etat": "desarmee", "mode": None, "modes": ["absence", "nuit"], "desar
 VUE = {
     "pieces": [{"nom": "Salon", "temperature": 21.5, "tuiles": [LAMPE]}, {"nom": "Atelier", "temperature": None, "tuiles": [VENTILO]}],
     "ailleurs": [],
-    "securite": {"alarme": ALARME, "serrures": [{"nom": "Porte d'essai", "etat": "verrouillee"}], "alertes": []},
+    "securite": {"alarme": ALARME, "serrures": [{"id": "s_0123456789ab", "nom": "Porte d'essai", "etat": "verrouillee", "commandable": True}], "alertes": []},
     "ambiances": [{"id": "ambiance-1", "nom": "Lecture", "piece": None}],
     "dehors": 4, "jour": True,
 }

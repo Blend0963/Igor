@@ -1,15 +1,16 @@
 """La question du service : une fenêtre NATIVE, posée par le service lui-même, HORS de la cloison de la fenêtre « Igor ».
 
-Deux gestes ne se rattrapent pas : supprimer un fil, tout effacer la mémoire. Le service ne les exécute que sur la
+Deux gestes ne se rattrapent pas : supprimer un fil, tout effacer la mémoire. D'autres coupent quelque chose : arrêter une
+machine, changer le pare-feu, relancer le tunnel, ouvrir la serrure. Le service ne les exécute que sur la
 réponse de CE programme, qu'il lance lui-même (`igor-question`, bureau/fenetre/igor_fenetre/question.py) : rien de ce
 qu'écrit la prise des pages ne vaut accord. Un hôte de fenêtre entièrement pris (il est dans sa cloison : ni bus de
 session, ni autre prise) peut faire OUVRIR la question, pas y répondre. Limite, dite franchement : un programme de
 votre session, hors de toute cloison, n'est arrêté par rien de ceci (il a déjà votre clé d'appareil).
 
 Le contrat avec le programme, volontairement étroit :
-  - il est lancé avec UN argument, la sorte (`fil` ou `memoire`) ; le détail (le titre du fil, que le service a lu au
-    site ; le nombre de souvenirs) lui est donné sur son entrée, en une ligne de JSON : jamais sur la ligne de commande ;
-  - il rend sur sa sortie UNE ligne de JSON, `{"reponse": true}` (fil) ou `{"reponse": "<le mot tapé>"}` (mémoire), et
+  - il est lancé avec UN argument, la sorte (`fil`, `memoire` ou `action`) ; le détail (le titre du fil ou la question,
+    que le service a lus au site ; le nombre de souvenirs) lui est donné sur son entrée, en une ligne de JSON : jamais sur la ligne de commande ;
+  - il rend sur sa sortie UNE ligne de JSON, `{"reponse": true}` (fil, action) ou `{"reponse": "<le mot tapé>"}` (mémoire), et
     finit par le code 0. Toute autre sortie, tout autre code, le silence : un refus ;
   - une minute au plus ; refermé dès que l'écran se verrouille ; une réponse arrivée écran verrouillé ne compte pas.
 Rien n'est gardé, rien n'est journalisé (ni le titre, ni la réponse).
@@ -25,8 +26,8 @@ import time
 
 from .maison import une_ligne
 
-SORTES = ("fil", "memoire")
-DELAI_S = 60
+SORTES = ("fil", "memoire", "action")
+DELAI_S = 50
 PAS_S = 0.25
 TITRE_MAX = 80              # le titre du fil, dans la question
 SORTIE_MAX = 256
@@ -81,7 +82,7 @@ class Question:
         return propre
 
     def __call__(self, sorte: str, detail: dict, arreter=lambda: False):
-        """Pose la question. Rend True (fil : « Supprimer »), le mot tapé (mémoire), ou None : refus, fermeture,
+        """Pose la question. Rend True (fil : « Supprimer », action : « Confirmer »), le mot tapé (mémoire), ou None : refus, fermeture,
         délai passé, écran verrouillé, programme absent ou qui répond autre chose."""
         if sorte not in SORTES:
             return None
@@ -114,7 +115,7 @@ class Question:
         if not isinstance(rendu, dict) or set(rendu) != {"reponse"}:
             return None
         reponse = rendu["reponse"]
-        if sorte == "fil":
+        if sorte != "memoire":
             return True if reponse is True else None
         return reponse if isinstance(reponse, str) and len(reponse) <= 64 else None
 

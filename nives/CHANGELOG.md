@@ -1,3 +1,16 @@
+## 0.126.0 — Le portable : la page Homelab, et le PC administrateur a tout
+
+Le cœur d'Igor et le bureau du portable : mettez les deux à jour.
+
+- **Une page Homelab dans la colonne**, en trois onglets. **Machines** : serveurs, machines virtuelles, conteneurs, équipements et appareils, avec leur charge, leur adresse, leur VLAN et ce qui est à surveiller. **Réseau** : l'état d'OPNsense, le tunnel, les VLAN, les échanges, les connexions refusées et les règles. **DNS** : la part bloquée, les appareils qui demandent le plus, et les dernières requêtes, avec une recherche.
+- **Elle agit aussi** : démarrer, arrêter ou redémarrer une machine, relancer le tunnel, allumer ou éteindre un réglage du pare-feu, renommer une machine ou changer son VLAN. Si des commandes sont désactivées dans Home Assistant, un bouton les active.
+- **Ce qui coupe demande une confirmation**, dans une fenêtre à part. Démarrer part d'un clic.
+- **Le PC administrateur a tous les droits d'office** : le son, le désarmement, la serrure et tous les appareils. Plus rien à ajouter dans le fichier des rôles. Seul `except`, s'il est écrit dans le rôle, retire encore quelque chose des pages et des boutons, pas de vos conversations avec Igor.
+- **La serrure se commande depuis le PC**, dans l'onglet Sécurité. Verrouiller part d'un clic, déverrouiller demande une confirmation. Vous pouvez aussi le demander à Igor.
+- **Ce qui ne change pas** : l'alarme ne se désarme jamais sans son code.
+- **À savoir** : la page montre ce que Home Assistant et OPNsense donnent à Igor. Une machine sans commande dans Home Assistant s'affiche, mais ne se commande pas.
+- **Ce qui est essayé, et ce qui ne l'est pas** : tout, face à une maison et à un réseau inventés. Pas encore : vos vraies machines, votre pare-feu, votre tunnel et votre serrure.
+
 ## 0.125.0 — La page Maison du portable : la sécurité et le son
 
 Le cœur d'Igor et le bureau du portable : mettez les deux à jour.

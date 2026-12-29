@@ -41,7 +41,8 @@ export const SANS_VUE: Vues = { elements: {}, zones: {} };
 
 export interface AppareilHa { id: string; nom: string; nomBrut: string; via?: string; macs: string[] }
 export interface EntiteHa { id: string; plateforme: string; appareil: string; nom?: string; cle?: string; discrete: boolean }
-export interface Registres { appareils: AppareilHa[]; entites: EntiteHa[] }
+/** `eteintes` : les commandes des machines que leur intégration laisse désactivées. */
+export interface Registres { appareils: AppareilHa[]; entites: EntiteHa[]; eteintes: { id: string; appareil: string }[] }
 export interface EtatLu { state: string; attributes?: Record<string, unknown> }
 
 export interface Sources {
@@ -68,6 +69,10 @@ export interface ElementModele {
   id: string; nom: string; type: TypeElement; zone: string | null; etat: EtatElement; entites: EntiteReliee[];
   hote?: string; cpu?: number; memoire?: number; lxc?: true; ajoute?: true; choisies?: true; vu?: number;
   adresse?: string; mac?: string; fabricant?: string; wifi?: { nom?: string; signal?: number };
+  /** Les autres identifiants de la même machine (vue par Proxmox et par Docker) : ses commandes viennent des deux. */
+  alias?: string[];
+  /** Ce qui est découvert, quand une correction dit un autre nom ou un autre type (une question le cite). */
+  origine?: { nom: string; type: TypeElement };
   vpn?: { enLigne: boolean; depuis?: string; contact?: number; recu?: number; envoye?: number };
   /** Les adresses sous lesquelles net_map connaît cet élément (ses échanges). */
   noeuds?: string[];
@@ -382,7 +387,7 @@ export function construireModele(d0: Decouverte, c: Corrections, vues: Vues, s: 
     rendus.push({
       id: e.id, nom, type, zone: zoneDe(e), etat, entites, ...(hote ? { hote } : {}), ...(cpu !== undefined ? { cpu } : {}), ...(memoire !== undefined ? { memoire } : {}),
       ...(e.lxc ? { lxc: true as const } : {}), ...(ajoute ? { ajoute: true as const } : {}), ...(choisies ? { choisies: true as const } : {}), ...(vuA.has(e.id) ? { vu: vuA.get(e.id)! } : {}),
-      ...(e.adresse ? { adresse: e.adresse } : {}), ...(e.mac ? { mac: e.mac } : {}), ...(e.fabricant ? { fabricant: e.fabricant } : {}), ...(e.wifi ? { wifi: e.wifi } : {}), ...(e.vpn ? { vpn: e.vpn } : {}), ...(e.noeuds.length ? { noeuds: e.noeuds } : {}),
+      ...(e.adresse ? { adresse: e.adresse } : {}), ...(e.mac ? { mac: e.mac } : {}), ...(e.fabricant ? { fabricant: e.fabricant } : {}), ...(e.wifi ? { wifi: e.wifi } : {}), ...(e.vpn ? { vpn: e.vpn } : {}), ...(e.noeuds.length ? { noeuds: e.noeuds } : {}), ...(e.nom && (e.nom !== nom || e.type !== type) ? { origine: { nom: e.nom, type: e.type } } : {}), ...(e.alias.length ? { alias: e.alias } : {}),
     });
   }
   rendus.sort((a, b) => TYPES_ELEMENT.indexOf(a.type) - TYPES_ELEMENT.indexOf(b.type) || a.nom.localeCompare(b.nom, "fr", { numeric: true }) || a.id.localeCompare(b.id));

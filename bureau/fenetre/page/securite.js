@@ -79,6 +79,11 @@ window.IgorSecurite = function (A) {
     col.appendChild(c);
   }
   function ligne(cle, picto, nom, etat, bout) { var n = el("div", "li", null, icone(picto), el("div", "", null, el("b", "", nom), el("span", "", etat)), bout); n.dataset.cle = cle; return n; }
+  function boutonSerrure(s) {
+    if (!s.commandable || !A.peutAgir()) return null;
+    var fermer = s.etat !== "verrouillee";
+    return A.bouton(fermer ? "Verrouiller" : "Déverrouiller", "", "", function () { A.agir({ commande: "maison_serrure", id: s.id, action: fermer ? "verrouiller" : "deverrouiller" }).then(function (r) { if (r.ok) { A.dire(fermer ? "Serrure verrouillée" : "Serrure déverrouillée"); setTimeout(function () { A.lire(false); }, 1500); } }); });
+  }
   function dit(d) {
     if (d.etat === "indisponible") return "Hors ligne";
     if (d.genre === "ouverture") return d.etat === "detecte" ? "Ouvert" : "Fermé";
@@ -92,7 +97,7 @@ window.IgorSecurite = function (A) {
     if (!S && echecs) corps.appendChild(el("p", "rien", "Détecteurs hors ligne"));
     if (S && !S.detecteurs.length) corps.appendChild(el("p", "rien", "Aucun détecteur"));
     if (S) S.detecteurs.forEach(function (d, i) { corps.appendChild(ligne("d" + i, PICTOS[d.genre], d.nom, dit(d), d.etat === "detecte" ? el("em", "rg", D.heure(d.depuis)) : null)); });
-    if (serrures.length) { corps.appendChild(el("div", "sous", "Serrures")); serrures.forEach(function (s, i) { corps.appendChild(ligne("s" + i, "cadenas", s.nom, A.serrure(s))); }); }
+    if (serrures.length) { corps.appendChild(el("div", "sous", "Serrures")); serrures.forEach(function (s, i) { corps.appendChild(ligne("s" + i, "cadenas", s.nom, A.serrure(s), boutonSerrure(s))); }); }
     if (S) {
       corps.appendChild(el("div", "sous", "Aujourd'hui"));
       if (!S.journal.length) corps.appendChild(el("p", "rien", "Aucun événement"));

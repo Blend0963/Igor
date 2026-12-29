@@ -47,7 +47,7 @@
     return {
       pieces: liste(v.pieces, 30).map(function (p) { p = objet(p); var nom = texte(p.nom, 40); return nom ? { nom: nom, temperature: nombre(p.temperature, -60, 100), tuiles: tuiles(p.tuiles, vus) } : null; }).filter(Boolean),
       ailleurs: tuiles(v.ailleurs, vus),
-      securite: { alarme: alarme(s.alarme), serrures: liste(s.serrures, 6).map(function (x) { x = objet(x); var nom = texte(x.nom, 60); return nom ? { nom: nom, etat: ETATS_SERRURE.indexOf(x.etat) >= 0 ? x.etat : "inconnue" } : null; }).filter(Boolean) },
+      securite: { alarme: alarme(s.alarme), serrures: liste(s.serrures, 6).map(function (x) { x = objet(x); var nom = texte(x.nom, 60); return nom ? { id: texte(x.id, 14), commandable: x.commandable === true && !!x.id, nom: nom, etat: ETATS_SERRURE.indexOf(x.etat) >= 0 ? x.etat : "inconnue" } : null; }).filter(Boolean) },
       ambiances: liste(v.ambiances, 20).map(function (a) { a = objet(a); var id = ident(a.id), nom = texte(a.nom, 60); if (!id || !nom || ids[id]) return null; ids[id] = true; return { id: id, nom: nom, piece: texte(a.piece, 40) || null }; }).filter(Boolean),
       dehors: nombre(v.dehors, -90, 70), jour: v.jour === true
     };
@@ -143,6 +143,7 @@
     courbe: "M4 4v16h16M7.5 15l4-5 3 3 5-6.5",
     journal: "M6.5 4.5h11a2.5 2.5 0 0 1 2.5 2.5v10a2.5 2.5 0 0 1 -2.5 2.5h-11a2.5 2.5 0 0 1 -2.5 -2.5v-10a2.5 2.5 0 0 1 2.5 -2.5zM8 9h8M8 12.5h8M8 16h5",
     souvenir: "M4 12a8 8 0 1 0 16 0a8 8 0 1 0 -16 0zM12 8v4.5l3 1.5",
+    serveur: "M5.5 4h13a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-13a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5zM5.5 13h13a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-13a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5zM7.5 7.5h.01M7.5 16.5h.01M11 7.5h5.5M11 16.5h5.5",
     euro: "M17.5 6.5a7 7 0 1 0 0 11M4 10.5h9M4 13.5h9",
     reglages: "M4 8h9M17 8h3M4 16h3M11 16h9M13 8a2 2 0 1 0 4 0a2 2 0 1 0 -4 0zM7 16a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z",
     lampe: "M9.2 17.5h5.6M10.2 20.5h3.6M8.9 14.6a6 6 0 1 1 6.2 0c-.6.5-.9 1.2-.9 1.9H9.8c0-.7-.3-1.4-.9-1.9z",

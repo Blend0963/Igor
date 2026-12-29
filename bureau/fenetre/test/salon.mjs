@@ -25,7 +25,14 @@ check("« Prendre une photo » : le service seul, sans image ni nom", JSON.strin
 n = S.appels.length;
 await page.locator(".ala + .modes .b, .sous + .modes .b", { hasText: "Absence" }).click(); await page.waitForTimeout(400);
 check("armer depuis l'onglet : un clic", S.vue.securite.alarme.etat === "armee" && vues(S, "maison_alarme", n).length === 1 && await page.locator("#question").isHidden());
-S.vue.securite.alarme.etat = "declenchee"; await page.waitForTimeout(5300);
+const avantSerrure = n; n = S.appels.length; S.refuseSerrure = true;
+await page.locator(".reste .b", { hasText: "Déverrouiller" }).click(); await page.waitForTimeout(300);
+check("la serrure : la question est celle du service, refusée rien ne change et la page ne montre rien", JSON.stringify(vues(S, "maison_serrure", n)) === JSON.stringify([{ commande: "maison_serrure", id: "s_0123456789ab", action: "deverrouiller" }]) && S.vue.securite.serrures[0].etat === "verrouillee" && await page.locator("#question").isHidden() && await page.locator("#mot").isHidden());
+S.refuseSerrure = false; await page.locator(".reste .b", { hasText: "Déverrouiller" }).click(); await page.waitForTimeout(2200);
+check("acceptée : le bouton devient « Verrouiller », qui part d'un clic", await page.locator(".reste .b", { hasText: "Verrouiller" }).count() === 1);
+await page.locator(".reste .b", { hasText: "Verrouiller" }).click(); await page.waitForTimeout(2200);
+check("verrouillée de nouveau", S.vue.securite.serrures[0].etat === "verrouillee");
+n = avantSerrure; S.vue.securite.alarme.etat = "declenchee"; await page.waitForTimeout(5300);
 check("l'alarme sonne : la carte devient rouge", await page.locator(".sonne").count() === 1 && (await page.locator(".sonne").innerText()).includes("Alarme déclenchée"));
 await capture(page, "21-securite-sonne.png");
 await page.locator(".sonne .b", { hasText: "Désarmer" }).click();

@@ -63,7 +63,7 @@ import { vueMaison, type PieceHa, type RegistreHa } from "./mur/maison.js";
 import type { B2 } from "./b2-branchement.js";
 import { createOngletsMurRouter, estProprietaireDIgor, moiDuMur } from "./mur/onglets.js";
 import { createHomelabRouter } from "./mur/homelab.js";
-import { createMachinesRouter } from "./mur/machines.js";
+import { createMachinesRouter, creerMachines, type Machines } from "./mur/machines.js";
 import type { HaAsk } from "./ha-ws.js";
 import type { HaGate } from "./router.js";
 import { brancherCoteMur } from "./mur/commande-distante.js";
@@ -111,6 +111,8 @@ export interface BranchementMur {
   placables: (lisible: (id: string) => boolean) => Promise<Placable[]>;
   /** Les choix de la personne pour l'onglet Maison (masques, noms) : la fenêtre « Maison » du PC montre les mêmes. */
   perso: () => PersoMaison;
+  /** Le modèle de la page Machines, partagé avec la page « Homelab » du PC (site/app-bureau-homelab.ts). */
+  machines?: Machines;
   /** La toile, pour la voix (api/routes.ts) : publie la réponse d'une demande dite dans la maison. */
   voix: (question: string, reponse: string, composition?: Composition) => void;
   /** Les pièces d'une demande dite (api/routes.ts les pose sur le tour), ou undefined : clé retirée, pas de mur. */
@@ -394,6 +396,11 @@ export function brancherMur(o: {
       })
     : undefined;
 
+  const sourcesMachines = o.homelab && ecrans
+    ? { ...o.homelab, etats: ecrans.etats, log, ...(o.dataDir ? { dataDir: o.dataDir, reseau: () => chargerReseau(o.dataDir!) } : {}) }
+    : undefined;
+  const machines = sourcesMachines ? creerMachines(sourcesMachines) : undefined;
+
   o.app.use("/site/app/mur", createMurRouter({
     registry: o.devices,
     sessions: new SessionsMur(),
@@ -418,9 +425,8 @@ export function brancherMur(o: {
     api: [createToileRouter(deps), createMaisonMurRouter({ maison: maisonEcoute, log }), ...(routeurEcrans ? [routeurEcrans] : []),
       ...(o.homelab ? [createHomelabRouter({ ...o.homelab, readState: o.readState, monde: path.join(path.dirname(o.cardsFile), "igor-world.json"), log })] : []),
       /* La page Machines (mur/machines.ts, croquis 197) : l'architecture et ses corrections, clé présente seulement. */
-      ...(o.homelab && ecrans ? [createMachinesRouter({
-        ...o.homelab, readState: o.readState, etats: ecrans.etats, invite: () => maisonEcoute.invite.actif(), alarme: () => alarmeActive(deps), log,
-        ...(o.dataDir ? { dataDir: o.dataDir, reseau: () => chargerReseau(o.dataDir!) } : {}),
+      ...(sourcesMachines && machines ? [createMachinesRouter({
+        ...sourcesMachines, machines, readState: o.readState, invite: () => maisonEcoute.invite.actif(), alarme: () => alarmeActive(deps),
         proprietaireDIgor: (appareil) => estProprietaireDIgor(o.devices.list().find((x) => x.id === appareil && x.state === "active")?.owner, o.proprietaire?.()),
       })] : []),
       ...(o.pieces ? [o.pieces] : []), ...(o.b2 ? [o.b2.routeurMur(deps.plafond)] : []),
@@ -468,6 +474,7 @@ export function brancherMur(o: {
     });
   return {
     perso: () => persoMaison.lire(),
+    ...(machines ? { machines } : {}),
     // Les mêmes appareils, sous les mêmes noms, que « Placer » au mur.
     placables: async (lisible) => (ecrans
       ? seulementPlacables(vueMaison(await ecrans.etats(), ecrans.pieces(), lisible, ecrans.registre?.(), { perso: persoMaison.lire(), modifier: false }).pieces.flatMap((x) => x.appareils))

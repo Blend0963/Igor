@@ -169,6 +169,9 @@ class FauxSite:
     def maison_alarme(self, mode, confirme=None):
         return self._fenetre("maison_alarme", mode, confirme)
 
+    def maison_serrure(self, serrure, action, confirme=None):
+        return self._fenetre("maison_serrure", serrure, action, confirme)
+
     def maison_securite(self):
         return self._fenetre("maison_securite")
 

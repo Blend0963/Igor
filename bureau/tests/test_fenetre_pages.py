@@ -32,7 +32,7 @@ def test_la_table_est_fermee_et_c_est_celle_du_service():
         assert re.fullmatch(r"[a-z]{3,12}", p["nom"]) and p["groupe"] in ("Maison", "Dehors", "Igor", "Vous", "Système")
     assert [p["nom"] for p in brut if "renvoi" in p] == ["maison", "explorer", "parler"]
     # La colonne : l'ordre et les noms du croquis 226. « Parler » (rang 0) n'y est pas.
-    assert [p["titre"] for p in sorted(brut, key=lambda p: p["rang"]) if p["rang"]] == ["Maison", "Explorer", "Téléphone", "Conversations", "Agenda", "Notes", "Rappels", "Bourse", "Actualités", "Mémoire", "Coûts", "Réglages"]
+    assert [p["titre"] for p in sorted(brut, key=lambda p: p["rang"]) if p["rang"]] == ["Maison", "Explorer", "Téléphone", "Conversations", "Agenda", "Notes", "Rappels", "Bourse", "Actualités", "Mémoire", "Coûts", "Homelab", "Réglages"]
     assert [p["nom"] for p in brut if p["rang"] == 0] == ["parler"]
     assert TABLE.documents == {p["document"]: p["nom"] for p in pages} and all(d == n + ".html" for d, n in TABLE.documents.items())
     # « telephone_carte » (le jeton public, les repères) est pour l'hôte seul : le service la connaît, la page ne peut pas l'envoyer.
@@ -108,7 +108,7 @@ def test_le_pont_ne_relaie_que_les_commandes_du_document_charge(tmp_path):
     ("fils.html", {"commande": "fil_message", "id": FIL, "texte": "x" * 2001}), ("fils.html", {"commande": "fil_nouveau", "mode": "shell"}),
     ("fils.html", {"commande": "fil_regler", "id": FIL, "epingle": "oui"}), ("notes.html", {"commande": "note_ecrire", "id": "n", "corps": "x", "base": "4"}),
     ("notes.html", {"commande": "note_regler", "id": "n", "igor": "ajout"}), ("rappels.html", {"commande": "rappel_creer", "texte": "x", "quand": "demain"}),
-    ("couts.html", {"commande": "couts_alerte", "eur": "15"}), ("reglages.html", {"commande": "reglages", "valeur": "x"}), ("telephone.html", {"commande": "telephone", "position": "oui"}),
+    ("couts.html", {"commande": "couts_alerte", "eur": "15"}), ("homelab.html", {"commande": "homelab_agir", "ref": "c_000000000000", "confirme": "x"}), ("homelab.html", {"commande": "homelab_agir", "ref": "c_000000000000", "sens": "oui"}), ("reglages.html", {"commande": "reglages", "valeur": "x"}), ("telephone.html", {"commande": "telephone", "position": "oui"}),
     ("agenda.html", {"commande": "agenda_ajouter", "titre": "x", "debut": "2026-12-28", "repetition": {}}), ("bourse.html", {"commande": "bourse_suivre", "valeurs": "x"}),
 ])
 def test_des_arguments_hors_forme_sont_refuses_sans_toucher_la_prise(tmp_path, document, demande):
@@ -119,8 +119,8 @@ def test_des_arguments_hors_forme_sont_refuses_sans_toucher_la_prise(tmp_path, d
 def test_les_deux_gestes_confirmes_partent_nus_l_hote_n_y_ajoute_ni_accord_ni_mot(tmp_path):
     """La confirmation est tenue par le SERVICE (sa propre fenêtre, hors de la cloison) : l'hôte ne pose plus rien, et
     ne peut donc rien forger. Il laisse seulement à ces deux demandes le temps de la question (une minute)."""
-    assert set(DELAIS) == {"fil_supprimer", "memoire_effacer_confirmer", "fil_joindre", "dicter", "lire"} and DELAI_QUESTION_S >= 60 + 20
-    assert DELAIS["fil_supprimer"] == DELAIS["memoire_effacer_confirmer"] == DELAI_QUESTION_S
+    assert set(DELAIS) == {"fil_supprimer", "memoire_effacer_confirmer", "fil_joindre", "dicter", "lire", "homelab_agir", "homelab_activer"} and DELAI_QUESTION_S >= 60 + 20
+    assert DELAIS["homelab_agir"] == DELAIS["homelab_activer"] == DELAIS["fil_supprimer"] == DELAIS["memoire_effacer_confirmer"] == DELAI_QUESTION_S
     with pytest.raises(TypeError):
         PontPages("x", TABLE.commandes, confirmer=lambda c: True)       # l'hôte n'a plus de fenêtre de confirmation
     delais = []
@@ -237,6 +237,10 @@ def test_la_question_nomme_le_fil_en_texte_brut_et_ne_prend_rien_d_autre():
     assert question.detail_propre("fil", '{"titre":"   "}') == {"titre": "Sans titre"}
     for mauvais in ('{"titre":3}', '{"titre":"x","texte":"Cliquez Supprimer"}', "[]", "pas du json", '{"nombre":3}', ""):
         assert question.detail_propre("fil", mauvais) is None
+    assert question.detail_propre("action", '{"question":"Éteindre « vm-a » ?\\n"}') == {"question": "Éteindre « vm-a » ?"}
+    for mauvais in ('{"question":""}', '{"question":3}', '{"question":"x","confirme":"y"}', '{}'):
+        assert question.detail_propre("action", mauvais) is None
+    assert question.textes("action", {"question": "Éteindre ?"}) == ("Éteindre ?", None, None, "Confirmer")
     assert question.detail_propre("memoire", '{"nombre":42}') == {"nombre": 42}
     for mauvais in ('{"nombre":"42"}', '{"nombre":true}', '{"nombre":-1}', '{"titre":"x"}', '{"nombre":1,"mot":"EFFACER"}'):
         assert question.detail_propre("memoire", mauvais) is None

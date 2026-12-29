@@ -23,7 +23,8 @@ import { etatCle, type LireEtat } from "../mur-types.js";
 import type { HaGate } from "../router.js";
 import type { HaAsk } from "../ha-ws.js";
 import type { Reseau } from "./reseau.js";
-import { SANS_CORRECTION, SANS_VUE, TYPES_ELEMENT, construireModele, decouvrir, decrireEntite, mac, nomNu, noterVues, type Corrections, type EtatLu, type Registres, type Sources, type Vues } from "./machines-modele.js";
+import { PLATEFORMES_HOMELAB } from "./plateformes.js";
+import { SANS_CORRECTION, SANS_VUE, TYPES_ELEMENT, construireModele, decouvrir, decrireEntite, mac, nomNu, noterVues, type Corrections, type EtatLu, type Modele, type Registres, type Sources, type Vues } from "./machines-modele.js";
 
 export const FICHIER_CORRECTIONS = "mur_machines.json";
 export const FICHIER_VUES = "mur_machines_vues.json";
@@ -120,6 +121,8 @@ export interface MachinesDeps {
   log?: (l: string) => void;
 }
 
+const MACHINES = new Set<string>(PLATEFORMES_HOMELAB);
+
 type AvecRole = Request & { role?: Role };
 const objet = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const texte = (x: unknown, n: number): string => (typeof x === "string" ? x.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, n) : "");
@@ -131,7 +134,7 @@ const avantDelai = <T>(p: Promise<T>): Promise<T> => {
 export async function lireRegistres(ask: HaAsk): Promise<Registres> {
   const [entites, appareils] = await ask([{ type: "config/entity_registry/list" }, { type: "config/device_registry/list" }]);
   if (!Array.isArray(entites) || !Array.isArray(appareils)) throw new Error("registres illisibles");
-  const r: Registres = { appareils: [], entites: [] };
+  const r: Registres = { appareils: [], entites: [], eteintes: [] };
   for (const a of appareils) {
     if (!objet(a) || typeof a.id !== "string") continue;
     const brut = texte(a.name, 120), choisi = texte(a.name_by_user, 120);
@@ -140,6 +143,8 @@ export async function lireRegistres(ask: HaAsk): Promise<Registres> {
     r.appareils.push({ id: a.id, nom: choisi || brut, nomBrut: brut, macs, ...(typeof a.via_device_id === "string" ? { via: a.via_device_id } : {}) });
   }
   for (const e of entites) {
+    // Une commande de machine que l'intégration a laissée désactivée : la fenêtre du PC propose de l'activer.
+    if (objet(e) && e.disabled_by === "integration" && typeof e.device_id === "string" && MACHINES.has(texte(e.platform, 40)) && typeof e.entity_id === "string" && /^(button|switch)\.[a-z0-9_]+$/.test(e.entity_id)) r.eteintes.push({ id: e.entity_id, appareil: e.device_id });
     if (!objet(e) || typeof e.entity_id !== "string" || !/^[a-z_]+\.[a-z0-9_]+$/.test(e.entity_id) || e.disabled_by || typeof e.device_id !== "string" || !e.device_id) continue;
     const nomE = texte(e.name, 80) || texte(e.original_name, 80), cle = texte(e.translation_key, 80);
     r.entites.push({ id: e.entity_id, plateforme: texte(e.platform, 40), appareil: e.device_id, discrete: !!(e.entity_category || e.hidden_by), ...(nomE ? { nom: nomE } : {}), ...(cle ? { cle } : {}) });
@@ -147,31 +152,14 @@ export async function lireRegistres(ask: HaAsk): Promise<Registres> {
   return r;
 }
 
-export function createMachinesRouter(d: MachinesDeps): Router {
-  const router = Router(), now = d.now ?? Date.now, log = d.log ?? (() => {});
-  const corrections = memoireCorrections(d.dataDir);
+export interface Machines {
+  modele: (role: Role) => Promise<{ s: Sources; c: ReturnType<MemoireCorrections["lire"]>; m: Modele }>;
+  corrections: MemoireCorrections;
+}
 
-  const garde = (req: AvecRole, res: Response): { role: Role; appareil: string } | undefined => {
-    res.setHeader("Cache-Control", "no-store");
-    const role = req.role, appareil = typeof res.locals.murDevice === "string" ? (res.locals.murDevice as string) : "";
-    if (!role || (role as { wall?: boolean }).wall !== true || !appareil || res.locals.murVerrouille === true || etatCle(d.readState) !== "on") {
-      res.status(403).json({ error: "not allowed" });
-      return undefined;
-    }
-    return { role, appareil };
-  };
-  const permis = (appareil: string): boolean => !!d.dataDir && d.alarme?.() !== true && d.invite?.() !== true && d.proprietaireDIgor?.(appareil) === true;
-  const debit = (max: number) => {
-    const vus = new Map<string, number[]>();
-    return (appareil: string, res: Response): boolean => {
-      const t = now(), l = (vus.get(appareil) ?? []).filter((a) => t - a < 60_000 && a <= t), trop = l.length >= max;
-      if (trop) res.status(429).json({ error: "too many requests" }); else l.push(t);
-      vus.set(appareil, l);
-      return trop;
-    };
-  };
-  const tropLire = debit(LECTURES_MACHINES_PAR_MINUTE), tropEcrire = debit(ECRITURES_MACHINES_PAR_MINUTE);
-
+/** Les sources, la dernière vue et les corrections : une seule fabrique pour le mur et pour le PC (site/app-bureau-homelab.ts). */
+export function creerMachines(d: Pick<MachinesDeps, "ha" | "ask" | "etats" | "reseau" | "dataDir" | "now" | "log">): Machines {
+  const now = d.now ?? Date.now, log = d.log ?? (() => {}), corrections = memoireCorrections(d.dataDir);
   // Les sources, lues au plus toutes les 8 s (les registres : une fois par minute) ; une source muette ne bloque pas les autres.
   let registres: { at: number; valeur: Registres } | undefined;
   let lecture: { at: number; valeur: Promise<Sources> } | undefined;
@@ -215,6 +203,34 @@ export function createMachinesRouter(d: MachinesDeps): Router {
     garderVues(noterVues(lireVues(), decouverte, c.corrections, t, OUBLI_MS));
     return { s, c, m: construireModele(decouverte, c.corrections, lireVues(), s, (id) => canRead(role, id), t) };
   };
+  return { modele, corrections };
+}
+
+export function createMachinesRouter(d: MachinesDeps & { machines?: Machines }): Router {
+  const router = Router(), now = d.now ?? Date.now, log = d.log ?? (() => {});
+
+  const garde = (req: AvecRole, res: Response): { role: Role; appareil: string } | undefined => {
+    res.setHeader("Cache-Control", "no-store");
+    const role = req.role, appareil = typeof res.locals.murDevice === "string" ? (res.locals.murDevice as string) : "";
+    if (!role || (role as { wall?: boolean }).wall !== true || !appareil || res.locals.murVerrouille === true || etatCle(d.readState) !== "on") {
+      res.status(403).json({ error: "not allowed" });
+      return undefined;
+    }
+    return { role, appareil };
+  };
+  const permis = (appareil: string): boolean => !!d.dataDir && d.alarme?.() !== true && d.invite?.() !== true && d.proprietaireDIgor?.(appareil) === true;
+  const debit = (max: number) => {
+    const vus = new Map<string, number[]>();
+    return (appareil: string, res: Response): boolean => {
+      const t = now(), l = (vus.get(appareil) ?? []).filter((a) => t - a < 60_000 && a <= t), trop = l.length >= max;
+      if (trop) res.status(429).json({ error: "too many requests" }); else l.push(t);
+      vus.set(appareil, l);
+      return trop;
+    };
+  };
+  const tropLire = debit(LECTURES_MACHINES_PAR_MINUTE), tropEcrire = debit(ECRITURES_MACHINES_PAR_MINUTE);
+
+  const { modele, corrections } = d.machines ?? creerMachines(d);
 
   router.get("/homelab/machines", async (req: AvecRole, res: Response) => {
     const g = garde(req, res);

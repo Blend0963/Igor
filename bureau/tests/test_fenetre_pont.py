@@ -41,7 +41,7 @@ class FauxService:
 
 
 def test_la_liste_des_commandes_est_fermee_et_ce_sont_celles_de_la_maison():
-    assert set(COMMANDES) == {"maison_vue", "maison_plan", "maison_action", "maison_ambiance", "maison_eteindre", "maison_alarme", "maison_appareils", "maison_placer", "ouvrir_page",
+    assert set(COMMANDES) == {"maison_vue", "maison_plan", "maison_action", "maison_ambiance", "maison_eteindre", "maison_alarme", "maison_serrure", "maison_appareils", "maison_placer", "ouvrir_page",
                               "maison_securite", "maison_camera", "maison_camera_regler", "maison_photo", "maison_musique", "maison_musique_image", "maison_musique_liste",
                               "maison_musique_agir", "maison_son", "maison_son_agir"}
 
@@ -64,6 +64,7 @@ def test_une_commande_hors_liste_est_refusee_sans_toucher_la_prise(tmp_path, com
     {"commande": "maison_alarme", "action": "desarmer", "code": "12ab"},
     {"commande": "maison_alarme", "action": "desarmer", "code": "1" * 13},
     {"commande": "maison_alarme", "action": "couper"},
+    {"commande": "maison_serrure", "id": "s_000000000000", "action": "ouvrir"}, {"commande": "maison_serrure", "id": "s_000000000000", "action": "deverrouiller", "confirme": "x"},
     {"commande": "maison_placer", "rev": "r", "emplacements": [], "meubles": []},
     {"commande": "maison_placer", "rev": "r", "plan": {}},
     {"commande": "maison_eteindre", "lampes": ["light.a"]},

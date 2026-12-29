@@ -9,7 +9,7 @@ window.IgorCommandes = function (A) {
   var TYPE = { lumieres: "lampe", volets: "volet", chauffage: "thermo" };
   var VIDES = { maison: "Aucun appareil", lumieres: "Aucune lumière", volets: "Aucun volet", chauffage: "Aucun chauffage" };
   // Les pages d'Igor sont une AUTRE fenêtre, cloisonnée à part : la colonne en demande l'ouverture au service, par son nom.
-  var PAGES = [["maison", "Maison", "maison"], ["lieu", "Explorer", "explorer"], ["mobile", "Téléphone", "telephone"], ["bulle", "Conversations", "fils"], ["agenda", "Agenda", "agenda"], ["notes", "Notes", "notes"], ["cloche", "Rappels", "rappels"], ["courbe", "Bourse", "bourse"], ["journal", "Actualités", "actualites"], ["souvenir", "Mémoire", "memoire"], ["euro", "Coûts", "couts"], ["reglages", "Réglages", "reglages"]];
+  var PAGES = [["maison", "Maison", "maison"], ["lieu", "Explorer", "explorer"], ["mobile", "Téléphone", "telephone"], ["bulle", "Conversations", "fils"], ["agenda", "Agenda", "agenda"], ["notes", "Notes", "notes"], ["cloche", "Rappels", "rappels"], ["courbe", "Bourse", "bourse"], ["journal", "Actualités", "actualites"], ["souvenir", "Mémoire", "memoire"], ["euro", "Coûts", "couts"], ["serveur", "Homelab", "homelab"], ["reglages", "Réglages", "reglages"]];
 
   // ----- les filtres -----
   // « Son » (son.js) et « Sécurité » (securite.js) prennent toute la place : ni plan, ni pièces, ni rangée du bas.

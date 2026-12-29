@@ -57,6 +57,7 @@ export function fauxService() {
     }
     const du = repondreSalon(S, d, IMAGES);
     if (du) return du;
+    if (d.commande === "maison_serrure") { const s = S.vue.securite.serrures.find((x) => x.id === d.id); if (d.action === "deverrouiller" && S.refuseSerrure) return { ok: false, erreur: "annule" }; s.etat = d.action === "verrouiller" ? "verrouillee" : "ouverte"; return { ok: true }; }
     if (d.commande === "maison_alarme") {
       const a = S.vue.securite.alarme;
       if (d.action === "armer") {
