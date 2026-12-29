@@ -173,6 +173,10 @@ export interface Lecture {
 export const FONDU_PAS = 5;
 export const FONDU_MS = 10_000;
 
+/** L'enceinte de la voiture (musique/enceinte/) chez Music Assistant : « Bonne nuit » ou une voix à la maison n'y touchent pas. */
+export const NOM_ENCEINTE = "Autoradio";
+const horsMaison = (e: EtatHa): boolean => e.attributes?.friendly_name === NOM_ENCEINTE;
+
 export class Lecteur {
   constructor(private readonly ma: MusicAssistant, private readonly attendre: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)), private readonly now: () => number = Date.now) {}
 
@@ -180,7 +184,7 @@ export class Lecteur {
   async parDefaut(): Promise<string | undefined> {
     const r = this.ma.reglage.lecteur;
     if (r) return r;
-    return (await this.ma.lecteurs().catch(() => []))[0]?.entity_id;
+    return (await this.ma.lecteurs().catch(() => [])).filter((e) => !horsMaison(e))[0]?.entity_id;
   }
 
   async lire(lecteur: string, avecFile = true): Promise<Lecture> {
@@ -204,9 +208,9 @@ export class Lecteur {
     return attendu(etat, c, s.data);
   }
 
-  /** Les lecteurs de Music Assistant qui jouent maintenant. */
-  async quiJoue(): Promise<EtatLecteur[]> {
-    return (await this.ma.lecteurs()).map((e) => etatDuLecteur(e, e.entity_id, this.now())).filter((e) => e.etat === "lecture");
+  /** Les lecteurs de Music Assistant qui jouent maintenant dans la maison ; [voiture] : l'autoradio aussi. */
+  async quiJoue(voiture = false): Promise<EtatLecteur[]> {
+    return (await this.ma.lecteurs()).filter((e) => voiture || !horsMaison(e)).map((e) => etatDuLecteur(e, e.entity_id, this.now())).filter((e) => e.etat === "lecture");
   }
 
   /** « Bonne nuit » : fondu sur 10 s puis arrêt partout ; rend les lecteurs arrêtés. */

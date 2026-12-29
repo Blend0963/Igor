@@ -15,7 +15,7 @@ import type { Resoudre } from "./lecture/fetch-sur.js";
 import path from "node:path";
 import { Router, type Request, type Response } from "express";
 import type { Role } from "./roles.js";
-import type { DeviceRegistry } from "./devices.js";
+import type { Device, DeviceRegistry } from "./devices.js";
 import type { DeviceMessages } from "./device-messages.js";
 import { etatCle, type LireEtat } from "./mur-types.js";
 import type { OneShot } from "../llm/one-shot.js";
@@ -39,6 +39,8 @@ import { mountPontMur, mountPontSite, Pont } from "./pont.js";
 import { setVieAcces } from "../pieces/resolveurs-vie.js";
 import { setAnnoncesMaison } from "./annonces-maison.js";
 import { droitSon } from "../son/routes.js";
+import { Enceinte, serveurSlim } from "../musique/enceinte/enceinte.js";
+import { appareilEnceinte, enceinteParmi, mountEnceinte } from "../musique/enceinte/routes.js";
 import { corpsDe } from "./coeur-acces.js";
 import { RAISON_NIVEAU1 } from "./toile.js";
 import { versPieceIgor, type PlanToile } from "./toile-pieces.js";
@@ -105,6 +107,8 @@ export function brancherB2(o: {
     log(`[musique] écoutes indisponibles : ${e instanceof Error ? e.message : "?"}`);
   }
   const suivi = new SuiviEcoutes(() => ecoutes);
+  const enceinte = new Enceinte({ serveur: () => serveurSlim(process.env.MUSIQUE_SERVEUR, process.env.HA_URL), log });
+  const porteEnceinte = (req: Request) => { const r = req as Request & { role?: Role; device?: Device }; return appareilEnceinte(r.role, r.device, o.proprietaire()); };
 
   setVieAcces({ ...(o.agenda ? { agenda: o.agenda } : {}), ...(o.notes ? { notes: o.notes } : {}), proprietaire: o.proprietaire, fuseau: o.fuseau });
   setMusiqueAcces({
@@ -122,7 +126,7 @@ export function brancherB2(o: {
   const tic = setInterval(() => {
     bureau.tic();
     if (!ma.reglage.entree && !ma.reglage.lecteur) return;
-    lecteur.quiJoue().then((e) => suivi.observer(e)).catch(() => {});
+    lecteur.quiJoue(true).then((e) => suivi.observer(e)).catch(() => {});
   }, 15_000);
   tic.unref?.();
   const purge = setInterval(() => { try { ecoutes?.purger(); } catch { /* demain */ } }, 24 * 3600_000);
@@ -200,11 +204,21 @@ export function brancherB2(o: {
     },
     // À la porte des appareils, la signature couvre le corps : il arrive en octets, lu ici après elle (`corpsDe`).
     monterApp: (router) => {
-      mountMusique(router, "/musique/lecteur", { ma, lecteur, images, ha: o.ha, log, connusSeulement: true, corps: (req, res, next) => {
+      mountEnceinte(router, {
+        enceinte, proprietaire: o.proprietaire, log,
+        encoreAdmis: (id) => { const d = o.devices?.list().find((x) => x.id === id); return d?.state === "active" && appareilEnceinte(o.roles.find((r) => r.name === d.role), d, o.proprietaire()); },
+      });
+      mountMusique(router, "/musique/lecteur", { ma, lecteur, images, ha: o.ha, log, connusSeulement: true, seul: (req) => (porteEnceinte(req) ? enceinteParmi(enceinte) : undefined), corps: (req, res, next) => {
         if (Buffer.isBuffer(req.body) && req.body.length > 4096) { res.status(413).json({ ok: false, error: "requete" }); return; }
         req.body = corpsDe(req);
         next();
-      } }, (req, res) => droitSon(req, res, "app", o.proprietaire(), log)?.cle);
+      } }, (req, res) => {
+        const r = req as Request & { role?: Role; device?: Device };
+        if (porteEnceinte(req)) return `enceinte:${r.device!.id}`;
+        // Un rôle d'enceinte sur l'appareil d'une autre personne ne se rabat pas sur les enceintes de la maison.
+        if (r.role?.enceinte) { res.status(403).json({ ok: false, error: "refuse" }); return undefined; }
+        return droitSon(req, res, "app", o.proprietaire(), log)?.cle;
+      });
     },
     voix: (etape, reponse) => {
       if (etape === "debut") void baisse.debut();
@@ -221,6 +235,7 @@ export function brancherB2(o: {
     arreter: () => {
       clearInterval(tic);
       clearInterval(purge);
+      enceinte.coupe();
       try { ecoutes?.fermer(); } catch { /* déjà fermé */ }
     },
   };

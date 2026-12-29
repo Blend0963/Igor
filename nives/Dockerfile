@@ -127,6 +127,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     tippecanoe \
     python3 \
     python3-aiohttp \
+    python3-cffi-backend \
     python3-voluptuous \
     && rm -rf /var/lib/apt/lists/*
 
@@ -181,6 +182,42 @@ COPY nives/rootfs /
 # pure map modules from /opt/nives (GEO_NIVES_DIR). Not started in the add-on.
 COPY geo/igor_geo /opt/igor-geo/igor_geo
 ENV PYTHONPATH=/opt/igor-geo
+
+# The intercom (python3 -m igor_interphone, started by the server for each door opening:
+# server/.../src/interphone/lanceur.ts). Its libraries are pure Python wheels and one source
+# archive, each pinned by checksum and unpacked without pip; `cryptography` is newer than
+# Ubuntu's (the intercom library needs >= 42) and uses the system's cffi backend.
+# aiphone-jo is an unofficial library (MIT): https://github.com/gclem/aiphone-jo-lib
+ARG AIPHONE_JO_COMMIT=3c39d8eb4a48937937d56e150867a9207281a9f9
+ARG AIPHONE_JO_SHA256="c54b68be95c6246d387717e62d0b9ada2a30c4ae84499ddf8182213b62c6cdf3"
+ARG AIOMQTT_URL="https://files.pythonhosted.org/packages/01/9e/5089fa596220bf0dc73deeb23db27904e4b3504986caf08571f6f5cb84a8/aiomqtt-2.5.1-py3-none-any.whl"
+ARG AIOMQTT_SHA256="fd58c3593160e4d475d90ce911cdfc4239cd64de96b0ba22edf6c86bd7afa278"
+ARG PAHO_URL="https://files.pythonhosted.org/packages/bf/af/fea4b0ee14cee6149f18d180430a14be0963b9a4fbc7875421a7de75f831/paho_mqtt-2.2.0-py3-none-any.whl"
+ARG PAHO_SHA256="3243630f7c2b05f71d1de8c6f59865eb04d3a59ae8c866e92377faed6753db4d"
+ARG CRYPTO_URL_X86_64="https://files.pythonhosted.org/packages/96/b8/bca71059e79a0bb2f8e4ec61d9c205fbe97876318566cde3b5092529faa9/cryptography-45.0.7-cp311-abi3-manylinux_2_28_x86_64.whl"
+ARG CRYPTO_SHA256_X86_64="16ede8a4f7929b4b7ff3642eba2bf79aa1d71f24ab6ee443935c0d269b6bc513"
+ARG CRYPTO_URL_AARCH64="https://files.pythonhosted.org/packages/62/62/24203e7cbcc9bd7c94739428cd30680b18ae6b18377ae66075c8e4771b1b/cryptography-45.0.7-cp311-abi3-manylinux_2_28_aarch64.whl"
+ARG CRYPTO_SHA256_AARCH64="4bd3e5c4b9682bc112d634f2c6ccc6736ed3635fc3319ac2bb11d768cc5a00d8"
+COPY interphone/igor_interphone /opt/igor-interphone/igor_interphone
+RUN verify() { got=$(sha256sum "$1" | cut -d' ' -f1); echo "sha256 $(basename "$1") $got"; [ -n "$2" ] && [ "$got" = "$2" ] || { echo "CHECKSUM MISMATCH for $1 (expected '$2')"; exit 1; }; } \
+    && ARCH=$(uname -m) \
+    && CRYPTO_URL=$(if [ "$ARCH" = "aarch64" ]; then echo "$CRYPTO_URL_AARCH64"; else echo "$CRYPTO_URL_X86_64"; fi) \
+    && CRYPTO_SHA=$(if [ "$ARCH" = "aarch64" ]; then echo "$CRYPTO_SHA256_AARCH64"; else echo "$CRYPTO_SHA256_X86_64"; fi) \
+    && mkdir -p /opt/igor-interphone/vendor /tmp/interphone \
+    && curl -fsSL "$AIOMQTT_URL" -o /tmp/interphone/aiomqtt.whl \
+    && curl -fsSL "$PAHO_URL" -o /tmp/interphone/paho.whl \
+    && curl -fsSL "$CRYPTO_URL" -o /tmp/interphone/cryptography.whl \
+    && curl -fsSL "https://github.com/gclem/aiphone-jo-lib/archive/${AIPHONE_JO_COMMIT}.tar.gz" -o /tmp/interphone/lib.tar.gz \
+    && verify /tmp/interphone/aiomqtt.whl "$AIOMQTT_SHA256" \
+    && verify /tmp/interphone/paho.whl "$PAHO_SHA256" \
+    && verify /tmp/interphone/cryptography.whl "$CRYPTO_SHA" \
+    && verify /tmp/interphone/lib.tar.gz "$AIPHONE_JO_SHA256" \
+    && for w in aiomqtt paho cryptography; do python3 -m zipfile -e "/tmp/interphone/$w.whl" /opt/igor-interphone/vendor; done \
+    && tar -xzf /tmp/interphone/lib.tar.gz -C /tmp/interphone \
+    && cp -r "/tmp/interphone/aiphone-jo-lib-${AIPHONE_JO_COMMIT}/src/aiphone_jo" /opt/igor-interphone/vendor/aiphone_jo \
+    && cp "/tmp/interphone/aiphone-jo-lib-${AIPHONE_JO_COMMIT}/LICENSE" /opt/igor-interphone/vendor/aiphone_jo/LICENSE \
+    && rm -rf /tmp/interphone \
+    && PYTHONPATH=/opt/igor-interphone:/opt/igor-interphone/vendor python3 -c "import aiohttp, aiomqtt, cryptography, aiphone_jo, igor_interphone.__main__; from aiphone_jo import AiphoneJoClient, CloudCredentials, Output, get_room_info"
 
 # MapLibre for the car's GPS card, served by Home Assistant with the cards
 # (frontend/vendor/) so the map starts without internet; the card falls back
