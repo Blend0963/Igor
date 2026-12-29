@@ -230,6 +230,17 @@ button.li.sel:not(.on):hover { background: rgba(255, 255, 255, .04); }
 .etape span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .saisie { display: flex; align-items: flex-end; gap: 10px; flex: none; }
 .saisie textarea { flex: 1; }
+.joints { display: flex; flex-wrap: wrap; gap: 8px; flex: none; margin-bottom: 10px; }
+.joint { display: flex; align-items: center; gap: 9px; max-width: 320px; height: 40px; padding: 0 5px 0 13px; border-radius: 20px; background: rgba(255, 255, 255, .07); font-size: 15px; min-width: 0; }
+.joint .ic { width: 18px; height: 18px; flex: none; color: var(--doux); }
+.joint span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.joint small { color: var(--doux); font-size: 13px; flex: none; }
+.joint .b { width: 30px; height: 30px; min-width: 0; min-height: 0; padding: 0; background: none; box-shadow: none; flex: none; }
+.saisie .ecoute { color: #ff8b7d; background: rgba(229, 50, 59, .26); }
+.msg.igor { position: relative; }
+.lire { width: 34px; height: 34px; min-width: 0; min-height: 0; padding: 0; margin: 8px 0 -4px -6px; background: none; box-shadow: none; color: var(--doux); }
+.lire .ic { width: 18px; height: 18px; }
+.lire:hover, .lire.on { color: var(--ambre, #e8a33d); background: rgba(255, 255, 255, .07); }
 .etat { color: var(--doux); flex: none; padding-bottom: 10px; }
 .ct b i { font-style: normal; font-weight: 400; color: var(--doux); margin-left: 10px; font-size: 15px; }
 

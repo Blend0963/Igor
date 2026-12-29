@@ -1,4 +1,4 @@
-"""igor-bureau appairer [--site ADRESSE] [CODE] | service | version"""
+"""igor-bureau appairer [--site ADRESSE] [CODE] | service | joindre JETON | version"""
 import argparse
 import getpass
 import os
@@ -170,6 +170,8 @@ def main(argv=None, creer_site=Site, dormir=time.sleep, sortie=print, monotone=t
     a.add_argument("--site", help="adresse du site d'Igor, sans https:// (demandée si absente)")
     a.add_argument("code", nargs="?", help="le code ; absent, il est demandé au clavier sans s'afficher")
     sub.add_parser("service", help="le service de session (lancé par systemd --user)")
+    j = sub.add_parser("joindre", help="choisit des fichiers pour une conversation (lancé par la surcouche)")
+    j.add_argument("jeton")
     sub.add_parser("version", help="affiche la version")
     args = p.parse_args(argv)
     if args.commande == "version":
@@ -178,6 +180,11 @@ def main(argv=None, creer_site=Site, dormir=time.sleep, sortie=print, monotone=t
     if (os.geteuid() if uid is None else uid) == 0:
         sortie("Ne lancez pas igor-bureau en root : c'est un service de votre session, avec votre clé.")
         return 1
+    if args.commande == "joindre":
+        from .cli import demander_prise
+        from .joints import choisir
+        execution = config.dossier_execution(env)
+        return choisir(args.jeton, execution, lambda r: list(demander_prise(str(execution / "prise"), r)))
     if args.commande == "appairer":
         return appairer(args, creer_site, dormir, sortie, monotone, saisir, env, saisir_code)
     return service(creer_site, sortie, env)

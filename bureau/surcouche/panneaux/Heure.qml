@@ -105,6 +105,7 @@ Panneau {
         droite: Regles.titreJour(Journee.choisi || Journee.aujourdhui)
         Flickable {
             id: jourChoisi
+            Elan { vue: jourChoisi }
             width: parent.width
             height: Math.min(evenements.height, agenda.place - (gestes.visible ? gestes.height + 14 : 0))
             contentHeight: evenements.height
@@ -187,6 +188,7 @@ Panneau {
         droite: Journee.rappels.length > 0 ? Journee.rappels.length + " à venir" : ""
         Flickable {
             id: suiteRappels
+            Elan { vue: suiteRappels }
             anchors.fill: parent
             contentHeight: lesRappels.height
             clip: contentHeight > height

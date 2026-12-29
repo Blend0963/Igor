@@ -87,11 +87,19 @@ def _etapes(liste) -> list:
     return propres
 
 
+DOCUMENT = re.compile(r'<document name="([^"]*)">.*?(?:</document>|\Z)', re.S)
+
+
+def _sans_documents(texte: str) -> str:
+    """Le texte d'un document joint est pour Igor : à l'écran, son nom seulement, comme sur le site et le téléphone."""
+    return DOCUMENT.sub(lambda m: "📄 " + m.group(1), texte)
+
+
 def _message(m) -> dict | None:
     if not isinstance(m, dict) or m.get("role") not in ("user", "assistant") or not isinstance(m.get("texte"), str):
         return None
     blocs = composition_propre(m.get("composition"), m["texte"]) if m["role"] == "assistant" else None
-    return {**({"composition": blocs} if blocs else {}), "moi": m["role"] == "user", "texte": texte_net(m["texte"], MESSAGE_MAX).strip(), "a": _nombre(m.get("a")), "etapes": _etapes(m.get("etapes"))}
+    return {**({"composition": blocs} if blocs else {}), "moi": m["role"] == "user", "texte": texte_net(_sans_documents(m["texte"]) if m["role"] == "user" else m["texte"], MESSAGE_MAX).strip(), "a": _nombre(m.get("a")), "etapes": _etapes(m.get("etapes"))}
 
 
 def fil_propre(r, maxi: int = MESSAGES_MAX) -> dict | None:

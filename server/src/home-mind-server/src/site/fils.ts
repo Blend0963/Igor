@@ -34,6 +34,7 @@ import { PROJECT_LIMITS } from "../memory/workspace-store.js";
 import type { TitleGenerator } from "../llm/thread-title.js";
 import type { ModelChoices } from "../llm/model-list.js";
 import { createFile } from "../files/create.js";
+import { avecDocuments, DocumentRefuse, documentsPropres, type DocumentJoint } from "./fils-documents.js";
 import { getMediaStore, type StoredMedia } from "../llm/media-store.js";
 
 export type Mode = "fil" | "code";
@@ -307,6 +308,8 @@ export type Evenement =
 export interface Envoi {
   texte: string;
   images: Array<{ type: string; donnees: string; nom?: string }>;
+  /** Les documents joints (fils-documents.ts) : leur texte est lu à l'envoi, le fichier n'est gardé nulle part. */
+  documents?: DocumentJoint[];
 }
 
 const convId = (id: string) => `${THREAD_PREFIX}${id}`;
@@ -679,7 +682,12 @@ export class Fils {
       const nom = typeof i.nom === "string" ? propre(i.nom, 120) : "";
       out.push({ type: i.type as string, donnees: i.donnees, ...(nom ? { nom } : {}) });
     }
-    return { texte: body.texte, images: out };
+    try {
+      const documents = documentsPropres(body.documents, FILS_LIMITES.octetsImages - octets);
+      return { texte: body.texte, images: out, ...(documents.length ? { documents } : {}) };
+    } catch (e) {
+      throw e instanceof DocumentRefuse ? new FilsErreur(e.statut, e.message) : e;
+    }
   }
 
   /**
@@ -703,8 +711,9 @@ export class Fils {
     // La réponse est « en cours » avant toute attente : la limite de `verifier` voit les envois
     // simultanés (rien ne s'intercale entre verifier et ici).
     const live = this.deps.running.start(p.user, c);
-    let questions: string[];
+    let questions: string[], message: string;
     try {
+      message = await avecDocuments(envoi.texte, envoi.documents ?? [], FILS_LIMITES.texte);
       questions = [...(await this.messagesDe(p, id)).filter((m) => m.role === "user").map((m) => m.content), envoi.texte];
     } catch (error) {
       live.finish();
@@ -724,7 +733,7 @@ export class Fils {
     const assist = f.memoire === "partagee" ? await contexteOral(this.deps.conversations, p.user, Date.now(), ENTETE_FIL_PARTAGE).catch(() => undefined) : undefined;
     const request: ChatRequest = {
       ...(assist ? { situation: assist } : {}),
-      message: envoi.texte,
+      message,
       userId: p.user,
       conversationId: c,
       isVoice: false,

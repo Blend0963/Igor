@@ -77,15 +77,17 @@ Panneau {
             var c = [{ page: "applis", nom: "Applications", etat: "" + Applis.toutes.length, picto: "grille" }];
             if (Igor.present) c.push({ page: "maison", nom: "Maison", etat: Maison.appareils === 0 ? "" : Maison.appareils === 1 ? "1 appareil" : Maison.appareils + " appareils", picto: "maison" });
             if (Machines.la) c.push({ page: "machines", nom: "Machines", etat: Machines.enMarche > 0 ? Machines.enMarche + (Machines.enMarche === 1 ? " allumée" : " allumées") : "", picto: "machine" });
+            if (Fenetre.carte) c.push({ page: "explorer", nom: "Explorer", etat: "Carte", picto: "lieu" });
             c.push({ page: "reglages", nom: "Réglages", etat: "", picto: "reglages" });
             c.push({ page: "fichiers", nom: "Fichiers", etat: "Récents", picto: "pages" });
             if (Igor.present && !Fils.sansFils) c.push({ page: "conversations", nom: "Conversations", etat: Fils.liste.length === 0 ? "" : Fils.liste.length === 1 ? "1 récente" : Fils.liste.length + " récentes", picto: "bulle" });
             liste("", c.map(x => Object.assign({ cle: "c:" + x.page, genre: "categorie", objet: x }, x)), "cartes");
         } else if (page === "applis") {
             var f = Applis.frequentes;
+            // Les pages d'Igor d'abord, Explorer avec elles : on ne les cherche pas sous toutes les applications.
+            if (Fenetre.presente || Fenetre.carte) liste("Igor", (Fenetre.presente ? [lFenetre] : []).concat(Fenetre.carte ? [lExplorer] : [], Fenetre.toutesPages.filter(p => p.nom !== "reglages").map(lPage)), "grille");
             liste("Fréquentes", f.map(a => lAppli(a, "u:")), "grille");
             liste(f.length > 0 ? "Toutes" : "", Applis.toutes.map(a => lAppli(a, "a:")), "grille");
-            if (Fenetre.presente) liste("Igor", [lFenetre].concat(Fenetre.carte ? [lExplorer] : [], Fenetre.toutesPages.filter(p => p.nom !== "reglages").map(lPage)), "grille");
         } else if (page === "maison") {
             Regles.maison(Maison.pieces, Maison.ambiances, filtre, texte).forEach(g => liste(g.titre, g.lignes.map(filtre === 5 ? lAmbiance : t => lTuile(t, false))));
         } else if (page === "reglages") {
@@ -161,6 +163,7 @@ Panneau {
         var l = lignes.find(x => x.cle === laCle);
         if (!l) return;
         if (l.genre === "categorie" && l.objet.page === "machines" || l.genre === "reglage" && l.objet.id === "machines") Bureau.ouvrir("machines");
+        else if (l.genre === "categorie" && l.objet.page === "explorer") { Bureau.fermer(); Fenetre.explorer(); }
         else if (l.genre === "categorie") entrer(l.objet.page);
         else if (l.genre === "appli") { Bureau.fermer(); Applis.lancer(l.objet); }
         else if (l.genre === "reglage") Reglages.ouvrir(l.objet.id);

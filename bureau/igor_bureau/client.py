@@ -7,6 +7,7 @@ Le site n'est pas cru sur parole : aucune redirection n'est suivie (une réponse
 signés ne partent jamais vers une autre adresse), un corps ne dépasse pas 64 Kio, une ligne de flux et une réponse
 « parler » sont bornées en taille et en durée. Au-delà : `SiteErreur`, et rien n'est gardé.
 """
+import base64
 import json
 import re
 import time
@@ -377,7 +378,9 @@ class Site:
         """Un enregistrement WAV (16 kHz, mono, 16 bits), 2 Mo au plus, à transcrire : `{texte}`."""
         if not isinstance(son, (bytes, bytearray)) or not son or len(son) > VOIX_MAX:
             raise ValueError("l'enregistrement est vide ou trop gros")
-        return self._appel("POST", "/site/app/bureau/voix", bytes(son), DELAI_VOIX_S, "audio/wav")
+        # La route de la voix du téléphone : la porte devant le site (Nginx) n'y laisse passer 8 Mo que là ; ailleurs elle
+        # refuse tout corps de plus de 16 Ko, soit une demi-seconde de parole (« enregistrement refusé », jusqu'à la 0.123).
+        return {"texte": self._appel("POST", "/site/app/igor/stt", bytes(son), DELAI_VOIX_S, "audio/wav").get("text")}
 
     def parler_arreter(self) -> bool:
         """Arrête la question en cours de ce PC dans la conversation générale ; faux si le site n'en avait aucune."""
@@ -402,7 +405,7 @@ class Site:
 
     # --- les fils de discussion : les routes du téléphone, ouvertes au PC ---------
     # Ce que ces routes rendent est encore brut : c'est le service qui le réduit (fils.py) avant la prise.
-    # Le PC n'envoie que du texte : ni image, ni pièce, ni réglage de modèle. Il ne renomme ni ne supprime un fil.
+    # Le PC envoie du texte et les pièces choisies par vous (joints.py) ; ni réglage de modèle. Il ne renomme ni ne supprime un fil.
 
     @staticmethod
     def _chemin_fil(identifiant, suite: str = "") -> str:
@@ -431,16 +434,20 @@ class Site:
     def fil_arreter(self, identifiant: str) -> None:
         self._appel("POST", self._chemin_fil(identifiant, "/arreter"), b"{}")
 
-    def fil_message(self, identifiant: str, texte: str, au_fil) -> dict:
+    def fil_message(self, identifiant: str, texte: str, au_fil, pieces=()) -> dict:
         """Un message dans un fil, réponse en flux (`data: {type…}`) : `au_fil(evenement)` pour chaque événement
         avant la fin (s'il rend False, on cesse d'écouter). Rend `{texte, interrompu}` à la fin, ou `{erreur}` si
         Igor dit qu'il n'a pas pu répondre. Le flux est borné : 2 Mio et 10 minutes ; au-delà le PC cesse
-        d'écouter (Igor, lui, finit sa réponse et la range dans le fil)."""
+        d'écouter (Igor, lui, finit sa réponse et la range dans le fil). `pieces` : photos et documents (joints.py)."""
         chemin = self._chemin_fil(identifiant, "/message")
         if not isinstance(texte, str) or not texte.strip() or len(texte) > TEXTE_MAX:
             raise ValueError("le texte est vide ou trop long")
+        corps = {"texte": texte.strip()}
+        for p in pieces:
+            donnees = base64.b64encode(p["octets"]).decode("ascii")
+            corps.setdefault("images" if p["type"] else "documents", []).append({**({"type": p["type"]} if p["type"] else {}), "nom": p["nom"], "donnees": donnees})
         try:
-            with self._ouvrir_signe("POST", chemin, _corps({"texte": texte.strip()}), SILENCE_S, pieces=True) as r:
+            with self._ouvrir_signe("POST", chemin, _corps(corps), DELAI_TOUR_S if pieces else SILENCE_S, pieces=True) as r:
                 echeance = self._horloge() + FIL_TOUR_DUREE_S
                 for brute in _lignes(r, FIL_LIGNE_MAX, FIL_TOUR_MAX, echeance, self._horloge):
                     ligne = brute.strip()

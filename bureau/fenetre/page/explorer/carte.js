@@ -9,6 +9,8 @@
     var S = window.IgorStyle, gl = window.mapboxgl, epingles = [], ici = null, trajet = [], satellite = false, minuterie = 0, relief = true, pret = false;
     gl.accessToken = o.token;
     var carte = new gl.Map({ container: boite, style: o.style, config: { basemap: S.reglages(Date.now(), FRANCE[1], FRANCE[0]) }, center: FRANCE, zoom: ZOOMS[2], pitch: 0, maxPitch: 75, attributionControl: false, language: "fr", dragRotate: true, collectResourceTiming: false });
+    // L'élan du pavé tactile (elan.py) est pour les listes : il ne fait pas zoomer la carte.
+    boite.addEventListener("wheel", function (e) { if (e.metaKey) { e.stopPropagation(); e.preventDefault(); } }, { capture: true, passive: false });
     function eclairer() {
       var c = carte.getCenter(), r = S.reglages(Date.now(), c.lat, c.lng);
       if (satellite) r = { lightPreset: r.lightPreset, showPointOfInterestLabels: false, showTransitLabels: false };

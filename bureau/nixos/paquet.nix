@@ -1,6 +1,6 @@
 # Le paquet du service : le code Python de bureau/igor_bureau, tel quel.
 # Les outils qu'il appelle sont mis dans son PATH ; s'il en manque un, la valeur manque, le service continue.
-{ lib, python3Packages, libnotify, iw, pipewire, pulseaudio, systemd }:
+{ lib, python3Packages, libnotify, iw, pipewire, pulseaudio, systemd, zenity }:
 
 python3Packages.buildPythonApplication {
   pname = "igor-bureau";
@@ -23,6 +23,7 @@ python3Packages.buildPythonApplication {
       iw # le Wi-Fi de la maison
       pulseaudio # pactl : savoir si le micro sert (parle à PipeWire)
       pipewire # pw-play : Igor à voix haute (parole.py)
+      zenity # le choix d'un fichier à joindre (igor-bureau joindre)
       systemd # loginctl : verrouiller la session, lire son état
     ])
   ];

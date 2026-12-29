@@ -9,7 +9,7 @@ window.IgorCommandes = function (A) {
   var TYPE = { lumieres: "lampe", volets: "volet", chauffage: "thermo" };
   var VIDES = { maison: "Aucun appareil", lumieres: "Aucune lumière", volets: "Aucun volet", chauffage: "Aucun chauffage" };
   // Les pages d'Igor sont une AUTRE fenêtre, cloisonnée à part : la colonne en demande l'ouverture au service, par son nom.
-  var PAGES = [["maison", "Maison", "maison"], ["mobile", "Téléphone", "telephone"], ["bulle", "Conversations", "fils"], ["agenda", "Agenda", "agenda"], ["notes", "Notes", "notes"], ["cloche", "Rappels", "rappels"], ["courbe", "Bourse", "bourse"], ["journal", "Actualités", "actualites"], ["souvenir", "Mémoire", "memoire"], ["euro", "Coûts", "couts"], ["reglages", "Réglages", "reglages"]];
+  var PAGES = [["maison", "Maison", "maison"], ["lieu", "Explorer", "explorer"], ["mobile", "Téléphone", "telephone"], ["bulle", "Conversations", "fils"], ["agenda", "Agenda", "agenda"], ["notes", "Notes", "notes"], ["cloche", "Rappels", "rappels"], ["courbe", "Bourse", "bourse"], ["journal", "Actualités", "actualites"], ["souvenir", "Mémoire", "memoire"], ["euro", "Coûts", "couts"], ["reglages", "Réglages", "reglages"]];
 
   // ----- les filtres -----
   // Un appareil est-il montré par l'onglet choisi ? (« Sécurité » : l'alarme et les serrures, aucun appareil du plan.)

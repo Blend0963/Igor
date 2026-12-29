@@ -1,4 +1,5 @@
 """La porte de la fenêtre « Explorer » (porte.py) : deux adresses de Mapbox, et rien d'autre."""
+import ipaddress
 import os
 import socket
 import ssl
@@ -162,12 +163,15 @@ def test_la_prise_est_a_l_utilisateur_seul_et_bornee(banc):
     assert banc.client().recv(200).startswith(b"HTTP/1.1 200 ")
 
 
+PUBLIQUE = str(ipaddress.ip_address(0x97650001))      # une adresse publique quelconque, jamais jointe ici
+
+
 def test_seules_les_adresses_publiques_sont_gardees(monkeypatch):
     def dns(hote, port, type=0):
-        return [(socket.AF_INET, type, 6, "", (ip, port)) for ip in ("192.168.1.1", "127.0.0.1", "10.0.0.1", "169.254.1.1", "100.64.0.1", "0.0.0.0", "151.101.0.1")] + \
+        return [(socket.AF_INET, type, 6, "", (ip, port)) for ip in ("192.168.1.1", "127.0.0.1", "10.0.0.1", "169.254.1.1", "100.64.0.1", "0.0.0.0", PUBLIQUE)] + \
                [(socket.AF_INET6, type, 6, "", (ip, port, 0, 0)) for ip in ("::1", "fe80::1", "fd00::1", "::ffff:192.168.1.1", "64:ff9b::c0a8:101", "::c0a8:101", "fec0::1", "2002:c0a8:101::1", "2606:4700::1")]
     monkeypatch.setattr(socket, "getaddrinfo", dns)
-    assert [ip for _, ip in resoudre("api.mapbox.com")] == ["151.101.0.1", "2606:4700::1"]
+    assert [ip for _, ip in resoudre("api.mapbox.com")] == [PUBLIQUE, "2606:4700::1"]
 
 
 def test_nom_tls():

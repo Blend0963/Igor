@@ -17,6 +17,12 @@
     couts: "M17.5 6.5a7 7 0 1 0 0 11M4 10.5h9M4 13.5h9",
     reglages: "M4 8h9M17 8h3M4 16h3M11 16h9M13 8a2 2 0 1 0 4 0a2 2 0 1 0 -4 0zM7 16a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z",
     plus: "M12 5.5v13M5.5 12h13",
+    explorer: "M12 21c4.5-4.6 6.8-8 6.8-11a6.8 6.8 0 0 0-13.6 0c0 3 2.300 6.400 6.800 11zM9.600 10a2.400 2.400 0 1 0 4.800 0a2.400 2.400 0 1 0-4.800 0z",
+    trombone: "M19 11.500l-7.300 7.300a4.500 4.500 0 0 1-6.400-6.400l8-8a3 3 0 0 1 4.300 4.300l-7.900 7.900a1.500 1.500 0 0 1-2.200-2.200l6.900-6.900",
+    micro: "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3",
+    son: "M4.500 9.800v4.400h3l4.500 3.600V6.200L7.500 9.800zM15.500 9.200a4 4 0 0 1 0 5.600M18 6.800a7.300 7.300 0 0 1 0 10.400",
+    page: "M6.500 3.500h8l4 4v13h-12zM14 3.500v4.500h4.500",
+    photo: "M4 6.500a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-12a2 2 0 0 1-2-2zM4.500 17l5-5 4 4 2.500-2.500 4 4M14 9a1.300 1.300 0 1 0 2.600 0a1.300 1.300 0 1 0-2.600 0z",
     chercher: "M4.5 10.8a6.3 6.3 0 1 0 12.6 0a6.3 6.3 0 1 0 -12.6 0zM15.5 15.5l5 5",
     epingle: "M9 4h6l-1 6 3 3H7l3-3zM12 13v7",
     corbeille: "M5 7h14M9.5 7V4.5h5V7M7 7l1 13h8l1-13",
@@ -34,6 +40,9 @@
     pas_le_droit: "Action non autorisée", refuse: "Ordinateur non appairé", introuvable: "Élément introuvable",
     requete_invalide: "Demande non comprise", trop_de_demandes: "Igor est occupé", conflit: "Déjà présent ou modifié ailleurs",
     trop_long: "Texte trop long", annule: "Annulé", sans_confirmation: "Fenêtre de confirmation absente", occupe: "Igor est occupé", expire: "Demande expirée", aucun_telephone: "Aucun téléphone appairé",
+    trop_lourd: "8 Mo au plus par message", trop_de_pieces: "4 fichiers au plus par message", fichier_illisible: "Fichier illisible", piece_oubliee: "Fichier expiré, à joindre de nouveau",
+    en_visio: "Micro indisponible pendant un appel", aucun_micro: "Aucun micro détecté", voix_trop_lourde: "Enregistrement trop long pour le site d'Igor", voix_refusee: "Enregistrement refusé par le site d'Igor",
+    son_illisible: "Son du micro illisible", aucun_enregistrement: "Aucun son enregistré", aucune_sortie_son: "Aucune sortie audio",
     verrouille: "", erreur: "Échec de l'action",
   };
   var INJOIGNABLE = { hors_ligne: 1, igor_indisponible: 1, service_absent: 1 };
@@ -251,7 +260,7 @@
   function pages() { return (Array.isArray(window.IgorTable) ? window.IgorTable : []).filter(function (p) { return p && typeof p.nom === "string" && typeof p.titre === "string" && p.rang > 0; }).sort(function (a, b) { return a.rang - b.rang; }); }
   function ouvrables() { return pages().filter(function (p) { return typeof p.document === "string" && /^[a-z]{3,12}\.html$/.test(p.document); }); }
   function aller(p) {
-    if (p && p.nom === "maison") return demander("ouvrir_page", { vers: "maison" }).then(function (r) { if (!r.ok) erreur(r); });
+    if (p && (p.nom === "maison" || p.nom === "explorer")) return demander("ouvrir_page", { vers: p.nom }).then(function (r) { if (!r.ok) erreur(r); });
     if (p && p.document && p.nom !== document.body.dataset.page) location.href = p.document;
   }
   function colonne() {

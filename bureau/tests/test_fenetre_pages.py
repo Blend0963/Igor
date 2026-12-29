@@ -15,7 +15,7 @@ from igor_bureau.pages import PAGES  # noqa: E402
 from igor_fenetre import arguments, table  # noqa: E402
 from igor_fenetre.pont import COMMANDES as DE_MAISON, REFUS  # noqa: E402
 from igor_fenetre.pont import Veille  # noqa: E402
-from igor_fenetre.pont_pages import DELAI_QUESTION_S, FORMES, PARTOUT, QUESTIONS, PontPages, Servi  # noqa: E402
+from igor_fenetre.pont_pages import DELAI_QUESTION_S, DELAIS, FORMES, PARTOUT, PontPages, Servi  # noqa: E402
 from test_fenetre_pont import FauxService  # noqa: E402
 
 FIL = "11111111-1111-4111-8111-111111111111"
@@ -30,9 +30,9 @@ def test_la_table_est_fermee_et_c_est_celle_du_service():
     for p in brut:
         assert set(p) in ({"nom", "libelle", "titre", "rang", "groupe", "document", "commandes"}, {"nom", "libelle", "titre", "rang", "groupe", "renvoi"})
         assert re.fullmatch(r"[a-z]{3,12}", p["nom"]) and p["groupe"] in ("Maison", "Dehors", "Igor", "Vous", "Système")
-    assert [p["nom"] for p in brut if "renvoi" in p] == ["maison", "parler"]
+    assert [p["nom"] for p in brut if "renvoi" in p] == ["maison", "explorer", "parler"]
     # La colonne : l'ordre et les noms du croquis 226. « Parler » (rang 0) n'y est pas.
-    assert [p["titre"] for p in sorted(brut, key=lambda p: p["rang"]) if p["rang"]] == ["Maison", "Téléphone", "Conversations", "Agenda", "Notes", "Rappels", "Bourse", "Actualités", "Mémoire", "Coûts", "Réglages"]
+    assert [p["titre"] for p in sorted(brut, key=lambda p: p["rang"]) if p["rang"]] == ["Maison", "Explorer", "Téléphone", "Conversations", "Agenda", "Notes", "Rappels", "Bourse", "Actualités", "Mémoire", "Coûts", "Réglages"]
     assert [p["nom"] for p in brut if p["rang"] == 0] == ["parler"]
     assert TABLE.documents == {p["document"]: p["nom"] for p in pages} and all(d == n + ".html" for d, n in TABLE.documents.items())
     assert set(FORMES) == {c for p in pages for c in p["commandes"]} | set(PARTOUT)
@@ -117,7 +117,8 @@ def test_des_arguments_hors_forme_sont_refuses_sans_toucher_la_prise(tmp_path, d
 def test_les_deux_gestes_confirmes_partent_nus_l_hote_n_y_ajoute_ni_accord_ni_mot(tmp_path):
     """La confirmation est tenue par le SERVICE (sa propre fenêtre, hors de la cloison) : l'hôte ne pose plus rien, et
     ne peut donc rien forger. Il laisse seulement à ces deux demandes le temps de la question (une minute)."""
-    assert QUESTIONS == {"fil_supprimer", "memoire_effacer_confirmer"} and DELAI_QUESTION_S >= 60 + 20
+    assert set(DELAIS) == {"fil_supprimer", "memoire_effacer_confirmer", "fil_joindre", "dicter", "lire"} and DELAI_QUESTION_S >= 60 + 20
+    assert DELAIS["fil_supprimer"] == DELAIS["memoire_effacer_confirmer"] == DELAI_QUESTION_S
     with pytest.raises(TypeError):
         PontPages("x", TABLE.commandes, confirmer=lambda c: True)       # l'hôte n'a plus de fenêtre de confirmation
     delais = []

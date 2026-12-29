@@ -21,8 +21,9 @@ import threading
 from .pont import ABSENT, DEMANDE_MAX, REFUS, REPONSE_MAX, Pont
 
 LIGNE_FLUX_MAX = 64 * 1024
-QUESTIONS = {"fil_supprimer", "memoire_effacer_confirmer"}     # le service y pose sa question : une minute au plus
-DELAI_QUESTION_S = 90
+DELAI_QUESTION_S = 90       # le service y pose sa question : une minute au plus
+# Celles qui attendent une personne : une question, le choix d'un fichier, une dictée, une lecture à voix haute.
+DELAIS = {"fil_supprimer": DELAI_QUESTION_S, "memoire_effacer_confirmer": DELAI_QUESTION_S, "fil_joindre": 320, "dicter": 140, "lire": 600}
 EN_FLUX = "fil_message"
 PARTOUT = ("ouvrir_page",)      # la colonne, la même sur toutes les pages : ouvrir la fenêtre « Maison »
 
@@ -42,7 +43,8 @@ _EVENEMENT = {"titre": _texte(400), "debut": _T, "fin": _T, "lieu": _texte(400),
 
 # commande -> {argument: forme}. Rien d'autre ne passe.
 FORMES = {
-    "fils": {"q": _T}, "fil": {"id": _T, "avant": _N}, "fil_nouveau": {"mode": lambda v: v == "code"}, "fil_message": {"id": _T, "texte": _texte(2000)},
+    "fils": {"q": _T}, "fil": {"id": _T, "avant": _N}, "fil_nouveau": {"mode": lambda v: v == "code"}, "fil_message": {"id": _T, "texte": _texte(2000), "joints": _L},
+    "fil_joindre": {}, "fil_oter": {"jeton": _T}, "dicter": {}, "dicter_fin": {}, "lire": {"texte": _texte(6000)}, "taire": {},
     "fil_arreter": {"id": _T}, "piece_agir": {"jeton": _T}, "fil_regler": {"id": _T, "titre": _T, "epingle": _B}, "fil_supprimer": {"id": _T},
     "memoire": {"q": _T, "categorie": _T}, "memoire_ajouter": {"texte": _texte(500), "categorie": _T}, "memoire_corriger": {"id": _T, "texte": _texte(500), "categorie": _T},
     "memoire_oublier": {"id": _T}, "memoire_rendre": {"id": _T}, "memoire_effacer": {}, "memoire_effacer_confirmer": {},
@@ -58,7 +60,7 @@ FORMES = {
     "telephone": {"position": _VRAI}, "telephone_fond": {}, "sonner": {}, "silence": {}, "attente": {"active": _B},
     "couts": {"mois": _T}, "couts_tarifs": {}, "couts_alerte": {"eur": _NN},
     "reglages": {}, "reglages_cles": {},
-    "ouvrir_page": {"vers": lambda v: v == "maison"},
+    "ouvrir_page": {"vers": lambda v: v in ("maison", "explorer")},
 }
 
 
@@ -135,7 +137,7 @@ class PontPages(Pont):
         demande["page"] = document[:-len(".html")]
         ligne = (json.dumps(demande, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
         en_flux = flux if demande["commande"] == EN_FLUX else None
-        delai = DELAI_QUESTION_S if demande["commande"] in QUESTIONS else None
+        delai = DELAIS.get(demande["commande"])
         del demande
         if len(ligne) > DEMANDE_MAX:
             return REFUS
@@ -143,7 +145,7 @@ class PontPages(Pont):
 
     def _echanger_au_fil(self, ligne: bytes, flux, delai=None) -> str:
         """Comme `_echanger`, mais chaque ligne complète qui n'est pas la dernière va à `flux` dès qu'elle arrive.
-        `delai` : pour les deux demandes où le service pose sa question (il attend la réponse d'une personne)."""
+        `delai` : pour les demandes qui attendent une personne (`DELAIS`)."""
         try:
             s = self._connecter()
             if delai:

@@ -215,7 +215,7 @@ def lire_mise_a_jour(chemin=CHEMIN_MISE_A_JOUR, verrou=CHEMIN_VERROU) -> dict | 
             "nonSuivies": _nombre(e.get("nonSuivies"), 99) or 0}
 
 
-def contenu_fichier(releve: Releve, reglages: Reglages, lien: str, concentration: dict, telephone, maintenant_ms: int, hors_tunnel: bool = False, mise_a_jour: dict | None = None, ouvrir: dict | None = None) -> dict:
+def contenu_fichier(releve: Releve, reglages: Reglages, lien: str, concentration: dict, telephone, maintenant_ms: int, hors_tunnel: bool = False, mise_a_jour: dict | None = None, ouvrir: dict | None = None, geste: dict | None = None) -> dict:
     return {
         "version": VERSION,
         "maj": maintenant_ms,
@@ -231,6 +231,7 @@ def contenu_fichier(releve: Releve, reglages: Reglages, lien: str, concentration
         "horsTunnel": hors_tunnel is True,
         "miseAJour": mise_a_jour if isinstance(mise_a_jour, dict) else None,
         "ouvrir": ouvrir,      # {page, a} : la fenêtre d'Igor demandée par l'autre, que la surcouche ouvre une fois
+        "geste": geste,        # {genre, jeton, a} : ce que la surcouche fait pour une fenêtre (gestes.py), une fois
         "ligne": ligne(lien, concentration_propre(concentration)),
     }
 

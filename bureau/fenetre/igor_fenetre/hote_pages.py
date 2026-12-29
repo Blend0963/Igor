@@ -27,7 +27,7 @@ from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QMainWindow
 
-from . import hote, table
+from . import elan, hote, table
 from .pont import REFUS, Veille
 from .pont_pages import PontPages, Servi
 
@@ -268,4 +268,5 @@ def lancer(page, fil, dossier: str, prise: str) -> int:
     fenetre = FenetrePages(dossier, prise, page, fil)
     fenetre._instance = ecouter_instance(fenetre)
     fenetre.show()
+    elan.poser(fenetre)         # deux doigts sur le pavé tactile : la page continue sur sa lancée
     return app.exec()

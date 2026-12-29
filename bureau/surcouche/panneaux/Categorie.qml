@@ -19,6 +19,7 @@ Item {
 
     Flickable {
         id: defile
+        Elan { vue: defile }
         anchors.fill: parent
         contentHeight: pile.height
         clip: contentHeight > height

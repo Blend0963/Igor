@@ -22,14 +22,21 @@ Panneau {
         if (id === "page-whonix") { Reglages.ouvrir("whonix"); return; }
         Bureau.fermer(); Machines.ouvrir(id);
     }
-    // Aux flèches : les cartes, puis les deux boutons de « Nouvelle machine ».
-    readonly property int total: cartes.length + (Machines.boxes ? 2 : 0)
+    // Aux flèches : les deux gestes de « Nouvelle machine », puis les cartes.
+    readonly property var neuves: Machines.boxes ? [
+        { id: "creer-iso", picto: "disque", titre: "Depuis une image ISO", sous: "Fichier .iso : Linux, Windows…" },
+        { id: "creer", picto: "web", titre: "Depuis le catalogue", sous: "Fedora, Debian, Ubuntu… téléchargés par Boxes" }] : []
+    readonly property int total: neuves.length + cartes.length
+    function idDe(rang) { return rang < neuves.length ? neuves[rang].id : cartes[rang - neuves.length].id; }
     function aller(pas) {
         if (total === 0) return;
-        var n = choix < 0 ? 0 : choix + pas;
-        if (choix >= 0 && choix < cartes.length && pas > 1 && n >= cartes.length) n = Machines.boxes ? cartes.length : cartes.length - 1;
+        var nn = neuves.length, n = choix < 0 ? 0 : choix + pas, bas_ = Math.abs(pas) > 1;
+        // De haut en bas : on passe d'un groupe à l'autre sans sauter de carte.
+        if (choix >= 0 && bas_ && choix < nn) n = pas > 0 ? nn + choix : choix;
+        else if (choix >= 0 && bas_ && n < nn) n = Math.min(nn - 1, choix - nn);
+        if (n < 0) n = 0;
         choix = Math.max(0, Math.min(total - 1, n));
-        var haut = choix < cartes.length ? Math.floor(choix / grille.colonnes) * 212 : vue.contentHeight, bas = haut + 196 + 24;
+        var haut = choix < nn ? 0 : cartesGrille.y + Math.floor((choix - nn) / grille.colonnes) * 212, bas = haut + 196 + 24;
         vue.contentY = Math.max(0, Math.min(vue.contentHeight - vue.height, haut < vue.contentY ? haut : bas > vue.contentY + vue.height ? bas - vue.height : vue.contentY));
     }
     // Une machine s'ouvre ou se ferme pendant qu'on regarde.
@@ -93,6 +100,25 @@ Panneau {
         }
     }
 
+    component Neuve: Item {
+        id: neuve
+        property var m: ({})
+        property bool choisie: false
+        height: 84
+        scale: zoneNeuve.pressed ? 0.985 : 1
+        Behavior on scale { NumberAnimation { duration: Theme.court; easing.type: Theme.courbe } }
+        Matiere { anchors.fill: parent; rayon: Theme.rayonCarte; survol: zoneNeuve.containsMouse || neuve.choisie; presse: zoneNeuve.pressed }
+        MouseArea { id: zoneNeuve; anchors.fill: parent; hoverEnabled: true; onClicked: page.ouvrir(neuve.m.id) }
+        Icone { x: 26; anchors.verticalCenter: parent.verticalCenter; nom: neuve.m.picto || ""; taille: 27; couleur: Theme.ambre }
+        Column {
+            x: 70; anchors.verticalCenter: parent.verticalCenter
+            width: parent.width - x - 54
+            Texte { width: parent.width; text: neuve.m.titre || ""; font.pixelSize: 18; font.weight: Font.Medium }
+            Texte { width: parent.width; text: neuve.m.sous || ""; font.pixelSize: 14; color: Theme.doux }
+        }
+        Icone { anchors.right: parent.right; anchors.rightMargin: 22; anchors.verticalCenter: parent.verticalCenter; nom: "plus"; taille: 22; couleur: Theme.doux }
+    }
+
     Item {
         id: tete
         width: parent.width; height: 52
@@ -108,6 +134,7 @@ Panneau {
     }
     Flickable {
         id: vue
+        Elan { vue: vue }
         anchors.top: tete.bottom; anchors.bottom: parent.bottom
         anchors.left: parent.left; anchors.right: parent.right
         anchors.margins: -12; anchors.topMargin: -12            // la place des ombres
@@ -119,7 +146,7 @@ Panneau {
         Keys.onPressed: event => {
             var pas = ({ [Qt.Key_Left]: -1, [Qt.Key_Right]: 1, [Qt.Key_Up]: -grille.colonnes, [Qt.Key_Down]: grille.colonnes })[event.key];
             if (pas) { page.aller(pas); event.accepted = true; }
-            else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && page.choix >= 0 && !event.isAutoRepeat) { page.ouvrir(page.choix < page.cartes.length ? page.cartes[page.choix].id : page.choix === page.cartes.length ? "creer" : "creer-iso"); event.accepted = true; }
+            else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && page.choix >= 0 && !event.isAutoRepeat) { page.ouvrir(page.idDe(page.choix)); event.accepted = true; }
         }
         Column {
             id: grille
@@ -127,32 +154,38 @@ Panneau {
             x: 12; y: 12
             width: vue.width - 24
             spacing: 16
+            // Créer une machine : toujours là, en premier. Sans Boxes, ce qu'il faut activer.
+            Etiquette { text: "Nouvelle machine" }
+            Row {
+                visible: page.neuves.length > 0
+                spacing: 16
+                Repeater {
+                    model: page.neuves
+                    Neuve { required property var modelData; required property int index; m: modelData; choisie: index === page.choix; width: (grille.width - 16) / 2 }
+                }
+            }
+            Item {
+                visible: page.neuves.length === 0
+                width: parent.width; height: 74
+                Matiere { anchors.fill: parent; genre: "creux"; rayon: Theme.rayonCarte }
+                Icone { x: 28; anchors.verticalCenter: parent.verticalCenter; nom: "plus"; taille: 25; couleur: Theme.muet }
+                Column {
+                    x: 66; anchors.verticalCenter: parent.verticalCenter
+                    Texte { text: "Boxes n'est pas installé"; font.pixelSize: 18; font.weight: Font.Medium }
+                    Texte { text: "Configuration requise : igor.portable.machines.enable = true"; font.pixelSize: 14; color: Theme.doux }
+                }
+            }
+            Etiquette { text: "Machines installées"; visible: page.cartes.length > 0 }
             Grid {
+                id: cartesGrille
                 columns: grille.colonnes
                 spacing: 16
                 Repeater {
                     model: page.cartes
-                    CarteMachine { required property var modelData; required property int index; m: modelData; choisie: index === page.choix; width: (grille.width - 16 * (grille.colonnes - 1)) / grille.colonnes }
+                    CarteMachine { required property var modelData; required property int index; m: modelData; choisie: index + page.neuves.length === page.choix; width: (grille.width - 16 * (grille.colonnes - 1)) / grille.colonnes }
                 }
             }
             Texte { visible: page.cartes.length === 0; text: "Aucune machine installée"; color: Theme.doux }
-            Item {
-                visible: Machines.boxes
-                width: parent.width; height: 74
-                Matiere { anchors.fill: parent; rayon: Theme.rayonCarte }
-                Icone { x: 28; anchors.verticalCenter: parent.verticalCenter; nom: "plus"; taille: 25; couleur: Theme.texte }
-                Column {
-                    x: 66; anchors.verticalCenter: parent.verticalCenter
-                    Texte { text: "Nouvelle machine"; font.pixelSize: 18; font.weight: Font.Medium }
-                    Texte { text: "Système du catalogue de Boxes ou image ISO"; font.pixelSize: 14; color: Theme.doux }
-                }
-                Row {
-                    anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter
-                    spacing: 12
-                    Bouton { texte: "Ouvrir Boxes"; opacity: page.choix === page.cartes.length ? 0.7 : 1; onActive: page.ouvrir("creer") }
-                    Bouton { texte: "Installer une image ISO"; ton: "or"; opacity: page.choix === page.cartes.length + 1 ? 0.7 : 1; onActive: page.ouvrir("creer-iso") }
-                }
-            }
         }
     }
 }

@@ -20,7 +20,7 @@ from PySide6.QtNetwork import QNetworkProxy
 from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEngineSettings, QWebEngineUrlRequestInfo
 from PySide6.QtWidgets import QApplication
 
-from . import hote
+from . import elan, hote
 from .pont_explorer import Mandataire, PontExplorer
 
 HOTE = "explorer"
@@ -104,4 +104,5 @@ def lancer(dossier_page: str, mapbox: str, dossier_service: str) -> int:
     fenetre = Fenetre(dossier_page, mapbox, dossier_service)
     fenetre._instance = hote.ecouter(fenetre, INSTANCE, "explorer.sock", lambda recu: fenetre.montrer(None) if recu == RAMENER else None)
     fenetre.show()
+    elan.poser(fenetre)         # deux doigts sur le pavé tactile : la page continue sur sa lancée
     return app.exec()

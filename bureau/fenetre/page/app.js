@@ -426,6 +426,8 @@
     if (!moteur || d === debout) return;
     debout = d; var r = d ? DEBOUT : PAYSAGE; moteur.repos(r); moteur.aller(r.a, r.i, moteur.angle()[2]);
   });
+  // L'élan du pavé tactile (elan.py) est pour les listes : il ne fait pas zoomer la maquette.
+  document.addEventListener("wheel", function (e) { if (e.metaKey && e.target.tagName === "CANVAS") { e.stopPropagation(); e.preventDefault(); } }, { capture: true, passive: false });
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && pont && E.exception !== "pas_le_droit") lire(false); });
 
   A.monter = monter; A.fermerFiche = fermerFiche; A.ouvrirFiche = ouvrirFiche; A.glissiere = glissiere; A.pourcent = pourcent; A.kelvins = kelvins;
