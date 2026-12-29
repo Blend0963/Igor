@@ -14,7 +14,7 @@ from .pont import ABSENT, Pont, _NOMBRE
 _COURT = lambda v: isinstance(v, str) and len(v) <= 120           # noqa: E731
 _LIEU = {"lat": _NOMBRE, "lon": _NOMBRE}
 COMMANDES = {
-    "explorer_carte": {}, "explorer_position": {},
+    "explorer_carte": {}, "explorer_position": {}, "explorer_reperes": {},
     "explorer_chercher": {"q": _COURT, **_LIEU},
     "explorer_autour": {"famille": lambda v: isinstance(v, str) and len(v) <= 12, "rayon": _NOMBRE, **_LIEU},
     "explorer_fiche": {"id": _COURT},
@@ -34,17 +34,21 @@ class PontExplorer(Pont):
         self._adresse = adresse
 
     def demander(self, texte) -> str:
-        r = super().demander(texte)
-        try:
-            d = json.loads(r)
-        except ValueError:
-            return ABSENT
-        if "adresse" in d and "token" in d:
-            a = d.pop("adresse")
-            if isinstance(a, str) and ADRESSE.match(a):
-                self._adresse(a)
-            return json.dumps(d, ensure_ascii=False, separators=(",", ":"))
-        return r
+        return sans_adresse(super().demander(texte), self._adresse)
+
+
+def sans_adresse(reponse: str, retenir) -> str:
+    """La réponse sans l'adresse du site, que `retenir(url)` garde pour l'en-tête `Referer`."""
+    try:
+        d = json.loads(reponse)
+    except ValueError:
+        return ABSENT
+    if "adresse" in d and "token" in d:
+        a = d.pop("adresse")
+        if isinstance(a, str) and ADRESSE.match(a):
+            retenir(a)
+        return json.dumps(d, ensure_ascii=False, separators=(",", ":"))
+    return reponse
 
 
 def _tuyau(de, vers) -> None:

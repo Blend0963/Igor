@@ -152,12 +152,29 @@ def test_le_lanceur_propose_une_page_pour_le_debut_d_un_mot_de_son_nom(texte, at
 
 def test_la_surcouche_demande_les_pages_par_cette_seule_regle_et_les_touches_disent_super_g():
     fenetre = (SURCOUCHE / "services" / "Fenetre.qml").read_text()
-    assert re.search(r"execDetached\(Regles\.commandePages\(nom, fil\)\)", fenetre) and fenetre.count("execDetached") == 4
+    assert re.search(r"execDetached\(Regles\.commandePages\(nom, fil\)\)", fenetre) and fenetre.count("execDetached") == 5
+    assert 'execDetached(["igor-bureau", "joindre", d.jeton])' in fenetre
     assert "const c = Regles.demandee(ouvrir, _derniere, Date.now());" in fenetre and "execDetached(c)" in fenetre
     assert '["Pages", ["Super", "G"]]' in (SURCOUCHE / "panneaux" / "Raccourcis.js").read_text()
     assert 'hl.bind("SUPER + G"' in (SURCOUCHE.parent / "nixos" / "hyprland.nix").read_text()
     lanceur = _qml("panneaux", "Lanceur.qml")
     assert "Fenetre.pages(l.objet.nom, null)" in lanceur and "Fenetre.pagesPour(texte)" in lanceur
+
+
+def test_un_geste_demande_par_une_fenetre_est_d_une_forme_fermee_et_ne_sert_qu_une_fois():
+    j = "a" * 32
+    for genre in ("joindre", "dicter", "dicter_fin"):
+        assert js("fenetre.js", "geste", {"genre": genre, "jeton": j, "a": 1000}, 0, 2000) == {"genre": genre, "jeton": j}
+    bon = {"genre": "joindre", "jeton": j, "a": 1000}
+    for g, dernier, maintenant in ((bon, 1000, 2000), (bon, 0, 20000), ({**bon, "genre": "sh"}, 0, 2000), ({**bon, "jeton": "$(x)"}, 0, 2000), ({**bon, "jeton": j + "\n"}, 0, 2000), ({**bon, "a": "1000"}, 0, 2000), (None, 0, 0), ("x", 0, 0)):
+        assert js("fenetre.js", "geste", g, dernier, maintenant) is None
+
+
+def test_une_page_n_ouvre_le_micro_qu_au_grand_jour():
+    voix = _qml("services", "Voix.qml")
+    dicter = voix[voix.index("function dicter(jeton)"):voix.index("function dicterFin")]
+    assert 'commande: "session"' in dicter and "enregistreur.running" not in dicter      # la même porte que F12 : la session relue, puis ouvrir()
+    assert voix.count("enregistreur.running = true") == 1 and "_session !== \"actif\" || !_permis" in voix
 
 
 # ----- une fenêtre d'Igor en demande une autre : le service l'écrit, la surcouche l'ouvre une fois -----
@@ -183,7 +200,7 @@ def test_explorer_une_commande_fixe_sans_argument():
         assert js("fenetre.js", "commandeExplorer", *piege) == ["igor-fenetre", "explorer"]
     assert re.search(r"function explorer\(\) \{[^}]*execDetached\(Regles\.commandeExplorer\(\)\)", _qml("services", "Fenetre.qml"))
     texte = _qml("panneaux", "Lanceur.qml")
-    assert re.search(r'l\.genre === "explorer"\) \{ Bureau\.fermer\(\); Fenetre\.explorer\(\); \}', texte) and texte.count("Fenetre.explorer(") == 1
+    assert re.search(r'l\.genre === "explorer"\) \{ Bureau\.fermer\(\); Fenetre\.explorer\(\); \}', texte) and texte.count("Fenetre.explorer(") == 2
     assert '["Explorer", ["Super", "X"]]' in (SURCOUCHE / "panneaux" / "Raccourcis.js").read_text()
     assert 'hl.bind("SUPER + X"' in (SURCOUCHE.parent / "nixos" / "hyprland.nix").read_text()
 

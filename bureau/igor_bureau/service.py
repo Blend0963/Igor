@@ -25,8 +25,11 @@ from .ordres import Ordres
 from .plan import PlanFaux, appliquer, changements_propres, plan_propre, rev_propre
 from .texte import texte_net
 from .parole import Parole
+from .gestes import Gestes
+from .joints import JETON as JETON_JOINT, Joints, Refuse as JointRefuse
 from .voix import PasDEnregistrement, finaliser
 
+CARTE_S = 90            # la porte des pages, après la dernière demande de carte
 TIC_S = 5                  # un relevé des capteurs toutes les 5 s
 ENVOI_TOUTES_LES_S = 60
 ENVOI_ECART_S = 2
@@ -75,6 +78,7 @@ class Bureau:
         self._fichier = fichier
         self._log = log or (lambda ligne: None)
         self._horloge = horloge
+        self._carte_a = None            # quand l'hôte des pages a demandé la carte du téléphone
         self._verrou = threading.RLock()
         self._releve = Releve(None, None, None, None, None)
         self._lien = "hors_ligne"
@@ -98,6 +102,8 @@ class Bureau:
         self._ouvrir, self._ouvrir_a = None, None  # la fenêtre demandée par l'autre : dite à la surcouche par le fichier d'état
         self._noms_pages = tuple(PAGES)
         self._pages = Pages(site, self, code_erreur, horloge, question)   # `question` : la fenêtre native du service (question.py)
+        self.gestes = Gestes(self._ecrire_fichier, self._ecran_verrouille)      # le micro, le choix d'un fichier : faits par la surcouche
+        self.joints = Joints(getattr(fichier, "chemin", None) and fichier.chemin.parent or "/nonexistent")
         self.ordres = Ordres(site, actions, self._poser_concentration, log=self._log)
 
     # --- le lien avec le site -----------------------------------------------
@@ -123,6 +129,8 @@ class Bureau:
             releve = self._releveur.relever()
             with self._verrou:
                 self._releve = releve
+            if releve.presence in ("verrouille", "veille"):
+                self.joints.vider()         # écran fermé : les pièces en attente s'oublient
         except Exception as e:  # noqa: BLE001
             self._log(f"service : relevé impossible ({type(e).__name__})")
         echec = False
@@ -244,7 +252,7 @@ class Bureau:
         except Exception:
             maj = None
         with self._verrou:
-            return contenu_fichier(self._releve, self._reglages, self._lien, self._concentration, self._telephone, self._site.maintenant_ms(), pause, maj, self._ouvrir)
+            return contenu_fichier(self._releve, self._reglages, self._lien, self._concentration, self._telephone, self._site.maintenant_ms(), pause, maj, self._ouvrir, self.gestes.pose)
 
     def _ecrire_fichier(self) -> None:
         with self._verrou:
@@ -301,6 +309,7 @@ class Bureau:
 
     def fermer(self) -> None:
         self._parole.taire()
+        self.joints.vider()
         self._fichier.effacer()
         if self._enregistrement is not None:
             self._enregistrement.effacer()      # aucun enregistrement ne survit au service
@@ -315,13 +324,13 @@ class Bureau:
             faire = {"etat": self._c_etat, "parler": self._c_parler, "parler_arreter": self._c_parler_arreter, "telephone": self._c_telephone, "sonner": self._c_sonner,
                      "silence": self._c_silence, "attente": self._c_attente, "concentration": self._c_concentration,
                      "piece": self._c_piece, "maison": self._c_maison, "maison_action": self._c_maison_action, "voix": self._c_voix,
-                     "dire": self._c_dire, "taire": self._c_taire,
+                     "dire": self._c_dire, "taire": self._c_taire, "geste_rendu": self._c_geste_rendu, "fil_joindre": self._c_fil_joindre, "fil_oter": self._c_fil_oter,
                      "fils": self._c_fils, "fil": self._c_fil, "fil_nouveau": self._c_fil_nouveau, "fil_message": self._c_fil_message,
                      "fil_arreter": self._c_fil_arreter, "session": self._c_session,
                      "maison_vue": self._c_maison_vue, "maison_plan": self._c_maison_plan, "maison_fond": self._c_maison_fond, "maison_ambiance": self._c_maison_ambiance,
                      "maison_eteindre": self._c_maison_eteindre, "maison_alarme": self._c_maison_alarme,
                      "maison_appareils": self._c_maison_appareils, "maison_placer": self._c_maison_placer,
-                     "ouvrir_page": lambda r, e: self._c_ouvrir_page(r, e, self._noms_pages), "heure": self._c_heure,
+                     "ouvrir_page": lambda r, e: self._c_ouvrir_page(r, e, ("explorer", *self._noms_pages)), "heure": self._c_heure,
                      "conversation": self._c_conversation, "piece_agir": self._c_piece_agir}.get(commande if isinstance(commande, str) else "")
             if faire is None:
                 return {"ok": False, "erreur": "commande_inconnue"}
@@ -349,7 +358,7 @@ class Bureau:
             if not isinstance(requete, dict):
                 return {"ok": False, "erreur": "commande_inconnue"}
             if requete.get("commande") == "ouvrir_page":
-                return self._c_ouvrir_page(requete, ecrire, ("maison",) if isinstance(requete.get("page"), str) and requete["page"] in self._noms_pages else ())
+                return self._c_ouvrir_page(requete, ecrire, ("maison", "explorer") if isinstance(requete.get("page"), str) and requete["page"] in self._noms_pages else ())
             return self._pages.commander(requete, ecrire)
         except Exception as e:  # noqa: BLE001
             self._noter_erreur(e)
@@ -369,6 +378,20 @@ class Bureau:
     def porte_permise(self) -> bool:
         """La fenêtre « Explorer » peut-elle joindre Mapbox, à cet instant ? (porte.py)"""
         return explorer.permis(self._pages)
+
+    # La porte des PAGES ne s'ouvre que le temps d'une carte : l'hôte la redemande chaque minute tant que la page « Téléphone »
+    # la montre. Le reste du temps, la fenêtre des fils et des notes n'a aucune sortie, quoi qu'il arrive dans le moteur web.
+    def carte_demandee(self) -> None:
+        self._carte_a = self._horloge()
+
+    def _carte_passee(self) -> bool:
+        return self._carte_a is None or not 0 <= self._horloge() - self._carte_a <= CARTE_S
+
+    def porte_pages_permise(self) -> bool:
+        return not self._carte_passee() and self.porte_permise()
+
+    def porte_pages_fermee(self) -> bool:
+        return self._carte_passee() or self.ecran_verrouille()
 
     def porte_retiree(self) -> bool:
         return explorer.retire(self._pages)
@@ -703,6 +726,19 @@ class Bureau:
     def _c_voix(self, requete, ecrire) -> dict:
         """Transcrit l'enregistrement que la surcouche vient de poser. Le service n'ouvre jamais le micro, ne lit
         aucun chemin venu de la requête, et le fichier est supprimé quoi qu'il arrive."""
+        pour = requete.get("pour")
+        if pour is None:
+            return self._transcrire(requete)
+        # Une dictée demandée par une fenêtre (gestes.py) : le texte va à elle, jamais à la surcouche.
+        if not self.gestes.attend("dicter", pour):
+            if self._enregistrement is not None:
+                self._enregistrement.effacer()
+            return {"ok": True, "texte": ""}
+        rendu = self._transcrire(requete)
+        self.gestes.rendre("dicter", pour, {"ok": False, "erreur": "annule"} if requete.get("annuler") is True else rendu)
+        return {"ok": True, "texte": ""} if rendu["ok"] else rendu
+
+    def _transcrire(self, requete) -> dict:
         e = self._enregistrement
         if e is None:
             return {"ok": False, "erreur": "aucun_enregistrement"}
@@ -729,7 +765,7 @@ class Bureau:
             except _Dit as dit:
                 # Le statut et la taille, jamais le son ni le texte : de quoi savoir QUI a refusé (le site, ou une porte avant lui).
                 self._log(f"voix : refusée par le site ({dit.statut}), {len(son)} octets")
-                return {"ok": False, "erreur": "voix_refusee" if dit.code == "requete_invalide" else dit.code}
+                return {"ok": False, "erreur": "voix_trop_lourde" if dit.statut == 413 else "voix_refusee" if dit.code == "requete_invalide" else dit.code}
             # Le texte reconnu vient du réseau : nettoyé, sur une ligne, borné. Il n'est ni gardé ni journalisé.
             return {"ok": True, "texte": une_ligne(reponse.get("texte") if isinstance(reponse, dict) else None, VOIX_TEXTE_MAX)}
         finally:
@@ -762,6 +798,48 @@ class Bureau:
             return {"ok": False, "erreur": dit.code}
         return {"ok": False, "erreur": "aucune_sortie_son"} if issue == "son" else {"ok": True, "issue": issue}
 
+    # --- les gestes que la surcouche fait pour une fenêtre (gestes.py, joints.py) ---
+
+    def _c_geste_rendu(self, requete, ecrire) -> dict:
+        """La surcouche, ou le choix de fichier qu'elle a lancé, rend un geste. Une erreur n'est qu'un code de la liste."""
+        genre, jeton, erreur = requete.get("genre"), requete.get("jeton"), requete.get("erreur")
+        if genre not in ("joindre", "dicter") or not self.gestes.attend(genre, jeton):
+            if genre == "joindre" and isinstance(jeton, str):
+                try:
+                    self.joints.oublier([p["jeton"] for p in self.joints.prendre(jeton)])       # trop tard : la copie ne reste pas
+                except (JointRefuse, OSError):
+                    pass
+            return {"ok": False, "erreur": "expire"}
+        if erreur is None and genre == "joindre":
+            try:
+                rendu = {"ok": True, "joints": self.joints.prendre(jeton)}
+            except JointRefuse as e:
+                rendu = {"ok": False, "erreur": str(e)}
+            except OSError:
+                rendu = {"ok": False, "erreur": "fichier_illisible"}
+        else:
+            rendu = {"ok": False, "erreur": erreur if erreur in ("trop_lourd", "trop_de_pieces", "fichier_illisible", "aucun_micro") else "annule"}
+        self.gestes.rendre(genre, jeton, rendu)
+        return {"ok": True}
+
+    def _c_fil_joindre(self, requete, ecrire) -> dict:
+        """Le choix d'un fichier, ouvert par la surcouche ; rend le nom, la taille et le jeton de chaque pièce."""
+        return self.gestes.demander("joindre")
+
+    def _c_fil_oter(self, requete, ecrire) -> dict:
+        jeton = requete.get("jeton")
+        if not isinstance(jeton, str) or JETON_JOINT.match(jeton) is None:
+            return {"ok": False, "erreur": "requete_invalide"}
+        self.joints.oublier([jeton])
+        return {"ok": True}
+
+    def dicter(self) -> dict:
+        """Pour une fenêtre : la surcouche ouvre le micro (témoin à l'écran), le texte reconnu revient ici."""
+        if self._visio is not None and self._visio() is True:
+            return {"ok": False, "erreur": "en_visio"}
+        self._parole.taire()
+        return self.gestes.demander("dicter")
+
     def _c_taire(self, requete, ecrire) -> dict:
         self._parole.taire()
         return {"ok": True}
@@ -793,7 +871,7 @@ class Bureau:
             code = "introuvable" if isinstance(e, SiteErreur) and e.statut == 404 else code_erreur(e)
             if code in ("hors_ligne", "refuse"):
                 self._noter_erreur(e)
-            raise _Dit(code) from None
+            raise _Dit(code, getattr(e, "statut", 0)) from None
 
     def _c_fils(self, requete, ecrire) -> dict:
         try:
@@ -833,9 +911,14 @@ class Bureau:
         return {"ok": True}
 
     def _c_fil_message(self, requete, ecrire) -> dict:
-        texte = requete.get("texte")
-        if not id_fil_valide(requete.get("id")) or not isinstance(texte, str) or not texte.strip() or len(texte) > TEXTE_MAX:
+        texte, jetons = requete.get("texte"), requete.get("joints") or []
+        if not id_fil_valide(requete.get("id")) or not isinstance(texte, str) or not texte.strip() or len(texte) > TEXTE_MAX \
+                or not isinstance(jetons, list) or not all(isinstance(j, str) and JETON_JOINT.match(j) for j in jetons):
             return {"ok": False, "erreur": "requete_invalide"}
+        try:
+            pieces = self.joints.pour(jetons)
+        except JointRefuse as e:
+            return {"ok": False, "erreur": str(e)}
 
         def au_fil(evenement):
             propre = evenement_propre(evenement)
@@ -843,12 +926,13 @@ class Bureau:
             return True if propre is None else ecrire(propre) is not False
 
         try:
-            fin = self._fils(lambda: self._site.fil_message(requete["id"], texte.strip(), au_fil))
+            fin = self._fils(lambda: self._site.fil_message(requete["id"], texte.strip(), au_fil, **({"pieces": pieces} if pieces else {})))
         except _Dit as e:
-            return {"ok": False, "erreur": e.code}
+            return {"ok": False, "erreur": "trop_lourd" if pieces and e.statut == 413 else e.code}
         if "erreur" in fin:
             # Ce qu'Igor dit lui-même (« Igor n'a pas pu répondre », « réservé au propriétaire ») : montré tel quel, en texte.
             return {"ok": False, "erreur": "igor_a_refuse", "message": une_ligne(fin.get("erreur"), ERREUR_MAX)}
+        self.joints.oublier(jetons)
         return {"ok": True, "reponse": texte_net(fin.get("texte"), 4 * 8000), "interrompu": fin.get("interrompu") is True, **({"composition": blocs} if (blocs := composition_propre(fin.get("composition"), fin.get("texte"))) else {})}
 
 

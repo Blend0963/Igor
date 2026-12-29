@@ -62,7 +62,17 @@ function demandee(ouvrir, derniere, maintenant) {
     if (!ouvrir || typeof ouvrir !== "object" || typeof ouvrir.a !== "number" || ouvrir.a === derniere) return null;
     if (!(Math.abs(maintenant - ouvrir.a) <= 15000)) return null;
     if (ouvrir.page === "maison") return commande(0);
+    if (ouvrir.page === "explorer") return commandeExplorer();
     return PAGES.some(function (p) { return p.nom === ouvrir.page; }) ? commandePages(ouvrir.page, null) : null;
+}
+
+// Un geste demandé par une fenêtre enfermée (gestes.py), {genre, jeton, a}. Rend {genre, jeton}, ou null : déjà fait,
+// vieux, d'un genre inconnu ou au jeton mal formé. Rien d'autre n'atteint une ligne de commande.
+var GESTES = ["joindre", "dicter", "dicter_fin"];
+function geste(g, dernier, maintenant) {
+    if (!g || typeof g !== "object" || typeof g.a !== "number" || g.a === dernier || !(Math.abs(maintenant - g.a) <= 15000)) return null;
+    if (GESTES.indexOf(g.genre) < 0 || typeof g.jeton !== "string" || !/^[0-9a-f]{32}$/.test(g.jeton)) return null;
+    return { genre: g.genre, jeton: g.jeton };
 }
 
 // Le lanceur propose une page quand ce qui est tapé (3 lettres au moins) est le début d'un mot de son nom, sans

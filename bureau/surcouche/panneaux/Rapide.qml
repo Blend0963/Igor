@@ -49,6 +49,7 @@ Panneau {
 
     Flickable {
         id: vue
+        Elan { vue: vue }
         readonly property bool utile: rapide.voulue + 2 * rapide.bord > rapide.hauteurMax + 1
         anchors.fill: parent
         anchors.leftMargin: -rapide.bord; anchors.rightMargin: -rapide.bord        // les ombres ne sont pas coupées

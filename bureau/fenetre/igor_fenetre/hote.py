@@ -28,6 +28,7 @@ from PySide6.QtWebEngineCore import (QWebEnginePage, QWebEngineProfile, QWebEngi
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QMainWindow
 
+from . import elan
 from .pont import REFUS, Pont, Veille, piece_propre
 
 SCHEMA = b"igor"
@@ -401,4 +402,5 @@ def lancer(piece, dossier_page: str, prise: str) -> int:
     fenetre = Fenetre(dossier_page, prise, piece)
     fenetre._instance = ecouter_instance(fenetre)
     fenetre.show()
+    elan.poser(fenetre)         # deux doigts sur le pavé tactile : la page continue sur sa lancée
     return app.exec()

@@ -76,6 +76,26 @@ Singleton {
         messages.setProperty(rang, "etapes", lignes.slice(-6).join("\n"));       // les six dernières suffisent à suivre
     }
 
+    // Les fichiers à joindre au prochain message d'un fil : nom, taille, jeton. Le choix est une fenêtre du système.
+    property var joints: []
+    property bool _choisit: false
+    readonly property bool joignable: vue === "fil" && !general && !sansFils
+    function joindre() {
+        if (_choisit || occupe || Theme.demo) return;
+        _choisit = true;
+        var pour = courant;
+        Igor.demande({ commande: "fil_joindre" }, null, function (o) {
+            fils._choisit = false;
+            if (!o.ok) { if (o.erreur !== "annule") dire(Igor.phrase(o.erreur)); return; }
+            var tous = pour === courant && !general ? joints.concat(Array.isArray(o.joints) ? o.joints : []) : [];
+            if (tous.length > 4) dire(Igor.phrase("trop_de_pieces"));
+            joints = tous.slice(0, 4).map(j => ({ jeton: String(j.jeton), nom: borne(j.nom, 120), image: j.image === true }));
+        }, 320000);
+    }
+    function oter(rang) { Igor.demande({ commande: "fil_oter", jeton: joints[rang].jeton }, null, null); joints = joints.filter((j, i) => i !== rang); }
+    onCourantChanged: if (!occupe) abandonner()
+    function abandonner() { joints.forEach(j => Igor.demande({ commande: "fil_oter", jeton: j.jeton }, null, null)); joints = []; }
+
     // Une question : dans le fil ouvert sous les yeux (créé s'il est neuf), sinon dans la conversation générale.
     // `vocale` : la question a été dite au micro ; sa réponse sera dite aussi (Voix.qml).
     // `vers` : l'endroit choisi quand on a commencé à parler (`endroit()`). S'il n'est plus sous les yeux, ou si Igor répond
@@ -96,24 +116,26 @@ Singleton {
             repere = Echanges.lignes(_dernier ? [_dernier, d] : [d], d.a).pop().repere;
             _dernier = d;
         }
-        messages.append({ moi: true, a: 0, texte: texte, erreur: false, etapes: "", repere: repere, compo: "" });
+        var pieces = general ? [] : joints;
+        joints = [];
+        messages.append({ moi: true, a: 0, texte: texte + pieces.map(j => "\n📄 " + j.nom).join(""), erreur: false, etapes: "", repere: repere, compo: "" });
         messages.append({ moi: false, a: 0, texte: "", erreur: false, etapes: "", repere: "", compo: "" });
         var rang = messages.count - 1;
         if (Theme.demo) { faux.reste = Demo.reponse; faux.rang = rang; faux.start(); return; }
         if (general) { parler(rang, texte); return; }
-        if (courant !== "") { envoyer(rang, texte); return; }
+        if (courant !== "") { envoyer(rang, texte, pieces); return; }
         Igor.demande({ commande: "fil_nouveau" }, null, function (o) {
             // Les fils sont fermés à ce PC : la même question part dans la conversation générale.
-            if (!o.ok && o.erreur === "pas_le_droit") { sansFils = true; occupe = false; fermerLesFils(); demander(texte, vocale); return; }
-            if (!o.ok || !uuid(o.id)) { finir(rang, Igor.phrase(o.ok ? "erreur" : o.erreur), true); return; }
+            if (!o.ok && o.erreur === "pas_le_droit") { sansFils = true; occupe = false; joints = pieces; abandonner(); fermerLesFils(); if (pieces.length > 0) { aReprendre(texte); dire(phraseSansFils); } else demander(texte, vocale); return; }
+            if (!o.ok || !uuid(o.id)) { joints = pieces; finir(rang, Igor.phrase(o.ok ? "erreur" : o.erreur), true); return; }
             courant = o.id; titre = ""; code = false; avant = 0;
-            envoyer(rang, texte);
+            envoyer(rang, texte, pieces);
         });
     }
-    function envoyer(rang, texte) {
+    function envoyer(rang, texte, pieces) {
         var pour = courant;
         // 10 minutes et un peu plus : le service cesse lui-même d'écouter à 10 minutes.
-        _enCours = Igor.demande({ commande: "fil_message", id: pour, texte: texte },
+        _enCours = Igor.demande(Object.assign({ commande: "fil_message", id: pour, texte: texte }, pieces.length > 0 ? { joints: pieces.map(j => j.jeton) } : {}),
             function (o) {
                 if (pour !== courant || rang >= messages.count) return;
                 if (typeof o.texte === "string") messages.setProperty(rang, "texte", (messages.get(rang).texte + o.texte).slice(0, 32000));
@@ -130,6 +152,7 @@ Singleton {
                     if (o.interrompu === true) ajouterEtape(rang, "Réponse arrêtée");
                     finir(rang, "", false);
                 } else {
+                    if (o.erreur !== "piece_oubliee") joints = pieces.concat(joints).slice(0, 4);          // rien n'est parti : les fichiers restent à joindre
                     if (o.erreur === "introuvable") courant = "";          // supprimé depuis un autre appareil : le prochain message en ouvre un neuf
                     // Ce qu'Igor dit lui-même est montré tel quel (texte brut) ; sinon la phrase de l'erreur.
                     finir(rang, o.erreur === "igor_a_refuse" && typeof o.message === "string" && o.message !== "" ? borne(o.message, 200) : Igor.phrase(o.erreur), true);

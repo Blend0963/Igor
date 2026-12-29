@@ -83,10 +83,31 @@ Singleton {
     property string _session: ""           // "" : pas encore de réponse ; "actif" ; "non" (verrouillé, en veille, inconnu)
     property bool _echu: false             // les 0,3 seconde sont passées
     property int _tour: 0
+    // ----- dicter pour une fenêtre d'Igor (« Conversations »), qui n'a pas de micro -----
+    // Le service pose un geste dans le fichier d'état (gestes.py) ; ici, on l'ouvre comme d'un clic : session relue, témoin
+    // dans la barre, trente secondes au plus. Le texte retourne à la fenêtre, jamais dans le volet.
+    property string _pour: ""
+    readonly property bool _permis: possible || (_pour !== "" && Igor.relie && Igor.etat.presence === "actif" && Igor.dossier !== "/igor")
+    function dicter(jeton) {
+        if (Theme.demo) return;
+        if (etat !== "" || !Igor.relie) { rendre(jeton); return; }
+        taire(true);
+        avis = ""; libre = true; _pour = jeton; etat = "attente"; _session = ""; _echu = true;
+        var tour = ++_tour;
+        Igor.demande({ commande: "session" }, null, function (o) {
+            if (tour !== voix._tour) return;
+            voix._session = o.ok && o.presence === "actif" ? "actif" : "non";
+            voix.ouvrir();
+        }, 3000);
+    }
+    function dicterFin(jeton) { if (jeton === _pour && jeton !== "") { if (etat === "ecoute") fin(); else if (etat === "attente") { _tour++; etat = ""; } } }
+    function rendre(jeton) { Igor.demande({ commande: "geste_rendu", genre: "dicter", jeton: jeton, erreur: "annule" }, null, null); }
+    // Revenue au repos sans avoir rien envoyé : la fenêtre ne reste pas à attendre.
+    onEtatChanged: if (etat === "" && _pour !== "") { var j = _pour; _pour = ""; libre = false; rendre(j); }
     // Le micro s'ouvre : la touche est toujours tenue, et le service vient de dire la session ouverte.
     function ouvrir() {
         if (etat !== "attente" || _session === "") return;
-        if (_session !== "actif" || !possible) { etat = ""; if (_session !== "actif") dire("Écran verrouillé, micro désactivé"); return; }
+        if (_session !== "actif" || !_permis) { etat = ""; if (_session !== "actif") dire("Écran verrouillé, micro désactivé"); return; }
         etat = "ecoute";
         duree.restart();
         enregistreur.running = true;
@@ -103,7 +124,7 @@ Singleton {
     readonly property string panneau: Bureau.panneau
     property bool _voletOuvert: false
     onPanneauChanged: {
-        if (libre && panneau !== "volet" && !Theme.demo) couper("");
+        if (libre && _pour === "" && panneau !== "volet" && !Theme.demo) couper("");
         if (panneau !== "volet") taire(_voletOuvert);
         _voletOuvert = panneau === "volet";
     }
@@ -134,7 +155,7 @@ Singleton {
         }
     }
     // Au bout de la durée : tenu, ce qui est dit part ; ouvert d'un clic (peut-être par erreur), rien ne part tout seul.
-    function tropLong() { if (libre) couper("Écoute arrêtée après 30 secondes. Rien n'est envoyé."); else fin(); }
+    function tropLong() { if (libre && _pour === "") couper("Écoute arrêtée après 30 secondes. Rien n'est envoyé."); else fin(); }
     // Le geste local « touche relâchée ».
     function fin() {
         if (etat === "attente") { avant.stop(); _tour++; etat = ""; if (!_echu) Bureau.ouvrir("volet"); return; }      // un simple appui : écrire
@@ -170,17 +191,20 @@ Singleton {
             if (voix.etat === "ecoute") { duree.stop(); voix.etat = "envoi"; }
             if (voix.etat === "envoi") voix.envoyer();
             // Coupé par le verrouillage : le service supprime le fichier sans rien envoyer.
-            else if (voix.etat === "coupe") Igor.demande({ commande: "voix", annuler: true }, null, function (o) { voix.etat = ""; });
+            else if (voix.etat === "coupe") Igor.demande(voix._pour === "" ? { commande: "voix", annuler: true } : { commande: "voix", annuler: true, pour: voix._pour }, null, function (o) { voix.etat = ""; });
         }
     }
     function envoyer() {
-        Igor.demande({ commande: "voix" }, null, function (o) {
+        var pour = _pour;
+        Igor.demande(pour === "" ? { commande: "voix" } : { commande: "voix", pour: pour }, null, function (o) {
+            _pour = ""; if (pour !== "") libre = false;
             etat = "";
             if (!o.ok) {
                 // 403 : le rôle de ce PC n'a pas le droit « parler », ou le PC n'a pas de propriétaire sur le site.
                 dire(o.erreur === "pas_le_droit" ? "Accès à Igor non autorisé" : o.erreur === "aucun_enregistrement" && Audio.entrees.length === 0 ? "Aucun micro détecté" : Igor.phrase(o.erreur));
                 return;
             }
+            if (pour !== "") return;                  // le texte est déjà parti à la fenêtre
             var texte = typeof o.texte === "string" ? o.texte.trim().slice(0, 500) : "";
             if (texte === "") { dire("Aucune parole détectée"); return; }
             Bureau.ouvrir("volet");

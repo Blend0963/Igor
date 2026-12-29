@@ -28,7 +28,7 @@ const FAUX_PONT = `window.qt = { webChannelTransport: {} };
 window.QWebChannel = function (t, pret) {
   function signal() { var l = []; var s = function () { var a = arguments; l.forEach(function (f) { f.apply(null, a); }); }; s.connect = function (f) { l.push(f); }; return s; }
   var pont = { repondu: signal(), flux: signal(), session: signal(), montrer: signal(),
-    demander: function (n, texte) { window.__service(n, location.pathname.slice(1), texte).then(function (r) { pont.repondu(n, r); }); }, pret: function () { window.__pret = true; } };
+    demander: function (n, texte) { window.__service(n, location.pathname.slice(1), texte).then(function (r) { pont.repondu(n, r); }); }, pret: function () { window.__pret = true; }, placer: function (t) { window.__place = t; } };
   window.__pont = pont; setTimeout(function () { pret({ objects: { pont: pont } }); }, 0);
 };`;
 
@@ -55,12 +55,19 @@ function fauxService() {
     if (c === "fil") { const f = D.fils.find((x) => x.id === d.id); if (!f) return { ok: false, erreur: "introuvable" }; return { ok: true, fil: { id: f.id, titre: f.titre, code: f.code, enCours: false, partiel: "", messages: D.messages[f.id] || [], avant: 0, coupe: false } }; }
     if (c === "fil_nouveau") { const id = `${String(D.fils.length + 1).padStart(8, "0")}-2222-4222-8222-222222222222`; D.fils.unshift({ id, titre: "Nouvelle conversation", maj: MAINTENANT, enCours: false, extrait: "", epingle: false, code: d.mode === "code", messages: 0 }); D.messages[id] = []; return { ok: true, id, code: d.mode === "code" }; }
     if (c === "fil_message") {
+      if (S.refuse) return { ok: false, erreur: S.refuse };
       const f = D.fils.find((x) => x.id === d.id), reponse = "Bien reçu : " + d.texte;
       D.messages[d.id].push({ moi: true, texte: d.texte, a: MAINTENANT, etapes: [] });
       for (const e of [{ etat: "Igor cherche…" }, { etape: { outil: "memoire", resume: "deux souvenirs lus" } }, { texte: "Bien reçu : " }, { texte: d.texte }]) { await S.flux(n, JSON.stringify(e)); }
       D.messages[d.id].push({ moi: false, texte: reponse, a: MAINTENANT, etapes: [{ outil: "memoire", resume: "deux souvenirs lus" }] }); f.extrait = reponse; f.maj = MAINTENANT;
       return { ok: true, reponse, interrompu: false };
     }
+    if (c === "fil_joindre") return S.joindre || { ok: false, erreur: "annule" };
+    if (c === "fil_oter") return { ok: true };
+    if (c === "dicter") return new Promise((fini) => { S.finDictee = fini; });
+    if (c === "dicter_fin") { S.finDictee({ ok: true, texte: "ajoute du pain" }); return { ok: true }; }
+    if (c === "lire") return new Promise((fini) => { S.finLecture = fini; });
+    if (c === "taire") { if (S.finLecture) S.finLecture({ ok: true }); return { ok: true }; }
     if (c === "fil_arreter") return { ok: true };
     if (c === "fil_regler") { const f = D.fils.find((x) => x.id === d.id); if ("titre" in d) f.titre = d.titre; if ("epingle" in d) f.epingle = d.epingle; return { ok: true }; }
     if (c === "fil_supprimer") { D.fils = D.fils.filter((x) => x.id !== d.id); return { ok: true }; }
@@ -176,12 +183,50 @@ async function autresTailles(S, document, nom, avant) {
   }
 }
 
+// ===== 0. les conversations : joindre, dicter, lire =====
+{
+  console.log("Joindre, dicter, lire");
+  const S = fauxService(), o = await ouvrir(S, "fils.html"), p = o.page;
+  const piece = (n, nom, image) => ({ jeton: String(n).repeat(32), nom, taille: 1234567, image });
+  S.joindre = { ok: true, joints: [piece(1, "Facture <b>décembre</b>.pdf", false), piece(2, "salon.jpg", true)] };
+  await p.locator(".saisie [title='Joindre un fichier']").click(); await attendre(p);
+  check("deux fichiers joints, leur nom en texte brut, leur poids", (await p.locator(".joint").allInnerTexts()).join("|").replace(/\s+/g, " ") === "Facture <b>décembre</b>.pdf 1,2 Mo|salon.jpg 1,2 Mo", await p.locator(".joint").allInnerTexts());
+  await capture(p, "fils-joints");
+  check("rien ne déborde avec des fichiers joints", (await deborde(p)).length === 0, await deborde(p));
+  S.joindre = { ok: true, joints: [piece(3, "a", false), piece(4, "b", false), piece(5, "c", false)] };
+  await p.locator(".saisie [title='Joindre un fichier']").click(); await attendre(p);
+  check("quatre au plus : le cinquième est rendu au service", await p.locator(".joint").count() === 4 && S.appels.some((d) => d.commande === "fil_oter" && d.jeton === "5".repeat(32)));
+  for (let k = 0; k < 2; k++) await p.locator(".joint [title='Retirer']").last().click();
+  await p.locator(".saisie textarea").fill("Combien ?"); await p.keyboard.press("Enter"); await attendre(p, 800);
+  const parti = S.appels.find((d) => d.commande === "fil_message");
+  check("le message part avec les jetons des fichiers restants, sans nom ni contenu", parti && parti.texte === "Combien ?" && parti.joints.join() === ["1".repeat(32), "2".repeat(32)].join(), parti);
+  check("les fichiers quittent la saisie", await p.locator(".joint").count() === 0);
+  await p.locator(".saisie [title='Dicter']").click(); await attendre(p);
+  check("la dictée le dit", await p.locator(".saisie textarea").getAttribute("placeholder") === "Écoute en cours");
+  await capture(p, "fils-dictee");
+  await p.locator(".saisie [title='Arrêter la dictée']").click(); await attendre(p);
+  check("le texte dicté se pose dans le champ, sans partir", await p.locator(".saisie textarea").inputValue() === "ajoute du pain" && S.appels.filter((d) => d.commande === "fil_message").length === 1);
+  // Un envoi qui échoue : ses fichiers et son texte reviennent.
+  await p.locator(".saisie textarea").fill("");
+  S.joindre = { ok: true, joints: [piece(6, "contrat.pdf", false)] }; S.refuse = "hors_ligne";
+  await p.locator(".saisie [title='Joindre un fichier']").click(); await attendre(p);
+  await p.locator(".saisie textarea").focus(); await p.keyboard.press("Enter"); await attendre(p, 800);
+  check("envoi échoué : le fichier est de nouveau joint, et aucun texte inventé n'est posé dans le champ", await p.locator(".joint").count() === 1 && await p.locator(".saisie textarea").inputValue() === "");
+  S.refuse = null;
+  await p.locator(".lire").last().click(); await attendre(p);
+  check("un message d'Igor se lit à voix haute", S.appels.at(-1).commande === "lire" && S.appels.at(-1).texte.startsWith("Bien reçu") && await p.locator(".lire.on").count() === 1, S.appels.at(-1));
+  await p.locator(".lire.on").click(); await attendre(p);
+  check("un second clic arrête la lecture", S.appels.at(-1).commande === "taire" && await p.locator(".lire.on").count() === 0);
+  check("aucun refus, aucune requête sortie, aucune erreur", S.refuses.length === 0 && o.dehors.length === 0 && o.erreurs.length === 0, { r: S.refuses, d: o.dehors, e: o.erreurs });
+  await o.contexte.close();
+}
+
 // ===== 1. le socle : la colonne, les raccourcis, les états communs =====
 console.log("Le socle commun");
 let S = fauxService();
 let { page, dehors, erreurs, contexte } = await ouvrir(S, "fils.html");
 const lignes = await page.locator("#colonne .pg").allInnerTexts();
-check("la colonne montre les pages, dans l'ordre et avec les noms du croquis", lignes.join("|") === "Maison|Téléphone|Conversations|Agenda|Notes|Rappels|Bourse|Actualités|Mémoire|Coûts|Réglages", lignes);
+check("la colonne montre les pages, dans l'ordre et avec les noms du croquis", lignes.join("|") === "Maison|Explorer|Téléphone|Conversations|Agenda|Notes|Rappels|Bourse|Actualités|Mémoire|Coûts|Réglages", lignes);
 check("ni groupe, ni chiffre, ni touche, ni champ dans la colonne au repos ; « Réglages » est en bas", await page.locator("#colonne .et, #colonne kbd").count() === 0 && !(await page.locator("#cherche-page").isVisible()) && await page.evaluate(() => { const l = [...document.querySelectorAll("#colonne .pg")].map((e) => e.getBoundingClientRect()); return l.at(-1).top - l.at(-2).bottom > 100; }));
 check("la page ouverte est creusée, et elle seule", (await page.locator("#colonne .pg.on").allInnerTexts()).join() === "Conversations");
 check("Maison est un bouton comme les autres", await page.locator("#colonne button.pg", { hasText: "Maison" }).count() === 1);
@@ -192,7 +237,7 @@ check("Ctrl + 3 ouvre la troisième page de la colonne (Agenda)", page.url().end
 await page.keyboard.press("Control+k"); await page.keyboard.type("mémo");
 check("Ctrl + K montre la recherche ; Échap la range", await page.locator("#cherche-page").isVisible() && await page.locator("#colonne .pg").count() === 1);
 await page.keyboard.press("Escape"); await attendre(page, 50);
-check("la colonne revient entière", !(await page.locator("#cherche-page").isVisible()) && await page.locator("#colonne .pg").count() === 11);
+check("la colonne revient entière", !(await page.locator("#cherche-page").isVisible()) && await page.locator("#colonne .pg").count() === 12);
 await page.keyboard.press("Control+k"); await page.keyboard.type("rappel"); await page.keyboard.press("Enter"); await page.waitForURL("**/rappels.html"); await page.waitForFunction("window.__pret === true");
 check("Ctrl + K, « rappel », Entrée : les Rappels", page.url().endsWith("/rappels.html"));
 await page.keyboard.press("Alt+ArrowRight"); await page.waitForURL("**/bourse.html"); await page.waitForFunction("window.__pret === true");
@@ -546,7 +591,7 @@ S.sansFond = true; await page.aller("telephone.html"); await attendre(page);
 check("Téléphone : son état et sa position en chiffres, sans fond de carte quand il manque", (await page.locator(".lieu").innerText()).includes("12.34567, -23.45678") && (await page.locator(".etat-tel").innerText()).replace(/\s+/g, " ") === "Joignable Batterie 64 % Sonnerie Vibreur Vu il y a 2 min Précision 18 m" && await page.locator("#page canvas, #page img, #page .lieu svg").count() === 0);
 const teintesDe = (p, ou) => p.evaluate((s) => { const c = document.querySelector(s); if (!c) return 0; const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, v = new Set(); for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 250) v.add(d[i] + "," + d[i + 1] + "," + d[i + 2]); return v.size; }, ou);
 S.sansFond = false; S.fondA = 1; await page.aller("telephone.html"); await attendre(page);
-check("Téléphone : le quartier d'une autre position n'est jamais montré sous celle-ci", await page.locator(".quartier").count() === 0);
+check("Téléphone : le quartier d'une autre position n'est jamais montré sous celle-ci", await page.locator(".quartier:not(.nu)").count() === 0);
 S.fondA = 0; n = S.appels.length; await page.aller("telephone.html"); await attendre(page);
 check("Téléphone : le quartier est peint sous la position, demandé sans aucune coordonnée", await page.locator(".quartier canvas").count() === 1 && await teintesDe(page, ".quartier canvas") > 5 && JSON.stringify(S.appels.slice(n).filter((d) => d.commande === "telephone_fond")) === JSON.stringify([{ page: "telephone", commande: "telephone_fond" }]) && (await page.locator(".coordonnees").innerText()) === "12.34567, -23.45678");
 await capture(page, "telephone-quartier");

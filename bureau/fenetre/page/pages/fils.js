@@ -4,7 +4,7 @@
 (function () {
   "use strict";
   var I = window.Igor, el = I.el;
-  var fils = [], ouvert = null, fil = null, q = "", code = false, brouillons = {}, enEnvoi = {}, dom = {};
+  var fils = [], ouvert = null, fil = null, q = "", code = false, joints = {}, brouillons = {}, lecture = null, dictee = null, enEnvoi = {}, dom = {};
 
   function construire() {
     var page = I.vider(document.getElementById("page"));
@@ -81,7 +81,70 @@
       if (m.composition) b.appendChild(I.blocs.composition(m.composition, gestes));
     }
     if (m.a) b.title = I.quand(m.a);
+    if (!m.moi && !m.enCours && m.texte && m.texte !== "…") b.appendChild(boutonLire(m));
     return b;
+  }
+  // Lire un message à voix haute : c'est le service qui parle (parole.py). Un second clic l'arrête ; un seul à la fois.
+  function boutonLire(m) {
+    var b = I.bouton("", "lire", function () {
+      if (lecture === m) { I.demander("taire"); return; }
+      lecture = m; marquer();
+      I.demander("lire", { texte: m.texte.slice(0, 4000) }, function () {}).then(function (r) {
+        if (lecture === m) { lecture = null; marquer(); }
+        if (!r.ok) I.erreur(r);
+      });
+    }, "son");
+    b.message = m; b.title = lecture === m ? "Arrêter la lecture" : "Lire à voix haute";
+    b.classList.toggle("on", lecture === m);
+    return b;
+  }
+  function marquer() {
+    Array.prototype.forEach.call(document.querySelectorAll(".lire"), function (b) { var la = b.message === lecture; b.classList.toggle("on", la); b.title = la ? "Arrêter la lecture" : "Lire à voix haute"; });
+  }
+  // Joindre : le choix du fichier est une fenêtre du système, ouverte hors d'ici ; il n'en revient qu'un nom, une taille, un jeton.
+  function joindre() {
+    var id = fil.id;
+    dom.joindre.disabled = true;
+    I.demander("fil_joindre").then(function (r) {
+      dom.joindre.disabled = false;
+      if (!r.ok) { if (r.erreur !== "annule") I.erreur(r); return; }
+      var tous = (joints[id] || []).concat(r.joints || []);
+      if (tous.length > 4) {
+        I.dire("4 fichiers au plus par message", "ko");
+        tous.slice(4).forEach(function (j) { I.demander("fil_oter", { jeton: j.jeton }); });
+      }
+      joints[id] = tous.slice(0, 4);
+      if (ouvert === id) { dessinerJoints(); dom.texte.focus(); }
+    });
+  }
+  function poids(n) { return n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + " Ko" : (n / 1024 / 1024).toFixed(1).replace(".", ",") + " Mo"; }
+  function dessinerJoints() {
+    var l = joints[fil.id] || [], z = I.vider(dom.joints);
+    z.hidden = !l.length;
+    l.forEach(function (j) {
+      var oter = I.bouton("", "", function () { joints[fil.id] = joints[fil.id].filter(function (x) { return x !== j; }); I.demander("fil_oter", { jeton: j.jeton }); dessinerJoints(); }, "fermer");
+      oter.title = "Retirer";
+      z.appendChild(el("div", "joint", null, [I.ic(j.image ? "photo" : "page"), el("span", null, j.nom), el("small", null, poids(j.taille)), oter]));
+    });
+  }
+  // Dicter : la surcouche ouvre le micro, son témoin dans la barre ; le texte reconnu se pose dans le champ, à relire.
+  function dicter() {
+    if (dictee) { I.demander("dicter_fin"); return; }
+    var id = fil.id;
+    dictee = id; ecoute();
+    I.demander("dicter").then(function (r) {
+      dictee = null;
+      if (dom.micro && dom.micro.isConnected) ecoute();
+      if (!r.ok) { if (r.erreur !== "annule") I.erreur(r); return; }
+      if (!r.texte) { I.dire("Aucune parole détectée", "ko"); return; }
+      var avant = ouvert === id ? dom.texte.value : brouillons[id] || "", texte = ((avant ? avant.replace(/\s+$/, "") + " " : "") + r.texte).slice(0, 2000);
+      if (ouvert === id) { dom.texte.value = texte; hauteur(); dom.texte.focus(); } else brouillons[id] = texte;
+    });
+  }
+  function ecoute() {
+    var la = !!dictee;
+    dom.micro.classList.toggle("ecoute", la); dom.micro.title = la ? "Arrêter la dictée" : "Dicter";
+    dom.texte.placeholder = la ? "Écoute en cours" : "Message";
   }
   function etape(e) { return el("div", "etape", null, [el("b", null, e.outil || "outil"), el("span", null, e.resume || "")]); }
 
@@ -137,7 +200,10 @@
     dom.texte.addEventListener("keydown", function (ev) { if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); envoyer(); } });
     dom.envoyer = I.bouton("", "or", envoyer, "envoyer"); dom.envoyer.title = "Envoyer";
     dom.arreter = I.bouton("Arrêter", "danger", function () { I.demander("fil_arreter", { id: fil.id }).then(function (r) { if (!r.ok) I.erreur(r); }); }, "stop");
-    d.appendChild(el("div", "saisie", null, [dom.texte, dom.arreter, dom.envoyer]));
+    dom.joints = el("div", "joints"); d.appendChild(dom.joints); dessinerJoints();
+    dom.joindre = I.bouton("", "", joindre, "trombone"); dom.joindre.title = "Joindre un fichier";
+    dom.micro = I.bouton("", "", dicter, "micro"); ecoute();
+    d.appendChild(el("div", "saisie", null, [dom.joindre, dom.texte, dom.micro, dom.arreter, dom.envoyer]));
     occupe(!!enEnvoi[fil.id] || fil.enCours); hauteur();
     if (!garderHaut) { dom.fil.scrollTop = dom.fil.scrollHeight; dom.texte.focus(); }
   }
@@ -146,11 +212,12 @@
   function occupe(oui) { dom.envoyer.hidden = oui; dom.arreter.hidden = !oui; }
 
   function envoyer(phrase) {
-    var choisie = typeof phrase === "string", texte = (choisie ? phrase : dom.texte.value).trim(), id = fil && fil.id;
+    var choisie = typeof phrase === "string", id = fil && fil.id, pieces = choisie || !id ? [] : joints[id] || [], saisi = (choisie ? phrase : id ? dom.texte.value : "").trim(), texte = saisi || (pieces.length ? "Voir " + (pieces.length > 1 ? "les fichiers joints" : "le fichier joint") : "");
     if (!texte || !id || enEnvoi[id]) return;
     enEnvoi[id] = true;
     if (!choisie) { dom.texte.value = ""; hauteur(); delete brouillons[id]; }        // une phrase choisie ne touche pas au brouillon
-    fil.messages.push({ moi: true, texte: texte, a: Date.now(), etapes: [] });
+    if (pieces.length) { delete joints[id]; dessinerJoints(); }
+    fil.messages.push({ moi: true, texte: texte + pieces.map(function (j) { return "\n" + (j.image ? "🖼 " : "📄 ") + j.nom; }).join(""), a: Date.now(), etapes: [] });
     dom.fil.appendChild(bulle(fil.messages[fil.messages.length - 1]));
     var reponse = { moi: false, texte: "", etapes: [] }, b = bulle({ moi: false, texte: "…", etapes: [] }), boite = dom.fil;
     boite.appendChild(b); occupe(true); etat("Réponse en cours");
@@ -161,7 +228,7 @@
       b.replaceWith(n); b = n;
       if (bas) boite.scrollTop = boite.scrollHeight;
     }
-    I.demander("fil_message", { id: id, texte: texte }, function (e) {
+    I.demander("fil_message", pieces.length ? { id: id, texte: texte, joints: pieces.map(function (j) { return j.jeton; }) } : { id: id, texte: texte }, function (e) {
       if (typeof e.texte === "string") reponse.texte += e.texte;
       else if (e.etape && typeof e.etape === "object") reponse.etapes.push({ outil: String(e.etape.outil || ""), resume: String(e.etape.resume || "") });
       else if (typeof e.etat === "string" && ouvert === id) etat(e.etat);
@@ -173,7 +240,9 @@
       else {
         // Rien n'est renvoyé tout seul : le message revient dans la zone d'écriture.
         reponse.texte = reponse.texte || ("*" + (r.erreur === "igor_a_refuse" && typeof r.message === "string" && r.message ? r.message : (I.ERREURS[r.erreur] || I.ERREURS.erreur)) + "*");
-        if (ouvert === id && dom.texte && !dom.texte.value) { dom.texte.value = texte; hauteur(); } else if (ouvert !== id) brouillons[id] = texte;
+        if (saisi && ouvert === id && dom.texte && !dom.texte.value) { dom.texte.value = saisi; hauteur(); } else if (saisi && ouvert !== id) brouillons[id] = saisi;
+        // Ses fichiers aussi, sauf si le service les a oubliés.
+        if (pieces.length && r.erreur !== "piece_oubliee") { joints[id] = pieces.concat(joints[id] || []).slice(0, 4); if (ouvert === id) dessinerJoints(); }
       }
       if (ouvert === id) { fil.messages.push(reponse); redessiner(); occupe(false); etat(""); }
       lister();

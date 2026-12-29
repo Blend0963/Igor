@@ -40,7 +40,7 @@ def main(argv=None) -> int:
         from . import hote_pages        # Qt n'est chargé qu'ici, une fois les refus passés
         if hote_pages.deja_ouverte(demande[1], demande[2]):
             return 0
-        return hote_pages.lancer(demande[1], demande[2], dossier_pages, os.path.join(execution, "igor", "pages", "prise"))
+        return hote_pages.lancer(demande[1], demande[2], dossier_pages, os.path.join(execution, "igor", "pages", "prise"), os.environ.get("IGOR_FENETRE_MAPBOX") or "")
     if demande[0] == "explorer":
         from . import hote_explorer
         if hote_explorer.deja_ouverte():

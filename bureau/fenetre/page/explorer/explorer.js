@@ -1,21 +1,11 @@
 // La fenêtre « Explorer » d'Igor sur le PC (croquis 222, version B) : la recherche, les familles, la fiche d'un lieu, le
-// trajet, l'envoi au téléphone. Page EMBARQUÉE : elle ne connaît que le pont de l'hôte (ses sept commandes) ; la carte
+// trajet, l'envoi au téléphone. Page EMBARQUÉE : elle ne connaît que le pont de l'hôte (ses huit commandes) ; la carte
 // (carte.js) ne joint que Mapbox. Tout texte reçu est posé par `textContent`. Votre position est celle du téléphone,
 // demandée quand vous l'appelez, gardée dans cette page seulement, effacée quand l'écran se verrouille.
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
-  var D = {
-    loupe: "M10.8 4.5a6.3 6.3 0 1 0 0 12.6a6.3 6.3 0 0 0 0 -12.6M15.5 15.5l5 5", voir: "M12 3.5l2 6 6 2.5-6 2.5-2 6-2-6-6-2.5 6-2.5z",
-    transports: "M8 4h8a3 3 0 0 1 3 3v7a3 3 0 0 1 -3 3h-8a3 3 0 0 1 -3 -3v-7a3 3 0 0 1 3 -3zM5 11.5h14M8.5 14.5h.01M15.5 14.5h.01M8 17v2.5M16 17v2.5",
-    manger: "M7 3.5v5a2 2 0 0 0 4 0v-5M9 10.5v10M16 3.5c-2 1-2.5 4-2.5 8h2.5zM16 11.5v9", stations: "M6 4h6a1.500 1.500 0 0 1 1.500 1.500v14.500h-9v-14.500a1.500 1.500 0 0 1 1.500 -1.500zM4.500 10h9M13.500 13h2v4a1.500 1.500 0 0 0 3 0V9l-3-3",
-    parcs: "M12 3.5a5.5 5.500 0 1 0 0 11a5.500 5.500 0 0 0 0 -11M12 14.5v6", couches: "M12 4l8 4.5-8 4.5-8-4.5zM4 13l8 4.5 8-4.5",
-    viser: "M12 7a5 5 0 1 0 0 10a5 5 0 0 0 0 -10M12 3.5v3.5M12 17v3.5M3.5 12H7M17 12h3.500", aller: "M20 4L4 11l6.5 2.5L13 20z",
-    pied: "M13 2.700a1.800 1.800 0 1 0 0 3.600a1.800 1.800 0 0 0 0 -3.600M9 21l2.500-6-1.500-3 1-4 3 1.500 3 1.500M12 15l3 6M11 8l-3 2v3",
-    voiture: "M4 15.500v-3l2-5h12l2 5v3zM4 12.500h16M7 15.500v2M17 15.500v2", velo: "M6.500 12.500a3.500 3.500 0 1 0 0 7a3.500 3.500 0 0 0 0 -7M17.500 12.500a3.500 3.500 0 1 0 0 7a3.500 3.500 0 0 0 0 -7M6.500 16l4-7h4l3 7M9 12h7",
-    telephone: "M9 2.500h6a2.500 2.500 0 0 1 2.500 2.500v14a2.500 2.500 0 0 1 -2.500 2.500h-6a2.500 2.500 0 0 1 -2.500 -2.500v-14a2.500 2.500 0 0 1 2.500 -2.500zM11 18.500h2", croix: "M6 6l12 12M18 6L6 18"
-  };
-  var FAMILLES = [["voir", "À voir"], ["transports", "Transports"], ["manger", "Manger"], ["stations", "Stations"], ["parcs", "Parcs"]];
+  var F = window.IgorFamilles, icone = window.IgorPictos.icone;
   var ECHELLES = ["Quartier", "Ville", "Pays", "La Terre"];
   var MODES = { pied: ["À pied", "pedestrian"], transports: ["Transports", "transit"], velo: ["À vélo", "bicycle"], voiture: ["En voiture", "car"] };
   var ORDRE = ["pied", "transports", "velo", "voiture"], BLEU = "#25a9dc";
@@ -23,16 +13,11 @@
     hors_ligne: "Maison hors ligne", pas_le_droit: "Action non autorisée", refuse: "Ordinateur non appairé", trop_de_demandes: "Igor est occupé", occupe: "Igor est occupé",
     service_absent: "Service d'Igor arrêté", sans_carte: "Clé de la carte absente", sans_position: "Position du téléphone inconnue", aucun_telephone: "Aucun téléphone appairé", verrouille: "Écran verrouillé"
   };
-  var E = { famille: null, lieux: [], choisi: null, trajet: null, mode: null, position: null, tour: 0, noeuds: [] };
-  var pont = null, carte = null, minuterieMot = 0;
+  var E = { famille: null, lieux: [], choisi: null, trajet: null, mode: null, position: null, tour: 0, reperes: [], autour: null };
+  var pont = null, carte = null, minuterieMot = 0, minuterieReperes = 0, minuterieAutour = 0, bougee = false;
 
   // ----- la fabrique -----
   function el(quoi, classe, texte) { var n = document.createElement(quoi); if (classe) n.className = classe; if (texte !== undefined) n.textContent = texte; return n; }
-  function icone(nom) {
-    var s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", "ic"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", D[nom] || D.voir); s.appendChild(p);
-    return s;
-  }
   function bouton(classe, picto, texte, faire) { var b = el("button", classe); b.type = "button"; if (picto) b.appendChild(icone(picto)); if (texte) b.appendChild(document.createTextNode(texte)); b.addEventListener("click", faire); return b; }
   function vider(n) { while (n.firstChild) n.removeChild(n.firstChild); return n; }
   function dire(texte) { clearTimeout(minuterieMot); $("mot").textContent = texte; $("mot").hidden = false; minuterieMot = setTimeout(function () { $("mot").hidden = true; }, 4000); }
@@ -40,7 +25,6 @@
   function nombre(v, mini, maxi) { return typeof v === "number" && isFinite(v) && v >= mini && v <= maxi; }
   function distance(m) { return m < 1000 ? Math.round(m / 10) * 10 + " m" : (m / 1000).toFixed(m < 10000 ? 1 : 0).replace(".", ",") + " km"; }
   function duree(min) { return min < 60 ? min + " min" : Math.floor(min / 60) + " h " + String(min % 60).padStart(2, "0"); }
-  function ecart(a, b) { var r = Math.PI / 180, x = (b.lon - a.lon) * r * Math.cos((a.lat + b.lat) / 2 * r), y = (b.lat - a.lat) * r; return Math.sqrt(x * x + y * y) * 6371000; }
 
   // ----- le pont -----
   function brancher() {
@@ -69,10 +53,11 @@
       $("exception").hidden = true;
       try {
         carte = window.IgorCarte.creer($("carte"), {
-          token: r.token, style: r.style, pret: function () { document.body.dataset.carte = "prete"; },
-          bouge: function (v) { marquerEchelle(v.rang); }, tourne: function (cap) { $("nord").firstChild.style.transform = "rotate(" + (-cap) + "deg)"; },
+          token: r.token, pret: function () { document.body.dataset.carte = "prete"; },
+          bouge: function (v) { marquerEchelle(v.rang); suivreFamille(v); }, toucher: function (l) { choisir(l); }, tourne: function (cap) { $("nord").firstChild.style.transform = "rotate(" + (-cap) + "deg)"; },
           refuse: function () { exception("carte_refusee"); }, perdue: function () { exception("carte_perdue"); }
         });
+        lireReperes(true);
       } catch (e) { carte = null; exception("carte_perdue"); }
     });
   }
@@ -83,74 +68,95 @@
     if (quoi !== "verrouille" && quoi !== "pas_le_droit" && quoi !== "refuse") x.appendChild(bouton("bt", "", "Réessayer", ouvrir));
     x.hidden = false;
   }
+  // La maison, la voiture arrêtée, le travail, les lieux gardés : relus chaque minute (la voiture bouge). À l'ouverture, la
+  // carte va chez vous, sauf si vous êtes déjà parti ailleurs.
+  function lireReperes(ouverture) {
+    clearTimeout(minuterieReperes); minuterieReperes = setTimeout(lireReperes, 60000);
+    if (document.hidden) return;
+    var c = carte;
+    demander("explorer_reperes").then(function (r) {
+      if (!carte || carte !== c || !r.ok) return;
+      E.reperes = window.IgorCarte.reperesDe(r); carte.reperes(E.reperes);
+      if (ouverture === true && r.maison && !bougee && !E.choisi && !E.famille) carte.aller(r.maison.lat, r.maison.lon, 15.6, false);
+    });
+  }
   function fermerCarte() { if (carte) { var c = carte; carte = null; try { c.fermer(); } catch (e) { /* déjà partie */ } } }
   function toutVider() {
-    E.tour++; E.famille = E.choisi = E.trajet = E.mode = E.position = null; E.lieux = []; E.noeuds = [];
+    E.tour++; E.famille = E.choisi = E.trajet = E.mode = E.position = null; E.lieux = []; E.reperes = []; E.autour = null; bougee = false; clearTimeout(minuterieReperes); clearTimeout(minuterieAutour);
     fermerCarte(); $("q").value = ""; vider($("liste")).hidden = true; vider($("fiche")).hidden = true; $("mot").hidden = true; $("fond").className = $("relief").className = ""; dessinerFamilles();
   }
 
   // ----- la recherche et les familles -----
   function dessinerFamilles() {
     var f = vider($("familles"));
-    FAMILLES.forEach(function (x) {
-      var b = bouton(E.famille === x[0] ? "on" : "", x[0], x[1], function () { choisirFamille(E.famille === x[0] ? null : x[0]); });
-      b.setAttribute("aria-pressed", E.famille === x[0] ? "true" : "false"); f.appendChild(b);
+    F.FAMILLES.forEach(function (x) {
+      var b = bouton(E.famille === x.cle ? "on" : "", x.cle, x.nom, function () { choisirFamille(E.famille === x.cle ? null : x.cle); });
+      b.style.setProperty("--k", x.rvb); b.setAttribute("aria-pressed", E.famille === x.cle ? "true" : "false"); f.appendChild(b);
     });
-  }
-  function poserLieux(lieux) {
-    E.lieux = lieux;
-    if (!carte) return;
-    E.noeuds = lieux.map(function (l) {
-      var n = el("div", "epingle"); n.appendChild(icone(l.famille || "voir")); n.title = l.nom;
-      n.addEventListener("click", function (ev) { ev.stopPropagation(); choisir(l); });
-      return n;
-    });
-    carte.epingles(lieux.map(function (l, i) { return { noeud: E.noeuds[i], lat: l.lat, lon: l.lon }; }));
   }
   function choisirFamille(nom) {
     var tour = ++E.tour;
-    E.famille = nom; dessinerFamilles(); fermerListe(); fermerFiche();
-    if (!nom || !carte) { poserLieux([]); return; }
+    E.famille = nom; E.autour = null; E.lieux = []; dessinerFamilles(); fermerListe(); fermerFiche();
+    if (!carte) return;
+    carte.famille(nom, []);
+    if (!nom) return;
     // Vue de trop haut, « autour » ne veut rien dire : on va d'abord là où vous êtes.
     var avant = carte.vue().rang > 1 ? situer(true) : Promise.resolve(null);
     avant.then(function (p) {
       if (tour !== E.tour || !carte || p === false) return;
-      var v = p ? { lat: p.lat, lon: p.lon, rayon: 1500 } : carte.vue();
-      demander("explorer_autour", { famille: nom, lat: v.lat, lon: v.lon, rayon: v.rayon }).then(function (r) {
-        if (tour !== E.tour) return;
-        if (!r.ok) { erreur(r); return; }
-        if (!r.lieux.length) dire("Aucun lieu ici");
-        poserLieux(r.lieux.map(function (l) { return Object.assign(l, { famille: nom }); }));
-      });
+      lireAutour(p ? { lat: p.lat, lon: p.lon, rayon: 1500 } : carte.vue(), true);
     });
+  }
+  // Les lieux d'Igor de la famille choisie, autour de ce qu'on regarde : ils s'ajoutent à ceux de la carte.
+  function lireAutour(v, dire_) {
+    var nom = E.famille, c = carte; E.autour = v;
+    demander("explorer_autour", { famille: nom, lat: v.lat, lon: v.lon, rayon: v.rayon }).then(function (r) {
+      if (nom !== E.famille || !carte || carte !== c || E.autour !== v) return;
+      if (!r.ok) { if (dire_) erreur(r); return; }
+      if (dire_ && !r.lieux.length) dire("Aucun lieu ici");
+      E.lieux = r.lieux.map(function (l) { return Object.assign(l, { famille: nom, cle: "geo:" + (l.id || l.lat + "," + l.lon) }); });
+      carte.famille(nom, E.lieux);
+    });
+  }
+  function suivreFamille(v) {
+    clearTimeout(minuterieAutour);
+    if (!E.famille || !E.autour || v.rang > 1 || F.metres(E.autour, v) < Math.max(300, E.autour.rayon / 2) && v.rayon < E.autour.rayon * 1.8) return;
+    minuterieAutour = setTimeout(function () { if (carte && E.famille) lireAutour(carte.vue(), false); }, 900);
   }
   function fermerListe() { vider($("liste")).hidden = true; }
   function rechercher(ev) {
     ev.preventDefault();
-    var q = $("q").value.trim(), tour = ++E.tour;
+    var q = $("q").value.trim(), tour = ++E.tour; bougee = true;
     if (q.length < 2 || !carte) return;
     var v = E.position && carte.vue().rang > 1 ? E.position : carte.vue();
     demander("explorer_chercher", { q: q, lat: v.lat, lon: v.lon }).then(function (r) {
       if (tour !== E.tour) return;
       if (!r.ok) { erreur(r); return; }
-      var l = vider($("liste"));
       if (!r.lieux.length) { fermerListe(); dire("Aucun résultat"); return; }
-      r.lieux.slice(0, 12).forEach(function (x) {
-        var b = bouton("li", "voir", "", function () { E.famille = null; dessinerFamilles(); fermerListe(); poserLieux([x]); choisir(x, true); }), s = el("span");
-        s.appendChild(el("b", "", x.nom)); if (x.adresse) s.appendChild(el("small", "", x.adresse));
-        b.appendChild(s);
-        if (E.position) b.appendChild(el("i", "", distance(ecart(E.position, x))));
-        l.appendChild(b);
-      });
-      l.hidden = false;
+      lister(r.lieux.slice(0, 12).map(function (x) { var f = F.familleDe(x.sorte); return Object.assign(x, { famille: f && f.cle, trouve: true, cle: "geo:" + (x.id || x.lat + "," + x.lon) }); }));
     });
   }
+  function lister(lieux) {
+    var l = vider($("liste"));
+    lieux.forEach(function (x) {
+      var f = x.famille && F.trouver(x.famille);
+      var b = bouton("li", x.picto || x.famille || "voir", "", function () { E.famille = null; dessinerFamilles(); fermerListe(); if (carte) carte.famille(null, []); choisir(x, true); }), s = el("span");
+      b.style.setProperty("--k", x.repere ? "255, 190, 110" : f ? f.rvb : "181, 175, 165");
+      s.appendChild(el("b", "", x.nom)); if (x.adresse) s.appendChild(el("small", "", x.adresse));
+      b.appendChild(s);
+      if (E.position) b.appendChild(el("i", "", distance(F.metres(E.position, x))));
+      l.appendChild(b);
+    });
+    l.hidden = !lieux.length;
+  }
+  // Le champ vide propose vos lieux : la maison, la voiture, le travail, les lieux gardés.
+  function proposer() { if (!$("q").value && carte) lister(E.reperes.slice(0, 12)); }
 
   // ----- la fiche d'un lieu -----
-  function fermerFiche() { E.choisi = E.trajet = null; vider($("fiche")).hidden = true; E.noeuds.forEach(function (n) { n.classList.remove("choisie"); }); if (carte) carte.trajet([]); }
+  function fermerFiche() { E.choisi = E.trajet = null; vider($("fiche")).hidden = true; if (carte) { carte.choisir(null); carte.trajet([]); } }
   function choisir(l, voler) {
-    fermerFiche(); E.choisi = l;
-    var i = E.lieux.indexOf(l); if (i >= 0 && E.noeuds[i]) E.noeuds[i].classList.add("choisie");
+    fermerFiche(); fermerListe(); E.choisi = l; bougee = true;
+    if (carte) carte.choisir(l);
     if (carte) carte.aller(l.lat, l.lon, Math.max(carte.vue().zoom, voler ? 15.6 : 14), !voler);
     dessinerFiche(l);
     if (l.id && !l.lue) demander("explorer_fiche", { id: l.id }).then(function (r) {
@@ -162,12 +168,13 @@
   }
   function entete(f) { var x = bouton("fermer", "croix", "", function () { fermerFiche(); }); x.setAttribute("aria-label", "Fermer"); f.appendChild(x); }
   function dessinerFiche(l) {
-    var f = vider($("fiche")), fam = FAMILLES.filter(function (x) { return x[0] === l.famille; })[0], h = window.IgorHoraires.etat(l.horaires, new Date());
+    var f = vider($("fiche")), fam = l.famille && F.trouver(l.famille), genre = F.nomDeSorte(l.sorte) || fam && fam.nom, h = window.IgorHoraires.etat(l.horaires, new Date());
     entete(f);
-    if (fam) f.appendChild(el("span", "famille", fam[1]));
+    if (genre) f.appendChild(el("span", "famille", genre));
     f.appendChild(el("h1", "", l.nom));
-    if (E.position) f.appendChild(el("span", "dit", "À " + distance(ecart(E.position, l))));
+    if (E.position) f.appendChild(el("span", "dit", "À " + distance(F.metres(E.position, l))));
     if (h) f.appendChild(el("span", "dit " + (h.k === "sourd" ? "" : h.k), h.text));
+    if (nombre(l.depuis, 1, 1e14)) f.appendChild(el("span", "dit", garee(l.depuis)));
     if (l.adresse) f.appendChild(el("span", "dit", l.adresse));
     if (l.telephone) f.appendChild(el("span", "dit", l.telephone));
     var b = el("div", "bts");
@@ -223,15 +230,17 @@
     f.hidden = false;
     if (tout) carte.trajet(m.mode === "transports" ? m.etapes.filter(function (e) { return e.trace.length > 1; }).map(function (e) { return { trace: e.trace, couleur: e.pied ? "#d8d2c6" : e.couleur || BLEU, pied: e.pied }; }) : [{ trace: m.trace, couleur: BLEU, pied: m.mode === "pied" }]);
   }
+  function garee(ms) { var d = new Date(ms); return "Garée le " + d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric" }) + " à " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", " h "); }
   function age(ms) { var min = Math.round((Date.now() - ms) / 60000); return !nombre(ms, 1, 1e14) || min < 2 ? "à l'instant" : min < 60 ? "il y a " + min + " min" : "il y a " + Math.floor(min / 60) + " h"; }
   function envoyer(l, mode) {
     demander("explorer_telephone", { lat: l.lat, lon: l.lon, nom: l.nom, mode: MODES[mode][1] }).then(function (r) { if (r.ok) dire("Envoyé au téléphone"); else erreur(r); });
   }
 
   // ----- votre position, l'échelle, le fond -----
-  function poserPosition(p) { E.position = p; if (carte) carte.ici(p, el("div", "ici")); }
+  function poserPosition(p) { E.position = p; if (carte) carte.ici(p); }
   // Rend la position, ou false si le téléphone ne l'a pas donnée.
   function situer(voler) {
+    bougee = true;
     return demander("explorer_position").then(function (r) {
       if (!carte) return false;
       if (!r.ok) { erreur(r); return false; }
@@ -246,13 +255,15 @@
 
   function monter() {
     $("recherche").insertBefore(icone("loupe"), $("q")); $("recherche").addEventListener("submit", rechercher);
-    $("q").addEventListener("input", function () { if (!$("q").value) fermerListe(); });
+    $("q").addEventListener("input", function () { if (!$("q").value) proposer(); else fermerListe(); });
+    $("q").addEventListener("focus", proposer);
+    $("carte").addEventListener("pointerdown", function () { bougee = true; fermerListe(); }); $("carte").addEventListener("wheel", function () { bougee = true; }, { passive: true });
     dessinerFamilles();
     var n = outil("nord", "", "", "Nord", function () { if (carte) carte.nord(); }); n.appendChild(el("i")); n.appendChild(document.createTextNode("Nord"));
     outil("relief", "", "3D", "Relief", function () { if (carte) this.className = carte.relief() ? "on" : ""; });
     outil("viser", "viser", "", "Votre position", function () { if (carte) situer(true); });
     outil("fond", "couches", "", "Satellite", function () { if (carte) this.className = carte.satellite() ? "on" : ""; });
-    ECHELLES.forEach(function (t, i) { $("echelles").appendChild(bouton(i === 2 ? "on" : "", "", t, function () { if (carte) carte.echelle(i); })); });
+    ECHELLES.forEach(function (t, i) { $("echelles").appendChild(bouton(i === 2 ? "on" : "", "", t, function () { bougee = true; if (carte) carte.echelle(i); })); });
     document.addEventListener("keydown", function (ev) {
       if (ev.ctrlKey && ev.key === "k") { ev.preventDefault(); $("q").focus(); $("q").select(); }
       else if (ev.key === "Escape") { if (!$("liste").hidden) fermerListe(); else if (E.trajet && E.choisi) { E.trajet = null; carte.trajet([]); dessinerFiche(E.choisi); } else fermerFiche(); }

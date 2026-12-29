@@ -146,10 +146,10 @@ def test_action_refuse_ce_qui_sort_du_contrat_sans_rien_envoyer(args):
 
 
 def test_voix_envoie_le_son_tel_quel_signe_et_rend_le_texte():
-    s, o = site(Reponse(200, {"texte": "allume la lampe"}))
+    s, o = site(Reponse(200, {"text": "allume la lampe"}))
     assert s.voix(WAV) == {"texte": "allume la lampe"}
     d = o.demandes[0]
-    assert d["url"] == "https://igor.exemple.fr/site/app/bureau/voix" and d["methode"] == "POST"
+    assert d["url"] == "https://igor.exemple.fr/site/app/igor/stt" and d["methode"] == "POST"
     assert d["corps"] == WAV and d["entetes"]["Content-Type"] == "audio/wav" and "X-Igor-Signature" in d["entetes"]
 
 
@@ -493,7 +493,7 @@ def test_un_refus_du_site_dit_qui_a_refuse(statut):
     b = Banc()
     b.poser_son()
     b.site.erreur = SiteErreur(statut, {"error": "bad request"})
-    assert b.commander(commande="voix") == {"ok": False, "erreur": "voix_refusee"}
+    assert b.commander(commande="voix") == {"ok": False, "erreur": "voix_trop_lourde" if statut == 413 else "voix_refusee"}
 
 
 def test_un_en_tete_etendu_ou_charge_de_blocs_part_sous_la_forme_simple():

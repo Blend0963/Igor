@@ -12,6 +12,8 @@ prise des pages). En plus :
   - supprimer un fil et tout effacer la mémoire : la question est posée par le SERVICE, dans sa propre fenêtre, hors de
     cette cloison (igor_bureau/question.py). Cet hôte n'a aucune fenêtre de confirmation et ne peut donner aucun accord ;
   - écran verrouillé, ou service muet trois lectures de suite : la page est remplacée par une page vide ; rien n'est gardé.
+  - la page « Téléphone » montre la carte d'Igor dans une vue À PART (carte_lieu.py), seule à joindre Mapbox : la page dit
+    où est son cadre (`placer`), rien de plus ; ni sa politique ni son barrage ne changent.
 Titre de la fenêtre : « Igor », jamais un titre de fil ni de note. Rien n'est écrit sur le disque, rien n'est journalisé.
 """
 import os
@@ -19,23 +21,25 @@ import re
 import socket
 import sys
 import threading
+import time
 
-from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtNetwork import QLocalServer
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QMainWindow
 
-from . import hote, table
+from . import carte_lieu, elan, hote, hote_explorer, table
 from .pont import REFUS, Veille
-from .pont_pages import PontPages, Servi
+from .pont_pages import PontPages, Servi, cadre_propre
 
 HOTE = "pages"
 POLITIQUE = hote.POLITIQUE.replace(b"igor://maison", b"igor://pages")
 VIDE = QUrl("igor://pages/vide.html")
 ACCUEIL = "fils.html"
 EN_COURS_MAX = 6
+GESTE_S = 2
 MESSAGE = re.compile(rb"^pages(?: ([a-z]{3,12}))?(?: ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?\n$")
 
 
@@ -45,14 +49,15 @@ def adresse(document: str) -> QUrl:
 
 class PasserellePages(QObject):
     """Le seul objet offert à la page : `demander(n, json)` répond par `repondu(n, json)` ; `flux(n, json)` porte les
-    morceaux d'une réponse d'Igor ; `pret()` ; les signaux `session` et `montrer(page, fil)`. Rien d'interne n'y est."""
+    morceaux d'une réponse d'Igor ; `placer(json)` dit où poser la carte (page « Téléphone ») ; `pret()` ; les signaux `session` et `montrer(page, fil)`. Rien d'interne n'y est."""
     repondu = Signal(int, str)
     flux = Signal(int, str)
     session = Signal(bool)
     montrer = Signal(str, str)
 
-    def __init__(self, pont: PontPages, document, attendu, parent=None):
+    def __init__(self, pont: PontPages, document, attendu, placer, parent=None):
         super().__init__(parent)
+        self._placer = placer               # une fonction : le cadre de la carte, tel que la page le dit (à relire)
         self._pont = pont
         self._document = document           # une fonction : le document affiché, vu de l'hôte
         self._attendu = attendu             # une fonction : (page, fil) à montrer une fois la page prête, ou None
@@ -81,6 +86,10 @@ class PasserellePages(QObject):
 
         threading.Thread(target=faire, daemon=True).start()
 
+    @Slot(str)
+    def placer(self, texte):
+        self._placer(texte)
+
     @Slot()
     def pret(self):
         attendu = self._attendu()
@@ -88,10 +97,31 @@ class PasserellePages(QObject):
             self.montrer.emit(attendu[0], attendu[1])
 
 
+class Gestes(QObject):
+    """Les vrais clics et les vraies touches de cette fenêtre, vus par Qt avant la page : elle ne peut pas les inventer."""
+    GENRES = (QEvent.Type.MouseButtonPress, QEvent.Type.KeyPress, QEvent.Type.TouchBegin)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._verrou, self._a = threading.Lock(), None
+
+    def eventFilter(self, objet, e):
+        if e.type() in self.GENRES and e.spontaneous():
+            with self._verrou:
+                self._a = time.monotonic()
+        return False
+
+    def prendre(self) -> bool:
+        """Un geste de moins de deux secondes ? Il ne sert qu'une fois."""
+        with self._verrou:
+            a, self._a = self._a, None
+        return a is not None and time.monotonic() - a < GESTE_S
+
+
 class FenetrePages(QMainWindow):
     _session_lue = Signal(object)
 
-    def __init__(self, dossier: str, prise: str, page=None, fil=None):
+    def __init__(self, dossier: str, prise: str, page=None, fil=None, mapbox: str = ""):
         super().__init__()
         self.setWindowTitle("Igor")             # jamais un titre de fil ni de note : la barre et le sélecteur le montrent
         self.resize(1280, 820)
@@ -111,7 +141,9 @@ class FenetrePages(QMainWindow):
         fichiers = hote.Fichiers(hote.lire_fichiers(dossier, self._table.fichiers, fabriques), self, HOTE, self._table.fichiers, POLITIQUE, self._servi)
         self.profil, self.barrage, self.page = hote.moteur(self, fichiers, hote.Barrage(self, HOTE, self._servi), Page)
         self._pont = PontPages(prise, self._table.commandes)
-        self.passerelle = PasserellePages(self._pont, self._affiche, self._a_montrer, self)
+        self.gestes = Gestes(self)
+        self._pont.geste = self.gestes.prendre
+        self.passerelle = PasserellePages(self._pont, self._affiche, self._a_montrer, self._placer_carte, self)
         self.passerelle.destroyed.connect(self._pont_detruit)
         self.canal = QWebChannel(self)
         self.canal.registerObject("pont", self.passerelle)
@@ -122,6 +154,11 @@ class FenetrePages(QMainWindow):
         self.vue.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
         self.setCentralWidget(self.vue)
         self.setStyleSheet(f"background:{hote.FOND}")
+        self._carte = None
+        if mapbox:
+            self._carte = carte_lieu.CarteLieu(self, os.path.join(os.path.dirname(dossier), "explorer"), mapbox, self._pont.carte)
+            self.page.loadStarted.connect(self._carte.fermer)       # une autre page, ou la page vide : plus de carte
+        self.page.loadStarted.connect(self._taire)
         self._fil = fil if self._courant == "fils.html" else None
         self.page.load(adresse(self._courant))
 
@@ -139,6 +176,18 @@ class FenetrePages(QMainWindow):
         qu'elle dit d'elle-même. Écran verrouillé : aucun."""
         document = self._servi.document()
         return document if document in self._table.documents and not self._verrouillee else None
+
+    @Slot()
+    def _taire(self):
+        threading.Thread(target=self._pont.taire).start()       # pas un fil « démon » : à la fermeture, il finit de le dire
+
+    def closeEvent(self, e):
+        self._taire()
+        super().closeEvent(e)
+
+    def _placer_carte(self, texte):
+        if self._carte is not None:
+            self._carte.placer(cadre_propre(texte) if self._affiche() == "telephone.html" else None)
 
     def _a_montrer(self):
         fil, self._fil = self._fil, None
@@ -169,6 +218,8 @@ class FenetrePages(QMainWindow):
             if servi in self._table.documents:
                 self._courant = servi
         self._verrouillee = verrouillee
+        if self._carte is not None:
+            self._carte.fermer()
         # D'abord la page est REMPLACÉE (plus rien d'un fil, d'une note, d'un compte dans le moteur) ; ensuite seulement
         # la page est prévenue (cela peut échouer : pont détruit). La question du service, s'il y en a une d'ouverte,
         # c'est le service qui la referme (question.py).
@@ -260,12 +311,18 @@ def ecouter_instance(fenetre: FenetrePages) -> QLocalServer:
     return serveur
 
 
-def lancer(page, fil, dossier: str, prise: str) -> int:
-    hote.declarer_schema()
+def lancer(page, fil, dossier: str, prise: str, mapbox: str = "") -> int:
+    if not os.path.isfile(os.path.join(mapbox, "mapbox-gl.js")):
+        mapbox = ""         # sans le moteur de carte, les pages s'ouvrent quand même ; le quartier peint par Igor reste
+    hote.declarer_schema(dehors=bool(mapbox))
     QGuiApplication.setDesktopFileName("igor-pages")        # l'identifiant de la fenêtre pour Hyprland
     app = QApplication([sys.argv[0]])                       # aucune option de la ligne de commande ne va à Qt
     app.setApplicationName("igor-pages")
-    fenetre = FenetrePages(dossier, prise, page, fil)
+    if mapbox:
+        hote_explorer.poser_mandataire(os.path.join(os.path.dirname(prise), "porte"))
+    fenetre = FenetrePages(dossier, prise, page, fil, mapbox)
     fenetre._instance = ecouter_instance(fenetre)
     fenetre.show()
+    fenetre.windowHandle().installEventFilter(fenetre.gestes)
+    elan.poser(fenetre)         # deux doigts sur le pavé tactile : la page continue sur sa lancée
     return app.exec()

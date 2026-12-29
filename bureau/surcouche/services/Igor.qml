@@ -67,6 +67,13 @@ Singleton {
         aucun_enregistrement: "Aucun son enregistré",
         son_illisible: "Son du micro illisible",
         voix_refusee: "Enregistrement refusé par le site d'Igor",
+        voix_trop_lourde: "Enregistrement trop long pour le site d'Igor",
+        trop_lourd: "8 Mo au plus par message",
+        trop_de_pieces: "4 fichiers au plus par message",
+        fichier_illisible: "Fichier illisible",
+        piece_oubliee: "Fichier expiré, à joindre de nouveau",
+        en_visio: "Micro indisponible pendant un appel",
+        aucun_micro: "Aucun micro détecté",
         aucune_sortie_son: "Aucune sortie audio",
         injoignable: "Téléphone injoignable",
         requete_invalide: "Demande non comprise",
@@ -90,6 +97,7 @@ Singleton {
         if (Math.abs(Date.now() - e.maj) > 150000) { etat = null; return; }
         etat = e;
         Fenetre.demandee(e.ouvrir);
+        Fenetre.geste(e.geste);
     }
     Loader {
         active: !Theme.demo && igor.dossier !== "/igor"

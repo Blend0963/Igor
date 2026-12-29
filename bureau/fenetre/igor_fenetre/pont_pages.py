@@ -16,14 +16,20 @@ Le flux d'une réponse (les lignes intermédiaires de la prise) n'est relayé qu
 Le pont ne garde rien, n'écrit rien : ni fichier, ni journal.
 """
 import json
+import math
 import threading
 
 from .pont import ABSENT, DEMANDE_MAX, REFUS, REPONSE_MAX, Pont
+from .pont_explorer import sans_adresse
 
 LIGNE_FLUX_MAX = 64 * 1024
-QUESTIONS = {"fil_supprimer", "memoire_effacer_confirmer"}     # le service y pose sa question : une minute au plus
-DELAI_QUESTION_S = 90
+DELAI_QUESTION_S = 90       # le service y pose sa question : une minute au plus
+# Celles qui attendent une personne : une question, le choix d'un fichier, une dictée, une lecture à voix haute.
+DELAIS = {"fil_supprimer": DELAI_QUESTION_S, "memoire_effacer_confirmer": DELAI_QUESTION_S, "fil_joindre": 320, "dicter": 140, "lire": 600}
 EN_FLUX = "fil_message"
+SUR_GESTE = ("dicter", "fil_joindre")
+SANS_GESTE = '{"ok":false,"erreur":"annule"}'
+COTE_MIN, COTE_MAX = 120, 8000     # le cadre de la carte (page « Téléphone »), en pixels
 PARTOUT = ("ouvrir_page",)      # la colonne, la même sur toutes les pages : ouvrir la fenêtre « Maison »
 
 
@@ -42,7 +48,8 @@ _EVENEMENT = {"titre": _texte(400), "debut": _T, "fin": _T, "lieu": _texte(400),
 
 # commande -> {argument: forme}. Rien d'autre ne passe.
 FORMES = {
-    "fils": {"q": _T}, "fil": {"id": _T, "avant": _N}, "fil_nouveau": {"mode": lambda v: v == "code"}, "fil_message": {"id": _T, "texte": _texte(2000)},
+    "fils": {"q": _T}, "fil": {"id": _T, "avant": _N}, "fil_nouveau": {"mode": lambda v: v == "code"}, "fil_message": {"id": _T, "texte": _texte(2000), "joints": _L},
+    "fil_joindre": {}, "fil_oter": {"jeton": _T}, "dicter": {}, "dicter_fin": {}, "lire": {"texte": _texte(6000)}, "taire": {},
     "fil_arreter": {"id": _T}, "piece_agir": {"jeton": _T}, "fil_regler": {"id": _T, "titre": _T, "epingle": _B}, "fil_supprimer": {"id": _T},
     "memoire": {"q": _T, "categorie": _T}, "memoire_ajouter": {"texte": _texte(500), "categorie": _T}, "memoire_corriger": {"id": _T, "texte": _texte(500), "categorie": _T},
     "memoire_oublier": {"id": _T}, "memoire_rendre": {"id": _T}, "memoire_effacer": {}, "memoire_effacer_confirmer": {},
@@ -58,7 +65,7 @@ FORMES = {
     "telephone": {"position": _VRAI}, "telephone_fond": {}, "sonner": {}, "silence": {}, "attente": {"active": _B},
     "couts": {"mois": _T}, "couts_tarifs": {}, "couts_alerte": {"eur": _NN},
     "reglages": {}, "reglages_cles": {},
-    "ouvrir_page": {"vers": lambda v: v == "maison"},
+    "ouvrir_page": {"vers": lambda v: v in ("maison", "explorer")},
 }
 
 
@@ -82,6 +89,24 @@ def demande_propre(texte, permises) -> dict | None:
             return None
         propre[cle] = valeur
     return propre
+
+
+def cadre_propre(texte):
+    """Ce que dit la page de son cadre : {x, y, l, h, lat, lon}, des nombres dans leurs bornes. Sinon None (rien à montrer)."""
+    if not isinstance(texte, str) or len(texte) > 400:
+        return None
+    try:
+        d = json.loads(texte)
+    except (ValueError, RecursionError):
+        return None
+    bornes = {"x": (0, COTE_MAX), "y": (0, COTE_MAX), "l": (COTE_MIN, COTE_MAX), "h": (COTE_MIN, COTE_MAX), "lat": (-85, 85), "lon": (-180, 180)}
+    if not isinstance(d, dict) or set(d) != set(bornes):
+        return None
+    for cle, (mini, maxi) in bornes.items():
+        v = d[cle]
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not mini <= v <= maxi:
+            return None
+    return d
 
 
 class Servi:
@@ -124,6 +149,8 @@ class PontPages(Pont):
         """`commandes` : document -> ses commandes (la table)."""
         super().__init__(prise, **kw)
         self._commandes = {d: tuple(c) for d, c in commandes.items()}
+        self.geste = lambda: False      # vrai, une fois, si l'on vient de cliquer ou de taper dans la fenêtre (posé par l'hôte)
+        self._lectures = 0
 
     def demander(self, texte, document=None, flux=None) -> str:
         """De la page vers le service. `document` : celui que l'hôte a servi en dernier (jamais dit par la page).
@@ -132,18 +159,37 @@ class PontPages(Pont):
         demande = demande_propre(texte, permises) if permises else None
         if demande is None:
             return REFUS
+        if demande["commande"] in SUR_GESTE and self.geste() is not True:
+            return SANS_GESTE           # une page ne rouvre pas seule le micro ni le choix d'un fichier
+        lecture = demande["commande"] == "lire"
         demande["page"] = document[:-len(".html")]
         ligne = (json.dumps(demande, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
         en_flux = flux if demande["commande"] == EN_FLUX else None
-        delai = DELAI_QUESTION_S if demande["commande"] in QUESTIONS else None
+        delai = DELAIS.get(demande["commande"])
         del demande
         if len(ligne) > DEMANDE_MAX:
             return REFUS
-        return self._echanger_au_fil(ligne, en_flux, delai)
+        self._lectures += lecture
+        try:
+            return self._echanger_au_fil(ligne, en_flux, delai)
+        finally:
+            self._lectures -= lecture
+
+    def taire(self) -> None:
+        """La page s'en va : la voix qu'elle avait lancée s'arrête avec elle (son bouton d'arrêt n'est plus là)."""
+        if self._lectures > 0:
+            self._echanger_au_fil(b'{"commande":"taire","page":"fils"}\n', None)
+
+    def carte(self):
+        """Pour l'HÔTE seul (carte_lieu.py ; `FORMES` ne connaît pas cette commande, la page ne peut donc pas l'envoyer) : le
+        jeton public et les repères de la carte, et à part l'adresse du site. None si le service refuse."""
+        adresses = []
+        r = json.loads(sans_adresse(self._echanger_au_fil(b'{"commande":"telephone_carte","page":"telephone"}\n', None), adresses.append))
+        return (r, adresses[0] if adresses else "") if r.get("ok") is True and isinstance(r.get("token"), str) else None
 
     def _echanger_au_fil(self, ligne: bytes, flux, delai=None) -> str:
         """Comme `_echanger`, mais chaque ligne complète qui n'est pas la dernière va à `flux` dès qu'elle arrive.
-        `delai` : pour les deux demandes où le service pose sa question (il attend la réponse d'une personne)."""
+        `delai` : pour les demandes qui attendent une personne (`DELAIS`)."""
         try:
             s = self._connecter()
             if delai:

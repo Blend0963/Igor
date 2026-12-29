@@ -1,7 +1,9 @@
 """La page « Fils » : les commandes du volet (liste, lire, écrire, arrêter), plus ce que la fenêtre ajoute : les
 messages plus anciens par tranches, un fil d'Igor Code, renommer, épingler, supprimer.
 
-Igor Code tourne côté serveur : d'ici ne partent que du texte et un identifiant de fil, et rien de ce qu'un fil
+Joindre et dicter sont faits par la surcouche, hors de la cloison (gestes.py) ; lire à voix haute, par le service (parole.py).
+
+Igor Code tourne côté serveur : d'ici ne partent que du texte, les pièces choisies et un identifiant de fil, et rien de ce qu'un fil
 contient n'est exécuté sur ce portable. `fil_supprimer` : le SERVICE pose lui-même la question, hors de la cloison
 de la fenêtre (question.py), en nommant le fil par le titre qu'il vient de lire au site ; aucun argument de la prise
 ne vaut accord (ni `accord`, ni rien d'autre : la forme est fermée).
@@ -9,8 +11,10 @@ ne vaut accord (ni `accord`, ni rien d'autre : la forme est fermée).
 from ..blocs import JETON
 from ..client import TEXTE_MAX
 from ..fils import TITRE_MAX, fil_propre, id_fil_valide
+from ..parole import TEXTE_LU_MAX
 from ..question import titre_court
-from .commun import Refus, arguments, booleen, motif, texte
+from ..joints import JETON as JETON_JOINT, PIECES_MAX
+from .commun import Refus, arguments, booleen, liste, motif, texte
 
 TRANCHE = 50                # messages par lecture
 ANCIENS_MAX = 200           # et jamais plus loin que les 200 derniers : au-delà, le site ou le téléphone
@@ -61,7 +65,7 @@ def _nouveau(p, requete, ecrire):
 
 
 def _message(p, requete, ecrire):
-    arguments(requete, id=_fil, texte=texte(TEXTE_MAX, 1, True))
+    arguments(requete, id=_fil, texte=texte(TEXTE_MAX, 1, True), joints=liste(motif(JETON_JOINT), PIECES_MAX))
     return p.bureau._c_fil_message(requete, ecrire)
 
 
@@ -73,6 +77,37 @@ def _arreter(p, requete, ecrire):
 def _agir(p, requete, ecrire):
     arguments(requete, jeton=motif(JETON))
     return p.bureau._c_piece_agir(requete, ecrire)
+
+
+def _joindre(p, requete, ecrire):
+    arguments(requete)
+    return p.bureau._c_fil_joindre(requete, ecrire)
+
+
+def _oter(p, requete, ecrire):
+    arguments(requete, jeton=motif(JETON_JOINT))
+    return p.bureau._c_fil_oter(requete, ecrire)
+
+
+def _dicter(p, requete, ecrire):
+    arguments(requete)
+    return p.bureau.dicter()
+
+
+def _dicter_fin(p, requete, ecrire):
+    arguments(requete)
+    p.bureau.gestes.finir("dicter")
+    return {"ok": True}
+
+
+def _lire_haut(p, requete, ecrire):
+    arguments(requete, texte=texte(TEXTE_LU_MAX, 1, True))
+    return p.bureau._c_dire(requete, ecrire)
+
+
+def _taire(p, requete, ecrire):
+    arguments(requete)
+    return p.bureau._c_taire(requete, ecrire)
 
 
 def _regler(p, requete, ecrire):
@@ -96,5 +131,6 @@ def _supprimer(p, requete, ecrire):
     return {"ok": True}
 
 
-COMMANDES = {"fils": _liste, "fil": _lire, "fil_nouveau": _nouveau, "fil_message": _message, "piece_agir": _agir, "fil_arreter": _arreter,
+COMMANDES = {"fils": _liste, "fil": _lire, "fil_nouveau": _nouveau, "fil_message": _message, "piece_agir": _agir, "fil_joindre": _joindre, "fil_oter": _oter,
+             "dicter": _dicter, "dicter_fin": _dicter_fin, "lire": _lire_haut, "taire": _taire, "fil_arreter": _arreter,
              "fil_regler": _regler, "fil_supprimer": _supprimer}

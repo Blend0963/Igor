@@ -62,6 +62,8 @@ FocusScope {
             }
         }
         Flickable {
+            id: defilant
+            Elan { vue: defilant }
             width: parent.width
             height: Math.min(contentHeight, 330)
             contentHeight: suite.height

@@ -91,6 +91,8 @@ FocusScope {
             }
             Etiquette { visible: page.e !== null; text: "Résolution"; leftPadding: 12; topPadding: 6 }
             Flickable {
+                id: defilant
+                Elan { vue: defilant }
                 width: parent.width
                 height: Math.min(contentHeight, Ecrans.liste.length > 2 ? 138 : 230)
                 contentHeight: resolutions.height

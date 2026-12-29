@@ -25,6 +25,18 @@ Singleton {
     // l'identifiant d'un fil. Le même programme, la même présence. Rien d'autre n'atteint la ligne de commande.
     readonly property var toutesPages: presente ? Regles.pages() : []
     function pagesPour(texte) { return presente ? Regles.pagesPour(texte) : []; }
+    // Ce qu'une fenêtre d'Igor, enfermée, demande à la surcouche (gestes.py) : choisir un fichier, dicter. Un mot de la
+    // liste de fenetre.js et un jeton, une seule fois ; le choix du fichier est un programme à part (igor-bureau joindre).
+    property double _geste: 0
+    function geste(g) {
+        if (Theme.demo) return;
+        const d = Regles.geste(g, _geste, Date.now());
+        if (!d) return;
+        _geste = g.a;
+        if (d.genre === "joindre") Quickshell.execDetached(["igor-bureau", "joindre", d.jeton]);
+        else if (d.genre === "dicter") Voix.dicter(d.jeton);
+        else Voix.dicterFin(d.jeton);
+    }
     property double _derniere: 0
     function demandee(ouvrir) {
         if (Theme.demo) return;

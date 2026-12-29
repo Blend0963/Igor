@@ -1,4 +1,4 @@
-"""igor-bureau appairer [--site ADRESSE] [CODE] | service | version"""
+"""igor-bureau appairer [--site ADRESSE] [CODE] | service | joindre JETON | version"""
 import argparse
 import getpass
 import os
@@ -38,10 +38,13 @@ def prises(execution, bureau, log=None) -> list:
     seule dans son dossier `fenetre/` (c'est ce dossier, et lui seul, que la cloison de la fenêtre reçoit) et où le
     service ne sert que les commandes de la fenêtre ; celle de la fenêtre des pages d'Igor, seule dans `pages/`, où
     le service ne sert que les commandes de la page nommée (filtre par page, pages/__init__.py) ; celle de la fenêtre
-    « Explorer » (explorer.py), dans `explorer/`, avec sa porte vers les deux adresses de Mapbox (porte.py)."""
+    « Explorer » (explorer.py), dans `explorer/`, avec sa porte vers les deux adresses de Mapbox (porte.py) ;
+    la carte de la page « Téléphone » a la même porte, dans `pages/`,
+    ouverte seulement tant que cette carte est montrée."""
     return [Prise(str(execution / "prise"), bureau.commander, log=log),
             Prise(str(execution / "fenetre" / "prise"), bureau.commander_fenetre, log=log),
             Prise(str(execution / "pages" / "prise"), bureau.commander_pages, log=log),
+            Porte(str(execution / "pages" / "porte"), bureau.porte_pages_permise, bureau.porte_pages_fermee, bureau.porte_retiree, log=log),
             Prise(str(execution / "explorer" / "prise"), bureau.commander_explorer, log=log),
             Porte(str(execution / "explorer" / "porte"), bureau.porte_permise, bureau.ecran_verrouille, bureau.porte_retiree, log=log)]
 
@@ -170,6 +173,8 @@ def main(argv=None, creer_site=Site, dormir=time.sleep, sortie=print, monotone=t
     a.add_argument("--site", help="adresse du site d'Igor, sans https:// (demandée si absente)")
     a.add_argument("code", nargs="?", help="le code ; absent, il est demandé au clavier sans s'afficher")
     sub.add_parser("service", help="le service de session (lancé par systemd --user)")
+    j = sub.add_parser("joindre", help="choisit des fichiers pour une conversation (lancé par la surcouche)")
+    j.add_argument("jeton")
     sub.add_parser("version", help="affiche la version")
     args = p.parse_args(argv)
     if args.commande == "version":
@@ -178,6 +183,11 @@ def main(argv=None, creer_site=Site, dormir=time.sleep, sortie=print, monotone=t
     if (os.geteuid() if uid is None else uid) == 0:
         sortie("Ne lancez pas igor-bureau en root : c'est un service de votre session, avec votre clé.")
         return 1
+    if args.commande == "joindre":
+        from .cli import demander_prise
+        from .joints import choisir
+        execution = config.dossier_execution(env)
+        return choisir(args.jeton, execution, lambda r: list(demander_prise(str(execution / "prise"), r)))
     if args.commande == "appairer":
         return appairer(args, creer_site, dormir, sortie, monotone, saisir, env, saisir_code)
     return service(creer_site, sortie, env)

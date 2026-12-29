@@ -6,7 +6,7 @@
  *   GET    /fils/:id              le fil, ses messages (étapes, pièces), `enCours` et le texte `partiel`
  *   PATCH  /fils/:id              { titre?, epingle?, memoire?, projet?, modele?, effort? } ; titre null ou vide : Igor choisit → { ok, titre? }
  *   DELETE /fils/:id              → 204 (messages, mémoire propre au fil, fiche)
- *   POST   /fils/:id/message      { texte, images? } → text/event-stream (`data: {type…}`)
+ *   POST   /fils/:id/message      { texte, images?, documents? } → text/event-stream (`data: {type…}`)
  *   POST   /fils/:id/arreter      → 204
  *   POST   /fils/:id/tronquer     { messageId } : modifier le dernier message, régénérer
  *   GET    /fils/:id/export?format=md|pdf|docx

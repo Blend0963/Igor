@@ -63,6 +63,7 @@ Panneau {
     // ----- l'accueil -----
     Flickable {
         id: accueil
+        Elan { vue: accueil }
         anchors.top: tete.bottom; anchors.topMargin: 12
         anchors.bottom: parent.bottom
         anchors.left: parent.left; anchors.right: parent.right
@@ -318,6 +319,7 @@ Panneau {
         }
         ListView {
             id: fil
+            Elan { vue: fil }
             anchors.top: surLeFil.bottom; anchors.topMargin: 10
             anchors.bottom: pied.top; anchors.bottomMargin: 12
             width: parent.width
@@ -381,6 +383,11 @@ Panneau {
                         onPhrase: t => Fils.repondre(t)
                         onGeste: j => Fils.agir(j)
                     }
+                    Lien {
+                        visible: !bulle.moi && !bulle.enCours && bulle.texte !== "" && !Voix.parle && Igor.relie && !(bulle.message && bulle.message.erreur)
+                        icone: "son"; texte: "Lire"
+                        onActive: Voix.lire(bulle.texte)
+                    }
                 }
             }
         }
@@ -404,9 +411,29 @@ Panneau {
                 }
                 Bouton { id: arret; anchors.right: parent.right; texte: "Arrêter"; ton: "rouge"; onActive: if (Fils.occupe) Fils.arreter(); else Voix.taire() }
             }
+            Flow {
+                visible: Fils.joints.length > 0 && Fils.joignable
+                width: parent.width
+                spacing: 8
+                Repeater {
+                    model: Fils.joints
+                    Item {
+                        id: joint
+                        required property var modelData
+                        required property int index
+                        width: Math.min(nomJoint.implicitWidth + 74, pied.width); height: 34
+                        Matiere { anchors.fill: parent; rayon: 17; petit: true }
+                        Icone { x: 12; anchors.verticalCenter: parent.verticalCenter; nom: joint.modelData.image ? "photo" : "notes"; taille: 16; couleur: Theme.doux }
+                        Texte { id: nomJoint; x: 36; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 72; text: joint.modelData.nom; font.pixelSize: 13 }
+                        Lien { anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter; icone: "croix"; texte: ""; onActive: Fils.oter(joint.index) }
+                    }
+                }
+            }
             Champ {
                 id: reponse
-                width: parent.width
+                width: parent.width - (Fils.joignable ? 54 : 0)
+                x: Fils.joignable ? 54 : 0
+                BoutonRond { visible: Fils.joignable; x: -54; anchors.verticalCenter: parent.verticalCenter; icone: "trombone"; actif: !Fils.occupe; onActive: Fils.joindre() }
                 invite: Voix.ecoute ? "Écoute en cours" : Fils.charge ? "Chargement…" : Fils.occupe ? "Réponse en cours" : "Message"
                 separe: true
                 actif: !Fils.occupe && !Fils.charge && Igor.present
@@ -460,6 +487,8 @@ Panneau {
             text: Fils.avis !== "" ? Fils.avis : !Theme.demo && !Fils.listeDemandee ? "Chargement…" : recherche.vide ? "Aucune conversation" : "Aucun résultat"
         }
         ListView {
+            id: defilant
+            Elan { vue: defilant }
             anchors.top: titreListe.bottom; anchors.topMargin: 8
             anchors.bottom: parent.bottom
             width: parent.width

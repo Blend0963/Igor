@@ -76,10 +76,10 @@ def test_deux_vraies_prises_la_seconde_ne_sert_que_la_fenetre(tmp_path):
     try:
         for p in prises:
             p.ouvrir()
-        entiere, fenetre, pages, explorer, porte = (p.chemin for p in prises)
+        entiere, fenetre, pages, porte_pages, explorer, porte = (p.chemin for p in prises)
         assert entiere == str(execution / "prise") and fenetre == str(execution / "fenetre" / "prise") and pages == str(execution / "pages" / "prise")
-        # La prise des pages d'Igor : seule dans son dossier, et ni la maison, ni parler, ni la voix n'y passent.
-        assert os.listdir(execution / "pages") == ["prise"]
+        # La prise des pages d'Igor : seule dans son dossier avec la porte de la carte, et ni la maison, ni parler, ni la voix n'y passent.
+        assert sorted(os.listdir(execution / "pages")) == ["porte", "prise"] and porte_pages == str(execution / "pages" / "porte")
         assert stat.S_IMODE(os.stat(execution / "pages").st_mode) == 0o700 and stat.S_IMODE(os.stat(pages).st_mode) == 0o600
         for requete in ({"commande": "parler", "texte": "bonjour"}, {"commande": "maison_vue"}, {"commande": "maison_eteindre", "page": "fils"}, {"commande": "etat"}, {"commande": "voix"},
                         {"commande": "fils"}, {"commande": "memoire", "page": "fils"}, {"commande": "session", "page": "fils"}):

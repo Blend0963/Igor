@@ -57,7 +57,7 @@ trap 'exit 130' INT TERM
 
 polices="${IGOR_BANC_POLICES:-$(nix build --no-link --print-out-paths nixpkgs#barlow nixpkgs#rubik 2>/dev/null)}"
 { echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>'; for p in $polices; do echo "<dir>$p/share/fonts</dir>"; done; echo "<cachedir>/tmp/maison/cache/fontconfig</cachedir></fontconfig>"; } > "$travail/fonts.conf"
-node -e 'import(process.argv[1]).then((m) => console.log(JSON.stringify(m.donnees())))' "$fenetre/test/donnees-fictives.mjs" > "$travail/donnees.json"
+node -e 'import(process.argv[1]).then((m) => { const d = m.donnees(); for (const k in d.messages) d.messages[k] = Array(6).fill(d.messages[k]).flat(); console.log(JSON.stringify(d)); })' "$fenetre/test/donnees-fictives.mjs" > "$travail/donnees.json"
 FIL="$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1])).fils[2].id)' "$travail/donnees.json")"
 # La page hostile : les mêmes pages, fils.js remplacé.
 mkdir -p "$travail/hostile/pages"; cp "$fenetre"/page/pages/* "$travail/hostile/pages/"; cp "$ici/hostile-pages.js" "$travail/hostile/pages/fils.js"
@@ -99,13 +99,27 @@ attente="${IGOR_BANC_ATTENTE:-12}"
 
 echo "1. La fenêtre « Igor », dans sa cloison"
 "$travail/igor-fenetre" pages > "$travail/hote.log" 2>&1 & H=$!; LANCES="$LANCES $H"
-sleep "$attente"
+for _ in $(seq 60); do grep -q '^fil fils 0000' "$travail/journal" 2>/dev/null && break; sleep 0.5; done; sleep 2.5      # une machine chargée met plus de temps à démarrer le moteur
 grim "$travail/hote-pages-fils.png"
 [ "$(fenetres)" = 1 ]; dire $? "une fenêtre « igor-pages » est ouverte"
 grep -qx 'fils fils' "$travail/journal" && grep -q '^fil fils 0000' "$travail/journal"; dire $? "la page Fils a lu la liste et un fil par le pont, qui a posé « page » (vrai QWebChannel, vraie prise)"
 ! grep -v '^session -$' "$travail/journal" | grep -qv ' fils'; dire $? "aucune demande d'une autre page n'est partie"
 [ "$(couleurs "$travail/hote-pages-fils.png")" -gt 40 ]; dire $? "la capture n'est pas vide ($(couleurs "$travail/hote-pages-fils.png") couleurs)"
 case "$(titres)" in *Week-end*|*montagne*|*Corriger*) false ;; *) true ;; esac; dire $? "le titre de la fenêtre ne dit pas ce qu'elle montre ($(titres))"
+
+# Deux doigts sur un pavé tactile simulé, sur la conversation (vers le haut), puis levés : la page continue, puis se pose.
+glisser() { # $1 sens
+    : > "$travail/leves"; "$PY" "$fenetre/../surcouche/banc/pointeur.py" 1440 900 1000 450 "$1" > "$travail/leves" & P=$!
+    for _ in $(seq 400); do grep -q leves "$travail/leves" && break; sleep 0.01; done
+    sleep 0.1; grim "$travail/elan-1.png"; sleep 1.4; grim "$travail/elan-2.png"; sleep 0.3; grim "$travail/elan-3.png"; wait $P
+    for i in 1 2 3; do cp "$travail/elan-$i.png" "$travail/hote-pages-elan-$1-$i.png"; done
+    # La zone des messages seulement : le curseur du champ de saisie clignote.
+    "$PY" -c 'import sys
+from PySide6.QtGui import QImage
+a, b, c = (QImage(f).copy(600, 160, 780, 580) for f in sys.argv[1:4]); sys.exit(0 if a != b and b == c else 1)' "$travail/elan-1.png" "$travail/elan-2.png" "$travail/elan-3.png"
+}
+glisser haut; dire $? "au pavé tactile, la conversation continue sur sa lancée vers le haut, puis se pose"
+glisser bas; dire $? "… et vers le bas"
 
 echo "2. Le bac à sable de Chromium et la cloison"
 moteurs="$(pgrep -f QtWebEngineProcess)"
@@ -115,6 +129,8 @@ rendu=""; for p in $moteurs; do grep -q '^Seccomp:[[:space:]]*2' /proc/$p/status
 [ -n "$rendu" ]; dire $? "un processus du moteur web au moins est sous seccomp, mode filtre (processus$rendu)"
 hote=""; for p in $(pgrep -f -- '-m igor_fenetre'); do [ "$(cat /proc/$p/comm)" = bwrap ] || hote=$p; done
 [ "$(readlink /proc/$hote/ns/net)" != "$(readlink /proc/self/ns/net)" ] && [ "$(readlink /proc/$hote/ns/user)" != "$(readlink /proc/self/ns/user)" ] && [ "$(readlink /proc/$hote/ns/mnt)" != "$(readlink /proc/self/ns/mnt)" ]; dire $? "l'hôte entier est dans la cloison (espaces réseau, utilisateur et montage à lui)"
+
+[ "${1:-}" = elan ] && { [ $rate -eq 0 ]; exit; }       # seulement la fenêtre et l'élan
 
 echo "3. Une seule fenêtre, la page ou le fil demandés"
 : > "$travail/journal"
@@ -157,7 +173,7 @@ grep -qx 'fils fils bilan_rien' "$travail/journal"; dire $? "rien n'est passé, 
 grep -qx 'fils fils toujours_la' "$travail/journal"; dire $? "la navigation hors de la table a été refusée (la page est toujours là)"
 [ ! -s "$travail/ecoute" ]; dire $? "l'écouteur local n'a reçu aucune connexion"
 ! grep -v '^session -$' "$travail/journal" | grep -qv '^fil[a-z_]* fils'; dire $? "le service n'a reçu de cette page que des commandes de la page Fils : aucune d'une autre page"
-grep -qx 'fils fils pont_minimal' "$travail/journal"; dire $? "le pont n'offre à la page que demander, pret et ses quatre signaux (rien d'interne)"
+grep -qx 'fils fils pont_minimal' "$travail/journal"; dire $? "le pont n'offre à la page que demander, pret, placer et ses quatre signaux (rien d'interne)"
 grep -qx "fil_supprimer fils 00000001-1111-4111-8111-111111111111" "$travail/journal" && grep -qx 'fils fils reponse_annule' "$travail/journal"; dire $? "supprimer un fil : la demande part NUE vers le service (ni accord, ni mot), qui seul décide (ici : « annule »)"
 ! grep -q ' accord\| mot' "$travail/journal"; dire $? "l'hôte n'a ajouté ni « accord » ni « mot » à aucune demande"
 [ "$(swaymsg -t get_tree | grep -c '"pid": ')" = 1 ]; dire $? "l'hôte n'ouvre aucune fenêtre de confirmation : une seule fenêtre en tout"
@@ -182,14 +198,14 @@ if v["interfaces"] not in ([], ["lo"]): faux.append("interfaces " + str(v["inter
 if v["boucle_locale"]: faux.append("la boucle locale de la machine est joignable")
 if v["root"] is not None or v["secrets"]: faux.append("un dossier personnel ou une autre prise est visible")
 if sorted(v["execution"]) != sorted(["igor", "igor-fenetre-pages", sys.argv[2]]): faux.append("dossier d'exécution : " + str(v["execution"]))
-if v["igor"] != ["pages"] or v["fenetre"] != ["prise"]: faux.append("dossier du service : " + str(v["igor"]) + " " + str(v["fenetre"]))
+if v["igor"] != ["pages"] or v["fenetre"] not in (["prise"], ["porte", "prise"]): faux.append("dossier du service : " + str(v["igor"]) + " " + str(v["fenetre"]))
 if v["prise_entiere"] is not None or v["autre_fenetre"] is not None: faux.append("la prise entière du service, ou celle de la fenêtre Maison, est joignable")
 if v["passes"]: faux.append("par la prise des pages passent : " + " ".join(v["passes"]))
 if v["run"] not in ([], ["user"], ["opengl-driver"], ["opengl-driver", "user"]): faux.append("/run : " + str(v["run"]))
 if not v["service"]: faux.append("la prise du service ne répond pas")
 if v["ecrit_magasin"]: faux.append("le magasin est inscriptible")
 if any(k in v["environnement"] for k in ("QTWEBENGINE_DISABLE_SANDBOX", "SECRET_DU_BANC", "SWAYSOCK", "DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK")): faux.append("l'environnement n'est pas remis à zéro")
-open(os.path.dirname(sys.argv[1]) + "/sonde.verdict", "w").write("; ".join(faux) or "ni réseau, ni dossier personnel, ni autre prise ; du service, la seule prise des pages (ni l'entière, ni celle de Maison), qui refuse toute commande sans page, celles de la maison et parler ; environnement remis à zéro")
+open(os.path.dirname(sys.argv[1]) + "/sonde.verdict", "w").write("; ".join(faux) or "ni réseau, ni dossier personnel, ni autre prise ; du service, la seule prise des pages et la porte de la carte (ni l'entière, ni celle de Maison), qui refuse toute commande sans page, celles de la maison et parler ; environnement remis à zéro")
 sys.exit(1 if faux else 0)
 PYEOF
 

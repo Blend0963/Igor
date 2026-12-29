@@ -109,7 +109,7 @@ page="$(grep -o '/nix/store/[a-z0-9]*-igor-fenetre-page' "$commande" | head -n 1
 diff -r "$page" fenetre/page > /dev/null || rate "la page du paquet n'est pas celle du dépôt"
 if [ -f ../cards/build.mjs ] && command -v node > /dev/null; then node fenetre/assembler.mjs --check || rate "le moteur de la page n'est pas à jour"; fi
 codepy="$(grep -o '/nix/store/[a-z0-9]*-igor-fenetre-code' "$commande" | head -n 1)"
-[ "$(cd "$codepy" && find . -type f | sort | tr '\n' ' ')" = "./igor_fenetre/__init__.py ./igor_fenetre/__main__.py ./igor_fenetre/arguments.py ./igor_fenetre/hote.py ./igor_fenetre/hote_explorer.py ./igor_fenetre/hote_pages.py ./igor_fenetre/pont.py ./igor_fenetre/pont_explorer.py ./igor_fenetre/pont_pages.py ./igor_fenetre/question.py ./igor_fenetre/table.py " ] || rate "le paquet contient autre chose que le code de l'hôte : $(cd "$codepy" && find . -type f | tr '\n' ' ')"
+[ "$(cd "$codepy" && find . -type f | sort | tr '\n' ' ')" = "./igor_fenetre/__init__.py ./igor_fenetre/__main__.py ./igor_fenetre/arguments.py ./igor_fenetre/carte_lieu.py ./igor_fenetre/elan.py ./igor_fenetre/hote.py ./igor_fenetre/hote_explorer.py ./igor_fenetre/hote_pages.py ./igor_fenetre/pont.py ./igor_fenetre/pont_explorer.py ./igor_fenetre/pont_pages.py ./igor_fenetre/question.py ./igor_fenetre/table.py " ] || rate "le paquet contient autre chose que le code de l'hôte : $(cd "$codepy" && find . -type f | tr '\n' ' ')"
 
 # L'expression du refus doit désigner le programme tel que le noyau le nomme (c'est ce que Hyprland compare) : on lance
 # l'interprète du paquet et on compare son chemin réel.
