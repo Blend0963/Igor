@@ -9,6 +9,8 @@ import { get, type ClientRequest, type IncomingMessage } from "node:http";
 export const RESERVE_OCTETS = 48 * 1024 * 1024;
 /** Gardé derrière lui, pour une reprise. */
 const DERRIERE_OCTETS = 4 * 1024 * 1024;
+/** Pour commencer à répondre ; ensuite, une radio peut rester calme. */
+const REPONSE_MS = 20_000;
 
 export class Morceau {
   type = "application/octet-stream";
@@ -25,6 +27,7 @@ export class Morceau {
 
   constructor(readonly id: string, hote: string, port: number, chemin: string, readonly auto: boolean, private readonly entete: (texte: string) => void, private readonly reserve = RESERVE_OCTETS) {
     this.demande = get({ host: hote, port, path: chemin, headers: { "user-agent": "Igor", accept: "*/*" } }, (r) => {
+      clearTimeout(muet);
       this.reponse = r;
       const brut = [`HTTP/1.0 ${r.statusCode} ${r.statusMessage ?? ""}`];
       for (let i = 0; i + 1 < r.rawHeaders.length; i += 2) brut.push(`${r.rawHeaders[i]}: ${r.rawHeaders[i + 1]}`);
@@ -37,7 +40,10 @@ export class Morceau {
       r.on("end", () => this.termine(!r.complete));
       r.on("error", () => this.termine(true));
     });
-    this.demande.on("error", () => this.termine(true));
+    const muet = setTimeout(() => this.demande.destroy(new Error("muet")), REPONSE_MS);
+    muet.unref();
+    this.demande.on("error", () => { clearTimeout(muet); this.termine(true); });
+    this.demande.on("close", () => clearTimeout(muet));
   }
 
   /** Ce qui est gardé depuis [octet] ; undefined : oublié ou jamais atteint par ce morceau. */

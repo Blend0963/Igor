@@ -57,7 +57,7 @@ export interface MusiqueDeps {
    * Un appareil qui ne commande qu'un lecteur, le sien (l'enceinte « Autoradio ») : rend de quoi le reconnaître, ou undefined
    * pour un appareil sans cette limite. Tout autre lecteur demandé est inconnu (404) ; absent chez Music Assistant : 409 `absente`.
    */
-  seul?: (req: Request) => ((e: EtatHa) => boolean) | undefined;
+  seul?: (req: Request) => ((lecteurs: readonly EtatHa[]) => EtatHa | undefined) | undefined;
 }
 
 class LecteurInconnu extends Error {}
@@ -152,7 +152,7 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
   const leLecteur = async (req: Request, demande: unknown): Promise<string | undefined> => {
     const sien = deps.seul?.(req);
     if (sien) {
-      const e = (await deps.ma.lecteurs()).find(sien);
+      const e = sien(await deps.ma.lecteurs());
       if (!e) throw new EnceinteAbsente();
       if (typeof demande === "string" && demande !== e.entity_id) throw new LecteurInconnu();
       return e.entity_id;
@@ -173,7 +173,7 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
         : undefined;
       res.json({
         lecteur, etat: lecture.etat, ...(file ? { file } : {}),
-        lecteurs: sansDoublons(tous.filter(deps.seul?.(req) ?? (() => true)).map((e) => { const s = etatDuLecteur(e, e.entity_id, now()); return { lecteur: s.lecteur, nom: s.nom, etat: s.etat, ...(s.groupe ? { groupe: s.groupe } : {}) }; })),
+        lecteurs: sansDoublons((deps.seul?.(req) ? tous.filter((e) => e.entity_id === lecteur) : tous).map((e) => { const s = etatDuLecteur(e, e.entity_id, now()); return { lecteur: s.lecteur, nom: s.nom, etat: s.etat, ...(s.groupe ? { groupe: s.groupe } : {}) }; })),
       });
     } catch (e) { echec(res, e); }
   });

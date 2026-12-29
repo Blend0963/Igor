@@ -6,6 +6,7 @@
  * citer l'identité). Le programme est tué après `delaiMs`. Environnement réduit : PATH, PYTHONPATH, langue, TMPDIR.
  */
 import { spawn as spawnNode, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
 import { z } from "zod";
 
 export const DELAI_INTERPHONE_MS = 45_000;
@@ -65,19 +66,25 @@ export function lanceurPython(o: LanceurOptions = {}): LanceurInterphone {
         clearTimeout(minuteur);
         resolve(r);
       };
+      // La bibliothèque pose un instant la clé dans un fichier temporaire : en mémoire, jamais sur le disque, dans un
+      // dossier à elle, effacé même si le programme est tué. Sans /dev/shm, Python revient de lui-même à /tmp.
+      let dossier: string | undefined;
+      try { dossier = mkdtempSync("/dev/shm/igor-interphone-"); } catch { /* pas de mémoire partagée ici */ }
+      const efface = () => { if (dossier) try { rmSync(dossier, { recursive: true, force: true }); } catch { /* déjà parti */ } };
       const env: NodeJS.ProcessEnv = {
         PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin",
         PYTHONPATH: o.chemin ?? process.env.IGOR_INTERPHONE_CHEMIN ?? CHEMIN_INTERPHONE,
         PYTHONDONTWRITEBYTECODE: "1",
         LANG: "C.UTF-8",
-        // La bibliothèque pose un instant la clé dans un fichier temporaire privé : en mémoire, jamais sur le disque
-        // (sans /dev/shm, Python revient de lui-même à /tmp).
-        TMPDIR: "/dev/shm",
+        TMPDIR: dossier ?? "/dev/shm",
+        // Le dossier courant n'est pas une source de modules.
+        PYTHONSAFEPATH: "1",
       };
       let enfant: ChildProcessWithoutNullStreams;
       try {
         enfant = lancer(o.python ?? "python3", ["-m", "igor_interphone", mode], { env, stdio: ["pipe", "pipe", "pipe"] });
       } catch {
+        efface();
         resolve({ ok: false, erreur: "absent" });
         return;
       }
@@ -85,14 +92,14 @@ export function lanceurPython(o: LanceurOptions = {}): LanceurInterphone {
         rendre({ ok: false, erreur: "delai" });
         enfant.kill("SIGKILL");
       }, o.delaiMs ?? DELAI_INTERPHONE_MS);
-      enfant.on("error", () => rendre({ ok: false, erreur: "absent" }));
+      enfant.on("error", () => { efface(); rendre({ ok: false, erreur: "absent" }); });
       enfant.stdout.on("data", (d: Buffer) => {
         if (sortie.length < SORTIE_MAX) sortie += d.toString("utf8");
       });
       enfant.stderr.on("data", () => undefined);
       enfant.stdin.on("error", () => undefined);
       // Aucune ligne : le programme ou une de ses bibliothèques manque dans cette installation.
-      enfant.on("close", () => rendre(sortie.trim() ? lireReponse(sortie) : { ok: false, erreur: "absent" }));
+      enfant.on("close", () => { efface(); rendre(sortie.trim() ? lireReponse(sortie) : { ok: false, erreur: "absent" }); });
       enfant.stdin.end(JSON.stringify(demande));
     });
 }

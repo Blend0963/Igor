@@ -14,6 +14,7 @@ export const PORT_SLIM = 3483;
 const TRAME_MAX = 65_535 + 2;
 /** Music Assistant parle au moins toutes les cinq secondes : au-delà, la ligne est morte. */
 const SILENCE_MS = 45_000;
+const ADIEU_MS = 2_000;
 
 export type OrdreSlim =
   /** Un morceau à prendre chez le serveur ; [auto] : il part seul dès qu'il est prêt. */
@@ -121,7 +122,10 @@ export class Slim {
   quitte(): void {
     if (this.finie) return;
     this.finie = true;
+    this.tampon = Buffer.alloc(0);
     this.prise.end(trame("BYE!", Buffer.from([0])));
+    // Un serveur qui ne raccroche pas de son côté ne garde pas la ligne.
+    setTimeout(() => this.prise.destroy(), ADIEU_MS).unref();
   }
 
   private ferme(raison: string): void {
@@ -132,6 +136,7 @@ export class Slim {
   }
 
   private recoit(d: Buffer): void {
+    if (this.finie) return;
     this.tampon = Buffer.concat([this.tampon, d]);
     while (!this.finie && this.tampon.length >= 6) {
       const n = this.tampon.readUInt16BE(0) + 2;

@@ -40,7 +40,7 @@ import { setVieAcces } from "../pieces/resolveurs-vie.js";
 import { setAnnoncesMaison } from "./annonces-maison.js";
 import { droitSon } from "../son/routes.js";
 import { Enceinte, serveurSlim } from "../musique/enceinte/enceinte.js";
-import { appareilEnceinte, estEnceinte, mountEnceinte } from "../musique/enceinte/routes.js";
+import { appareilEnceinte, enceinteParmi, mountEnceinte } from "../musique/enceinte/routes.js";
 import { corpsDe } from "./coeur-acces.js";
 import { RAISON_NIVEAU1 } from "./toile.js";
 import { versPieceIgor, type PlanToile } from "./toile-pieces.js";
@@ -208,11 +208,17 @@ export function brancherB2(o: {
         enceinte, proprietaire: o.proprietaire, log,
         encoreAdmis: (id) => { const d = o.devices?.list().find((x) => x.id === id); return d?.state === "active" && appareilEnceinte(o.roles.find((r) => r.name === d.role), d, o.proprietaire()); },
       });
-      mountMusique(router, "/musique/lecteur", { ma, lecteur, images, ha: o.ha, log, connusSeulement: true, seul: (req) => (porteEnceinte(req) ? estEnceinte(enceinte) : undefined), corps: (req, res, next) => {
+      mountMusique(router, "/musique/lecteur", { ma, lecteur, images, ha: o.ha, log, connusSeulement: true, seul: (req) => (porteEnceinte(req) ? enceinteParmi(enceinte) : undefined), corps: (req, res, next) => {
         if (Buffer.isBuffer(req.body) && req.body.length > 4096) { res.status(413).json({ ok: false, error: "requete" }); return; }
         req.body = corpsDe(req);
         next();
-      } }, (req, res) => (porteEnceinte(req) ? `enceinte:${(req as Request & { device?: Device }).device!.id}` : droitSon(req, res, "app", o.proprietaire(), log)?.cle));
+      } }, (req, res) => {
+        const r = req as Request & { role?: Role; device?: Device };
+        if (porteEnceinte(req)) return `enceinte:${r.device!.id}`;
+        // Un rôle d'enceinte sur l'appareil d'une autre personne ne se rabat pas sur les enceintes de la maison.
+        if (r.role?.enceinte) { res.status(403).json({ ok: false, error: "refuse" }); return undefined; }
+        return droitSon(req, res, "app", o.proprietaire(), log)?.cle;
+      });
     },
     voix: (etape, reponse) => {
       if (etape === "debut") void baisse.debut();

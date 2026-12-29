@@ -19,27 +19,31 @@ export const appareilEnceinte = (role: Role | undefined, appareil: Device | unde
   !!role?.device && role.enceinte === true && !!proprietaire && appareil?.owner === proprietaire;
 
 /**
- * L'entité de Home Assistant de l'enceinte : par l'adresse que le cœur s'est donnée (Music Assistant la garde dans l'identifiant
- * de la file, parfois sous un autre habillage), sinon par son nom exact parmi les lecteurs de Music Assistant.
+ * L'entité de Home Assistant de l'enceinte : par l'adresse que le cœur s'est donnée, sinon par son nom exact parmi les
+ * lecteurs de Music Assistant. La file (`active_queue`) ne suffit pas : une enceinte de la maison groupée avec l'autoradio
+ * suit la même. Deux candidats : aucun, plutôt que de commander la mauvaise.
  */
-export const estEnceinte = (enceinte: Enceinte) => (e: EtatHa): boolean => {
+export const enceinteParmi = (enceinte: Enceinte) => (liste: readonly EtatHa[]): EtatHa | undefined => {
   const lettres = (v: unknown) => (typeof v === "string" ? v.toLowerCase().replace(/[^a-z0-9]/g, "") : "");
-  const mac = lettres(enceinte.mac), a = e.attributes ?? {};
-  if (mac && [a.mass_player_id, a.active_queue].some((v) => lettres(v).endsWith(mac))) return true;
-  return a.friendly_name === NOM_ENCEINTE;
+  const mac = lettres(enceinte.mac);
+  const a = (nom: string) => (e: EtatHa) => !!mac && lettres(e.attributes?.[nom]).endsWith(mac);
+  const seul = (l: readonly EtatHa[]) => (l.length === 1 ? l[0] : undefined);
+  const siens = liste.filter(a("mass_player_id"));
+  if (siens.length) return seul(siens);
+  const nommes = liste.filter((e) => e.attributes?.friendly_name === NOM_ENCEINTE);
+  return seul(nommes) ?? seul(nommes.filter(a("active_queue")));
 };
 
 const etatSchema = z.object({ id: z.string().regex(/^[a-z0-9]{1,12}-\d{1,9}$/), quoi: z.enum(QUOI), ms: z.number().int().min(0).max(86_400_000).optional() }).strict();
 const BATTEMENT_MS = 25_000;
 const ETATS_PAR_MINUTE = 120;
-const SONS_A_LA_FOIS = 4;
 
 export function mountEnceinte(router: Router, d: { enceinte: Enceinte; proprietaire: () => string | undefined; encoreAdmis: (appareil: string) => boolean; log: (l: string) => void; battementMs?: number; now?: () => number }): void {
   const now = d.now ?? Date.now;
   let etats: number[] = [];
-  /** Un seul flux d'ordres, et peu de sons à la fois : une reprise ferme le flux d'avant. */
+  /** Un seul flux d'ordres, et un seul son par morceau en main : une reprise ferme le flux d'avant, resté suspendu. */
   let courant: Response | undefined;
-  let sons = 0;
+  const sons = new Map<string, Response>();
   const admis = (req: Request, res: Response): string | undefined => {
     const r = req as Demande;
     res.setHeader("Cache-Control", "no-store");
@@ -71,10 +75,10 @@ export function mountEnceinte(router: Router, d: { enceinte: Enceinte; proprieta
     const octet = /^\d{1,12}$/.test(String(req.params.octet)) ? Number(req.params.octet) : -1;
     const m = octet < 0 ? undefined : d.enceinte.morceau(id, String(req.params.id));
     if (!m) { res.status(404).json({ ok: false, error: "introuvable" }); return; }
-    if (sons >= SONS_A_LA_FOIS) { res.status(429).json({ ok: false, error: "limite" }); return; }
-    sons++;
+    for (const [quoi, avant] of [...sons]) if (quoi === m.id || !d.enceinte.morceau(id, quoi)) { sons.delete(quoi); avant.destroy(); }
+    sons.set(m.id, res);
     const parti = new AbortController();
-    res.on("close", () => { sons--; parti.abort(); });
+    res.on("close", () => { if (sons.get(m.id) === res) sons.delete(m.id); parti.abort(); });
     // La tête attend le premier octet : le type du son n'est connu qu'alors.
     while (!m.total && !m.fini && !parti.signal.aborted) await m.attend(parti.signal);
     if (m.depuis(octet) === undefined) { if (!parti.signal.aborted) res.status(416).json({ ok: false, error: "oublie" }); return; }

@@ -35,7 +35,8 @@ export const macTexte = (m: Buffer): string => [...m].map((o) => o.toString(16).
 export function serveurSlim(reglage: string | undefined, haUrl: string | undefined): { hote: string; port: number } | undefined {
   const r = (reglage ?? "").trim();
   const m = /^([A-Za-z0-9.-]{1,120})(?::(\d{1,5}))?$/.exec(r);
-  if (m) return { hote: m[1], port: m[2] ? Number(m[2]) : PORT_SLIM };
+  const port = m?.[2] ? Number(m[2]) : PORT_SLIM;
+  if (m) return port >= 1 && port <= 65_535 ? { hote: m[1], port } : undefined;
   if (r) return undefined;
   try { return haUrl ? { hote: new URL(haUrl).hostname, port: PORT_SLIM } : undefined; } catch { return undefined; }
 }
@@ -122,6 +123,9 @@ export class Enceinte {
   }
 
   private ouvre(): void {
+    // Une seule liaison : l'autoradio qui revient pendant l'attente d'une relance la remplace.
+    clearTimeout(this.relance);
+    if (this.slim) return;
     const s = this.d.serveur();
     if (!s || !this.appareil) { this.d.log("[enceinte] Music Assistant n'est pas réglé"); return; }
     const slim: Slim = new Slim(s.hote, s.port, macDe(this.appareil), NOM_ENCEINTE, {

@@ -240,8 +240,8 @@ export function parseRoles(json: unknown): Role[] {
     if (role.key_locked !== undefined) {
       // Le rôle verrouillé ne fait rien : ni mur, ni parole, ni commande, ni son, ni second verrou.
       const ferme = roles.find((r) => r.name === role.key_locked)!;
-      if (ferme.wall || ferme.talk || ferme.call.length || ferme.key_locked !== undefined || ferme.phone !== "none" || ferme.vehicle || ferme.geo !== "none" || ferme.son || ferme.bureau)
-        throw new Error(`role "${role.name}": its locked role "${ferme.name}" must not be a wall, talk, call services, set the sound, phone, drive nor see the map`);
+      if (ferme.wall || ferme.talk || ferme.call.length || ferme.key_locked !== undefined || ferme.phone !== "none" || ferme.vehicle || ferme.geo !== "none" || ferme.son || ferme.bureau || ferme.interphone || ferme.enceinte)
+        throw new Error(`role "${role.name}": its locked role "${ferme.name}" must not be a wall, talk, call services, set the sound, open the gate, phone, drive nor see the map`);
     }
     if (role.bureau && role.admin) toutAuPc(role);
     for (const rule of role.call) if (!rule.bare && !rule.entities.length) throw new Error(`role "${role.name}" has a call rule with neither entities nor bare`);

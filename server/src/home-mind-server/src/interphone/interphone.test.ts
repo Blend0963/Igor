@@ -108,7 +108,7 @@ describe("le lanceur du programme", () => {
     expect(f.vus[0].args).toEqual(["-m", "igor_interphone", "ouvrir"]);
     expect(JSON.parse(f.vus[0].entree).terminal).toBe(4321);
     expect(JSON.stringify(f.vus[0].env)).not.toContain("INVENTE");
-    expect(Object.keys(f.vus[0].env).sort()).toEqual(["LANG", "PATH", "PYTHONDONTWRITEBYTECODE", "PYTHONPATH", "TMPDIR"]);
+    expect(Object.keys(f.vus[0].env).sort()).toEqual(["LANG", "PATH", "PYTHONDONTWRITEBYTECODE", "PYTHONPATH", "PYTHONSAFEPATH", "TMPDIR"]);
   });
 
   it("dit « absent » sans programme, « delai » quand il ne répond pas", async () => {

@@ -5,7 +5,7 @@ Le cœur d'Igor. L'écran « Musique » de l'autoradio et son tunnel viennent av
 - **« Autoradio » apparaît parmi les enceintes de Music Assistant** quand la voiture est allumée, et en disparaît trois minutes après l'arrêt. La musique se lance de l'autoradio, ou de Music Assistant à la maison.
 - **Tout passe par le site d'Igor** : l'autoradio n'a besoin ni d'Internet, ni de l'application Deezer, ni d'un accès à Music Assistant. Une coupure de réseau ne perd rien : la musique reprend où elle en était.
 - **En MP3** : environ 140 Mo par heure au plus sur le forfait de la voiture.
-- **L'autoradio ne commande que lui-même**, jamais une enceinte de la maison. Et « Bonne nuit », la voix d'Igor ou un appel à la maison ne touchent pas à la musique de la voiture.
+- **L'autoradio ne commande que lui-même**, jamais une enceinte de la maison, même groupée avec lui. Et « Bonne nuit », la voix d'Igor ou un appel à la maison ne touchent pas à la musique de la voiture.
 - **À faire une fois** : dans Music Assistant, activer le fournisseur « Squeezelite » (déjà le cas si une enceinte de la maison s'en sert) ; dans le fichier des rôles, ajouter `enceinte: true` au rôle de l'autoradio. Si Music Assistant n'est pas sur la machine de Home Assistant : Réglages d'Igor → « Musique : adresse de Music Assistant ».
 - **Ce qui est essayé, et ce qui ne l'est pas** : l'enceinte, face à la vraie bibliothèque que Music Assistant emploie pour ces lecteurs (lecture, enchaînement, pause, volume, arrêt). Pas encore : un vrai Music Assistant, ni la vraie voiture.
 
@@ -20,7 +20,7 @@ Le cœur d'Igor, et une section « Interphone » dans les Réglages d'Igor. Le b
 - **Qui peut ouvrir** : vous au navigateur, votre téléphone et votre PC administrateurs, et un appareil dont le rôle porte `interphone: true` dans le fichier des rôles (à ajouter au rôle de l'autoradio, appairé par vous). Jamais le mur, jamais un PC ordinaire, jamais par la voix ni dans une discussion.
 - **L'identité de l'appairage** (le fichier rendu par l'appairage fait sur place) se dépose une fois ; elle reste sur la machine d'Igor et n'est jamais relue ni affichée. Une identité ne sert qu'à un programme à la fois : une fois déposée, ne l'utilisez plus ailleurs.
 - **Son certificat a une date de fin.** Passé cette date, il faut refaire l'appairage sur place : la bibliothèque ne sait pas le renouveler.
-- Une ouverture à la fois, trois secondes d'écart au moins, et chaque ouverture est notée dans le journal avec son auteur.
+- Une ouverture à la fois, trois secondes d'écart au moins (quinze de plus si l'interphone n'a pas répondu : l'impulsion est peut-être partie), et chaque ouverture est notée dans le journal avec son auteur.
 - **Réseau** : la machine d'Igor sort vers le service sur les ports 443 et 8883. Si le pare-feu bloque le second, « Chercher les platines » marche, mais pas l'ouverture.
 - **À savoir** : la bibliothèque qui parle à l'interphone n'est pas officielle. Si le fabricant change son service, l'ouverture peut cesser de marcher.
 - **Ce qui est essayé, et ce qui ne l'est pas** : le programme et les droits, face à un interphone inventé ; la bibliothèque réelle jusqu'au refus du réseau. Pas encore : une vraie ouverture depuis la machine d'Igor, ni la fabrication de l'image.

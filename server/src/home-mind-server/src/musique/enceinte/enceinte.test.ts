@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { Enceinte, macDe, macTexte, serveurSlim, type OrdreEnceinte } from "./enceinte.js";
 import { Morceau } from "./morceau.js";
 import { cheminDe, lireOrdre } from "./slim.js";
-import { appareilEnceinte, estEnceinte, mountEnceinte } from "./routes.js";
+import { appareilEnceinte, enceinteParmi, mountEnceinte } from "./routes.js";
 
 const defaire: (() => void)[] = [];
 afterEach(() => { for (const f of defaire.splice(0)) f(); });
@@ -68,6 +68,7 @@ describe("Le protocole", () => {
   it("trouve le serveur : le réglage, sinon la machine de Home Assistant", () => {
     expect(serveurSlim("", "http://192.0.2.1:8123")).toEqual({ hote: "192.0.2.1", port: 3483 });
     expect(serveurSlim("ma.exemple:4000", "http://192.0.2.1:8123")).toEqual({ hote: "ma.exemple", port: 4000 });
+    expect(serveurSlim("ma.exemple:99999", undefined)).toBeUndefined();
     expect(serveurSlim("http://x", "http://192.0.2.1")).toBeUndefined();
     expect(serveurSlim(undefined, undefined)).toBeUndefined();
   });
@@ -182,12 +183,53 @@ describe("La porte", () => {
   it("reconnaît son lecteur chez Home Assistant, et lui seul", async () => {
     const m = await maison(), e = m.e();
     e.branche("auto", () => {});
-    const mien = estEnceinte(e), mac = e.mac!;
-    expect(mien({ entity_id: "media_player.x", state: "idle", attributes: { active_queue: mac } } as never)).toBe(true);
-    expect(mien({ entity_id: "media_player.x", state: "idle", attributes: { active_queue: `up${mac.replaceAll(":", "")}` } } as never)).toBe(true);
-    expect(mien({ entity_id: "media_player.x", state: "idle", attributes: { friendly_name: "Salon" } } as never)).toBe(false);
+    const cherche = enceinteParmi(e), mac = e.mac!;
+    const ha = (id: string, attributes: object) => ({ entity_id: `media_player.${id}`, state: "idle", attributes }) as never;
+    const moi = (...l: never[]) => (cherche(l) as { entity_id: string } | undefined)?.entity_id;
+    expect(moi(ha("salon", { friendly_name: "Salon", active_queue: mac }), ha("a", { friendly_name: "Autoradio", active_queue: mac }))).toBe("media_player.a");
+    expect(moi(ha("salon", { friendly_name: "Salon", active_queue: `up${mac.replaceAll(":", "")}` }))).toBeUndefined();
+    expect(moi(ha("a", { friendly_name: "Voiture", mass_player_id: mac }), ha("b", { friendly_name: "Autoradio" }))).toBe("media_player.a");
+    expect(moi(ha("a", { friendly_name: "Autoradio" }), ha("b", { friendly_name: "Autoradio" }))).toBeUndefined();
+    expect(moi(ha("a", { friendly_name: "Autoradio" }), ha("b", { friendly_name: "Autoradio", active_queue: mac }))).toBe("media_player.b");
   });
-
+  it("une seule liaison, même si l'autoradio revient pendant l'attente d'une relance", async () => {
+    const m = await maison(), e = m.e();
+    e.branche("auto", () => {});
+    await jusqua(() => m.recu.length > 0);
+    m.coupe();
+    await jusqua(() => !(e as any).slim);
+    e.branche("auto", () => {});
+    await new Promise((r) => setTimeout(r, 2_300));
+    expect(m.recu.filter((x) => x.nom === "HELO").length).toBe(2);
+  });
+  it("après l'adieu, plus rien n'est gardé et la ligne se ferme", async () => {
+    const m = await maison(), e = m.e();
+    e.branche("auto", () => {});
+    await jusqua(() => m.recu.length > 0);
+    const slim = (e as any).slim;
+    e.coupe();
+    m.envoie("cont", Buffer.alloc(60_000));
+    await new Promise((r) => setTimeout(r, 2_200));
+    expect([slim.tampon.length, slim.prise.destroyed]).toEqual([0, true]);
+  });
+  it("une reprise du même morceau ferme le son d'avant, autant de fois qu'il faut", async () => {
+    const m = await maison({ "/1": (r) => { r.setHeader("Content-Type", "audio/mpeg"); r.write(Buffer.alloc(12 * 1024 * 1024)); } }), e = m.e();
+    const recus: OrdreEnceinte[] = [];
+    e.branche("a", (o) => recus.push(o));
+    const app = express();
+    app.use((q, _r, n) => { Object.assign(q, { role, device: { id: "a", owner: "moi" } }); n(); });
+    mountEnceinte(app, { enceinte: e, proprietaire: () => "moi", encoreAdmis: () => true, log: () => {} });
+    const s = app.listen(0);
+    defaire.push(() => { s.closeAllConnections(); s.close(); });
+    await jusqua(() => m.recu.length > 0);
+    m.strm("s", "3", GET("/1"));
+    await jusqua(() => recus.some((o) => o.t === "jouer"));
+    const id = (recus.find((o) => o.t === "jouer") as { id: string }).id;
+    // Le corps n'est jamais lu : chaque flux reste suspendu, comme celui d'une voiture sortie du réseau.
+    const flux: Response[] = [];
+    for (let i = 0; i < 7; i++) { const r = await fetch(`http://127.0.0.1:${(s.address() as AddressInfo).port}/musique/enceinte/flux/${id}/0`); expect(r.status).toBe(200); flux.push(r); }
+    await expect(flux[0].arrayBuffer()).rejects.toThrow();
+  });
   it("sert les ordres et le son, repris à l'octet près, et refuse le reste", async () => {
     const m = await maison({ "/1": son(Buffer.from("0123456789")) }), e = m.e();
     let dedans = true;

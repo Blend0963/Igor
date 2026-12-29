@@ -29,6 +29,7 @@ import { IDENTITE_MAX, lireIdentite, lireNom, type MagasinInterphone } from "./m
 import type { LanceurInterphone } from "./lanceur.js";
 
 export const INTERPHONE_PAUSE_MS = 3000;
+const INTERPHONE_DOUTE_MS = 15_000;
 export const INTERPHONE_PAR_MINUTE = 10;
 const INTERPHONE_PAR_JOUR = 200;
 /** Le plus grand corps : l'identité et un peu de marge. */
@@ -134,6 +135,8 @@ export function mountInterphone(router: Router, deps: InterphoneDeps, porte: Por
       etat.enCours = false;
       etat.dernier = now();
     }
+    // Sans réponse, l'impulsion est peut-être partie : une seconde refermerait un portail qui s'inverse.
+    if (!r.ok && r.erreur === "delai") etat.dernier += INTERPHONE_DOUTE_MS;
     if (!r.ok) {
       log(`[interphone] ${q.qui} : ouvrir : ${r.erreur}`);
       return erreur(res, 502, r.erreur);

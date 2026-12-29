@@ -16,7 +16,7 @@ let s: Server, base: string;
 beforeAll(() => {
   const ma = new MusicAssistant(ha as never, { MUSIQUE_LECTEUR: "media_player.salon" });
   const app = express();
-  mountMusique(app, "/m", { ma, lecteur: new Lecteur(ma), images: { garder: () => undefined } as never, ha: ha as never, connusSeulement: true, seul: (q) => (q.headers.x ? (x) => x.attributes?.friendly_name === "Autoradio" : undefined) }, () => "qui");
+  mountMusique(app, "/m", { ma, lecteur: new Lecteur(ma), images: { garder: () => undefined } as never, ha: ha as never, connusSeulement: true, seul: (q) => (q.headers.x ? (l) => l.find((x) => x.attributes?.friendly_name === "Autoradio") : undefined) }, () => "qui");
   s = app.listen(0);
   base = `http://127.0.0.1:${(s.address() as AddressInfo).port}/m`;
 });
