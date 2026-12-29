@@ -1,3 +1,21 @@
+## 0.129.0 — Homelab : tout voir, agir, et un terminal pour vos machines
+
+Le cœur d'Igor, l'intégration Home Assistant, le mur et le bureau du portable : mettez tout à jour. L'écran du téléphone vient avec la prochaine version de l'application.
+
+- **La même page Homelab sur le PC, le mur et le téléphone**, dessinée en blocs 3D : chaque sorte de machine a sa forme. Le réseau se lit d'Internet jusqu'aux machines, avec le débit, les échanges et ce qui est à surveiller.
+- **Machines et conteneurs** : vos serveurs, leurs stockages, leur dernière sauvegarde, vos conteneurs rangés par pile, avec ceux qui redémarrent sans cesse ou manquent de mémoire.
+- **« Tout mettre à jour »** pour les conteneurs : Igor demande d'abord un instantané de la machine qui les porte. Il ne le dit créé que s'il a pu le vérifier ; s'il échoue, rien n'est installé.
+- **DNS** : suspendre AdGuard quelques minutes, autoriser ou bloquer un domaine. La pause est tenue par AdGuard lui-même : elle s'arrête à l'heure, même si Igor est éteint.
+- **Règles** : qui peut joindre qui, réseau par réseau. Au moindre doute, la case dit « Inconnu » plutôt que de se tromper.
+- **Une machine ajoutée se voit** : une nouvelle machine virtuelle, un nouveau conteneur ou un appareil inconnu est signalé jusqu'à ce que vous l'enregistriez.
+- **Un terminal sur le PC** (Super + Maj + Entrée, ou depuis une machine de la page Homelab) : un onglet par machine, les fichiers du dossier où vous êtes en dessous, qui suivent vos déplacements, et des gestes selon le dossier.
+- **Igor aide à côté du terminal, sans aucun accès à vos machines** : il propose une commande, vous l'envoyez vous-même. Il ne voit que la sortie que vous joignez, montrée telle qu'elle part, mots de passe et clés reconnus masqués. Un secret d'une forme inconnue peut échapper au masque : relisez.
+- **Ce que vous pouvez faire est réservé** au PC administrateur et au téléphone du propriétaire d'Igor. Le mur montre, il ne commande pas les mises à jour, le DNS ni les réseaux. Ce qui coupe demande toujours une confirmation.
+- **À faire une fois, dans Home Assistant** : activer les capteurs de stockage, de sauvegarde et le bouton d'instantané de Proxmox (droit `VM.Snapshot`) ; pour OPNsense, une règle par réseau à couper et les capteurs de débit ; les capteurs de Portainer. Sans eux, la page marche et masque ce qui manque.
+- **À savoir** : le tableau des règles demande OPNsense 26.1 ou plus récent. Avant, OPNsense ne donne pas toutes ses règles et tout reste « Inconnu ».
+- **À faire une fois, sur le PC** : `igor.poste.enable = true;` et vos machines, dans la configuration NixOS ou par « + » à l'écran ; vos clés SSH restent sur le PC. Tout est dans `bureau/README.md`.
+- **Ce qui est essayé, et ce qui ne l'est pas** : les pages face à une maison inventée ; le terminal avec une vraie connexion SSH, en local. Pas encore : vos vrais Proxmox, Portainer, AdGuard et OPNsense, le terminal dans votre Hyprland, ni une clé protégée par une phrase secrète.
+
 ## 0.128.0 — La voiture devient une enceinte de Music Assistant
 
 Le cœur d'Igor. L'écran « Musique » de l'autoradio et son tunnel viennent avec la prochaine version de l'application.
