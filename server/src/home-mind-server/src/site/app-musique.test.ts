@@ -55,7 +55,9 @@ describe("la musique par un appareil signé", () => {
 
   it("les derniers écoutés : l'ordre demandé à Music Assistant", async () => {
     const pc = await b.device("pc", "PC", "alice");
-    expect((await pc("GET", "/musique/lecteur/bibliotheque?type=track&recents=1")).status).toBe(200);
+    // `recents: true` dit à l'application que l'ordre est bien celui-là : un cœur d'avant ne le dit pas.
+    expect(await (await pc("GET", "/musique/lecteur/bibliotheque?type=track&recents=1")).json()).toMatchObject({ recents: true });
+    expect(await (await pc("GET", "/musique/lecteur/bibliotheque?type=track")).json()).not.toHaveProperty("recents");
     expect(ha.appels.find((a) => a.service === "get_library")?.data).toMatchObject({ media_type: "track", order_by: "last_played_desc" });
   });
 

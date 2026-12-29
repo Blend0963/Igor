@@ -226,7 +226,8 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
       const elements = await deps.ma.bibliotheque(type, { favori: req.query.favori === "1", ...(q ? { recherche: q } : {}), ...(req.query.recents === "1" ? { ordre: "last_played_desc" } : {}), limite: 30 });
       const vus = elements.map((e) => pourEcran(e, deps.images));
       deps.images.preparer(vus.map((e) => e.image));
-      res.json({ type, elements: vus });
+      // Dit que le tri a bien eu lieu : une application ne montre « Écoutés récemment » qu'à cette condition.
+      res.json({ type, ...(req.query.recents === "1" ? { recents: true } : {}), elements: vus });
     } catch (e) { echec(res, e); }
   });
 

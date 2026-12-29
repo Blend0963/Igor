@@ -1,3 +1,11 @@
+## 0.130.0 — Musique : ouvrir une playlist, et ce que vous avez écouté
+
+Cette version prépare la nouvelle page Musique de l'autoradio et du téléphone, qui vient avec la prochaine version de l'application. Mettez Igor à jour d'abord : sans lui, la page marche, mais une playlist se lance sans montrer ses titres et « Écoutés récemment » n'apparaît pas.
+
+- **Une playlist, un album ou un artiste s'ouvre** : Igor donne la liste des titres, à écouter un par un, dans l'ordre ou en aléatoire.
+- **« Écoutés récemment »** : les derniers titres joués, dans l'ordre où Music Assistant les a notés.
+- **Ce qui est essayé, et ce qui ne l'est pas** : les réponses d'un Music Assistant imité. Pas encore : le vôtre, avec vos playlists.
+
 ## 0.129.0 — Homelab : tout voir, agir, et un terminal pour vos machines
 
 Le cœur d'Igor, l'intégration Home Assistant, le mur et le bureau du portable : mettez tout à jour. L'écran du téléphone vient avec la prochaine version de l'application.
