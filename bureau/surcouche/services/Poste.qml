@@ -34,7 +34,10 @@ Singleton {
 
     property string _precedent: ""
     property string _vu: ""
-    onNomChanged: { if (_vu !== "" && _vu !== nom) _precedent = _vu; _vu = nom; if (["fichier", "confirmer", "retirer"].indexOf(droite) >= 0) droite = "machine"; empreinte = null; sortie = null; }
+    // Un autre onglet : rien de ce qui se préparait pour le précédent ne peut tomber sur celui-ci.
+    onNomChanged: { if (_vu !== "" && _vu !== nom) _precedent = _vu; _vu = nom; if (["fichier", "confirmer", "retirer"].indexOf(droite) >= 0) droite = "machine"; empreinte = null; sortie = null; aConfirmer = null; fichiers = null; choisi = null; apercu = null; }
+    readonly property string cible: Regles.cible(etat)
+    onCibleChanged: if (aConfirmer && aConfirmer.cible !== cible) renoncer()
 
     // Ce que montre la colonne de droite : "machine", "igor", "formulaire", "fichier", "confirmer", "retirer".
     property string droite: "machine"
@@ -94,8 +97,16 @@ Singleton {
         versEspace();
         Quickshell.execDetached(["igor-poste", "terminal"]);      // une seule fenêtre : déjà là, la commande s'arrête d'elle-même
     }
-    // Un nom venu d'une page ou de la liste. Inconnu : aucune connexion, le formulaire avec ce nom.
-    function demander(n) { if (!la) return; montrer(); ouvrir(n); }
+    // Un nom venu d'une page. Inconnu : aucune connexion, le formulaire avec ce nom. L'espace déjà sous les yeux : la page ne
+    // change pas d'onglet et ne prend pas le clavier à la place de la personne, elle propose.
+    property string proposition: ""
+    function demander(n) {
+        if (!la || (vue && n === nom)) return;
+        if (vue) { proposition = n; oubliProposition.restart(); return; }
+        montrer(); ouvrir(n);
+    }
+    function accepterProposition() { var n = proposition; proposition = ""; if (n !== "") ouvrir(n); }
+    Timer { id: oubliProposition; interval: 30000; onTriggered: poste.proposition = "" }
     function ouvrir(n) {
         appel("ouvrir", { nom: n }, o => {
             if (o.ok) { if (droite !== "igor") droite = "machine"; versTerminal(); }
@@ -148,11 +159,11 @@ Singleton {
     function retirer() { geste("machine_retirer", { nom: nom }); droite = "machine"; }
 
     // ----- les fichiers, sous le terminal : ils suivent « cd » -----
-    property var fichiers: null          // {chemin, chez, entrees, tronque, gestes}
+    property var fichiers: null          // {nom (la machine), chemin, chez, entrees, tronque, gestes}
     property string erreurFichiers: ""
     property string tri: "Nom"
     readonly property var entrees: fichiers ? Regles.trier(fichiers.entrees, tri) : []
-    readonly property var gestes: fichiers && ouverte ? fichiers.gestes : []
+    readonly property var gestes: fichiers && fichiers.nom === nom && ouverte ? fichiers.gestes : []
     readonly property string repere: !actif ? "" : [nom, actif.lien, actif.dossier || "", actif.derniere ? actif.derniere.rang : 0].join("\n")
     property string _ici: ""
     property var _lecture: null
@@ -167,61 +178,75 @@ Singleton {
         if (Theme.demo) return;
         if (_lecture) { _lecture.abandonner(); _lecture = null; }
         if (!ouverte) { fichiers = null; erreurFichiers = ""; return; }
-        _lecture = appel("fichiers", Object.assign({ nom: nom }, chemin ? { chemin: chemin } : {}), o => {
+        var n = nom;
+        _lecture = appel("fichiers", Object.assign({ nom: n }, chemin ? { chemin: chemin } : {}), o => {
             poste._lecture = null;
+            if (n !== nom) return;
             erreurFichiers = o.ok ? "" : Regles.phrase(o.erreur);
-            if (o.ok) fichiers = o; else if (!chemin) fichiers = null;
+            if (o.ok) fichiers = Object.assign({}, o, { nom: n }); else if (!chemin) fichiers = null;
         });
     }
     // Un dossier choisi : la liste y va, et « cd » s'écrit à l'invite si elle est libre (à envoyer d'Entrée).
     function aller(chemin) {
+        if (!fichiers || fichiers.nom !== nom) return;
         lireFichiers(chemin);
         if (actif && actif.etat === "invite") appel("cd", { nom: nom, chemin: chemin }, o => { if (o.ok) versTerminal(); });
     }
-    property var choisi: null            // l'entrée montrée à droite, avec son chemin
+    property var choisi: null            // l'entrée montrée à droite, avec son chemin et sa machine
     property var apercu: null
     function choisir(e) {
-        if (!fichiers || !e.utilisable) return;
+        if (!fichiers || fichiers.nom !== nom || !e.utilisable) return;
         var c = Regles.joindre(fichiers.chemin, e.nom);
         if (e.dossier) { aller(c); return; }
-        choisi = Object.assign({ chemin: c }, e); apercu = null; droite = "fichier";
-        appel("apercu", { nom: nom, chemin: c }, o => { if (choisi && choisi.chemin === c) apercu = o.ok ? o : { texte: null, erreur: Regles.phrase(o.erreur) }; });
+        var n = nom;
+        choisi = Object.assign({}, e, { chemin: c, machine: n }); apercu = null; droite = "fichier";
+        appel("apercu", { nom: n, chemin: c }, o => { if (choisi && choisi.chemin === c && choisi.machine === n) apercu = o.ok ? o : { texte: null, erreur: Regles.phrase(o.erreur) }; });
     }
-    function editer() { geste("editer", { nom: nom, chemin: choisi.chemin }, versTerminal); }
-    function supprimer() { geste("supprimer", { nom: nom, chemin: choisi.chemin }, versTerminal); }
+    readonly property bool choisiIci: choisi !== null && choisi.machine === nom
+    function editer() { if (choisiIci) geste("editer", { nom: choisi.machine, chemin: choisi.chemin }, versTerminal); }
+    function supprimer() { if (choisiIci) _ecrire({ nom: choisi.machine, texte: "", chemin: choisi.chemin, etape: false }, false); }
     property var transfert: null         // {sens, nom, part}
     property var _transport: null
-    function _transferer(commande, chemin, titre) {
+    function _transferer(commande, n, chemin, titre) {
         if (transfert) return;
         transfert = { sens: commande, nom: titre, part: -1 };
-        _transport = appel(commande, { nom: nom, chemin: chemin }, o => {
+        _transport = appel(commande, { nom: n, chemin: chemin }, o => {
             poste._transport = null; transfert = null;
-            if (o.ok) { dire(commande === "recevoir" ? o.nom + " : enregistré dans " + o.dossier : o.nom + " : envoyé"); if (commande === "envoyer" && fichiers) lireFichiers(fichiers.chemin); }
+            if (o.ok) { dire(commande === "recevoir" ? o.nom + " : enregistré dans " + o.dossier : o.nom + " : envoyé"); if (commande === "envoyer" && fichiers && fichiers.nom === n) lireFichiers(fichiers.chemin); }
             else if (o.erreur !== "annule") dire(Regles.phrase(o.erreur));
         }, o => { if (transfert && o.total > 0) transfert = Object.assign({}, transfert, { part: o.fait / o.total }); });
     }
-    function telecharger() { _transferer("recevoir", choisi.chemin, choisi.nom); }
-    function envoyer() { if (fichiers) _transferer("envoyer", fichiers.chemin, "Envoi"); }
+    function telecharger() { if (choisiIci) _transferer("recevoir", choisi.machine, choisi.chemin, choisi.nom); }
+    function envoyer() { if (fichiers && fichiers.nom === nom) _transferer("envoyer", fichiers.nom, fichiers.chemin, "Envoi"); }
     function annuler() { if (_transport) _transport.abandonner(); _transport = null; transfert = null; }
 
     // ----- écrire à l'invite : jamais envoyé d'ici, la personne appuie sur Entrée -----
-    property var aConfirmer: null        // {texte, etape, instantane}
+    // La question d'une commande risquée. Elle garde SA machine : la réponse n'écrit jamais ailleurs, et une question remplacée,
+    // refusée ou dont l'onglet a changé ne s'écrit plus, même si l'instantané demandé pour elle finit après.
+    property var aConfirmer: null        // {jeton, cible, nom, texte, etape, chemin (« Supprimer »), retour}
+    property int _jeton: 0
     property bool instantaneEnCours: false
-    function ecrire(texte, etape, confirme) {
-        var n = nom, rang = actif && actif.derniere ? actif.derniere.rang : 0;
-        appel("ecrire", { nom: n, texte: texte, confirme: confirme === true }, o => {
-            if (o.ok) { if (etape) ecrites = Object.assign({}, ecrites, { [n + "\n" + texte]: rang }); versTerminal(); }
-            else if (o.erreur === "a_confirmer") { aConfirmer = { texte: texte, etape: etape === true, retour: droite }; droite = "confirmer"; }
-            else dire(Regles.phrase(o.erreur), texte);
+    function ecrire(texte, etape) { _ecrire({ nom: nom, texte: texte, etape: etape === true }, false); }
+    function _ecrire(d, confirme) {
+        var o1 = _onglet(d.nom), rang = o1 && o1.derniere ? o1.derniere.rang : 0;
+        appel(d.chemin ? "supprimer" : "ecrire", Object.assign({ nom: d.nom, confirme: confirme === true }, d.chemin ? { chemin: d.chemin } : { texte: d.texte }), o => {
+            if (o.ok) { if (d.etape) ecrites = Object.assign({}, ecrites, { [d.nom + "\n" + d.texte]: rang }); if (d.nom === nom) versTerminal(); }
+            else if (d.nom !== nom) dire("Commande non écrite : autre onglet en vue");
+            else if (o.erreur === "a_confirmer") { aConfirmer = { jeton: ++_jeton, cible: cible, nom: d.nom, texte: o.texte || d.texte, etape: d.etape, chemin: d.chemin || "", retour: droite === "confirmer" ? "machine" : droite }; droite = "confirmer"; }
+            else dire(Regles.phrase(o.erreur), d.texte);
         });
     }
-    function confirmer() { var c = aConfirmer; droite = c.retour; aConfirmer = null; ecrire(c.texte, c.etape, true); }
-    function renoncer() { droite = aConfirmer ? aConfirmer.retour : "machine"; aConfirmer = null; }
+    function confirmer() { var c = aConfirmer; if (!c) return; droite = c.retour; aConfirmer = null; if (c.cible === cible) _ecrire(c, true); else dire("Commande non écrite : autre onglet en vue"); }
+    function renoncer() { if (droite === "confirmer") droite = aConfirmer ? aConfirmer.retour : "machine"; aConfirmer = null; }
     function instantaneEtEcrire() {
+        var c = aConfirmer;
+        if (!c || instantaneEnCours) return;
         instantaneEnCours = true;
-        Igor.demande({ commande: "terminal", quoi: "instantane", machine: nom }, null, o => {
+        Igor.demande({ commande: "terminal", quoi: "instantane", machine: c.nom }, null, o => {
             instantaneEnCours = false;
-            if (!o.ok) dire(o.erreur === "annule" ? "Annulé" : Regles.phrase(o.erreur)); else if (aConfirmer) confirmer();
+            if (!o.ok) dire(o.erreur === "annule" ? "Annulé" : Regles.phrase(o.erreur));
+            else if (Regles.memeDemande(c, aConfirmer, cible)) confirmer();
+            else dire("Instantané créé, commande non écrite");
         }, 120000);
     }
     property var ecrites: ({})
@@ -233,12 +258,15 @@ Singleton {
     property bool attend: false
     property var sortie: null            // la sortie jointe, telle qu'elle partira
     function _ajouter(n, tour) { conversations = Object.assign({}, conversations, { [n]: (conversations[n] || []).concat([tour]).slice(-40) }); }
-    function joindre() { geste("sortie", { nom: nom }, o => { sortie = o; }); }
+    function joindre() { var n = nom; geste("sortie", { nom: n }, o => { if (n === nom) sortie = o; }); }
+    function accorderSortie() { if (sortie) sortie = Object.assign({}, sortie, { accord: true }); }
     function demanderAIgor(question) {
         if (attend || question.trim() === "") return;
-        var n = nom, s = sortie && !sortie.confidentielle ? sortie : null, avant = Regles.fil(tours);
+        var n = nom, s = Regles.joignable(sortie) ? sortie : null, avant = Regles.fil(tours);
         _ajouter(n, { moi: true, texte: question, sortie: s, etapes: [] });
-        sortie = null; attend = true;
+        // Une sortie sans accord ne part pas : elle reste là, et cela se dit.
+        if (s || !sortie || !sortie.inconnue) sortie = null; else dire("Question envoyée sans la sortie");
+        attend = true;
         Igor.demande({ commande: "terminal", quoi: "aide", question: question.slice(0, 1000), machine: actif.titre, systeme: actif.systeme || (actif.genre === "freebsd" ? "FreeBSD" : "Linux"),
             sorties: s ? [{ commande: s.commande || "", texte: s.texte }] : [], fil: avant }, null, o => {
             attend = false;

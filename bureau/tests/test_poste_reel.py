@@ -273,7 +273,11 @@ def test_csh_d_un_freebsd(banc):
         b.jusqua("serveur-1", dossier=f"{b.serveur}/{n}")
         b.commande("serveur-1", "cd ..")
     b.commande("serveur-1", "echo bonjour")
-    assert b.dire("sortie", nom="serveur-1")["texte"] == "bonjour"
+    s = b.dire("sortie", nom="serveur-1")                     # csh ne dit pas la commande : la sortie attend un accord
+    assert (s["texte"], s["commande"], s["inconnue"]) == ("bonjour", None, True)
+    (b.serveur / ".env").write_text("CLE=x\n")
+    b.commande("serveur-1", "cat .env")
+    assert b.dire("sortie", nom="serveur-1")["confidentielle"] is True
 
 
 @pytest.mark.skipif(not shutil.which("tcsh"), reason="tcsh absent")
@@ -286,3 +290,148 @@ def test_sans_suivi_les_fichiers_partent_du_dossier_personnel_et_ecrire_refuse(b
     assert o["etat"] == "inconnu" and o["dossier"] is None
     assert b.dire("fichiers", nom="serveur-1")["chemin"] == str(b.serveur)
     assert b.dire("ecrire", nom="serveur-1", texte="ls")["erreur"] == "invite_inconnue"
+
+
+# ----- la relecture de sécurité -----
+
+def invite(b, nom="serveur-1"):
+    """La dernière ligne de la case : l'invite et ce qui y est écrit."""
+    return ([""] + [l for l in b.ecran(nom).splitlines() if l.strip()])[-1]
+
+
+def test_une_commande_tue_par_l_historique_ne_se_joint_pas_d_elle_meme(banc):
+    b = banc()
+    (b.serveur / ".profile").write_text("HISTCONTROL=ignoreboth\n")
+    (b.serveur / ".env").write_text("la phrase est tres secrete\n")
+    connaitre(b)
+    for ligne in ("cat .env", "cat .env", " cat .env"):
+        b.commande("serveur-1", ligne)
+        s = b.dire("sortie", nom="serveur-1")
+        assert (s["confidentielle"], s["texte"]) == (True, ""), ligne
+    b.commande("serveur-1", "echo un")
+    assert b.dire("sortie", nom="serveur-1")["inconnue"] is False
+    b.commande("serveur-1", "echo un")
+    s = b.dire("sortie", nom="serveur-1")
+    assert (s["inconnue"], s["commande"], s["texte"]) == (True, None, "un")
+    b.commande("serveur-1", "set +o history")
+    b.commande("serveur-1", "cat .env")
+    assert b.dire("sortie", nom="serveur-1")["confidentielle"] is True
+
+
+def test_une_case_qui_disparait_coupe_l_ecriture_dans_les_deux(banc):
+    b = banc()
+    connaitre(b)
+    for n in ("serveur-2", "serveur-1"):
+        b.dire("ouvrir", nom=n)
+        b.jusqua(n, lien="ouverte", etat="invite")
+    synchro = lambda: b.tmux("show-options", "-wv", "-t", b.case("serveur-1"), "synchronize-panes").strip()
+    assert b.dire("diviser", nom="serveur-2") == {"ok": True} and b.dire("ensemble", actif=True) == {"ok": True}
+    assert synchro() == "on"
+    b.tmux("kill-pane", "-t", b.case("serveur-2"))
+    attendre(lambda: b.etat()["deux"] is None, quoi="la case disparue")
+    attendre(lambda: synchro() != "on", quoi="synchronize-panes coupé")
+    # Et même s'il était resté (réglé à la main) : diviser repart de zéro.
+    b.tmux("set-option", "-w", "-t", b.case("serveur-1"), "synchronize-panes", "on")
+    assert b.dire("diviser", nom="serveur-2") == {"ok": True}
+    b.jusqua("serveur-2", lien="ouverte", etat="invite")
+    time.sleep(0.5)
+    b.taper("serveur-1", "-l", "echo coucou")
+    attendre(lambda: "coucou" in b.ecran("serveur-1"), quoi="la frappe")
+    time.sleep(0.4)
+    assert b.etat()["ensemble"] is False and "coucou" not in b.ecran("serveur-2")
+
+
+def test_aucun_menu_de_tmux_sous_la_souris(banc):
+    b = banc()
+    touches = b.tmux("list-keys", "-T", "root")
+    assert "WheelUpPane" in touches and "MouseDrag1Pane" in touches
+    assert not [l for l in touches.splitlines() if any(m in l for m in ("menu", "kill-", "respawn", "split-window", "new-window", "new-pane", "break-pane", "swap-pane", "move-pane", "MouseDown3", "rename"))]
+    assert b.tmux("list-keys", "-T", "prefix").strip() == ""
+
+
+def test_ecrire_ramene_d_abord_en_bas_du_terminal(banc):
+    b = banc()
+    connaitre(b)
+    b.dire("ouvrir", nom="serveur-2")
+    b.jusqua("serveur-2", lien="ouverte", etat="invite")
+    b.dire("ouvrir", nom="serveur-1")
+    for texte in ("ls -l", "echo quand rm /srv/quotas"):
+        b.commande("serveur-1", "seq 1 100")
+        b.tmux("copy-mode", "-e", "-t", b.case("serveur-1"))
+        assert b.dire("ecrire", nom="serveur-1", texte=texte) == {"ok": True}
+        attendre(lambda: invite(b).endswith("# " + texte) or invite(b).endswith("$ " + texte), quoi=texte)
+        assert b.tmux("display-message", "-p", "-t", b.case("serveur-1"), "#{pane_in_mode}").strip() == "0"
+        b.taper("serveur-1", "C-c")
+        time.sleep(0.4)
+    # « Écrire dans les deux » : les deux cases.
+    b.dire("diviser", nom="serveur-2")
+    b.dire("ensemble", actif=True)
+    b.tmux("copy-mode", "-t", b.case("serveur-2"))
+    assert b.dire("ecrire", nom="serveur-1", texte="echo quota") == {"ok": True}
+    for n in ("serveur-1", "serveur-2"):
+        attendre(lambda: invite(b, n).endswith(" echo quota"), quoi=n)
+
+
+def test_ce_qui_est_tape_d_avance_ne_se_colle_pas_a_la_commande(banc):
+    b = banc()
+    connaitre(b)
+
+    def d_avance(ligne):
+        b.taper("serveur-1", "-l", ligne)
+        b.taper("serveur-1", "Enter")
+        b.jusqua("serveur-1", etat="occupe")
+        time.sleep(0.4)
+        b.taper("serveur-1", "-l", "rm -rf /srv/x")
+        b.jusqua("serveur-1", etat="invite")
+        time.sleep(0.6)
+        return b.dire("ecrire", nom="serveur-1", texte="ls -l")
+    # Affiché : c'est la ligne de la personne, on n'y touche pas.
+    assert d_avance("sleep 1.5")["erreur"] == "ligne_occupee" and invite(b).endswith("rm -rf /srv/x")
+    b.taper("serveur-1", "C-c")
+    time.sleep(0.5)
+    # Tapé pendant qu'un programme cachait la frappe (un mot de passe) : effacé avant d'écrire.
+    assert d_avance("stty -echo; sleep 1.5; stty echo") == {"ok": True}
+    attendre(lambda: invite(b).endswith("# ls -l") or invite(b).endswith("$ ls -l"), quoi="la commande seule")
+    # Une sortie sans retour à la ligne n'est pas une frappe.
+    b.taper("serveur-1", "C-c")
+    b.commande("serveur-1", "printf fini")
+    time.sleep(0.6)
+    assert b.dire("ecrire", nom="serveur-1", texte="ls -l") == {"ok": True}
+
+
+def test_un_tilde_ne_coupe_pas_la_connexion(banc):
+    b = banc()
+    connaitre(b)
+    b.taper("serveur-1", "Enter")
+    time.sleep(0.8)
+    assert b.dire("ecrire", nom="serveur-1", texte="~. ") == {"ok": True}
+    time.sleep(1.2)
+    assert b.onglet("serveur-1")["lien"] == "ouverte" and invite(b).rstrip().endswith("~.")
+
+
+def test_deux_noms_pour_une_meme_adresse_ont_chacun_leur_connexion(banc):
+    b = banc()
+    connaitre(b)
+    b.dire("ouvrir", nom="serveur-2")
+    b.jusqua("serveur-2", lien="ouverte", etat="invite")
+    b.taper("serveur-1", "-l", "sleep 60")
+    b.taper("serveur-1", "Enter")
+    b.jusqua("serveur-1", etat="occupe")
+    assert b.dire("fermer", nom="serveur-2") == {"ok": True}
+    time.sleep(2.5)
+    assert (b.onglet("serveur-1")["lien"], b.onglet("serveur-1")["etat"]) == ("ouverte", "occupe")
+
+
+def test_un_nom_de_fichier_n_est_pas_une_commande_risquee(banc):
+    b = banc()
+    connaitre(b)
+    for n in ("reboot.log", "passwd", "nft", "halt"):
+        for geste in ("cd", "editer"):
+            time.sleep(0.4)
+            assert b.dire(geste, nom="serveur-1", chemin=str(b.serveur / n)) == {"ok": True}, (geste, n)
+            b.taper("serveur-1", "C-c")
+    # « rm » : la question, avec la ligne exacte ; puis elle s'écrit.
+    time.sleep(0.4)
+    assert b.dire("supprimer", nom="serveur-1", chemin=str(b.serveur / "passwd")) == {"ok": False, "erreur": "a_confirmer", "texte": "rm passwd"}
+    assert b.dire("supprimer", nom="serveur-1", chemin=str(b.serveur / "passwd"), confirme=True) == {"ok": True}
+    attendre(lambda: invite(b).endswith(" rm passwd"), quoi="rm")

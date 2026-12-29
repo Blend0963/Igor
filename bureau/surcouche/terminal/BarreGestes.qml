@@ -11,7 +11,7 @@ Item {
         x: 14
         anchors.verticalCenter: parent.verticalCenter
         spacing: 10
-        visible: Poste.avis === "" && !Poste.transfert
+        visible: Poste.avis === "" && Poste.proposition === "" && !Poste.transfert
         // Ceux qui tiennent, en entier.
         Repeater {
             model: Poste.gestes
@@ -33,6 +33,16 @@ Item {
         visible: Poste.avis !== "" && !Poste.transfert
         Texte { anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, barre.width - 36 - (copie.visible ? copie.width + 14 : 0)); text: Poste.avis }
         Bouton { id: copie; visible: Poste.aCopier !== ""; petit: true; hauteur: 34; texte: "Copier la commande"; onActive: Poste.copier() }
+    }
+    // Une page demande une machine alors que le terminal est déjà en vue.
+    Row {
+        x: 18
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 14
+        visible: Poste.proposition !== "" && Poste.avis === "" && !Poste.transfert
+        Texte { anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, barre.width - 240); text: "Terminal demandé : " + Poste.proposition }
+        Bouton { petit: true; hauteur: 34; texte: "Ouvrir"; onActive: Poste.accepterProposition() }
+        Bouton { petit: true; hauteur: 34; texte: "Annuler"; onActive: Poste.proposition = "" }
     }
     Item {
         anchors.fill: parent; anchors.leftMargin: 18; anchors.rightMargin: 14

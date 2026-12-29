@@ -4,9 +4,10 @@ Une connexion = une demande : UNE ligne JSON `{"commande": …}`, puis des ligne
 commandes est dans poste.py. Le service d'Igor ne voit pas ce dossier (nixos/service.nix).
 
 ELLE N'ÉCOUTE QUE LA SURCOUCHE : le noyau dit quel processus appelle (SO_PEERCRED), et son programme (/proc/<pid>/exe) doit
-être le Quickshell posé par NixOS (IGOR_POSTE_SURCOUCHE). La fenêtre des pages, le service d'Igor ou un script n'obtiennent
-rien ; sans ce réglage, personne. Limite, franchement : un programme hostile de la même session peut lancer lui-même un
-Quickshell. Cela ferme la porte aux nôtres, pas à un compte déjà pris (qui, de toute façon, lancerait `ssh`)."""
+être le Quickshell posé par NixOS (IGOR_POSTE_SURCOUCHE). La fenêtre des pages et le service d'Igor sont refusés ;
+sans ce réglage, tout le monde. Limite, franchement : c'est une barrière contre l'erreur, pas contre un programme hostile de la
+même session. Il peut lancer lui-même un Quickshell, ou se connecter puis se changer en Quickshell (`exec`) avant qu'on le
+regarde. Un compte déjà pris n'a de toute façon pas besoin de nous : il lancerait `ssh`."""
 import json
 import os
 import select

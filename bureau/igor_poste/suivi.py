@@ -26,6 +26,7 @@ COMMANDE_MAX = 500
 POSE_S = 0.4            # l'invite finit de se dessiner ; au-delà, ce qui s'affiche est ce qu'on tape
 ECHO_S = 2.0            # ce que nous avons écrit met ce temps au plus à revenir de la machine
 LIGNES_MAX = 2000
+SAISIE_MAX = 16 * 1024
 
 # Ce que lit bash au lieu de ~/.bashrc : d'abord ce que lirait un shell de connexion, puis les crochets.
 _BASH = r"""unset IGOR_RC
@@ -172,7 +173,7 @@ class Suivi:
         self._horloge = horloge
         self.etat = "inconnu"           # "inconnu" (aucun suivi), "invite" (elle attend), "occupe" (un programme tient le terminal)
         self.dossier = None             # le dossier annoncé, chemin absolu
-        self.derniere = None            # {"commande"|None, "code"|None, "brut", "tronquee", "plein"}
+        self.derniere = None            # {"commande"|None, "code"|None, "vue", "brut", "tronquee", "plein"}
         self.rang = 0                   # une commande de plus
         self._reste = b""
         self._dossier_dit = None
@@ -180,6 +181,8 @@ class Suivi:
         self._frappe = False
         self._notre_a = None
         self._sortie, self._coupe, self._plein, self._commande = bytearray(), False, False, None
+        self._avance = ""               # la fin de la sortie d'avant, sans retour à la ligne : peut-être une frappe d'avance
+        self._ligne, self._vue, self._repos = bytearray(), "", None      # ce que l'écran montre de l'invite au départ de la commande
 
     def recevoir(self, brut: bytes) -> bool:
         """Rend vrai si ce qu'on montre a changé (dossier, état, dernière commande)."""
@@ -214,8 +217,13 @@ class Suivi:
                 self._coupe = True
         elif self.etat == "invite":
             maintenant = self._horloge()
-            if maintenant - self._invite_a > POSE_S and not (self._notre_a is not None and maintenant - self._notre_a <= ECHO_S):
-                self._frappe = True
+            pose = maintenant - self._invite_a > POSE_S and not (self._notre_a is not None and maintenant - self._notre_a <= ECHO_S)
+            if pose and self._repos is None:
+                self._repos = texte_de_sortie(bytes(self._ligne)).rpartition("\n")[2]
+            self._ligne += morceau
+            del self._ligne[:-SAISIE_MAX]
+            if pose:                    # une ligne redessinée telle quelle (la case a changé de taille) n'est pas une frappe
+                self._frappe = texte_de_sortie(bytes(self._ligne)).rpartition("\n")[2] != self._repos
 
     def _sequence(self, corps: bytes) -> None:
         genre, _, reste = corps.partition(b";")
@@ -238,27 +246,36 @@ class Suivi:
         if suite != marque and not suite.startswith(marque + ";"):
             return                      # une séquence d'ailleurs (un fichier affiché, un autre shell) : elle ne compte pas
         suite = suite[len(marque) + 1:]
-        if lettre == "D" and self.etat == "occupe":
-            self.derniere = {"commande": self._commande, "code": code, "brut": bytes(self._sortie), "tronquee": self._coupe, "plein": self._plein}
+        if lettre == "D" and self.etat != "occupe":
+            self._avance = ""
+        elif lettre == "D":
+            self.derniere = {"commande": self._commande, "vue": self._vue, "code": code, "brut": bytes(self._sortie), "tronquee": self._coupe, "plein": self._plein}
             self.rang += 1
+            self._avance = texte_de_sortie(bytes(self._sortie[-4096:]) + b"|").rpartition("\n")[2][:-1].strip()
             self._sortie = bytearray()
         elif lettre == "A":
             if self._dossier_dit and chemin_dit(self._dossier_dit):
                 self.dossier = self._dossier_dit
             self.etat, self._invite_a, self._frappe, self._notre_a = "invite", self._horloge(), False, None
+            self._ligne, self._repos = bytearray(), None
         elif lettre == "C":
             dit = suite[4:].strip() if suite.startswith("cmd=") else ""
             self._commande = texte_net(dit, COMMANDE_MAX) or None
+            # Répétée, précédée d'une espace, historique coupé, csh : le shell ne la dit pas. L'écran l'a montrée, après l'invite.
+            self._vue = texte_de_sortie(bytes(self._ligne))
             self._sortie, self._coupe, self._plein = bytearray(), False, False
             self.etat = "occupe"
 
     @property
     def ligne(self) -> str:
         """La ligne de l'invite : "vide", "notre" (ce que nous y avons écrit, intact) ou "saisie" (la personne tape)."""
-        return "saisie" if self._frappe else "notre" if self._notre_a is not None else "vide"
+        if self._frappe or self._notre_a is not None:
+            return "saisie" if self._frappe else "notre"
+        # Tapé pendant la commande : montré à la fin de sa sortie, puis de nouveau après l'invite.
+        return "saisie" if self._avance and texte_de_sortie(bytes(self._ligne)).endswith(self._avance) else "vide"
 
     def ecrit(self) -> None:
-        self._notre_a, self._frappe = self._horloge(), False
+        self._notre_a, self._frappe, self._repos = self._horloge(), False, None
 
     def perdre(self) -> None:
         """Une partie de la sortie nous a échappé : on ne sait plus si l'invite attend."""

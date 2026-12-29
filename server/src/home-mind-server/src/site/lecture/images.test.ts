@@ -10,7 +10,7 @@ let dossier: string, demandes: string[], temps: number, statut: (u: string) => n
 beforeEach(() => { dossier = mkdtempSync(path.join(tmpdir(), "pochettes-")); demandes = []; temps = 1e12; statut = () => 200; });
 afterEach(() => rmSync(dossier, { recursive: true, force: true }));
 const relais = (disque = true) => new RelaisImages({
-  ...(disque ? { dossier: path.join(dossier, "p") } : {}), now: () => temps, resoudre: async () => ["93.184.216.34"],
+  ...(disque ? { dossier: path.join(dossier, "p") } : {}), now: () => temps, resoudre: async () => ["203.0.113.10"],
   transport: async (u) => { demandes.push(u.toString()); await new Promise((r) => setTimeout(r, 5)); return { status: statut(u.toString()), headers: { get: (n) => (n === "content-type" ? "image/jpeg" : null) }, body: (async function* () { yield JPEG; })() }; },
 });
 
@@ -55,7 +55,7 @@ describe("les pochettes : vite, une seule fois, gardées", () => {
   });
   it("le disque est borné", async () => {
     const r = relais(); expect(DISQUE_MAX).toBeGreaterThan(500);
-    const petit = new RelaisImages({ dossier: path.join(dossier, "q"), disqueMax: 3, resoudre: async () => ["93.184.216.34"], transport: async () => ({ status: 200, headers: { get: (n) => (n === "content-type" ? "image/jpeg" : null) }, body: (async function* () { yield JPEG; })() }) });
+    const petit = new RelaisImages({ dossier: path.join(dossier, "q"), disqueMax: 3, resoudre: async () => ["203.0.113.10"], transport: async () => ({ status: 200, headers: { get: (n) => (n === "content-type" ? "image/jpeg" : null) }, body: (async function* () { yield JPEG; })() }) });
     for (let i = 0; i < 8; i++) await petit.servir(petit.garderPochette(`https://exemple.fr/${i}.jpg`)!);
     expect(readdirSync(path.join(dossier, "q")).length).toBeLessThanOrEqual(3); void r;
   });

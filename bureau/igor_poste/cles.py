@@ -31,7 +31,7 @@ class Cles:
     def __init__(self, connus: str | None = None, systeme: str = SYSTEME, lancer=subprocess.run, horloge=time.monotonic):
         self.connus = connus or os.path.expanduser("~/.ssh/known_hosts")
         self._systeme, self._lancer, self._horloge = systeme, lancer, horloge
-        self._vues = {}                         # nom de machine -> (genre, clé, quand) : la clé montrée, celle qu'on accepterait
+        self._vues = {}                         # nom dans known_hosts (l'adresse, donc) -> (genre, clé, quand) : la clé montrée, celle qu'on accepterait
 
     def _sortie(self, args: list, delai: float) -> str:
         try:
@@ -55,13 +55,13 @@ class Cles:
                     vue = empreinte(trouvees[genre])
                 except (binascii.Error, ValueError):
                     continue
-                self._vues[m.nom] = (genre, trouvees[genre], self._horloge())
+                self._vues[m.hote_connu] = (genre, trouvees[genre], self._horloge())
                 return {"genre": genre, "empreinte": vue}
         return None
 
     def accepter(self, m: Machine, empreinte_lue) -> str | None:
         """Ajoute à known_hosts LA clé montrée, si `empreinte_lue` est bien la sienne. Rend un code d'erreur, ou None."""
-        genre, cle, quand = self._vues.get(m.nom, (None, None, 0))
+        genre, cle, quand = self._vues.get(m.hote_connu, (None, None, 0))
         if cle is None or not isinstance(empreinte_lue, str) or empreinte_lue != empreinte(cle) or not 0 <= self._horloge() - quand <= VALABLE_S:
             return "expire"
         if self.connue(m):
@@ -78,7 +78,7 @@ class Cles:
                 f.write(debut + f"{m.hote_connu} {genre} {cle}\n".encode())
         except OSError:
             return "connus_illisible"           # posé en lecture seule par une configuration, par exemple
-        self._vues.pop(m.nom, None)
+        self._vues.pop(m.hote_connu, None)
         return None
 
 

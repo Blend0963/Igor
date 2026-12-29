@@ -11,7 +11,8 @@ Item {
     property bool retirable: false
     readonly property bool ouverte: retirable || deplie
     property bool deplie: false
-    height: tete.height + 24 + (texte.visible ? texte.height + 10 : 0)
+    readonly property bool demande: retirable && sortie !== null && sortie.inconnue === true && !sortie.confidentielle && sortie.accord !== true
+    height: tete.height + 24 + (texte.visible ? texte.height + 10 : 0) + (demande ? accord.height + 10 : 0)
     Matiere { anchors.fill: parent; genre: "zone"; rayon: 18 }
     MouseArea { anchors.fill: parent; enabled: !bloc.retirable; onClicked: bloc.deplie = !bloc.deplie }
     Icone { x: 14; y: 14; nom: "fichier"; taille: 18; couleur: Theme.doux }
@@ -20,9 +21,11 @@ Item {
         x: 42; y: 12
         width: parent.width - x - (bloc.retirable ? 46 : 14)
         spacing: 3
-        Texte { width: parent.width; text: bloc.sortie && bloc.sortie.commande ? bloc.sortie.commande : "Sortie du terminal"; font.family: Theme.mono; font.pixelSize: 13; maximumLineCount: 2; wrapMode: Text.Wrap }
+        Texte { width: parent.width; text: bloc.sortie && bloc.sortie.commande ? bloc.sortie.commande : bloc.sortie && bloc.sortie.inconnue ? "Commande inconnue" : "Sortie du terminal"; font.family: Theme.mono; font.pixelSize: 13; maximumLineCount: 2; wrapMode: Text.Wrap }
         Texte { width: parent.width; text: Regles.sortieDite(bloc.sortie); color: Theme.doux; font.pixelSize: 13 }
     }
+    // Sans la commande, rien ne dit si cette sortie peut contenir un secret : elle ne part qu'avec cet accord.
+    Bouton { id: accord; visible: bloc.demande; x: 14; anchors.bottom: parent.bottom; anchors.bottomMargin: 12; petit: true; hauteur: 34; texte: "Autoriser l'envoi à Igor"; onActive: Poste.accorderSortie() }
     BoutonRond { visible: bloc.retirable; anchors.right: parent.right; anchors.rightMargin: 10; y: 10; width: 28; height: 28; icone: "croix"; onActive: Poste.sortie = null }
     Flickable {
         id: texte

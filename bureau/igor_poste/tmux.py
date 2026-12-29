@@ -39,7 +39,12 @@ set -g pane-active-border-style "fg=#3a3936"
 set -g prefix None
 set -g prefix2 None
 unbind-key -aq -T prefix
-"""
+@SOURIS@"""
+# Les menus de tmux (clic droit) et ses boutons savent fermer, relancer, diviser ou déplacer une case : sans objet ici, et
+# hors de notre vue. La molette, le choix d'un texte et le partage de la place restent.
+SANS = [m + "MouseDown3" + ou for m in ("", "M-") for ou in ("Pane", "Status", "StatusLeft", "StatusRight", "StatusDefault", "Empty", "Border", "ScrollbarUp", "ScrollbarSlider", "ScrollbarDown")] + [
+    f"MouseDown1Control{n}" for n in range(10)] + [f"{m}-MouseDrag1{ou}" for m in "MC" for ou in ("Pane", "Border", "Empty")]
+REGLAGE = REGLAGE.replace("@SOURIS@", "".join(f"unbind-key -q -T root {t}\n" for t in SANS))
 
 
 class TmuxErreur(Exception):
@@ -118,11 +123,13 @@ class Tmux:
         """Ce que la personne tape dans une case va aussi dans l'autre."""
         self.faire("set-option", "-w", "-t", case, "synchronize-panes", "on" if oui else "off")
 
-    def ecrire(self, case: str, texte: str, effacer: bool = False) -> None:
-        """Pose `texte` à l'invite, tel quel et sans retour à la ligne (`send-keys -l`). `effacer` : la ligne que NOUS y avions écrite."""
-        if effacer:
-            self.faire("send-keys", "-t", case, "C-u")
-        self.faire("send-keys", "-t", case, "-l", "--", argument(texte))
+    def ecrire(self, case: str, texte: str, vises: list) -> None:
+        """Pose `texte` à l'invite, tel quel et sans retour à la ligne (`send-keys -l`). `vises` : les cases qui le recevront.
+
+        Une case remontée dans son défilement prendrait le texte pour des raccourcis : on l'en sort d'abord. Puis la ligne est
+        effacée : celle que NOUS y avions écrite, ou ce qui a été tapé d'avance sans s'afficher (suivi.py voit le reste). Tout cela en un seul appel : rien ne se glisse entre."""
+        sortir = [m for c in vises for m in ("copy-mode", "-q", "-t", c, ";")]
+        self.faire(*sortir, "send-keys", "-t", case, "C-u", ";", "send-keys", "-t", case, "-l", "--", argument(texte))
 
     def fenetres(self) -> int:
         """Combien de vrais terminaux (foot) montrent la session."""

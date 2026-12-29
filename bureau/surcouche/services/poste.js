@@ -18,9 +18,15 @@ var PHRASES = {
     machine_muette: "Aucune réponse de la machine", expire: "Empreinte expirée, à relire", cle_changee: "Clé de la machine modifiée", connus_illisible: "Fichier known_hosts non modifiable",
     saisie_refusee: "Adresse ou utilisateur non valide", nom_pris: "Nom déjà utilisé", machine_fixe: "Machine de la configuration NixOS", liste_illisible: "Liste des machines illisible",
     trop_de_machines: "60 machines au plus", ecriture_impossible: "Enregistrement impossible", terminal_absent: "Terminal arrêté", poste_absent: "Service du terminal arrêté",
+    trop_long: "Réponse trop longue de la machine", dossier_inaccessible: "Dossier de téléchargement non accessible",
     sans_instantane: "Aucun instantané possible pour cette VM", hors_ligne: "Igor est hors ligne", igor_indisponible: "Igor est hors ligne", pas_le_droit: "Action non autorisée"
 };
 function phrase(code) { return PHRASES[code] || "Échec de l'action"; }
+
+// Où tombe ce qu'on écrit : la machine en vue, et celle d'à côté quand on écrit dans les deux. Une question posée pour une
+// cible ne vaut que pour elle.
+function cible(etat) { return etat && etat.actif ? [etat.actif, etat.ensemble && etat.deux ? etat.deux : ""].join("\n") : ""; }
+function memeDemande(demande, enCours, laCible) { return !!demande && !!enCours && demande.jeton === enCours.jeton && demande.cible === laCible; }
 
 // L'état d'un onglet : un mot et un ton ("vert", "ambre", "rouge", "").
 function lien(o) {
@@ -105,6 +111,8 @@ function saisie(f) {
 function fil(tours) {
     return tours.filter(function (t) { return t.texte !== ""; }).slice(-12).map(function (t) { return { de: t.moi ? "moi" : "igor", texte: t.texte.slice(0, 2000) }; });
 }
+// Une sortie dont la commande n'est pas connue ne part pas sans un accord de plus.
+function joignable(s) { return !!s && !s.confidentielle && (!s.inconnue || s.accord === true); }
 function sortieDite(s) {
     if (!s) return "";
     if (s.confidentielle) return "Sortie confidentielle";

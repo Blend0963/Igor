@@ -4,13 +4,14 @@ Une même forme pour ce portable (`Ici`) et pour une machine (`Labas`, par SFTP)
 montré nettoyé, et sans chemin utilisable s'il n'est pas du texte ordinaire. Recevoir : toujours dans le dossier des
 téléchargements, sous un nom réduit à son dernier morceau, jamais à la place d'un fichier. Envoyer : jamais à la place d'un
 fichier non plus. Tous deux s'annulent, et ne laissent alors rien derrière eux."""
+import errno
 import os
 import posixpath
 import re
 import stat
 import unicodedata
 
-from .sftp import BLOC, SftpErreur
+from .sftp import BLOC, Limite, SftpErreur
 
 ENTREES_MAX = 2000
 CHEMIN_MAX = 4096
@@ -78,7 +79,7 @@ class Ici:
     def personnel(self) -> str:
         return os.path.expanduser("~")
 
-    def lister(self, chemin: str) -> tuple:
+    def lister(self, chemin: str, limite=None) -> tuple:
         entrees, tronque = [], False
         try:
             with os.scandir(os.fsencode(chemin)) as liste:
@@ -95,7 +96,7 @@ class Ici:
             raise _dire(e) from None
         return entrees, tronque
 
-    def lire(self, chemin: str, maxi: int) -> tuple:
+    def lire(self, chemin: str, maxi: int, limite=None) -> tuple:
         try:
             fd = os.open(chemin, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)       # O_NONBLOCK : un tuyau ne nous arrête pas
             with os.fdopen(fd, "rb") as f:
@@ -123,13 +124,15 @@ class Labas:
             self._chez = chemin_propre(self.sftp.chemin_reel("."))
         return self._chez
 
-    def lister(self, chemin: str) -> tuple:
-        brutes, tronque = self.sftp.lister(chemin, ENTREES_MAX)
+    def lister(self, chemin: str, limite: Limite | None = None) -> tuple:
+        limite = limite or Limite()
+        brutes, tronque = self.sftp.lister(chemin, ENTREES_MAX, limite)
         entrees, liens = [], 0
         for nom, a in brutes:
             vise = None
             if a["mode"] is not None and stat.S_ISLNK(a["mode"]) and liens < 60:        # où mène ce lien ? (borné : un aller-retour chacun)
                 liens += 1
+                limite.verifier()
                 try:
                     mode = self.sftp.attributs(posixpath.join(chemin, os.fsdecode(nom)))["mode"]
                     vise = mode is not None and stat.S_ISDIR(mode)
@@ -138,11 +141,11 @@ class Labas:
             entrees.append(_entree(nom, a["mode"], a["taille"], a["date"], vise))
         return entrees, tronque
 
-    def lire(self, chemin: str, maxi: int) -> tuple:
+    def lire(self, chemin: str, maxi: int, limite: Limite | None = None) -> tuple:
         a = self.sftp.attributs(chemin)
         if a["mode"] is not None and not stat.S_ISREG(a["mode"]):
             raise SftpErreur("pas_un_fichier")
-        lu = self.sftp.lire(chemin, maxi + 1)
+        lu = self.sftp.lire(chemin, maxi + 1, limite)
         return lu[:maxi], len(lu) <= maxi
 
 
@@ -197,14 +200,20 @@ def recevoir(sftp, chemin: str, dossier: str, avance, maxi: int = TRANSFERT_MAX)
     if a["mode"] is not None and not stat.S_ISREG(a["mode"]):
         raise SftpErreur("pas_un_fichier")
     total = a["taille"] or 0
-    place = os.statvfs(dossier)
-    maxi = min(maxi, place.f_bavail * place.f_frsize - RESERVE)
-    if total > maxi:
-        raise SftpErreur("trop_lourd")
-    dfd = os.open(dossier, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        place = os.statvfs(dossier)
+        dfd = os.open(dossier, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    except OSError:
+        raise SftpErreur("dossier_inaccessible") from None
     provisoire = f".igor-{os.urandom(8).hex()}.partiel"
     try:
-        fd = os.open(provisoire, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=dfd)
+        maxi = min(maxi, place.f_bavail * place.f_frsize - RESERVE)
+        if total > maxi:
+            raise SftpErreur("trop_lourd")
+        try:
+            fd = os.open(provisoire, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=dfd)
+        except OSError as e:
+            raise SftpErreur("disque_plein" if e.errno == errno.ENOSPC else "dossier_inaccessible") from None
         try:
             with os.fdopen(fd, "wb") as sortie:
                 fait = 0
@@ -247,7 +256,7 @@ def envoyer(sftp, source: str, dossier: str, avance, maxi: int = TRANSFERT_MAX) 
             raise SftpErreur("trop_lourd")
         cible = posixpath.join(chemin_propre(dossier), nom)
         try:
-            poignee = sftp.creer(cible)
+            poignee = sftp.creer(cible, s.st_mode & 0o666)        # privé ici, privé là-bas
         except SftpErreur as e:
             if e.code != "refuse":
                 raise

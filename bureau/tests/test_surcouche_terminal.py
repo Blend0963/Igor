@@ -1,8 +1,10 @@
 """L'espace « Terminal » de la surcouche : les règles pures (node), la place du vrai terminal, et ce que le code promet.
 
 L'essai avec la vraie surcouche, foot, tmux et sshd est à part : surcouche/banc/essai-terminal.py."""
+import json
 import re
 import shutil
+import subprocess
 
 import pytest
 
@@ -130,3 +132,107 @@ def test_le_poste_est_a_part_du_service_d_igor():
     for f in (BUREAU / "igor_poste").glob("*.py"):
         t = f.read_text()
         assert not re.search(r"^\s*(import|from) (http|urllib(?!\.parse)|ssl|igor_bureau(?!\.texte))", t, re.M) and "AF_INET" not in t, f.name
+
+
+# ----- les vraies fonctions de Poste.qml, jouées par node : le poste et Igor répondent quand l'essai le veut -----
+
+SCENE = r"""
+const fs = require("fs"), vm = require("vm");
+const q = fs.readFileSync(process.argv[1] + "/Poste.qml", "utf8"), Regles = {};
+vm.createContext(Regles); vm.runInContext(fs.readFileSync(process.argv[1] + "/poste.js", "utf8"), Regles);
+const bloc = i => { let d = 0; for (let k = q.indexOf("{", i); ; k++) { if (q[k] === "{") d++; if (q[k] === "}" && --d === 0) return q.slice(i, k + 1); } };
+const fonction = n => { const i = q.indexOf("function " + n + "("); if (i < 0) throw Error(n); return bloc(i); };
+const corps = n => { const i = q.indexOf(n + ": {"); return i < 0 ? /: (.*)/.exec(q.slice(q.indexOf(n + ": ")))[1] : bloc(i).slice(n.length + 2); };
+const machines = ["A", "B"].map(n => ({ nom: n, titre: n, lien: "ouverte", etat: "invite", derniere: null }));
+var etat = { actif: "A", deux: null, ensemble: false, onglets: machines }, nom = "A", cible = Regles.cible(etat), vue = true, la = true, actif = machines[0], ouverte = true;
+var _vu = "A", _precedent = "", droite = "machine", aConfirmer = null, _jeton = 0, instantaneEnCours = false, ecrites = {}, empreinte = null, sortie = null, fichiers = null, choisi = null, apercu = null;
+var _lecture = null, erreurFichiers = "", transfert = null, _transport = null, proposition = "", attend = false, tours = [], conversations = {};
+const Theme = { demo: false }, oubliProposition = { restart() {} }, poste = { set _lecture(v) { _lecture = v; } };
+const envois = [], dits = [], igor = [];
+Object.defineProperty(globalThis, "choisiIci", { get: () => eval(/choisiIci: (.*)/.exec(q)[1]) });
+const _onglet = n => machines.find(o => o.nom === n) || null, versTerminal = () => {}, dire = t => dits.push(t), montrer = () => dits.push("montrer");
+const appel = (c, champs, fin) => { const e = { c, champs, fin, abandonner() { this.fin = () => {}; } }; envois.push(e); return e; };
+const Igor = { demande: (r, a, fin) => igor.push({ r, fin }), phrase: x => x };
+eval(["ecrire", "_ecrire", "confirmer", "renoncer", "instantaneEtEcrire", "lireFichiers", "aller", "choisir", "editer", "supprimer", "_transferer", "telecharger", "envoyer", "joindre", "accorderSortie", "demanderAIgor", "_ajouter", "geste", "demander", "ouvrir", "accepterProposition"].map(fonction).join("\n"));
+const changer = () => { const c = Regles.cible(etat); if (c !== cible) { cible = c; eval(corps("onCibleChanged")); } };
+const aller_a = n => { etat = Object.assign({}, etat, { actif: n }); nom = n; actif = _onglet(n); eval(corps("onNomChanged")); changer(); };
+const ensemble = oui => { etat = Object.assign({}, etat, { deux: "B", ensemble: oui }); changer(); };
+const ecrits = () => envois.filter(e => e.champs.confirme === true).map(e => [e.c, e.champs.nom, e.champs.texte || e.champs.chemin]);
+const refuse = texte => envois.at(-1).fin({ ok: false, erreur: "a_confirmer", texte });
+"""
+
+
+def scene(jeu):
+    r = subprocess.run(["node", "-e", SCENE + jeu, str(SERVICES)], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr[-2000:]
+    return json.loads(r.stdout)
+
+
+@node
+def test_une_question_ne_vaut_que_pour_sa_machine():
+    r = scene("""
+      const sorties = [];
+      const jeu = f => { envois.length = dits.length = igor.length = 0; aConfirmer = null; instantaneEnCours = false; aller_a("A"); f(); sorties.push({ ecrits: ecrits(), dits: dits.slice(), question: aConfirmer && [aConfirmer.nom, aConfirmer.texte] }); };
+      const demande = t => { ecrire(t, false); refuse(t); };
+      jeu(() => { demande("rm -r a"); instantaneEtEcrire(); igor[0].fin({ ok: true }); });
+      jeu(() => { demande("rm -r a"); instantaneEtEcrire(); aller_a("B"); igor[0].fin({ ok: true }); });
+      jeu(() => { demande("rm -r a"); instantaneEtEcrire(); aller_a("B"); demande("rm -r b"); igor[0].fin({ ok: true }); });
+      jeu(() => { demande("rm -r a"); instantaneEtEcrire(); aller_a("B"); aller_a("A"); demande("rm -r a"); igor[0].fin({ ok: true }); });
+      jeu(() => { demande("rm -r a"); instantaneEtEcrire(); renoncer(); igor[0].fin({ ok: true }); });
+      jeu(() => { ecrire("rm -r a", false); aller_a("B"); refuse("rm -r a"); });
+      jeu(() => { demande("rm -r a"); ensemble(true); confirmer(); ensemble(false); });
+      jeu(() => { demande("rm -r a"); instantaneEtEcrire(); igor[0].fin({ ok: false, erreur: "sans_instantane" }); });
+      console.log(JSON.stringify(sorties));""")
+    assert r[0]["ecrits"] == [["ecrire", "A", "rm -r a"]] and r[0]["dits"] == []
+    for i in (1, 2, 3, 4):
+        assert r[i]["ecrits"] == [] and r[i]["dits"] == ["Instantané créé, commande non écrite"], i
+    assert r[2]["question"] == ["B", "rm -r b"] and r[3]["question"] == ["A", "rm -r a"]
+    assert r[5]["question"] is None and r[5]["dits"] == ["Commande non écrite : autre onglet en vue"]
+    assert r[6]["ecrits"] == [] and r[7]["ecrits"] == [] and r[7]["question"] == ["A", "rm -r a"]
+
+
+@node
+def test_les_fichiers_d_une_machine_ne_servent_pas_a_une_autre():
+    r = scene("""
+      const F = { ok: true, chemin: "/srv", entrees: [], gestes: [] };
+      lireFichiers(""); envois.at(-1).fin(F);
+      choisir({ nom: "a.txt", utilisable: true, dossier: false });
+      const avant = [fichiers.nom, choisi.machine], ancienne = choisi, liste = fichiers;
+      lireFichiers("/lent"); const lente = envois.at(-1);
+      aller_a("B");
+      const apres = [fichiers, choisi];
+      lente.fin(F);                                    // la réponse de A arrive sur l'onglet de B
+      const tard = fichiers;
+      fichiers = liste; choisi = ancienne; envois.length = 0;      // même si l'écran montrait encore ceux de A
+      editer(); supprimer(); telecharger(); envoyer(); aller("/srv/x"); choisir({ nom: "b", utilisable: true, dossier: true });
+      const partis = envois.length;
+      aller_a("A"); fichiers = liste; choisi = ancienne; envois.length = 0;
+      supprimer(); refuse("rm a.txt"); const question = aConfirmer.texte; confirmer();
+      const suppr = ecrits();
+      envoyer(); aller_a("B"); envois.at(-1).fin({ ok: true, nom: "x" });
+      joindre(); const j = envois.at(-1); aller_a("A"); j.fin({ ok: true, texte: "de B" });
+      console.log(JSON.stringify({ avant, apres, tard, partis, question, suppr, sortie }));""")
+    assert r == {"avant": ["A", "A"], "apres": [None, None], "tard": None, "partis": 0, "question": "rm a.txt", "suppr": [["supprimer", "A", "/srv/a.txt"]], "sortie": None}
+
+
+@node
+def test_une_sortie_sans_commande_connue_attend_un_accord():
+    r = scene("""
+      const S = { ok: true, commande: null, texte: "x", inconnue: true, confidentielle: false };
+      sortie = S; demanderAIgor("quoi ?"); const sans = [igor[0].r.sorties, sortie !== null, dits.slice()];
+      igor[0].fin({ ok: true }); attend = false;
+      accorderSortie(); demanderAIgor("quoi ?"); const avec = [igor[1].r.sorties, sortie];
+      console.log(JSON.stringify([sans, avec]));""")
+    assert r == [[[], True, ["Question envoyée sans la sortie"]], [[{"commande": "", "texte": "x"}], None]]
+    assert js("poste.js", "joignable", {"commande": "ls", "texte": "x"}) is True and js("poste.js", "joignable", {"inconnue": True, "accord": True, "confidentielle": True}) is False
+
+
+@node
+def test_une_page_ne_prend_pas_la_main_sur_un_terminal_en_vue():
+    r = scene("""
+      demander("B"); const vu = [proposition, envois.length, dits.slice()];
+      accepterProposition(); const ouvert = [proposition, envois.map(e => [e.c, e.champs.nom])];
+      envois.length = 0; demander("A"); const deja = [proposition, envois.length];
+      vue = false; demander("B"); const ailleurs = [proposition, envois.map(e => e.champs.nom), dits.slice()];
+      console.log(JSON.stringify([vu, ouvert, deja, ailleurs]));""")
+    assert r == [["B", 0, []], ["", [["ouvrir", "B"]]], ["", 0], ["", ["B"], ["montrer"]]]

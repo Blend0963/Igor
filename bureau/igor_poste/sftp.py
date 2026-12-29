@@ -14,6 +14,7 @@ PAQUET_MAX = 256 * 1024 + 1024
 BLOC = 32 * 1024
 EN_VOL = 16                       # lectures demandées d'avance : un débit correct malgré l'aller-retour
 DELAI_S = 15
+GESTE_S = 30                      # une liste ou une lecture, en tout
 INIT, VERSION, OPEN, CLOSE, READ, WRITE, LSTAT, OPENDIR, READDIR, REMOVE, REALPATH, STAT = 1, 2, 3, 4, 5, 6, 7, 11, 12, 13, 16, 17
 STATUS, HANDLE, DATA, NAME, ATTRS, EXTENDED, EXTENDED_REPLY = 101, 102, 103, 104, 105, 200, 201
 LIRE, ECRIRE, CREER, EXCLUSIF = 1, 2, 8, 32
@@ -24,6 +25,19 @@ class SftpErreur(Exception):
     def __init__(self, code: str):
         super().__init__(code)
         self.code = code
+
+
+class Limite:
+    """Ce qu'un geste a le droit de durer, quoi que réponde la machine : un temps en tout, et tant que quelqu'un attend."""
+
+    def __init__(self, delai: float = GESTE_S, parti=None):
+        self._fin, self._parti = time.monotonic() + delai, parti
+
+    def verifier(self) -> None:
+        if self._parti is not None and self._parti():
+            raise SftpErreur("annule")
+        if time.monotonic() > self._fin:
+            raise SftpErreur("trop_long")
 
 
 def _chaine(b: bytes) -> bytes:
@@ -133,6 +147,7 @@ class Sftp:
                 pret, _, _ = select.select([self._p.stdout], [], [], max(0, fin - time.monotonic()))
                 recu = self._p.stdout.read(256 * 1024) if pret else b""
                 if not recu:
+                    self.fermer()              # une réponse en retard ne sera pas prise pour celle d'après
                     raise SftpErreur("coupe")
                 self._tampon += recu
         except (OSError, ValueError):
@@ -184,21 +199,27 @@ class Sftp:
     def attributs(self, chemin: str) -> dict:
         return self._demander(STAT, _chaine(os.fsencode(chemin)), ATTRS).attributs()
 
-    def lister(self, chemin: str, maxi: int) -> tuple:
+    def lister(self, chemin: str, maxi: int, limite: Limite | None = None) -> tuple:
         """`([(nom en octets, attributs)], tronqué)`. Les liens sont donnés comme tels."""
+        limite, vus = limite or Limite(), 0
         poignee = self._demander(OPENDIR, _chaine(os.fsencode(chemin)), HANDLE).chaine()
         entrees, tronque = [], False
         try:
             while True:
+                limite.verifier()
                 try:
                     l = self._demander(READDIR, _chaine(poignee), NAME)
                 except EOFError:
                     break
-                for _ in range(l.u32()):
+                n = l.u32()
+                if n == 0:                     # « rien, mais ce n'est pas fini » : jamais d'une vraie machine
+                    raise SftpErreur("illisible")
+                for _ in range(n):
                     nom, _long, a = l.chaine(), l.chaine(), l.attributs()
                     if nom not in (b".", b".."):
                         entrees.append((nom, a))
-                if len(entrees) > maxi:
+                vus += n
+                if vus > maxi + 2:             # « . » et « .. » compris : autant de réponses au plus
                     tronque = True
                     del entrees[maxi:]
                     break
@@ -215,18 +236,23 @@ class Sftp:
     def ouvrir(self, chemin: str) -> bytes:
         return self._demander(OPEN, _chaine(os.fsencode(chemin)) + struct.pack(">II", LIRE, 0), HANDLE).chaine()
 
-    def creer(self, chemin: str, mode: int = 0o644) -> bytes:
+    def creer(self, chemin: str, mode: int) -> bytes:
         return self._demander(OPEN, _chaine(os.fsencode(chemin)) + struct.pack(">III", ECRIRE | CREER | EXCLUSIF, 4, mode), HANDLE).chaine()
 
-    def lire(self, chemin: str, maxi: int) -> bytes:
+    def lire(self, chemin: str, maxi: int, limite: Limite | None = None) -> bytes:
         """Le début d'un fichier : `maxi` octets au plus, lus jusqu'à la fin même si sa taille est dite nulle (/proc)."""
+        limite = limite or Limite()
         poignee, recu = self.ouvrir(chemin), b""
         try:
             while len(recu) < maxi:
+                limite.verifier()
                 try:
-                    recu += self._demander(READ, _chaine(poignee) + struct.pack(">QI", len(recu), min(BLOC, maxi - len(recu))), DATA).chaine()
+                    bloc = self._demander(READ, _chaine(poignee) + struct.pack(">QI", len(recu), min(BLOC, maxi - len(recu))), DATA).chaine()
                 except EOFError:
                     break
+                if not bloc:
+                    raise SftpErreur("illisible")
+                recu += bloc
         finally:
             self._fermer(poignee)
         return recu[:maxi]

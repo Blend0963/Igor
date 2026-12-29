@@ -7,10 +7,12 @@ import socket
 import stat
 import subprocess
 import sys
+import threading
+import time
 
 import pytest
 
-from igor_poste import commandes, fichiers, machines, masque, suivi, tmux
+from igor_poste import cles, commandes, fichiers, machines, masque, poste, releves, sftp, suivi, tmux
 from igor_poste.annuaire import Annuaire
 from igor_poste.machines import ListeFausse
 from igor_poste.prise import Prise, dossier_prive
@@ -139,6 +141,25 @@ def test_le_suivi_coupe_en_morceaux():
     assert s.ligne == "saisie"
     s.recevoir(b"s\r\n\x1b]133;C;igor=j;cmd=ls\x07un\r\ndeux\r\n\x1b]133;D;2;igor=j\x07")
     assert s.derniere["commande"] == "ls" and s.derniere["code"] == 2 and suivi.texte_de_sortie(s.derniere["brut"]) == "un\ndeux"
+
+
+def test_une_ligne_redessinee_n_est_pas_une_frappe():
+    s, h = _suivi()
+    s.recevoir(b"\x1b]133;A;igor=j\x07moi@ici:~$ ")
+    h.t += 1
+    s.recevoir(b"\r\x1b[Kmoi@ici:~$ ")
+    assert s.ligne == "vide"
+    s.recevoir(b"l")
+    assert s.ligne == "saisie"
+    s.recevoir(b"\b\x1b[K")
+    assert s.ligne == "vide"
+    s.ecrit()
+    s.recevoir(b"ls")
+    h.t += 3
+    s.recevoir(b"\r\x1b[Kmoi@ici:~$ ls")
+    assert s.ligne == "notre"
+    s.recevoir(b" -l")
+    assert s.ligne == "saisie"
 
 
 def test_un_autre_jeton_ne_compte_pas():
@@ -277,3 +298,182 @@ def test_aucun_shell_ni_reseau_dans_le_paquet():
                 assert n.arg != "shell", f
         texte = f.read_text()
         assert not any(x in texte for x in ("os.system", "AF_INET", "http.client", "urllib.request", "id_ed25519\"")), f
+
+
+# ----- la relecture de sécurité ----------------------------------------------------------------------------
+
+# Une machine qui répond toujours, et ne finit jamais : READDIR rend `MODE` (rien, « . » sans fin), READ rend zéro octet.
+FAUX_SFTP = r"""
+import struct, sys, time
+i, o, mode = sys.stdin.buffer, sys.stdout.buffer, sys.argv[1]
+u = lambda n: struct.pack(">I", n)
+def dire(b): o.write(u(len(b)) + b); o.flush()
+def lire():
+    t = i.read(4)
+    if len(t) < 4: sys.exit()
+    return i.read(struct.unpack(">I", t)[0])
+lire(); dire(b"\x02" + u(3))
+while True:
+    r = lire(); t, n = r[0], r[1:5]
+    if t == 11 or t == 3: dire(b"\x66" + n + u(1) + b"h")
+    elif t == 17: dire(b"\x69" + n + u(4) + u(0o100644))
+    elif t == 5: dire(b"\x67" + n + (u(0) if mode == "vide" else u(1) + b"x"))
+    elif t == 12:
+        if mode == "lent": time.sleep(0.05)
+        dire(b"\x68" + n + (u(0) if mode == "vide" else u(1) + u(1) + b"." + u(0) + u(0)))
+    else: dire(b"\x65" + n + u(0) + u(0) * 2)
+"""
+
+
+@pytest.fixture
+def faux_sftp(tmp_path):
+    (tmp_path / "faux.py").write_text(FAUX_SFTP)
+    ouverts = []
+
+    def ouvrir(mode):
+        ouverts.append(sftp.Sftp([sys.executable, "-I", str(tmp_path / "faux.py"), mode]))
+        return fichiers.Labas(ouverts[-1])
+    yield ouvrir
+    for s in ouverts:
+        s.fermer()
+
+
+def test_une_machine_qui_ne_finit_jamais_ne_retient_rien(faux_sftp):
+    debut = time.monotonic()
+    with pytest.raises(sftp.SftpErreur, match="illisible"):
+        faux_sftp("vide").lister("/x")
+    with pytest.raises(sftp.SftpErreur, match="illisible"):
+        faux_sftp("vide").lire("/x", 1000)
+    assert faux_sftp("points").lister("/x") == ([], True)                       # « . » sans fin : un nombre de réponses, pas de noms retenus
+    with pytest.raises(sftp.SftpErreur, match="trop_long"):
+        faux_sftp("lent").lister("/x", sftp.Limite(0.4))
+    with pytest.raises(sftp.SftpErreur, match="trop_long"):
+        faux_sftp("octet").lire("/x", 10 ** 7, sftp.Limite(0.4))
+    with pytest.raises(sftp.SftpErreur, match="annule"):
+        faux_sftp("lent").lister("/x", sftp.Limite(60, lambda: time.monotonic() - debut > 0))
+    assert time.monotonic() - debut < 8
+
+
+def test_les_listes_abandonnees_rendent_leur_place(tmp_path, faux_sftp):
+    f = faux_sftp("lent")
+
+    def commander(r, e):
+        try:
+            return {"ok": r["commande"] == "x" or bool(f.lister("/x", sftp.Limite(60, e.parti)))}
+        except sftp.SftpErreur as x:
+            return {"ok": False, "erreur": x.code}
+    p = Prise(str(tmp_path / "p"), commander, os.path.realpath(sys.executable))
+    p.ouvrir()
+    for _ in range(16):
+        with socket.socket(socket.AF_UNIX) as s:
+            s.connect(p.chemin)
+            s.sendall(b'{"commande":"fichiers"}\n')
+            time.sleep(0.05)
+    time.sleep(1.5)
+    assert _appeler(p.chemin) == {"ok": True}
+    p.fermer()
+
+
+def test_une_commande_bavarde_est_coupee_pendant_la_lecture():
+    debut = time.monotonic()
+    rendu = releves.lancer([sys.executable, "-c", "import sys\nwhile True: sys.stdout.write('x' * 65536)"], 10)
+    assert len(rendu) == releves.SORTIE_MAX and time.monotonic() - debut < 5
+    assert releves.lancer([sys.executable, "-c", "import time; print('a', flush=True); time.sleep(30)"], 0.5) is None
+    assert releves.lancer(["sh", "-c", "echo bon; exit 3"]) == "bon\n" and releves.lancer(["false"]) is None and releves.lancer(["/absent"]) is None
+
+
+def test_un_fichier_envoye_n_est_pas_plus_ouvert_que_chez_soi(tmp_path):
+    vus = []
+
+    class Sftp:
+        def creer(self, chemin, mode):
+            vus.append(mode)
+            return b"h"
+
+        def ecrire(self, *a): pass
+
+        def clore(self, p): pass
+    for mode, voulu in ((0o600, 0o600), (0o640, 0o640), (0o755, 0o644), (0o400, 0o400)):
+        f = tmp_path / f"f{mode:o}"
+        f.write_text("x")
+        f.chmod(mode)
+        fichiers.envoyer(Sftp(), str(f), "/d", lambda *a: None)
+        assert vus.pop() == voulu
+
+
+def test_une_cle_montree_ne_sert_que_pour_son_adresse(tmp_path):
+    ligne = "x ssh-ed25519 " + "A" * 68
+
+    class R:
+        stdout = ligne.encode()
+    c = cles.Cles(str(tmp_path / "ssh/known_hosts"), str(tmp_path / "rien"), lancer=lambda *a, **k: R)
+    avant = machines.une(BONNE)
+    vue = c.relever(avant)
+    apres = machines.une({**BONNE, "adresse": "ailleurs.exemple"})             # même nom, l'adresse a changé entre-temps
+    assert c.accepter(apres, vue["empreinte"]) == "expire" and not (tmp_path / "ssh/known_hosts").exists()
+    assert c.accepter(avant, vue["empreinte"]) is None
+    assert (tmp_path / "ssh/known_hosts").read_text() == "serveur-1.exemple ssh-ed25519 " + "A" * 68 + "\n"
+
+
+def test_ssh_sans_echappement_et_une_connexion_par_nom():
+    a, b = machines.une(BONNE), machines.une({**BONNE, "nom": "serveur-2"})
+    assert "EscapeChar=none" in machines.ssh_terminal(a, "/d", None) and "EscapeChar=none" in machines.ssh_partage(a, "/d", sftp=True)
+    assert machines.prise_ssh("/d", a) != machines.prise_ssh("/d", b)
+    # ssh ajoute 17 signes à ce chemin pendant qu'il le crée ; une prise Unix en tient 107.
+    assert len(machines.prise_ssh("/run/user/4294967294/igor-poste", a)) + 17 <= 107
+
+
+class _Annuaire:
+    erreurs = ()
+
+    def toutes(self):
+        return {"serveur-1": machines.une(BONNE)}
+
+
+class _Client:
+    def __init__(self):
+        self.la = True
+
+    def __call__(self, o): pass
+
+    def parti(self):
+        return not self.la
+
+
+def test_annuler_ferme_la_fenetre_du_choix(tmp_path, monkeypatch):
+    (tmp_path / "faux-choix").write_text(f"#!/bin/sh\necho $$ > {tmp_path}/pid\nexec sleep 60\n")
+    (tmp_path / "faux-choix").chmod(0o755)
+    monkeypatch.setattr(poste, "CHOIX", [str(tmp_path / "faux-choix")])
+    p = poste.Poste(_Annuaire(), str(tmp_path))
+    p._onglets["serveur-1"] = poste.Onglet("serveur-1", p.machines["serveur-1"], "%1", "j")
+    p._onglets["serveur-1"].lien = "ouverte"
+    client, rendu = _Client(), []
+    t = threading.Thread(target=lambda: rendu.append(p.commander({"commande": "envoyer", "nom": "serveur-1", "chemin": "/x"}, client)))
+    t.start()
+    for _ in range(100):
+        if (tmp_path / "pid").exists() and (tmp_path / "pid").read_text().strip():
+            break
+        time.sleep(0.05)
+    client.la = False
+    t.join(3)
+    assert rendu == [{"ok": False, "erreur": "annule"}]
+    with pytest.raises(ProcessLookupError):
+        os.kill(int((tmp_path / "pid").read_text()), 0)
+    # Un fichier choisi, et une fenêtre fermée.
+    monkeypatch.setattr(poste, "CHOIX", ["echo", "/a b/c"])
+    assert poste._choisir(lambda: False) == "/a b/c"
+    monkeypatch.setattr(poste, "CHOIX", ["false"])
+    assert poste._choisir(lambda: False) is None
+
+
+def test_un_dossier_de_telechargement_impossible_se_dit(tmp_path):
+    def refuse():
+        raise PermissionError(13, "x")
+    p = poste.Poste(_Annuaire(), str(tmp_path), telechargements=refuse)
+    assert p.commander({"commande": "recevoir", "nom": "serveur-1", "chemin": "/x"}, _Client()) == {"ok": False, "erreur": "dossier_inaccessible"}
+
+    class Sftp:
+        def attributs(self, c):
+            return {"mode": None, "taille": 1}
+    with pytest.raises(sftp.SftpErreur, match="dossier_inaccessible"):
+        fichiers.recevoir(Sftp(), "/x", str(tmp_path / "absent"), lambda *a: None)

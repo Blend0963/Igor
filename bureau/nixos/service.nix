@@ -56,7 +56,10 @@ let
     mkdir -p -m 700 "$libvirt"
     # Et le terminal des machines (nixos/poste.nix) : sa prise, son tmux et ses connexions, et la liste que vous avez faite.
     poste="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/igor-poste"
-    for d in "$poste" "$dossier/poste"; do
+    # Et les dossiers des agents (GnuPG, GNOME, gcr) : créés d'avance, vides et à vous, ils sont cachés même si l'agent
+    # n'arrive qu'après le service. Les agents les prennent tels quels.
+    session="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+    for d in "$poste" "$dossier/poste" "$session/gnupg" "$session/keyring" "$session/gcr"; do
       if [ -L "$d" ]; then echo "igor-bureau : « $d » est un lien ; supprimez-le." >&2; exit 1; fi
       mkdir -p -m 700 "$d"
     done
@@ -80,9 +83,12 @@ let
     # préparation ci-dessus (sans tiret : si le dossier manque, le service ne démarre pas plutôt que de les voir) ;
     # celles des machines Whonix (avec tiret : le dossier n'existe que si Whonix est activé).
     # Celles du terminal des machines, sa liste, et les agents SSH : Igor aide à écrire une commande, il n'a ni clé, ni
-    # accès aux machines (nixos/poste.nix).
+    # accès aux machines (nixos/poste.nix). On cache un DOSSIER qui existe déjà : son contenu peut naître et renaître. La
+    # prise de ssh-agent, elle, est un fichier posé à même « %t » : recréée, elle ne serait plus cachée (voir partOf, plus bas).
+    # Ne remettre de « %t » que le nécessaire ne tiendrait pas : Wayland, Hyprland et PipeWire y posent leurs prises après
+    # le démarrage du service, et les recréent.
     InaccessiblePaths = [ "%t/igor-cloisons" "%t/libvirt" "-/run/igor-whonix" "%t/igor-poste" "%h/.config/igor/poste"
-                          "-%t/ssh-agent" "-%t/gcr" "-%t/keyring" "-%t/gnupg" ];
+                          "-%t/ssh-agent" "%t/gcr" "%t/keyring" "%t/gnupg" ];
     # --- le noyau ---
     ProtectKernelTunables = true;
     ProtectKernelModules = true;
@@ -130,6 +136,8 @@ in
       requires = [ "igor-bureau-preparer.service" ];
       # Les agents SSH d'abord : un chemin absent au démarrage du service ne lui serait pas caché.
       after = [ "igor-bureau-preparer.service" "ssh-agent.service" "gcr-ssh-agent.socket" ];
+      # L'agent redémarre : Igor aussi, pour que la nouvelle prise lui soit cachée. (L'arrêter à la main arrête donc Igor.)
+      partOf = [ "ssh-agent.service" ];
       serviceConfig = {
         Type = "simple";
         ExecStart = "${paquet}/bin/igor-bureau service";

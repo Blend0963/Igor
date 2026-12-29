@@ -40,7 +40,7 @@ import time
 from . import commandes, fichiers, machines, masque, releves, suivi
 from .cles import Cles
 from .machines import LOCAL, ListeFausse, prise_ssh, ssh_ordre, ssh_partage, ssh_terminal
-from .sftp import Sftp, SftpErreur
+from .sftp import Limite, Sftp, SftpErreur
 from .tmux import Ecoute, Tmux, TmuxErreur
 
 RELEVE_S = 5
@@ -55,9 +55,9 @@ CHANGEE = "REMOTE HOST IDENTIFICATION HAS CHANGED"
 
 
 class Refus(Exception):
-    def __init__(self, code: str):
+    def __init__(self, code: str, texte: str | None = None):
         super().__init__(code)
-        self.code = code
+        self.code, self.texte = code, texte
 
 
 class Onglet:
@@ -111,7 +111,8 @@ class Poste:
         ensemble = [n for n, o in self._onglets.items() if any(c["case"] == o.case and c["devant"] == "1" for c in lues)]
         if len(ensemble) == 2 and self._actif in ensemble:
             self._deux = next(n for n in ensemble if n != self._actif)
-            self.tmux.ensemble(self._onglets[self._actif].case, False)
+        for o in self._onglets.values():
+            self.tmux.ensemble(o.case, False)
         if LOCAL not in self._onglets:
             self._neuf(LOCAL)
         for faire in (lambda: self._ecoute.tourner(self._arret), self._veiller, self._relever):
@@ -216,8 +217,11 @@ class Poste:
                 if c is None:
                     self._couper(o)
                     del self._onglets[nom]
-                    if nom in (self._deux, self._actif):
+                    if self._deux is not None and nom in (self._deux, self._actif):
+                        reste = self._onglets.get(self._actif if nom == self._deux else self._deux)
                         self._deux, self._ensemble = None, False
+                        if reste is not None and reste.case in cases:
+                            self.tmux.ensemble(reste.case, False)      # sinon la prochaine case à côté recevrait ce qu'on tape
                 elif c["mort"] == "1":
                     if o.lien in ("connexion", "ouverte"):
                         self._morte(o, c["code"])
@@ -290,7 +294,7 @@ class Poste:
             if m is None:
                 moniteur = releves.Moniteur("linux", _lire_ici, _place_ici)
             else:
-                moniteur = releves.Moniteur(m.genre, lambda c, n: f.sftp.lire(c, n), lambda: f.sftp.place("/"),
+                moniteur = releves.Moniteur(m.genre, lambda c, n: f.sftp.lire(c, n, Limite(10)), lambda: f.sftp.place("/"),
                                             lambda *mots: releves.lancer(ssh_partage(m, self.dossier, *mots)))
             o.moniteur = moniteur
         o.releve = moniteur.relever()
@@ -328,7 +332,9 @@ class Poste:
             if set(champs) - set(faire.champs):
                 raise ValueError("argument inconnu")
             return {"ok": True, **(faire(self, ecrire, **champs) or {})}
-        except (Refus, SftpErreur) as e:
+        except Refus as e:
+            return {"ok": False, "erreur": e.code, **({"texte": e.texte} if e.texte else {})}
+        except SftpErreur as e:
             return {"ok": False, "erreur": e.code}
         except ListeFausse as e:
             return {"ok": False, "erreur": str(e)}
@@ -338,6 +344,8 @@ class Poste:
             return {"ok": False, "erreur": "requete_invalide"}
         except TmuxErreur:
             return {"ok": False, "erreur": "terminal_absent"}
+        except OSError:
+            return {"ok": False, "erreur": "erreur"}
 
     def _onglet(self, nom) -> Onglet:
         o = self._onglets.get(nom) if isinstance(nom, str) else None
@@ -454,6 +462,7 @@ class Poste:
                 d = self._onglets.get(nom) or self._neuf(nom)
                 a = self._onglets[self._actif]
                 self.tmux.cote_a_cote(a.case, d.case)
+                self.tmux.ensemble(a.case, False)
                 self.tmux.montrer(a.case)
                 self._deux = nom
         self._a_ranger.set()
@@ -505,7 +514,8 @@ class Poste:
     # --- écrire à l'invite --------------------------------------------------------------------------------
 
     def _poser(self, nom, texte, confirme) -> None:
-        """La seule porte vers un terminal. Refuse dès qu'un doute existe : ce qu'on pose doit tomber sur une invite vide."""
+        """La seule porte vers un terminal. Refuse dès qu'un doute existe : ce qu'on pose doit tomber sur une invite vide.
+        `confirme` : la personne l'a relue, ou elle ne peut rien abîmer (« cd », l'éditeur : seul le nom du fichier ferait croire le contraire)."""
         if not commandes.ecrivable(texte):
             raise Refus("commande_refusee")
         with self._verrou:
@@ -519,16 +529,15 @@ class Poste:
                 if v.suivi.ligne == "saisie":
                     raise Refus("ligne_occupee")
             if commandes.risquee(texte) and confirme is not True:
-                raise Refus("a_confirmer")
-            effacer = any(v.suivi.ligne == "notre" for v in vises)
+                raise Refus("a_confirmer", texte)
             for v in vises:
                 v.suivi.ecrit()
-            self.tmux.ecrire(o.case, texte, effacer)      # « Écrire dans les deux » : tmux recopie lui-même
+            self.tmux.ecrire(o.case, texte, [v.case for v in vises])      # « Écrire dans les deux » : tmux recopie lui-même
 
     def c_ecrire(self, ecrire, nom=None, texte=None, confirme=False) -> None:
         self._poser(nom, texte, confirme)
 
-    def _ligne(self, nom, chemin, avant: list) -> None:
+    def _ligne(self, nom, chemin, avant: list, confirme) -> None:
         o = self._onglet(nom)
         chemin = fichiers.chemin_propre(chemin)
         ici = o.suivi.dossier
@@ -538,17 +547,17 @@ class Poste:
             mot = commandes.cite(court, o.genre)
         except ValueError:
             raise Refus("nom_refuse") from None
-        self._poser(nom, " ".join([*avant, mot]), False)
+        self._poser(nom, " ".join([*avant, mot]), confirme)
 
     def c_cd(self, ecrire, nom=None, chemin=None) -> None:
-        self._ligne(nom, chemin, ["cd"])
+        self._ligne(nom, chemin, ["cd"], True)
 
     def c_editer(self, ecrire, nom=None, chemin=None) -> None:
         o = self._onglet(nom)
-        self._ligne(nom, chemin, [o.machine.editeur if o.machine else "nano"])
+        self._ligne(nom, chemin, [o.machine.editeur if o.machine else "nano"], True)
 
-    def c_supprimer(self, ecrire, nom=None, chemin=None) -> None:
-        self._ligne(nom, chemin, ["rm"])
+    def c_supprimer(self, ecrire, nom=None, chemin=None, confirme=False) -> None:
+        self._ligne(nom, chemin, ["rm"], confirme)
 
     # --- les fichiers ---------------------------------------------------------------------------------------
 
@@ -558,13 +567,13 @@ class Poste:
         chez = f.personnel()
         ici = o.suivi.dossier or chez
         vise = fichiers.chemin_propre(chemin) if chemin is not None else ici
-        entrees, tronque = f.lister(vise)
+        entrees, tronque = f.lister(vise, Limite(parti=ecrire.parti))
         gestes = commandes.gestes([e["nom"] for e in entrees if e["utilisable"]], o.genre, o.machine is None) if vise == ici else []
         return {"chemin": vise, "chez": chez, "entrees": fichiers.ranger(entrees), "tronque": tronque, "gestes": gestes}
 
     def c_apercu(self, ecrire, nom=None, chemin=None) -> dict:
         f = self._acces(self._onglet(nom))
-        return fichiers.apercu_de(*f.lire(fichiers.chemin_propre(chemin), fichiers.APERCU_MAX))
+        return fichiers.apercu_de(*f.lire(fichiers.chemin_propre(chemin), fichiers.APERCU_MAX, Limite(parti=ecrire.parti)))
 
     def _transfert(self, nom, ecrire, faire) -> dict:
         o = self._onglet(nom)
@@ -596,14 +605,18 @@ class Poste:
             sftp.fermer()
 
     def c_recevoir(self, ecrire, nom=None, chemin=None) -> dict:
-        chemin, dossier = fichiers.chemin_propre(chemin), self._telechargements()
+        chemin = fichiers.chemin_propre(chemin)
+        try:
+            dossier = self._telechargements()
+        except OSError:                                     # disque plein, ou un fichier à sa place, ou pas le droit
+            raise Refus("dossier_inaccessible") from None
         return self._transfert(nom, ecrire, lambda s, a: {"nom": fichiers.recevoir(s, chemin, dossier, a), "dossier": os.path.basename(dossier)})
 
     def c_envoyer(self, ecrire, nom=None, chemin=None) -> dict:
         chemin = fichiers.chemin_propre(chemin)
         if self._onglet(nom).machine is None:
             raise Refus("requete_invalide")
-        source = self._choisir()
+        source = self._choisir(ecrire.parti)
         if not source:
             raise Refus("annule")
         return self._transfert(nom, ecrire, lambda s, a: {"nom": fichiers.envoyer(s, source, chemin, a), "dossier": posixpath.basename(chemin) or "/"})
@@ -615,9 +628,12 @@ class Poste:
         d, rang = o.suivi.derniere, o.suivi.rang
         if d is None or d["plein"]:
             raise Refus("aucune_sortie")
-        commande = masque.masquer(d["commande"])[0] if d["commande"] else None
-        if d["commande"] and masque.confidentielle(d["commande"]):
-            return {"commande": commande, "texte": "", "lignes": 0, "masquees": 0, "tronquee": False, "confidentielle": True, "rang": rang}
+        # Le shell n'a pas dit la commande : on lit la ligne à l'écran. Trop peu sûr pour la nommer, assez pour refuser ; le reste
+        # attend l'accord de la personne (« inconnue »).
+        inconnue = not d["commande"]
+        commande = None if inconnue else masque.masquer(d["commande"])[0]
+        if masque.confidentielle(d["vue"] if inconnue else d["commande"]):
+            return {"commande": commande, "texte": "", "lignes": 0, "masquees": 0, "tronquee": False, "confidentielle": True, "inconnue": inconnue, "rang": rang}
         texte, n = masque.masquer(suivi.texte_de_sortie(d["brut"]))
         coupe = d["tronquee"] or len(texte) > JOINT_MAX
         if len(texte) > JOINT_MAX:
@@ -625,7 +641,7 @@ class Poste:
             texte = texte[texte.find("\n") + 1:] if 0 <= texte.find("\n") < 1000 else texte      # à partir d'une ligne entière
         if not texte.strip():
             raise Refus("aucune_sortie")
-        return {"commande": commande, "texte": texte, "lignes": texte.count("\n") + 1, "masquees": n, "tronquee": coupe, "confidentielle": False, "rang": rang}
+        return {"commande": commande, "texte": texte, "lignes": texte.count("\n") + 1, "masquees": n, "tronquee": coupe, "confidentielle": False, "inconnue": inconnue, "rang": rang}
 
 
 def _lire_ici(chemin: str, maxi: int) -> bytes:
@@ -639,14 +655,27 @@ def _place_ici() -> tuple:
     return utilise * s.f_frsize, (utilise + s.f_bavail) * s.f_frsize
 
 
-def _choisir() -> str | None:
-    """Le choix d'un fichier par la fenêtre du système : un programme et des arguments constants."""
+def _choisir(parti) -> str | None:
+    """Le choix d'un fichier par la fenêtre du système : un programme et des arguments constants. « Annuler » dans la surcouche
+    (`parti()`) la ferme aussi."""
     try:
-        r = subprocess.run(CHOIX, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=CHOIX_S)
-    except (OSError, subprocess.TimeoutExpired):
+        p = subprocess.Popen(CHOIX, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except OSError:
         return None
-    chemin = os.fsdecode(r.stdout).removesuffix("\n")
-    return chemin if r.returncode == 0 and os.path.isabs(chemin) else None
+    fin = time.monotonic() + CHOIX_S
+    try:
+        while not parti() and time.monotonic() < fin:
+            try:
+                chemin = os.fsdecode(p.communicate(timeout=0.2)[0]).removesuffix("\n")
+                return chemin if p.returncode == 0 and os.path.isabs(chemin) else None
+            except subprocess.TimeoutExpired:
+                continue
+        return None
+    finally:
+        if p.poll() is None:
+            p.kill()
+            p.wait()
+        p.stdout.close()
 
 
 def _table() -> dict:

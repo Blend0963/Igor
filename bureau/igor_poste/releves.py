@@ -3,8 +3,11 @@
 Linux : deux lectures de fichiers (`/proc/stat`, `/proc/meminfo`) et une question sur le disque, par SFTP : aucune commande.
 FreeBSD (OPNsense) : une seule commande, constante (`SYSCTL`). Les conteneurs : `docker ps`, constante elle aussi.
 Une valeur que la machine ne donne pas est absente : ni zéro, ni estimation."""
+import os
 import re
+import select
 import subprocess
+import time
 
 from .commandes import CONTENEUR
 from .sftp import SftpErreur
@@ -13,6 +16,7 @@ SYSCTL = ("sysctl", "-n", "kern.cp_time", "vm.stats.vm.v_page_count", "vm.stats.
 DOCKER = ("docker", "ps", "--all", "--no-trunc", "--format", '"{{.Names}}/{{.State}}"')
 SYSTEME = "/etc/os-release"
 CONTENEURS_MAX = 100
+SORTIE_MAX = 256 * 1024
 
 
 def processeur(texte: str):
@@ -61,11 +65,29 @@ def conteneurs(texte: str) -> list:
 
 
 def lancer(args: list, delai: float = 10) -> str | None:
+    """La sortie d'une commande, bornée PENDANT la lecture : au-delà, la commande est arrêtée."""
+    fin, recu = time.monotonic() + delai, b""
     try:
-        r = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=delai, start_new_session=True)
+        p = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        return None
+    try:
+        while len(recu) < SORTIE_MAX:
+            if not select.select([p.stdout], [], [], max(0, fin - time.monotonic()))[0]:
+                return None
+            bloc = os.read(p.stdout.fileno(), 64 * 1024)
+            if not bloc:
+                code = p.wait(max(0.1, fin - time.monotonic()))
+                return recu.decode("utf-8", "replace") if code == 0 or recu else None
+            recu += bloc
+        return recu[:SORTIE_MAX].decode("utf-8", "replace")
     except (OSError, subprocess.TimeoutExpired):
         return None
-    return r.stdout[:256 * 1024].decode("utf-8", "replace") if r.returncode == 0 or r.stdout else None
+    finally:
+        p.stdout.close()
+        if p.poll() is None:
+            p.kill()
+            p.wait()
 
 
 class Moniteur:

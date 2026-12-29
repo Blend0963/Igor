@@ -20,7 +20,7 @@ CHAMPS = {"nom", "titre", "adresse", "utilisateur", "port", "genre", "cle", "sui
 
 # Ce que chaque appel de ssh porte, sans exception.
 SURES = ("StrictHostKeyChecking=yes", "ForwardAgent=no", "ForwardX11=no", "ForwardX11Trusted=no", "ClearAllForwardings=yes",
-         "PermitLocalCommand=no", "Tunnel=no", "UpdateHostKeys=no", "VisualHostKey=no")
+         "PermitLocalCommand=no", "Tunnel=no", "EscapeChar=none", "UpdateHostKeys=no", "VisualHostKey=no")
 
 
 class ListeFausse(ValueError):
@@ -87,8 +87,9 @@ def lire(texte: str, champs=CHAMPS, fixe: bool = True) -> dict:
 
 
 def prise_ssh(dossier: str, m: Machine) -> str:
-    """Le chemin (court) de la connexion partagée d'une machine, dans notre dossier 0700."""
-    empreinte = hashlib.sha256(f"{m.utilisateur}@{m.adresse}:{m.port}".encode()).hexdigest()[:16]
+    """Le chemin (court) de la connexion partagée d'une machine, dans notre dossier 0700. Le nom compte : deux noms pour une
+    même adresse ont chacun leur connexion, et fermer l'un ne coupe pas l'autre."""
+    empreinte = hashlib.sha256(f"{m.nom}\n{m.utilisateur}@{m.adresse}:{m.port}".encode()).hexdigest()[:16]
     return os.path.join(dossier, "ssh", empreinte)
 
 

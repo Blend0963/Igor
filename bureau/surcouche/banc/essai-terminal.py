@@ -132,10 +132,15 @@ def main():
         attendre(b.prise.exists, quoi="igor-poste")
         verifier("un autre programme que la surcouche est refusé", b.dire("machine_ecrire", machine={}) == {"ok": False, "erreur": "refuse"})
         b.surcouche()
-        # La page « Homelab » demande une machine inconnue : le formulaire, avec son seul nom, et aucune connexion.
+        # Le raccourci (« igor-surcouche terminal ») ouvre le vrai terminal.
+        subprocess.run(["quickshell", "-p", str(BUREAU / "surcouche/shell.qml"), "ipc", "call", "igor", "terminal"], check=True, capture_output=True)
+        # La page « Homelab » demande une machine alors que l'espace est en vue : une proposition, et rien d'autre.
         b.ecrire_etat(ouvrir={"page": "terminal", "nom": "vm-exemple", "a": int(time.time() * 1000)})
         attendre(lambda: "igor-terminal" in subprocess.run(["swaymsg", "-t", "get_tree"], capture_output=True, text=True).stdout, quoi="foot")
         time.sleep(1.5)
+        b.photo("0-proposition")
+        # « Ouvrir » : elle est inconnue. Le formulaire, avec son seul nom, et aucune connexion.
+        b.clic(520, 469)
         b.photo("1-machine-inconnue")
         verifier("une machine inconnue n'ouvre aucun onglet", "vm-exemple" not in b.voir())
         # On la remplit au clavier : adresse, Entrée, compte ; le port ; « Enregistrer ».
