@@ -124,6 +124,12 @@ const roleSchema = z.object({
    */
   bureau: z.boolean().default(false),
   /**
+   * L'interphone (interphone/routes.ts) : un appareil de ce rôle peut ouvrir la porte de l'interphone (l'autoradio).
+   * Faux par défaut ; l'appareil personnel du propriétaire (téléphone ou PC administrateur) y a droit sans ce champ.
+   * Jamais le mur ; un PC ne le porte pas (administrateur, il l'a déjà ; sinon, il n'ouvre pas la maison).
+   */
+  interphone: z.boolean().default(false),
+  /**
    * Le rôle donné à la place de celui-ci quand la clé (`binary_sensor.igor_cle`) n'est pas
    * exactement « on » (site/key-gate.ts) : un rôle d'appareil, ni administrateur, ni lui-même.
    */
@@ -144,6 +150,7 @@ const roleSchema = z.object({
   if (role.oreille && (!role.device || !role.talk || role.admin || role.wall)) ctx.addIssue({ code: "custom", message: `role "${role.name}": oreille is for a device role that talks, neither admin nor wall` });
   if (role.bureau && (!role.device || role.phone === "tout")) ctx.addIssue({ code: "custom", message: `role "${role.name}": bureau is for a device role, never phone « tout »` });
   if (role.bureau) for (const quoi of cumulBureau(role)) ctx.addIssue({ code: "custom", message: `role "${role.name}": bureau cannot go with ${quoi} (the PC's key gives the PC's gestures and nothing else)` });
+  if (role.interphone && (!role.device || role.bureau || role.wall)) ctx.addIssue({ code: "custom", message: `role "${role.name}": interphone is for a device role, neither a PC (bureau) nor the wall` });
   if (role.wall && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": wall is for device roles only` });
   if (role.key_locked !== undefined && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": key_locked is for device roles only` });
   if (role.wall && role.key_locked === undefined) ctx.addIssue({ code: "custom", message: `role "${role.name}": a wall role needs key_locked (the role it becomes without the key)` });
