@@ -4,7 +4,8 @@
  *
  *   le mur   `/site/app/mur/api/toile/musique…` : rôle `wall`, clé présente ; les gestes exigent en plus `son`
  *            (le droit du son de la maison) ; les reconnues (du propriétaire du mur) seulement clé présente.
- *   les appareils `/site/app/musique/lecteur…` : un appareil signé dont le rôle a `son` (le PC, le téléphone) ;
+ *   les appareils `/site/app/musique/lecteur…` : un appareil signé dont le rôle a `son` (le PC, le téléphone), ou
+ *            `enceinte` (l'autoradio, pour son seul lecteur) ;
  *   le site  `/site/api/musique/lecteur…` (les pièces dans les fils) : la personne dont le rôle a `son`, ou le
  *            propriétaire d'Igor ; `X-Igor-Site` sur les gestes.
  *
@@ -29,6 +30,7 @@ import { z } from "zod";
 import { ErreurMusique, LECTEUR, TYPES_MEDIA, type ElementMusique, type MusicAssistant, type PorteHaMusique, type ResultatsRecherche } from "./ma.js";
 import { COMMANDES, adressePochette, etatDuLecteur, sansDoublons, versionPochette, type Lecteur } from "./lecteur.js";
 import type { RelaisImages } from "../site/lecture/images.js";
+import type { EtatHa } from "../pieces/resolveurs.js";
 import type { ReconnuesStore } from "./reconnues.js";
 
 export const MUSIQUE_PAR_MINUTE = 60;
@@ -51,15 +53,22 @@ export interface MusiqueDeps {
   corps?: RequestHandler;
   /** Vrai : seulement un lecteur que Music Assistant connaît, jamais un autre `media_player` de la maison (404). */
   connusSeulement?: boolean;
+  /**
+   * Un appareil qui ne commande qu'un lecteur, le sien (l'enceinte « Autoradio ») : rend de quoi le reconnaître, ou undefined
+   * pour un appareil sans cette limite. Tout autre lecteur demandé est inconnu (404) ; absent chez Music Assistant : 409 `absente`.
+   */
+  seul?: (req: Request) => ((e: EtatHa) => boolean) | undefined;
 }
 
 class LecteurInconnu extends Error {}
+class EnceinteAbsente extends Error {}
 
 const erreur = (res: Response, code: number, error: string): void => {
   res.status(code).json({ ok: false, error });
 };
 
 function echec(res: Response, e: unknown): void {
+  if (e instanceof EnceinteAbsente) return erreur(res, 409, "absente");
   if (e instanceof LecteurInconnu) return erreur(res, 404, "introuvable");
   if (e instanceof ErreurMusique) {
     if (e.code === "non_reglee") return erreur(res, 503, "non_reglee");
@@ -140,7 +149,14 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
     return qui;
   };
 
-  const leLecteur = async (demande: unknown): Promise<string | undefined> => {
+  const leLecteur = async (req: Request, demande: unknown): Promise<string | undefined> => {
+    const sien = deps.seul?.(req);
+    if (sien) {
+      const e = (await deps.ma.lecteurs()).find(sien);
+      if (!e) throw new EnceinteAbsente();
+      if (typeof demande === "string" && demande !== e.entity_id) throw new LecteurInconnu();
+      return e.entity_id;
+    }
     if (typeof demande !== "string" || !LECTEUR.test(demande)) return deps.lecteur.parDefaut();
     if (deps.connusSeulement && !(await deps.ma.lecteurs()).some((e) => e.entity_id === demande)) throw new LecteurInconnu();
     return demande;
@@ -149,7 +165,7 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
   router.get(prefixe, async (req, res) => {
     if (!passer(req, res, false)) return;
     try {
-      const lecteur = await leLecteur(req.query.lecteur);
+      const lecteur = await leLecteur(req, req.query.lecteur);
       if (!lecteur) return erreur(res, 503, "non_reglee");
       const [lecture, tous] = await Promise.all([deps.lecteur.lire(lecteur), deps.ma.lecteurs()]);
       const file = lecture.file
@@ -157,7 +173,7 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
         : undefined;
       res.json({
         lecteur, etat: lecture.etat, ...(file ? { file } : {}),
-        lecteurs: sansDoublons(tous.map((e) => { const s = etatDuLecteur(e, e.entity_id, now()); return { lecteur: s.lecteur, nom: s.nom, etat: s.etat, ...(s.groupe ? { groupe: s.groupe } : {}) }; })),
+        lecteurs: sansDoublons(tous.filter(deps.seul?.(req) ?? (() => true)).map((e) => { const s = etatDuLecteur(e, e.entity_id, now()); return { lecteur: s.lecteur, nom: s.nom, etat: s.etat, ...(s.groupe ? { groupe: s.groupe } : {}) }; })),
       });
     } catch (e) { echec(res, e); }
   });
@@ -167,7 +183,7 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
     const lecteur = typeof req.query.lecteur === "string" && LECTEUR.test(req.query.lecteur) ? req.query.lecteur : undefined;
     if (!lecteur) return erreur(res, 400, "requete");
     try {
-      await leLecteur(lecteur);
+      await leLecteur(req, lecteur);
       const e = await deps.ma.etat(lecteur);
       const adresse = typeof e?.attributes?.entity_picture === "string" ? e.attributes.entity_picture : "";
       if (!adresse || (req.query.v !== undefined && req.query.v !== versionPochette(adresse))) return erreur(res, 404, "introuvable");
@@ -214,7 +230,7 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
     const b = commandeSchema.safeParse(req.body);
     if (!b.success) return erreur(res, 400, "requete");
     try {
-      const lecteur = await leLecteur(b.data.lecteur);
+      const lecteur = await leLecteur(req, b.data.lecteur);
       if (!lecteur) return erreur(res, 503, "non_reglee");
       const etat = await deps.lecteur.commande(lecteur, b.data.commande, b.data.valeur);
       log(`[musique] ${qui} : ${b.data.commande}`);
@@ -231,7 +247,7 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
     const b = jouerSchema.safeParse(req.body);
     if (!b.success) return erreur(res, 400, "requete");
     try {
-      const lecteur = await leLecteur(b.data.lecteur);
+      const lecteur = await leLecteur(req, b.data.lecteur);
       if (!lecteur) return erreur(res, 503, "non_reglee");
       await deps.ma.jouer(lecteur, { media: (b.data.uri ?? b.data.recherche)!, ...(b.data.type ? { type: b.data.type } : {}), enqueue: b.data.mode ?? "play", ...(b.data.radio ? { radio: true } : {}) });
       log(`[musique] ${qui} : jouer (${b.data.mode ?? "play"})`);
@@ -242,6 +258,7 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
   router.post(`${prefixe}/groupe`, corps, async (req, res) => {
     const qui = passer(req, res, true);
     if (!qui) return;
+    if (deps.seul?.(req)) return erreur(res, 403, "refuse");
     const b = groupeSchema.safeParse(req.body);
     if (!b.success) return erreur(res, 400, "requete");
     try {
@@ -260,7 +277,7 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
     const b = favoriSchema.safeParse(req.body ?? {});
     if (!b.success) return erreur(res, 400, "requete");
     try {
-      const lecteur = await leLecteur(b.data.lecteur);
+      const lecteur = await leLecteur(req, b.data.lecteur);
       if (!lecteur) return erreur(res, 503, "non_reglee");
       const bouton = boutonFavori(await deps.ha.states(), lecteur);
       if (!bouton) return erreur(res, 409, "favori impossible");
@@ -288,7 +305,7 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
     const m = r.store.lire(r.personne, String(req.params.id));
     if (!m) return erreur(res, 404, "introuvable");
     try {
-      const lecteur = await leLecteur(b.data.lecteur);
+      const lecteur = await leLecteur(req, b.data.lecteur);
       if (!lecteur) return erreur(res, 503, "non_reglee");
       const media = m.deezer ? `deezer://track/${m.deezer}` : m.artiste ? `${m.artiste} - ${m.titre}` : m.titre;
       await deps.ma.jouer(lecteur, { media, type: "track", enqueue: b.data.mode ?? "play" });

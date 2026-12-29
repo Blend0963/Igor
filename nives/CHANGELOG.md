@@ -1,3 +1,14 @@
+## 0.128.0 — La voiture devient une enceinte de Music Assistant
+
+Le cœur d'Igor. L'écran « Musique » de l'autoradio et son tunnel viennent avec la prochaine version de l'application.
+
+- **« Autoradio » apparaît parmi les enceintes de Music Assistant** quand la voiture est allumée, et en disparaît trois minutes après l'arrêt. La musique se lance de l'autoradio, ou de Music Assistant à la maison.
+- **Tout passe par le site d'Igor** : l'autoradio n'a besoin ni d'Internet, ni de l'application Deezer, ni d'un accès à Music Assistant. Une coupure de réseau ne perd rien : la musique reprend où elle en était.
+- **En MP3** : environ 140 Mo par heure au plus sur le forfait de la voiture.
+- **L'autoradio ne commande que lui-même**, jamais une enceinte de la maison. Et « Bonne nuit », la voix d'Igor ou un appel à la maison ne touchent pas à la musique de la voiture.
+- **À faire une fois** : dans Music Assistant, activer le fournisseur « Squeezelite » (déjà le cas si une enceinte de la maison s'en sert) ; dans le fichier des rôles, ajouter `enceinte: true` au rôle de l'autoradio. Si Music Assistant n'est pas sur la machine de Home Assistant : Réglages d'Igor → « Musique : adresse de Music Assistant ».
+- **Ce qui est essayé, et ce qui ne l'est pas** : l'enceinte, face à la vraie bibliothèque que Music Assistant emploie pour ces lecteurs (lecture, enchaînement, pause, volume, arrêt). Pas encore : un vrai Music Assistant, ni la vraie voiture.
+
 ## 0.127.0 — L'interphone : Igor sait ouvrir la porte
 
 Le cœur d'Igor, et une section « Interphone » dans les Réglages d'Igor. Le bouton de l'autoradio vient avec la prochaine version de l'application.
