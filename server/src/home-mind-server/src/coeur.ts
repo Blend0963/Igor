@@ -47,6 +47,9 @@ import { mountAgenda } from "./site/agenda-routes.js";
 import { setAgendaAccess } from "./llm/agenda-outils.js";
 import { setMontreRentrerAccess } from "./llm/montre-rentrer-outil.js";
 import { setAutoradioDeezerAccess } from "./llm/autoradio-deezer-outil.js";
+import { mountInterphone } from "./interphone/routes.js";
+import { MagasinInterphone } from "./interphone/magasin.js";
+import { lanceurPython, type LanceurInterphone } from "./interphone/lanceur.js";
 import { reglagesCoeurSiteRouter, appReglagesCoeurRoutes } from "./site/reglages-coeur-routes.js";
 import type { RunningTurns } from "./api/running-turns.js";
 import type { IChatEngine, RequestUsage } from "./llm/interface.js";
@@ -132,6 +135,9 @@ export type Lecteur = (cle: string) => unknown;
 
 export class Coeur {
   readonly getSetting: Lecteur;
+  /** L'interphone : son identité et son réglage sur le disque ; absent sans dossier de données. */
+  private readonly interphone?: MagasinInterphone;
+  private readonly lanceurInterphone: LanceurInterphone = lanceurPython();
   readonly haLink: HaLink;
   readonly compteur: Compteur;
   readonly fils: Fils;
@@ -187,6 +193,7 @@ export class Coeur {
     this.getSetting = (cle) => store?.valeur(cle);
     const dans = (fichier: string) => (o.dataDir ? path.join(o.dataDir, fichier) : undefined);
     this.idsDegrades = new IdsRanges(dans("echanges-degrades.json"));
+    if (o.dataDir) this.interphone = new MagasinInterphone(o.dataDir);
 
     this.haLink = o.haLink;
 
@@ -479,6 +486,8 @@ export class Coeur {
     mountActualites(router, { proprietaire: () => this.proprietaire(), log: this.log }, porte);
     mountMoment(router, { moments: () => this.moments, proprietaire: () => this.proprietaire(), log: this.log }, porte);
     mountSon(router, { proprietaire: () => this.proprietaire(), log: this.log }, porte);
+    // L'interphone : ouvrir la porte, par le programme interphone/ (jamais par un outil du modèle).
+    mountInterphone(router, { ...(this.interphone ? { magasin: this.interphone } : {}), lanceur: this.lanceurInterphone, proprietaire: () => this.proprietaire(), log: this.log }, porte);
     // Les boutons ⚡ des pièces d'Igor (pieces/agir-routes.ts).
     if (opts.ha) mountAgir(router, { ha: opts.ha, ...(opts.reachOf ? { reachOf: opts.reachOf } : {}), proprietaire: () => this.proprietaire(), log: this.log, ...(porte === "app" && opts.bodyOf ? { bodyOf: opts.bodyOf } : {}) }, porte);
     mountAgenda(router, {

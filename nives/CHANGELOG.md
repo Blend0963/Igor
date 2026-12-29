@@ -1,3 +1,30 @@
+## 0.128.0 — La voiture devient une enceinte de Music Assistant
+
+Le cœur d'Igor. L'écran « Musique » de l'autoradio et son tunnel viennent avec la prochaine version de l'application.
+
+- **« Autoradio » apparaît parmi les enceintes de Music Assistant** quand la voiture est allumée, et en disparaît trois minutes après l'arrêt. La musique se lance de l'autoradio, ou de Music Assistant à la maison.
+- **Tout passe par le site d'Igor** : l'autoradio n'a besoin ni d'Internet, ni de l'application Deezer, ni d'un accès à Music Assistant. Une coupure de réseau ne perd rien : la musique reprend où elle en était.
+- **En MP3** : environ 140 Mo par heure au plus sur le forfait de la voiture.
+- **L'autoradio ne commande que lui-même**, jamais une enceinte de la maison, même groupée avec lui. Et « Bonne nuit », la voix d'Igor ou un appel à la maison ne touchent pas à la musique de la voiture.
+- **À faire une fois** : dans Music Assistant, activer le fournisseur « Squeezelite » (déjà le cas si une enceinte de la maison s'en sert) ; dans le fichier des rôles, ajouter `enceinte: true` au rôle de l'autoradio. Si Music Assistant n'est pas sur la machine de Home Assistant : Réglages d'Igor → « Musique : adresse de Music Assistant ».
+- **Ce qui est essayé, et ce qui ne l'est pas** : l'enceinte, face à la vraie bibliothèque que Music Assistant emploie pour ces lecteurs (lecture, enchaînement, pause, volume, arrêt). Pas encore : un vrai Music Assistant, ni la vraie voiture.
+
+## 0.127.0 — L'interphone : Igor sait ouvrir la porte
+
+Le cœur d'Igor, et une section « Interphone » dans les Réglages d'Igor. Le bouton de l'autoradio vient avec la prochaine version de l'application.
+
+- **Igor peut ouvrir la porte de l'interphone**, sans passer par Home Assistant, par le service en ligne du fabricant. Il faut donc Internet, et la machine d'Igor doit pouvoir sortir vers ce service.
+- **Il ne ferme pas** : l'interphone ne sait donner qu'une impulsion, la gâche se reverrouille seule. Igor ne connaît pas non plus l'état de la porte.
+- **Réglages d'Igor → Interphone** : déposer le fichier de l'appairage, chercher les platines, choisir la platine et la sortie, nommer le bouton, voir la date de fin du certificat, essayer, effacer. Réservé au propriétaire d'Igor, au navigateur ; la section n'apparaît pas sur le mur.
+- **Sur l'autoradio**, ce portail prend la place du bouton « en attente » (celui du boîtier de la voiture reste à côté, inchangé). Il se touche, puis demande une confirmation : il passe par Internet et marche donc d'où que soit la voiture.
+- **Qui peut ouvrir** : vous au navigateur, votre téléphone et votre PC administrateurs, et un appareil dont le rôle porte `interphone: true` dans le fichier des rôles (à ajouter au rôle de l'autoradio, appairé par vous). Jamais le mur, jamais un PC ordinaire, jamais par la voix ni dans une discussion.
+- **L'identité de l'appairage** (le fichier rendu par l'appairage fait sur place) se dépose une fois ; elle reste sur la machine d'Igor et n'est jamais relue ni affichée. Une identité ne sert qu'à un programme à la fois : une fois déposée, ne l'utilisez plus ailleurs.
+- **Son certificat a une date de fin.** Passé cette date, il faut refaire l'appairage sur place : la bibliothèque ne sait pas le renouveler.
+- Une ouverture à la fois, trois secondes d'écart au moins (quinze de plus si l'interphone n'a pas répondu : l'impulsion est peut-être partie), et chaque ouverture est notée dans le journal avec son auteur.
+- **Réseau** : la machine d'Igor sort vers le service sur les ports 443 et 8883. Si le pare-feu bloque le second, « Chercher les platines » marche, mais pas l'ouverture.
+- **À savoir** : la bibliothèque qui parle à l'interphone n'est pas officielle. Si le fabricant change son service, l'ouverture peut cesser de marcher.
+- **Ce qui est essayé, et ce qui ne l'est pas** : le programme et les droits, face à un interphone inventé ; la bibliothèque réelle jusqu'au refus du réseau. Pas encore : une vraie ouverture depuis la machine d'Igor, ni la fabrication de l'image.
+
 ## 0.126.2 — Le portable : plus de boutons coupés net
 
 - **Les réglages rapides** (Wi-Fi, Bluetooth…) : sur un écran où le volet ne tient pas en entier, une barre invisible coupait les boutons en haut et en bas. Le contenu va maintenant jusqu'au bord du verre et s'y efface en douceur, seulement du côté où il y a une suite.
