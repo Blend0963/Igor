@@ -43,7 +43,6 @@ import {
 import type { Fact } from "../memory/types.js";
 import { asksToRemember, extractionGateReason, memoryLearningExplicit } from "../memory/extraction-gate.js";
 import { getOrigineFaits, porteDeConversation, type Porte } from "../memory/origine.js";
-import { serrureRefusee } from "./serrure-pc.js";
 import { avecContexteDepense, jetonsDe, noterDepense, porteCouts } from "./depenses.js";
 import { handlePlatformTool, PLATFORM_TOOL_NAMES } from "./platform-tools.js";
 import { createFile, type FileSpec } from "../files/create.js";
@@ -125,8 +124,8 @@ export interface ToolContext {
   fromDevice?: DeviceReach;
   /** false = classic Igor thread: code/sandbox tools are refused. */
   codeMode?: boolean;
-  /** Le tour est demandé par un PC : jamais la serrure (llm/serrure-pc.ts). */
-  sansSerrure?: boolean;
+  /** Le tour est demandé par un PC : l'alarme qui n'est qu'un interrupteur ne s'y éteint pas sans son code. */
+  depuisPc?: boolean;
   /** What this turn really changed, for the panel's chips (llm/action-chips.ts). */
   actions?: ActionChip[];
   /** The paired device that asks (site/devices.ts): the phone tools aim at it when it is a phone of Igor. */
@@ -319,19 +318,13 @@ async function runToolCall(
       console.log(`[tool] ${toolName} REFUSED (update)`);
       return { error: pasDeMaj };
     }
-    // Un tour demandé par un PC, même administrateur : la serrure se lit, elle ne se commande pas.
-    const pasLaSerrure = ctx?.sansSerrure ? serrureRefusee(toolName, input) : undefined;
-    if (pasLaSerrure) {
-      console.log(`[tool] ${toolName} REFUSED (la serrure, depuis un PC)`);
-      return { error: pasLaSerrure };
-    }
     // L'alarme qui n'est qu'un interrupteur (llm/alarme-interrupteur.ts) : un appareil ne la désarme jamais par un tour
     // (le mur, clé présente, a la question des actions lourdes) ; ailleurs, la confirmation des services sensibles.
     const alarmeCoupee = toolName === "call_service" && await desarmerait({
       service: `${String(input.domain ?? "").trim().toLowerCase()}.${String(canonicalService(String(input.domain ?? "").trim().toLowerCase(), String(input.service ?? "").trim().toLowerCase()))}`,
       ids: ([] as unknown[]).concat(input.entity_id ?? []).flatMap((x) => (typeof x === "string" ? x.split(",") : [])), data: input.data,
     }, () => ha.getEntities());
-    if (alarmeCoupee && (ctx?.sansSerrure || (ctx?.fromDevice && !ctx.fromDevice.sansProtegees))) {
+    if (alarmeCoupee && (ctx?.depuisPc || (ctx?.fromDevice && !ctx.fromDevice.sansProtegees))) {
       console.log(`[tool] ${toolName} REFUSED (l'alarme, sans son code)`);
       return { error: REFUS_DESARMER };
     }

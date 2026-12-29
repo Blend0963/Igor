@@ -110,6 +110,12 @@ function fauxService() {
     if (c === "couts") return { ok: true, ...D.couts, ...(d.mois ? { mois: d.mois, enCours: false } : {}) };
     if (c === "couts_tarifs") return { ok: true, tarifs: D.tarifs };
     if (c === "couts_alerte") { D.couts.alerte = d.eur; return { ok: true, alerte: d.eur }; }
+    if (c === "homelab") return { ok: true, ...D.homelab };
+    if (c === "homelab_reseau") return { ok: true, ...D.homelabReseau };
+    if (c === "homelab_dns") { const l = D.homelabDns.requetes.filter((x) => (!d.bloquees || x.etat === "bloquee") && (!d.q || x.domaine.includes(d.q))); return { ok: true, ...D.homelabDns, requetes: l }; }
+    if (c === "homelab_agir") return S.refuseHomelab ? { ok: false, erreur: "annule" } : { ok: true };
+    if (c === "homelab_activer") return { ok: true, activees: 2 };
+    if (c === "homelab_corriger") { const e = S.D.homelab.elements.find((x) => x.id === d.id); if (d.nom) e.nom = d.nom; if (d.type) e.type = d.type; if ("zone" in d) e.zone = d.zone; return { ok: true }; }
     if (c === "reglages") return { ok: true, ...D.reglages };
     if (c === "reglages_cles") return { ok: true, cles: D.cles };
     return { ok: false, erreur: "commande_inconnue" };
@@ -121,7 +127,7 @@ function fauxService() {
 const navigateur = await chromium.launch();
 const QUARTIER = process.env.IGOR_QUARTIER ? JSON.parse(readFileSync(process.env.IGOR_QUARTIER, "utf8")) : quartier(650, true);
 async function ouvrir(S, document, taille) {
-  const contexte = await navigateur.newContext({ viewport: taille || { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-FR", timezoneId: "Europe/Paris" });
+  const contexte = await navigateur.newContext({ viewport: taille || { width: 1440, height: 900 }, deviceScaleFactor: +process.env.IGOR_ECHELLE || 1, locale: "fr-FR", timezoneId: "Europe/Paris" });
   const page = await contexte.newPage(), dehors = [], erreurs = [];
   await page.clock.install({ time: new Date(MAINTENANT) });
   await page.route("**/*", (route) => {
@@ -149,7 +155,8 @@ async function ouvrir(S, document, taille) {
   return { page, dehors, erreurs, contexte };
 }
 const attendre = async (page, ms) => { await page.clock.runFor(ms || 400); await page.waitForTimeout(60); };
-const capture = async (page, nom) => { await attendre(page, 100); await page.screenshot({ path: join(SORTIE, "pages-" + nom + ".png") }); console.log("  (capture pages-" + nom + ".png)"); };
+const capture = async (page, nom) => { await attendre(page, 100); await page.evaluate(() => document.querySelectorAll(".defile").forEach((n) => { n.style.animation = "none"; }));      // horloge figée : le fondu des bords n'y vit pas
+  await page.screenshot({ path: join(SORTIE, "pages-" + nom + ".png") }); console.log("  (capture pages-" + nom + ".png)"); };
 // Rien ne déborde : ni la page (pas d'ascenseur horizontal), ni un bloc hors de la fenêtre, ni le contenu d'une carte sur
 // le côté. En hauteur, seul ce qui est dans une zone qui défile peut dépasser ; en largeur, rien (sauf ce qui défile de
 // côté exprès : un segment, un bloc de code).
@@ -226,7 +233,7 @@ console.log("Le socle commun");
 let S = fauxService();
 let { page, dehors, erreurs, contexte } = await ouvrir(S, "fils.html");
 const lignes = await page.locator("#colonne .pg").allInnerTexts();
-check("la colonne montre les pages, dans l'ordre et avec les noms du croquis", lignes.join("|") === "Maison|Explorer|Téléphone|Conversations|Agenda|Notes|Rappels|Bourse|Actualités|Mémoire|Coûts|Réglages", lignes);
+check("la colonne montre les pages, dans l'ordre et avec les noms du croquis", lignes.join("|") === "Maison|Explorer|Téléphone|Conversations|Agenda|Notes|Rappels|Bourse|Actualités|Mémoire|Coûts|Homelab|Réglages", lignes);
 check("ni groupe, ni chiffre, ni touche, ni champ dans la colonne au repos ; « Réglages » est en bas", await page.locator("#colonne .et, #colonne kbd").count() === 0 && !(await page.locator("#cherche-page").isVisible()) && await page.evaluate(() => { const l = [...document.querySelectorAll("#colonne .pg")].map((e) => e.getBoundingClientRect()); return l.at(-1).top - l.at(-2).bottom > 100; }));
 check("la page ouverte est creusée, et elle seule", (await page.locator("#colonne .pg.on").allInnerTexts()).join() === "Conversations");
 check("Maison est un bouton comme les autres", await page.locator("#colonne button.pg", { hasText: "Maison" }).count() === 1);
@@ -237,7 +244,7 @@ check("Ctrl + 3 ouvre la troisième page de la colonne (Agenda)", page.url().end
 await page.keyboard.press("Control+k"); await page.keyboard.type("mémo");
 check("Ctrl + K montre la recherche ; Échap la range", await page.locator("#cherche-page").isVisible() && await page.locator("#colonne .pg").count() === 1);
 await page.keyboard.press("Escape"); await attendre(page, 50);
-check("la colonne revient entière", !(await page.locator("#cherche-page").isVisible()) && await page.locator("#colonne .pg").count() === 12);
+check("la colonne revient entière", !(await page.locator("#cherche-page").isVisible()) && await page.locator("#colonne .pg").count() === 13);
 await page.keyboard.press("Control+k"); await page.keyboard.type("rappel"); await page.keyboard.press("Enter"); await page.waitForURL("**/rappels.html"); await page.waitForFunction("window.__pret === true");
 check("Ctrl + K, « rappel », Entrée : les Rappels", page.url().endsWith("/rappels.html"));
 await page.keyboard.press("Alt+ArrowRight"); await page.waitForURL("**/bourse.html"); await page.waitForFunction("window.__pret === true");
@@ -612,6 +619,36 @@ check("Coûts : rien ne déborde", (await deborde(page)).length === 0, await deb
 await capture(page, "couts");
 n = S.appels.length; await page.locator(".alerte .b[title='Modifier l\\'alerte']").click(); await page.locator(".alerte input").fill("20"); await page.keyboard.press("Enter"); await attendre(page);
 check("Coûts : le seuil d'alerte, seul réglage modifiable", S.appels.slice(n).some((d) => d.commande === "couts_alerte" && d.eur === 20) && !TABLE.find((p) => p.nom === "couts").commandes.some((c) => /tarif.+(ecrire|regler|modifier)/.test(c)));
+await page.aller("homelab.html"); await attendre(page);
+check("Homelab : les machines par genre, leur charge, ce qui est à voir", (await page.locator(".g-homelab .li.sel").count()) === S.D.homelab.elements.length && (await page.locator(".avoir .li").count()) === 2 && (await page.locator(".fiche .ct b").innerText()) === "vm-essai-un");
+check("Homelab : rien ne déborde (Machines)", (await deborde(page)).length === 0, await deborde(page));
+await capture(page, "homelab-machines");
+n = S.appels.length; await page.locator(".gestes .b", { hasText: "Redémarrer" }).click(); await attendre(page);
+check("Homelab : une commande part par sa référence, sans question dans la page", JSON.stringify(S.appels.slice(n)[0]) === JSON.stringify({ page: "homelab", commande: "homelab_agir", ref: "c_000000000003" }) && await page.locator("#question, .question").count() === 0);
+S.refuseHomelab = true; await page.locator(".gestes .b", { hasText: "Éteindre" }).click(); await attendre(page);
+check("Homelab : refusée dans la fenêtre du service, la page le dit et n'insiste pas", (await page.locator("#mot").innerText()) === "Annulé" && S.appels.filter((d) => d.ref === "c_000000000002").length === 1); S.refuseHomelab = false;
+await page.locator(".g-homelab .li.sel", { hasText: "conteneur-essai" }).click(); await attendre(page);
+n = S.appels.length; await page.locator(".fiche .inter").click(); await attendre(page);
+check("Homelab : un interrupteur envoie son sens", JSON.stringify(S.appels.slice(n).filter((d) => d.commande === "homelab_agir")) === JSON.stringify([{ page: "homelab", commande: "homelab_agir", ref: "c_000000000004", sens: "off" }]));
+await page.locator(".fiche .b[title='Modifier']").click(); await page.locator(".fiche input").fill("Photos");
+await page.clock.runFor(25000); await attendre(page);
+check("Homelab : une relecture n'efface pas une saisie", (await page.locator(".fiche input").inputValue()) === "Photos");
+await capture(page, "homelab-modifier");
+n = S.appels.length; await page.locator(".fiche .b", { hasText: "Enregistrer" }).click(); await attendre(page);
+check("Homelab : corriger n'envoie que ce qui change", JSON.stringify(S.appels.slice(n)[0]) === JSON.stringify({ page: "homelab", commande: "homelab_corriger", nom: "Photos", id: "h_0000000004" }) && (await page.locator(".fiche .ct b").innerText()) === "Photos");
+await page.locator(".tete .seg button", { hasText: "Réseau" }).click(); await attendre(page);
+check("Homelab : le réseau, ses VLAN, ses échanges et le tunnel", (await page.locator(".g-homelab").innerText()).includes("Relancer le tunnel") && (await page.locator(".avec-outils .li").count()) === S.D.homelabReseau.echanges.length);
+check("Homelab : rien ne déborde (Réseau)", (await deborde(page)).length === 0, await deborde(page));
+await capture(page, "homelab-reseau");
+await page.locator(".avec-outils .seg button", { hasText: "Règles" }).click(); await attendre(page);
+check("Homelab : les réglages du pare-feu ont un interrupteur, les règles d'automatisation se lisent", (await page.locator(".avec-outils .inter").count()) === S.D.homelab.parefeu.length);
+await capture(page, "homelab-regles");
+await page.locator(".tete .seg button", { hasText: "DNS" }).click(); await attendre(page);
+check("Homelab : le DNS, la part bloquée et les requêtes", (await page.locator(".gros2").innerText()).replace(/\s/g, " ") === "25 %" && (await page.locator(".avec-outils .li").count()) === S.D.homelabDns.requetes.length);
+check("Homelab : rien ne déborde (DNS)", (await deborde(page)).length === 0, await deborde(page));
+await capture(page, "homelab-dns");
+n = S.appels.length; await page.locator(".avec-outils .seg button", { hasText: "Bloquées" }).click(); await attendre(page);
+check("Homelab : « Bloquées » se demande au service", S.appels.slice(n).some((d) => d.commande === "homelab_dns" && d.bloquees === true));
 await page.aller("reglages.html"); await attendre(page);
 check("Réglages : en lecture, aucun champ de saisie dans la page", await page.locator("#page input, #page textarea, #page select, #page [contenteditable]").count() === 0 && await page.locator(".reglage").count() === 2);
 await page.locator(".familles .li", { hasText: "Clés" }).click();
@@ -624,7 +661,7 @@ check("pages de lecture : aucune requête sortie, aucune erreur, aucune commande
 r = await page.evaluate(() => new Promise((ok) => { const k = 99003; window.__pont.repondu.connect((m2, t) => { if (m2 === k) ok(t); }); window.__pont.demander(k, JSON.stringify({ commande: "memoire" })); }));
 check("depuis Réglages, une commande de Mémoire est refusée", JSON.parse(r).ok === false && S.refuses.length === 1);
 await contexte.close();
-for (const nom of ["bourse", "actualites", "telephone", "couts", "reglages"]) await autresTailles(fauxService(), nom + ".html", nom);
+for (const nom of ["bourse", "actualites", "telephone", "couts", "homelab", "reglages"]) await autresTailles(fauxService(), nom + ".html", nom);
 
 await navigateur.close();
 console.log(rate ? "\n" + rate + " essai(s) RATÉ(S) sur " + (rate + passe) + "." : "\nTout passe : " + passe + " essais.");

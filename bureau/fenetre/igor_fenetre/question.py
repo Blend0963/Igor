@@ -4,10 +4,11 @@ Elle est lancée par le SERVICE d'Igor (igor_bureau/question.py), HORS de la clo
 page, ni l'hôte de la fenêtre ne peuvent l'ouvrir eux-mêmes, la remplir ou y cliquer. C'est le service qui exécute le
 geste, et seulement sur la réponse de ce programme-ci.
 
-    python3 -P -m igor_fenetre.question fil|memoire      (le détail arrive sur l'entrée, en une ligne de JSON)
+    python3 -P -m igor_fenetre.question fil|memoire|action      (le détail arrive sur l'entrée, en une ligne de JSON)
 
   - `fil` : `{"titre": "…"}`. Le titre est celui que le service a lu au site ; il est montré en TEXTE BRUT (aucun
     balisage n'est interprété), sur une ligne, borné. Le bouton par défaut est « Annuler ».
+  - `action` : `{"question": "…"}`, écrite par le site d'Igor (« Éteindre « vm » ? »), en texte brut elle aussi.
   - `memoire` : `{"nombre": n}`. Il faut taper EFFACER ; le bouton « Tout effacer » reste éteint sinon.
 Réponse, sur la sortie : `{"reponse": true}` ou `{"reponse": "<le mot tapé>"}` ; refus, fermeture, minute passée : rien.
 Le titre de la fenêtre est « Igor », jamais celui du fil. Rien n'est écrit, rien n'est journalisé.
@@ -16,10 +17,11 @@ import json
 import os
 import sys
 
-SORTES = ("fil", "memoire")
-DELAI_S = 60
+SORTES = ("fil", "memoire", "action")
+DELAI_S = 50
 ENTREE_MAX = 2048
 TITRE_MAX = 80
+QUESTION_MAX = 200
 MOT = "EFFACER"
 HABIT = ("QWidget { background: #272727; color: #ece7de; font-family: 'Barlow'; font-size: 15px; } "
          "QLabel#titre { font-family: 'Rubik'; font-size: 18px; font-weight: 600; } "
@@ -43,6 +45,12 @@ def detail_propre(sorte: str, ligne: str) -> dict | None:
             return None
         titre = "".join(c for c in titre if c.isprintable()).strip()[:TITRE_MAX]
         return {"titre": titre or "Sans titre"}
+    if sorte == "action":
+        question = d.get("question")
+        if set(d) != {"question"} or not isinstance(question, str):
+            return None
+        question = "".join(c for c in question if c.isprintable()).strip()[:QUESTION_MAX]
+        return {"question": question} if question else None
     nombre = d.get("nombre")
     if set(d) != {"nombre"} or isinstance(nombre, bool) or not isinstance(nombre, int) or not 0 <= nombre <= 1000000:
         return None
@@ -50,9 +58,11 @@ def detail_propre(sorte: str, ligne: str) -> dict | None:
 
 
 def textes(sorte: str, detail: dict) -> tuple:
-    """(question, ce qui est visé, explication, bouton). Seul « ce qui est visé » vient d'ailleurs (le titre du fil)."""
+    """(question, ce qui est visé, explication, bouton). Le titre du fil et la question d'une action viennent d'ailleurs."""
     if sorte == "fil":
         return ("Supprimer cette conversation ?", detail["titre"], "Cette conversation et tous ses messages seront supprimés pour de bon, sur tous vos appareils.", "Supprimer")
+    if sorte == "action":
+        return (detail["question"], None, None, "Confirmer")
     n = detail["nombre"]
     return ("Tout effacer la mémoire d'Igor ?", None,
             ("Les %d souvenirs d'Igor seront effacés." % n if n > 1 else "Tous les souvenirs d'Igor seront effacés.") + " Cela ne se défait pas.\n\nPour confirmer, tapez EFFACER (en majuscules) :",
@@ -90,7 +100,8 @@ def demander(sorte: str, detail: dict):
     etiquette(question, "titre")
     if vise is not None:
         etiquette(vise, "fil")
-    etiquette(explication)
+    if explication is not None:
+        etiquette(explication)
     champ = None
     if sorte == "memoire":
         champ = QLineEdit()
@@ -120,7 +131,7 @@ def demander(sorte: str, detail: dict):
 
 def main(argv) -> int:
     if len(argv) != 1 or argv[0] not in SORTES:
-        print("usage : igor-question fil|memoire (le détail sur l'entrée)", file=sys.stderr)
+        print("usage : igor-question fil|memoire|action (le détail sur l'entrée)", file=sys.stderr)
         return 2
     detail = detail_propre(argv[0], sys.stdin.readline(ENTREE_MAX))
     if detail is None:

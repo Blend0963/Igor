@@ -120,7 +120,7 @@ const roleSchema = z.object({
    * ce qu'il lit et commande dans la maison reste nommé (jamais « * », ni serrure, alarme, personne, traceur ou caméra).
    * AVEC `admin` (décision du 26 décembre 2026 : « le PC devient administrateur comme le téléphone ») : il lit, parle et
    * commande la maison comme le téléphone administrateur de son propriétaire (`appareilPersonnel`) ; les ordres que le
-   * site lui envoie ne changent pas.
+   * site lui envoie ne changent pas. Il a tout d'office (`toutAuPc`) : aucun autre droit à écrire dans le fichier.
    */
   bureau: z.boolean().default(false),
   /**
@@ -203,6 +203,15 @@ export interface Identity {
 
 const ID = /^[a-z_]+\.[a-z0-9_]+$/;
 
+/**
+ * Le PC administrateur a tout d'office (décision du propriétaire, 29 décembre 2026 : « le PC est administrateur, pas
+ * besoin de droit supplémentaire ») : lire et commander toute la maison, parler, le son, l'alarme (avec son code), la
+ * carte, quoi que le fichier des rôles en dise. Seul `except` retire encore quelque chose : c'est un choix écrit.
+ */
+function toutAuPc(role: Role): void {
+  Object.assign(role, { talk: true, son: true, disarm: true, geo: "tout", read: ["*"], call: [{ services: ["*"], entities: ["*"], bare: true }] } satisfies Partial<Role>);
+}
+
 /** Parses the roles file; throws with a readable message when it is wrong. */
 export function parseRoles(json: unknown): Role[] {
   const roles = fileSchema.parse(json).roles;
@@ -221,6 +230,7 @@ export function parseRoles(json: unknown): Role[] {
       if (ferme.wall || ferme.talk || ferme.call.length || ferme.key_locked !== undefined || ferme.phone !== "none" || ferme.vehicle || ferme.geo !== "none" || ferme.son || ferme.bureau)
         throw new Error(`role "${role.name}": its locked role "${ferme.name}" must not be a wall, talk, call services, set the sound, phone, drive nor see the map`);
     }
+    if (role.bureau && role.admin) toutAuPc(role);
     for (const rule of role.call) if (!rule.bare && !rule.entities.length) throw new Error(`role "${role.name}" has a call rule with neither entities nor bare`);
   }
   return roles;
@@ -246,6 +256,8 @@ export function canRead(role: Role, entityId: string): boolean {
  */
 export function canCall(role: Role, service: string, entityIds: readonly string[]): boolean {
   if (!ID.test(service)) return false;
+  // Sans entité, `except` vaut encore : un script nommé comme service, une scène improvisée dont on ne voit pas les membres.
+  if (entityIds.length === 0 && role.except.length && (matches(role.except, service) || service === "scene.apply" || service === "scene.create")) return false;
   if (entityIds.length === 0) return role.call.some((rule) => rule.bare && matches(rule.services, service));
   if (entityIds.some((e) => matches(role.except, e))) return false;
   return role.call.some((rule) => rule.entities.length > 0 && matches(rule.services, service) && entityIds.every((e) => matches(rule.entities, e)));

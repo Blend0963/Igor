@@ -11,5 +11,6 @@
   {"nom": "bourse", "libelle": "Bourse", "titre": "Bourse", "rang": 8, "groupe": "Vous", "document": "bourse.html", "commandes": ["bourse", "bourse_serie", "bourse_chercher", "bourse_actus", "bourse_portefeuille", "bourse_suivre"]},
   {"nom": "actualites", "libelle": "Actualités", "titre": "Actualités", "rang": 9, "groupe": "Vous", "document": "actualites.html", "commandes": ["actualites"]},
   {"nom": "couts", "libelle": "Coûts", "titre": "Coûts", "rang": 11, "groupe": "Système", "document": "couts.html", "commandes": ["couts", "couts_tarifs", "couts_alerte"]},
-  {"nom": "reglages", "libelle": "Réglages d'Igor", "titre": "Réglages", "rang": 12, "groupe": "Système", "document": "reglages.html", "commandes": ["reglages", "reglages_cles"]}
+  {"nom": "homelab", "libelle": "Homelab", "titre": "Homelab", "rang": 12, "groupe": "Système", "document": "homelab.html", "commandes": ["homelab", "homelab_reseau", "homelab_dns", "homelab_agir", "homelab_activer", "homelab_corriger"]},
+  {"nom": "reglages", "libelle": "Réglages d'Igor", "titre": "Réglages", "rang": 13, "groupe": "Système", "document": "reglages.html", "commandes": ["reglages", "reglages_cles"]}
 ]

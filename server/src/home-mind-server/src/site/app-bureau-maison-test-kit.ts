@@ -9,8 +9,8 @@ export const ROLES_MAISON = parseRoles({ roles: [
   { name: "telephone", device: true, admin: true, read: ["*"], call: TOUT, phone: "tout", disarm: true },
   { name: "pc", device: true, bureau: true, admin: true, talk: true, read: ["*"], call: TOUT, disarm: true },
   { name: "pc_sans_code", device: true, bureau: true, admin: true, talk: true, read: ["*"], call: TOUT },
-  // Un PC administrateur dont le rôle ne commande que deux lampes : la portée du rôle borne tout.
-  { name: "pc_etroit", device: true, bureau: true, admin: true, read: ["light.*", "scene.*", "alarm_control_panel.*"], call: [{ services: ["light.toggle", "light.turn_on", "light.turn_off"], entities: ["light.atelier", "light.blanche"] }] },
+  // Un PC administrateur a tout d'office ; « except » est le seul retrait possible.
+  { name: "pc_etroit", device: true, bureau: true, admin: true, except: ["cover.*", "switch.*", "fan.*", "humidifier.*", "vacuum.*", "media_player.*", "climate.*", "sensor.*", "binary_sensor.*", "lock.*", "input_button.*", "script.*", "scene.*", "weather.*", "alarm_control_panel.*", "light.simple"] },
   {
     name: "bureau", device: true, bureau: true, talk: true,
     read: ["light.*", "cover.*", "fan.*", "scene.*"],

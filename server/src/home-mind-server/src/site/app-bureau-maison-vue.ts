@@ -6,7 +6,7 @@
  *   GET /bureau/maison/vue → Vue
  *
  *   Vue     = { pieces: [Piece] (≤ 30), ailleurs: [TuileLarge] (≤ 40),
- *               securite: { alarme: Alarme | null, serrures: [{ nom (≤ 40), etat }] (≤ 6),
+ *               securite: { alarme: Alarme | null, serrures: [{ id (une référence), nom (≤ 40), commandable, etat }] (≤ 6),
  *                            alertes: [{ genre: "fumee" | "gaz" | "monoxyde" | "eau", nom (≤ 40) }] (≤ 6) },
  *               ambiances: [{ id (≤ 80), nom (≤ 40), piece | null }] (≤ 20), dehors: nombre | null, jour: bool }
  *   Piece   = { nom (≤ 40), temperature: nombre | null, tuiles: [TuileLarge] (≤ 40) }
@@ -32,6 +32,7 @@
  *  - `dehors` : la température de la première entité météo lue ; `jour` : le soleil de la maison (vrai à défaut) ;
  *  - 60 lectures par minute et par PC (429) ; Home Assistant muet : 503. La réponse n'est que des données.
  */
+import { createHash } from "node:crypto";
 import type { Request, Response, Router } from "express";
 import type { Role } from "./roles.js";
 import type { HaGate, SiteState } from "./router.js";
@@ -47,6 +48,8 @@ export const PIECES_MAX = 30;
 export const TUILES_MAX = 40;
 export const AMBIANCES_MAX = 20;
 export const SERRURES_MAX = 6;
+/** La serrure telle que le PC la désigne : une empreinte, jamais son identifiant. */
+export const refSerrure = (id: string): string => `s_${createHash("sha256").update(id).digest("hex").slice(0, 12)}`;
 export const ALERTES_MAX = 6;
 const NOM_COURT = 40;
 const ID = /^[a-z_]+\.[a-z0-9_]+$/;
@@ -62,7 +65,7 @@ export interface Ambiance { id: string; nom: string; piece: string | null }
 export interface Vue {
   pieces: { nom: string; temperature: number | null; tuiles: TuileLarge[] }[];
   ailleurs: TuileLarge[];
-  securite: { alarme: Alarme | null; serrures: { nom: string; etat: "verrouillee" | "ouverte" | "inconnue" }[]; alertes: { genre: GenreAlerte; nom: string }[] };
+  securite: { alarme: Alarme | null; serrures: { id: string; nom: string; commandable: boolean; etat: "verrouillee" | "ouverte" | "inconnue" }[]; alertes: { genre: GenreAlerte; nom: string }[] };
   ambiances: Ambiance[];
   dehors: number | null;
   jour: boolean;
@@ -197,6 +200,7 @@ export function appBureauMaisonVueRoutes(router: Router, options: AppBureauMaiso
       }
 
       const serrures = etats.filter((s) => lisible(reach, options.protegees, "lock", s.entity_id)).sort(parId).slice(0, SERRURES_MAX).map((s) => ({
+        id: refSerrure(s.entity_id), commandable: s.state !== "unavailable" && reach.mayCall("lock.lock", [s.entity_id]) && reach.mayCall("lock.unlock", [s.entity_id]),
         nom: nomNet(s.attributes?.friendly_name, NOM_COURT) || nomNet(objet(s.entity_id), NOM_COURT),
         etat: s.state === "locked" ? "verrouillee" as const : ["unlocked", "open", "opening", "unlocking"].includes(s.state) ? "ouverte" as const : "inconnue" as const,
       }));

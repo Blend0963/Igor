@@ -5,7 +5,7 @@
      L'hôte pose lui-même `page` dans la demande, et le SERVICE refait ce tri (igor_bureau/pages).
      Ce que cette garde vaut : une page fautive, ou prise sans que le moteur le soit, ne se sert pas des commandes
      d'une autre. Ce qu'elle ne vaut PAS : un moteur web entièrement pris peut ALLER à une autre page de la table
-     (c'est permis : la colonne le fait) et il a alors ses commandes ; à lui, les dix pages sont ouvertes.
+     (c'est permis : la colonne le fait) et il a alors ses commandes ; à lui, toutes les pages sont ouvertes.
   2. LA FORME : pour chaque commande, une liste fermée d'arguments de forme simple (la validation fine est celle du service).
 
 Supprimer un fil et tout effacer la mémoire : la confirmation n'est PAS ici. Le service pose lui-même la question, dans
@@ -23,9 +23,9 @@ from .pont import ABSENT, DEMANDE_MAX, REFUS, REPONSE_MAX, Pont
 from .pont_explorer import sans_adresse
 
 LIGNE_FLUX_MAX = 64 * 1024
-DELAI_QUESTION_S = 90       # le service y pose sa question : une minute au plus
+DELAI_QUESTION_S = 110       # le service y pose sa question : une minute au plus
 # Celles qui attendent une personne : une question, le choix d'un fichier, une dictée, une lecture à voix haute.
-DELAIS = {"fil_supprimer": DELAI_QUESTION_S, "memoire_effacer_confirmer": DELAI_QUESTION_S, "fil_joindre": 320, "dicter": 140, "lire": 600}
+DELAIS = {"fil_supprimer": DELAI_QUESTION_S, "memoire_effacer_confirmer": DELAI_QUESTION_S, "homelab_agir": DELAI_QUESTION_S, "homelab_activer": DELAI_QUESTION_S, "fil_joindre": 320, "dicter": 140, "lire": 600}
 EN_FLUX = "fil_message"
 SUR_GESTE = ("dicter", "fil_joindre")
 SANS_GESTE = '{"ok":false,"erreur":"annule"}'
@@ -64,6 +64,8 @@ FORMES = {
     "actualites": {},
     "telephone": {"position": _VRAI}, "telephone_fond": {}, "sonner": {}, "silence": {}, "attente": {"active": _B},
     "couts": {"mois": _T}, "couts_tarifs": {}, "couts_alerte": {"eur": _NN},
+    "homelab": {}, "homelab_reseau": {}, "homelab_dns": {"q": _texte(100), "bloquees": _B}, "homelab_agir": {"ref": _T, "sens": lambda v: v in ("on", "off")}, "homelab_activer": {"id": _T},
+    "homelab_corriger": {"id": _T, "nom": _T, "type": _T, "zone": lambda v: v is None or _T(v), "retire": _B},
     "reglages": {}, "reglages_cles": {},
     "ouvrir_page": {"vers": lambda v: v in ("maison", "explorer")},
 }

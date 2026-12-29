@@ -866,6 +866,7 @@ if (siteRolesFile && siteProxies.length) {
         proprietaire: () => coeur.proprietaire(),
         placables: async (lisible) => (await mur?.placables(lisible)) ?? [],
         persoMaison: () => mur?.perso() ?? {},
+        machines: () => mur?.machines,
         coeur: (router, bodyOf, lecteurs, reachOf) => { coeur.monter(router, "app", { ha: siteHa, arreter, bodyOf, lecteurs, reachOf }); b2?.monterApp(router); },
         securite: { reglage: (cle) => getSetting(cle), fuseau: () => coeur.fuseau() },
         ...(igorAutoradio ? { autoradio: igorAutoradio } : {}),

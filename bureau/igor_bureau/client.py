@@ -18,7 +18,7 @@ from typing import Iterator
 
 from .blocs import ENTETE as PIECES_DU_PC, JETON as JETON_PIECE
 from .fils import FILS_MAX, id_fil_valide, recherche_propre
-from .maison import action_propre, code_alarme_propre, confirme_propre, id_valide, mode_propre, question_propre
+from .maison import SERRURE, action_propre, code_alarme_propre, confirme_propre, id_valide, mode_propre, question_propre
 from .salon import IMAGE, IMAGE_MAX, TYPES_MUSIQUE, genre_image, lecteur_valide, question_musique
 from .signature import Cle, entetes
 from .sse import Lecteur
@@ -352,6 +352,13 @@ class Site:
         """Armer, dans un mode que la vue a rendu. Jamais désarmer par ici."""
         jeton = confirme_propre(confirme)
         return self._appel("POST", "/site/app/bureau/maison/alarme", _corps({"mode": mode_propre(mode), **({"confirme": jeton} if jeton else {})}))
+
+    def maison_serrure(self, serrure: str, action: str, confirme=None) -> dict:
+        """Verrouiller ou déverrouiller, par la référence que la vue a rendue."""
+        if not isinstance(serrure, str) or SERRURE.match(serrure) is None or action not in ("verrouiller", "deverrouiller"):
+            raise ValueError("serrure")
+        jeton = confirme_propre(confirme)
+        return self._appel("POST", "/site/app/bureau/maison/serrure", _corps({"id": serrure, "action": action, **({"confirme": jeton} if jeton else {})}))
 
     # Les onglets « Sécurité » et « Son » (salon.py) : la caméra, la musique et le son de la maison.
 

@@ -11,7 +11,7 @@
   var ERREURS = {
     hors_ligne: "Maison hors ligne", pas_le_droit: "Action non autorisée", trop_de_demandes: "Igor est occupé",
     igor_indisponible: "Échec de l'action", requete_invalide: "Action impossible sur cet appareil", verrouille: "Écran verrouillé",
-    service_absent: "Service d'Igor arrêté", occupe: "Igor est occupé", refuse: "Ordinateur non appairé", erreur: "Échec de l'action", photo_impossible: "Photo non enregistrée", alarme_armee: "Alarme armée : ambiance impossible", trop_long: "Toujours en connexion", masquee: "Caméra masquée", aucune_camera: "Aucune caméra", non_regle: "Music Assistant absent"
+    service_absent: "Service d'Igor arrêté", occupe: "Igor est occupé", refuse: "Ordinateur non appairé", sans_confirmation: "Fenêtre de confirmation absente", erreur: "Échec de l'action", photo_impossible: "Photo non enregistrée", alarme_armee: "Alarme armée : ambiance impossible", trop_long: "Toujours en connexion", masquee: "Caméra masquée", aucune_camera: "Aucune caméra", non_regle: "Music Assistant absent"
   };
   // L'état de la page. Rien n'est gardé ailleurs : ni stockage, ni fichier.
   var E = { vue: null, a: null, fraiche: false, horsTunnel: false, plan: null, planTexte: "", rev: null, modifiable: false, piece: null, onglet: "maison", choisi: null, fiche: null, exception: null, glisse: false, occupe: 0 };
@@ -243,6 +243,7 @@
         return agir(suite);        // un jeton refusé rend une nouvelle question : elle est reposée, jamais devinée
       }); }
       if (r.erreur === "verrouille") { exception("verrouille"); return r; }
+      if (r.erreur === "annule") { dire(""); return r; }      // refusée dans la fenêtre du service
       dire(ERREURS[r.erreur] || ERREURS.erreur, true);
       if (r.erreur === "hors_ligne" || r.erreur === "service_absent") lire(false);
       return r;

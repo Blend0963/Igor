@@ -6,14 +6,15 @@ commande n'est servie que si elle est dans la liste de CETTE page (`PAGES`, la m
 `fenetre/igor_fenetre/pages.json`). Une page prise par une faille du moteur web ne peut donc pas se servir des
 commandes d'une autre, et rien d'autre du service (parler, voix, maison, état du bureau) ne passe par cette prise.
 Limite, dite honnêtement : un HÔTE entièrement pris peut annoncer la page qu'il veut, et un moteur web entièrement
-pris peut ALLER à une autre page de la table : l'un et l'autre ont alors les commandes des dix pages. Ce filtre réduit
+pris peut ALLER à une autre page de la table : l'un et l'autre ont alors les commandes de toutes les pages. Ce filtre réduit
 ce qu'une erreur d'une page expose ; il ne remplace ni le bac à sable du moteur ni la cloison.
 
 Toutes les commandes : refusées écran verrouillé (`verrouille`) et pour un PC sans le rôle administrateur
 (`pas_le_droit`) ; arguments de forme fermée ; UNE route fixe du site ; réponse réduite ; rien de gardé.
 Aucune commande ne lit un fichier ni ne prend une adresse. Un module par page.
 
-Deux gestes ne se rattrapent pas (supprimer un fil, tout effacer la mémoire) : le service pose LUI-MÊME la question,
+Deux gestes ne se rattrapent pas (supprimer un fil, tout effacer la mémoire), d'autres coupent quelque chose (arrêter
+une machine, changer le pare-feu, ouvrir la serrure) : le service pose LUI-MÊME la question,
 par son programme, hors de la cloison de la fenêtre (`confirmer`, question.py). Rien de ce que dit la prise ne vaut
 accord : un hôte entièrement pris peut faire ouvrir la question, pas y répondre. C'est le seul programme lancé d'ici,
 toujours le même, sans argument venu de la demande.
@@ -22,14 +23,16 @@ import threading
 import urllib.parse
 
 from ..client import CORPS_MAX, Silence, SiteErreur
-from . import actualites, agenda, bourse, couts, fils, memoire, notes, rappels, reglages, telephone
+from ..maison import confirme_propre, une_ligne
+from . import actualites, agenda, bourse, couts, fils, homelab, memoire, notes, rappels, reglages, telephone
 from .commun import Refus
 
 MODULES = {"fils": fils, "memoire": memoire, "agenda": agenda, "notes": notes, "rappels": rappels, "bourse": bourse,
-           "actualites": actualites, "telephone": telephone, "couts": couts, "reglages": reglages}
+           "actualites": actualites, "telephone": telephone, "couts": couts, "homelab": homelab, "reglages": reglages}
 PAGES = {nom: tuple(module.COMMANDES) for nom, module in MODULES.items()}
 DROIT_RELU_S = 60       # le rôle du PC (administrateur ou borné), relu au plus une fois par minute ; un refus n'est jamais gardé
 STATUTS = {404: "introuvable", 409: "conflit", 413: "trop_long"}
+QUESTION_MAX = 200
 REPIT_S = 5             # après une question refusée ou restée sans réponse, pas de nouvelle fenêtre avant cinq secondes
 
 
@@ -100,6 +103,30 @@ class Pages:
         except (SiteErreur, Silence) as e:
             raise self._traduire(e) from None
         return reponse if isinstance(reponse, dict) else {}
+
+    def confirmer_site(self, corps) -> str:
+        """Le site demande une confirmation (409, une question et un jeton) : le SERVICE pose cette question dans sa
+        propre fenêtre et rend le jeton si l'on confirme. Ni l'une ni l'autre ne passent par la page."""
+        corps = corps if isinstance(corps, dict) else {}
+        question = une_ligne(corps.get("question"), QUESTION_MAX)
+        try:
+            jeton = confirme_propre(corps.get("confirme"))
+        except ValueError:
+            jeton = None
+        if not question or not jeton:
+            raise Refus("conflit")
+        self.confirmer("action", {"question": question}, True)
+        return jeton
+
+    def site_confirme(self, chemin: str, corps: dict) -> dict:
+        """Un `POST` que le site peut faire confirmer : une question au plus, puis le même appel avec son jeton."""
+        try:
+            return self.site("POST", chemin, corps)
+        except Refus as e:
+            if e.statut != 409:
+                raise
+            jeton = self.confirmer_site(e.corps)
+        return self.site("POST", chemin, {**corps, "confirme": jeton})
 
     def _admin(self) -> bool:
         maintenant = self._horloge()

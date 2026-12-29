@@ -43,7 +43,7 @@ export function vue() {
         t("fan.essai_ventilateur", "ventilateur", "Ventilateur", "Atelier", false, null, "éteint")] }
     ],
     ailleurs: [],
-    securite: { alarme: { etat: "desarmee", mode: null, modes: ["absence", "nuit"], desarmable: true }, serrures: [{ nom: "Porte", etat: "verrouillee" }] },
+    securite: { alarme: { etat: "desarmee", mode: null, modes: ["absence", "nuit"], desarmable: true }, serrures: [{ id: "s_0123456789ab", nom: "Porte", etat: "verrouillee", commandable: true }] },
     ambiances: [{ id: "scene.essai_soiree", nom: "Soirée", piece: null }, { id: "scene.essai_lecture", nom: "Lecture", piece: "Salon" }, { id: "script.essai_cinema", nom: "Cinéma", piece: null }],
     dehors: 6.5, jour: false
   };

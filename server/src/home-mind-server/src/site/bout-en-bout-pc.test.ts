@@ -42,12 +42,13 @@ describe.skipIf(process.env.IGOR_BOUT_EN_BOUT !== "1")("le service du PC devant 
     expect(r["le garage"]).toMatchObject({ ok: false, erreur: "a_confirmer" });
     expect(r["le garage (confirmé)"]).toMatchObject({ ok: true });
     expect(services.some((s) => s.endsWith(" cover.garage"))).toBe(true);
-    // La serrure : jamais depuis le PC.
+    // La serrure : jamais par une tuile ; par sa référence, verrouiller agit, déverrouiller attend la réponse donnée au service.
     expect(r["la serrure"].ok).toBe(false);
-    expect(services.some((s) => s.includes("lock"))).toBe(false);
-    // L'alarme : armer demande une confirmation, désarmer demande le code, que le site vérifie.
-    expect(r["armer"]).toMatchObject({ ok: false, erreur: "a_confirmer" });
-    expect(r["armer (confirmé)"]).toMatchObject({ ok: true });
+    expect(r["verrouiller"]).toEqual({ ok: true });
+    expect(r["déverrouiller, sans fenêtre de confirmation"]).toMatchObject({ ok: false, erreur: "sans_confirmation" });
+    expect(services.filter((s) => s.includes("lock"))).toEqual(["lock.lock lock.entree"]);
+    // L'alarme : armer agit d'un clic, désarmer demande le code, que le site vérifie.
+    expect(r["armer"]).toMatchObject({ ok: true });
     expect(r["désarmer, code faux"].ok).toBe(false);
     expect(r["désarmer, bon code"]).toMatchObject({ ok: true });
     expect(r["tout éteindre"]).toMatchObject({ ok: true });

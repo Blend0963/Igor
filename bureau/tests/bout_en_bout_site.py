@@ -60,6 +60,9 @@ def main(origine: str, code: str) -> int:
         c("régler une lampe", commande="maison_action", id="light.atelier", action="regler", quoi="niveau", valeur=40)
         confirmer("le garage", commande="maison_action", id="cover.garage", action="basculer")
         c("la serrure", commande="maison_action", id="lock.entree", action="basculer")
+        serrure = ((vue.get("vue") or {}).get("securite") or {}).get("serrures")[0]["id"]
+        c("verrouiller", commande="maison_serrure", id=serrure, action="verrouiller")
+        c("déverrouiller, sans fenêtre de confirmation", commande="maison_serrure", id=serrure, action="deverrouiller")
         ambiances = (vue.get("vue") or {}).get("ambiances") or []
         if ambiances:
             confirmer("une ambiance", commande="maison_ambiance", id=ambiances[0]["id"])

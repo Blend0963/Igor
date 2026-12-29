@@ -65,7 +65,7 @@ def code_erreur(e: Exception) -> str:
 
 # Ce que sert la prise réservée à la fenêtre « Maison » (`Bureau.commander_fenetre`) : ses commandes, et
 # « session » (son hôte vide la page écran verrouillé). La même liste que le pont de l'hôte (fenetre/igor_fenetre/pont.py).
-COMMANDES_FENETRE = ("maison_vue", "maison_plan", "maison_action", "maison_ambiance", "maison_eteindre", "maison_alarme",
+COMMANDES_FENETRE = ("maison_vue", "maison_plan", "maison_action", "maison_ambiance", "maison_eteindre", "maison_alarme", "maison_serrure",
                      "maison_appareils", "maison_placer", "maison_securite", "maison_camera", "maison_camera_regler", "maison_photo",
                      "maison_musique", "maison_musique_image", "maison_musique_liste", "maison_musique_agir", "maison_son", "maison_son_agir",
                      "ouvrir_page", "session")
@@ -352,7 +352,7 @@ class Bureau:
                      "fils": self._c_fils, "fil": self._c_fil, "fil_nouveau": self._c_fil_nouveau, "fil_message": self._c_fil_message,
                      "fil_arreter": self._c_fil_arreter, "session": self._c_session,
                      "maison_vue": self._c_maison_vue, "maison_plan": self._c_maison_plan, "maison_ambiance": self._c_maison_ambiance,
-                     "maison_eteindre": self._c_maison_eteindre, "maison_alarme": self._c_maison_alarme,
+                     "maison_eteindre": self._c_maison_eteindre, "maison_alarme": self._c_maison_alarme, "maison_serrure": self._c_maison_serrure,
                      "maison_appareils": self._c_maison_appareils, "maison_placer": self._c_maison_placer,
                      **{nom: lambda r, e, faire=faire: self._salon(r, faire) for nom, faire in GESTES_SALON.items()},
                      "ouvrir_page": lambda r, e: self._c_ouvrir_page(r, e, ("explorer", *self._noms_pages)), "heure": self._c_heure,
@@ -678,6 +678,30 @@ class Bureau:
         if action == "desarmer":
             return self._desarmer(requete)
         return {"ok": False, "erreur": "requete_invalide"}
+
+    def _c_maison_serrure(self, requete, ecrire) -> dict:
+        """La serrure. Déverrouiller se confirme dans la fenêtre du SERVICE, hors de la cloison : la page Maison,
+        même prise, ne peut pas ouvrir la porte. La question vient du site, avec un jeton qui ne passe pas par la page.
+        (Les pages Conversations écrivent à Igor, qui demande sa confirmation dans le fil : limite dite dans INSTALLER.md.)"""
+        if self._ecran_verrouille():
+            return {"ok": False, "erreur": "verrouille"}
+        from .pages.commun import Refus
+        serrure, action = requete.get("id"), requete.get("action")
+        try:
+            self._maison(lambda: self._site.maison_serrure(serrure, action))
+        except ValueError:
+            return {"ok": False, "erreur": "requete_invalide"}
+        except _Dit as e:
+            if e.statut != 409:
+                return e.reponse()
+            try:
+                jeton = self._pages.confirmer_site(e.corps)
+                self._maison(lambda: self._site.maison_serrure(serrure, action, jeton))
+            except Refus as r:
+                return {"ok": False, "erreur": r.code}
+            except _Dit as d:
+                return {"ok": False, "erreur": "igor_indisponible" if d.statut == 409 else d.code}
+        return {"ok": True}
 
     def _desarmer(self, requete) -> dict:
         """Le code de l'alarme, tapé à chaque fois : il va au site et nulle part ailleurs. Il n'est ni gardé, ni

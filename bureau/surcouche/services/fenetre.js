@@ -32,6 +32,7 @@ var PAGES = [
     {"nom": "bourse", "libelle": "Bourse"},
     {"nom": "actualites", "libelle": "Actualités"},
     {"nom": "couts", "libelle": "Coûts"},
+    {"nom": "homelab", "libelle": "Homelab"},
     {"nom": "reglages", "libelle": "Réglages d'Igor"},
 ];
 var FIL = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

@@ -2,7 +2,7 @@
 // Armer : un clic sur un mode que la centrale offre. Désarmer : le code de l'alarme, TAPÉ À CHAQUE FOIS dans un champ
 // masqué. Le code n'est jamais gardé : le champ est vidé avant même que la demande parte, la valeur ne vit que le temps
 // de l'appel, elle n'est ni affichée, ni mise dans l'état de la page, ni dans un attribut, ni dans un message.
-// La serrure n'a aucun geste ici. Ce code n'est pas le mot de passe de la session.
+// Ce code n'est pas le mot de passe de la session.
 window.IgorAlarme = function (A) {
   "use strict";
   var D = A.D, el = D.el, E = A.E, ouvert = false, message = "", rouge = false, envoi = false, tour = 0;

@@ -6,7 +6,7 @@
  * aux autres machines, et le rôle `bureau` sans `admin`, borné comme avant.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { appareilPersonnel, parseRoles } from "./roles.js";
+import { canCall, appareilPersonnel, parseRoles } from "./roles.js";
 import { bench, type Bench, type Send } from "./app-test-kit.js";
 import { deviceReach } from "./app-router.js";
 import { mountFils } from "./fils-routes.js";
@@ -20,7 +20,6 @@ import { ORDRES_BUREAU } from "./device-messages.js";
 import { InMemoryConversationStore } from "../memory/conversation-memory.js";
 import { RunningTurns } from "../api/running-turns.js";
 import { deviceAskRequest, tourDuRole } from "../llm/device-ask.js";
-import { sceneRefusal } from "../llm/device-turn.js";
 import { filterTools } from "../llm/tool-policy.js";
 import { porteDeConversation } from "../memory/origine.js";
 import { PORTES_COUTS } from "../llm/depenses.js";
@@ -29,7 +28,7 @@ import type { ChatRequest, ChatStreamEvents, IChatEngine } from "../llm/interfac
 const TOUT = [{ services: ["*"], entities: ["*"], bare: true }];
 const PC_ADMIN = { name: "pc", device: true, bureau: true, admin: true, talk: true, notify: true, read: ["*"], call: TOUT };
 const ROLES = parseRoles({ roles: [
-  { name: "telephone", device: true, admin: true, talk: true, notify: true, read: ["*"], call: TOUT, phone: "tout", sendPosition: true },
+  { name: "telephone", device: true, admin: true, talk: true, notify: true, read: ["*"], call: TOUT, son: true, disarm: true, geo: "tout", phone: "tout", sendPosition: true },
   PC_ADMIN,
   {
     name: "bureau", device: true, bureau: true, talk: true, notify: true,
@@ -90,28 +89,26 @@ describe("le rôle d'un PC administrateur", () => {
     expect(appareilPersonnel(role("telephone"))).toBe(true);
   });
 
-  it("la même portée que le téléphone, sauf la serrure : lue, jamais commandée depuis un PC", () => {
-    const tel = deviceReach(role("telephone"), undefined), pc = deviceReach(role("pc"), undefined);
-    for (const id of ["light.salon", "lock.entree", "camera.jardin", "person.alex", "alarm_control_panel.maison"]) expect(pc.mayRead(id)).toBe(tel.mayRead(id));
-    expect(pc.mayRead("lock.entree")).toBe(true);
-    for (const [service, id] of [["light.toggle", "light.salon"], ["cover.open_cover", "cover.salon"], ["homeassistant.restart", "light.salon"], ["shell_command.x", "light.salon"]]) {
-      expect(pc.mayCall(service, [id])).toBe(tel.mayCall(service, [id]));
-    }
+  it("tout d'office : aucun autre droit à écrire dans le fichier des rôles ; « except » seul retire encore", () => {
+    const [nu] = parseRoles({ roles: [{ name: "pc", device: true, bureau: true, admin: true }] });
+    expect(nu).toMatchObject({ talk: true, son: true, disarm: true, geo: "tout", read: ["*"], call: TOUT });
+    // Des listes étroites, écrites avant cette décision, ne le bornent plus.
+    const [etroit] = parseRoles({ roles: [{ name: "pc", device: true, bureau: true, admin: true, read: ["light.*"], call: [{ services: ["light.toggle"], entities: ["light.a"] }], except: ["camera.chambre"] }] });
+    const portee = deviceReach(etroit, undefined);
+    expect(portee.mayCall("lock.unlock", ["lock.entree"])).toBe(true);
+    expect(portee.mayRead("camera.chambre")).toBe(false);
+    // Un PC sans « admin » et un téléphone ne gagnent rien.
+    const [borne] = parseRoles({ roles: [{ name: "bureau", device: true, bureau: true, talk: true }] }), [tel] = parseRoles({ roles: [{ name: "telephone", device: true, admin: true, phone: "tout" }] });
+    for (const r of [borne, tel]) expect(r).toMatchObject({ son: false, disarm: false, geo: "none", read: [], call: [] });
   });
 
-  it("la serrure depuis un PC, même administrateur : ni ouvrir, ni verrouiller, ni par un service général, ni mêlée à d'autres", () => {
+  it("la même portée que le téléphone, la serrure comprise", () => {
     const tel = deviceReach(role("telephone"), undefined), pc = deviceReach(role("pc"), undefined);
-    const essais: Array<[string, string[]]> = [
-      ["lock.unlock", ["lock.entree"]], ["lock.open", ["lock.entree"]], ["lock.lock", ["lock.entree"]],
-      ["lock.unlock", []],                                    // le domaine seul, sans entité nommée
-      ["homeassistant.turn_off", ["lock.entree"]], ["homeassistant.toggle", ["lock.entree"]],
-      ["light.turn_on", ["light.salon", "lock.entree"]],      // une serrure glissée parmi des lampes
-    ];
-    for (const [service, ids] of essais) expect(pc.mayCall(service, ids), `${service} ${ids.join(",")}`).toBe(false);
-    // Le téléphone administrateur ne change pas.
-    for (const [service, ids] of essais.filter(([, ids]) => ids.length === 1)) expect(tel.mayCall(service, ids), `${service} ${ids.join(",")}`).toBe(true);
-    // Et le PC garde le reste.
-    expect(pc.mayCall("light.turn_on", ["light.salon"])).toBe(true);
+    for (const id of ["light.salon", "lock.entree", "camera.jardin", "person.alex", "alarm_control_panel.maison"]) expect(pc.mayRead(id)).toBe(tel.mayRead(id));
+    for (const [service, id] of [["light.toggle", "light.salon"], ["cover.open_cover", "cover.salon"], ["lock.unlock", "lock.entree"], ["lock.lock", "lock.entree"], ["homeassistant.turn_off", "lock.entree"], ["homeassistant.restart", "light.salon"], ["shell_command.x", "light.salon"], ["alarm_control_panel.alarm_disarm", "alarm_control_panel.maison"]]) {
+      expect(pc.mayCall(service, [id]), service).toBe(tel.mayCall(service, [id]));
+    }
+    expect(pc.mayCall("lock.unlock", ["lock.entree"])).toBe(true);
   });
 });
 
@@ -179,23 +176,16 @@ describe("un PC administrateur et le téléphone administrateur du même propri�
     expect((await borne("POST", "/service", { service: "lock.lock", entity_id: "lock.entree" })).status).toBe(403);
   });
 
-  it("la serrure : le téléphone la commande, le PC administrateur la lit seulement (par /service et par un tour d'Igor)", async () => {
-    for (const service of ["lock.unlock", "lock.open", "lock.lock"]) {
-      expect((await pc("POST", "/service", { service, entity_id: "lock.entree" })).status, service).toBe(403);
-      expect((await tel("POST", "/service", { service, entity_id: "lock.entree" })).status, service).toBe(200);
-    }
-    expect((await pc("POST", "/service", { service: "homeassistant.turn_off", entity_id: "lock.entree" })).status).toBe(403);
-    expect(appels.filter((a) => a.ids.includes("lock.entree"))).toHaveLength(3);          // les trois du téléphone, aucun du PC
-    expect((await json<Array<{ entity_id: string }>>(await pc("GET", "/states"))).map((e) => e.entity_id)).toContain("lock.entree");
-    // Un tour d'Igor demandé par le PC est un tour entier (comme celui du téléphone), mais marqué « sans serrure » :
-    // l'outil call_service y refuse la serrure (llm/serrure-pc.test.ts). Celui du téléphone ne porte pas la marque.
-    expect((await pc("POST", "/igor/ask", { text: "ouvre la porte" })).status).toBe(200);
-    expect((await tel("POST", "/igor/ask", { text: "ouvre la porte" })).status).toBe(200);
+  it("la serrure : le PC administrateur la commande comme le téléphone ; un PC borné, jamais", async () => {
+    for (const service of ["lock.unlock", "lock.open", "lock.lock"]) for (const d of [pc, tel]) expect((await d("POST", "/service", { service, entity_id: "lock.entree" })).status, service).toBe(200);
+    expect((await borne("POST", "/service", { service: "lock.unlock", entity_id: "lock.entree" })).status).toBe(403);
+    expect(appels.filter((a) => a.ids.includes("lock.entree"))).toHaveLength(6);
+    // Un tour d'Igor demandé par le PC porte sa marque : désarmer une alarme-interrupteur y demande toujours le code.
+    expect((await pc("POST", "/igor/ask", { text: "bonjour" })).status).toBe(200);
+    expect((await tel("POST", "/igor/ask", { text: "bonjour" })).status).toBe(200);
     const [duPc, duTel] = modele.demandes.slice(-2);
-    expect(duPc.sansSerrure).toBe(true);
-    expect(duTel.sansSerrure).toBeUndefined();
-    // Une scène qui contient la serrure : refusée à la portée du PC elle aussi (ses membres passent par la même règle).
-    expect(sceneRefusal(["scene.depart"], [["light.salon", "lock.entree"]], deviceReach(role("pc"), undefined), new Set())).toMatch(/NOTHING was done/);
+    expect(duPc.depuisPc).toBe(true);
+    expect(duTel.depuisPc).toBeUndefined();
   });
 
   it("la page des appareils et les notes s'ouvrent au PC administrateur comme au téléphone", async () => {
@@ -279,9 +269,9 @@ describe("un PC administrateur et le téléphone administrateur du même propri�
     expect(tourPc).toMatchObject({ owner: "alex", reach: undefined, sante: true, commune: true });
     const [duTel, duPc] = modele.demandes;
     // Tout est pareil, sauf l'appareil qui demande et la porte (l'origine des faits appris).
-    // Deux différences seulement : la porte, et la serrure que le tour du PC ne commande pas (llm/serrure-pc.ts).
-    expect({ ...duPc, deviceId: "", porte: "", sansSerrure: undefined }).toEqual({ ...duTel, deviceId: "", porte: "", sansSerrure: undefined });
-    expect(duPc.sansSerrure).toBe(true);
+    // Deux différences seulement : la porte, et la marque du PC (désarmer y demande le code).
+    expect({ ...duPc, deviceId: "", porte: "", depuisPc: undefined }).toEqual({ ...duTel, deviceId: "", porte: "", depuisPc: undefined });
+    expect(duPc.depuisPc).toBe(true);
     expect(duPc).toMatchObject({ conversationId: "mado-user:alex", memoireCommune: true, santePour: "alex", notesPour: "alex", voiturePour: "alex", murDistant: true, porte: "pc" });
     expect(duPc.fromDevice).toBeUndefined();
     expect(duTel.porte).toBe("telephone");
@@ -320,11 +310,11 @@ describe("un PC administrateur et le téléphone administrateur du même propri�
     expect((await borne("POST", `/fils/${id}/message`, { texte: "Du PC borné" })).status).toBe(403);
     expect(modele.demandes).toHaveLength(2);
     const [duTel, duPc] = modele.demandes;
-    const sans = ({ message: _m, signal: _s, situation: _c, sansSerrure: _v, ...reste }: ChatRequest) => reste;
+    const sans = ({ message: _m, signal: _s, situation: _c, depuisPc: _v, ...reste }: ChatRequest) => reste;
     expect(sans(duPc)).toEqual(sans(duTel));
-    // La seule différence : depuis le PC, le tour ne commande pas la serrure (llm/serrure-pc.ts).
-    expect(duPc.sansSerrure).toBe(true);
-    expect(duTel.sansSerrure).toBeUndefined();
+    // La seule différence : depuis le PC, désarmer demande le code.
+    expect(duPc.depuisPc).toBe(true);
+    expect(duTel.depuisPc).toBeUndefined();
     expect(duPc.fromDevice).toBeUndefined();
     expect(duPc.notesPour).toBe("alex");
     expect(duPc.santePour).toBe("alex");
@@ -340,9 +330,9 @@ describe("un PC administrateur et le téléphone administrateur du même propri�
     expect(duPc.codeMode).toBe(true);
     // La même demande que celle du téléphone. Elle ne nomme aucun appareil : rien dans le tour ne désigne le PC, les
     // outils d'Igor Code visent la machine que le serveur a dans ses réglages (utils/vmSsh.ts), jamais celle qui demande.
-    const sans = ({ signal: _s, sansSerrure: _v, ...reste }: ChatRequest) => reste;
+    const sans = ({ signal: _s, depuisPc: _v, ...reste }: ChatRequest) => reste;
     expect(sans(duPc)).toEqual(sans(duTel));
-    expect(duPc.sansSerrure).toBe(true);
+    expect(duPc.depuisPc).toBe(true);
     expect(duPc.deviceId).toBeUndefined();
     expect(JSON.stringify(sans(duPc))).not.toContain(pc.id);
     // Le PC borné : ni création, ni envoi, ni lecture.
@@ -388,5 +378,13 @@ describe("un PC administrateur et le téléphone administrateur du même propri�
     // La position n'est jamais envoyée par un PC, et il n'annonce rien comme un téléphone.
     expect((await pc("POST", "/position", { lat: 1, lon: 1 })).status).toBe(403);
     expect((await pc("POST", "/telephone", {})).status).toBe(403);
+  });
+});
+
+describe("`except` vaut aussi sans entité", () => {
+  const [role] = parseRoles({ roles: [{ name: "pc", device: true, bureau: true, admin: true, except: ["script.ouvrir_porte"] }] });
+  it("un script nommé comme service et une scène improvisée sont refusés", () => {
+    for (const service of ["script.ouvrir_porte", "scene.apply", "scene.create"]) expect(canCall(role, service, []), service).toBe(false);
+    expect(canCall(role, "script.autre", [])).toBe(true);
   });
 });

@@ -40,10 +40,12 @@ Item {
         spacing: 1
         Item {
             width: parent.width; height: nom.height
+            // Mesuré à part : la largeur propre d'un texte qui passe à la ligne dépend de celle qu'on lui donne.
+            TextMetrics { id: mesure; font: nom.font; text: rond.nom }
             Texte {
                 id: nom
                 x: Math.round((parent.width - width - (rond.liste ? 12 : 0)) / 2)
-                width: Math.min(implicitWidth, parent.width - (rond.liste ? 14 : 0))
+                width: Math.min(Math.ceil(mesure.advanceWidth) + 2, parent.width - (rond.liste ? 14 : 0))
                 text: rond.nom; font.pixelSize: 14; font.weight: Font.Medium
                 wrapMode: Text.WordWrap; maximumLineCount: rond.liste ? 1 : 2; horizontalAlignment: Text.AlignHCenter; lineHeight: 0.95
             }
