@@ -11,7 +11,7 @@ import { lireTypesAnnonces, type Ecran } from "./schema.js";
 import type { DemandePieces } from "./demande.js";
 
 /** Ce qu'aucun bouton ne lance (router.ts NEVER). */
-const JAMAIS = /^(hassio\.|homeassistant\.(stop|restart|reload_all|reload_core_config|set_location)$|shell_command\.|python_script\.|pyscript\.|recorder\.|backup\.|system_log\.|logger\.|persistent_notification\.dismiss_all$)/;
+const JAMAIS = /^(hassio\.|homeassistant\.(stop|restart|reload_all|reload_core_config|set_location)$|shell_command\.|python_script\.|pyscript\.|recorder\.|backup\.|system_log\.|logger\.|persistent_notification\.dismiss_all$|nives\.dns_rule$)/;
 
 export function demandeDuSite(o: { entete: unknown; personne: string; role: Role; proprietaire?: string; cartes?: readonly SceneCard[]; resumeEcran?: string }): DemandePieces | undefined {
   const types = lireTypesAnnonces(o.entete);

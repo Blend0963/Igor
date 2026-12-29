@@ -266,12 +266,23 @@ export function setProtectedEntities(list: string | undefined): void {
   setProtegeesEnVigueur(protectedEntities);
 }
 
+/**
+ * `nives.dns_rule` (autoriser ou bloquer un domaine) n'est pas un outil du modèle : seule la page Homelab s'en sert, après
+ * sa question (site/homelab/routes.ts). Refusé appelé, et refusé écrit dans une automatisation, un script ou un fichier.
+ */
+export function reserveAuHomelab(input: Record<string, unknown>): boolean {
+  const mot = (x: unknown): string => String(x ?? "").trim().toLowerCase();
+  if (mot(input.domain) === "nives" && mot(input.service).replace(/^nives\./, "") === "dns_rule") return true;
+  return /nives\.dns_rule/i.test(JSON.stringify(input) ?? "");
+}
+
 export async function handleToolCall(
   ha: HomeAssistantClient,
   toolName: string,
   input: Record<string, unknown>,
   ctx?: ToolContext
 ): Promise<unknown> {
+  if (reserveAuHomelab(input)) return { error: "NOTHING was done. AdGuard Home's rules are changed only by the owner, on the Homelab page, never by you, directly or through an automation or a script. Say so plainly." };
   const result = await runToolCall(ha, toolName, input, ctx);
   // A device's turn sees, in any list, only what its role reads.
   return ctx?.fromDevice ? onlyReadable(result, ctx.fromDevice) : result;

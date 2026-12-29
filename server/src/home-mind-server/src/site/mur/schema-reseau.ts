@@ -10,18 +10,21 @@ import { nomNu, type ElementModele, type EtatElement, type Modele, type Sources 
 
 export interface Debit { recu: number; envoye: number }
 export interface Sortie { nom: string; etat: "on" | "lent" | "off" | "inconnu"; active: boolean; debit?: Debit; delai?: number; perte?: number }
+export interface BlocServeur { id: string; nom: string; etat: EtatElement; cpu?: number; machines: number; aVoir: number }
 export interface SchemaReseau {
   internet: { fibre?: Sortie; mobile?: Sortie; tunnel?: Sortie };
   routeur?: { nom: string; debit?: Debit; refus?: number; cpu?: number; memoire?: number };
   equipements: { id: string; nom: string; etat: EtatElement }[];
   wifi?: { n: number };
-  serveur?: { id: string; nom: string; etat: EtatElement; cpu?: number; machines: number; aVoir: number };
+  /** Les serveurs, le plus chargé en machines d'abord ; `serveur` est le premier. */
+  serveurs: BlocServeur[];
+  serveur?: BlocServeur;
   /** `appareils` : ceux qui répondent en ce moment. */
   reseaux: { id: string; nom: string; appareils: number; debit?: Debit }[];
   echanges: { de: string; vers: string; sous?: string; internet: boolean; debit: number }[];
 }
 
-export const RESEAUX_MAX = 12, ECHANGES_MAX = 20, EQUIPEMENTS_MAX = 6;
+export const RESEAUX_MAX = 12, ECHANGES_MAX = 20, EQUIPEMENTS_MAX = 6, SERVEURS_MAX = 6;
 /** En dessous, un échange n'en est pas un (des paquets de présence). */
 const ECHANGE_MIN = 0.01;
 
@@ -38,7 +41,7 @@ const ETATS: Record<string, Sortie["etat"]> = { ok: "on", lente: "lent", coupee:
 
 export function schemaReseau(m: Modele, s: Pick<Sources, "carte" | "registres" | "etat">, lisible: (id: string) => boolean): SchemaReseau | undefined {
   const carte = m.sources.reseau === "ok" && objet(s.carte) ? s.carte : undefined;
-  const serveur = blocServeur(m);
+  const serveurs = blocsServeur(m), serveur = serveurs[0];
   if (!carte && !serveur) return undefined;
   const trafic = new Map<string, { nom: string; dedans: number; dehors: number }>();
   for (const t of liste(carte?.traffic).slice(0, 80)) {
@@ -90,17 +93,15 @@ export function schemaReseau(m: Modele, s: Pick<Sources, "carte" | "registres" |
     ...(carte ? { routeur: { nom: "OPNsense", ...(lignes.length ? { debit: { recu: rond(lignes.reduce((n, x) => n + x.recu, 0)), envoye: rond(lignes.reduce((n, x) => n + x.envoye, 0)) } } : {}),
       ...(m.resume.bloques !== undefined ? { refus: m.resume.bloques } : {}), ...(cpu !== undefined ? { cpu } : {}), ...(memoire !== undefined ? { memoire } : {}) } } : {}),
     equipements: m.elements.filter((e) => e.type === "reseau").slice(0, EQUIPEMENTS_MAX).map((e) => ({ id: e.id, nom: e.nom, etat: e.etat })),
-    ...(wifi ? { wifi: { n: wifi } } : {}), ...(serveur ? { serveur } : {}),
+    ...(wifi ? { wifi: { n: wifi } } : {}), serveurs, ...(serveur ? { serveur } : {}),
     reseaux, echanges: echangesDe(m, carte),
   };
 }
 
-function blocServeur(m: Modele): SchemaReseau["serveur"] {
+function blocsServeur(m: Modele): BlocServeur[] {
   const machines = (id: string): ElementModele[] => m.elements.filter((e) => e.hote === id && e.type !== "ct" && e.etat !== "absent");
-  const hotes = m.elements.filter((e) => e.type === "hote").map((e) => ({ e, l: machines(e.id) })).filter((x) => x.l.length).sort((a, b) => b.l.length - a.l.length);
-  if (!hotes[0]) return undefined;
-  const { e, l } = hotes[0];
-  return { id: e.id, nom: e.nom, etat: e.etat, ...(e.cpu !== undefined ? { cpu: Math.round(e.cpu) } : {}), machines: l.length, aVoir: l.filter((x) => x.etat === "alerte").length };
+  return m.elements.filter((e) => e.type === "hote").map((e) => ({ e, l: machines(e.id) })).filter((x) => x.l.length || x.e.cpu !== undefined).sort((a, b) => b.l.length - a.l.length).slice(0, SERVEURS_MAX)
+    .map(({ e, l }) => ({ id: e.id, nom: e.nom, etat: e.etat, ...(e.cpu !== undefined ? { cpu: Math.round(e.cpu) } : {}), machines: l.length, aVoir: l.filter((x) => x.etat === "alerte").length }));
 }
 
 /** Qui échange avec qui en ce moment : les deux sens d'une paire ne font qu'une ligne, l'appareil de la maison d'abord. */

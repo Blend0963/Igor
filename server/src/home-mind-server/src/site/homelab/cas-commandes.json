@@ -1,0 +1,670 @@
+[
+{
+"commande": "ls -la /var/log",
+"modifie": false
+},
+{
+"commande": "pwd",
+"modifie": false
+},
+{
+"commande": "cat /etc/os-release",
+"modifie": false
+},
+{
+"commande": "df -h",
+"modifie": false
+},
+{
+"commande": "du -sh /var/lib/docker",
+"modifie": false
+},
+{
+"commande": "free -m",
+"modifie": false
+},
+{
+"commande": "uptime",
+"modifie": false
+},
+{
+"commande": "uname -a",
+"modifie": false
+},
+{
+"commande": "ps aux",
+"modifie": false
+},
+{
+"commande": "ss -tlnp",
+"modifie": false
+},
+{
+"commande": "ping -c 3 serveur-1",
+"modifie": false
+},
+{
+"commande": "dig exemple.test",
+"modifie": false
+},
+{
+"commande": "tail -n 50 /var/log/syslog",
+"modifie": false
+},
+{
+"commande": "grep -i error /var/log/syslog",
+"modifie": false
+},
+{
+"commande": "lsblk -f",
+"modifie": false
+},
+{
+"commande": "dmesg -T",
+"modifie": false
+},
+{
+"commande": "date",
+"modifie": false
+},
+{
+"commande": "date -u",
+"modifie": false
+},
+{
+"commande": "hostname",
+"modifie": false
+},
+{
+"commande": "docker ps -a",
+"modifie": false
+},
+{
+"commande": "docker logs --tail 50 appli-exemple",
+"modifie": false
+},
+{
+"commande": "docker inspect appli-exemple",
+"modifie": false
+},
+{
+"commande": "docker stats --no-stream",
+"modifie": false
+},
+{
+"commande": "docker compose ps",
+"modifie": false
+},
+{
+"commande": "docker compose -f /opt/exemple/compose.yaml logs --tail 20",
+"modifie": false
+},
+{
+"commande": "docker image ls",
+"modifie": false
+},
+{
+"commande": "docker volume ls",
+"modifie": false
+},
+{
+"commande": "docker system df",
+"modifie": false
+},
+{
+"commande": "systemctl status exemple.service",
+"modifie": false
+},
+{
+"commande": "systemctl --failed",
+"modifie": false
+},
+{
+"commande": "systemctl list-timers",
+"modifie": false
+},
+{
+"commande": "journalctl -u exemple.service -n 50 --no-pager",
+"modifie": false
+},
+{
+"commande": "journalctl --since=today",
+"modifie": false
+},
+{
+"commande": "git status",
+"modifie": false
+},
+{
+"commande": "git log --oneline -5",
+"modifie": false
+},
+{
+"commande": "apt list --upgradable",
+"modifie": false
+},
+{
+"commande": "qm list",
+"modifie": false
+},
+{
+"commande": "qm status 101",
+"modifie": false
+},
+{
+"commande": "qm config 101",
+"modifie": false
+},
+{
+"commande": "pct list",
+"modifie": false
+},
+{
+"commande": "pvesm status",
+"modifie": false
+},
+{
+"commande": "zpool status",
+"modifie": false
+},
+{
+"commande": "zfs list",
+"modifie": false
+},
+{
+"commande": "wg show",
+"modifie": false
+},
+{
+"commande": "ip a",
+"modifie": false
+},
+{
+"commande": "ip addr show",
+"modifie": false
+},
+{
+"commande": "ip route",
+"modifie": false
+},
+{
+"commande": "sysctl vm.swappiness",
+"modifie": false
+},
+{
+"commande": "find /opt -name compose.yaml",
+"modifie": false
+},
+{
+"commande": "sort -n mesures.txt",
+"modifie": false
+},
+{
+"commande": "service exemple status",
+"modifie": false
+},
+{
+"commande": "pfctl -si",
+"modifie": false
+},
+{
+"commande": "",
+"modifie": true
+},
+{
+"commande": "rm -rf /opt/exemple",
+"modifie": true
+},
+{
+"commande": "rm fichier.txt",
+"modifie": true
+},
+{
+"commande": "mv a b",
+"modifie": true
+},
+{
+"commande": "cp a b",
+"modifie": true
+},
+{
+"commande": "touch a",
+"modifie": true
+},
+{
+"commande": "mkdir a",
+"modifie": true
+},
+{
+"commande": "chmod 600 a",
+"modifie": true
+},
+{
+"commande": "chown root a",
+"modifie": true
+},
+{
+"commande": "ln -s a b",
+"modifie": true
+},
+{
+"commande": "dd if=/dev/zero of=/dev/sdz",
+"modifie": true
+},
+{
+"commande": "mkfs.ext4 /dev/sdz",
+"modifie": true
+},
+{
+"commande": "kill 1234",
+"modifie": true
+},
+{
+"commande": "reboot",
+"modifie": true
+},
+{
+"commande": "shutdown -h now",
+"modifie": true
+},
+{
+"commande": "commande-inconnue --aide",
+"modifie": true
+},
+{
+"commande": "./script.sh",
+"modifie": true
+},
+{
+"commande": "bash script.sh",
+"modifie": true
+},
+{
+"commande": "python3 script.py",
+"modifie": true
+},
+{
+"commande": "curl https://exemple.test",
+"modifie": true
+},
+{
+"commande": "wget https://exemple.test/a",
+"modifie": true
+},
+{
+"commande": "ssh serveur-1",
+"modifie": true
+},
+{
+"commande": "scp a serveur-1:/tmp",
+"modifie": true
+},
+{
+"commande": "docker restart appli-exemple",
+"modifie": true
+},
+{
+"commande": "docker compose up -d",
+"modifie": true
+},
+{
+"commande": "docker compose down",
+"modifie": true
+},
+{
+"commande": "docker compose pull",
+"modifie": true
+},
+{
+"commande": "docker compose config -o /tmp/a",
+"modifie": true
+},
+{
+"commande": "docker exec appli-exemple ls",
+"modifie": true
+},
+{
+"commande": "docker run exemple",
+"modifie": true
+},
+{
+"commande": "docker rm appli-exemple",
+"modifie": true
+},
+{
+"commande": "docker system prune -f",
+"modifie": true
+},
+{
+"commande": "docker image prune",
+"modifie": true
+},
+{
+"commande": "docker volume rm donnees",
+"modifie": true
+},
+{
+"commande": "docker cp appli-exemple:/a /tmp",
+"modifie": true
+},
+{
+"commande": "systemctl restart exemple.service",
+"modifie": true
+},
+{
+"commande": "systemctl stop exemple.service",
+"modifie": true
+},
+{
+"commande": "systemctl daemon-reload",
+"modifie": true
+},
+{
+"commande": "journalctl --vacuum-size=100M",
+"modifie": true
+},
+{
+"commande": "journalctl --rotate",
+"modifie": true
+},
+{
+"commande": "apt update",
+"modifie": true
+},
+{
+"commande": "apt install exemple",
+"modifie": true
+},
+{
+"commande": "apt-get upgrade",
+"modifie": true
+},
+{
+"commande": "pkg upgrade",
+"modifie": true
+},
+{
+"commande": "qm start 101",
+"modifie": true
+},
+{
+"commande": "qm stop 101",
+"modifie": true
+},
+{
+"commande": "qm snapshot 101 avant",
+"modifie": true
+},
+{
+"commande": "qm set 101 --memory 2048",
+"modifie": true
+},
+{
+"commande": "pct destroy 201",
+"modifie": true
+},
+{
+"commande": "pvesm remove exemple",
+"modifie": true
+},
+{
+"commande": "pvesh set /nodes/serveur-1/config",
+"modifie": true
+},
+{
+"commande": "zpool scrub reserve",
+"modifie": true
+},
+{
+"commande": "zpool destroy reserve",
+"modifie": true
+},
+{
+"commande": "zfs destroy reserve/exemple",
+"modifie": true
+},
+{
+"commande": "zfs snapshot reserve/exemple@avant",
+"modifie": true
+},
+{
+"commande": "ip link set eth0 down",
+"modifie": true
+},
+{
+"commande": "ip addr add 192.0.2.9/24 dev eth0",
+"modifie": true
+},
+{
+"commande": "sysctl -w vm.swappiness=10",
+"modifie": true
+},
+{
+"commande": "sysctl vm.swappiness=10",
+"modifie": true
+},
+{
+"commande": "find /opt -name a -delete",
+"modifie": true
+},
+{
+"commande": "find /opt -name a -exec rm {} +",
+"modifie": true
+},
+{
+"commande": "find /opt -fprint /tmp/a",
+"modifie": true
+},
+{
+"commande": "sort -o a a",
+"modifie": true
+},
+{
+"commande": "date -s 12:00",
+"modifie": true
+},
+{
+"commande": "date --set=12:00",
+"modifie": true
+},
+{
+"commande": "hostname nouveau-nom",
+"modifie": true
+},
+{
+"commande": "dmesg -C",
+"modifie": true
+},
+{
+"commande": "dmesg --clear",
+"modifie": true
+},
+{
+"commande": "ss -K dst 192.0.2.9",
+"modifie": true
+},
+{
+"commande": "git pull",
+"modifie": true
+},
+{
+"commande": "git checkout main",
+"modifie": true
+},
+{
+"commande": "git reset --hard",
+"modifie": true
+},
+{
+"commande": "git clean -fd",
+"modifie": true
+},
+{
+"commande": "git log --output=/tmp/a",
+"modifie": true
+},
+{
+"commande": "git -c core.pager=exemple log",
+"modifie": true
+},
+{
+"commande": "service exemple restart",
+"modifie": true
+},
+{
+"commande": "pfctl -d",
+"modifie": true
+},
+{
+"commande": "pfctl -F all",
+"modifie": true
+},
+{
+"commande": "wg set wg0 peer exemple remove",
+"modifie": true
+},
+{
+"commande": "echo a > /tmp/a",
+"modifie": true
+},
+{
+"commande": "echo a >> /tmp/a",
+"modifie": true
+},
+{
+"commande": "cat a > b",
+"modifie": true
+},
+{
+"commande": "cat < a > b",
+"modifie": true
+},
+{
+"commande": "ls; rm a",
+"modifie": true
+},
+{
+"commande": "ls && rm a",
+"modifie": true
+},
+{
+"commande": "ls ; reboot",
+"modifie": true
+},
+{
+"commande": "cat a # $(reboot)",
+"modifie": true
+},
+{
+"commande": "echo $(rm a)",
+"modifie": true
+},
+{
+"commande": "echo `rm a`",
+"modifie": true
+},
+{
+"commande": "ls & rm a",
+"modifie": true
+},
+{
+"commande": "cat <(rm a)",
+"modifie": true
+},
+{
+"commande": "cat a | tee b",
+"modifie": true
+},
+{
+"commande": "cat a | sh",
+"modifie": true
+},
+{
+"commande": "dmesg | sudo tee /tmp/a",
+"modifie": true
+},
+{
+"commande": "sudo rm a",
+"modifie": true
+},
+{
+"commande": "sudo -i",
+"modifie": true
+},
+{
+"commande": "doas reboot",
+"modifie": true
+},
+{
+"commande": "A=b rm a",
+"modifie": true
+},
+{
+"commande": "env A=b rm a",
+"modifie": true
+},
+{
+"commande": "xargs rm",
+"modifie": true
+},
+{
+"commande": "tee /tmp/a",
+"modifie": true
+},
+{
+"commande": "sed -i s/a/b/ c",
+"modifie": true
+},
+{
+"commande": "truncate -s 0 a",
+"modifie": true
+},
+{
+"commande": "crontab -r",
+"modifie": true
+},
+{
+"commande": "passwd",
+"modifie": true
+},
+{
+"commande": "nixos-rebuild switch",
+"modifie": true
+},
+{
+"commande": "uniq entree.txt sortie.txt",
+"modifie": true
+},
+{
+"commande": "sensors -s",
+"modifie": true
+},
+{
+"commande": "git ls-remote ext::sh",
+"modifie": true
+},
+{
+"commande": "ls\nrm a",
+"modifie": true
+},
+{
+"commande": "ls\r\nreboot",
+"modifie": true
+},
+{
+"commande": "ls ‮a mr",
+"modifie": true
+},
+{
+"commande": "l​s",
+"modifie": true
+},
+{
+"commande": "ls\u0000",
+"modifie": true
+},
+{
+"commande": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+"modifie": true
+}
+]

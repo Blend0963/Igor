@@ -867,6 +867,7 @@ if (siteRolesFile && siteProxies.length) {
         placables: async (lisible) => (await mur?.placables(lisible)) ?? [],
         persoMaison: () => mur?.perso() ?? {},
         machines: () => mur?.machines,
+        homelab: { dataDir, aide: createOneShot(config, "homelab-aide", { principal: true, discret: true }) },
         coeur: (router, bodyOf, lecteurs, reachOf) => { coeur.monter(router, "app", { ha: siteHa, arreter, bodyOf, lecteurs, reachOf }); b2?.monterApp(router); },
         securite: { reglage: (cle) => getSetting(cle), fuseau: () => coeur.fuseau() },
         ...(igorAutoradio ? { autoradio: igorAutoradio } : {}),

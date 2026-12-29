@@ -140,6 +140,7 @@ SERVICE_JOURNAL = "journal"
 SERVICE_NEWS = "news"
 # AdGuard Home's newest DNS queries for the live DNS card (administrators only).
 SERVICE_DNS_LOG = "dns_log"
+SERVICE_DNS_RULE = "dns_rule"
 # Where those queries' answers point to, per country, for the world map card.
 SERVICE_DNS_MAP = "dns_map"
 # Who is on which Wi-Fi, from the OpenWrt access points of the nives: block.

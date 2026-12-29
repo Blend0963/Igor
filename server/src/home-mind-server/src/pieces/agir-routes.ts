@@ -47,7 +47,7 @@ export const AGIR_PAR_MINUTE = 30;
 export const AGIR_PAR_JOUR = 3000;
 export const AGIR_CORPS_MAX = 1024;
 /** Ce qu'aucun bouton ne lance (le même que la porte du site, router.ts NEVER). */
-const JAMAIS = /^(hassio\.|homeassistant\.(stop|restart|reload_all|reload_core_config|set_location)$|shell_command\.|python_script\.|pyscript\.|recorder\.|backup\.|system_log\.|logger\.|persistent_notification\.dismiss_all$)/;
+const JAMAIS = /^(hassio\.|homeassistant\.(stop|restart|reload_all|reload_core_config|set_location)$|shell_command\.|python_script\.|pyscript\.|recorder\.|backup\.|system_log\.|logger\.|persistent_notification\.dismiss_all$|nives\.dns_rule$)/;
 
 export type PorteAgir = "site" | "app" | "mur";
 

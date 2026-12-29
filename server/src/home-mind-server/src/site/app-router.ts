@@ -126,6 +126,8 @@ import { appBureauMaisonGestesRoutes } from "./app-bureau-maison-gestes.js";
 import { alarmeChoisie, appBureauSecuriteRoutes, cameraMasquee, masqueChoisi, type ReglagesSecurite } from "./app-bureau-securite.js";
 import type { PersoMaison } from "./mur/maison-perso.js";
 import { appBureauHomelabRoutes } from "./app-bureau-homelab.js";
+import type { OneShot } from "../llm/one-shot.js";
+import { AIDE_CORPS_MAX } from "./homelab/aide.js";
 import type { Machines } from "./mur/machines.js";
 import { appBureauConversationRoutes } from "./app-bureau-conversation.js";
 import { appBureauVoixRoutes, VOIX_MAX_OCTETS } from "./app-bureau-voix.js";
@@ -263,6 +265,8 @@ export interface AppOptions {
   placables?: (lisible: (id: string) => boolean) => Promise<Placable[]>;
   /** Le modèle de la page Machines du mur : la page « Homelab » du PC (site/app-bureau-homelab.ts). */
   machines?: () => Machines | undefined;
+  /** La page « Homelab » : ses fichiers privés, et le modèle sans outil de « Demander à Igor » (site/homelab/aide.ts). */
+  homelab?: { dataDir?: string; aide?: OneShot; dormir?: (ms: number) => Promise<void> };
   now?: () => number;
   log?: (line: string) => void;
 }
@@ -406,6 +410,7 @@ export function createAppRouter(options: AppOptions): Router {
   router.use(CHEMIN_PHOTO, raw({ type: () => true, limit: PHOTO_MAX_OCTETS }));
   router.use("/toile/plan", raw({ type: () => true, limit: PLAN_CORPS_MAX }));
   router.use("/montre", raw({ type: () => true, limit: MONTRE_MAX_BODY }));
+  router.use("/bureau/homelab/aide", raw({ type: () => true, limit: AIDE_CORPS_MAX }));
   router.use(raw({ type: () => true, limit: BODY_LIMIT }));
   const bytes = (req: Request): Buffer => (Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
   const object = (req: Request): Record<string, unknown> | undefined => {
@@ -1163,7 +1168,7 @@ export function createAppRouter(options: AppOptions): Router {
   });
   appBureauMaisonGestesRoutes(router, { ...fenetreMaison, bodyOf: (req) => object(req), log });
   appBureauSecuriteRoutes(router, { ...fenetreMaison, reglages: options.securite, bodyOf: (req) => object(req), log, now });
-  appBureauHomelabRoutes(router, { outils: fenetreMaison.outils, machines: options.machines, ha: options.ha, ask: options.ask, reach: reachOf, interdites: () => new Set([...(options.protectedEntities ?? []), ...reserveesSecurite()]), bodyOf: (req) => object(req), log });
+  appBureauHomelabRoutes(router, { outils: fenetreMaison.outils, machines: options.machines, ha: options.ha, ask: options.ask, reach: reachOf, interdites: () => new Set([...(options.protectedEntities ?? []), ...reserveesSecurite()]), bodyOf: (req) => object(req), log, now, proprietaire: options.proprietaire, ...options.homelab });
   appBureauConversationRoutes(router, { conversations: options.conversations, devices: options.devices, roles: options.roles, log });
   appBureauVoixRoutes(router, { bureau: options.bureau, transcribe: options.transcribe, bytesOf: bytes, log });
   appGuidageRoutes(router, { guidage, ...(traces ? { traces, leLong: leLongAutoradio } : {}), bodyOf: (req) => object(req), log });

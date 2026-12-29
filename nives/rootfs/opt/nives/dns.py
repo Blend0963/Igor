@@ -7,10 +7,16 @@ the newest lines and returns them, shortened to what the card shows.
 
 The log is the house's browsing history: the service is for administrators
 only (async_register_admin_service).
+
+`nives.dns_rule` writes one thing there, for administrators only too: a user
+rule that allows or blocks one domain (`@@||domain^`, `||domain^`). Every
+other rule stays as it is, in its place.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
+import re
 from typing import Any
 
 _LOGGER = logging.getLogger(__name__)
@@ -126,12 +132,12 @@ def query_params(limit: int, blocked_only: bool, search: str) -> dict[str, str]:
     return params
 
 
-def querylog_url(data: dict) -> str | None:
-    """`…/control/querylog` from an AdGuard entry's settings: host, port and
+def control_url(data: dict, path: str) -> str | None:
+    """`…/control/<path>` from an AdGuard entry's settings: host, port and
     ssl, or a web interface `url` (newer integrations)."""
     url = str(data.get("url") or "").strip().rstrip("/")
     if url:
-        return url + "/control/querylog" if url.startswith(("http://", "https://")) else None
+        return f"{url}/control/{path}" if url.startswith(("http://", "https://")) else None
     host = str(data.get("host") or "").strip()
     if not host:
         return None
@@ -139,7 +145,11 @@ def querylog_url(data: dict) -> str | None:
         host = f"[{host}]"  # an IPv6 address
     scheme = "https" if data.get("ssl") else "http"
     port = data.get("port")
-    return f"{scheme}://{host}:{int(port)}/control/querylog" if port else f"{scheme}://{host}/control/querylog"
+    return f"{scheme}://{host}:{int(port)}/control/{path}" if port else f"{scheme}://{host}/control/{path}"
+
+
+def querylog_url(data: dict) -> str | None:
+    return control_url(data, "querylog")
 
 
 async def async_read_querylog(hass, params: dict[str, str]) -> Any:
@@ -174,3 +184,86 @@ async def async_read_querylog(hass, params: dict[str, str]) -> Any:
             last = str(err) or type(err).__name__
             _LOGGER.debug("AdGuard query log at %s: %s", entry.title, err)
     raise LookupError(f"AdGuard Home unreachable ({last})")
+
+
+# A host name, nothing else: no character that means something in a rule
+# (| ^ @ $ * /), no space, no line break. Two labels at least: « com » alone
+# would cut half of the internet.
+_LABEL = r"[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?"
+_DOMAIN = re.compile(rf"{_LABEL}(?:\.{_LABEL})+")
+
+
+def rule_domain(value: Any) -> str:
+    """The domain of a rule, checked and in lower case; raises ValueError."""
+    if not isinstance(value, str):
+        raise ValueError("not a domain")
+    domain = value.lower()
+    if len(domain) > 253 or not _DOMAIN.fullmatch(domain) or domain.rsplit(".", 1)[1].isdigit():
+        raise ValueError("not a domain")
+    return domain
+
+
+def with_rule(rules: Any, domain: str, allow: bool) -> list[str]:
+    """The user rules with this domain allowed or blocked. The opposite rule
+    of the same domain goes away; every other line is kept, in its order."""
+    if not isinstance(rules, list) or not all(isinstance(r, str) for r in rules):
+        raise ValueError("unreadable user rules")
+    block, unblock = f"||{domain}^", f"@@||{domain}^"
+    wanted, opposite = (unblock, block) if allow else (block, unblock)
+    kept = [r for r in rules if r.strip() != opposite]
+    return kept if any(r.strip() == wanted for r in kept) else [*kept, wanted]
+
+
+_RULES_LOCK: dict[Any, asyncio.Lock] = {}
+
+
+async def async_set_rule(hass, domain: str, allow: bool) -> bool:
+    """Allows or blocks a domain in every loaded AdGuard Home; True when
+    something changed. One at a time: AdGuard only takes the whole list back,
+    two writers would lose a rule. Raises LookupError when it is not done."""
+    import aiohttp
+    from homeassistant.config_entries import ConfigEntryState
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+    domain = rule_domain(domain)
+    entries = [e for e in hass.config_entries.async_entries(ADGUARD_DOMAIN) if e.state is ConfigEntryState.LOADED]
+    if not entries:
+        raise LookupError("no AdGuard Home integration")
+    loop = asyncio.get_running_loop()
+    for old in [k for k in _RULES_LOCK if k is not loop]:
+        del _RULES_LOCK[old]
+    changed = False
+    async with _RULES_LOCK.setdefault(loop, asyncio.Lock()):
+        for entry in entries:
+            data = dict(entry.data)
+            read, write = control_url(data, "filtering/status"), control_url(data, "filtering/set_rules")
+            if not read or not write:
+                raise LookupError("AdGuard Home has no address")
+            auth = aiohttp.BasicAuth(data["username"], data.get("password") or "") if data.get("username") else None
+            session = async_get_clientsession(hass, bool(data.get("verify_ssl", True)))
+            options = {"auth": auth, "timeout": aiohttp.ClientTimeout(total=3), "allow_redirects": False}
+
+            async def rules(session=session, read=read, options=options) -> list[str]:
+                async with session.get(read, **options) as response:
+                    if response.status != 200:
+                        raise LookupError(f"AdGuard Home answered {response.status}")
+                    body = await response.json(content_type=None)
+                # Without the list, nothing is written: it would erase every rule.
+                if not isinstance(body, dict) or "user_rules" not in body:
+                    raise LookupError("AdGuard Home did not give its user rules")
+                return [] if body["user_rules"] is None else body["user_rules"]
+
+            try:
+                before = await rules()
+                after = with_rule(before, domain, allow)
+                if after == before:
+                    continue
+                async with session.post(write, json={"rules": after}, **options) as response:
+                    if response.status != 200:
+                        raise LookupError(f"AdGuard Home answered {response.status}")
+                if await rules() != after:
+                    raise LookupError("AdGuard Home's rules changed meanwhile")
+            except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+                raise LookupError(f"AdGuard Home: {type(err).__name__}") from err
+            changed = True
+    return changed

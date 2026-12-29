@@ -77,7 +77,7 @@ export interface ElementModele {
   /** Les adresses sous lesquelles net_map connaît cet élément (ses échanges). */
   noeuds?: string[];
 }
-export interface AVoir { id?: string; titre: string; detail: string; valeur?: string }
+export interface AVoir { id?: string; titre: string; detail: string; valeur?: string; genre?: "machine" | "conteneur" | "maj" | "appareil" | "routeur"; ids?: string[] }
 export interface Modele {
   sources: { reseau: EtatSource; proxmox: EtatSource; docker: EtatSource };
   zones: ZoneModele[];
@@ -108,8 +108,12 @@ const DOCKER: [string, RegExp][] = [
   ["cpu", /^sensor\..*(cpu_usage_total|utilisation_totale_du_processeur)(_\d+)?$/], ["memoire", /^sensor\..*(memory_usage_percentage|pourcentage_d_utilisation_de_la_memoire)(_\d+)?$/],
   ["etat", /^sensor\..*(_state|_etat)(_\d+)?$/], ["sante", /^sensor\..*(_health|_sante)(_\d+)?$/], ["demarrage", /^sensor\..*_started(_\d+)?$/],
 ];
-const DOCKER_CLES: Record<string, string> = { cpu_usage_total: "cpu", memory_usage_percentage: "memoire", state: "etat", health: "sante", started: "demarrage" };
+const DOCKER_CLES: Record<string, string> = { cpu_usage_total: "cpu", memory_usage_percentage: "memoire", state: "etat", health: "sante", started: "demarrage", container_state: "etat", container_health_state: "sante", container_started_at: "demarrage" };
+/** L'intégration officielle nomme ses appareils sans « Node », « QEMU » ni « LXC » : ce sont ses clés qui disent ce qu'ils sont. */
+const PVE_CLES: Record<string, string> = { node_cpu: "cpu", vm_cpu: "cpu", container_cpu: "cpu", node_memory_percentage: "memoire", vm_memory_percentage: "memoire", container_memory_percentage: "memoire", storage_used_percentage: "disque" };
 const TERMINAL = /^sensor\..*_containers_running$/;
+/** L'hôte de Docker, parmi les appareils de Portainer. */
+const estTerminal = (e: EntiteHa): boolean => e.cle === "containers_running" || TERMINAL.test(e.id);
 const LIBELLES: Record<string, string> = { cpu: "Processeur", memoire: "Mémoire", disque: "Disque", demarrage: "Démarré", etat: "État", sante: "Santé" };
 const ORDRE = ["cpu", "memoire", "disque", "etat", "sante", "demarrage"];
 
@@ -125,6 +129,12 @@ export function decrireEntite(id: string, nom: string): EntiteReliee {
 export function nomEntite(ami: string, element: string): string {
   const n = ami.toLowerCase().startsWith(element.toLowerCase()) ? ami.slice(element.length).replace(/^[\s:·_-]+/, "") : ami;
   return n ? n.charAt(0).toUpperCase() + n.slice(1) : ami;
+}
+
+/** Le nom d'un stockage de Proxmox (« Storage noeud/local », « Storage (local) »), ou undefined si l'appareil n'en est pas un. */
+export function nomStockage(a: Pick<AppareilHa, "nom" | "nomBrut">): string | undefined {
+  const m = /^Storage (.+)$/.exec(a.nomBrut);
+  return m ? (a.nom !== a.nomBrut ? a.nom : m[1].replace(/^\((.+)\)$/, "$1").split("/").pop()!) : undefined;
 }
 
 interface Decouvert {
@@ -205,6 +215,12 @@ export function decouvrir(s: Sources, vues: Vues): Decouverte {
   };
   const autos = (b: Record<string, string>): Decouvert["autos"] => ORDRE.filter((k) => b[k]).map((k) => ({ id: b[k], nom: LIBELLES[k] }));
   const compte = { proxmox: [0, 0], docker: [0, 0] };
+  // Un conteneur est relié à son hôte, ou à sa pile, elle-même reliée à l'hôte.
+  const hoteDocker = (via: string | undefined): string => {
+    let x = via;
+    for (let i = 0; x && i < 4; i++) { if (parAppareil.get(x)?.some((e) => e.plateforme === "portainer" && estTerminal(e))) return x; x = appareils.get(x)?.via; }
+    return via ?? "";
+  };
   const noeudsPve: string[] = [], invites: Decouvert[] = [];
   const conteneurs: { e: Decouvert; groupe: string }[] = [];
   for (const [appareil, toutes] of parAppareil) {
@@ -212,10 +228,12 @@ export function decouvrir(s: Sources, vues: Vues): Decouverte {
     if (!a) continue;
     const id = empreinteId("h", `ha:${appareil}`);
     if (pve.length) {
-      const b = boite(pve, PVE), noeud = /^Node (.+)$/.exec(a.nomBrut), invite = /^(QEMU|LXC) (.+) \((\d+)\)$/.exec(a.nomBrut);
+      const b = boite(pve, PVE, PVE_CLES), cle = (d: string): boolean => pve.some((e) => e.cle?.startsWith(d));
+      let noeud: string[] | null = /^Node (.+)$/.exec(a.nomBrut), invite: string[] | null = /^(QEMU|LXC) (.+) \((\d+)\)$/.exec(a.nomBrut);
+      if (!noeud && !invite && !cle("storage_")) { if (cle("node_")) noeud = ["", a.nomBrut]; else if (cle("vm_")) invite = ["", "QEMU", a.nomBrut]; else if (cle("container_")) invite = ["", "LXC", a.nomBrut]; }
       if (!noeud && !invite) {
-        const pct = chiffre(b.disque), stock = /^Storage (.+)$/.exec(a.nomBrut);
-        if (stock && pct !== undefined) extras.stockages.push({ nom: a.nom !== a.nomBrut ? a.nom : stock[1].split("/").pop()!, pct });
+        const pct = chiffre(b.disque), stock = nomStockage(a);
+        if (stock && pct !== undefined) extras.stockages.push({ nom: stock, pct });
         continue;
       }
       const muet = [b.etat, b.cpu].filter(Boolean).every((x) => MUET.has(lu(x).toLowerCase()));
@@ -230,8 +248,9 @@ export function decouvrir(s: Sources, vues: Vues): Decouverte {
       if (noeud) { noeudsPve.push(e.id); if (echecs) extras.echecs.push({ id: e.id, n: echecs }); }
       else { invites.push(e); if (a.via && appareils.has(a.via)) e.hote = empreinteId("h", `ha:${a.via}`); }
     } else if (doc.length) {
-      if (doc.some((e) => TERMINAL.test(e.id))) {
-        const repond = !MUET.has(lu(doc.find((e) => TERMINAL.test(e.id))!.id).toLowerCase());
+      const compteur = doc.find(estTerminal);
+      if (compteur) {
+        const repond = !MUET.has(lu(compteur.id).toLowerCase());
         poser({ id, alias: [], source: "docker", type: "hote", nom: a.nom, vivant: repond, etat: repond ? "on" : "inconnu", noeuds: [], autos: [] });
         continue;
       }
@@ -239,7 +258,7 @@ export function decouvrir(s: Sources, vues: Vues): Decouverte {
       if (!b.etat || !b.cpu) continue;
       const etat = lu(b.etat).toLowerCase(), muet = MUET.has(etat), cpu = chiffre(b.cpu), sante = lu(b.sante).toLowerCase();
       compte.docker[0]++; if (!muet) compte.docker[1]++;
-      conteneurs.push({ groupe: a.via ?? "", e: { id, alias: [], source: "docker", type: "ct", nom: a.nom, vivant: !muet, etat: muet ? "inconnu" : sante === "unhealthy" ? "alerte" : etat === "running" ? "on" : "off", noeuds: [], autos: autos(b), ...(etat === "running" && cpu !== undefined ? { cpu } : {}) } });
+      conteneurs.push({ groupe: hoteDocker(a.via), e: { id, alias: [], source: "docker", type: "ct", nom: a.nom, vivant: !muet, etat: muet ? "inconnu" : sante === "unhealthy" ? "alerte" : etat === "running" ? "on" : "off", noeuds: [], autos: autos(b), ...(etat === "running" && cpu !== undefined ? { cpu } : {}) } });
     }
   }
   // Un conteneur supprimé de Docker laisse ses entités derrière lui, muettes : il n'est pas posé tant que d'autres du

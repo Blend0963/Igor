@@ -321,8 +321,25 @@ def parse_rules(body: Any) -> list[dict]:
             "port": val("destination_port"),
             "descr": val("description")[:80],
             "seq": val("sequence"),
+            # What changes a rule's reach: without these, « who reaches whom » would be guessed.
+            # A field OPNsense does not give is absent, not « no ».
+            **{name: val(k) if text else val(k) not in ("0", "false", "False", "")
+               for name, k, text in _RULE_REACH if k in r},
         })
     return out
+
+
+def rules_total(body: Any) -> int | None:
+    """How many rules OPNsense has: more than the rows it gave means a list cut short."""
+    total = body.get("total") if isinstance(body, dict) else None
+    return total if isinstance(total, int) and not isinstance(total, bool) else None
+
+
+_RULE_REACH = (
+    ("quick", "quick", False), ("src_not", "source_not", False), ("dst_not", "destination_not", False),
+    ("iface_not", "interfacenot", False), ("sport", "source_port", True), ("gateway", "gateway", True),
+    ("ipv", "ipprotocol", True), ("order", "sort_order", True), ("sched", "sched", True), ("tagged", "tagged", True),
+)
 
 
 def parse_wireguard(body: Any, now: float, locate=None) -> list[dict]:

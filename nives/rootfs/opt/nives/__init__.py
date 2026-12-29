@@ -54,6 +54,7 @@ from .const import (
     SERVICE_JOURNAL,
     SERVICE_NEWS,
     SERVICE_DNS_LOG,
+    SERVICE_DNS_RULE,
     SERVICE_DNS_MAP,
     SERVICE_WIFI,
     SERVICE_NET_MAP,
@@ -438,6 +439,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: IgorConfigEntry) -> bool
         _async_register_journal(hass)
         _async_register_news(hass)
         _async_register_dns_log(hass)
+        _async_register_dns_rule(hass)
         _async_register_dns_map(hass)
         _async_register_wifi(hass)
         _async_register_net_map(hass)
@@ -3098,6 +3100,44 @@ def _async_register_dns_log(hass: HomeAssistant) -> None:
     )
 
 
+def _dns_rule_domain(value: Any) -> str:
+    from .dns import rule_domain
+
+    try:
+        return rule_domain(value)
+    except ValueError as err:
+        raise vol.Invalid(str(err)) from err
+
+
+DNS_RULE_SCHEMA = vol.Schema(
+    {vol.Required("domaine"): _dns_rule_domain, vol.Required("action"): vol.In(["autoriser", "bloquer"])}
+)
+
+
+@callback
+def _async_register_dns_rule(hass: HomeAssistant) -> None:
+    """`nives.dns_rule`: allows or blocks one domain in AdGuard Home's user
+    rules (dns.py). Administrators only; Igor's core asks a confirmation first,
+    and never gives it to the language model."""
+    if hass.services.has_service(DOMAIN, SERVICE_DNS_RULE):
+        return
+    from homeassistant.exceptions import HomeAssistantError
+    from homeassistant.helpers.service import async_register_admin_service
+
+    from .dns import async_set_rule
+
+    async def _dns_rule(call: ServiceCall) -> ServiceResponse:
+        try:
+            changed = await async_set_rule(hass, call.data["domaine"], call.data["action"] == "autoriser")
+        except LookupError as err:
+            raise HomeAssistantError(str(err)) from err
+        return {"ok": True, "change": changed}
+
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_DNS_RULE, _dns_rule, schema=DNS_RULE_SCHEMA, supports_response=SupportsResponse.OPTIONAL
+    )
+
+
 DNS_MAP_SCHEMA = vol.Schema(
     {vol.Optional("minutes", default=15): vol.All(vol.Coerce(int), vol.Range(min=1, max=120))}
 )
@@ -3368,7 +3408,7 @@ def _async_register_net_map(hass: HomeAssistant) -> None:
     from homeassistant.helpers.service import async_register_admin_service
 
     from .openwrt import UbusError
-    from .opnsense import MAX_STATES, add_vpn, build_blocked, build_map, ip_kind, parse_log, parse_rules, parse_states, parse_wireguard
+    from .opnsense import MAX_STATES, add_vpn, build_blocked, build_map, ip_kind, parse_log, parse_rules, parse_states, parse_wireguard, rules_total
     from .opnsense_debits import (ECART_MAX_S, debits, memoire_etats, octets_frais, parse_gateways, parse_traffic,
                                   poser_debits)
 
@@ -3460,7 +3500,8 @@ def _async_register_net_map(hass: HomeAssistant) -> None:
         except (ValueError, aiohttp.ClientError, TimeoutError) as err:
             out["notes"].append(f"firewall log: {err}")
         try:
-            out["rules"] = parse_rules(await router.rules(session))
+            corps = await router.rules(session)
+            out["rules"], out["rules_total"] = parse_rules(corps), rules_total(corps)
         except (PermissionError, FileNotFoundError, ValueError, aiohttp.ClientError, TimeoutError):
             out["rules"] = []
         # WireGuard's peers: who is on the VPN, from where outside the house.
