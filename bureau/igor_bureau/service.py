@@ -25,7 +25,9 @@ from .ordres import Ordres
 from .plan import PlanFaux, appliquer, changements_propres, plan_propre, rev_propre
 from .texte import texte_net
 from .parole import Parole
+from . import salon
 from .gestes import Gestes
+from .photos import PhotoImpossible
 from .joints import JETON as JETON_JOINT, Joints, Refuse as JointRefuse
 from .voix import PasDEnregistrement, finaliser
 
@@ -64,18 +66,47 @@ def code_erreur(e: Exception) -> str:
 # Ce que sert la prise réservée à la fenêtre « Maison » (`Bureau.commander_fenetre`) : ses commandes, et
 # « session » (son hôte vide la page écran verrouillé). La même liste que le pont de l'hôte (fenetre/igor_fenetre/pont.py).
 COMMANDES_FENETRE = ("maison_vue", "maison_plan", "maison_action", "maison_ambiance", "maison_eteindre", "maison_alarme",
-                     "maison_appareils", "maison_placer", "ouvrir_page", "session")
+                     "maison_appareils", "maison_placer", "maison_securite", "maison_camera", "maison_camera_regler", "maison_photo",
+                     "maison_musique", "maison_musique_image", "maison_musique_liste", "maison_musique_agir", "maison_son", "maison_son_agir",
+                     "ouvrir_page", "session")
 OUVRIR_TOUTES_LES_S = 1      # une page prise ne peut pas faire défiler les fenêtres
 
 
+# Les onglets « Sécurité » et « Son » : une commande, ce qu'elle demande au site, ce qui en revient (salon.py).
+GESTES_SALON = {
+    "maison_securite": lambda s, r, p: {"securite": salon.securite_propre(s.maison_securite())},
+    "maison_camera": lambda s, r, p: salon.image_rendue(s.maison_camera()),
+    "maison_camera_regler": lambda s, r, p: _rien(s.maison_camera_regler(salon.geste_camera(r))),
+    "maison_photo": lambda s, r, p: _rien(_photographier(s, p)),
+    "maison_musique": lambda s, r, p: {"musique": salon.musique_propre(s.musique(r.get("lecteur")))},
+    "maison_musique_image": lambda s, r, p: salon.image_rendue(s.musique_image(salon.image_valide(r["image"])) if "image" in r else s.musique_pochette(*salon.pochette_valide(r))),
+    "maison_musique_liste": lambda s, r, p: {"trouve": salon.recherche_propre(s.musique_chercher(r["q"]))} if "q" in r else {"elements": salon.elements_propres(s.musique_liste(salon.genre_valide(r)).get("elements"))},
+    "maison_musique_agir": lambda s, r, p: _rien(s.musique_agir(*salon.geste_musique(r))),
+    "maison_son": lambda s, r, p: {"son": salon.son_propre(s.son())},
+    "maison_son_agir": lambda s, r, p: {"son": salon.son_propre(s.son_agir(*salon.geste_son(r)))},
+}
+
+
+def _rien(_reponse) -> dict:
+    return {}
+
+
+def _photographier(site, photos) -> None:
+    """Une photo : la page demande, le SERVICE lit une image fraîche au site et la pose ; la page ne fournit rien."""
+    if photos is None:
+        raise PhotoImpossible()
+    photos.poser(site.maison_camera())
+
+
 class Bureau:
-    def __init__(self, site, releveur, reglages, fichier, actions, log=None, horloge=time.monotonic, enregistrement=None, session=None, hors_tunnel=lire_hors_tunnel, mise_a_jour=lire_mise_a_jour, question=None, visio=None):
+    def __init__(self, site, releveur, reglages, fichier, actions, log=None, horloge=time.monotonic, enregistrement=None, session=None, hors_tunnel=lire_hors_tunnel, mise_a_jour=lire_mise_a_jour, question=None, visio=None, photos=None):
         self._site = site
         self._hors_tunnel = hors_tunnel            # la pause du coupe-circuit : seulement LUE (un fichier de /run)
         self._mise_a_jour = mise_a_jour            # le relevé des mises à jour : seulement LU (un fichier de /var/lib)
         self._releveur = releveur
         self._reglages = reglages
         self._fichier = fichier
+        self._photos = photos                      # où poser une photo de la caméra (photos.py) ; None : aucune photo
         self._log = log or (lambda ligne: None)
         self._horloge = horloge
         self._carte_a = None            # quand l'hôte des pages a demandé la carte du téléphone
@@ -330,6 +361,7 @@ class Bureau:
                      "maison_vue": self._c_maison_vue, "maison_plan": self._c_maison_plan, "maison_ambiance": self._c_maison_ambiance,
                      "maison_eteindre": self._c_maison_eteindre, "maison_alarme": self._c_maison_alarme,
                      "maison_appareils": self._c_maison_appareils, "maison_placer": self._c_maison_placer,
+                     **{nom: lambda r, e, faire=faire: self._salon(r, faire) for nom, faire in GESTES_SALON.items()},
                      "ouvrir_page": lambda r, e: self._c_ouvrir_page(r, e, ("explorer", *self._noms_pages)), "heure": self._c_heure,
                      "conversation": self._c_conversation, "piece_agir": self._c_piece_agir}.get(commande if isinstance(commande, str) else "")
             if faire is None:
@@ -687,6 +719,22 @@ class Bureau:
             return {"ok": True, "appareils": appareils_propres(self._maison(self._site.plan_appareils))}
         except _Dit as e:
             return e.reponse()
+
+    def _salon(self, requete, faire) -> dict:
+        """Une commande des onglets « Sécurité » et « Son » (GESTES_SALON) : refusée écran verrouillé, avant de partir et
+        une seconde fois avant d'être rendue (une image demandée juste avant le verrou ne sort pas après)."""
+        if self._ecran_verrouille():
+            return {"ok": False, "erreur": "verrouille"}
+        try:
+            reponse = {"ok": True, **self._maison(lambda: faire(self._site, requete, self._photos))}
+        except ValueError:
+            return {"ok": False, "erreur": "requete_invalide"}
+        except _Dit as e:
+            precis = {"non_reglee": "non_regle", "masquee": "masquee", "aucune_camera": "aucune_camera"}.get(str(e.corps.get("error")))
+            return {"ok": False, "erreur": precis} if precis else e.reponse()
+        except PhotoImpossible:
+            return {"ok": False, "erreur": "photo_impossible"}
+        return {"ok": False, "erreur": "verrouille"} if self._ecran_verrouille() else reponse
 
     def _c_maison_placer(self, requete, ecrire) -> dict:
         """« Placer » : ce qui a bougé est posé sur le dernier plan LU ICI, et le plan part entier avec son `rev`.

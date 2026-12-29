@@ -1,6 +1,7 @@
 """Les onglets « Sécurité » et « Son » de la fenêtre « Maison » : ce que le site rend, réduit à une forme fermée avant la
 prise, et les gestes de la page, réduits au corps que le site attend. Rien n'est gardé ici, rien n'est écrit : ni une
 image, ni un titre, ni une adresse."""
+import base64
 import re
 
 from .maison import (DEPUIS_MAX, _nombre, alarme_propre, confirme_propre, une_ligne)
@@ -12,12 +13,13 @@ ETATS_DETECTEUR = ("detecte", "calme", "indisponible")
 POSITIONS_MAX, DETECTEURS_MAX, JOURNAL_MAX = 6, 12, 30
 LECTEURS_MAX, ELEMENTS_MAX, TITRE_MAX = 20, 30, 120
 TYPES_MUSIQUE = ("playlist", "album", "radio")
-TYPES_MEDIA = TYPES_MUSIQUE + ("track", "artist", "audiobook", "podcast", "folder")
+TYPES_MEDIA = TYPES_MUSIQUE + ("track", "artist")
 COMMANDES_MUSIQUE = ("lecture", "pause", "suivant", "precedent", "volume", "position")
 GESTES_BLUETOOTH = ("allumer", "eteindre", "connecter", "deconnecter")
 
 LECTEUR = re.compile(r"media_player\.[a-z0-9_]{1,100}")
-URI = re.compile(r"[A-Za-z][A-Za-z0-9_+.-]{1,40}://[^\s]{1,300}")
+# L'adresse que Music Assistant donne à ses éléments (library://, deezer://…) : jamais une adresse du réseau.
+URI = re.compile(r"(?!(?:https?|ftps?|file|rtsps?|rtmps?|smb|nfs|data)://)[a-z][a-z0-9_+.-]{1,40}://[^\s\\<>]{1,250}")
 IMAGE = re.compile(r"[A-Za-z0-9_-]{16}")
 MAC = re.compile(r"[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}")
 
@@ -86,6 +88,13 @@ def genre_image(octets) -> str | None:
     return None
 
 
+def image_rendue(octets) -> dict:
+    """Une image pour la page : son type vérifié et ses octets en base 64 (elle la dessine, elle ne l'enregistre pas)."""
+    genre = genre_image(octets)
+    _exiger(genre)
+    return {"type": genre, "image": base64.b64encode(octets).decode("ascii")}
+
+
 # --- la musique ------------------------------------------------------------------------------------------------------
 
 def _etat(e):
@@ -126,6 +135,22 @@ def question_musique(q) -> str:
     q = une_ligne(q, 100) if isinstance(q, str) else ""
     _exiger(q)
     return q
+
+
+def image_valide(v) -> str:
+    _exiger(_forme(IMAGE, v))
+    return v
+
+
+def genre_valide(requete) -> str:
+    _exiger(isinstance(requete.get("type"), str) and requete["type"] in TYPES_MUSIQUE)
+    return requete["type"]
+
+
+def pochette_valide(requete) -> tuple:
+    v = requete.get("v")
+    _exiger(isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", v))
+    return lecteur_valide(requete.get("lecteur")), v
 
 
 def lecteur_valide(v) -> str:

@@ -169,6 +169,39 @@ class FauxSite:
     def maison_alarme(self, mode, confirme=None):
         return self._fenetre("maison_alarme", mode, confirme)
 
+    def maison_securite(self):
+        return self._fenetre("maison_securite")
+
+    def maison_camera(self):
+        return self._fenetre("maison_camera")
+
+    def maison_camera_regler(self, corps):
+        return self._fenetre("maison_camera_regler", dict(corps))
+
+    def musique(self, lecteur=None):
+        return self._fenetre("musique", lecteur)
+
+    def musique_pochette(self, lecteur, version):
+        return self._fenetre("musique_pochette", lecteur, version)
+
+    def musique_image(self, identifiant):
+        return self._fenetre("musique_image", identifiant)
+
+    def musique_liste(self, genre):
+        return self._fenetre("musique_liste", genre)
+
+    def musique_chercher(self, q):
+        return self._fenetre("musique_chercher", q)
+
+    def musique_agir(self, route, corps):
+        return self._fenetre("musique_agir", route, dict(corps))
+
+    def son(self):
+        return self._fenetre("son")
+
+    def son_agir(self, route, corps):
+        return self._fenetre("son_agir", route, dict(corps))
+
     def alarme_desarmer(self, code):
         return self._fenetre("alarme_desarmer", code)
 

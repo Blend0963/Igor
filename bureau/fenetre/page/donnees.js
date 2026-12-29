@@ -91,6 +91,37 @@
     return liste(l, 121).map(function (a) { a = objet(a); var id = ident(a.id), nom = texte(a.nom, 60); if (!id || !ENTITE.test(id) || !nom || vus[id] || TYPES.concat(["voix"]).indexOf(a.type) < 0) return null; vus[id] = true; return { id: id, nom: nom, type: a.type }; }).filter(Boolean);
   }
 
+  // ----- les onglets « Sécurité » et « Son » : le même second tri -----
+  var GENRES = ["mouvement", "ouverture", "fumee", "gaz", "monoxyde", "eau"], AN_2100 = 4102444800000, LECTEUR = /^media_player\.[a-z0-9_]{1,100}$/;
+  function parmi(v, l, sinon) { return l.indexOf(v) >= 0 ? v : sinon; }
+  function securite(s) {
+    s = objet(s);
+    var c = s.camera && typeof s.camera === "object" ? s.camera : null, positions = c ? liste(c.positions, 6).filter(function (p) { return texte(p, 40) !== "" && texte(p, 40) === p; }) : [];
+    return {
+      alarme: alarme(s.alarme), depuis: nombre(s.depuis, 0, AN_2100),
+      camera: c ? { nom: texte(c.nom, 40) || "Caméra", positions: positions, position: parmi(c.position, positions, null), masquee: typeof c.masquee === "boolean" ? c.masquee : null } : null,
+      detecteurs: liste(s.detecteurs, 12).map(objet).filter(function (d) { return GENRES.indexOf(d.genre) >= 0; }).map(function (d) { return { genre: d.genre, nom: texte(d.nom, 40) || "Détecteur", etat: parmi(d.etat, ["detecte", "calme"], "indisponible"), depuis: nombre(d.depuis, 0, AN_2100) }; }),
+      journal: liste(s.journal, 30).map(objet).filter(function (x) { return nombre(x.a, 0, AN_2100) !== null && (["armee", "desarmee", "declenchee"].indexOf(x.quoi) >= 0 || x.quoi === "detecte" && GENRES.indexOf(x.genre) >= 0); }).map(function (x) { return { quoi: x.quoi, a: x.a, genre: x.genre, nom: texte(x.nom, 40) || "Détecteur" }; })
+    };
+  }
+  function enceinte(e) {
+    e = objet(e);
+    if (typeof e.lecteur !== "string" || !LECTEUR.test(e.lecteur)) return null;
+    return { lecteur: e.lecteur, nom: texte(e.nom, 60) || "Enceinte", etat: parmi(e.etat, ["lecture", "pause", "arret"], "indisponible"), titre: texte(e.titre, 120), artiste: texte(e.artiste, 120), album: texte(e.album, 120),
+      duree: nombre(e.duree, 0, 360000), position: nombre(e.position, 0, 360000), volume: nombre(e.volume, 0, 100), pochette: typeof e.pochette === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(e.pochette) ? e.pochette : null,
+      groupe: liste(e.groupe, 20).filter(function (x) { return typeof x === "string" && LECTEUR.test(x); }) };
+  }
+  function musique(m) { m = objet(m); return { etat: enceinte(m.etat), lecteurs: liste(m.lecteurs, 20).map(enceinte).filter(Boolean) }; }
+  function elements(l) {
+    return liste(l, 30).map(objet).filter(function (x) { return texte(x.nom, 120) && typeof x.uri === "string" && x.uri.length <= 300 && ["playlist", "album", "radio", "track", "artist"].indexOf(x.type) >= 0; })
+      .map(function (x) { return { uri: x.uri, type: x.type, nom: texte(x.nom, 120), artiste: texte(x.artiste, 120), image: typeof x.image === "string" && /^[A-Za-z0-9_-]{16}$/.test(x.image) ? x.image : null }; });
+  }
+  function son(s) {
+    s = objet(s); var b = objet(s.bluetooth);
+    return { muet: s.muet === true, tele: nombre(s.tele, 0, 100), igor: nombre(s.igor, 0, 100), bluetooth: { actif: b.actif === true, appareils: liste(b.appareils, 12).map(objet).filter(function (x) { return typeof x.mac === "string" && /^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$/.test(x.mac) && texte(x.nom, 60); })
+      .map(function (x) { return { mac: x.mac, nom: texte(x.nom, 60), connecte: x.connecte === true, batterie: nombre(x.batterie, 0, 100) }; }) } };
+  }
+
   // ----- la fabrique d'éléments : jamais de HTML écrit en texte -----
   function el(balise, classe, contenu) {
     var e = document.createElement(balise);
@@ -130,6 +161,11 @@
     voix: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
     ambiance: "M12 3l1.800 5.200L19 10l-5.200 1.800L12 17l-1.800-5.200L5 10l5.200-1.800z",
     alerte: "M12 4l9 16H3zM12 10v5M12 17.500v.010",
+    jouer: "M8 5.5v13l10.500-6.500z", pause: "M8.500 5.500v13M15.500 5.500v13", suivant: "M6 6v12l8.500-6zM18 6v12", precedent: "M18 6v12l-8.500-6zM6 6v12",
+    camera: "M3.500 7.500h11v9h-11zM14.500 11l6-3v8l-6-3z", bluetooth: "M7.500 7.500l9 9-4.500 4.500V3l4.500 4.500-9 9", loupe: "M4.500 10.500a6 6 0 1 0 12 0a6 6 0 1 0 -12 0zM15 15l5 5",
+    coeur: "M12 20s-7.500-4.600-7.500-10A4.200 4.200 0 0 1 12 7.400 4.200 4.200 0 0 1 19.500 10c0 5.400-7.500 10-7.500 10z", porte: "M6 20.500v-17h12v17M3.500 20.500h17M14.500 12h.010",
+    mouvement: "M11.200 4.800a1.800 1.800 0 1 0 3.600 0a1.800 1.800 0 1 0 -3.600 0zM9 21l2.500-6-2-2.500 1.500-5 3.500 2.500h3M12 13l3 3v5M7 11.500l2-3 2-1",
+    oeil: "M3 12s3.500-6 9-6 9 6 9 6-3.500 6-9 6-9-6-9-6zM9.500 12a2.500 2.500 0 1 0 5 0a2.500 2.500 0 1 0 -5 0z", oeilbarre: "M3 12s3.500-6 9-6 9 6 9 6-3.500 6-9 6-9-6-9-6zM4 20L20 4",
     placer: "M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"
   };
   function icone(nom) {
@@ -147,5 +183,5 @@
   function enCours(t, vers) { return t.type === "volet" ? (vers ? "Ouverture…" : "Fermeture…") : vers ? "Allumage…" : "Extinction…"; }
   function sansAccent(s) { return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim(); }
 
-  window.IgorDonnees = { vue: vue, plan: plan, tuile: tuile, alarme: alarme, appareils: appareils, el: el, vider: vider, icone: icone, degres: degres, etat: etat, enCours: enCours, heure: heure, sansAccent: sansAccent, PALETTE: PALETTE, TYPES: TYPES, MODES: MODES };
+  window.IgorDonnees = { vue: vue, plan: plan, tuile: tuile, alarme: alarme, securite: securite, musique: musique, elements: elements, son: son, appareils: appareils, el: el, vider: vider, icone: icone, degres: degres, etat: etat, enCours: enCours, heure: heure, sansAccent: sansAccent, PALETTE: PALETTE, TYPES: TYPES, MODES: MODES };
 })();

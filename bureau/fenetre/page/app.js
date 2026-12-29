@@ -1,6 +1,6 @@
 // La fenêtre « Maison » d'Igor sur le PC (croquis 226) : le pont, la lecture, la maquette du mur, une pastille par
-// appareil, la fiche, les gestes gardés. Autour du plan : commandes.js, alarme.js, placer.js. Page EMBARQUÉE : elle ne connaît que le pont de l'hôte
-// (`pont.demander`, les neuf commandes de la maison) ; rien ne vient du réseau. Tout texte reçu est posé par
+// appareil, la fiche, les gestes gardés. Autour du plan : commandes.js, alarme.js, placer.js ; les onglets sans plan : securite.js, son.js, images.js. Page EMBARQUÉE : elle ne connaît que le pont de l'hôte
+// (`pont.demander`, les commandes de la maison) ; rien ne vient du réseau. Tout texte reçu est posé par
 // `textContent` (donnees.js). Sans vue fraîche, AUCUN geste ne part : `peutAgir()` garde chaque commande.
 (function () {
   "use strict";
@@ -11,7 +11,7 @@
   var ERREURS = {
     hors_ligne: "Maison hors ligne", pas_le_droit: "Action non autorisée", trop_de_demandes: "Igor est occupé",
     igor_indisponible: "Échec de l'action", requete_invalide: "Action impossible sur cet appareil", verrouille: "Écran verrouillé",
-    service_absent: "Service d'Igor arrêté", occupe: "Igor est occupé", refuse: "Ordinateur non appairé", erreur: "Échec de l'action"
+    service_absent: "Service d'Igor arrêté", occupe: "Igor est occupé", refuse: "Ordinateur non appairé", erreur: "Échec de l'action", photo_impossible: "Photo non enregistrée", masquee: "Caméra masquée", aucune_camera: "Aucune caméra", non_regle: "Music Assistant absent"
   };
   // L'état de la page. Rien n'est gardé ailleurs : ni stockage, ni fichier.
   var E = { vue: null, a: null, fraiche: false, horsTunnel: false, plan: null, planTexte: "", rev: null, modifiable: false, piece: null, onglet: "maison", choisi: null, fiche: null, exception: null, glisse: false, occupe: 0 };
@@ -82,8 +82,9 @@
     E.vue = null; E.plan = null; E.planTexte = ""; E.rev = null; E.a = null; E.piece = null; E.onglet = "maison"; E.choisi = null; E.fiche = null; E.fraiche = false; planLu = false;
     if (moteur) { moteur.detruire(); moteur = null; }
     A.moteur = null; pastilles = {};
+    A.securite.vider(); A.son.vider(); A.images.vider();
     ["fiche", "question", "alarme", "mot"].forEach(function (id) { $(id).hidden = true; });
-    ["pieces", "onglets", "pastilles", "gestes", "fiche", "question", "alarme", "cote", "bandeau", "bac", "mot"].forEach(function (id) { vider($(id)); });
+    ["pieces", "onglets", "pastilles", "salon", "gestes", "fiche", "question", "alarme", "cote", "bandeau", "bac", "mot"].forEach(function (id) { vider($(id)); });
     $("titre-texte").textContent = "Maison";
     E.exception = "verrouille";
     rendre();
@@ -374,7 +375,7 @@
   function rendre() {
     if (E.fiche && !tuileDe(E.fiche.id)) E.fiche = null;
     rendreScene(); C.rendre(); rendrePastilles(); rendreFiche(); rendreException();
-    A.alarme.rendre(); A.placer.rendre();
+    A.securite.rendre(); A.son.rendre(); A.alarme.rendre(); A.placer.rendre();
     nourrir();
   }
   A.rendre = rendre;
@@ -390,7 +391,7 @@
       else if (!A.placer.actif()) choisir(null);
       return;
     }
-    if (champ || ev.altKey || ev.metaKey) return;
+    if (champ || ev.altKey || ev.metaKey || C.salon()) return;
     if (ev.ctrlKey) { if ((ev.key === "e" || ev.key === "E") && !A.placer.actif()) { ev.preventDefault(); if (E.piece === null) toutEteindre(); else eteindrePiece(); } return; }
     if (/^[1-9]$/.test(ev.key) && !A.placer.actif()) { ev.preventDefault(); if (E.vue && E.vue.pieces[+ev.key - 1]) choisir(+ev.key - 1); return; }
     if (!moteur) return;
@@ -410,12 +411,12 @@
   });
   // L'élan du pavé tactile (elan.py) est pour les listes : il ne fait pas zoomer la maquette.
   document.addEventListener("wheel", function (e) { if (e.metaKey && e.target.tagName === "CANVAS") { e.stopPropagation(); e.preventDefault(); } }, { capture: true, passive: false });
-  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && pont && E.exception !== "pas_le_droit") lire(false); });
+  document.addEventListener("visibilitychange", function () { A.securite.rendre(); A.son.rendre(); if (document.visibilityState === "visible" && pont && E.exception !== "pas_le_droit") lire(false); });
 
   A.monter = monter; A.fermerFiche = fermerFiche; A.ouvrirFiche = ouvrirFiche; A.glissiere = glissiere; A.pourcent = pourcent; A.kelvins = kelvins;
   A.basculer = basculer; A.regler = regler; A.ambiance = ambiance; A.toutEteindre = toutEteindre; A.eteindrePiece = eteindrePiece; A.volets = volets;
-  C = window.IgorCommandes(A); A.bouton = C.bouton;
-  A.placer = window.IgorPlacer(A); A.alarme = window.IgorAlarme(A);
+  C = window.IgorCommandes(A); A.bouton = C.bouton; A.serrure = C.serrure;
+  A.placer = window.IgorPlacer(A); A.images = window.IgorImages(A); A.alarme = window.IgorAlarme(A); A.securite = window.IgorSecurite(A); A.son = window.IgorSon(A);
   $("placer").appendChild(icone("placer")); $("placer").appendChild(el("span", "", "Placer")); $("placer").addEventListener("click", function () { A.placer.entrer(); });
   rendre();
   brancher();

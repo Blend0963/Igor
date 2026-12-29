@@ -41,7 +41,9 @@ class FauxService:
 
 
 def test_la_liste_des_commandes_est_fermee_et_ce_sont_celles_de_la_maison():
-    assert set(COMMANDES) == {"maison_vue", "maison_plan", "maison_action", "maison_ambiance", "maison_eteindre", "maison_alarme", "maison_appareils", "maison_placer", "ouvrir_page"}
+    assert set(COMMANDES) == {"maison_vue", "maison_plan", "maison_action", "maison_ambiance", "maison_eteindre", "maison_alarme", "maison_appareils", "maison_placer", "ouvrir_page",
+                              "maison_securite", "maison_camera", "maison_camera_regler", "maison_photo", "maison_musique", "maison_musique_image", "maison_musique_liste",
+                              "maison_musique_agir", "maison_son", "maison_son_agir"}
 
 
 @pytest.mark.parametrize("commande", ["parler", "etat", "telephone", "sonner", "voix", "fils", "fil_message", "concentration", "session", "piece", "maison", "", None, 3, ["maison_vue"]])
@@ -65,6 +67,13 @@ def test_une_commande_hors_liste_est_refusee_sans_toucher_la_prise(tmp_path, com
     {"commande": "maison_placer", "rev": "r", "emplacements": [], "meubles": []},
     {"commande": "maison_placer", "rev": "r", "plan": {}},
     {"commande": "maison_eteindre", "lampes": ["light.a"]},
+    {"commande": "maison_camera", "entite": "camera.a"},
+    {"commande": "maison_camera_regler", "masquee": "oui"},
+    {"commande": "maison_photo", "nom": "../x.jpg"},
+    {"commande": "maison_musique_agir", "geste": "Jouer!", "lecteur": "media_player.a"},
+    {"commande": "maison_musique_agir", "geste": "jouer", "lecteur": "media_player.a", "uri": "x" * 321, "type": "track"},
+    {"commande": "maison_son_agir", "geste": "volume", "cible": "general", "valeur": 100},
+    {"commande": "maison_son_agir", "geste": "muet", "muet": 1},
 ])
 def test_un_argument_hors_forme_est_refuse(demande):
     assert demande_propre(json.dumps(demande)) is None

@@ -57,6 +57,19 @@ for sans in 'explorer.enable = false' 'maison.enable = false'; do
     autre="$(nix eval --raw --impure --expr "((builtins.getFlake \"path:$PWD\").nixosConfigurations.exemple.extendModules { modules = [ { igor.bureau.$sans; } ]; }).config.environment.etc.\"igor/hyprland.lua\".text")" || rate "la machine d'exemple ne s'évalue pas avec « $sans »"
     echo "$autre" | grep -q 'igor-explorer\|SUPER + X' && rate "avec « $sans », la fenêtre Explorer reste branchée"
 done
+# « Prendre une photo » : l'unité guette le dossier d'attente du service, et sa commande construite range la photo.
+[ "$(nix eval --raw "$machine.systemd.user.paths.igor-photo.pathConfig.DirectoryNotEmpty")" = "%t/igor/photos" ] || rate "les photos de la caméra ne sont rangées par personne"
+photo="$(nix eval --raw "$machine.systemd.user.services.igor-photo.serviceConfig.ExecStart")"
+nix build --no-link "path:$PWD#nixosConfigurations.exemple.config.systemd.user.services.igor-photo.serviceConfig.ExecStart" 2>/dev/null || nix-store -r "$(dirname "$(dirname "$photo")")" >/dev/null 2>&1 || nix eval --raw "$machine.systemd.user.services.igor-photo.serviceConfig.ExecStart" --apply 'x: builtins.seq (builtins.readDir (dirOf x)) x' >/dev/null || rate "la commande des photos ne se construit pas"
+essai="$(mktemp -d)"; mkdir -p "$essai/run/igor/photos" "$essai/moi/Images/Caméra"
+printf neuve > "$essai/run/igor/photos/2026-12-29-101500.jpg"; printf autre > "$essai/run/igor/photos/2026-12-29-101600.jpg"; printf ancienne > "$essai/moi/Images/Caméra/2026-12-29-101600.jpg"
+ln -s /etc/passwd "$essai/run/igor/photos/2026-12-29-101700.jpg"; printf x > "$essai/run/igor/photos/note.txt"
+env -i HOME="$essai/moi" XDG_RUNTIME_DIR="$essai/run" "$photo" 2>/dev/null
+[ "$(cat "$essai/moi/Images/Caméra/2026-12-29-101500.jpg" 2>/dev/null)" = neuve ] || rate "la photo n'est pas rangée"
+[ "$(cat "$essai/moi/Images/Caméra/2026-12-29-101600.jpg")" = ancienne ] || rate "une photo déjà là a été écrasée"
+[ "$(ls -A "$essai/moi/Images/Caméra" | wc -l)" = 2 ] || rate "un lien ou un autre fichier a été rangé avec les photos"
+[ -z "$(ls -A "$essai/run/igor/photos")" ] || rate "le dossier d'attente des photos n'est pas vidé"
+rm -rf "$essai"
 # La question native du service (supprimer un fil, tout effacer) : le service la trouve par IGOR_QUESTION, un chemin
 # du magasin ; elle n'est ni dans un raccourci, ni dans la cloison de la fenêtre ; sans la fenêtre « Igor », rien.
 unite="$machine.systemd.user.services.igor-bureau.serviceConfig.Environment"

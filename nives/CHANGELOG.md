@@ -1,8 +1,14 @@
-## 0.124.1 — La page Maison du portable : le plan seul
+## 0.125.0 — La page Maison du portable : la sécurité et le son
 
-Le bureau du portable seulement : le cœur d'Igor n'a pas besoin d'être mis à jour.
+Le cœur d'Igor et le bureau du portable : mettez les deux à jour.
 
-- **Plus de quartier dessiné sous le plan 3D de la maison** : il n'apportait rien. Il ne reste que votre maison, sur le fond uni de la fenêtre. Les cartes d'Explorer et de la page Téléphone ne changent pas.
+- **Un onglet Sécurité complet** : la caméra en grand, qui se renouvelle environ une fois par seconde, sa position, « Prendre une photo » (rangée dans Images/Caméra) et « Masquer la caméra ». À côté, l'alarme, les détecteurs, la porte et ce qui s'est passé aujourd'hui. Quand l'alarme sonne, sa carte devient rouge.
+- **L'alarme s'arme d'un clic.** La désarmer demande toujours son code, comme au téléphone.
+- **Un nouvel onglet Son** : la musique en cours avec sa pochette, la recherche, vos playlists, albums et radios de Music Assistant. Les volumes de la musique, de la télé et d'Igor sont séparés, sans volume général. Les enceintes se groupent, et le Bluetooth se connecte d'ici.
+- **La caméra reste discrète** : son image n'est demandée que lorsque l'onglet est affiché, et jamais écran verrouillé. L'afficher de nouveau après l'avoir masquée demande une confirmation.
+- **Plus de quartier dessiné sous le plan 3D de la maison** : il n'apportait rien. Les cartes d'Explorer et de la page Téléphone ne changent pas.
+- **À faire une fois** : dans les Réglages d'Igor, choisissez l'alarme, la caméra et les détecteurs. Pour le son et pour désarmer, le rôle du PC doit avoir les droits `son` et `disarm`.
+- **Ce qui est essayé, et ce qui ne l'est pas** : les deux onglets face à une maison inventée. Pas encore : votre vraie caméra, votre vraie alarme, Music Assistant et vos enceintes.
 
 ## 0.124.0 — Le portable : la même carte que le téléphone, et des conversations complètes
 

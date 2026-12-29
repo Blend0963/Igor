@@ -90,6 +90,7 @@ Les essais, et ce qu'ils prouvent :
 
 ```sh
 python3 -m pytest -q bureau/tests                                   # le service, le pont, le thème, la page sans rien d'interdit
+NODE_PATH=$(npm root -g) node bureau/fenetre/test/salon.mjs        # ses onglets « Sécurité » et « Son » (caméra et musique inventées)
 NODE_PATH=$(npm root -g) node bureau/fenetre/test/page.mjs         # la page dans Chromium, faux pont, maison inventée ; captures dans fenetre/banc/captures/
 nix shell nixpkgs#sway nixpkgs#grim nixpkgs#bubblewrap nixpkgs#nodejs -c bash bureau/fenetre/banc/banc.sh   # le vrai hôte dans sa cloison (IGOR_BANC_PYTHON : un Python avec PySide6)
 cd bureau && bash nixos/essai-fenetre.sh                           # le raccourci, la commande construite, une sonde dans la cloison construite
