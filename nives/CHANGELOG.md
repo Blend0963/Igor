@@ -1,3 +1,9 @@
+## 0.124.1 — La page Maison du portable : le plan seul
+
+Le bureau du portable seulement : le cœur d'Igor n'a pas besoin d'être mis à jour.
+
+- **Plus de quartier dessiné sous le plan 3D de la maison** : il n'apportait rien. Il ne reste que votre maison, sur le fond uni de la fenêtre. Les cartes d'Explorer et de la page Téléphone ne changent pas.
+
 ## 0.124.0 — Le portable : la même carte que le téléphone, et des conversations complètes
 
 Le cœur d'Igor et le bureau du portable : mettez les deux à jour.

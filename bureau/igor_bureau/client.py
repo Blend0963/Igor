@@ -18,7 +18,6 @@ from typing import Iterator
 
 from .blocs import ENTETE as PIECES_DU_PC, JETON as JETON_PIECE
 from .fils import FILS_MAX, id_fil_valide, recherche_propre
-from .fond import CHEMIN as CHEMIN_FOND, FOND_MAX
 from .maison import action_propre, code_alarme_propre, confirme_propre, id_valide, mode_propre, question_propre
 from .signature import Cle, entetes
 from .sse import Lecteur
@@ -359,10 +358,6 @@ class Site:
     def plan(self) -> dict:
         """`{plan, rev, modifiable}` ; 256 Kio de plan au plus."""
         return self._appel("GET", "/site/app/toile/plan", maxi=PLAN_MAX)
-
-    def maison_fond(self) -> dict:
-        """Le quartier de la maison, en mètres autour d'elle (fond.py). Le PC n'envoie aucune coordonnée."""
-        return self._appel("GET", CHEMIN_FOND + "?lieu=maison", maxi=FOND_MAX)
 
     def plan_appareils(self) -> dict:
         return self._appel("GET", "/site/app/toile/plan/appareils")

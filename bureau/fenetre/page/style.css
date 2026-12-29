@@ -117,10 +117,9 @@ header { min-height: 44px; display: flex; align-items: center; justify-content: 
 
 /* le plan */
 #scene { position: relative; min-width: 0; min-height: 0; border-radius: var(--rayon-carte); overflow: hidden; }
-#maq, #pastilles, #fond { position: absolute; inset: 0; }
-#fond canvas { display: block; width: 100%; height: 100%; }
+#maq, #pastilles { position: absolute; inset: 0; }
 #pastilles { pointer-events: none; }
-#scene.loin #maq, #scene.loin #fond { filter: grayscale(1) brightness(.5) blur(1.2px); }
+#scene.loin #maq { filter: grayscale(1) brightness(.5) blur(1.2px); }
 #scene.loin #maq canvas, #scene.loin .pa { pointer-events: none; }
 .pa { position: absolute; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%; display: grid; place-items: center; background: #3b3b39; box-shadow: var(--haut); pointer-events: auto; touch-action: none; }
 .pa:hover { filter: brightness(1.12); }

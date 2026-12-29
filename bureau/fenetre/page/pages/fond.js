@@ -1,6 +1,6 @@
 // Le fond de carte d'Igor : le quartier autour d'un point, peint ici aux couleurs d'Igor. Il arrive du service en
 // MÈTRES depuis ce point (x vers l'est, y vers le sud) : aucune tuile, aucune image, aucune adresse, aucun réseau.
-// Le même fichier pour la fenêtre « Maison » (page/) et pour les pages (page/pages/) : un essai compare.
+// Il sert à la page « Téléphone » quand la carte Mapbox manque.
 window.IgorFond = (function () {
   "use strict";
   var EAU = "#223540", VERT = "#2b372c", BATI = "#373736", RUE = ["#7a6440", "#5f594f", "#4c4a47", "#3d3c3a", "#3d3c3a"], NOM = "#b9b5ac", BORD = "#232322";
@@ -8,23 +8,6 @@ window.IgorFond = (function () {
 
   // Une vue : (x, y) en mètres -> [px, py, w], w = 1 au centre et plus petit quand on s'approche de l'œil.
   function plate(l, h, parMetre) { return function (x, y) { return [l / 2 + x * parMetre, h / 2 + y * parMetre, 1]; }; }
-  // La vue de la maquette, retrouvée depuis quatre points du sol (`ecran` rend 0..1) : une seule division par point ensuite.
-  function penchee(ecran, cx, cy, parMetre, l, h) {
-    var d = 40, p = [[-d, -d], [d, -d], [d, d], [-d, d]], m = [], k;
-    p.forEach(function (q) {
-      var e = ecran(cx + q[0] * parMetre, cy + q[1] * parMetre, 0), X = e[0] * l, Y = e[1] * h;
-      m.push([q[0], q[1], 1, 0, 0, 0, -q[0] * X, -q[1] * X, X], [0, 0, 0, q[0], q[1], 1, -q[0] * Y, -q[1] * Y, Y]);
-    });
-    for (var i = 0; i < 8; i++) {
-      var haut = i;
-      for (k = i + 1; k < 8; k++) if (Math.abs(m[k][i]) > Math.abs(m[haut][i])) haut = k;
-      var t = m[i]; m[i] = m[haut]; m[haut] = t;
-      if (!(Math.abs(m[i][i]) > 1e-9)) return null;
-      for (k = 0; k < 8; k++) if (k !== i) { var f = m[k][i] / m[i][i]; for (var j = i; j < 9; j++) m[k][j] -= f * m[i][j]; }
-    }
-    var r = m.map(function (x, n) { return x[8] / x[n]; });
-    return function (x, y) { var w = r[6] * x + r[7] * y + 1; return [(r[0] * x + r[1] * y + r[2]) / w, (r[3] * x + r[4] * y + r[5]) / w, w]; };
-  }
   function coupe(ax, ay, aw, bx, by, bw) { var t = (PRES - aw) / (bw - aw); return [ax + (bx - ax) * t, ay + (by - ay) * t]; }
   // Un contour, coupé là où il passe derrière l'œil.
   function contour(g, vue, s) {
@@ -103,26 +86,18 @@ window.IgorFond = (function () {
     if (toile.width !== l || toile.height !== h) { toile.width = l; toile.height = h; }
     return [l, h];
   }
-  // `o` : ecran, x, y, parMetre (sous la maquette), ou metres (la largeur montrée, à plat), noms, precision (mètres).
+  // `o` : metres (la largeur montrée), noms, precision (mètres).
   function peindre(toile, fond, o) {
     var echelle = Math.min(2, window.devicePixelRatio || 1), t = taille(toile, echelle), l = t[0], h = t[1], g = toile.getContext("2d");
     if (!g || !l || !h) return false;
-    // La même vue, déjà peinte (une lampe qui change, par exemple) : rien à refaire.
-    if (o.ecran && fond) {
-      var cle = [l, h].concat(o.ecran(o.x, o.y, 0), o.ecran(o.x + 100, o.y, 0), o.ecran(o.x, o.y + 100, 0), o.ecran(o.x + 100, o.y + 100, 0)).map(function (v) { return v.toFixed(5); }).join();
-      if (toile.peinte === fond && toile.vue === cle) return true;
-      toile.peinte = fond; toile.vue = cle;
-    }
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.clearRect(0, 0, l, h);
     if (!fond) return false;
-    var parMetre = o.ecran ? 1 : Math.max(l, h) / o.metres, vue = o.ecran ? penchee(o.ecran, o.x, o.y, o.parMetre, l, h) : plate(l, h, parMetre);
-    if (!vue) return false;
-    if (o.ecran) { var a = vue(-1, 0), b = vue(1, 0), c = vue(0, -1), d = vue(0, 1); parMetre = Math.max(Math.hypot(b[0] - a[0], b[1] - a[1]), Math.hypot(d[0] - c[0], d[1] - c[1])) / 2; }
+    var parMetre = Math.max(l, h) / o.metres, vue = plate(l, h, parMetre);
     emplir(g, vue, fond.vert, VERT, l, h); emplir(g, vue, fond.eau, EAU, l, h); emplir(g, vue, fond.bati, BATI, l, h);
     rues(g, vue, fond.routes, parMetre, l, h);
     if (o.noms) noms(g, vue, fond.routes, l, h, echelle);
     // Le bord se fond dans la fenêtre : ni cadre, ni coupure nette.
-    var f = o.ecran ? .62 : .72, ombre = g.createRadialGradient(0, 0, .35, 0, 0, 1);
+    var f = .72, ombre = g.createRadialGradient(0, 0, .35, 0, 0, 1);
     ombre.addColorStop(0, "#000"); ombre.addColorStop(1, "transparent");
     g.globalCompositeOperation = "destination-in"; g.save(); g.translate(l / 2, h / 2); g.scale(l * f, h * f); g.fillStyle = ombre; g.fillRect(-2, -2, 4, 4); g.restore();
     g.globalCompositeOperation = "source-over";
