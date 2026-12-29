@@ -3,14 +3,28 @@
  * adresse d'image, seulement un identifiant que le serveur a lui-même donné (`garder`). Une pochette de Home
  * Assistant (`/api/media_player_proxy/…`, qui porte un jeton) est lue avec le jeton du site ; une image du web,
  * par le lecteur sûr (fetch-sur.ts : https, adresses publiques seulement, 1 Mo, image matricielle).
- * 1 000 identifiants gardés (les plus anciens partent), 40 images en cache 10 min.
+ * 3 000 identifiants gardés (les plus anciens partent).
+ *
+ * Les pochettes de la musique (0.129.0) : demandées en 500 points à Deezer, une seule fois même si plusieurs appareils les
+ * veulent ensemble, gardées en mémoire (48 Mo) et sur le disque (`garderPochette` seulement : une image d'un article lu n'y
+ * va jamais). L'identifiant est l'empreinte de l'adresse : le disque répond aussi après un redémarrage.
  */
 import { createHash } from "node:crypto";
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { lireSur, type Resoudre, type Transport } from "./fetch-sur.js";
 
-export const IDS_MAX = 1000;
-export const CACHE_MAX = 40;
-export const CACHE_MS = 10 * 60_000;
+export const IDS_MAX = 3000;
+/** En mémoire : autant d'images qu'il en tient dans ce poids. */
+export const CACHE_OCTETS = 48 * 1024 * 1024;
+export const CACHE_MS = 24 * 3600_000;
+/** Une image de Home Assistant sans version dans son adresse peut changer. */
+export const CACHE_HA_MS = 10 * 60_000;
+export const ECHEC_MS = 120_000;
+/** Pochettes sur le disque (≈ 50 Ko chacune). */
+export const DISQUE_MAX = 3000;
+/** Pochettes préparées en même temps. */
+const ENSEMBLE = 6;
 export const ID_IMAGE = /^[A-Za-z0-9_-]{16}$/;
 
 /** De Home Assistant, seulement les pochettes : une page lue ou une réponse ne fait jamais relayer autre chose de son API. */
@@ -18,10 +32,34 @@ const HA_IMAGE = /^\/api\/(media_player_proxy|image_proxy)\//;
 
 export interface Image { type: string; corps: Buffer }
 
+/** Une pochette de Deezer en 500 points au plus (elle en fait jusqu'à 1 900) : cinq fois moins lourde, assez pour tous les écrans. */
+export function adresseReduite(adresse: string): string {
+  const m = /^(https:\/\/[a-z0-9-]+\.dzcdn\.net\/images\/[a-z]+\/[^/?#]*\/)(\d{2,4})x\2(-[^/]*)$/i.exec(adresse);
+  return m && Number(m[2]) > 500 ? `${m[1]}500x500${m[3]}` : adresse;
+}
+
+/** Le type d'après les premiers octets : un fichier du disque n'est servi que s'il est une image. */
+function typeDe(b: Buffer): string | undefined {
+  if (b.length < 12) return undefined;
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b.subarray(0, 4).toString("latin1") === "\x89PNG") return "image/png";
+  if (b.subarray(0, 4).toString("latin1") === "RIFF" && b.subarray(8, 12).toString("latin1") === "WEBP") return "image/webp";
+  if (b.subarray(0, 4).toString("latin1") === "GIF8") return "image/gif";
+  if (/^ftypavi[fs]$/.test(b.subarray(4, 12).toString("latin1"))) return "image/avif";
+  return undefined;
+}
+
 export class RelaisImages {
   private readonly ids = new Map<string, string>();
   private readonly cache = new Map<string, { a: number; image: Image }>();
-  constructor(private readonly o: { picture?: (path: string) => Promise<{ type: string; body: Buffer }>; resoudre?: Resoudre; transport?: Transport; now?: () => number } = {}) {}
+  private octets = 0;
+  private readonly durables = new Set<string>();
+  private readonly enCours = new Map<string, Promise<Image | undefined>>();
+  private readonly echecs = new Map<string, number>();
+  private readonly aPreparer: string[] = [];
+  private prepares = 0;
+  private surDisque?: number;
+  constructor(private readonly o: { picture?: (path: string) => Promise<{ type: string; body: Buffer }>; resoudre?: Resoudre; transport?: Transport; now?: () => number; dossier?: string; disqueMax?: number } = {}) {}
 
   /** L'identifiant d'une adresse (le même pour la même adresse), ou undefined si elle n'est ni une image de Home Assistant ni https. */
   garder(adresse: string | undefined): string | undefined {
@@ -30,33 +68,111 @@ export class RelaisImages {
     const id = createHash("sha256").update(adresse).digest("base64url").slice(0, 16);
     this.ids.delete(id);
     this.ids.set(id, adresse);
-    while (this.ids.size > IDS_MAX) this.ids.delete(this.ids.keys().next().value as string);
+    while (this.ids.size > IDS_MAX) {
+      const vieux = this.ids.keys().next().value as string;
+      this.ids.delete(vieux); this.durables.delete(vieux);
+    }
     return id;
+  }
+
+  /** Comme `garder`, pour une pochette de la musique : elle reste aussi sur le disque. */
+  garderPochette(adresse: string | undefined): string | undefined {
+    const id = this.garder(adresse);
+    if (id && !adresse!.startsWith("/api/")) this.durables.add(id);
+    return id;
+  }
+
+  /** Va chercher d'avance ce que l'écran va demander ; personne n'attend, un échec ne se voit pas. */
+  preparer(ids: ReadonlyArray<string | undefined>): void {
+    for (const id of ids) if (id && this.ids.has(id) && !this.cache.has(id) && !this.enCours.has(id) && !this.aPreparer.includes(id) && this.aPreparer.length < 100) this.aPreparer.push(id);
+    while (this.prepares < ENSEMBLE && this.aPreparer.length) {
+      this.prepares++;
+      void this.servir(this.aPreparer.shift()!).catch(() => undefined).finally(() => { this.prepares--; this.preparer([]); });
+    }
   }
 
   connu(id: string): boolean { return this.ids.has(id); }
 
   async servir(id: string): Promise<Image | undefined> {
     if (!ID_IMAGE.test(id)) return undefined;
-    const adresse = this.ids.get(id);
-    if (!adresse) return undefined;
     const now = (this.o.now ?? Date.now)();
+    const adresse = this.ids.get(id);
     const c = this.cache.get(id);
-    if (c && now - c.a < CACHE_MS) return c.image;
-    let image: Image | undefined;
+    if (c && now - c.a < (adresse?.startsWith("/api/") && !adresse.includes("cache=") ? CACHE_HA_MS : CACHE_MS)) {
+      this.cache.delete(id); this.cache.set(id, c); // la dernière servie part la dernière
+      return c.image;
+    }
+    const deja = this.enCours.get(id);
+    if (deja) return deja;
+    const image = this.duDisque(id);
+    if (image) { this.retenir(id, image, now); return image; }
+    if (!adresse || now - (this.echecs.get(id) ?? -Infinity) < ECHEC_MS) return undefined;
+    const p = this.chercher(adresse).then((i) => {
+      if (!i) {
+        this.echecs.set(id, now);
+        while (this.echecs.size > IDS_MAX) this.echecs.delete(this.echecs.keys().next().value as string);
+        return undefined;
+      }
+      this.echecs.delete(id);
+      this.retenir(id, i, now);
+      if (this.durables.has(id)) this.auDisque(id, i);
+      return i;
+    }).finally(() => this.enCours.delete(id));
+    this.enCours.set(id, p);
+    return p;
+  }
+
+  private async chercher(adresse: string): Promise<Image | undefined> {
     if (adresse.startsWith("/api/")) {
       if (!this.o.picture) return undefined;
       try {
         const p = await this.o.picture(adresse);
-        if (/^image\/(jpeg|png|webp|gif|avif)$/.test(p.type.split(";")[0].trim()) && p.body.length <= 1024 * 1024) image = { type: p.type.split(";")[0].trim(), corps: p.body };
+        const type = p.type.split(";")[0].trim();
+        return /^image\/(jpeg|png|webp|gif|avif)$/.test(type) && p.body.length <= 1024 * 1024 ? { type, corps: p.body } : undefined;
       } catch { return undefined; }
-    } else {
-      const r = await lireSur(adresse, { genre: "image", resoudre: this.o.resoudre, transport: this.o.transport });
-      if (r.ok) image = { type: r.type, corps: r.corps };
     }
-    if (!image) return undefined;
-    this.cache.set(id, { a: now, image });
-    while (this.cache.size > CACHE_MAX) this.cache.delete(this.cache.keys().next().value as string);
-    return image;
+    for (const a of new Set([adresseReduite(adresse), adresse])) {
+      const r = await lireSur(a, { genre: "image", resoudre: this.o.resoudre, transport: this.o.transport });
+      if (r.ok) return { type: r.type, corps: r.corps };
+    }
+    return undefined;
+  }
+
+  private retenir(id: string, image: Image, a: number): void {
+    this.octets += image.corps.length - (this.cache.get(id)?.image.corps.length ?? 0);
+    this.cache.delete(id);
+    this.cache.set(id, { a, image });
+    while (this.octets > CACHE_OCTETS && this.cache.size > 1) {
+      const [vieux, v] = this.cache.entries().next().value as [string, { image: Image }];
+      this.cache.delete(vieux);
+      this.octets -= v.image.corps.length;
+    }
+  }
+
+  private duDisque(id: string): Image | undefined {
+    if (!this.o.dossier) return undefined;
+    try {
+      const corps = readFileSync(path.join(this.o.dossier, id));
+      const type = typeDe(corps);
+      return type ? { type, corps } : undefined;
+    } catch { return undefined; }
+  }
+
+  /** Un disque plein ou refusé ne prive personne de l'image : elle est déjà en mémoire. */
+  private auDisque(id: string, image: Image): void {
+    const d = this.o.dossier;
+    if (!d || !typeDe(image.corps)) return;
+    try {
+      mkdirSync(d, { recursive: true, mode: 0o700 });
+      const f = path.join(d, id), max = this.o.disqueMax ?? DISQUE_MAX;
+      writeFileSync(`${f}.tmp`, image.corps, { mode: 0o600 });
+      renameSync(`${f}.tmp`, f);
+      this.surDisque = (this.surDisque ?? readdirSync(d).length - 1) + 1;
+      if (this.surDisque <= max) return;
+      const tous = readdirSync(d).map((n) => ({ n, t: statSync(path.join(d, n)).mtimeMs })).sort((a, b) => a.t - b.t);
+      const partent = tous.slice(0, tous.length - Math.floor(max * 0.9));
+      for (const x of partent) rmSync(path.join(d, x.n), { force: true });
+      this.surDisque = tous.length - partent.length;
+    } catch { this.surDisque = undefined; }
   }
 }
