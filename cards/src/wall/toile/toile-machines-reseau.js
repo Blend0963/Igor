@@ -9,7 +9,7 @@
     ".mc-page .mc-res { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 12px 30px; " + MATIERE.carte + " } .mc-page .mc-res > .mc-et { margin: 22px 0 6px; }"
   ].join("\n");
   function toileMachinesReseau(boite, page) {
-    var R = el("div", "mc-reseau", boite), T = el("div", "mc-tete", R), segs = el("div", "", R), c = machinesChamp(R, "", "Chercher un nom, une adresse, un réseau", 40), L = el("div", "mc-res", R);
+    var R = el("div", "mc-reseau", boite), T = el("div", "mc-tete", R), segs = el("div", "", R), c = machinesChamp(R, "", "Rechercher un nom, une adresse, un réseau", 40), L = el("div", "mc-res", R);
     var onglet = "elements", filtre = null, d = null, panne = false, tour = 0, noeuds = {};
     R.hidden = true; c.className = "mc-cherche"; c.addEventListener("input", dessiner);
     function nu(t) { return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
@@ -33,20 +33,9 @@
     function rien(t) { el("div", "mc-dim", L, t).style.padding = "26px 0"; }
     // Les règles qui nomment ce VLAN, par son nom ou son réseau.
     function reglesDe(z) { var v = page.zone(z), cles = v ? [v.nom, v.reseau].filter(Boolean).map(nu) : []; return (d.rules || []).filter(function (r) { return cles.some(function (k) { return [r.iface, r.src, r.dst, r.descr].some(function (x) { return nu(x).indexOf(k) >= 0; }); }); }); }
-    // « Relancer le tunnel » : seulement si le script existe (shared/relance-tunnel.js). La porte du mur pose la question.
+    // « Relancer le tunnel » (toile-machines-blocs.js) : la clé de ce qui est montré.
     var relance = null;
-    function ligneRelance() {
-      var h = page.toile.hassCourant, r = relanceTunnel(h && h.states);
-      relance = cleRelance(r);
-      if (!r) return;
-      var l = machinesLigne(L, "", r.nom, r.encours ? "internet se coupe un instant" : r.quand ? "dernière relance " + machinesQuand(r.quand) : "internet se coupera un instant", r.encours ? "en cours" : "›", MACHINES_BLEU, function () {
-        if (l.disabled) return;
-        l.disabled = true;
-        lancerRelance(page.toile.hassCourant, r.id).then(function () { dire("lancé"); }, function (e) { dire(/cancelled/.test(String(e && e.message)) ? "›" : "refusé"); }).then(function () { l.disabled = false; });
-      });
-      l.dataset.k = "relance"; l.disabled = r.encours;
-      function dire(t) { l.querySelector(".mc-va").textContent = t; }
-    }
+    function ligneRelance() { relance = machinesRelance(L, page); }
     function dessiner() {
       if (R.hidden || !page.M) return;
       var ok = cherche(), zf = filtre && filtre.zone && page.zone(filtre.zone), ef = filtre && filtre.element && page.element(filtre.element);
@@ -61,15 +50,15 @@
         var par = {}; edges.forEach(function (x) { [x.a, x.b].forEach(function (i) { var e = noeud(i).e; if (e) par[e.id] = (par[e.id] || 0) + x.bytes; }); });
         l = page.M.elements.filter(function (e) { return ok(e.nom, e.adresse, e.mac, (page.zone(e.zone) || {}).nom); }).sort(function (a, b) { return (par[b.id] || 0) - (par[a.id] || 0) || a.nom.localeCompare(b.nom, "fr"); });
         l.forEach(function (e) { page.ligne(L, e, [(page.zone(e.zone) || { nom: "à ranger" }).nom, e.adresse, e.etat === "absent" && e.vu ? "dernière vue " + machinesQuand(e.vu) : ""].filter(Boolean).join(" · "), par[e.id] ? human(par[e.id]) : undefined); });
-        if (!l.length) rien("Rien à ce nom.");
+        if (!l.length) rien("Aucun résultat.");
         return;
       }
-      if (!d) { rien(panne ? "OPNsense ne répond pas." : "Lecture…"); return; }
+      if (!d) { rien(panne ? "OPNsense est indisponible." : "Lecture…"); return; }
       if (filtre) {
         var dedans = function (x) { var a = noeud(x.a), b = noeud(x.b); return filtre.paire ? a.zone === filtre.paire[0] && b.zone === filtre.paire[1] : ef ? (a.e && a.e.id === ef.id) || (b.e && b.e.id === ef.id) : (a.zone === filtre.zone || b.zone === filtre.zone) && a.zone !== b.zone; };
         var f = edges.filter(dedans), k = ko.filter(dedans), r = ef ? [] : filtre.paire ? reglesDe(filtre.paire[0]).concat(reglesDe(filtre.paire[1])).filter(function (x, i, t) { return t.indexOf(x) === i; }) : reglesDe(filtre.zone);
-        el("div", "mc-et", L, "Ce qui passe"); if (f.length) flux(f); else rien("Rien vu passer à travers OPNsense.");
-        el("div", "mc-et", L, "Refusé par le pare-feu"); if (k.length) refus(k); else rien("Rien de refusé au journal.");
+        el("div", "mc-et", L, "Ce qui passe"); if (f.length) flux(f); else rien("Aucun échange vu par OPNsense.");
+        el("div", "mc-et", L, "Refusé par le pare-feu"); if (k.length) refus(k); else rien("Aucun refus au journal.");
         if (r.length) { el("div", "mc-et", L, "Règles concernées"); regles(r); }
         return;
       }
@@ -78,9 +67,9 @@
         edges.forEach(function (x) { if (noeud(x.a).zone !== noeud(x.b).zone) { var p = paire(x); p.bytes += x.bytes; (x.ports || []).forEach(function (y) { p.ports[y] = 1; }); } }); ko.forEach(function (x) { paire(x).ko += x.count; });
         l = Object.keys(P).map(function (i) { return P[i]; }).filter(function (p) { return ok(nomZone(p.a), nomZone(p.b)); }).sort(function (a, b) { return b.bytes - a.bytes || b.ko - a.ko; });
         l.forEach(function (p) { machinesLigne(L, "", nomZone(p.a) + " → " + nomZone(p.b), [ports(Object.keys(p.ports)), p.ko ? "refusé ×" + p.ko : ""].filter(Boolean).join(" · "), p.bytes ? human(p.bytes) : "", "", function () { filtre = { paire: [p.a, p.b], avant: null }; L.scrollTop = 0; dessiner(); }); });
-        if (!l.length) rien("Rien vu passer d'un réseau à l'autre.");
+        if (!l.length) rien("Aucun échange d'un réseau à l'autre.");
       } else if (onglet === "refus") {
-        l = ko.filter(function (x) { return ok(noeud(x.a).nom, noeud(x.b).nom, x.a, x.b, (x.rules || [])[0]); }); if (l.length) refus(l); else rien("Rien de refusé au journal.");
+        l = ko.filter(function (x) { return ok(noeud(x.a).nom, noeud(x.b).nom, x.a, x.b, (x.rules || [])[0]); }); if (l.length) refus(l); else rien("Aucun refus au journal.");
       } else if (onglet === "regles") {
         l = (d.rules || []).filter(function (r2) { return ok(r2.descr, r2.src, r2.dst, r2.iface, r2.port); }); if (l.length) regles(l); else rien("Aucune règle lue.");
       } else if (onglet === "internet") {
@@ -93,7 +82,7 @@
         (d.notes || []).forEach(function (t) { var x = machinesLigne(L, "alerte", String(t), "", "", MACHINES_AMBRE); x.querySelector("b").style.whiteSpace = "normal"; });
         sans.forEach(function (e) { page.ligne(L, e, "sans nom", ""); });
         if (d.states) machinesLigne(L, "", d.states + " connexions suivies par OPNsense", "", "");
-        if (!sans.length && !(d.notes || []).length) rien("Rien à vérifier.");
+        if (!sans.length && !(d.notes || []).length) rien("Aucun point à vérifier.");
       }
     }
     function lire() {

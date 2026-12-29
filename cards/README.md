@@ -18,6 +18,8 @@ Toute l'interface d'Igor dans Home Assistant (le mur, Igor Explorer, l'autoradio
 
 **Les lueurs du fond du mur** (croquis 177) : `src/wall/toile/toile-lueurs.js`. La règle (les états de la maison → une lueur en haut, une en bas) est une fonction pure, `toileLueurs()` ; cinq calques fixes derrière le contenu, dont seule l'opacité change (transition CSS). Essai : `node cards/test/toile-lueurs.mjs`.
 
+**Le réseau en blocs** (croquis 234 et 235) : `src/wall/toile/toile-reseau-blocs.js`, le module partagé par la page Machines du mur et la page Homelab du PC (`bureau/fenetre/assembler.mjs` l'y copie tel quel avec `toile-maquette.js`). Son contrat est en tête du fichier. La disposition, le chemin éclairé et la fiche d'un bloc sont des fonctions pures. Il ne doit rien appeler d'autre que `maquette`, ni écrire de style ou d'adresse en texte. Essai : `node cards/test/toile-reseau-blocs.mjs` (`CAPTURES=<dossier>` pour ranger les images ailleurs). Sur le mur, `toile-machines-blocs.js` le pose et montre ses fiches.
+
 Une carte s'appelle comme son élément : `custom:igor-weather-card` est dans `src/wall/igor-weather-card.js`. Pour trouver la famille : `grep -rl "igor-weather-card" cards/src`.
 
 **Ce qui reste gros** : `map/igor-gps-card.js`, `map/gps-core.js` et `map/gps-layers-igor-warnings.js` (1 800 à 2 600 lignes chacun). Ce sont chacun une seule instruction (une classe, ou un `Object.assign(IgorGpsCard.prototype, {…})`) : les couper davantage demande de modifier le code, ce qui se fera à part, avec ses tests.

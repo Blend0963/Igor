@@ -163,11 +163,11 @@ await t(".mc-reseau .mc-retour"); await t(".mc-reseau .mc-retour"); await pause(
 check("« Retour » deux fois : la maquette", await dansToile(page, (r) => r.querySelector(".mc-reseau").hidden));
 await page.evaluate(() => window.IgorToileHomelab.ouvrir("reseau")); await pause(400);
 check("ouvrir(\"reseau\") montre les échanges", /Bureau → Services/.test(await texte(".mc-res")));
-carte = 502; await page.evaluate(() => window.IgorToileHomelab.ouvrir("reseau")); await pause(500); check("OPNsense muet : c'est dit", /ne répond pas/.test(await texte(".mc-res"))); carte = 200;
+carte = 502; await page.evaluate(() => window.IgorToileHomelab.ouvrir("reseau")); await pause(500); check("OPNsense muet : c'est dit", /OPNsense est indisponible/.test(await texte(".mc-res"))); carte = 200;
 
 // ---------- les cas limites ----------
 M = modele(); M.sources.reseau = "injoignable"; delete M.resume.bloques; delete M.resume.serveur; M.elements.forEach((e) => { if (/^r_/.test(e.id)) e.etat = "inconnu"; }); await ouvrir();
-check("une source injoignable est dite ; aucun chiffre inventé", /OPNsense ne répond pas/.test(await texte(".mc-voir")) && !/journal|%/.test(await texte(".mc-g3")));
+check("une source injoignable est dite ; aucun chiffre inventé", /OPNsense est indisponible/.test(await texte(".mc-voir")) && !/journal|%/.test(await texte(".mc-g3")));
 await t('.vn[data-z="10"]'); await pause(500); check("état inconnu : pas d'état écrit", !/présent|absent/.test(await texte(".mc-bas")));
 M = modele(); await ouvrir(); await t(".mc-tete .mc-retour"); await t('.vn[data-z="10"]'); await pause(500);
 check("deux éléments du même nom ; celui qui a disparu est grisé, avec sa dernière vue", (await texte(".mc-bas")).split("Lampe").length === 3 && /dernière vue hier à/.test(await texte(".mc-bas")) && await dansToile(page, (r) => r.querySelectorAll(".mc-bas .absent").length === 1));
@@ -200,11 +200,66 @@ await page.evaluate(() => window.IgorToileHomelab.oublier()); check("clé retir�
 check("aucune adresse refusée par le Nginx du mur, aucune erreur de la page", !site.refusNginx.length && !site.erreurs);
 await page.context().close();
 
+// ---------- les blocs : quand le site donne le schéma du réseau ----------
+const D = (recu, envoye = 0) => ({ recu, envoye });
+function modeleBlocs({ serveurs = 1, alerte = true } = {}) {
+  const m = modele(); if (!alerte) m.aVoir = [];
+  m.elements.push(E("r_borne0000001", "Commutateur", "reseau", "20"), E("r_tel000000000", "Téléphone", "appareil", "10", { wifi: { signal: -52 } }));
+  const s = [{ id: "h_noeud0000000", nom: "noeud-a", etat: "on", cpu: 34, machines: 2, aVoir: 1 }];
+  if (serveurs > 1) { s.push({ id: "h_noeud0000001", nom: "noeud-b", etat: "on", machines: 30, aVoir: 0 }); m.elements.push(E("h_noeud0000001", "noeud-b", "hote", "20"), ...Array.from({ length: 30 }, (_, i) => E("h_vmz" + String(i).padStart(9, "0"), "machine-" + i, "vm", "20", { cpu: i, hote: "h_noeud0000001" }))); }
+  m.schema = { internet: { fibre: { nom: "Internet", etat: "on", active: true, debit: D(38, 4), delai: 8 }, mobile: { nom: "4G", etat: "on", active: false }, tunnel: { nom: "Tunnel VPN", etat: "on", active: false, debit: D(1, 2) } }, routeur: { nom: "OPNsense", debit: D(38, 4), refus: 4 }, equipements: [{ id: "r_borne0000001", nom: "Commutateur", etat: "on" }], wifi: { n: 1 }, serveur: s[0], serveurs: s,
+    reseaux: [{ id: "10", nom: "Bureau", appareils: 3, debit: D(6, 1) }, { id: "20", nom: "Services", appareils: 4, debit: D(28, 3) }, { id: "30", nom: "Vide", appareils: 0, debit: D(0, 0) }], echanges: [{ de: "vm-a", vers: "Internet", sous: "Services", internet: true, debit: 24 }, { de: "Ordinateur", vers: "Internet", sous: "Bureau", internet: true, debit: 3.6 }] };
+  return m;
+}
+const bl = await ouvrirMur(browser, { routes, states }), pb = bl.page; await pb.waitForTimeout(700);
+const tb = (s, i = 0) => toucher(pb, (r, [q, j]) => r.querySelectorAll(q)[j], [s, i]), txt = (s) => dansToile(pb, (r, q) => { const n = r.querySelector(q); return n ? n.innerText.replace(/\u00a0/g, " ") : ""; }, s), att = (ms) => pb.waitForTimeout(ms);
+const servis = []; await pb.route("**/api/service", async (r) => { const b = JSON.parse(r.request().postData()); servis.push(b); return b.confirme ? r.fulfill({ json: { ok: true } }) : r.fulfill({ status: 409, json: { confirmer: "Lancer « script.relancer_tunnel » ?", nonce: "n" } }); });
+const ouvrirB = async (ms = 1500) => { await pb.evaluate(() => { window.IgorToileHomelab.fermer(); window.IgorToileHomelab.ouvrir(); }); await att(ms); };
+const nomsB = () => dansToile(pb, (r) => [...r.querySelectorAll(".rb-n")].map((n) => n.dataset.bloc).join());
+M = modeleBlocs({ alerte: false }); lire = 200; await ouvrirB();
+check("blocs : « Échanges » d'abord, avec les sorties, OPNsense et les réseaux", (await nomsB()) === "s:fibre,s:mobile,s:tunnel,opn,z:10,z:20,z:30" && /^Échanges\s+Équipements\s+Serveur\s+Liste$/.test((await txt(".mc-mode")).trim()) && await dansToile(pb, (r) => r.querySelector(".mc-arch").hidden && r.querySelector(".mc-mode .on").textContent === "Échanges"));
+check("rien à voir : les plus gros échanges du moment", /En ce moment/i.test(await txt(".mc-voir")) && /vm-a vers Internet[^]*24 Mbit\/s/.test(await txt(".mc-voir")));
+await capture(pb, "machines-blocs-1.png");
+const touche = async (id, dy = 0) => { const p = await dansToile(pb, (r, i) => { const b = r.querySelector('.rb-n[data-bloc="' + i + '"]').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }, id); await pb.mouse.click(p[0], p[1] + dy); await att(1000); };
+await touche("z:10");
+check("toucher un réseau : ses débits, ses échanges et ses appareils", /Bureau[^]*3 appareils[^]*Reçu\s*6 Mbit\/s[^]*Ordinateur vers Internet[^]*Téléphone/.test(await txt(".mc-feuille")) && await dansToile(pb, (r) => r.querySelector(".rb-n.choisi").dataset.bloc === "z:10" && !r.querySelector('.rb-n[data-bloc="opn"]').classList.contains("loin") && r.querySelector('.rb-n[data-bloc="z:20"]').classList.contains("loin")));
+check("la scène se resserre : le bloc choisi reste au-dessus de la fiche", await dansToile(pb, (r) => r.querySelector(".rb-n.choisi").getBoundingClientRect().bottom < r.querySelector(".mc-feuille").getBoundingClientRect().top));
+await capture(pb, "machines-blocs-2-reseau.png");
+await tb('.mc-feuille [data-e="r_ordi00000000"]'); await att(400); check("un appareil de la liste ouvre sa fiche", /Ordinateur[^]*192\.0\.2\.5/.test(await txt(".mc-feuille")));
+await tb(".mc-feuille .mc-x"); await att(400); check("« Fermer » rallume tout", !(await dansToile(pb, (r) => r.querySelector(".rb-n.choisi, .rb-n.loin"))));
+await touche("z:10"); await tb(".mc-feuille .mc-echanges"); await att(500); check("« Ses échanges » : la page du pare-feu, sur ce réseau", /Bureau/.test(await txt(".mc-reseau .mc-tete")) && /Ce qui passe/i.test(await txt(".mc-res"))); await tb(".mc-reseau .mc-retour"); await att(300);
+await touche("s:tunnel"); check("le tunnel : son état, ses débits et la relance", /Connecté[^]*Reçu\s*1 Mbit\/s[^]*Relancer le tunnel/.test(await txt(".mc-feuille"))); await capture(pb, "machines-blocs-3-tunnel.png");
+await tb('.mc-feuille [data-k="relance"]'); await att(400); check("la relance passe par la question de la porte du mur", servis.length === 1 && !servis[0].confirme && /relancer_tunnel/.test(await txt(".confirmer"))); await tb(".confirmer button.rouge"); await att(300); check("confirmée : le script part", servis.at(-1).confirme === true && servis.at(-1).service === "script.turn_on" && /lancé/.test(await txt('.mc-feuille [data-k="relance"]')));
+await tb(".mc-feuille .mc-x"); await att(300); await touche("s:fibre"); check("une autre sortie n'a pas la relance", /Délai\s*8 ms/.test(await txt(".mc-feuille")) && !/Relancer/.test(await txt(".mc-feuille"))); await touche("opn");
+check("OPNsense : débits, refus, relance, échanges ; aucun terminal", /Refus au journal\s*4[^]*Relancer le tunnel[^]*vm-a vers Internet/.test(await txt(".mc-feuille")) && !/terminal/i.test(await txt(".mc-page"))); await tb(".mc-feuille .mc-x"); await att(300);
+await tb('.mc-mode [data-s="reseau"]'); await att(900); check("« Équipements »", (await nomsB()).includes("r_borne0000001,h_noeud0000000,wifi")); await capture(pb, "machines-blocs-4-equipements.png");
+await touche("h_noeud0000000"); check("un serveur ouvre sa fiche de machine", /noeud-a[^]*Serveur · Services/.test(await txt(".mc-feuille"))); await tb(".mc-feuille .mc-x"); await touche("wifi"); check("Wi-Fi : qui, et à quelle force", /Wi-Fi[^]*Téléphone[^]*-52 dBm/.test(await txt(".mc-feuille"))); await tb(".mc-feuille .mc-x"); await att(300);
+await tb('.mc-mode [data-s="serveur"]'); await att(900); check("« Serveur » : ses machines ; un seul serveur, pas de choix", (await nomsB()) === "h_vmaaaaaaaaaa,h_vmbbbbbbbbbb" && await dansToile(pb, (r) => r.querySelector(".mc-serveurs").hidden)); await touche("h_vmaaaaaaaaaa"); check("toucher une machine : sa fiche existante", /vm-a[^]*Services \(VLAN 20\) · sur noeud-a[^]*Redémarrer/.test(await txt(".mc-feuille"))); await tb(".mc-feuille .mc-x"); await att(300);
+await tb('.mc-mode [data-s="liste"]'); await att(400); check("« Liste » : les réseaux en lignes, qui mènent à leur fiche", /Bureau[^]*Services[^]*Site distant/.test(await txt(".mc-secours"))); await tb('.mc-secours [data-z="d_loin00000000"]'); await att(400); check("un site distant aussi", /Site distant[^]*Sauvegardes/.test(await txt(".mc-feuille"))); await tb(".mc-feuille .mc-x"); await tb('.mc-mode [data-s="echanges"]'); await att(700);
+check("de retour aux blocs", !(await dansToile(pb, (r) => r.querySelector(".mc-secours"))) && (await nomsB()).startsWith("s:fibre"));
+// une relecture change les blocs sans refaire la scène
+await dansToile(pb, (r) => { window.__c = r.querySelector(".mc-blocs canvas"); }); M = modeleBlocs({ alerte: false }); M.schema.reseaux[0].nom = "Foyer"; await pb.evaluate(() => window.IgorToileHomelab.machines.lire(true)); await att(500);
+check("relue : la même scène, les nouveaux textes", /Foyer/.test(await txt('.rb-n[data-bloc="z:10"]')) && await dansToile(pb, (r) => window.__c === r.querySelector(".mc-blocs canvas")));
+// modifier : la maquette par VLAN d'avant, puis retour aux blocs
+await tb(".mc-modif"); await att(900); check("« Modifier » garde la maquette par VLAN et le glisser", await dansToile(pb, (r) => !r.querySelector(".mc-arch").hidden && r.querySelector(".mc-blocs").hidden && r.querySelectorAll(".mc-ranger .mc-bac").length === 2) && /Bureau/.test(await txt(".mc-noms")));
+await tb(".mc-annule"); await att(900); check("« Annuler » : les blocs reviennent", await dansToile(pb, (r) => r.querySelector(".mc-arch").hidden && !r.querySelector(".mc-blocs").hidden));
+// deux serveurs, trente machines, une machine ajoutée
+M = modeleBlocs({ serveurs: 2 }); M.nouveaux = ["r_perdu0000000"]; M.aVoir = [{ titre: "Machine ajoutée", detail: "Imprimante", genre: "machine", ids: ["r_perdu0000000"] }]; await ouvrirB();
+check("une alerte passe avant les échanges", /À voir/i.test(await txt(".mc-voir")) && /Machine ajoutée/.test(await txt(".mc-voir"))); await capture(pb, "machines-blocs-5-deux-serveurs.png");
+await tb('.mc-mode [data-s="serveur"]'); await att(700); check("deux serveurs : un choix au-dessus de la scène", /noeud-a\s+noeud-b/.test(await txt(".mc-serveurs"))); await tb('.mc-serveurs [data-s="h_noeud0000001"]'); await att(900);
+check("l'autre serveur : ses trente machines, aucune cachée sans le dire, rien sur le reste de la page", (await nomsB()).split(",").length === 30 && await dansToile(pb, (r) => { const b = r.querySelector(".mc-blocs").getBoundingClientRect(), s = r.querySelector(".mc-serveurs").getBoundingClientRect(), x = r.querySelector(".mc-bas").getBoundingClientRect(), d = r.querySelector(".rb"); return s.bottom <= b.top && b.bottom <= x.top && (d.scrollHeight <= d.clientHeight || d.classList.contains("apres")); })); await capture(pb, "machines-blocs-6-trente.png");
+await tb(".mc-voir .mc-li"); await att(900); check("« Machine ajoutée » ouvre Modifier, sur sa fiche", /Terminé/.test(await txt(".mc-tete")) && await dansToile(pb, (r) => r.querySelector(".mc-feuille input").value === "Imprimante" && !!r.querySelector('.mc-feuille [data-t="appareil"].sel'))); await tb(".mc-feuille .mc-x"); await tb(".mc-annule"); await att(500);
+check("la page tient au-dessus de la barre", await dansToile(pb, (r) => r.querySelector(".mc-bas").getBoundingClientRect().bottom <= 1756));
+await dansToile(pb, (r) => { window.__p = r.querySelector(".mc-blocs canvas").getContext("webgl").getExtension("WEBGL_lose_context"); window.__p.loseContext(); }); await att(400); check("dessin perdu : la liste", /Bureau/.test(await txt(".mc-secours"))); await pb.evaluate(() => window.__p.restoreContext()); await att(700); check("dessin rendu : les blocs", !(await dansToile(pb, (r) => r.querySelector(".mc-secours") || r.querySelector(".mc-blocs").hidden)));
+await pb.evaluate(() => window.IgorToileHomelab.oublier()); check("clé retirée : plus aucun bloc", !(await dansToile(pb, (r) => r.querySelector(".rb"))) && !bl.site.erreurs && !bl.site.refusNginx.length); await pb.context().close(); M = modele();
+
 // ---------- sans WebGL ----------
 const sans = await ouvrirMur(browser, { routes, states, init: () => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (n, o) { return /webgl/.test(n) ? null : g.call(this, n, o); }; } });
 await sans.page.waitForTimeout(600);
 check("les styles de la page restent chez elle : la grille « machines » de l'écran Maison garde les siens", await dansToile(sans.page, (r) => { const d = document.createElement("div"); d.className = "maison"; d.innerHTML = '<div class="machines"></div>'; r.appendChild(d); const c = getComputedStyle(d.firstChild), ok = c.position === "static" && c.display === "grid" && getComputedStyle(d.firstChild, "::before").content === "none"; d.remove(); return ok; }));
 await sans.page.evaluate(() => window.IgorToileHomelab.ouvrir()); await sans.page.waitForTimeout(900);
 check("sans WebGL : une liste, et tout reste accessible", await dansToile(sans.page, (r) => /Bureau/.test(r.querySelector(".mc-secours").innerText) && r.querySelectorAll(".mc-tuile").length === 3) && !sans.site.erreurs);
+M = modeleBlocs(); await sans.page.evaluate(() => { window.IgorToileHomelab.oublier(); window.IgorToileHomelab.ouvrir(); }); await sans.page.waitForTimeout(900);
+check("sans WebGL, avec le schéma : la liste sert, et une fiche s'ouvre", await dansToile(sans.page, (r) => /Bureau/.test(r.querySelector(".mc-secours").innerText) && r.querySelector(".mc-blocs").hidden) && await toucher(sans.page, (r) => r.querySelector('.mc-secours [data-z="10"]')).then(() => sans.page.waitForTimeout(400)).then(() => dansToile(sans.page, (r) => /Bureau[^]*Ordinateur/.test(r.querySelector(".mc-feuille").innerText))) && !sans.site.erreurs);
 await browser.close();
 process.exit(bilan() ? 1 : 0);

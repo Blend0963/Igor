@@ -2,7 +2,7 @@
   // Le modèle vient du site (GET /homelab/machines : VLAN et éléments découverts, corrections du propriétaire), le dessin
   // de toile-machines-dessin.js, la maquette de toile-maquette.js. Ici : la tête, la maquette et ses noms, ce qu'il y a
   // dessous, et « Modifier » (ranger en glissant, ajouter, renommer). La fiche d'un élément : toile-machines-fiche.js ;
-  // les échanges et le pare-feu : toile-machines-reseau.js. Une image n'est dessinée que si quelque chose change ; la
+  // les échanges et le pare-feu : toile-machines-reseau.js ; les vues en blocs : toile-machines-blocs.js. Une image n'est dessinée que si quelque chose change ; la
   // page se relit toutes les 30 s quand elle est montrée, jamais pendant une modification.
   // Les corrections (`page.C`) s'appliquent tout de suite au modèle montré (`page.M`) et ne partent qu'à « Terminé ».
   var MACHINES_RELIRE_MS = 30000;
@@ -84,7 +84,7 @@
     var tete = el("div", "mc-tete", boite), arch = el("div", "mc-arch", boite), noms = el("div", "mc-noms", boite), bas = el("div", "mc-bas", boite);
     var q = null, sansDessin = false, liste = false, D = null, secours = null, minuterie = 0, lecture = 0, visible = false, modif = false, garde = null, envoi = false, dessinee = "", dite = "", glisse = false;
     var page = {
-      toile: toile, boite: boite, M: null, C: null, mode: "vlan", vue: null, choisi: null,
+      toile: toile, boite: boite, M: null, C: null, mode: "vlan", vue: null, choisi: null, bloc: "echanges", serveur: null,
       modif: function () { return modif; }, modifiable: function () { return !!page.M && page.M.modifiable; },
       element: function (id) { return page.M && page.M.elements.filter(function (e) { return e.id === id; })[0]; },
       zone: function (id) { return page.M && page.M.zones.filter(function (z) { return z.id === id; })[0]; },
@@ -170,9 +170,9 @@
       if (q || sansDessin) return;
       q = maquette(arch, {
         plan: { cadre: MACHINES_CADRE, hauteur: 118, murs: [], meubles: [] }, seul: true, repos: { a: -.2, i: 1.16, z: .97 }, jour: .1, vif: [.36, .72, .5], vif2: [.95, .66, .26], portee: 210,
-        apres: poserNoms, panne: function (oui) { arch.hidden = noms.hidden = liste = oui; enSecours(oui); }
+        apres: poserNoms, panne: function (oui) { liste = oui; if (vues().length) return; arch.hidden = noms.hidden = oui; enSecours(oui); }
       });
-      if (!q) { sansDessin = liste = true; enSecours(true); return; }
+      if (!q) { sansDessin = liste = true; dessinee = ""; return; }
       q.lampes([{ id: "a", x: 400, y: 500, z: 330, on: true, force: .62, couleur: [255, 176, 92] }, { id: "b", x: 850, y: 800, z: 330, on: true, force: .5, couleur: [110, 200, 160] }, { id: "c", x: 420, y: 1250, z: 330, on: true, force: .5, couleur: [120, 165, 230] }]);
     }
     function poserNoms(ecran) {
@@ -188,8 +188,20 @@
         mis.push([px, py, n.w, n.h]); n.d.style.transform = "translate(" + px + "px," + py + "px)";
       });
     }
+    // Le schéma du réseau (un cœur récent) : les blocs, ou la liste. Sans lui, et pendant « Modifier » : la maquette par VLAN.
+    function vues() { return page.M && page.M.schema && !modif && !page.vue ? reseauBlocsVues(page.M) : []; }
+    var enListe = false;
     function disposer() {
       if (!page.M || !visible) return;
+      var l = vues();
+      if (l.length) {
+        if (page.bloc !== "liste" && !l.some(function (x) { return x[0] === page.bloc; })) page.bloc = l[0][0];
+        arch.hidden = noms.hidden = true; if (q) q.montrer(false);
+        enListe = page.bloc === "liste" || !page.blocs.montrer(); if (enListe) page.blocs.cacher();
+        enSecours(enListe); return;
+      }
+      page.blocs.cacher(); if (enListe) { enListe = false; dessinee = ""; enSecours(false); }
+      monter(); arch.hidden = noms.hidden = liste; if (q) q.montrer(true);
       var d = machinesDisposer(page.M, page), s = JSON.stringify([d.boites.map(function (b) { return b.map(Math.round); }), d.noms.map(function (n) { return [n.nom, n.dit, n.c]; }), page.choisi]);
       if (s === dessinee) { (D || d).places.forEach(function (p, i) { if (d.places[i]) { p.e = d.places[i].e; p.groupe = d.places[i].groupe; } }); return; }
       dessinee = s; D = d; noms.replaceChildren();
@@ -206,10 +218,12 @@
       if (liste) enSecours(true);
     }
     function enSecours(oui) {
+      var garde2 = secours ? secours.scrollTop : 0;
       if (secours) { secours.remove(); secours = null; }
       if (!oui || !page.M) return;
       secours = el("div", "mc-secours", null); boite.insertBefore(secours, bas);
-      machinesGroupes(page.M, page.mode).forEach(function (g) { machinesLigne(secours, g.hote ? "serveur" : "couches", g.nom, "", g.e.length ? String(g.e.length) : "vide", g.e.some(machinesVit) ? MACHINES_VERT : MACHINES_GRIS, function () { entrer(g.id); }).dataset.z = g.id; });
+      machinesGroupes(page.M, page.mode).forEach(function (g) { machinesLigne(secours, g.hote ? "serveur" : "couches", g.nom, "", g.e.length ? String(g.e.length) : "vide", g.e.some(machinesVit) ? MACHINES_VERT : MACHINES_GRIS, function () { if (vues().length) page.blocs.ouvrir("z:" + g.id); else entrer(g.id); }).dataset.z = g.id; });
+      secours.scrollTop = garde2;
     }
     // Ce qui est sous le doigt : un bloc d'abord, son plateau sinon.
     function sous(x, y) {
@@ -262,7 +276,7 @@
       var pan = toilePanneDe(bas); bas.replaceChildren(); if (pan) bas.appendChild(pan);
       var c, M = page.M;
       if (modif) {
-        c = el("div", "mc-ca", bas); el("div", "mc-et", c, "À ranger · glissez sur un VLAN");
+        c = el("div", "mc-ca", bas); el("div", "mc-et", c, "À ranger dans un VLAN");
         var l = page.aRanger();
         if (l.length) { var r = el("div", "mc-ranger", c); l.forEach(function (e) { bac(r, e); }); } else el("div", "mc-dim", c, "Tout est rangé.").style.cssText = "font-size:26px;padding:14px 0";
         c = el("div", "mc-g3", bas);
@@ -288,23 +302,36 @@
         if (!g.e.length && !g.hote) el("div", "mc-dim", c, "Personne pour l'instant.").style.cssText = "font-size:27px;padding:18px 0";
         return;
       }
-      machinesSeg(bas, [["vlan", "Par VLAN"], ["hote", "Par serveur"]], page.mode, function (m) { page.mode = m; tout(); }).classList.add("mc-mode");
+      var vs = vues();
+      if (vs.length) machinesSeg(bas, vs.concat([["liste", "Liste"]]), page.bloc, function (m) { page.fiche.fermer(); page.bloc = m; tout(); }).classList.add("mc-mode");
+      else machinesSeg(bas, [["vlan", "Par VLAN"], ["hote", "Par serveur"]], page.mode, function (m) { page.mode = m; tout(); }).classList.add("mc-mode");
       c = el("div", "mc-g3", bas);
       var s = M.resume.serveur, b = M.resume.bloques, n = M.elements.filter(function (e) { return e.type !== "ct"; }).length;
       tuile(c, "serveur", "Serveur", s ? Math.round(s.cpu) + " %" + (s.temperature !== undefined ? " · " + s.temperature + "°" : "") : "", s && s.cpu >= 80 ? MACHINES_AMBRE : MACHINES_VERT, function () { o.cartes("serveur"); });
       tuile(c, "boussole", "Réseau", n + " élément" + (n > 1 ? "s" : ""), MACHINES_BLEU, function () { page.reseau.ouvrir("elements"); });
       tuile(c, "bouclier", "Bloqués", b === undefined ? "" : b ? b + " au journal" : "aucun au journal", MACHINES_AMBRE, function () { page.reseau.ouvrir("refus"); });
       c = el("div", "mc-ca mc-voir", bas);
-      var v = [["reseau", "OPNsense"], ["proxmox", "Proxmox"], ["docker", "Docker"]].filter(function (y) { return M.sources[y[0]] === "injoignable"; }).map(function (y) { return { titre: y[1] + " ne répond pas", detail: "sa dernière vue est montrée" }; });
+      var v = [["reseau", "OPNsense"], ["proxmox", "Proxmox"], ["docker", "Docker"]].filter(function (y) { return M.sources[y[0]] === "injoignable"; }).map(function (y) { return { titre: y[1] + " est indisponible", detail: "sa dernière vue est montrée" }; });
       if (M.abime) v.push({ titre: "Vos corrections ne se lisent plus", detail: "le fichier est abîmé : il n'est ni montré, ni écrasé" });
       v = v.concat(M.aVoir);
+      // Rien à voir : les plus gros échanges du moment, comme sur le croquis 235.
+      var ech = vs.length && page.bloc === "echanges" && !v.length ? (M.schema.echanges || []).slice(0, 2) : [];
+      if (ech.length) { el("div", "mc-et", c, "En ce moment"); machinesEchanges(c, ech); }
+      else {
       el("div", "mc-et", c, "À voir" + (v.length > 2 ? " · 2 sur " + v.length : ""));
       v.slice(0, 2).forEach(function (y) { voir(c, y); });
       if (v.length > 2) { c.style.cursor = "pointer"; c.firstChild.setAttribute("role", "button"); c.firstChild.addEventListener("click", function () { page.fiche.liste("À voir", function (p) { v.forEach(function (y) { voir(p, y); }); }); }); }
-      if (!v.length) el("div", "mc-dim", c, "Rien à signaler.").style.cssText = "font-size:27px;padding:18px 0";
+      if (!v.length) el("div", "mc-dim", c, "Aucune alerte.").style.cssText = "font-size:27px;padding:18px 0";
+      }
       machinesSeg(bas, [["dns", "DNS"], ["monde", "Monde"], ["bavards", "Bavards"], ["feu", "Pare-feu"]], "", function (k) { if (k === "feu") page.reseau.ouvrir("echanges"); else o.cartes(k); }).classList.add("mc-plus");
     }
-    function voir(parent2, y) { machinesLigne(parent2, "alerte", y.titre, y.detail, y.valeur, MACHINES_AMBRE, y.id ? function () { page.fiche.ouvrir(y.id); } : null); }
+    function voir(parent2, y) { machinesLigne(parent2, "alerte", y.titre, y.detail, y.valeur, MACHINES_AMBRE, neuf(y) || (y.id ? function () { page.fiche.ouvrir(y.id); } : null)); }
+    // « Machine ajoutée », « Appareil inconnu » : l'écran Modifier, sur la fiche du premier (nom, type, réseau).
+    function neuf(y) {
+      var n = page.M.nouveaux || [], l = (y.ids || (y.id ? [y.id] : [])).filter(page.element);
+      if (!page.modifiable() || !l.length || !(l.some(function (i) { return n.indexOf(i) >= 0; }) || /^(Machine|Conteneur|Serveur) ajoutée?|^Appareil inconnu/.test(y.titre))) return null;
+      return function () { if (!modif) commencer(); page.fiche.ouvrir(l[0]); };
+    }
     function tuile(parent2, ic, titre, dit, c, clic) {
       var b = el("button", "mc-tuile", parent2), t; b.type = "button"; b.style.setProperty("--c", c); toileTrait(ic, b);
       t = el("span", "", b); el("b", "", t, titre); if (dit) el("i", "", t, dit);
@@ -314,7 +341,7 @@
     function tout() {
       if (!page.M || !visible) return;
       disposer();
-      var g = groupe(), s = JSON.stringify([page.M, modif, envoi, page.vue, page.mode]);
+      var g = groupe(), s = JSON.stringify([page.M, modif, envoi, page.vue, page.mode, page.bloc]);
       if (s === basDit) return;
       basDit = s; var d = bas.querySelector(".mc-defile"), y = d ? d.scrollTop : 0;
       dessinerTete(g); dessinerBas(g);
@@ -358,10 +385,11 @@
     }
 
     page.fiche = toileMachinesFiche(boite, page);
+    page.blocs = toileMachinesBlocs(boite, page);
     page.reseau = toileMachinesReseau(boite, page);
     page.montrer = function () {
       if (visible) return;
-      visible = true; boite.hidden = false; monter(); dessinee = basDit = ""; if (q) q.montrer(true);
+      visible = true; boite.hidden = false; dessinee = basDit = "";
       if (page.M) tout(); else { dessinerTete(null); }
       clearInterval(minuterie); minuterie = setInterval(function () { lire(); }, MACHINES_RELIRE_MS); lire(true);
     };
@@ -369,10 +397,10 @@
     page.cacher = function () {
       if (!visible) return;
       if (modif) { var g = JSON.parse(garde); page.M = g[0]; page.C = g[1]; modif = false; garde = null; dite = ""; }
-      page.fiche.fermer(); page.reseau.fermer(); visible = false; page.tour++; lecture = 0; clearInterval(minuterie); minuterie = 0; if (q) q.montrer(false); boite.hidden = true;
+      page.fiche.fermer(); page.reseau.fermer(); visible = false; page.tour++; lecture = 0; clearInterval(minuterie); minuterie = 0; if (q) q.montrer(false); page.blocs.cacher(); boite.hidden = true;
     };
-    page.oublier = function () { page.cacher(); page.M = page.C = D = null; page.vue = page.choisi = null; page.mode = "vlan"; sansDessin = liste = false; arch.hidden = noms.hidden = false; dessinee = basDit = ""; if (secours) { secours.remove(); secours = null; } if (q) { q.detruire(); q = null; } [tete, noms, bas].forEach(function (n) { n.replaceChildren(); }); page.reseau.oublier(); };
-    page.hass = function () { if (visible) { page.fiche.valeurs(); page.reseau.valeurs(); } };
+    page.oublier = function () { page.cacher(); page.M = page.C = D = null; page.vue = page.choisi = null; page.mode = "vlan"; page.bloc = "echanges"; page.serveur = null; sansDessin = liste = enListe = false; page.blocs.oublier(); arch.hidden = noms.hidden = false; dessinee = basDit = ""; if (secours) { secours.remove(); secours = null; } if (q) { q.detruire(); q = null; } [tete, noms, bas].forEach(function (n) { n.replaceChildren(); }); page.reseau.oublier(); };
+    page.hass = function () { if (visible) { page.fiche.valeurs(); page.blocs.valeurs(); page.reseau.valeurs(); } };
     page.images = function () { return q ? q.images() : 0; };
     return page;
   }

@@ -27,11 +27,11 @@
     return { running: "en marche", exited: "arrêté", stopped: "arrêté", paused: "en pause", healthy: "bonne", unhealthy: "mauvaise", starting: "démarre", home: "présent", not_home: "absent", open: "ouvert", closed: "fermé", locked: "verrouillé", unlocked: "déverrouillé" }[v] || v.slice(0, 28);
   }
   function toileMachinesFiche(boite, page) {
-    var F = el("div", "mc-feuille", boite), ici = null, change = false, vals = [], cherche = 0, tour = 0; F.setAttribute("data-clavier-zone", "");
+    var F = el("div", "mc-feuille", boite), ici = null, refaire = null, change = false, vals = [], cherche = 0, tour = 0; F.setAttribute("data-clavier-zone", "");
     page.toile.r.addEventListener("clavier-change", function (e) { boite.classList.toggle("clavier", !!(e.detail && e.detail.ouvert) && F.classList.contains("ouverte")); });
     function etat(id) { var h = page.toile.hassCourant; return h && h.states ? h.states[id] : null; }
     function fermerClavier() { var k = boite.getRootNode().querySelector("igor-clavier"); if (k && !k.hidden) k.fermer(); boite.classList.remove("clavier"); }
-    function ouvre(sorte) { tour++; clearTimeout(cherche); vals = []; ici = sorte; F.replaceChildren(); F.classList.add("ouverte"); return F; }
+    function ouvre(sorte) { tour++; clearTimeout(cherche); vals = []; ici = sorte; F.replaceChildren(); F.classList.add("ouverte"); F.classList.toggle("basse", sorte === "bloc"); return F; }
     function titre(texte, bouton, clic, champ) {
       var t = el("div", "mc-titre", F), r = null;
       if (champ) r = champ(t); else el("b", "", t, texte);
@@ -89,7 +89,13 @@
       function TYPES(ici2, clic) { Object.keys(MACHINES_TYPES).forEach(function (k) { machinesPil(c, MACHINES_TYPES[k][0], function () { clic(k); }, k === ici2 ? "sel" : "").dataset.t = k; }); }
       p = el("div", "mc-pt", b); p.style.marginTop = "22px";
       if (!e.ajoute) machinesPil(p, "C'est la même machine que…", function () { choisir("La même machine que", e, function (y) { page.fondre(e, y); page.disposer(); ouvrir(y.id); }, function () { ouvrir(e.id); }); }, "mc-meme");
-      machinesPil(p, e.ajoute ? "Supprimer" : "Retirer de la maquette", function () { page.retirer(e); fermer(); }, "mc-ote").style.color = "#f08a80";
+      machinesPil(p, e.ajoute ? "Supprimer" : "Retirer de la page", function () { page.retirer(e); fermer(); }, "mc-ote").style.color = "#f08a80";
+    }
+    // La fiche d'un bloc qui n'est pas une machine (toile-machines-blocs.js) : plus basse, le bloc choisi reste visible.
+    function bloc(id, t, sous, remplir) {
+      ouvre("bloc"); refaire = function () { page.blocs.ouvrir(id); }; page.choisi = id; page.disposer();
+      titre(t, "Fermer", fermer); if (sous) el("div", "mc-dim", F, sous).style.cssText = "margin-top:8px;flex:none";
+      remplir(el("div", "mc-corps", F));
     }
     function encore(e) { var y = F.querySelector(".mc-corps").scrollTop; page.disposer(); ouvrir(e.id); F.querySelector(".mc-corps").scrollTop = y; }
     // Les entités de Home Assistant : celles de l'élément d'abord, les autres en cherchant.
@@ -97,7 +103,7 @@
       ouvre("relier"); page.choisi = e.id;
       titre(e.nom, "Fermer", function () { fermerClavier(); page.disposer(); ouvrir(e.id); });
       el("div", "mc-et", F, "Entités de Home Assistant");
-      var c = machinesChamp(F, "", "Chercher une entité", 60); c.className = "mc-cherche"; c.style.flex = "none";
+      var c = machinesChamp(F, "", "Rechercher une entité", 60); c.className = "mc-cherche"; c.style.flex = "none";
       var dit = el("div", "mc-dit", F), b = el("div", "mc-corps mc-defile", F), n = tour;
       function lister() {
         page.toile.demander_(page.toile.api + "/homelab/machines/entites?element=" + encodeURIComponent(e.id) + "&nom=" + coder(e.nom) + "&q=" + coder(c.value.trim()), {}, 16000).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }).then(function (j) {
@@ -113,9 +119,9 @@
             });
             l.dataset.k = x.id; l.querySelector(".mc-va").remove(); var s = el("span", "mc-inter" + (e.entites.some(function (y) { return y.id === x.id; }) ? " on" : ""), l);
           });
-          if (!b.children.length) el("div", "mc-dim", b, c.value.trim() ? "Rien à ce nom." : "Rien ne lui ressemble : cherchez par son nom.").style.padding = "18px 0";
+          if (!b.children.length) el("div", "mc-dim", b, c.value.trim() ? "Aucun résultat." : "Aucune entité proposée.").style.padding = "18px 0";
           if (j.autres) el("div", "mc-dim", b, j.autres + " de plus : précisez.").style.padding = "18px 0";
-        }).catch(function () { if (n === tour) dit.textContent = "Home Assistant ne répond pas."; });
+        }).catch(function () { if (n === tour) dit.textContent = "Home Assistant est indisponible."; });
       }
       c.addEventListener("input", function () { clearTimeout(cherche); cherche = setTimeout(lister, 350); });
       lister();
@@ -126,7 +132,7 @@
     function coder(t) { return encodeURIComponent(t).replace(/[!'()*]/g, function (x) { return "%" + x.charCodeAt(0).toString(16).toUpperCase(); }); }
     function choisir(quoi, sauf, clic, retour) {
       ouvre("choix"); titre(quoi, "Fermer", retour);
-      var c = machinesChamp(F, "", "Chercher", 40), b = el("div", "mc-corps mc-pt", F); c.className = "mc-cherche"; c.style.flex = "none"; b.style.maxHeight = "500px";
+      var c = machinesChamp(F, "", "Rechercher", 40), b = el("div", "mc-corps mc-pt", F); c.className = "mc-cherche"; c.style.flex = "none"; b.style.maxHeight = "500px";
       function lister() { b.replaceChildren(); var m = nu(c.value); page.M.elements.filter(function (e) { return e !== sauf && (!m || nu(e.nom).indexOf(m) >= 0); }).forEach(function (e) { machinesPil(b, e.nom, function () { fermerClavier(); clic(e); }).dataset.e = e.id; }); }
       c.addEventListener("input", lister); lister();
     }
@@ -137,7 +143,7 @@
       ouvre("nouveau");
       if (k === "vlan") {
         c = titre("", "Annuler", fermer, function (t) { return machinesChamp(t, "", "Nom du VLAN"); });
-        el("div", "mc-dim", F, "Cela l'ajoute à la maquette. Le VLAN lui-même se crée toujours dans OPNsense ; dès qu'il y existe, il apparaît ici tout seul.").style.cssText = "line-height:1.4;margin:22px 0 0";
+        el("div", "mc-dim", F, "Le VLAN s'ajoute à cette page. Il se crée toujours dans OPNsense ; une fois créé, il apparaît ici tout seul.").style.cssText = "line-height:1.4;margin:22px 0 0";
         go = el("button", "mc-go", F, "Ajouter"); go.type = "button";
         go.addEventListener("click", function () { var n = c.value.trim(); if (!n) { ouvrirClavier(c); return; } page.ajouterVlan(n); fermer(); });
         return;
@@ -156,8 +162,9 @@
     return {
       ouvrir: ouvrir, fermer: fermer, nouveau: nouveau, valeurs: valeurs, relier: relier,
       // Une question ou un choix en cours : le modèle n'est pas relu dessous.
-      occupee: function () { return change || (!!ici && ici !== "fiche" && ici !== "liste"); },
-      rafraichir: function () { if (ici !== "fiche" || page.modif()) return; if (page.element(page.choisi)) encore(page.element(page.choisi)); else fermer(); },
+      occupee: function () { return change || (!!ici && ici !== "fiche" && ici !== "liste" && ici !== "bloc"); },
+      bloc: bloc, haut: function () { return F.classList.contains("ouverte") ? F.offsetTop : null; }, sorte: function () { return ici; },
+      rafraichir: function () { if (ici === "bloc") { var c = F.querySelector(".mc-corps"), y = c ? c.scrollTop : 0; refaire(); c = F.querySelector(".mc-corps"); if (c) c.scrollTop = y; return; } if (ici !== "fiche" || page.modif()) return; if (page.element(page.choisi)) encore(page.element(page.choisi)); else fermer(); },
       liste: function (t, remplir) { ouvre("liste"); titre(t, "Fermer", fermer); remplir(el("div", "mc-corps", F)); }
     };
   }
