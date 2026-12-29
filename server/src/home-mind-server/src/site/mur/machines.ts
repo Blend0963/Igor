@@ -25,6 +25,7 @@ import type { HaAsk } from "../ha-ws.js";
 import type { Reseau } from "./reseau.js";
 import { PLATEFORMES_HOMELAB } from "./plateformes.js";
 import { SANS_CORRECTION, SANS_VUE, TYPES_ELEMENT, construireModele, decouvrir, decrireEntite, mac, nomNu, noterVues, type Corrections, type EtatLu, type Modele, type Registres, type Sources, type Vues } from "./machines-modele.js";
+import { schemaReseau } from "./schema-reseau.js";
 
 export const FICHIER_CORRECTIONS = "mur_machines.json";
 export const FICHIER_VUES = "mur_machines_vues.json";
@@ -236,10 +237,10 @@ export function createMachinesRouter(d: MachinesDeps & { machines?: Machines }):
     const g = garde(req, res);
     if (!g || tropLire(g.appareil, res)) return;
     try {
-      const { c, m } = await modele(g.role);
+      const { s, c, m } = await modele(g.role), schema = schemaReseau(m, s, (id) => canRead(g.role, id));
       // Une entité que ce rôle ne lit pas n'est jamais dite, même reliée.
       const elements = Object.fromEntries(Object.entries(c.corrections.elements).map(([id, e]) => [id, e.entites ? { ...e, entites: e.entites.filter((x) => canRead(g.role, x)) } : e]));
-      res.json({ ...m, rev: c.rev, modifiable: !c.abime && permis(g.appareil), corrections: { ...c.corrections, elements }, ...(c.abime ? { abime: true } : {}) });
+      res.json({ ...m, ...(schema ? { schema } : {}), rev: c.rev, modifiable: !c.abime && permis(g.appareil), corrections: { ...c.corrections, elements }, ...(c.abime ? { abime: true } : {}) });
     } catch {
       res.status(502).json({ error: "maison injoignable" });
     }

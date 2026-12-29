@@ -3474,12 +3474,12 @@ def _async_register_net_map(hass: HomeAssistant) -> None:
             out["notes"].append(f"wireguard: {err}")
         # What flows through each interface, and the ways out to the internet: bonuses too, a note says what is missing.
         for cle, lire, droit in (
-            ("traffic", _trafic(router, session), "Reporting: Traffic"),
-            ("gateways", router.gateways(session), "System: Gateways"),
+            ("traffic", _trafic, "Reporting: Traffic"),
+            ("gateways", type(router).gateways, "System: Gateways"),
         ):
             out[cle] = []
             try:
-                lu = await lire
+                lu = await asyncio.wait_for(lire(router, session), 4)  # never long enough to lose the map
                 out[cle] = parse_gateways(*lu) if cle == "gateways" else lu
             except (PermissionError, FileNotFoundError) as err:
                 out["notes"].append(f"{cle}: {err} (privilege « {droit} »)")

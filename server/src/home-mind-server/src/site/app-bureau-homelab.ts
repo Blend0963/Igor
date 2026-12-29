@@ -31,6 +31,7 @@ import { JETON } from "./bureau-confirme.js";
 import type { Machines } from "./mur/machines.js";
 import { validerCorrections } from "./mur/machines.js";
 import { empreinteId, nomEntite, type ElementModele, type Modele, type Sources } from "./mur/machines-modele.js";
+import { schemaReseau } from "./mur/schema-reseau.js";
 import { PLATEFORMES_HOMELAB } from "./mur/plateformes.js";
 import { questionLourde } from "./mur/lourdes.js";
 
@@ -202,6 +203,7 @@ export function appBureauHomelabRoutes(router: Router, options: AppBureauHomelab
       const l = await lire(role);
       if (!l) { res.status(503).json(PANNE); return; }
       res.json({
+        schema: schemaReseau(l.m, l.s, (id) => l.reach.mayRead(id)) ?? null,
         sources: l.m.sources, resume: l.m.resume, aVoir: l.m.aVoir, zones: l.m.zones,
         // Aucun identifiant de Home Assistant ne va au PC : les valeurs sont lues ici, les commandes sont des références.
         elements: l.m.elements.map((e) => {

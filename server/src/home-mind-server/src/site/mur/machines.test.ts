@@ -69,6 +69,15 @@ const par = (m: any, nom: string) => m.elements.find((e: any) => e.nom === nom);
 const plusTard = (ms: number) => { horloge += ms; };
 
 describe("le modèle", () => {
+  it("porte le schéma du réseau, le même que celui du PC", async () => {
+    carte.traffic = [{ key: "wan", name: "WAN", in: 4, out: 1 }, { key: "opt1", name: "BUREAU", in: 1, out: 3 }];
+    const m = await lire();
+    expect(m.schema.internet.fibre.debit).toEqual({ recu: 4, envoye: 1 });
+    expect(m.schema.reseaux[0]).toMatchObject({ nom: "Bureau", debit: { recu: 3, envoye: 1 } });
+    casse = new Set(["carte", "registres"]);
+    plusTard(60_000);
+    expect((await lire()).schema?.routeur).toBeUndefined();
+  });
   it("les VLAN d'OPNsense retrouvent leur nom et leur numéro ; un VLAN inconnu du fichier apparaît tout seul ; le site distant est à la fin", async () => {
     const m = await lire();
     expect(m.zones.map((z: any) => [z.nom, z.numero ?? null, !!z.distant])).toEqual([["Bureau", "10", false], ["Services", "20", false], ["Vide", "30", false], ["OBJETS", null, false], ["VPN · loin", null, true]]);
