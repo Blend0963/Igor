@@ -38,7 +38,7 @@
   };
   var ERREURS = {
     hors_ligne: "Igor est hors ligne", igor_indisponible: "Igor est hors ligne", service_absent: "Service d'Igor arrêté",
-    pas_le_droit: "Action non autorisée", refuse: "Ordinateur non appairé", introuvable: "Élément introuvable",
+    pas_le_droit: "Action non autorisée", refuse: "Ordinateur non appairé", introuvable: "Élément introuvable", coeur_ancien: "Le cœur d'Igor est à mettre à jour",
     requete_invalide: "Demande non comprise", trop_de_demandes: "Igor est occupé", conflit: "Déjà présent ou modifié ailleurs",
     trop_long: "Texte trop long", annule: "Annulé", sans_confirmation: "Fenêtre de confirmation absente", occupe: "Igor est occupé", expire: "Demande expirée", aucun_telephone: "Aucun téléphone appairé",
     trop_lourd: "8 Mo au plus par message", trop_de_pieces: "4 fichiers au plus par message", fichier_illisible: "Fichier illisible", piece_oubliee: "Fichier expiré, à joindre de nouveau",

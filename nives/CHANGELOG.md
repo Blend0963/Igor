@@ -1,3 +1,7 @@
+## 0.126.1 — Le portable : la page Homelab dit quand le cœur d'Igor est en retard
+
+- **« Élément introuvable » en ouvrant Homelab** : c'est ce qui s'affichait quand le portable était à jour, mais pas encore le cœur d'Igor. La page dit maintenant que le cœur est à mettre à jour, et se remplit d'elle-même une fois que c'est fait.
+
 ## 0.126.0 — Le portable : la page Homelab, et le PC administrateur a tout
 
 Le cœur d'Igor et le bureau du portable : mettez les deux à jour.
