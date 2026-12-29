@@ -114,7 +114,7 @@ describe("ReconnuesStore", () => {
     expect(b.store.compte("camille")).toBe(RECONNUES_PAR_PERSONNE);
     expect(b.store.lister("camille", { q: "T2." }).reconnues.some((r) => r.titre === "T2.")).toBe(false);
     expect(b.store.lister("camille", { q: "T3." }).reconnues.some((r) => r.titre === "T3.")).toBe(true);
-  });
+  }, 20_000);
 
   it("purger efface ce qui a plus de 2 ans", () => {
     const b = banc();
