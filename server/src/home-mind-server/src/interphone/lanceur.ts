@@ -3,7 +3,7 @@
  *
  * La demande (identité comprise) part par l'entrée standard, jamais par les arguments ni l'environnement ; la
  * réponse est la dernière ligne JSON de la sortie standard. La sortie d'erreur est jetée (une trace pourrait
- * citer l'identité). Le programme est tué après `delaiMs`. Environnement réduit : PATH, PYTHONPATH, langue.
+ * citer l'identité). Le programme est tué après `delaiMs`. Environnement réduit : PATH, PYTHONPATH, langue, TMPDIR.
  */
 import { spawn as spawnNode, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { z } from "zod";
@@ -70,6 +70,9 @@ export function lanceurPython(o: LanceurOptions = {}): LanceurInterphone {
         PYTHONPATH: o.chemin ?? process.env.IGOR_INTERPHONE_CHEMIN ?? CHEMIN_INTERPHONE,
         PYTHONDONTWRITEBYTECODE: "1",
         LANG: "C.UTF-8",
+        // La bibliothèque pose un instant la clé dans un fichier temporaire privé : en mémoire, jamais sur le disque
+        // (sans /dev/shm, Python revient de lui-même à /tmp).
+        TMPDIR: "/dev/shm",
       };
       let enfant: ChildProcessWithoutNullStreams;
       try {

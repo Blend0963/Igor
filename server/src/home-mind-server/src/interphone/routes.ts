@@ -11,9 +11,9 @@
  *   POST   /interphone/platines    → { platines: [{id, nom}], expire? }     propriétaire, au navigateur
  *
  * Qui ouvre : au navigateur, le propriétaire d'Igor seulement (jamais un rôle d'appareil : le mur n'ouvre pas) ;
- * par une application, un appareil dont le rôle a `interphone`, ou le téléphone administrateur du propriétaire.
- * Jamais un PC (`bureau`), même administrateur : un PC lit la maison mais n'ouvre pas la porte. Jamais par la voix
- * ni par un fil : aucun outil du modèle n'appelle cette route.
+ * par une application, un appareil DU propriétaire : son téléphone ou son PC administrateur, ou celui dont le rôle a
+ * `interphone` (l'autoradio). Jamais un PC ordinaire. Jamais par la voix ni par un fil : aucun outil du modèle
+ * n'appelle cette route.
  *
  * Garde-fous : une ouverture à la fois (409 `en cours`), 3 secondes entre deux (429 `too soon`), 10 par minute et
  * par demandeur. Erreurs `{ok: false, error}` : 503 `interphone non réglé`, 502 avec le mot du programme
@@ -52,13 +52,14 @@ const erreur = (res: Response, status: number, mot: string) => {
 
 /**
  * Ce rôle d'appareil ouvre-t-il la porte ? L'appareil personnel du propriétaire d'Igor (son téléphone administrateur
- * ou son PC administrateur, `appareilPersonnel`), ou un appareil dont le rôle porte `interphone` (l'autoradio).
+ * ou son PC administrateur, `appareilPersonnel`), ou un autre appareil à lui dont le rôle porte `interphone` (l'autoradio).
  * Jamais le mur, jamais un PC sans `admin`.
  */
 export function appareilOuvre(role: Role, appareil: Device, proprietaire: string | undefined): boolean {
   if (!role.device || role.wall) return false;
-  if (appareilPersonnel(role)) return !!proprietaire && appareil.owner === proprietaire;
-  return role.interphone && !role.bureau;
+  // Toujours un appareil du propriétaire d'Igor : une autre personne qui sait appairer ne se donne pas l'ouverture.
+  if (!proprietaire || appareil.owner !== proprietaire) return false;
+  return appareilPersonnel(role) || (role.interphone && !role.bureau);
 }
 
 /** Qui demande à ouvrir : `{qui, cle}`, ou undefined quand le refus est parti. */

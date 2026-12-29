@@ -33,9 +33,9 @@ describe("InterphoneMots.certificat", () => {
 
 describe("InterphoneMots.pret", () => {
   it("il faut une identité et une platine", () => {
-    expect(M.pret({ identite: "reglee", platine: 1281, sortie: 1 })).toBe(true);
+    expect(M.pret({ identite: "reglee", platine: 4321, sortie: 1 })).toBe(true);
     expect(M.pret({ identite: "reglee", sortie: 1 })).toBe(false);
-    expect(M.pret({ identite: "vide", platine: 1281, sortie: 1 })).toBe(false);
+    expect(M.pret({ identite: "vide", platine: 4321, sortie: 1 })).toBe(false);
   });
 });
 

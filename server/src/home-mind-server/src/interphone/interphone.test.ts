@@ -39,8 +39,8 @@ const ROLES = parseRoles({
   ],
 });
 const appareil = (id: string, role: string, owner?: string): Device => ({ id, name: `Appareil ${id.slice(0, 4)}`, role, publicKey: "x", fingerprint: "x", state: "active", createdAt: 0, ...(owner ? { owner } : {}) });
-const TEL = "a".repeat(24), TEL_LEA = "b".repeat(24), AUTORADIO = "c".repeat(24), TABLETTE = "d".repeat(24), PC = "e".repeat(24), PC_SIMPLE = "9".repeat(24), PC_LEA = "8".repeat(24);
-const APPAREILS = [appareil(TEL, "telephone", "camille"), appareil(TEL_LEA, "telephone", "lea"), appareil(AUTORADIO, "autoradio", "camille"), appareil(TABLETTE, "tablette"), appareil(PC, "pc", "camille"), appareil(PC_SIMPLE, "pc-simple", "camille"), appareil(PC_LEA, "pc", "lea")];
+const TEL = "a".repeat(24), TEL_LEA = "b".repeat(24), AUTORADIO = "c".repeat(24), TABLETTE = "d".repeat(24), PC = "e".repeat(24), PC_SIMPLE = "9".repeat(24), PC_LEA = "8".repeat(24), AUTORADIO_LEA = "7".repeat(24);
+const APPAREILS = [appareil(TEL, "telephone", "camille"), appareil(TEL_LEA, "telephone", "lea"), appareil(AUTORADIO, "autoradio", "camille"), appareil(TABLETTE, "tablette"), appareil(PC, "pc", "camille"), appareil(PC_SIMPLE, "pc-simple", "camille"), appareil(PC_LEA, "pc", "lea"), appareil(AUTORADIO_LEA, "autoradio", "lea")];
 
 type Json = Record<string, any>;
 
@@ -66,13 +66,13 @@ describe("l'identité de l'interphone", () => {
       expect(m.etat()).toEqual({ identite: "vide", sortie: 1 });
       expect(m.pret()).toBeUndefined();
       m.ecrireIdentite(IDENTITE);
-      m.ecrireReglage({ platine: 1281, sortie: 2 });
-      expect(m.etat()).toEqual({ identite: "reglee", expire: "2030-01-02T03:04:05.000Z", platine: 1281, sortie: 2 });
+      m.ecrireReglage({ platine: 4321, sortie: 2 });
+      expect(m.etat()).toEqual({ identite: "reglee", expire: "2030-01-02T03:04:05.000Z", platine: 4321, sortie: 2 });
       expect(JSON.stringify(m.etat())).not.toContain("CLE-INVENTEE");
       expect(statSync(path.join(dir, "interphone", "identite.json")).mode & 0o777).toBe(0o600);
       expect(statSync(path.join(dir, "interphone")).mode & 0o777).toBe(0o700);
       expect(readFileSync(path.join(dir, "interphone", "identite.json"), "utf8")).not.toContain("\n");
-      expect(m.pret()).toEqual({ identite: IDENTITE, platine: 1281, sortie: 2 });
+      expect(m.pret()).toEqual({ identite: IDENTITE, platine: 4321, sortie: 2 });
       m.effacerIdentite();
       expect(m.etat().identite).toBe("vide");
     } finally {
@@ -83,7 +83,7 @@ describe("l'identité de l'interphone", () => {
 
 describe("le lanceur du programme", () => {
   it("lit la dernière ligne et refuse ce qui n'est pas une réponse", () => {
-    expect(lireReponse('bruit\n{"ok": true, "platines": [{"id": 1281, "nom": "Entrée"}], "expire": null}\n')).toEqual({ ok: true, platines: [{ id: 1281, nom: "Entrée" }], expire: null });
+    expect(lireReponse('bruit\n{"ok": true, "platines": [{"id": 4321, "nom": "Entrée"}], "expire": null}\n')).toEqual({ ok: true, platines: [{ id: 4321, nom: "Entrée" }], expire: null });
     expect(lireReponse('{"ok": false, "erreur": "occupee"}')).toEqual({ ok: false, erreur: "occupee" });
     for (const s of ["", "pas du json", '{"ok": false, "erreur": "un texte libre avec une clé"}', '{"ok": true, "platines": "x"}']) expect(lireReponse(s)).toEqual({ ok: false, erreur: "interne" });
   });
@@ -103,12 +103,12 @@ describe("le lanceur du programme", () => {
 
   it("passe la demande par l'entrée standard, jamais par les arguments ni l'environnement", async () => {
     const f = fauxEnfant((e) => { e.stdout.emit("data", Buffer.from('{"ok": true}\n')); e.emit("close", 0); });
-    const r = await lanceurPython({ spawn: f.spawn })("ouvrir", { identite: IDENTITE, terminal: 1281, sortie: 1 });
+    const r = await lanceurPython({ spawn: f.spawn })("ouvrir", { identite: IDENTITE, terminal: 4321, sortie: 1 });
     expect(r).toEqual({ ok: true });
     expect(f.vus[0].args).toEqual(["-m", "igor_interphone", "ouvrir"]);
-    expect(JSON.parse(f.vus[0].entree).terminal).toBe(1281);
+    expect(JSON.parse(f.vus[0].entree).terminal).toBe(4321);
     expect(JSON.stringify(f.vus[0].env)).not.toContain("INVENTE");
-    expect(Object.keys(f.vus[0].env).sort()).toEqual(["LANG", "PATH", "PYTHONDONTWRITEBYTECODE", "PYTHONPATH"]);
+    expect(Object.keys(f.vus[0].env).sort()).toEqual(["LANG", "PATH", "PYTHONDONTWRITEBYTECODE", "PYTHONPATH", "TMPDIR"]);
   });
 
   it("dit « absent » sans programme, « delai » quand il ne répond pas", async () => {
@@ -130,13 +130,13 @@ describe("l'interphone sur les deux portes", () => {
   async function monter(o: { regle?: boolean; resultat?: ResultatInterphone; attente?: Promise<void>; sansMagasin?: boolean } = {}) {
     dir = mkdtempSync(path.join(os.tmpdir(), "interphone-"));
     const magasin = new MagasinInterphone(dir);
-    if (o.regle !== false) { magasin.ecrireIdentite(IDENTITE); magasin.ecrireReglage({ platine: 1281, sortie: 1 }); }
+    if (o.regle !== false) { magasin.ecrireIdentite(IDENTITE); magasin.ecrireReglage({ platine: 4321, sortie: 1 }); }
     const appels: { mode: string; demande: Json }[] = [];
     let t = 1_000_000;
     const lanceur: LanceurInterphone = async (mode, demande) => {
       appels.push({ mode, demande });
       if (o.attente) await o.attente;
-      return o.resultat ?? (mode === "platines" ? { ok: true, platines: [{ id: 1281, nom: "Entrée" }] } : { ok: true });
+      return o.resultat ?? (mode === "platines" ? { ok: true, platines: [{ id: 4321, nom: "Entrée" }] } : { ok: true });
     };
     const deps = { ...(o.sansMagasin ? {} : { magasin }), lanceur, proprietaire: () => "camille", log: (l: string) => lignes.push(l), now: () => t };
     const app = express();
@@ -188,7 +188,7 @@ describe("l'interphone sur les deux portes", () => {
     b.avancer(INTERPHONE_PAUSE_MS);
     expect((await b.app("POST", "/interphone/ouvrir", PC)).status).toBe(200);
     expect(b.appels).toHaveLength(4);
-    expect(b.appels[0]).toEqual({ mode: "ouvrir", demande: { identite: IDENTITE, terminal: 1281, sortie: 1 } });
+    expect(b.appels[0]).toEqual({ mode: "ouvrir", demande: { identite: IDENTITE, terminal: 4321, sortie: 1 } });
     expect(lignes.join("\n")).not.toContain("INVENTE");
     expect(lignes.filter((l) => l.endsWith("ouvrir : ok"))).toHaveLength(4);
   });
@@ -199,6 +199,9 @@ describe("l'interphone sur les deux portes", () => {
     expect((await b.app("POST", "/interphone/ouvrir", PC_SIMPLE)).status).toBe(403);
     expect((await b.app("POST", "/interphone/ouvrir", PC_LEA)).status).toBe(403);
     expect((await b.app("POST", "/interphone/ouvrir", TABLETTE)).status).toBe(403);
+    // Un « autoradio » appairé par quelqu'un d'autre : non plus.
+    expect((await b.app("POST", "/interphone/ouvrir", AUTORADIO_LEA)).status).toBe(403);
+    expect((await b.app("GET", "/interphone", AUTORADIO_LEA)).status).toBe(403);
     expect((await b.app("POST", "/interphone/ouvrir", TEL_LEA)).status).toBe(403);
     expect((await b.app("POST", "/interphone/ouvrir", "f".repeat(24))).status).toBe(403);
     expect((await b.mur("POST", "/interphone/ouvrir")).status).toBe(403);
@@ -258,15 +261,15 @@ describe("l'interphone sur les deux portes", () => {
     expect((await b.site("PUT", "/interphone/reglage", "camille", "admins", { identite: { host: "x" } })).status).toBe(400);
     expect((await b.site("PUT", "/interphone/reglage", "camille", "admins", { sortie: 3 })).status).toBe(400);
     expect((await b.site("PUT", "/interphone/reglage", "camille", "admins", { autre: 1 })).status).toBe(400);
-    const r = await b.site("PUT", "/interphone/reglage", "camille", "admins", { identite: JSON.stringify({ credentials: IDENTITE }), platine: 1281, sortie: 2 });
+    const r = await b.site("PUT", "/interphone/reglage", "camille", "admins", { identite: JSON.stringify({ credentials: IDENTITE }), platine: 4321, sortie: 2 });
     expect(r.status).toBe(200);
     const texte = await r.text();
-    expect(JSON.parse(texte)).toEqual({ ok: true, identite: "reglee", expire: "2030-01-02T03:04:05.000Z", platine: 1281, sortie: 2 });
+    expect(JSON.parse(texte)).toEqual({ ok: true, identite: "reglee", expire: "2030-01-02T03:04:05.000Z", platine: 4321, sortie: 2 });
     expect(texte).not.toContain("INVENTE");
     expect(await b.site("GET", "/interphone/reglage", "camille", "admins").then((x) => x.text())).not.toContain("INVENTE");
     expect(lignes.join("\n")).not.toContain("INVENTE");
     const p = await b.site("POST", "/interphone/platines", "camille", "admins");
-    expect(await p.json()).toEqual({ ok: true, platines: [{ id: 1281, nom: "Entrée" }] });
+    expect(await p.json()).toEqual({ ok: true, platines: [{ id: 4321, nom: "Entrée" }] });
     expect((await b.site("POST", "/interphone/platines", "lea", "famille")).status).toBe(403);
     const e = await b.site("DELETE", "/interphone/identite", "camille", "admins");
     expect(((await e.json()) as Json).identite).toBe("vide");
@@ -280,10 +283,10 @@ describe("l'interphone sur les deux portes", () => {
     expect(lireNom(3)).toBeUndefined();
     const b = await monter({ regle: false });
     expect((await b.site("PUT", "/interphone/reglage", "camille", "admins", { nom: " La  cour " })).status).toBe(200);
-    expect((await b.site("PUT", "/interphone/reglage", "camille", "admins", { platine: 1281 })).status).toBe(200);
+    expect((await b.site("PUT", "/interphone/reglage", "camille", "admins", { platine: 4321 })).status).toBe(200);
     expect(await (await b.app("GET", "/interphone", TEL)).json()).toEqual({ ok: true, regle: false, nom: "La cour" });
     const vide = await b.site("PUT", "/interphone/reglage", "camille", "admins", { nom: "" });
-    expect(await vide.json()).toEqual({ ok: true, identite: "vide", platine: 1281, sortie: 1 });
+    expect(await vide.json()).toEqual({ ok: true, identite: "vide", platine: 4321, sortie: 1 });
     expect((await b.site("PUT", "/interphone/reglage", "camille", "admins", { nom: "x".repeat(81) })).status).toBe(400);
   });
 

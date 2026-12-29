@@ -21,8 +21,8 @@ def entree(**k):
 
 
 def test_demande_ouvrir_valide():
-    d = prog.lire_demande(entree(terminal=1281, sortie=2), "ouvrir")
-    assert d == {"identite": IDENTITE, "terminal": 1281, "sortie": 2}
+    d = prog.lire_demande(entree(terminal=4321, sortie=2), "ouvrir")
+    assert d == {"identite": IDENTITE, "terminal": 4321, "sortie": 2}
 
 
 @pytest.mark.parametrize(
@@ -31,11 +31,11 @@ def test_demande_ouvrir_valide():
         "pas du json",
         "[]",
         json.dumps({"identite": "texte"}),
-        entree(terminal="1281", sortie=1),
+        entree(terminal="4321", sortie=1),
         entree(terminal=True, sortie=1),
         entree(terminal=0, sortie=1),
-        entree(terminal=1281, sortie=3),
-        entree(terminal=1281),
+        entree(terminal=4321, sortie=3),
+        entree(terminal=4321),
         "x" * (prog.ENTREE_MAX + 1),
     ],
 )
@@ -57,6 +57,7 @@ def _erreur(nom, *parents):
     ("err", "mot"),
     [
         (prog.Demande("x"), "demande"),
+        (_erreur("NotConnectedError", "AiphoneJoError"), "delai"),
         (_erreur("CredentialsExpiredError", "InvalidCredentialsError"), "expiree"),
         (_erreur("InvalidCredentialsError"), "identite"),
         (_erreur("CloudAuthError", "CloudConnectionError"), "refusee"),
@@ -80,8 +81,8 @@ def test_executer_ouvre(monkeypatch):
         return {}
 
     monkeypatch.setattr(prog, "ouvrir", faux)
-    assert asyncio.run(prog.executer("ouvrir", entree(terminal=1281, sortie=1))) == {"ok": True}
-    assert vus == [(1281, 1)]
+    assert asyncio.run(prog.executer("ouvrir", entree(terminal=4321, sortie=1))) == {"ok": True}
+    assert vus == [(4321, 1)]
 
 
 def test_executer_rend_un_mot_jamais_le_texte(monkeypatch):
@@ -89,8 +90,13 @@ def test_executer_rend_un_mot_jamais_le_texte(monkeypatch):
         raise RuntimeError("CLE-PRIVEE-INVENTEE")
 
     monkeypatch.setattr(prog, "ouvrir", faux)
-    r = asyncio.run(prog.executer("ouvrir", entree(terminal=1281, sortie=1)))
+    r = asyncio.run(prog.executer("ouvrir", entree(terminal=4321, sortie=1)))
     assert r == {"ok": False, "erreur": "interne"}
+
+
+def test_le_delai_laisse_refermer_la_session():
+    """Le cœur tue à 45 s ; le ménage de la bibliothèque prend une dizaine de secondes."""
+    assert prog.DELAI + 11 < 45
 
 
 def test_executer_delai(monkeypatch):
@@ -104,14 +110,14 @@ def test_executer_delai(monkeypatch):
 
 def test_main_ecrit_une_ligne_sans_l_identite(monkeypatch, capsys):
     async def faux(identite):
-        return {"platines": [{"id": 1281, "nom": "Entrée"}], "expire": None}
+        return {"platines": [{"id": 4321, "nom": "Entrée"}], "expire": None}
 
     monkeypatch.setattr(prog, "platines", faux)
     monkeypatch.setattr(sys, "stdin", io.StringIO(entree()))
     assert prog.main(["platines"]) == 0
     sortie = capsys.readouterr().out
     assert sortie.count("\n") == 1
-    assert json.loads(sortie) == {"ok": True, "platines": [{"id": 1281, "nom": "Entrée"}], "expire": None}
+    assert json.loads(sortie) == {"ok": True, "platines": [{"id": 4321, "nom": "Entrée"}], "expire": None}
     assert "CLE-PRIVEE-INVENTEE" not in sortie
 
 

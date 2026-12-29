@@ -1,7 +1,7 @@
 """Ouvrir la porte de l'interphone, ou lister ses platines, pour le cœur d'Igor.
 
 Le cœur lance ``python3 -m igor_interphone <ouvrir|platines>`` et écrit sur l'entrée standard un
-objet JSON : ``{"identite": {...}, "terminal": 1281, "sortie": 1}`` (``terminal`` et ``sortie``
+objet JSON : ``{"identite": {...}, "terminal": 4321, "sortie": 1}`` (``terminal`` et ``sortie``
 pour ``ouvrir`` seulement). L'identité est celle que l'appairage a rendue (bibliothèque
 ``aiphone-jo``, non officielle) ; elle contient une clé privée : elle n'est jamais écrite sur la
 sortie, dans un journal ni dans les arguments.
@@ -11,7 +11,7 @@ Réponse : une seule ligne JSON sur la sortie standard, ``{"ok": true, ...}`` (c
 ``identite`` (identité illisible), ``expiree`` (certificat expiré : refaire l'appairage),
 ``refusee`` (le service ne reconnaît plus cette identité), ``injoignable`` (pas de réseau ou service
 en panne), ``occupee`` (la platine est déjà en communication), ``rejetee`` (l'interphone a refusé),
-``delai`` (pas de réponse à temps), ``interne`` (autre).
+``delai`` (pas de réponse à temps, ou liaison perdue : l'ordre est peut-être passé), ``interne`` (autre).
 """
 
 from __future__ import annotations
@@ -21,8 +21,9 @@ import json
 import sys
 from typing import Any
 
-# Le cœur coupe à 45 s : on rend la main avant, avec un mot clair.
-DELAI = 40.0
+# Le cœur coupe à 45 s. À l'échéance, la bibliothèque prend encore une dizaine de secondes pour refermer la session ;
+# coupée avant, la platine resterait « occupée » environ une minute.
+DELAI = 32.0
 ENTREE_MAX = 64 * 1024
 MODES = ("ouvrir", "platines")
 
@@ -102,7 +103,8 @@ def mot_erreur(err: BaseException) -> str:
         return "occupee"
     if "CommandRejectedError" in noms:
         return "rejetee"
-    if "TimeoutError" in noms:
+    # La liaison tombée en route (NotConnectedError) : l'ordre est peut-être passé, ce n'est pas un échec certain.
+    if noms & {"TimeoutError", "NotConnectedError"}:
         return "delai"
     if noms & {"CloudConnectionError", "CloudApiError", "OSError"}:
         return "injoignable"
