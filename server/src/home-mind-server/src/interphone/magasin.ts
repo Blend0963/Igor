@@ -19,8 +19,17 @@ const NOMBRES = ["schema", "port", "sys_type"] as const;
 const EXIGES = ["host", "client_id", "recv_topic", "cert_pem", "key_pem"] as const;
 
 export type Sortie = 1 | 2;
-export interface ReglageInterphone { platine?: number; sortie: Sortie }
-export interface EtatInterphone { identite: "reglee" | "vide"; expire?: string; platine?: number; sortie: Sortie }
+/** [nom] : celui du bouton (l'autoradio), saisi dans les Réglages ; jamais écrit dans le code. */
+export interface ReglageInterphone { platine?: number; sortie: Sortie; nom?: string }
+export const NOM_MAX = 20;
+/** Le nom nettoyé (une ligne, 20 signes), ou undefined s'il ne reste rien. */
+export function lireNom(brut: unknown): string | undefined {
+  if (typeof brut !== "string") return undefined;
+  // Les signes de contrôle et de mise en forme (retours, sens d'écriture) n'ont rien à faire dans un bouton.
+  const net = Array.from(brut.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, " ").replace(/\s+/g, " ").trim()).slice(0, NOM_MAX).join("").trim();
+  return net || undefined;
+}
+export interface EtatInterphone { identite: "reglee" | "vide"; expire?: string; platine?: number; sortie: Sortie; nom?: string }
 
 export type Identite = Record<string, string | number>;
 
@@ -100,14 +109,14 @@ export class MagasinInterphone {
   reglage(): ReglageInterphone {
     try {
       const v = JSON.parse(readFileSync(this.fReglage, "utf8")) as Record<string, unknown>;
-      return { ...(entier(v.platine, 1, 65535) ? { platine: v.platine } : {}), sortie: v.sortie === 2 ? 2 : 1 };
+      return { ...(entier(v.platine, 1, 65535) ? { platine: v.platine } : {}), sortie: v.sortie === 2 ? 2 : 1, ...(lireNom(v.nom) ? { nom: lireNom(v.nom) } : {}) };
     } catch {
       return { sortie: 1 };
     }
   }
 
   ecrireReglage(r: ReglageInterphone): void {
-    this.ecrire(this.fReglage, JSON.stringify({ ...(r.platine !== undefined ? { platine: r.platine } : {}), sortie: r.sortie }));
+    this.ecrire(this.fReglage, JSON.stringify({ ...(r.platine !== undefined ? { platine: r.platine } : {}), sortie: r.sortie, ...(r.nom ? { nom: r.nom } : {}) }));
   }
 
   etat(): EtatInterphone {

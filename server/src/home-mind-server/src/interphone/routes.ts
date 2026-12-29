@@ -3,10 +3,10 @@
  * (`coeur.monter`). Un seul geste : ouvrir. L'interphone ne sait pas fermer (la gâche se reverrouille seule) et ne
  * dit pas l'état de la porte.
  *
- *   GET    /interphone             → { ok, regle }                         qui a le droit d'ouvrir
+ *   GET    /interphone             → { ok, regle, nom? }                   qui a le droit d'ouvrir
  *   POST   /interphone/ouvrir      → { ok: true }                          qui a le droit d'ouvrir
- *   GET    /interphone/reglage     → { identite: reglee|vide, expire?, platine?, sortie }   propriétaire, au navigateur
- *   PUT    /interphone/reglage     { identite?, platine?, sortie? } → idem   propriétaire, au navigateur
+ *   GET    /interphone/reglage     → { identite: reglee|vide, expire?, platine?, sortie, nom? }   propriétaire, au navigateur
+ *   PUT    /interphone/reglage     { identite?, platine?, sortie?, nom? } → idem   propriétaire, au navigateur
  *   DELETE /interphone/identite    → idem                                   propriétaire, au navigateur
  *   POST   /interphone/platines    → { platines: [{id, nom}], expire? }     propriétaire, au navigateur
  *
@@ -25,7 +25,7 @@ import { corpsDe, demandeur, proprietaireSeul, type PorteCoeur } from "../site/c
 import type { Device } from "../site/devices.js";
 import { appareilPersonnel, type Identity, type Role } from "../site/roles.js";
 import { PhraseQuota } from "../llm/phrase.js";
-import { IDENTITE_MAX, lireIdentite, type MagasinInterphone } from "./magasin.js";
+import { IDENTITE_MAX, lireIdentite, lireNom, type MagasinInterphone } from "./magasin.js";
 import type { LanceurInterphone } from "./lanceur.js";
 
 export const INTERPHONE_PAUSE_MS = 3000;
@@ -83,7 +83,8 @@ function ouvreur(req: Request, res: Response, porte: PorteCoeur, proprietaire: s
   }
   const d = r.device;
   if (!d || !r.role || !appareilOuvre(r.role, d, proprietaire)) {
-    log(`[interphone] ${d?.id ?? "?"} (${r.role?.name ?? "?"}): REFUSED`);
+    // L'autoradio demande à chaque connexion s'il montre le bouton : seul un essai d'ouvrir se note.
+    if (req.method === "POST") log(`[interphone] ${d?.id ?? "?"} (${r.role?.name ?? "?"}): REFUSED`);
     erreur(res, 403, "not allowed");
     return undefined;
   }
@@ -94,6 +95,8 @@ const reglageSchema = z.object({
   identite: z.union([z.string().max(IDENTITE_MAX), z.record(z.string(), z.unknown())]).optional(),
   platine: z.number().int().min(1).max(65535).optional(),
   sortie: z.union([z.literal(1), z.literal(2)]).optional(),
+  /** Le nom du bouton ; vide : effacé. */
+  nom: z.string().max(80).optional(),
 }).strict();
 
 export function mountInterphone(router: Router, deps: InterphoneDeps, porte: PorteCoeur): void {
@@ -107,7 +110,8 @@ export function mountInterphone(router: Router, deps: InterphoneDeps, porte: Por
   router.get("/interphone", (req, res) => {
     if (!ouvreur(req, res, porte, deps.proprietaire(), log)) return;
     res.setHeader("Cache-Control", "no-store");
-    res.json({ ok: true, regle: !!deps.magasin?.pret() });
+    const nom = deps.magasin?.reglage().nom;
+    res.json({ ok: true, regle: !!deps.magasin?.pret(), ...(nom ? { nom } : {}) });
   });
 
   router.post("/interphone/ouvrir", async (req, res) => {
@@ -176,10 +180,11 @@ export function mountInterphone(router: Router, deps: InterphoneDeps, porte: Por
       g.magasin.ecrireIdentite(id.identite);
       log(`[interphone] ${g.qui} : identité enregistrée`);
     }
-    if (b.platine !== undefined || b.sortie !== undefined) {
+    if (b.platine !== undefined || b.sortie !== undefined || b.nom !== undefined) {
       const avant = g.magasin.reglage();
       const platine = b.platine ?? avant.platine;
-      g.magasin.ecrireReglage({ ...(platine !== undefined ? { platine } : {}), sortie: b.sortie ?? avant.sortie });
+      const nom = b.nom !== undefined ? lireNom(b.nom) : avant.nom;
+      g.magasin.ecrireReglage({ ...(platine !== undefined ? { platine } : {}), sortie: b.sortie ?? avant.sortie, ...(nom ? { nom } : {}) });
       log(`[interphone] ${g.qui} : réglage enregistré`);
     }
     rendre(res, g.magasin);

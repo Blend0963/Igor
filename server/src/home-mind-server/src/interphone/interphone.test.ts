@@ -13,7 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseRoles } from "../site/roles.js";
 import type { Device } from "../site/devices.js";
-import { lireIdentite, MagasinInterphone } from "./magasin.js";
+import { lireIdentite, lireNom, MagasinInterphone } from "./magasin.js";
 import { lanceurPython, lireReponse, type LanceurInterphone, type ResultatInterphone } from "./lanceur.js";
 import { INTERPHONE_PAUSE_MS, mountInterphone } from "./routes.js";
 
@@ -271,6 +271,20 @@ describe("l'interphone sur les deux portes", () => {
     const e = await b.site("DELETE", "/interphone/identite", "camille", "admins");
     expect(((await e.json()) as Json).identite).toBe("vide");
     expect((await b.site("POST", "/interphone/ouvrir", "camille", "admins")).status).toBe(503);
+  });
+
+  it("le nom du bouton : nettoyé, rendu à qui ouvre, gardé quand le reste change, effacé par un nom vide", async () => {
+    expect(lireNom("  Portail\n de\u202e  la cour  ")).toBe("Portail de la cour");
+    expect(lireNom("x".repeat(60))).toHaveLength(20);
+    expect(lireNom(" \n ")).toBeUndefined();
+    expect(lireNom(3)).toBeUndefined();
+    const b = await monter({ regle: false });
+    expect((await b.site("PUT", "/interphone/reglage", "camille", "admins", { nom: " La  cour " })).status).toBe(200);
+    expect((await b.site("PUT", "/interphone/reglage", "camille", "admins", { platine: 1281 })).status).toBe(200);
+    expect(await (await b.app("GET", "/interphone", TEL)).json()).toEqual({ ok: true, regle: false, nom: "La cour" });
+    const vide = await b.site("PUT", "/interphone/reglage", "camille", "admins", { nom: "" });
+    expect(await vide.json()).toEqual({ ok: true, identite: "vide", platine: 1281, sortie: 1 });
+    expect((await b.site("PUT", "/interphone/reglage", "camille", "admins", { nom: "x".repeat(81) })).status).toBe(400);
   });
 
   it("répond 503 sans dossier de données", async () => {
