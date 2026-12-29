@@ -64,10 +64,10 @@ FocusScope {
         Flickable {
             id: defilant
             Elan { vue: defilant }
+            Bords { vue: defilant }
             width: parent.width
             height: Math.min(contentHeight, 330)
             contentHeight: suite.height
-            clip: true
             boundsBehavior: Flickable.StopAtBounds
             Column {
                 id: suite

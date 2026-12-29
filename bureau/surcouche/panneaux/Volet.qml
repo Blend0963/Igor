@@ -64,12 +64,12 @@ Panneau {
     Flickable {
         id: accueil
         Elan { vue: accueil }
-        anchors.top: tete.bottom; anchors.topMargin: 12
-        anchors.bottom: parent.bottom
+        Bords { vue: accueil }
+        anchors.top: tete.bottom
+        anchors.bottom: parent.bottom; anchors.bottomMargin: -volet.bord
         anchors.left: parent.left; anchors.right: parent.right
         anchors.leftMargin: -volet.bord; anchors.rightMargin: -volet.bord      // on défile d'un bord à l'autre du verre
-        contentHeight: colonne.height + 8
-        clip: true
+        contentHeight: 12 + colonne.height + volet.bord
         boundsBehavior: Flickable.StopAtBounds
         opacity: volet.conversation ? 0 : 1
         visible: opacity > 0.001
@@ -77,7 +77,7 @@ Panneau {
 
         Column {
             id: colonne
-            x: volet.bord
+            x: volet.bord; y: 12
             width: accueil.width - 2 * volet.bord
             spacing: 0
             // Ce qui apparaît ou s'en va pousse le reste en douceur (jamais pendant que le volet s'ouvre).
@@ -260,7 +260,7 @@ Panneau {
         id: indice
         readonly property real cache: Math.max(0, accueil.contentHeight - accueil.height)      // ce qui ne tient pas
         readonly property bool utile: cache > 1 && !volet.conversation
-        anchors.fill: accueil
+        anchors.fill: accueil; anchors.topMargin: 12; anchors.bottomMargin: volet.bord
         visible: accueil.visible && utile
         Rectangle {
             x: parent.width - 9; width: 3; radius: 1.5
@@ -320,10 +320,10 @@ Panneau {
         ListView {
             id: fil
             Elan { vue: fil }
+            Bords { vue: fil }
             anchors.top: surLeFil.bottom; anchors.topMargin: 10
             anchors.bottom: pied.top; anchors.bottomMargin: 12
             width: parent.width
-            clip: true
             spacing: 14
             verticalLayoutDirection: ListView.BottomToTop
             boundsBehavior: Flickable.StopAtBounds
@@ -489,10 +489,11 @@ Panneau {
         ListView {
             id: defilant
             Elan { vue: defilant }
+            Bords { vue: defilant }
             anchors.top: titreListe.bottom; anchors.topMargin: 8
-            anchors.bottom: parent.bottom
+            anchors.bottom: parent.bottom; anchors.bottomMargin: -volet.bord        // jusqu'au bord du verre
+            bottomMargin: volet.bord
             width: parent.width
-            clip: true
             boundsBehavior: Flickable.StopAtBounds
             model: Fils.liste
             delegate: Item {

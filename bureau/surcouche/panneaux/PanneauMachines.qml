@@ -135,11 +135,11 @@ Panneau {
     Flickable {
         id: vue
         Elan { vue: vue }
+        Bords { vue: vue }
         anchors.top: tete.bottom; anchors.bottom: parent.bottom
         anchors.left: parent.left; anchors.right: parent.right
-        anchors.margins: -12; anchors.topMargin: -12            // la place des ombres
-        contentHeight: grille.height + 24
-        clip: true
+        anchors.margins: -12; anchors.bottomMargin: -page.bord            // la place des ombres ; en bas, jusqu'au bord du verre
+        contentHeight: grille.height + 12 + page.bord
         interactive: contentHeight > height
         boundsBehavior: Flickable.StopAtBounds
         focus: true
