@@ -16,15 +16,18 @@ Le flux d'une réponse (les lignes intermédiaires de la prise) n'est relayé qu
 Le pont ne garde rien, n'écrit rien : ni fichier, ni journal.
 """
 import json
+import math
 import threading
 
 from .pont import ABSENT, DEMANDE_MAX, REFUS, REPONSE_MAX, Pont
+from .pont_explorer import sans_adresse
 
 LIGNE_FLUX_MAX = 64 * 1024
 DELAI_QUESTION_S = 90       # le service y pose sa question : une minute au plus
 # Celles qui attendent une personne : une question, le choix d'un fichier, une dictée, une lecture à voix haute.
 DELAIS = {"fil_supprimer": DELAI_QUESTION_S, "memoire_effacer_confirmer": DELAI_QUESTION_S, "fil_joindre": 320, "dicter": 140, "lire": 600}
 EN_FLUX = "fil_message"
+COTE_MIN, COTE_MAX = 120, 8000     # le cadre de la carte (page « Téléphone »), en pixels
 PARTOUT = ("ouvrir_page",)      # la colonne, la même sur toutes les pages : ouvrir la fenêtre « Maison »
 
 
@@ -86,6 +89,24 @@ def demande_propre(texte, permises) -> dict | None:
     return propre
 
 
+def cadre_propre(texte):
+    """Ce que dit la page de son cadre : {x, y, l, h, lat, lon}, des nombres dans leurs bornes. Sinon None (rien à montrer)."""
+    if not isinstance(texte, str) or len(texte) > 400:
+        return None
+    try:
+        d = json.loads(texte)
+    except (ValueError, RecursionError):
+        return None
+    bornes = {"x": (0, COTE_MAX), "y": (0, COTE_MAX), "l": (COTE_MIN, COTE_MAX), "h": (COTE_MIN, COTE_MAX), "lat": (-85, 85), "lon": (-180, 180)}
+    if not isinstance(d, dict) or set(d) != set(bornes):
+        return None
+    for cle, (mini, maxi) in bornes.items():
+        v = d[cle]
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not mini <= v <= maxi:
+            return None
+    return d
+
+
 class Servi:
     """Le document AFFICHÉ, tel que l'hôte le sait : le dernier document (.html) qu'il a lui-même servi en réponse à
     une navigation du CADRE PRINCIPAL. Pas l'adresse de la page : `history.replaceState` la change sans rien demander.
@@ -142,6 +163,13 @@ class PontPages(Pont):
         if len(ligne) > DEMANDE_MAX:
             return REFUS
         return self._echanger_au_fil(ligne, en_flux, delai)
+
+    def carte(self):
+        """Pour l'HÔTE seul (carte_lieu.py ; `FORMES` ne connaît pas cette commande, la page ne peut donc pas l'envoyer) : le
+        jeton public et les repères de la carte, et à part l'adresse du site. None si le service refuse."""
+        adresses = []
+        r = json.loads(sans_adresse(self._echanger_au_fil(b'{"commande":"telephone_carte","page":"telephone"}\n', None), adresses.append))
+        return (r, adresses[0] if adresses else "") if r.get("ok") is True and isinstance(r.get("token"), str) else None
 
     def _echanger_au_fil(self, ligne: bytes, flux, delai=None) -> str:
         """Comme `_echanger`, mais chaque ligne complète qui n'est pas la dernière va à `flux` dès qu'elle arrive.

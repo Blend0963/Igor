@@ -30,7 +30,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 #fiche, #liste, #outils button, #echelles, #mot, #recherche, #familles button { background: rgba(32, 32, 32, .86); box-shadow: 0 10px 30px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(255, 255, 255, .09); }
 
 /* la recherche et les familles, en haut au centre */
-#haut { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); width: min(640px, calc(100% - 160px)); display: flex; flex-direction: column; align-items: center; gap: 12px; pointer-events: none; }
+#haut { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); width: min(790px, calc(100% - 160px)); display: flex; flex-direction: column; align-items: center; gap: 12px; pointer-events: none; }
 #haut > * { pointer-events: auto; }
 #recherche { display: flex; align-items: center; gap: 10px; width: 460px; max-width: 100%; height: 46px; padding: 0 16px; border-radius: 23px; margin: 0; }
 #recherche .ic { color: var(--doux); }
@@ -39,16 +39,17 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 #recherche:focus-within { box-shadow: 0 10px 30px rgba(0, 0, 0, .45), inset 0 0 0 1.5px var(--ambre); }
 #familles { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 #familles button { display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: 18px; font-size: 14.5px; font-weight: 500; transition: transform .16s, filter .2s; }
-#familles .ic { width: 18px; height: 18px; color: var(--doux); }
-#familles .on { background: linear-gradient(160deg, #6f5a94, #4c3e66); }
-#familles .on .ic { color: #d9c8ff; }
+#familles .ic { width: 18px; height: 18px; color: rgb(var(--k)); }
+#familles .on { background: linear-gradient(145deg, rgba(var(--k), .5), rgba(var(--k), .26)), #2b2b2b; }
+#familles .on .ic { color: var(--texte); }
+.lettre { display: grid; place-items: center; font: 500 15px var(--chiffres); font-style: normal; }
 #familles button:hover, #outils button:hover, .bt:hover { filter: brightness(1.12); }
 #familles button:active, #outils button:active, .bt:active { transform: scale(.96); }
 #liste { width: 460px; max-width: 100%; max-height: min(420px, 55vh); overflow-y: auto; scrollbar-width: none; border-radius: 20px; animation: arrive .22s; }
 .li { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 16px; border-top: 1px solid rgba(255, 255, 255, .05); }
 .li:first-child { border: 0; }
 .li:hover, .li:focus-visible { background: rgba(255, 255, 255, .055); }
-.li .ic { color: #b090e8; }
+.li .ic { color: rgb(var(--k)); }
 .li span { flex: 1; min-width: 0; }
 .li b, .li small { display: block; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .li small, .li i { color: var(--doux); font-size: 13.5px; font-style: normal; }
@@ -95,11 +96,30 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 #echelles .on { background: linear-gradient(160deg, #4a4a4a, #343434); color: var(--texte); }
 #echelles button:hover { color: var(--texte); }
 
-/* sur la carte */
-.epingle { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(160deg, #6f5a94, #4c3e66); color: #f1eaff; box-shadow: 0 3px 9px rgba(0, 0, 0, .5), inset 0 0 0 1.5px rgba(255, 255, 255, .35); cursor: pointer; }
-.epingle .ic { width: 17px; height: 17px; }
-.epingle.choisie { background: var(--or); color: var(--sur-ambre); z-index: 2; }
-.ici { width: 20px; height: 20px; border-radius: 50%; border: 3.5px solid #fff; background: #25a9dc; box-shadow: 0 0 0 7px rgba(37, 169, 220, .28), 0 2px 8px rgba(0, 0, 0, .5); }
+/* sur la carte : les pastilles et la position du téléphone, à ses mesures */
+.pastille { display: flex; flex-direction: column; align-items: center; cursor: pointer; font: 500 13.5px/1.2 var(--police); }
+.pastille span { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px 0 8px; border-radius: 15px; background: rgba(30, 30, 30, .86); white-space: nowrap; }
+.pastille b { font-weight: 500; }
+.pastille b:first-child { padding-left: 3px; }
+.pastille .ic { width: 16px; height: 16px; color: rgb(var(--k)); }
+.pastille .lettre { font-size: 13px; }
+.tige { width: 1.5px; height: 11px; background: rgb(var(--k)); margin-bottom: 1px; }
+.pastille.haute .tige { height: 49px; }
+.pastille:hover { z-index: 3; }
+.pastille:hover span { background: rgba(48, 48, 47, .95); }
+.pastille.repere { z-index: 1; }
+.pastille.repere.haute { z-index: 0; }
+.pastille.repere .ic { width: 18px; height: 18px; }
+.loin .pastille.repere:not(:hover) b { display: none; }
+.loin .pastille.repere:not(:hover) span { padding: 0 6px; }
+.pastille.choisie { z-index: 2; }
+.pastille.choisie span { box-shadow: 0 0 0 2px transparent, 0 0 0 3.5px var(--texte); }
+.ici { width: 18px; height: 18px; border-radius: 50%; border: 3px solid #fff; background: #25a9dc; box-shadow: 0 0 0 8px rgba(37, 169, 220, .25); pointer-events: none; }
+
+/* la carte de la page « Téléphone » : elle prend la place exacte du cadre de cette page, coins compris */
+.lieu { background: #313130; font-size: 15px; }
+.lieu #carte { border-radius: 18px; overflow: hidden; }
+#coordonnees { position: absolute; left: 14px; bottom: 14px; padding: 8px 14px; border-radius: 14px; background: rgba(32, 32, 32, .86); }
 
 #mot { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); padding: 11px 20px; border-radius: 21px; }
 #exception { position: absolute; inset: 0; background: var(--fond); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; }

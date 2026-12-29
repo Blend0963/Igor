@@ -10,6 +10,7 @@
 #     fenêtre. Ni la prise entière, ni celle de l'autre fenêtre, ni rien d'autre du dossier du service ;
 #     Explorer reçoit …/igor/explorer/ : sa prise, et la PORTE du service (igor_bureau/porte.py), qui ne mène qu'à deux
 #     adresses de Mapbox. Il n'a pas de réseau pour autant : sa boucle locale est celle de la cloison, personne d'autre n'y est ;
+#     les pages reçoivent la même porte (…/igor/pages/porte) pour la carte de la page « Téléphone », seule vue qui s'en sert ;
 #   - la prise Wayland de la session (l'affichage), la carte graphique, le fuseau horaire ;
 #   - son petit dossier $XDG_RUNTIME_DIR/igor-fenetre (Maison), …/igor-fenetre-pages ou …/igor-fenetre-explorer (une seule fenêtre de chaque sorte).
 # Il n'a PAS : le réseau (aucune interface vers le dehors, ni la boucle locale du portable), le dossier personnel, les clés, le bus de

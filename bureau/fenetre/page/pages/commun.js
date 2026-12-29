@@ -330,7 +330,11 @@
     });
   }
 
+  // La page « Téléphone » : où l'hôte pose la carte (une position et un cadre, ou rien).
+  function placer(texte) { if (pont && pont.placer) pont.placer(texte); }
+
   window.Igor = {
+    placer: placer,
     el: el, ic: ic, bouton: bouton, vider: vider, champ: champ, option: option, demander: demander, dire: dire, erreur: erreur, ERREURS: ERREURS,
     tete: tete, carte: carte, entete: entete, ligne: ligne, segments: segments, interrupteur: interrupteur, recherche: recherche, liste: liste, champDate: champDate, champHeure: champHeure, etiquette: etiquette, rien: rien, echec: echec, unique: unique,
     heure: heure, jour: jour, quand: quand, age: age, ilYA: ilYA, nombre: nombre, deux: deux, MOIS: MOIS, JOURS: JOURS,

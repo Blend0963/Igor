@@ -9,12 +9,12 @@ const CENTRE = { lat: 43.6, lon: 1.44 };
 
 describe("/bureau/explorer", () => {
   let m: Maison;
-  let appels: { m: string; chemin: string; corps: any }[] = [];
+  let appels: { m: string; chemin: string; corps: any }[] = [], proprietaires: unknown[] = [];
   let repondre: (chemin: string, corps: any) => { status: number; body: unknown };
   const monter = async (enabled = true) => {
-    appels = [];
+    appels = []; proprietaires = [];
     repondre = () => ({ status: 200, body: { ok: true } });
-    m = await maison({ geo: { enabled, internal: async (me: string, chemin: string, _q: string, corps: unknown) => { appels.push({ m: me, chemin, corps }); return repondre(chemin, corps); } } as never });
+    m = await maison({ geo: { enabled, internal: async (me: string, chemin: string, _q: string, corps: unknown, options?: { owner?: string }) => { appels.push({ m: me, chemin, corps }); proprietaires.push([chemin, options?.owner]); return repondre(chemin, corps); } } as never });
     return m.b.device("pc", "PC", "alice");
   };
   afterEach(() => { vi.restoreAllMocks(); m.b.close(); });
@@ -23,7 +23,7 @@ describe("/bureau/explorer", () => {
     await monter();
     for (const [role, personne] of [["bureau", "alice"], ["telephone", "alice"], ["tablette", "alice"], ["pc", null]] as const) {
       const a = await m.b.device(role, "X", personne);
-      expect((await a("GET", "/bureau/explorer/carte")).status, role).toBe(403);
+      for (const r of ["carte", "reperes"]) expect((await a("GET", `/bureau/explorer/${r}`)).status, `${role} ${r}`).toBe(403);
       for (const r of ["chercher", "autour", "fiche", "trajet", "telephone"]) expect((await a("POST", `/bureau/explorer/${r}`, {})).status, `${role} ${r}`).toBe(403);
     }
     expect(appels).toEqual([]);
@@ -106,6 +106,24 @@ describe("/bureau/explorer", () => {
     m.b.close();
     pc = await monter(false);
     expect((await pc("GET", "/bureau/explorer/carte")).status).toBe(503);
+  });
+
+  it("les repères : la maison, le travail, la voiture arrêtée, les lieux gardés de la personne du PC", async () => {
+    const pc = await monter();
+    m.etats.push({ entity_id: "zone.home", state: "0", attributes: { latitude: 43.5, longitude: 1.4 } } as never);
+    const garde: Record<string, any> = { "/geo/saved": { ok: true, of: "personne", home: { lat: 1, lon: 2 }, work: { name: "T", lat: 43.7, lon: 1.5 }, places: [{ id: "a1", name: "Club inventé", lat: 43.4, lon: 1.3, address: "3 rue X" }, { name: "", lat: 1, lon: 1 }, { name: "sans place" }] },
+      "/geo/car/parked": { ok: true, tracker: "autoradio", lat: 43.55, lon: 1.41, since: "2033-05-18T03:33:20+00:00", moving: false } };
+    repondre = (c) => ({ status: 200, body: garde[c] });
+    expect(await json(await pc("GET", "/bureau/explorer/reperes"))).toEqual({ status: 200, body: {
+      maison: { lat: 43.5, lon: 1.4 }, travail: { lat: 43.7, lon: 1.5 }, voiture: { lat: 43.55, lon: 1.41, depuis: 2_000_000_000_000 }, lieux: [{ nom: "Club inventé", lat: 43.4, lon: 1.3, adresse: "3 rue X" }] } });
+    expect(proprietaires).toEqual([["/geo/saved", "alice"], ["/geo/car/parked", undefined]]);
+    expect(m.b.journal.join("\n")).not.toMatch(/43\.[4-7]|inventé/);
+    // En route : pas de voiture. Une source muette manque, les autres restent ; sans maison dans Home Assistant, celle qui est gardée.
+    garde["/geo/car/parked"].moving = true; m.haEnPanne = true;
+    expect((await json(await pc("GET", "/bureau/explorer/reperes"))).body).toMatchObject({ maison: { lat: 1, lon: 2 }, voiture: null });
+    repondre = () => { throw new Error("muet"); };
+    expect(await json(await pc("GET", "/bureau/explorer/reperes"))).toEqual({ status: 200, body: { maison: null, travail: null, voiture: null, lieux: [] } });
+    expect((await pc("GET", "/bureau/explorer/reperes?personne=bob")).status).toBe(400);
   });
 
   it("la fiche : horaires, téléphone, adresse ; rien d'autre", async () => {

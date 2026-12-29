@@ -15,7 +15,7 @@ from igor_bureau.pages import PAGES  # noqa: E402
 from igor_fenetre import arguments, table  # noqa: E402
 from igor_fenetre.pont import COMMANDES as DE_MAISON, REFUS  # noqa: E402
 from igor_fenetre.pont import Veille  # noqa: E402
-from igor_fenetre.pont_pages import DELAI_QUESTION_S, DELAIS, FORMES, PARTOUT, PontPages, Servi  # noqa: E402
+from igor_fenetre.pont_pages import DELAI_QUESTION_S, DELAIS, FORMES, PARTOUT, PontPages, Servi, cadre_propre, demande_propre  # noqa: E402
 from test_fenetre_pont import FauxService  # noqa: E402
 
 FIL = "11111111-1111-4111-8111-111111111111"
@@ -35,7 +35,9 @@ def test_la_table_est_fermee_et_c_est_celle_du_service():
     assert [p["titre"] for p in sorted(brut, key=lambda p: p["rang"]) if p["rang"]] == ["Maison", "Explorer", "Téléphone", "Conversations", "Agenda", "Notes", "Rappels", "Bourse", "Actualités", "Mémoire", "Coûts", "Réglages"]
     assert [p["nom"] for p in brut if p["rang"] == 0] == ["parler"]
     assert TABLE.documents == {p["document"]: p["nom"] for p in pages} and all(d == n + ".html" for d, n in TABLE.documents.items())
-    assert set(FORMES) == {c for p in pages for c in p["commandes"]} | set(PARTOUT)
+    # « telephone_carte » (le jeton public, les repères) est pour l'hôte seul : le service la connaît, la page ne peut pas l'envoyer.
+    assert set(FORMES) == ({c for p in pages for c in p["commandes"]} | set(PARTOUT)) - {"telephone_carte"}
+    assert demande_propre('{"commande":"telephone_carte"}', TABLE.commandes["telephone.html"]) is None
     # Aucune commande de Maison dans une page, et l'inverse ; ni session, ni parler, ni la voix.
     assert set(FORMES) & set(DE_MAISON) == {"ouvrir_page"} and not set(FORMES) & ({"session", "parler", "voix", "etat"})
 
@@ -255,3 +257,42 @@ def test_l_hote_de_la_fenetre_n_a_plus_aucune_fenetre_de_confirmation():
         assert "QMessageBox" not in source and "QInputDialog" not in source and '"accord"' not in source and '"mot"' not in source, nom
     hote_pages = (FENETRE / "igor_fenetre" / "hote_pages.py").read_text(encoding="utf-8")
     assert "self.page.url()" not in hote_pages and "urlChanged" not in hote_pages and "self._servi.document()" in hote_pages
+
+
+BON = {"x": 220.5, "y": 90, "l": 640, "h": 500, "lat": 43.6, "lon": 1.44}
+
+
+@pytest.mark.parametrize("cadre, bon", [
+    (BON, True), ({**BON, "x": -1}, False), ({**BON, "l": 20}, False), ({**BON, "h": 1e9}, False), ({**BON, "lat": 91}, False), ({**BON, "lat": "43"}, False), ({**BON, "lon": True}, False),
+    ({**BON, "url": "https://x"}, False), ({k: v for k, v in BON.items() if k != "h"}, False), ([], False), ("", False),
+])
+def test_le_cadre_de_la_carte_n_est_que_six_nombres(cadre, bon):
+    assert (cadre_propre(cadre if cadre == "" else json.dumps(cadre)) is not None) is bon
+    assert cadre_propre('{"x":NaN,"y":0,"l":200,"h":200,"lat":1,"lon":1}') is None and cadre_propre(None) is None and cadre_propre("[" * 5000) is None
+
+
+def test_la_carte_est_a_part_de_la_page():
+    """La page « Téléphone » garde la politique de toutes les pages ; seule la vue de l'hôte, sans pont, joint Mapbox."""
+    html = (DOSSIER / "telephone.html").read_text(encoding="utf-8")
+    assert "connect-src 'none'" in html and "frame-src 'none'" in html and "mapbox" not in html.lower()
+    source = (DOSSIER.parents[1] / "igor_fenetre" / "carte_lieu.py").read_text(encoding="utf-8")
+    assert "setWebChannel" not in source and "registerObject" not in source and "moteur_carte(" in source
+    lieu = DOSSIER.parent / "explorer"
+    assert "qwebchannel" not in (lieu / "lieu.html").read_text() and "webChannel" not in (lieu / "lieu.js").read_text()
+
+
+def test_le_jeton_et_les_reperes_vont_a_l_hote(tmp_path):
+    import socket
+    import threading
+    s = socket.socket(socket.AF_UNIX); s.bind(str(tmp_path / "p")); s.listen(2)
+    recues = []
+
+    def servir(objet):
+        c, _ = s.accept(); recues.append(json.loads(c.recv(4096))); c.sendall((json.dumps(objet) + "\n").encode()); c.close()
+    pont = PontPages(str(tmp_path / "p"), TABLE.commandes)
+    threading.Thread(target=servir, args=({"ok": True, "token": "pk.x", "adresse": "https://site.exemple/", "reperes": None},), daemon=True).start()
+    assert pont.carte() == ({"ok": True, "token": "pk.x", "reperes": None}, "https://site.exemple/")
+    assert recues == [{"commande": "telephone_carte", "page": "telephone"}]
+    threading.Thread(target=servir, args=({"ok": False, "erreur": "sans_carte"},), daemon=True).start()
+    assert pont.carte() is None
+    s.close()

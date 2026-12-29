@@ -1148,7 +1148,7 @@ export function createAppRouter(options: AppOptions): Router {
   appBureauMaisonVueRoutes(router, fenetreMaison);
   appBureauFondRoutes(router, { ha: options.ha, geo: options.geo, outils: fenetreMaison.outils, now });
   appBureauExplorerRoutes(router, {
-    geo: options.geo, outils: fenetreMaison.outils, bodyOf: (req) => object(req),
+    geo: options.geo, ha: options.ha, outils: fenetreMaison.outils, bodyOf: (req) => object(req),
     ...(options.messages ? { destination: (owner, d) => options.messages!.destination(owner, d) } : {}),
   });
   appBureauMaisonGestesRoutes(router, { ...fenetreMaison, bodyOf: (req) => object(req), log });

@@ -232,13 +232,13 @@ export class GeoRelay {
    * the site's own code, never taken from a request (geoPath refuses « internal/ » from outside);
    * it may carry its query. Rejects when igor-geo is off, silent or unreachable.
    */
-  async internal(method: "GET" | "POST", path: `/geo/${string}`, who: string, body?: unknown, o?: { maxAnswer?: number }): Promise<{ status: number; body: unknown }> {
+  async internal(method: "GET" | "POST", path: `/geo/${string}`, who: string, body?: unknown, o?: { maxAnswer?: number; owner?: string }): Promise<{ status: number; body: unknown }> {
     const plafond = Math.min(Math.max(o?.maxAnswer ?? INTERNAL_MAX_ANSWER, 1024), 4 * 1024 * 1024);
     if (!this.config) throw new Error("off");
     if (!path.startsWith("/geo/") || path.includes("..") || /[\s\\]/.test(path)) throw new Error("bad path");
     const bytes = body === undefined ? undefined : Buffer.from(JSON.stringify(body));
     const { response, abort } = await this.open({
-      method, path, level: "site", who, base: "/site/geo/",
+      method, path, level: "site", who, base: "/site/geo/", ...(o?.owner ? { owner: o.owner } : {}),
       ...(bytes ? { body: bytes, headers: { "content-type": "application/json" } } : {}),
     });
     const parts: Buffer[] = [];

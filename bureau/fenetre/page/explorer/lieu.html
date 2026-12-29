@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<!-- La carte de la page « Téléphone » : la même que celle d'Explorer, seule dans sa vue. Aucun pont : l'hôte lui dit quoi montrer
+     (igor_fenetre/carte_lieu.py). La même politique est posée en en-tête. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src igor://explorer 'wasm-unsafe-eval'; style-src igor://explorer; font-src igor://explorer; img-src igor://explorer data: blob:; worker-src blob:; connect-src https://api.mapbox.com https://events.mapbox.com; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Explorer</title>
+<link rel="stylesheet" href="mapbox-gl.css">
+<link rel="stylesheet" href="explorer.css">
+</head>
+<body class="lieu">
+<div id="carte"></div>
+<div id="outils" role="group" aria-label="Carte"></div>
+<div id="coordonnees"></div>
+<script src="mapbox-gl.js"></script>
+<script src="pictos.js"></script>
+<script src="familles.js"></script>
+<script src="style.js"></script>
+<script src="carte.js"></script>
+<script src="lieu.js"></script>
+</body>
+</html>

@@ -6,31 +6,43 @@
  *   POST /bureau/explorer/autour     { famille, lat, lon, rayon } → { lieux: Lieu[] }
  *   POST /bureau/explorer/fiche      { id } → { horaires, telephone, adresse }
  *   POST /bureau/explorer/trajet     { lat, lon, nom } → { depart: {lat, lon, a}, modes: ModeCalcule[] }
+ *   GET  /bureau/explorer/reperes    → { maison, travail, voiture, lieux }   ce que la personne du PC a sur sa carte
  *   POST /bureau/explorer/telephone  { lat, lon, nom, mode } → { telephones: n }   ouvre Explorer sur le téléphone
  *
  *  - le départ d'un trajet est le téléphone de la personne qui répond de ce PC, lu ICI : le PC n'envoie pas de départ ;
+ *  - les repères sont ceux de cette même personne (ses lieux gardés, choisis ICI par le propriétaire du PC), la maison de
+ *    Home Assistant si elle n'en a pas gardé, la voiture arrêtée ; une source muette manque, les autres restent ;
  *  - « Au téléphone » n'atteint que les téléphones de cette même personne (`destination`) ;
  *  - rien n'est gardé ; ni recherche, ni lieu, ni position ne vont au journal ;
  *  - une forme fermée (un champ de plus : 400), des plafonds par minute et par PC (429), igor-geo muet : 503.
  */
 import type { Router } from "express";
 import { z } from "zod";
+import type { HaGate } from "./router.js";
 import type { GeoRelay } from "./geo-relay.js";
 import type { OutilsMaison } from "./app-bureau-maison.js";
 import { trajetQuatreModes } from "../pieces/itineraire-modes.js";
 import { MODES_DESTINATION, type ModeDestination } from "./device-messages.js";
 
-export const PAR_MINUTE = { carte: 12, chercher: 40, autour: 30, fiche: 40, trajet: 12, telephone: 6 } as const;
+export const PAR_MINUTE = { carte: 12, reperes: 20, chercher: 40, autour: 30, fiche: 40, trajet: 12, telephone: 6 } as const;
 const REPONSE_MAX = 1024 * 1024;
 const LIEUX_MAX = 40;
+const GARDES_MAX = 200;
 
-/** Les familles du croquis 222 : les sortes de la bibliothèque d'igor-geo, puis celles que sa boîte (Overpass) sait lire. */
+/** Les familles du téléphone (`FamilleBloc`, igor-android) : les sortes de la bibliothèque d'igor-geo, puis celles que sa boîte (Overpass) sait lire. */
 export const FAMILLES = {
   voir: [["museum", "attraction", "theatre", "cinema", "art_gallery", "castle", "monument", "viewpoint", "zoo", "aquarium"], ["museum", "attraction", "theatre", "cinema", "gallery", "castle", "monument", "viewpoint", "zoo"]],
   transports: [["station", "subway", "tram_stop", "bus_stop", "bus_station", "ferry_terminal"], ["station", "subway", "tram_stop", "bus_stop", "bus_station", "ferry_terminal"]],
   manger: [["restaurant", "fast_food", "cafe", "bakery"], ["restaurant", "fast_food", "cafe", "bakery"]],
   stations: [["fuel", "charging_station"], ["fuel", "charging_station"]],
+  parkings: [["parking"], ["parking"]],
   parcs: [["park", "garden", "playground"], ["park", "garden", "playground"]],
+  commerces: [["supermarket", "convenience", "shop", "mall", "department_store", "clothes", "books", "florist", "hairdresser", "butcher", "greengrocer", "shoes", "laundry"], ["supermarket", "convenience", "mall", "department_store", "clothes", "books", "florist", "hairdresser", "butcher", "greengrocer", "shoes", "laundry"]],
+  sante: [["pharmacy", "hospital", "clinic", "doctors", "dentist", "veterinary"], ["pharmacy", "hospital", "clinic", "doctors", "dentist", "veterinary"]],
+  hotels: [["hotel", "hostel", "guest_house", "motel", "chalet", "alpine_hut"], ["hotel", "hostel", "guest_house", "motel", "chalet", "alpine_hut"]],
+  loisirs: [["swimming_pool", "sports_centre", "stadium", "golf", "beach", "campsite", "camp_site", "picnic_site", "nature_reserve", "dog_park", "spring"], ["swimming_pool", "sports_centre", "stadium", "beach", "camp_site", "picnic_site", "nature_reserve", "dog_park", "spring"]],
+  services: [["bank", "atm", "post", "post_office", "police", "fire_station", "town_hall", "townhall", "library", "school", "college", "university", "kindergarten", "place_of_worship", "toilets", "drinking_water", "recycling"], ["bank", "atm", "post_office", "police", "fire_station", "townhall", "library", "school", "college", "university", "kindergarten", "place_of_worship", "toilets", "drinking_water", "recycling"]],
+  auto: [["car_repair", "car_wash", "car", "car_rental", "car_parts", "tyres"], ["car_repair", "car_wash", "car", "car_rental", "car_parts", "tyres"]],
 } as const;
 export type Famille = keyof typeof FAMILLES;
 
@@ -47,6 +59,7 @@ const FORMES = {
 
 export interface AppBureauExplorerOptions {
   geo?: Pick<GeoRelay, "internal" | "enabled">;
+  ha?: Pick<HaGate, "states">;
   outils: OutilsMaison | undefined;
   bodyOf: (req: never) => unknown;
   /** L'ordre `destination` aux téléphones de cette personne ; leur nombre. */
@@ -72,6 +85,7 @@ export function lireLieu(x: unknown): Lieu | undefined {
   const l: Lieu = { id, nom: n, sorte: texte(x.subclass, 40), adresse: adresse(x), lat: x.lat, lon: x.lon, distance: m === undefined ? undefined : Math.round(m), horaires: texte(x.opening_hours, 300) };
   return Object.fromEntries(Object.entries(l).filter(([, v]) => v !== undefined)) as unknown as Lieu;
 }
+const point = (x: unknown): { lat: number; lon: number } | undefined => (objet(x) && borne(x.lat, 85) && borne(x.lon, 180) ? { lat: x.lat, lon: x.lon } : undefined);
 const lieux = (x: unknown): Lieu[] => (Array.isArray(x) ? x : []).slice(0, 4 * LIEUX_MAX).map(lireLieu).filter((l): l is Lieu => !!l).slice(0, LIEUX_MAX);
 
 /** La boîte « sud,ouest,nord,est » d'un cercle. */
@@ -84,7 +98,7 @@ export function appBureauExplorerRoutes(router: Router, o: AppBureauExplorerOpti
   const outils = o.outils;
   if (!outils) return;
   const QUI = "site:bureau";
-  const geo = (methode: "GET" | "POST", chemin: `/geo/${string}`, corps?: unknown) => o.geo!.internal(methode, chemin, QUI, corps, { maxAnswer: REPONSE_MAX });
+  const geo = (methode: "GET" | "POST", chemin: `/geo/${string}`, corps?: unknown, owner?: string) => o.geo!.internal(methode, chemin, QUI, corps, { maxAnswer: REPONSE_MAX, ...(owner ? { owner } : {}) });
   type Requete = Parameters<Parameters<Router["post"]>[1]>[0];
   type Reponse = Parameters<Parameters<Router["post"]>[1]>[1];
 
@@ -117,6 +131,30 @@ export function appBureauExplorerRoutes(router: Router, o: AppBureauExplorerOpti
     if (typeof b?.token !== "string" || !/^pk\.[A-Za-z0-9._-]{20,400}$/.test(b.token)) { res.status(404).json({ error: "aucune_carte" }); return; }
     const style = typeof b.style === "string" && /^mapbox:\/\/styles\/[A-Za-z0-9_-]{1,60}\/[A-Za-z0-9_-]{1,60}$/.test(b.style) ? b.style : "mapbox://styles/mapbox/standard";
     res.json({ token: b.token, style });
+  }));
+
+  router.get("/bureau/explorer/reperes", garder("reperes", async (req, res) => {
+    if (Object.keys(req.query).length) { res.status(400).json({ error: "bad_request" }); return; }
+    const owner = outils.qui(req).device.owner;
+    const [gardes, garee, etats] = await Promise.all([
+      owner ? geo("GET", "/geo/saved", undefined, owner).catch(() => undefined) : undefined,
+      geo("GET", "/geo/car/parked").catch(() => undefined),
+      o.ha?.states().catch(() => undefined),
+    ]);
+    const mes = gardes?.status === 200 && objet(gardes.body) && gardes.body.ok === true ? gardes.body : {};
+    const v = garee?.status === 200 && objet(garee.body) && garee.body.ok === true ? garee.body : undefined;
+    const z = etats?.find((e) => e.entity_id === "zone.home")?.attributes;
+    const maison = point(z && { lat: z.latitude, lon: z.longitude }) ?? point(mes.home);
+    const depuis = typeof v?.since === "string" ? Date.parse(v.since) : NaN, voiture = point(v);
+    res.json({
+      maison: maison ?? null, travail: point(mes.work) ?? null,
+      // En route, sa place n'est déjà plus la bonne : comme sur le mur, elle ne se montre qu'arrêtée.
+      voiture: voiture && v?.moving !== true ? { ...voiture, depuis: Number.isFinite(depuis) ? depuis : null } : null,
+      lieux: (Array.isArray(mes.places) ? mes.places : []).slice(0, GARDES_MAX).flatMap((x) => {
+        const p = point(x), n = objet(x) ? texte(x.name, 120) : undefined;
+        return p && n ? [{ nom: n, ...p, ...(objet(x) && texte(x.address, 160) ? { adresse: texte(x.address, 160) } : {}) }] : [];
+      }),
+    });
   }));
 
   poster("chercher", async (c, _req, res) => {

@@ -10,7 +10,7 @@ JETON = "pk." + "a" * 30
 ICI = {"lat": 43.6, "lon": 1.44}
 LIEU = {"id": "n12", "nom": "Musée " + HOSTILE, "sorte": "museum", "lat": 43.6, "lon": 1.45, "distance": 270.6, "horaires": "24/7", "secret": "x"}
 BONS = {"explorer_carte": {}, "explorer_chercher": {"q": "rue", **ICI}, "explorer_autour": {"famille": "voir", **ICI, "rayon": 1500}, "explorer_fiche": {"id": "n12"},
-        "explorer_position": {}, "explorer_trajet": {**ICI, "nom": "Musée"}, "explorer_telephone": {**ICI, "nom": "Musée", "mode": "pedestrian"}}
+        "explorer_position": {}, "explorer_reperes": {}, "explorer_trajet": {**ICI, "nom": "Musée"}, "explorer_telephone": {**ICI, "nom": "Musée", "mode": "pedestrian"}}
 
 
 class Banc(BancPages):
@@ -73,6 +73,28 @@ def test_lieux_reduits(tmp_path):
     assert b.parti() == [("POST", R + "chercher", {"q": "rue", **ICI})]
     assert b.e("explorer_autour", **{**BONS["explorer_autour"], "famille": "secret"})["erreur"] == "requete_invalide"
     assert b.e("explorer_chercher", q="rue", lat=float("nan"), lon=1)["erreur"] == "requete_invalide"
+
+
+def test_reperes_reduits(tmp_path):
+    b = Banc(tmp_path)
+    b.pose("GET", R + "reperes", {"maison": {"lat": 43.6, "lon": 1.44, "x": 1}, "travail": {"lat": "43", "lon": 1}, "voiture": {"lat": 43.5, "lon": 1.4, "depuis": 1700000000000, "tracker": "x"},
+                                  "lieux": [{"nom": "Club " + HOSTILE, "lat": 43.4, "lon": 1.3, "adresse": "3 rue X", "id": "a"}, {"nom": "", "lat": 1, "lon": 1}, {"nom": "x"}, 3], "autre": 1})
+    r = b.e("explorer_reperes")
+    assert set(r) == {"ok", "maison", "travail", "voiture", "lieux"} and r["maison"] == ICI and r["travail"] is None and r["voiture"] == {"lat": 43.5, "lon": 1.4, "depuis": 1700000000000}
+    assert len(r["lieux"]) == 1 and set(r["lieux"][0]) == {"nom", "lat", "lon", "adresse"} and "\n" not in r["lieux"][0]["nom"]
+    b.pose("GET", R + "reperes", {})
+    assert b.e("explorer_reperes") == {"ok": True, "maison": None, "travail": None, "voiture": None, "lieux": []}
+
+
+def test_la_carte_de_la_page_telephone(tmp_path):
+    b = Banc(tmp_path)
+    b.pose("GET", R + "carte", {"token": JETON, "style": "mapbox://styles/mapbox/standard"})
+    b.pose("GET", R + "reperes", {"maison": ICI})
+    r = b.c("telephone", "telephone_carte")
+    assert r["token"] == JETON and r["reperes"]["maison"] == ICI
+    assert b.c("fils", "telephone_carte")["erreur"] == "commande_inconnue"
+    b.pose("GET", R + "reperes", SiteErreur(503))
+    assert b.c("telephone", "telephone_carte")["reperes"] is None        # la carte vaut sans eux
 
 
 def test_trajet_le_pc_n_envoie_pas_de_depart(tmp_path):

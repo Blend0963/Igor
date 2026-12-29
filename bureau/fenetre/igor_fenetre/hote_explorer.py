@@ -27,7 +27,7 @@ HOTE = "explorer"
 DEHORS = ("api.mapbox.com", "events.mapbox.com")
 FICHIERS = {
     "/index.html": "text/html", "/vide.html": "text/html", "/explorer.css": "text/css", "/mapbox-gl.css": "text/css",
-    "/horaires.js": "text/javascript", "/style.js": "text/javascript", "/carte.js": "text/javascript", "/explorer.js": "text/javascript",
+    "/horaires.js": "text/javascript", "/pictos.js": "text/javascript", "/familles.js": "text/javascript", "/style.js": "text/javascript", "/carte.js": "text/javascript", "/explorer.js": "text/javascript",
     "/mapbox-gl.js": "text/javascript", "/qwebchannel.js": "text/javascript",
 }
 MAPBOX = ("/mapbox-gl.js", "/mapbox-gl.css")
@@ -60,6 +60,28 @@ class Page(hote.Page):
     permises = (QUrl("igor://explorer/index.html"), QUrl("igor://explorer/vide.html"))
 
 
+def moteur_carte(fenetre, dossier_page: str, mapbox: str, table: dict, classe_page):
+    """Le moteur web durci d'Igor, plus ce qu'il faut à une carte : le barrage qui laisse les deux adresses de Mapbox, et le
+    programme de carte embarqué. Pour Explorer, et pour la carte de la page « Téléphone » (carte_lieu.py)."""
+    dehors = {}
+    for chemin in MAPBOX:
+        with open(os.path.join(mapbox, chemin[1:]), "rb") as f:
+            dehors[chemin] = f.read()
+    fichiers = hote.Fichiers(hote.lire_fichiers(dossier_page, table, dehors), fenetre, HOTE, table, POLITIQUE)
+    profil, barrage, page = hote.moteur(fenetre, fichiers, Barrage(fenetre), classe_page)
+    profil.setHttpCacheType(QWebEngineProfile.HttpCacheType.MemoryHttpCache)        # en mémoire : une zone revue n'est pas redemandée
+    r, A = page.settings(), QWebEngineSettings.WebAttribute
+    r.setAttribute(A.LocalContentCanAccessRemoteUrls, True)     # vers les deux adresses que laissent la politique, le barrage et la porte
+    if hasattr(A, "ReadingFromCanvasEnabled"):
+        r.setAttribute(A.ReadingFromCanvasEnabled, True)        # le moteur de carte relit ses images (relief, teintes)
+    return profil, barrage, page
+
+
+def poser_mandataire(porte: str) -> None:
+    """AVANT le moteur web : il lit ce réglage à sa naissance. Sans la porte, rien ne sort (la cloison n'a pas de réseau)."""
+    QNetworkProxy.setApplicationProxy(QNetworkProxy(QNetworkProxy.ProxyType.HttpProxy, "127.0.0.1", Mandataire(porte).port))
+
+
 class Fenetre(hote.Fenetre):
     TITRE = "Explorer"
     ACCUEIL, VIDE = Page.permises
@@ -75,18 +97,7 @@ class Fenetre(hote.Fenetre):
         self.barrage.adresse = adresse.encode("ascii")
 
     def _faire_moteur(self, dossier_page):
-        dehors = {}
-        for chemin in MAPBOX:
-            with open(os.path.join(self._mapbox, chemin[1:]), "rb") as f:
-                dehors[chemin] = f.read()
-        fichiers = hote.Fichiers(hote.lire_fichiers(dossier_page, FICHIERS, dehors), self, HOTE, FICHIERS, POLITIQUE)
-        profil, barrage, page = hote.moteur(self, fichiers, Barrage(self), Page)
-        profil.setHttpCacheType(QWebEngineProfile.HttpCacheType.MemoryHttpCache)        # en mémoire : une zone revue n'est pas redemandée
-        r, A = page.settings(), QWebEngineSettings.WebAttribute
-        r.setAttribute(A.LocalContentCanAccessRemoteUrls, True)     # vers les deux adresses que laissent la politique, le barrage et la porte
-        if hasattr(A, "ReadingFromCanvasEnabled"):
-            r.setAttribute(A.ReadingFromCanvasEnabled, True)        # le moteur de carte relit ses images (relief, teintes)
-        return profil, barrage, page
+        return moteur_carte(self, dossier_page, self._mapbox, FICHIERS, Page)
 
 
 def deja_ouverte() -> bool:
@@ -98,9 +109,7 @@ def lancer(dossier_page: str, mapbox: str, dossier_service: str) -> int:
     QGuiApplication.setDesktopFileName("igor-explorer")     # l'identifiant de la fenêtre pour Hyprland
     app = QApplication([sys.argv[0]])                       # aucune option de la ligne de commande ne va à Qt
     app.setApplicationName("igor-explorer")
-    # AVANT le moteur web : il lit ce réglage à sa naissance. Sans la porte, rien ne sort (la cloison n'a pas de réseau).
-    mandataire = Mandataire(os.path.join(dossier_service, "porte"))
-    QNetworkProxy.setApplicationProxy(QNetworkProxy(QNetworkProxy.ProxyType.HttpProxy, "127.0.0.1", mandataire.port))
+    poser_mandataire(os.path.join(dossier_service, "porte"))
     fenetre = Fenetre(dossier_page, mapbox, dossier_service)
     fenetre._instance = hote.ecouter(fenetre, INSTANCE, "explorer.sock", lambda recu: fenetre.montrer(None) if recu == RAMENER else None)
     fenetre.show()

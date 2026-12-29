@@ -8,6 +8,7 @@ erreurs en codes courts) ; une route fixe du site par commande ; des formes ferm
     explorer_fiche       {id}                                 -> {"horaires","telephone","adresse"}
     explorer_position    -> {"etat","position"}               celle du téléphone, demandée à l'instant, jamais gardée
     explorer_trajet      {lat, lon, nom}                      -> {"depart","modes"}   le site choisit le départ : ce téléphone
+    explorer_reperes     -> {"maison","travail","voiture","lieux"}   les lieux de la personne de ce PC : le site choisit qui
     explorer_telephone   {lat, lon, nom, mode}                -> {"telephones":n}
 
 Lieu : {"id"|null,"nom","sorte","adresse","lat","lon","distance"|null,"horaires"}.
@@ -15,10 +16,10 @@ Lieu : {"id"|null,"nom","sorte","adresse","lat","lon","distance"|null,"horaires"
 import re
 
 from .etat import position_propre
-from .pages.commun import ID, Refus, arguments, elements, entier, ident, ligne, naturel, nombre, objet, parmi, texte
+from .pages.commun import ID, Refus, arguments, elements, entier, ident, ligne, moment, naturel, nombre, objet, parmi, texte
 
 RACINE = "/site/app/bureau/explorer/"
-FAMILLES = ("voir", "transports", "manger", "stations", "parcs")
+FAMILLES = ("voir", "transports", "manger", "stations", "parkings", "parcs", "commerces", "sante", "hotels", "loisirs", "services", "auto")
 MODES = ("voiture", "transports", "pied", "velo")
 MODES_TELEPHONE = ("car", "transit", "pedestrian", "bicycle")
 JETON = re.compile(r"\Apk\.[A-Za-z0-9._-]{20,400}\Z")
@@ -116,6 +117,24 @@ def _position(p, requete, ecrire):
     return {"ok": True, **p.bureau._c_telephone({"commande": "telephone", "position": True}, ecrire)["position"]}
 
 
+def _point(x):
+    lat, lon = nombre(objet(x).get("lat"), -85, 85), nombre(objet(x).get("lon"), -180, 180)
+    return None if lat is None or lon is None else {"lat": lat, "lon": lon}
+
+
+def _garde(x):
+    p, nom = _point(x), ligne(objet(x).get("nom"), 120)
+    return {**p, "nom": nom, "adresse": ligne(x.get("adresse"), 160)} if p and nom else None
+
+
+def _reperes(p, requete, ecrire):
+    arguments(requete)
+    r = p.site("GET", RACINE + "reperes", maxi=REPONSE_MAX)
+    v = _point(r.get("voiture"))
+    return {"ok": True, "maison": _point(r.get("maison")), "travail": _point(r.get("travail")), "lieux": elements(r.get("lieux"), _garde, 200),
+            "voiture": {**v, "depuis": moment(r["voiture"].get("depuis"))} if v else None}
+
+
 def _trajet(p, requete, ecrire):
     a = _tous(requete, lat=_LAT, lon=_LON, nom=_NOM)
     try:
@@ -141,7 +160,7 @@ def _telephone(p, requete, ecrire):
 
 COMMANDES = {"explorer_carte": _carte, "explorer_chercher": _lieux("chercher", q=texte(120, 2), lat=_LAT, lon=_LON),
              "explorer_autour": _lieux("autour", famille=parmi(*FAMILLES), lat=_LAT, lon=_LON, rayon=entier(200, 8000)),
-             "explorer_fiche": _fiche, "explorer_position": _position, "explorer_trajet": _trajet, "explorer_telephone": _telephone}
+             "explorer_fiche": _fiche, "explorer_reperes": _reperes, "explorer_position": _position, "explorer_trajet": _trajet, "explorer_telephone": _telephone}
 
 
 def commander(pages, requete, ecrire) -> dict:

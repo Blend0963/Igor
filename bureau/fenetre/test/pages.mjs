@@ -28,7 +28,7 @@ const FAUX_PONT = `window.qt = { webChannelTransport: {} };
 window.QWebChannel = function (t, pret) {
   function signal() { var l = []; var s = function () { var a = arguments; l.forEach(function (f) { f.apply(null, a); }); }; s.connect = function (f) { l.push(f); }; return s; }
   var pont = { repondu: signal(), flux: signal(), session: signal(), montrer: signal(),
-    demander: function (n, texte) { window.__service(n, location.pathname.slice(1), texte).then(function (r) { pont.repondu(n, r); }); }, pret: function () { window.__pret = true; } };
+    demander: function (n, texte) { window.__service(n, location.pathname.slice(1), texte).then(function (r) { pont.repondu(n, r); }); }, pret: function () { window.__pret = true; }, placer: function (t) { window.__place = t; } };
   window.__pont = pont; setTimeout(function () { pret({ objects: { pont: pont } }); }, 0);
 };`;
 
@@ -583,7 +583,7 @@ S.sansFond = true; await page.aller("telephone.html"); await attendre(page);
 check("Téléphone : son état et sa position en chiffres, sans fond de carte quand il manque", (await page.locator(".lieu").innerText()).includes("12.34567, -23.45678") && (await page.locator(".etat-tel").innerText()).replace(/\s+/g, " ") === "Joignable Batterie 64 % Sonnerie Vibreur Vu il y a 2 min Précision 18 m" && await page.locator("#page canvas, #page img, #page .lieu svg").count() === 0);
 const teintesDe = (p, ou) => p.evaluate((s) => { const c = document.querySelector(s); if (!c) return 0; const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, v = new Set(); for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 250) v.add(d[i] + "," + d[i + 1] + "," + d[i + 2]); return v.size; }, ou);
 S.sansFond = false; S.fondA = 1; await page.aller("telephone.html"); await attendre(page);
-check("Téléphone : le quartier d'une autre position n'est jamais montré sous celle-ci", await page.locator(".quartier").count() === 0);
+check("Téléphone : le quartier d'une autre position n'est jamais montré sous celle-ci", await page.locator(".quartier:not(.nu)").count() === 0);
 S.fondA = 0; n = S.appels.length; await page.aller("telephone.html"); await attendre(page);
 check("Téléphone : le quartier est peint sous la position, demandé sans aucune coordonnée", await page.locator(".quartier canvas").count() === 1 && await teintesDe(page, ".quartier canvas") > 5 && JSON.stringify(S.appels.slice(n).filter((d) => d.commande === "telephone_fond")) === JSON.stringify([{ page: "telephone", commande: "telephone_fond" }]) && (await page.locator(".coordonnees").innerText()) === "12.34567, -23.45678");
 await capture(page, "telephone-quartier");
