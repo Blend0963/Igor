@@ -150,7 +150,7 @@ export function enregistrerPiecesMusique(): void {
       if (!acces) return { ok: false, message: PAS_REGLEE };
       const lecteur = typeof a.lecteur === "string" ? a.lecteur : await acces.lecteur.parDefaut();
       if (!lecteur) return { ok: false, message: PAS_REGLEE };
-      await acces.ma.jouer(lecteur, { media: String(a.media), ...(a.type ? { type: a.type as TypeMedia } : {}), enqueue: (a.mode as (typeof MODES)[number]) ?? "play" });
+      await acces.ma.lancer(lecteur, { media: String(a.media), ...(a.type ? { type: a.type as TypeMedia } : {}), enqueue: (a.mode as (typeof MODES)[number]) ?? "play" });
       return { ok: true, message: a.mode === "add" ? "Ajouté à la file." : "C'est parti." };
     },
   });

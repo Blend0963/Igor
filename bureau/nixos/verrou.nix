@@ -18,12 +18,15 @@ let
   # Le fond d'écran d'Igor, celui que la surcouche pose sur le bureau : la même image pour tous, rien de vous. Elle est
   # copiée dans le magasin Nix ; si elle manque du dossier, ou si hyprlock ne peut pas la lire, une couleur unie.
   relief = ../surcouche/fond/relief.jpg;
-  fond = lib.optionalString (builtins.pathExists relief)
-    "path = ${builtins.path { path = relief; name = "igor-relief.jpg"; }}";
+  leRelief = builtins.path { path = relief; name = "igor-relief.jpg"; };
+  avecFond = builtins.pathExists relief;
+  # La première image de l'écran verrouillé est la bonne : « verrouiller » dit à hyprlock, par trois variables, ce que la musique
+  # montre à cet instant. Relire ensuite ne sert qu'aux changements (auparavant tout naissait vide, et attendait la relecture).
+  fond = lib.optionalString avecFond "path = $IGOR_VERROU_FOND";
   # Avec la musique : la pochette, floue et assombrie, puis de nouveau ce fond-ci (nixos/musique/igor-musique-verrou.sh).
-  fondMusique = lib.optionalString (builtins.pathExists relief) ''
-    reload_time = 4
-      reload_cmd = ${musique} fond ${builtins.path { path = relief; name = "igor-relief.jpg"; }}
+  fondMusique = lib.optionalString avecFond ''
+    reload_time = 2
+      reload_cmd = ${musique} fond ${leRelief}
       crossfade_time = 1.0'';
 
   # --- hyprlock : l'heure, la date, le champ du mot de passe (croquis 227) ---
@@ -50,15 +53,15 @@ let
       }
     '';
     # --- la musique (croquis 239) : le titre, la pochette, trois commandes, tant qu'il y en a ---
-    # hyprlock ne parle ni au service ni au réseau : il relit toutes les 4 secondes ce que « igor-musique-verrou » lui montre,
+    # hyprlock ne parle ni au service ni au réseau : il relit toutes les 2 secondes ce que « igor-musique-verrou » lui montre,
     # et un bouton n'est que la touche multimédia correspondante. Sans musique : images transparentes, textes vides, boutons
     # sans effet. Rien de tout cela ne touche au mot de passe, ni à l'empreinte.
     bas = -226;
-    image = { quoi, repos, cote, x, y, rond ? 0, plan }: ''
+    image = { quoi, depart, cote, x, y, rond ? 0, plan }: ''
       image {
         monitor =
-        path = ${lesPieces}/${repos}.png
-        reload_time = 4
+        path = ${depart}
+        reload_time = 2
         reload_cmd = ${musique} ${quoi}
         size = ${n cote}
         rounding = ${n rond}
@@ -72,7 +75,7 @@ let
     texte = { quoi, couleur, taille, y }: ''
       label {
         monitor =
-        text = cmd[update:4000] ${musique} ${quoi}
+        text = cmd[update:2000] ${musique} ${quoi}
         color = ${couleur}
         font_size = ${n taille}
         font_family = Barlow
@@ -97,8 +100,8 @@ let
       }
     '';
     laMusique = lib.optionalString (builtins.pathExists (pieces + "/vide.png")) (
-      image { quoi = "carte"; repos = "vide"; cote = 220; x = 0; y = bas; plan = 1; }
-      + image { quoi = "pochette"; repos = "vide"; cote = 120; x = -198; y = bas; rond = 22; plan = 2; }
+      image { quoi = "carte"; depart = "$IGOR_VERROU_CARTE"; cote = 220; x = 0; y = bas; plan = 1; }
+      + image { quoi = "pochette"; depart = "$IGOR_VERROU_POCHETTE"; cote = 120; x = -198; y = bas; rond = 22; plan = 2; }
       + texte { quoi = "titre"; couleur = "$clair"; taille = 16.5; y = bas + 48; }
       + texte { quoi = "artiste"; couleur = "$terne"; taille = 11.25; y = bas + 20; }
       + bouton { geste = "precedent"; cote = 42; x = 3; }
@@ -222,6 +225,13 @@ let
     for e in ${toString (lib.tail echelles)}; do
       if [ "$echelle" -ge "$e" ] && [ -r "/etc/igor/hyprlock-$e.conf" ]; then conf="/etc/igor/hyprlock-$e.conf"; fi
     done
+    # Ce que la musique montre à cet instant, pour la première image : deux secondes au plus (une seule si la pochette se
+    # prépare encore), et au moindre doute l'écran de toujours.
+    export IGOR_VERROU_FOND=${if avecFond then "${leRelief}" else "${lesPieces}/vide.png"} IGOR_VERROU_CARTE=${lesPieces}/vide.png IGOR_VERROU_POCHETTE=${lesPieces}/vide.png
+    { read -r carte; read -r pochette; read -r fond; } <<< "$(${pkgs.coreutils}/bin/timeout -k 0.2 1.8 ${musique} depart "$IGOR_VERROU_FOND" 2> /dev/null)" || true
+    if [ -r "$carte" ] && [ -r "$pochette" ] && [ -r "$fond" ]; then
+      IGOR_VERROU_CARTE="$carte" IGOR_VERROU_POCHETTE="$pochette" IGOR_VERROU_FOND="$fond"
+    fi
     exec ${hyprlock} --config "$conf"
   '';
 
@@ -270,6 +280,32 @@ in
 
     environment.etc = lib.listToAttrs (map (e: lib.nameValuePair (nomConf e) { text = hyprlockConf e; }) echelles)
       // { "igor/hypridle.conf".text = hypridleConf; };
+
+    # À chaque morceau, sa pochette est refaite d'avance pour l'écran verrouillé : une à deux secondes de calcul, hors du service
+    # d'Igor et sans réseau. Si cette unité manque, « verrouiller » et hyprlock la demandent eux-mêmes, un peu plus tard.
+    systemd.user.paths.igor-verrou-pochette = {
+      description = "Igor sur le PC : un autre morceau";
+      unitConfig.ConditionUser = cfg.utilisateur;
+      wantedBy = [ "default.target" ];
+      pathConfig.PathChanged = "%t/igor/musique/titre";
+    };
+    systemd.user.services.igor-verrou-pochette = {
+      description = "Igor sur le PC : la pochette de l'écran verrouillé";
+      unitConfig = { ConditionUser = cfg.utilisateur; StartLimitIntervalSec = 0; };
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${musique} preparer";
+        TimeoutStartSec = 15;
+        NoNewPrivileges = true;
+        UMask = "0077";
+        LimitCORE = 0;
+        Nice = 10;
+        MemoryMax = "256M";
+        RestrictAddressFamilies = "none";
+        SystemCallArchitectures = "native";
+        SystemCallFilter = [ "@system-service" "~@privileged" ];
+      };
+    };
 
     # hypridle lit la configuration du module plutôt qu'un fichier du dossier personnel.
     systemd.user.services.hypridle.serviceConfig.ExecStart = [

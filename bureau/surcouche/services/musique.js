@@ -30,32 +30,10 @@ function temps(s) {
     var m = Math.floor(s / 60), h = Math.floor(m / 60), d = function (n) { return (n < 10 ? "0" : "") + n; };
     return (h ? h + ":" + d(m % 60) : m) + ":" + d(s % 60);
 }
-// La couleur vive de la pochette (des pixels r, v, b, a), ramenée à une clarté moyenne : elle teinte le bureau, jamais un texte.
-function couleur(d) {
-    // Les teintes voisines se cumulent par douzièmes du cercle ; la plus présente l'emporte, au lieu d'une moyenne qui grise tout.
-    var tas = [], i, k;
-    for (k = 0; k < 12; k++) tas.push([0, 0, 0, 0]);
-    for (i = 0; i + 3 < d.length; i += 4) {
-        var r = d[i], v = d[i + 1], b = d[i + 2], haut = Math.max(r, v, b), e = haut - Math.min(r, v, b);
-        if (!haut) continue;
-        var h = !e ? 0 : haut === r ? ((v - b) / e + 6) % 6 : haut === v ? (b - r) / e + 2 : (r - v) / e + 4;
-        var poids = Math.pow(e / haut, 2) * (e / 255) + 0.0005, t = tas[Math.floor(h * 2) % 12];
-        t[0] += r * poids; t[1] += v * poids; t[2] += b * poids; t[3] += poids;
-    }
-    var voisins = function (n) { return [tas[(n + 11) % 12], tas[n], tas[(n + 1) % 12]]; };
-    var total = function (n) { return voisins(n).reduce(function (s, x) { return s + x[3]; }, 0); };
-    for (k = 0, i = 1; i < 12; i++) if (total(i) > total(k)) k = i;
-    var p = total(k);
-    if (!p) return [118, 98, 160];
-    var c = [0, 1, 2].map(function (j) { return voisins(k).reduce(function (s, x) { return s + x[j]; }, 0) / p; }), f = 190 / Math.max(60, c[0], c[1], c[2]);
-    return c.map(function (n) { return Math.round(Math.min(255, n * f)); });
-}
-function hexa(c) { return c.map(function (n) { return ("0" + Math.max(0, Math.min(255, Math.round(n))).toString(16)).slice(-2); }).join(""); }
-// Le spectre dessiné (le son sort d'ailleurs, rien n'est mesuré) : la hauteur de la barre i sur n, de 0 à 1, au temps t.
-function dessinee(i, n, large, t) {
+// Le spectre dessiné (le son sort d'ailleurs, rien n'est mesuré) : la hauteur de la barre i, de 0 à 1, au temps t.
+function dessinee(i, t) {
     var b = 0.5 + 0.5 * Math.sin(t * 5.2 + i * 1.7) * Math.cos(t * 2.1 + i * 0.63);
-    var bas = large ? Math.sin(Math.PI * (i / Math.max(1, n - 1) * 0.92 + 0.04)) : 1;
-    return Math.max(0.05, ((large ? 0.12 : 0.24) + 0.74 * b * (0.6 + 0.4 * Math.sin(t * 7 + i))) * bas);
+    return Math.max(0.05, 0.24 + 0.74 * b * (0.6 + 0.4 * Math.sin(t * 7 + i)));
 }
 // Une ligne de cava (« 12;40;…; », de 0 à 100) : des nombres de 0 à 1, ou null.
 function mesures(ligne) {
@@ -67,3 +45,6 @@ function mesuree(m, i, n) {
     var x = i / Math.max(1, n - 1) * (m.length - 1), a = Math.floor(x), b = Math.min(m.length - 1, a + 1);
     return Math.max(0.05, m[a] + (m[b] - m[a]) * (x - a));
 }
+
+// Ce que Hyprland avait avant le bureau animé, gardé par lui dans sa configuration : remis s'il y est encore, rien sinon.
+var RENDRE_BORDURE = 'if igor_bordure then local o = igor_bordure; igor_bordure = nil; hl.config({ general = { border_size = o[1], col = { active_border = o[2], inactive_border = o[3] } }, decoration = { shadow = { color = o[4] } } }) end';

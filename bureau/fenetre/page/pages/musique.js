@@ -1,14 +1,15 @@
 // La page « Musique » (croquis 239) : la bibliothèque, les enceintes, ce qui joue. Le service relit tout ce qu'il rend ; les images
-// sont dans musique-images.js, la colonne de lecture dans musique-lecture.js.
+// sont dans musique-images.js, la colonne de lecture dans musique-lecture.js, la recherche et la page d'un artiste dans les leurs.
 // Sondage : toutes les 3 s quand la musique joue, 10 s sinon ; plus aucun quand la fenêtre ne se voit pas.
 (function () {
   "use strict";
   var I = window.Igor, el = I.el, P = window.IgorPochettes(I);
   var SECTIONS = [["ecouter", "Écouter", "lire"], ["track", "Titres", "musique"], ["album", "Albums", "disque"], ["playlist", "Playlists", "grille"], ["radio", "Radios", "radio"], ["podcast", "Podcasts", "micro"], ["favoris", "Favoris", "coeur"]];
   var ICONES = { telephone: "mobile", voiture: "voiture", pc: "pc", maison: "enceinte" }, ETATS = { lecture: "En lecture", pause: "En pause", arret: "Disponible", indisponible: "Hors ligne" };
-  var MOTS = { non_regle: "Music Assistant absent", absente: "Enceinte hors ligne", vide: "Aucune musique en cours", change: "La suite a changé", conflit: "Action impossible sur ce titre", encours: "Music Assistant prépare encore la liste" };
+  var MOTS = { non_regle: "Music Assistant absent", absente: "Enceinte hors ligne", vide: "Aucune musique en cours", change: "La suite a changé", conflit: "Action impossible sur ce titre", encours: "Music Assistant prépare encore la liste", ma_hors_ligne: "Music Assistant hors ligne", sans_episodes: "Épisodes indisponibles pour ce podcast" };
   var FINIT_SEUL_MS = 4000;      // Music Assistant achève seul une longue liste : la suite est relue un peu plus tard
-  var racine = null, colonne = null, milieu = null, champ = null, section = "ecouter", minuterie = 0, tic = 0, tard = 0, passe = 0, tour = 0, frappe = 0, suivi = "", etatA = 0, retour = null, fond = null;
+  var ENCORE_MS = 2000, ENCORE_MAX = 45, PREPARE_MS = 90000;      // une liste que le site prépare : redemandée tant qu'il le dit
+  var racine = null, colonne = null, milieu = null, champ = null, vue = null, pile = [], recherche = null, artiste = null, section = "ecouter", onglet = "ecouter", minuterie = 0, tic = 0, tard = 0, passe = 0, frappe = 0, suivi = "", etatA = 0, preparee = 0;
   var M = { a: 0, vue: { enceintes: [], joue: null, proposer: null, suite: "proposer", arret: null, paroles: false, ancien: false }, etat: { aleatoire: false, repetition: "off" }, paroles: undefined, file: undefined, cible: null };
 
   // ----- ce qui joue, et où -----
@@ -26,7 +27,9 @@
   M.teinter = function (c) { if (racine) racine.style.setProperty("--c", "rgb(" + (c || [118, 98, 160]).join(",") + ")"); };
 
   // « remplace » : un geste plus récent l'emporte ; ce n'est pas un refus à montrer.
-  function erreur(r) { if (r.erreur === "remplace") return; if (MOTS[r.erreur]) I.dire(MOTS[r.erreur], "ko"); else I.erreur(r); }
+  function erreur(r) { if (r.erreur === "remplace") return; if (MOTS[r.erreur]) I.dire(MOTS[r.erreur], r.erreur === "encours" ? "" : "ko"); else I.erreur(r); }
+  function phrase(r) { return MOTS[r.erreur] || I.ERREURS[r.erreur] || I.ERREURS.erreur; }
+  function panne(r, refaire) { return el("div", "seul", null, [el("b", null, phrase(r)), I.bouton("Réessayer", "", refaire)]); }
   M.demander = function (commande, args) { return I.demander(commande, args).then(function (r) { if (!r.ok) erreur(r); return r; }); };
   M.agir = function (geste, plus) {
     var e = M.courant(), d = { geste: geste, lecteur: e && e.lecteur || undefined };
@@ -73,9 +76,9 @@
     return I.demander("musique").then(function (r) {
       if (moi !== passe || !visible()) return;
       if (r.ok) { M.vue = r.musique; M.a = Date.now(); suivre(); montrer(); }
-      else if (r.erreur === "non_regle") annoncer(MOTS.non_regle);
-      var e = M.courant();
-      prevoir(!r.ok ? 30000 : e && e.etat === "lecture" ? 3000 : 10000);
+      else if (r.erreur === "non_regle" || r.erreur === "ma_hors_ligne") annoncer(MOTS[r.erreur]);
+      var e = M.courant(), joue = !!e && e.etat === "lecture";
+      prevoir(!r.ok ? 30000 : joue || Date.now() < preparee ? 3000 : 10000);
     });
   };
   function prevoir(ms) { clearTimeout(minuterie); minuterie = setTimeout(M.relire, ms); }
@@ -102,10 +105,14 @@
   function annoncer(texte) { var a = racine.querySelector(".mu-annonce"); a.textContent = texte || ""; a.hidden = !texte; }
   function construire() {
     var page = I.vider(document.getElementById("page"));
-    suivi = ""; colonne = window.IgorLecture(I, P, M);
+    suivi = ""; vue = null; pile = []; colonne = window.IgorLecture(I, P, M);
+    var B = { neuve: neuve, revenir: revenir, section: function () { return section; }, image: image, grille: grille, enListe: enListe, jouer: jouer, montrer: ouvrirElement, panne: panne, dormir: dormir, gestes: gestes };
+    recherche = window.IgorRecherche(I, P, M, B); artiste = window.IgorArtiste(I, P, M, B, recherche);
     var boite = I.recherche(function (q) { clearTimeout(frappe); frappe = setTimeout(function () { chercher(q.slice(0, 100)); }, 450); });
     champ = boite.champ; champ.placeholder = "Titre, artiste, album, podcast"; champ.maxLength = 100; champ.setAttribute("aria-label", "Rechercher de la musique");
     champ.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { clearTimeout(frappe); chercher(champ.value.trim()); } });
+    var croix = I.bouton("", "mu-nu mu-croix", function () { champ.value = ""; chercher(""); champ.focus(); }, "fermer"); croix.className = "mu-nu mu-croix"; croix.title = "Effacer la recherche"; croix.setAttribute("aria-label", croix.title);
+    boite.appendChild(croix);      // cachée tant que le champ est vide (musique-artiste.css)
     milieu = el("div", "defile mu-defile");
     var gauche = el("nav", "mu-gau", null, [el("h2", null, "Musique"), el("div", "mu-sections", null, SECTIONS.map(function (s) {
       var b = el("button", "mu-s", null, [I.ic(s[2]), el("span", null, s[1])]); b.type = "button"; b.title = s[1]; b.dataset.s = s[0]; b.addEventListener("click", function () { ouvrir(s[0]); }); return b;
@@ -142,7 +149,22 @@
   }
 
   // ----- la bibliothèque -----
-  function neuve(s) { section = s; tour++; retour = null; P.lacher(); racine.classList.remove("ouverte"); racine.querySelectorAll(".mu-sections .mu-s").forEach(function (b) { b.classList.toggle("on", b.dataset.s === s); }); I.vider(milieu); milieu.scrollTop = 0; return tour; }
+  // Chaque vue a son propre bloc, où elle finit de se charger. « dessus » : la précédente reste telle quelle, à sa place, et le retour
+  // la remontre ; « ici » : à la place de la dernière ; sinon, tout repart d'un onglet ou d'une recherche.
+  function neuve(s, place) {
+    if (place === "dessus") pile.push(vue);
+    else { if (vue) vue.morte = true; if (!place) pile.splice(0).forEach(function (v) { v.morte = true; }); }
+    if (vue) vue.haut = milieu.scrollTop;
+    var v = el("div", "mu-vue"); v.section = s; poser(v); return v;
+  }
+  function poser(v) {
+    vue = v; section = v.section; if (section !== "recherche") onglet = section;
+    P.lacher(); racine.classList.remove("ouverte");
+    racine.querySelectorAll(".mu-sections .mu-s").forEach(function (b) { b.classList.toggle("on", b.dataset.s === section); });
+    I.vider(milieu).appendChild(v); milieu.scrollTop = v.haut || 0; P.peindre(v);
+  }
+  function retour() { if (!pile.length) return false; vue.morte = true; poser(pile.pop()); return true; }
+  function revenir() { var b = I.bouton("", "", retour, "gauche"); b.title = "Revenir"; b.setAttribute("aria-label", "Revenir"); return b; }
   function ouvrir(s) {
     clearTimeout(frappe); champ.value = "";
     var moi = neuve(s);
@@ -151,89 +173,142 @@
     else if (s === "radio") radios(moi);
     else bloc(moi, SECTIONS.find(function (x) { return x[0] === s; })[1], "musique_liste", { type: s }, s === "track", true);
   }
+  function ouvrirElement(x) { if (x.type === "artist") artiste.ouvrir(x); else if (["album", "playlist", "podcast"].indexOf(x.type) >= 0) contenu(x); else jouer(x); }
   // Un titre et ce qu'il annonce. `seul` : le bloc dit aussi quand il est vide ou en panne ; les autres s'effacent.
   function bloc(moi, titre, commande, args, enLignes, seul, faire) {
-    var b = milieu.appendChild(el("section", "mu-bloc", null, [el("h3", null, titre), I.rien("Chargement")]));
+    var b = moi.appendChild(el("section", "mu-bloc", null, [el("h3", null, titre), I.rien("Chargement")]));
     I.demander(commande, args).then(function (r) {
-      if (moi !== tour) return;
+      if (moi.morte) return;
       var l = r.ok ? r.elements : [];
       if (!l.length && !seul) { b.hidden = true; return; }
       if (faire && r.ok) faire(b, r);
-      if (!r.ok) b.replaceChild(el("div", "seul", null, [el("b", null, MOTS[r.erreur] || I.ERREURS[r.erreur] || I.ERREURS.erreur), I.bouton("Réessayer", "", function () { ouvrir(section); })]), b.lastChild);
+      if (!r.ok) b.replaceChild(panne(r, function () { ouvrir(section); }), b.lastChild);
       else b.replaceChild(!l.length ? I.rien("Aucun élément") : enLignes ? enListe(l) : grille(l), b.lastChild);
       P.peindre(b);
     });
   }
   function ecouter(moi) {
-    var tete = milieu.appendChild(el("div", "mu-tete"));
+    var tete = moi.appendChild(el("div", "mu-tete"));
     I.demander("musique_selections").then(function (r) {
-      if (moi !== tour || !r.ok) return;
+      if (moi.morte || !r.ok) return;
       r.selections.slice(0, 5).forEach(function (s, i) {
         var b = el("button", i ? "mu-petite" : "mu-grande", null, [i ? null : P.toile(null, 1200, 360, "mu-fond"), el("span", "g", null, [el("span", null, i ? s.sous || s.n + " titres" : "Préparé par Igor"), el("b", null, s.titre)]), i ? null : el("span", "mu-lire rond", null, [I.ic("lire")])]);
         b.type = "button";
         b.addEventListener("click", I.unique(function () { var e = M.courant(); I.dire("Lecture : " + s.titre); return M.demander("musique_selection", { cle: s.cle, vers: e ? e.lecteur || e.genre : undefined }).then(function (x) { if (x.ok) { M.relire(); relirePlusTard(); } }); }));
         tete.appendChild(b);
       });
-      illustrer();
+      illustrer(moi);
     });
-    bloc(moi, "Écoutés récemment", "musique_liste", { type: "track", recents: true }, false, true, function (b, r) { fond = (r.elements.find(function (x) { return x.image; }) || {}).image; if (!r.recents) b.firstChild.textContent = "Titres"; illustrer(); });
+    bloc(moi, "Écoutés récemment", "musique_liste", { type: "track", recents: true }, false, true, function (b, r) { moi.fond = (r.elements.find(function (x) { return x.image; }) || {}).image; if (!r.recents) b.firstChild.textContent = "Titres"; illustrer(moi); });
   }
-  function illustrer() { var c = milieu.querySelector(".mu-fond"); if (c && fond) { c.dataset.demande = JSON.stringify({ image: fond }); P.peindre(milieu); } }
+  function illustrer(moi) { var c = moi.querySelector(".mu-fond"); if (c && moi.fond) { c.dataset.demande = JSON.stringify({ image: moi.fond }); P.peindre(moi); } }
   function radios(moi) {
     I.demander("musique_stations").then(function (r) {
-      if (moi !== tour) return;
+      if (moi.morte) return;
       var miennes = r.ok ? r.stations : [];
-      if (miennes.length) { var b = milieu.appendChild(el("section", "mu-bloc", null, [el("h3", null, "Vos stations"), grille(miennes, true)])); P.peindre(b); }
+      if (miennes.length) { var b = moi.appendChild(el("section", "mu-bloc", null, [el("h3", null, "Vos stations"), grille(miennes, true)])); P.peindre(b); }
       bloc(moi, "Radios", "musique_liste", { type: "radio" }, false, !miennes.length);
     });
   }
+  // Deux signes au moins ; champ vidé, l'onglet d'avant revient. Une réponse à une ancienne saisie tombe dans une vue abandonnée.
   function chercher(q) {
-    if (!q) { if (section === "recherche") ouvrir("ecouter"); return; }
-    var moi = neuve("recherche");
-    milieu.appendChild(I.rien("Recherche en cours"));
-    I.demander("musique_chercher", { q: q }).then(function (r) {
-      if (moi !== tour) return;
-      I.vider(milieu);
-      if (!r.ok) { milieu.appendChild(I.rien(MOTS[r.erreur] || I.ERREURS[r.erreur] || I.ERREURS.erreur)); return; }
-      [["titres", "Titres"], ["albums", "Albums"], ["artistes", "Artistes"], ["playlists", "Playlists"], ["podcasts", "Podcasts"], ["radios", "Radios"]].forEach(function (g) {
-        var l = r.trouve[g[0]]; if (l.length) milieu.appendChild(el("section", "mu-bloc", null, [el("h3", null, g[1]), g[0] === "titres" ? enListe(l.slice(0, 6)) : grille(l.slice(0, 8))]));
-      });
-      if (!milieu.firstChild) milieu.appendChild(I.rien("Aucun résultat"));
-      P.peindre(milieu);
-    });
+    if (!q) { if (section === "recherche" || pile.length) ouvrir(onglet); }
+    else if (q.length >= 2) recherche.lancer(q);
   }
-  function image(x, cote) { var v = el("span", "mu-vig", null, [I.ic({ radio: "radio", podcast: "micro", playlist: "grille", album: "disque" }[x.type] || "musique")]); if (x.image) v.appendChild(P.toile({ image: x.image }, cote, cote)); return v; }
-  function grille(l, stations) {
+  function image(x, cote) { var v = el("span", "mu-vig", null, [I.ic({ radio: "radio", podcast: "micro", podcast_episode: "micro", playlist: "grille", album: "disque", artist: "chanteur" }[x.type] || "musique")]); if (x.image) v.appendChild(P.toile({ image: x.image }, cote, cote)); return v; }
+  function grille(l, stations, sous) {
     return el("div", "mu-gr", null, l.map(function (x) {
-      var b = el("button", "mu-c", null, [image(x, 320), el("b", null, x.nom), el("span", null, x.artiste || x.album)]);
-      b.type = "button"; b.title = x.nom; b.addEventListener("click", function () { if (["album", "playlist", "artist"].indexOf(x.type) >= 0) contenu(x); else jouer(x); });
+      var b = el("button", "mu-c", null, [image(x, 320), el("b", null, x.nom), el("span", null, sous ? sous(x) || "" : x.artiste || x.album)]);
+      b.type = "button"; b.title = x.nom; b.addEventListener("click", function () { ouvrirElement(x); });
       if (x.type !== "radio") return b;
       var c = el("button", "mu-nu mu-sur" + (stations ? " on" : ""), null, [I.ic("coeur")]);
       c.type = "button"; c.title = stations ? "Retirer des stations" : "Ajouter aux stations"; c.setAttribute("aria-label", c.title + " : " + x.nom);
-      c.addEventListener("click", function () { M.demander("musique_station", stations ? { uri: x.uri, retirer: true } : { uri: x.uri, nom: x.nom, image: x.image || undefined }).then(function (r) { if (r.ok) ouvrir("radio"); }); });
+      c.addEventListener("click", function () { M.demander("musique_station", stations ? { uri: x.uri, retirer: true } : { uri: x.uri, nom: x.nom, image: x.image || undefined }).then(function (r) { if (!r.ok) return; if (section === "radio") ouvrir("radio"); else { c.classList.add("on"); I.dire("Ajouté : " + x.nom); } }); });
       return el("div", "mu-pose", null, [b, c]);
     }));
   }
-  function enListe(l) {
+  function enListe(l, sous) {
     return el("div", "mu-liste", null, l.map(function (x) {
-      var b = el("button", "mu-lig", null, [image(x, 96), el("div", "g", null, [el("b", null, x.nom), el("span", null, x.artiste)]), el("span", "chif dim", x.duree ? colonne.mmss(x.duree) : "")]);
+      var b = el("button", "mu-lig", null, [image(x, 96), el("div", "g", null, [el("b", null, x.nom), el("span", null, x.type === "podcast_episode" ? leJour(x.date) : sous ? sous(x) : x.artiste)]), el("span", "chif dim", x.duree ? colonne.mmss(x.duree) : "")]);
       b.type = "button"; b.addEventListener("click", function () { jouer(x); });
-      return el("div", "mu-pose ligne", null, [b, ajout("suite", "Lire ensuite", x, "next", "Lu ensuite : "), ajout("plus", "Ajouter à la suite", x, "add", "Ajouté : ")]);
+      var plus = ajout("plus", "Ajouter à la suite", x, "add", "Ajouté : "); plus.classList.add("mu-plus");
+      return el("div", "mu-pose ligne", null, [b, plus].concat(gestes(x)));
     }));
   }
+  // Ce qu'un titre propose toujours, là où il se montre ; un épisode n'a pas de mix.
+  function gestes(x) { return [ajout("suite", "Écouter après", x, "next", "Écouté après : "), x.type === "track" ? mix(function () { return x; }) : null]; }
+  // Le titre, puis des titres proches, sans fin. S'il joue déjà, seule la suite change.
+  function mix(quoi) {
+    var b = el("button", "mu-nu mu-mix", null, [I.ic("mix")]); b.type = "button"; b.title = "Mix"; if (quoi()) b.setAttribute("aria-label", "Mix : " + quoi().nom);
+    b.addEventListener("click", I.unique(function () {
+      var x = quoi(); if (!x) return null;
+      return M.agir("jouer", { uri: x.uri, type: "track", mix: true }).then(function (r) {
+        if (!r.ok) return;
+        if (r.encours) preparee = Date.now() + PREPARE_MS;
+        I.dire((r.encours ? "Liste en préparation : " : "Mix : ") + x.nom); M.relireFile(); relirePlusTard();
+      });
+    }));
+    return b;
+  }
+  M.mix = mix;
+  function leJour(d) { var x = /^(\d{4})-(\d\d)-(\d\d)$/.exec(d || ""); return x ? I.jour(+new Date(+x[1], x[2] - 1, +x[3])) : ""; }
   function ajout(icone, dit, x, mode, mot) {
     var b = el("button", "mu-nu", null, [I.ic(icone)]); b.type = "button"; b.title = dit; b.setAttribute("aria-label", dit + " : " + x.nom);
     b.addEventListener("click", function () { M.agir("jouer", { uri: x.uri, type: x.type, mode: mode }).then(function (r) { if (r.ok) { I.dire(mot + x.nom); M.relireFile(); } }); });
     return b;
   }
-  function jouer(x) { M.agir("jouer", { uri: x.uri, type: x.type }).then(function (r) { if (r.ok) { I.dire("Lecture : " + x.nom); relirePlusTard(); } }); }
-  function contenu(x) {
-    var avant = section, q = champ.value.trim(), moi = neuve(section), e = M.courant();
-    retour = function () { if (avant === "recherche" && q) chercher(q); else ouvrir(avant); };
-    var b = I.bouton("", "", retour, "gauche"); b.title = "Revenir"; b.setAttribute("aria-label", "Revenir");
-    milieu.appendChild(el("div", "mu-album", null, [b, image(x, 240), el("div", "g", null, [el("h3", null, x.nom), el("span", null, x.artiste)]), I.bouton("Lire", "mu-violet", function () { jouer(x); }, "lire")]));
-    bloc(moi, "Titres", "musique_contenu", { uri: x.uri, type: x.type, lecteur: !M.vue.ancien && e && e.lecteur || undefined }, true, true);
-    P.peindre(milieu);
+  // `encours` : la liste se prépare, la musique partira seule ; l'état est relu de près jusque-là.
+  function jouer(x) {
+    return M.agir("jouer", { uri: x.uri, type: x.type, mode: x.type === "artist" ? "replace" : undefined }).then(function (r) {
+      if (!r.ok) return r;
+      if (r.encours) preparee = Date.now() + PREPARE_MS;
+      I.dire((r.encours ? "Liste en préparation : " : "Lecture : ") + x.nom); relirePlusTard();
+      return r;
+    });
+  }
+  // Une longue liste : le site dit « encours » tant que Music Assistant la lit ; elle est redemandée, 90 s au plus, sans jamais
+  // annoncer une panne (`dire` reçoit le mot à montrer). La fenêtre cachée ne demande plus : elle attend d'être revue.
+  function dormir(moi) { return new Promise(function (ok) { setTimeout(ok, ENCORE_MS); }).then(function () { return !moi.morte && !visible() ? dormir(moi) : null; }); }
+  function lireContenu(moi, d, dire) {
+    var fois = ENCORE_MAX;
+    return I.demander("musique_contenu", d).then(function suite(r) {
+      if (moi.morte || !r.ok || !r.encours) return r;
+      if (--fois <= 0) return { ok: false, erreur: "encours" };
+      dire("Longue liste en chargement");
+      return dormir(moi).then(function () { return !moi.morte ? I.demander("musique_contenu", d).then(suite) : r; });
+    });
+  }
+  function contenu(x, place) {
+    var moi = neuve(section, place || "dessus"), e = M.courant(), episodes = x.type === "podcast", n = 0, vus = {};
+    moi.appendChild(el("div", "mu-album", null, [revenir(), image(x, 240), el("div", "g", null, [el("h3", null, x.nom), el("span", null, x.artiste)]), I.bouton("Lire", "mu-violet", function () { jouer(x); }, "lire")]));
+    var liste = moi.appendChild(el("section", "mu-bloc", null, [el("h3", null, episodes ? "Épisodes" : "Titres"), I.rien("Chargement")]));
+    P.peindre(moi);
+    function lire(depuis, dire) { return lireContenu(moi, { uri: x.uri, type: x.type, lecteur: !M.vue.ancien && e && e.lecteur || undefined, depuis: depuis || undefined }, dire); }
+    function remplacer(corps) { liste.replaceChild(corps, liste.lastChild); P.peindre(liste); }
+    lire(0, function (mot) { liste.lastChild.textContent = mot; }).then(function (r) {
+      if (moi.morte) return;
+      if (!r.ok) remplacer(r.erreur === "sans_episodes" ? I.rien(phrase(r)) : panne(r, function () { contenu(x, "ici"); }));
+      else if (!r.elements.length) remplacer(I.rien(episodes ? "Aucun épisode" : "Aucun élément"));
+      else { remplacer(enListe(neufs(r.elements))); laSuite(r); }
+    });
+    // Un épisode illisible décale les rangs du site : le même peut revenir dans la suite. (Une playlist, elle, peut répéter un titre.)
+    function neufs(l) { if (episodes) l = l.filter(function (y) { var deja = vus["_" + y.uri]; vus["_" + y.uri] = true; return !deja; }); n += l.length; return l; }
+    // Le reste de la liste, 200 à la fois, à la demande.
+    function laSuite(r) {
+      if (r.suite === null || r.suite === undefined) return;
+      var compte = n + " sur " + r.total, dit = el("span", "dim", compte);
+      var bas = moi.appendChild(el("div", "mu-suite", null, [I.bouton("Afficher la suite", "", I.unique(function () {
+        return lire(r.suite, function (mot) { dit.textContent = mot; }).then(function (s) {
+          if (moi.morte) return;
+          if (!s.ok) { erreur(s); dit.textContent = compte; return; }
+          bas.remove();
+          var l = neufs(s.elements), plus = enListe(l);
+          if (!l.length) return;
+          while (plus.firstChild) liste.lastChild.appendChild(plus.firstChild);
+          P.peindre(liste); laSuite(s);
+        });
+      })), dit]));
+    }
   }
 
   // Aucune minuterie quand la fenêtre ne se voit pas, aucun dessin quand la musique se tait.
@@ -245,6 +320,6 @@
   I.page({
     charger: function () { if (!racine || !racine.isConnected) construire(); M.relire(); },
     chercher: function () { champ.focus(); champ.select(); },
-    fermer: function () { if (racine.classList.contains("ouverte")) racine.classList.remove("ouverte"); else if (champ.value) ouvrir("ecouter"); else if (retour) retour(); },
+    fermer: function () { if (racine.classList.contains("ouverte")) racine.classList.remove("ouverte"); else if (!retour() && champ.value) ouvrir(onglet); },
   });
 })();

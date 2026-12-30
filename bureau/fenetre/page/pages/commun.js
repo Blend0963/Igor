@@ -22,6 +22,8 @@
     aleatoire: "M3 7h3.500c5 0 6 10 11 10H21M3 17h3.500c1.800 0 3-1.300 4-3M13.500 10c1-1.800 2.200-3 4-3H21M18 4l3 3-3 3M18 14l3 3-3 3",
     repeter: "M4 11V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H4M7 21l-3-3 3-3",
     coeur: "M12 20S4 15 4 9.500A4.300 4.300 0 0 1 12 7.300A4.300 4.300 0 0 1 20 9.500C20 15 12 20 12 20z",
+    mix: "M7 8.500c-2 0-3.500 1.600-3.500 3.500s1.500 3.500 3.500 3.500c3.500 0 6.500-7 10-7 2 0 3.500 1.600 3.500 3.500s-1.500 3.500-3.500 3.500c-3.500 0-6.500-7-10-7z",
+    chanteur: "M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0zM4.500 20.500c.5-4 3.500-6 7.500-6s7 2 7.500 6",
     disque: "M3.500 12a8.500 8.500 0 1 0 17 0a8.500 8.500 0 1 0-17 0zM10 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0z", grille: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
     radio: "M4 9h16v11H4zM7 9l10-5M8 14.500a2 2 0 1 0 4 0a2 2 0 1 0-4 0zM16 13v3", mobile: "M7 3h10v18H7zM11 18h2", voiture: "M4 16v-4l2-5h12l2 5v4zM4 12h16M6 16v2.500M18 16v2.500",
     pc: "M4 5h16v11H4zM2 19.500h20", enceinte: "M6 3h12v18H6zM9 14.500a3 3 0 1 0 6 0a3 3 0 1 0-6 0zM11.500 7h1", paroles: "M4 6h16M4 11h10M4 16h13M4 21h7",
@@ -366,5 +368,18 @@
       return b;
     },
   };
+  // Les fondus de ce qui défile, mesurés : en haut dès qu'on a défilé, en bas tant qu'il reste une suite. Le défilement lié d'une
+  // animation CSS (la fenêtre Maison) restait parfois sur un état périmé quand une vue en remplaçait une autre.
+  var ZONES = ".defile, .msgs, div.note-corps, .g-titres, #menu, #colonne", FONDU = 34, prevu = false;
+  function border(d) {
+    var reste = d.scrollHeight - d.clientHeight - d.scrollTop, y = d.scrollTop, bas = parseFloat(getComputedStyle(d).getPropertyValue("--fondu-bas")) || FONDU;
+    [["--bord-haut", Math.min(FONDU, y)], ["--bord-bas", reste < 1 ? 0 : Math.min(bas, reste)]].forEach(function (x) { var v = Math.max(0, Math.round(x[1])) + "px"; if (d.style.getPropertyValue(x[0]) !== v) d.style.setProperty(x[0], v); });
+  }
+  function toutBorder() { prevu = false; document.querySelectorAll(ZONES).forEach(border); }
+  function prevoir() { if (!prevu) { prevu = true; requestAnimationFrame(toutBorder); } }
+  document.documentElement.classList.add("bords-mesures");
+  document.addEventListener("scroll", function (ev) { if (ev.target.matches && ev.target.matches(ZONES)) border(ev.target); }, { capture: true, passive: true });
+  window.addEventListener("resize", prevoir);
+  new MutationObserver(prevoir).observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class", "hidden"] });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", demarrer); else setTimeout(demarrer, 0);
 })();

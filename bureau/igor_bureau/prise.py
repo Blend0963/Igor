@@ -106,7 +106,7 @@ from .config import preparer_dossier
 
 LIGNE_MAX = 16 * 1024
 LIGNE_HOMELAB_MAX = 192 * 1024       # la prise de la fenêtre « Homelab » seulement : une question à Igor peut porter trois sorties du terminal (terminal.py)
-CLIENTS_MAX = 8
+CLIENTS_MAX = 12
 DELAI_LECTURE_S = 5
 
 

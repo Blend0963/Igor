@@ -1,11 +1,15 @@
 """La musique partout, vue du service : la vue réduite, les gestes, la file, les touches, l'écran verrouillé. Faux site."""
 import json
 import stat
+import sys
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "fenetre"))
+from igor_fenetre.pont import DELAI_S  # noqa: E402
 from igor_bureau.client import SiteErreur
 from igor_bureau.pages import musique
 from igor_bureau.partout import ANCIEN_S, partout_propre
@@ -182,6 +186,118 @@ def test_bibliotheque_recherche_et_stations(b):
     assert b.c("musique", "musique_station", uri="radiobrowser://radio/1", retirer=True)["ok"] and b.c("musique", "musique_station", uri="radiobrowser://radio/1", nom="Onde claire")["ok"]
 
 
+def test_une_longue_liste_se_lit_par_morceaux(b):
+    route = "/site/app/musique/lecteur/contenu"
+    d = {"uri": "library://playlist/1", "type": "playlist"}
+    b.pose("GET", route, {"titre": "Route", "elements": titres(199) + [{**TITRE, "uri": "http://x"}], "total": 450})
+    r = b.c("musique", "musique_contenu", **d)
+    assert len(r["elements"]) == 199 and r["total"] == 450 and r["suite"] == 200 and "encours" not in r      # le rang du site, pas le compte gardé
+    b.pose("GET", route, {"titre": "Route", "elements": titres(50), "total": 450})
+    assert b.c("musique", "musique_contenu", **d, depuis=400)["suite"] is None and b.parti()[-1][1].endswith("&depuis=400")
+    b.pose("GET", route, {"titre": "", "elements": [], "total": 0, "encours": True})
+    r = b.c("musique", "musique_contenu", **d)
+    assert r["ok"] and r["encours"] is True and r["elements"] == [] and r["suite"] is None
+    for faux in (-1, 1.5, "200", 200_000):
+        assert b.c("musique", "musique_contenu", **d, depuis=faux) == {"ok": False, "erreur": "requete_invalide"}
+
+
+def test_le_site_a_le_temps_de_lire_une_longue_liste(b):
+    """20 secondes ne suffisaient pas : le service tenait le site pour absent (« Igor est hors ligne », partout sur le bureau)."""
+    assert 30 <= musique.DELAI_LISTE_S < DELAI_S
+    delais = []
+    page = b.site.page
+    b.site.page = lambda m, chemin, corps=None, maxi=0, delai=None: delais.append((chemin.split("?")[0].rsplit("/", 1)[1], delai)) or page(m, chemin, corps, maxi)
+    b.pose("GET", "/site/app/musique/lecteur/contenu", {})
+    b.c("musique", "musique_contenu", uri="library://album/1", type="album")
+    assert ("contenu", musique.DELAI_LISTE_S) in delais
+
+
+def test_un_podcast_et_ses_episodes(b):
+    route = "/site/app/musique/lecteur/contenu"
+    e = {"uri": "deezer--a://podcast_episode/7", "type": "podcast_episode", "nom": "Le phare", "duree": 1800}
+    b.pose("GET", route, {"titre": "Le grand large", "total": 3, "elements": [{**e, "date": "2026-12-28"}, {**e, "date": "hier"}, {**e, "date": "2026-13-99"}]})
+    r = b.c("musique", "musique_contenu", uri="library://podcast/1", type="podcast")
+    assert [x["date"] for x in r["elements"]] == ["2026-12-28", None, None] and r["elements"][0]["duree"] == 1800
+    b.pose("GET", route, SiteErreur(404, {"error": "sans_episodes"}))
+    assert b.c("musique", "musique_contenu", uri="library://podcast/1", type="podcast") == {"ok": False, "erreur": "sans_episodes"}
+    b.pose("GET", route, SiteErreur(404, {"error": "introuvable"}))
+    assert b.c("musique", "musique_contenu", uri="library://podcast/1", type="podcast")["erreur"] == "introuvable"
+    assert b.c("musique", "musique_agir", lecteur=SALON, geste="jouer", uri=e["uri"], type="podcast_episode") == {"ok": True}
+    assert b.agis[-1] == ("jouer", {"lecteur": SALON, "uri": e["uri"], "type": "podcast_episode"})
+
+
+def test_jouer_une_liste_qui_se_prepare(b):
+    d = {"lecteur": SALON, "geste": "jouer", "uri": "library://playlist/1", "type": "playlist"}
+    b.site.musique_agir = lambda route, corps: {"ok": True, "encours": True}
+    assert b.c("musique", "musique_agir", **d) == {"ok": True, "encours": True}
+
+    def refuse(mot):
+        def f(route, corps):
+            raise SiteErreur(409, {"error": mot})
+        return f
+    b.site.musique_agir = refuse("encours")
+    assert b.c("musique", "musique_agir", **d) == {"ok": False, "erreur": "encours"}
+    b.site.musique_agir = refuse("bizarre")
+    assert b.c("musique", "musique_agir", **d) == {"ok": False, "erreur": "conflit"}
+
+
+def test_un_mix_part_d_un_titre_et_de_lui_seul(b):
+    d = {"lecteur": SALON, "geste": "jouer", "uri": "library://track/1", "type": "track", "mix": True}
+    assert b.c("musique", "musique_agir", **d) == {"ok": True}
+    assert b.agis[-1] == ("jouer", {"lecteur": SALON, "uri": "library://track/1", "type": "track", "mix": True})
+    n = len(b.agis)
+    for faux in ({"mode": "next"}, {"mode": "replace"}, {"mix": False}, {"mix": 1}, {"mix": "true"}, {"uri": "library://album/1", "type": "album"}, {"uri": None}):
+        assert b.c("musique", "musique_agir", **{**d, **faux}) == {"ok": False, "erreur": "requete_invalide"}
+    assert len(b.agis) == n
+
+
+def test_la_recherche_groupee(b):
+    route = "/site/app/musique/lecteur/chercher"
+    artiste = {"uri": "deezer--a://artist/4", "type": "artist", "nom": "Camille Untel"}
+    b.pose("GET", route, {"titres": titres(8), "artistes": [artiste], "premier": artiste, "meilleurs": titres(9)})
+    r = b.c("musique", "musique_chercher", q="camille")["trouve"]
+    assert r["premier"]["nom"] == "Camille Untel" and len(r["meilleurs"]) == 5 and len(r["titres"]) == 8
+    b.pose("GET", route, {"titres": titres(1), "premier": {**artiste, "uri": "http://x"}, "meilleurs": 3})
+    r = b.c("musique", "musique_chercher", q="camille")["trouve"]
+    assert r["premier"] is None and r["meilleurs"] == []
+
+
+def test_la_page_d_un_artiste(b):
+    route, d = "/site/app/musique/lecteur/artiste", {"uri": "deezer--a://artist/4", "nom": "Camille Untel"}
+    album = {"uri": "deezer--a://album/1", "type": "album", "nom": "Nationale 12"}
+    b.pose("GET", route, {**d, "image": "a" * 16, "meilleurs": titres(60), "albums": [{**album, "annee": "2026"}, {**album, "annee": "vers 2020"}], "apparitions": "x", "adresse": "http://x"})
+    r = b.c("musique", "musique_artiste", **d)["artiste"]
+    assert r["nom"] == "Camille Untel" and r["image"] == "a" * 16 and len(r["meilleurs"]) == 50
+    assert [x["annee"] for x in r["albums"]] == ["2026", None] and r["singles"] == r["apparitions"] == r["proches"] == [] and "adresse" not in r
+    assert b.parti()[-1][1] == route + "?uri=deezer--a%3A%2F%2Fartist%2F4&nom=Camille+Untel"
+    b.pose("GET", route, SiteErreur(404, {"error": "introuvable"}))
+    assert b.c("musique", "musique_artiste", **d) == {"ok": False, "erreur": "introuvable"}
+    n = len(b.parti())
+    for faux in ({"uri": d["uri"]}, {**d, "uri": "library://album/1"}, {**d, "nom": ""}, {**d, "x": 1}):
+        assert b.c("musique", "musique_artiste", **faux) == {"ok": False, "erreur": "requete_invalide"}
+    assert len(b.parti()) == n
+
+
+def test_un_artiste_encore_en_lecture(b):
+    b.pose("GET", "/site/app/musique/lecteur/artiste", {"nom": "Camille Untel", "albums": [{"uri": "library://album/1", "type": "album", "nom": "Nationale 12"}], "encours": True})
+    r = b.c("musique", "musique_artiste", uri="library://artist/4", nom="Camille Untel")
+    assert r["encours"] is True and len(r["artiste"]["albums"]) == 1
+
+
+def test_a_propos_d_un_artiste(b):
+    route, d = "/site/app/musique/lecteur/apropos", {"uri": "deezer--a://artist/4", "nom": "Camille Untel"}
+    b.pose("GET", route, {"texte": "Une artiste.\nUn album.\x1b[2J" + "x" * 5000, "source": "Wikipédia"})
+    r = b.c("musique", "musique_apropos", **d)
+    assert r["texte"].startswith("Une artiste.\nUn album.") and len(r["texte"]) <= 4000 and "\x1b" not in r["texte"] and r["source"] == "Wikipédia"
+    b.pose("GET", route, {})
+    assert b.c("musique", "musique_apropos", **d) == {"ok": True, "texte": "", "source": ""}
+
+
+def test_lire_un_artiste_remplace_la_suite(b):
+    d = {"lecteur": SALON, "geste": "jouer", "uri": "deezer--a://artist/4", "type": "artist", "mode": "replace"}
+    assert b.c("musique", "musique_agir", **d)["ok"] and b.agis[-1][1]["mode"] == "replace"
+
+
 def test_les_touches_suivent_la_musique_meme_ecran_verrouille(b):
     b.session = "verrouille"
     assert b.bureau.commander({"commande": "musique_touche", "geste": "suivant"}, None) == {"ok": True}
@@ -218,11 +334,67 @@ def test_l_ecran_verrouille_montre_le_titre_puis_s_efface(b):
     b.temps = 9
     p.tic(True)
     assert len(b.images) == 1                       # la même pochette n'est lue qu'une fois
-    p.tic(False)
-    assert not b.dossier.exists()
-    b.temps = 100
     b.pose("GET", RACINE, SiteErreur(0))
+    b.temps = 100
     p.tic(True)
+    assert not b.dossier.exists()
+
+
+def test_au_verrouillage_tout_est_deja_la(b):
+    """Écran ouvert, d'après la lecture de la barre : le titre et la pochette sont prêts avant hyprlock ; aucune demande de plus au site."""
+    p = b.bureau.partout
+    p.a_part = lambda f: f()
+    p.tic(False)
+    assert b.parti() == [] and not b.dossier.exists()
+    b.c("musique", "musique")
+    n = len(b.parti())
+    p.tic(False)
+    p.tic(False)
+    assert (b.dossier / "titre").read_text().startswith("Les heures bleues") and (b.dossier / "pochette-abcd1234.jpg").read_bytes() == JPEG
+    assert stat.S_IMODE((b.dossier / "titre").stat().st_mode) == 0o600 and len(b.parti()) == n and len(b.images) == 1
+    p.perimer()                                     # un geste : ce qui est montré reste, jusqu'à la lecture suivante
+    p.tic(False)
+    assert (b.dossier / "titre").exists()
+    b.temps = 10
+    p.tic(True)
+    p.tic(False)
+    assert (b.dossier / "titre").exists() and len(b.images) == 1
+    b.pose("GET", RACINE, {**VUE, "joue": None})
+    b.temps = 20
+    b.c("musique", "musique")
+    p.tic(False)
+    assert not b.dossier.exists()                   # la musique s'arrête : plus aucun fichier
+
+
+@pytest.mark.parametrize("verrouille", [True, False])
+def test_une_pochette_manquee_est_redemandee_sans_insister(b, verrouille):
+    p, demandes, prete = b.bureau.partout, [], []
+    p.a_part = lambda f: f()
+
+    def pochette(*a):
+        demandes.append(b.temps)
+        if not prete:
+            raise SiteErreur(502, {"error": "injoignable"})
+        return JPEG
+    p.pochette = pochette
+    for b.temps in range(0, 60, 5):
+        if b.temps == 30:
+            prete.append(1)
+        b.c("musique", "musique")
+        p.tic(verrouille)
+        assert (b.dossier / "titre").exists()
+    assert 2 <= len(demandes) <= 4 and all(10 <= y - x <= 30 for x, y in zip(demandes, demandes[1:]))
+    assert (b.dossier / "pochette-abcd1234.jpg").read_bytes() == JPEG
+
+
+def test_sans_lecture_recente_les_fichiers_s_effacent(b):
+    p = b.bureau.partout
+    p.a_part = lambda f: f()
+    b.c("musique", "musique")
+    p.tic(False)
+    assert b.dossier.exists()
+    b.temps = 200
+    p.tic(False)
     assert not b.dossier.exists()
 
 
@@ -249,3 +421,13 @@ def test_un_geste_que_music_assistant_finit_seul_ou_qu_un_plus_recent_remplace(b
         assert b.c("musique", commande, **arguments) == {"ok": False, "erreur": mot}
     b.pose("POST", RACINE + route, SiteErreur(409, {"error": HOSTILE}))
     assert HOSTILE not in json.dumps(b.c("musique", commande, **arguments))
+
+
+def test_music_assistant_en_panne_n_est_pas_igor_hors_ligne(b):
+    """Une longue liste faisait échouer Music Assistant : le site le dit (502 « injoignable »), et le PC annonçait « Igor est hors ligne »."""
+    route = "/site/app/musique/lecteur/contenu"
+    d = {"uri": "library://playlist/1", "type": "playlist"}
+    for reponse, dit in ((SiteErreur(502, {"error": "injoignable"}), "ma_hors_ligne"), (SiteErreur(503, {"error": "non_reglee"}), "non_regle"),
+                         (SiteErreur(502, {}), "igor_indisponible"), (SiteErreur(0), "hors_ligne")):
+        b.pose("GET", route, reponse)
+        assert b.c("musique", "musique_contenu", **d) == {"ok": False, "erreur": dit}

@@ -1,14 +1,15 @@
 // Les images de la page « Musique » : elles arrivent par le pont, en octets (jamais une adresse), et sont dessinées dans un
-// canvas. Rien n'est gardé hors de la mémoire de la page. Deux demandes à la fois au plus : les gestes gardent leur place.
+// canvas. Rien n'est gardé hors de la mémoire de la page. Quatre demandes à la fois au plus : les gestes gardent leur place. Une
+// image n'est demandée que si elle est à l'écran, ou tout près ; si elle manque, elle est redemandée une fois, un peu plus tard.
 //   toile(demande, côté, classe) : un canvas ; peindre(boite) : demande et peint ceux qui attendent ; couleur(canvas) : [r, v, b].
 window.IgorPochettes = function (I) {
   "use strict";
-  var GENRES = ["image/jpeg", "image/png", "image/webp"], GARDEES = 120, garde = new Map(), attente = [], partis = 0;
+  var GENRES = ["image/jpeg", "image/png", "image/webp"], GARDEES = 120, A_LA_FOIS = 4, REDEMANDER_MS = 3000, garde = new Map(), attente = [], partis = 0;
+  var LACHEE = { ok: false, erreur: "lachee" };
   function suivant() {
-    if (partis >= 2 || !attente.length) return;
-    var x = attente.shift(); partis++;
-    I.demander("musique_image", x.d).then(function (r) { partis--; x.ok(r); suivant(); });
+    while (partis < A_LA_FOIS && attente.length) partir(attente.shift());
   }
+  function partir(x) { partis++; I.demander("musique_image", x.d).then(function (r) { partis--; x.ok(r); suivant(); }); }
   function demander(d) { return new Promise(function (ok) { attente.push({ d: d, ok: ok }); suivant(); }); }
   function lire(r) {
     if (!r || r.ok !== true || GENRES.indexOf(r.type) < 0 || typeof r.image !== "string" || r.image.length > 1500000) return Promise.resolve(null);
@@ -28,14 +29,23 @@ window.IgorPochettes = function (I) {
     if (demande) c.dataset.demande = JSON.stringify(demande);
     return c;
   }
+  var vues = new IntersectionObserver(function (l) { l.forEach(function (x) { if (x.isIntersecting) { vues.unobserve(x.target); aller(x.target, 0); } }); }, { rootMargin: "300px" });
   function peindre(boite) {
     boite.querySelectorAll("canvas[data-demande]").forEach(function (c) {
       var cle = c.dataset.demande;
       if (c.demandee === cle) return;
       c.demandee = cle;
-      if (garde.has(cle)) { dessiner(c, garde.get(cle)); return; }
-      demander(JSON.parse(cle)).then(lire).then(function (b) {
-        if (!b) return;
+      if (garde.has(cle)) dessiner(c, garde.get(cle)); else { vues.unobserve(c); vues.observe(c); }
+    });
+  }
+  // `essai` : 1 après un premier échec (le site prépare parfois l'image).
+  function aller(c, essai) {
+    var cle = c.dataset.demande;
+    if (garde.has(cle)) { dessiner(c, garde.get(cle)); return; }
+    demander(JSON.parse(cle)).then(function (r) {
+      if (r === LACHEE) { c.demandee = ""; if (c.isConnected) peindre(c.parentNode); return; }
+      return lire(r).then(function (b) {
+        if (!b) { if (!essai) setTimeout(function () { if (c.dataset.demande !== cle) return; if (c.isConnected) aller(c, 1); else c.demandee = ""; }, REDEMANDER_MS); return; }
         if (garde.has(cle)) garde.get(cle).close();
         garde.set(cle, b);
         if (garde.size > GARDEES) { var vieille = garde.keys().next().value; garde.get(vieille).close(); garde.delete(vieille); }
@@ -43,8 +53,8 @@ window.IgorPochettes = function (I) {
       });
     });
   }
-  // La page change de liste : les images qui attendaient leur tour ne partent plus.
-  function lacher() { attente.splice(0).forEach(function (x) { x.ok(null); }); }
+  // La page change de liste : les images qui attendaient leur tour ne partent plus, sauf celles qui se voient encore (la lecture).
+  function lacher() { setTimeout(function () { attente.splice(0).forEach(function (x) { x.ok(LACHEE); }); }, 0); }
   // La couleur vive de la pochette, ramenée à une clarté moyenne : elle teinte le halo, jamais un texte.
   function couleur(c) {
     var o = document.createElement("canvas"), y = o.getContext("2d", { willReadFrequently: true }), d;

@@ -68,7 +68,9 @@ h1 { font-weight: 400; font-size: 29px; line-height: 1.2; margin: 0; }
    arrive. Tout ce qui défile s'efface dans ses bords au lieu d'être coupé net (rien ne s'efface quand tout tient). */
 @property --bord-haut { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --bord-bas { syntax: "<length>"; inherits: false; initial-value: 0px; }
-@keyframes bords { 0% { --bord-haut: 0px; --bord-bas: 34px; } 12%, 88% { --bord-haut: 34px; --bord-bas: 34px; } 100% { --bord-haut: 34px; --bord-bas: 0px; } }
+/* Le fondu suit les pixels défilés, pas une part de la liste : une longue liste s'efface dès les premiers, comme une courte. */
+@keyframes bord-haut { from { --bord-haut: 0px; } to { --bord-haut: 34px; } }
+@keyframes bord-bas { from { --bord-bas: var(--fondu-bas, 34px); } to { --bord-bas: 0px; } }
 @keyframes arrive { from { opacity: 0; transform: translateY(14px); } }
 .b, .pg, .seg button, .inter { transition: transform .16s cubic-bezier(.2, .7, .2, 1), background-color .2s, color .2s, filter .2s, opacity .2s; }
 .pg .ic { transition: transform .2s cubic-bezier(.2, .7, .2, 1), color .2s; }
@@ -86,11 +88,13 @@ h1 { font-weight: 400; font-size: 29px; line-height: 1.2; margin: 0; }
   mask-image: linear-gradient(to right, transparent, #000 var(--bord-haut), #000 calc(100% - var(--bord-bas)), transparent);
 }
 @supports (animation-timeline: scroll(self)) {
-  .defile, .msgs, div.note-corps, .g-titres, #menu, #colonne { animation: bords linear both; animation-timeline: scroll(self); }
-  #pieces, #gestes { animation: bords linear both; animation-timeline: scroll(self inline); }
+  .defile, .msgs, div.note-corps, .g-titres, #menu, #colonne { animation: bord-haut linear both, bord-bas linear both; animation-timeline: scroll(self); animation-range: 0px 34px, calc(100% - var(--fondu-bas, 34px)) 100%; }
+  #pieces, #gestes { animation: bord-haut linear both, bord-bas linear both; animation-timeline: scroll(self inline); animation-range: 0px 34px, calc(100% - var(--fondu-bas, 34px)) 100%; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
 /* ===== fin du mouvement ===== */
+/* Ici, commun.js mesure les bords : l'animation l'emporterait sur lui. */
+.bords-mesures :is(.defile, .msgs, .g-titres), .bords-mesures div.note-corps, .bords-mesures #menu, .bords-mesures #colonne { animation: none; }
 #cadre { animation: arrive .3s cubic-bezier(.2, .7, .2, 1); }      /* une page qui s'ouvre */
 
 body { background: var(--fond); color: var(--texte); font: 400 15px/1.3 var(--police); display: flex; overflow: hidden; user-select: none; -webkit-user-select: none; cursor: default; }

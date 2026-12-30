@@ -7,7 +7,6 @@ import qs.services
 Item {
     id: barres
     property int nombre: 4
-    property bool large: false
     property color bas: Theme.violetSombre
     property color haut: "#d9c6f8"
     property real pleine: 0.6             // la part de la barre dans sa place
@@ -24,7 +23,7 @@ Item {
             readonly property real place: barres.width / barres.nombre
             x: index * place + (place - width) / 2
             width: Math.max(1.5, place * barres.pleine)
-            height: Math.max(width, barres.height * Spectre.hauteur(index, barres.nombre, barres.large))
+            height: Math.max(width, barres.height * Spectre.hauteur(index, barres.nombre))
             y: barres.height - height
             radius: Math.min(width / 2, 4)
             antialiasing: true

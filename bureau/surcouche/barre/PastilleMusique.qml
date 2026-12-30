@@ -2,7 +2,6 @@ import QtQuick
 import qs
 import qs.composants
 import qs.services
-import "../services/musique.js" as Regles
 
 // Ce qui joue, dans la barre : la pochette, quatre barres de spectre, le titre. Absente sans musique. Clic du milieu : pause ; molette : rien.
 Item {
@@ -22,25 +21,6 @@ Item {
     clip: _ouverte < 1
 
     Matiere { anchors.fill: parent; genre: "rien"; rayon: 15; survol: zone.containsMouse || Musique.ouverte }
-    // La couleur de la pochette, lue une fois par image sur quelques pixels cachés derrière elle.
-    Canvas {
-        id: lecture
-        x: 8; y: 8; width: 12; height: 12
-        renderTarget: Canvas.Image
-        renderStrategy: Canvas.Immediate
-        property string source: Musique.pochette
-        property string chargee: ""
-        onSourceChanged: { if (chargee !== "") unloadImage(chargee); chargee = ""; if (source !== "") { chargee = source; loadImage(source); requestPaint(); } }
-        onAvailableChanged: requestPaint()
-        onImageLoaded: requestPaint()
-        onPaint: {
-            if (chargee === "" || !isImageLoaded(chargee)) return;
-            var c = getContext("2d");
-            c.drawImage(chargee, 0, 0, 12, 12);
-            var v = Regles.couleur(c.getImageData(0, 0, 12, 12).data);
-            Musique.couleur = Qt.rgba(v[0] / 255, v[1] / 255, v[2] / 255, 1);
-        }
-    }
     Row {
         id: rang
         x: 4
