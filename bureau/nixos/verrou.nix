@@ -11,6 +11,8 @@ let
   hyprctl = "${config.programs.hyprland.package}/bin/hyprctl";
   systemctl = "${config.systemd.package}/bin/systemctl";
   loginctl = "${config.systemd.package}/bin/loginctl";
+  musique = "${cfg.outils.verrouMusique}/bin/igor-musique-verrou";
+  touche = "${cfg.outils.toucheMusique}/bin/igor-musique-touche verrou";
   ligne = "${cfg.outils.ligneVerrou}/bin/igor-ligne-verrou";
 
   # Le fond d'écran d'Igor, celui que la surcouche pose sur le bureau : la même image pour tous, rien de vous. Elle est
@@ -18,6 +20,11 @@ let
   relief = ../surcouche/fond/relief.jpg;
   fond = lib.optionalString (builtins.pathExists relief)
     "path = ${builtins.path { path = relief; name = "igor-relief.jpg"; }}";
+  # Avec la musique : la pochette, floue et assombrie, puis de nouveau ce fond-ci (nixos/musique/igor-musique-verrou.sh).
+  fondMusique = lib.optionalString (builtins.pathExists relief) ''
+    reload_time = 4
+      reload_cmd = ${musique} fond ${builtins.path { path = relief; name = "igor-relief.jpg"; }}
+      crossfade_time = 1.0'';
 
   # --- hyprlock : l'heure, la date, le champ du mot de passe (croquis 227) ---
   # hyprlock compte en pixels de l'écran, sans tenir compte de son échelle : à 200 %, tout serait deux fois trop petit. Il y a
@@ -42,6 +49,62 @@ let
         ${lib.optionalString (clic != null) "onclick = ${clic}"}
       }
     '';
+    # --- la musique (croquis 239) : le titre, la pochette, trois commandes, tant qu'il y en a ---
+    # hyprlock ne parle ni au service ni au réseau : il relit toutes les 4 secondes ce que « igor-musique-verrou » lui montre,
+    # et un bouton n'est que la touche multimédia correspondante. Sans musique : images transparentes, textes vides, boutons
+    # sans effet. Rien de tout cela ne touche au mot de passe, ni à l'empreinte.
+    bas = -238;
+    image = { quoi, repos, cote, x, y, rond ? 0, plan }: ''
+      image {
+        monitor =
+        path = ${lesPieces}/${repos}.png
+        reload_time = 4
+        reload_cmd = ${musique} ${quoi}
+        size = ${n cote}
+        rounding = ${n rond}
+        border_size = 0
+        position = ${n x}, ${n y}
+        halign = center
+        valign = center
+        zindex = ${toString plan}
+      }
+    '';
+    texte = { quoi, couleur, taille, y }: ''
+      label {
+        monitor =
+        text = cmd[update:4000] ${musique} ${quoi}
+        color = ${couleur}
+        font_size = ${n taille}
+        font_family = Barlow
+        position = ${n 74}, ${n y}
+        halign = center
+        valign = center
+        zindex = 3
+      }
+    '';
+    bouton = { geste, cote, x }: ''
+      shape {
+        monitor =
+        size = ${n cote}, ${n cote}
+        rounding = -1
+        color = rgba(00000000)
+        border_size = 0
+        position = ${n x}, ${n (bas - 36)}
+        halign = center
+        valign = center
+        zindex = 4
+        onclick = ${touche} ${geste}
+      }
+    '';
+    laMusique = lib.optionalString (builtins.pathExists (pieces + "/vide.png")) (
+      image { quoi = "carte"; repos = "vide"; cote = 220; x = 0; y = bas; plan = 1; }
+      + image { quoi = "pochette"; repos = "vide"; cote = 120; x = -198; y = bas; rond = 22; plan = 2; }
+      + texte { quoi = "titre"; couleur = "$clair"; taille = 16.5; y = bas + 48; }
+      + texte { quoi = "artiste"; couleur = "$terne"; taille = 11.25; y = bas + 20; }
+      + bouton { geste = "precedent"; cote = 42; x = 3; }
+      + bouton { geste = "basculer"; cote = 56; x = 74; }
+      + bouton { geste = "suivant"; cote = 42; x = 145; }
+    );
   in ''
     # Fabriqué par le module NixOS d'Igor.
     $clair = rgb(ece7de)
@@ -70,6 +133,7 @@ let
       monitor =
       color = rgb(121212)
       ${fond}
+      ${fondMusique}
     }
 
     # L'heure
@@ -128,6 +192,7 @@ let
       valign = center
     }
 
+    ${laMusique}
     # La ligne d'Igor : le champ « ligne » de $XDG_RUNTIME_DIR/igor/etat.json. Vide si tout va bien, ou si le fichier manque.
     label {
       monitor =

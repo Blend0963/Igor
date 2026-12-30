@@ -1,6 +1,6 @@
 # Le paquet du service : le code Python de bureau/igor_bureau, tel quel.
 # Les outils qu'il appelle sont mis dans son PATH ; s'il en manque un, la valeur manque, le service continue.
-{ lib, python3Packages, libnotify, iw, pipewire, pulseaudio, systemd, zenity }:
+{ lib, python3Packages, libnotify, iw, pipewire, pulseaudio, systemd, zenity, mpv, mpvScripts }:
 
 python3Packages.buildPythonApplication {
   pname = "igor-bureau";
@@ -25,7 +25,10 @@ python3Packages.buildPythonApplication {
       pipewire # pw-play : Igor à voix haute (parole.py)
       zenity # le choix d'un fichier à joindre (igor-bureau joindre)
       systemd # loginctl : verrouiller la session, lire son état
+      mpv # ce PC est une enceinte de la maison : il joue le son que lui envoie Igor (enceinte_mpv.py)
     ])
+    # Les commandes multimédia du bureau (MPRIS) pour ce lecteur-là.
+    "--set" "IGOR_MPV_MPRIS" "${mpvScripts.mpris}/share/mpv/scripts/mpris.so"
   ];
 
   # Les essais se lancent depuis le dépôt (python3 -m pytest -q bureau/tests), pas pendant la construction.

@@ -31,7 +31,7 @@ PanelWindow {
         sourceComponent: Component { Item {
             component Halo: Rectangle {
                 property color teinte: Musique.couleur
-                Behavior on teinte { ColorAnimation { duration: 1200 } }
+                Behavior on teinte { ColorAnimation { duration: Theme.lent * 3 } }
                 gradient: Gradient { GradientStop { position: 0; color: "transparent" } GradientStop { position: 1; color: Qt.rgba(teinte.r, teinte.g, teinte.b, 0.34) } }
             }
             Halo { anchors.bottom: parent.bottom; width: parent.width; height: Math.min(520, parent.height * 0.6) }
