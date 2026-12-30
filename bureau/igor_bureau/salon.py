@@ -170,7 +170,9 @@ def geste_musique(requete) -> tuple:
         _exiger(_forme(URI, requete.get("uri")) and isinstance(requete.get("type"), str) and requete["type"] in TYPES_MEDIA)
         mode = requete.get("mode")
         _exiger(mode is None or mode in ("next", "add", "replace"))        # sans mode : tout de suite
-        return "jouer", {"lecteur": lecteur, "uri": requete["uri"], "type": requete["type"], **({"mode": mode} if mode else {})}
+        mix = requete.get("mix")        # le titre, puis des titres proches, sans fin
+        _exiger(mix is None or (mix is True and mode is None and requete["type"] == "track"))
+        return "jouer", {"lecteur": lecteur, "uri": requete["uri"], "type": requete["type"], **({"mode": mode} if mode else {}), **({"mix": True} if mix else {})}
     if geste in ("joindre", "quitter"):
         avec = requete.get("avec")
         lecteur_valide(avec)

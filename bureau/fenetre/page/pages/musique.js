@@ -106,7 +106,7 @@
   function construire() {
     var page = I.vider(document.getElementById("page"));
     suivi = ""; vue = null; pile = []; colonne = window.IgorLecture(I, P, M);
-    var B = { neuve: neuve, revenir: revenir, section: function () { return section; }, image: image, grille: grille, enListe: enListe, jouer: jouer, montrer: ouvrirElement, panne: panne, dormir: dormir };
+    var B = { neuve: neuve, revenir: revenir, section: function () { return section; }, image: image, grille: grille, enListe: enListe, jouer: jouer, montrer: ouvrirElement, panne: panne, dormir: dormir, gestes: gestes };
     recherche = window.IgorRecherche(I, P, M, B); artiste = window.IgorArtiste(I, P, M, B, recherche);
     var boite = I.recherche(function (q) { clearTimeout(frappe); frappe = setTimeout(function () { chercher(q.slice(0, 100)); }, 450); });
     champ = boite.champ; champ.placeholder = "Titre, artiste, album, podcast"; champ.maxLength = 100; champ.setAttribute("aria-label", "Rechercher de la musique");
@@ -231,9 +231,26 @@
     return el("div", "mu-liste", null, l.map(function (x) {
       var b = el("button", "mu-lig", null, [image(x, 96), el("div", "g", null, [el("b", null, x.nom), el("span", null, x.type === "podcast_episode" ? leJour(x.date) : sous ? sous(x) : x.artiste)]), el("span", "chif dim", x.duree ? colonne.mmss(x.duree) : "")]);
       b.type = "button"; b.addEventListener("click", function () { jouer(x); });
-      return el("div", "mu-pose ligne", null, [b, ajout("suite", "Lire ensuite", x, "next", "Lu ensuite : "), ajout("plus", "Ajouter à la suite", x, "add", "Ajouté : ")]);
+      var plus = ajout("plus", "Ajouter à la suite", x, "add", "Ajouté : "); plus.classList.add("mu-plus");
+      return el("div", "mu-pose ligne", null, [b, plus].concat(gestes(x)));
     }));
   }
+  // Ce qu'un titre propose toujours, là où il se montre ; un épisode n'a pas de mix.
+  function gestes(x) { return [ajout("suite", "Écouter après", x, "next", "Écouté après : "), x.type === "track" ? mix(function () { return x; }) : null]; }
+  // Le titre, puis des titres proches, sans fin. S'il joue déjà, seule la suite change.
+  function mix(quoi) {
+    var b = el("button", "mu-nu mu-mix", null, [I.ic("mix")]); b.type = "button"; b.title = "Mix"; if (quoi()) b.setAttribute("aria-label", "Mix : " + quoi().nom);
+    b.addEventListener("click", I.unique(function () {
+      var x = quoi(); if (!x) return null;
+      return M.agir("jouer", { uri: x.uri, type: "track", mix: true }).then(function (r) {
+        if (!r.ok) return;
+        if (r.encours) preparee = Date.now() + PREPARE_MS;
+        I.dire((r.encours ? "Liste en préparation : " : "Mix : ") + x.nom); M.relireFile(); relirePlusTard();
+      });
+    }));
+    return b;
+  }
+  M.mix = mix;
   function leJour(d) { var x = /^(\d{4})-(\d\d)-(\d\d)$/.exec(d || ""); return x ? I.jour(+new Date(+x[1], x[2] - 1, +x[3])) : ""; }
   function ajout(icone, dit, x, mode, mot) {
     var b = el("button", "mu-nu", null, [I.ic(icone)]); b.type = "button"; b.title = dit; b.setAttribute("aria-label", dit + " : " + x.nom);

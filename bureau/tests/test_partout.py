@@ -241,6 +241,16 @@ def test_jouer_une_liste_qui_se_prepare(b):
     assert b.c("musique", "musique_agir", **d) == {"ok": False, "erreur": "conflit"}
 
 
+def test_un_mix_part_d_un_titre_et_de_lui_seul(b):
+    d = {"lecteur": SALON, "geste": "jouer", "uri": "library://track/1", "type": "track", "mix": True}
+    assert b.c("musique", "musique_agir", **d) == {"ok": True}
+    assert b.agis[-1] == ("jouer", {"lecteur": SALON, "uri": "library://track/1", "type": "track", "mix": True})
+    n = len(b.agis)
+    for faux in ({"mode": "next"}, {"mode": "replace"}, {"mix": False}, {"mix": 1}, {"mix": "true"}, {"uri": "library://album/1", "type": "album"}, {"uri": None}):
+        assert b.c("musique", "musique_agir", **{**d, **faux}) == {"ok": False, "erreur": "requete_invalide"}
+    assert len(b.agis) == n
+
+
 def test_la_recherche_groupee(b):
     route = "/site/app/musique/lecteur/chercher"
     artiste = {"uri": "deezer--a://artist/4", "type": "artist", "nom": "Camille Untel"}
