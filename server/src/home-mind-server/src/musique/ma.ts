@@ -20,6 +20,7 @@
  * documentation des services ; les essais simulent Home Assistant.
  */
 import type { EtatHa } from "../pieces/resolveurs.js";
+import { adresseAcceptable } from "../site/lecture/fetch-sur.js";
 
 export interface PorteHaMusique {
   call(domain: string, service: string, entityIds: string[], data: Record<string, unknown>, wantResponse?: boolean): Promise<unknown>;
@@ -42,7 +43,7 @@ export function reglageMusique(env: NodeJS.ProcessEnv = process.env): ReglageMus
   return { ...(LECTEUR.test(lecteur) ? { lecteur } : {}), ...(ENTREE.test(entree) ? { entree } : {}) };
 }
 
-export const TYPES_MEDIA = ["track", "album", "artist", "playlist", "radio"] as const;
+export const TYPES_MEDIA = ["track", "album", "artist", "playlist", "radio", "podcast"] as const;
 export type TypeMedia = (typeof TYPES_MEDIA)[number];
 
 /** Un élément de la musique, tel qu'Igor le garde (l'image reste ici). */
@@ -54,14 +55,41 @@ export interface ElementMusique {
   album?: string;
   duree?: number;
   image?: string;
+  /** L'image à prendre si la première manque ou ne vient pas. */
+  secours?: string;
   favori?: boolean;
 }
 
 const texte = (v: unknown, n: number): string => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, n) : "");
 const URI = /^[a-z][a-z0-9_+.-]{1,40}:\/\/[^\s]{1,300}$/i;
 
+/**
+ * L'adresse publique d'une image. L'intégration de Home Assistant enrobe parfois celle de Deezer dans une adresse de la maison
+ * (`http://…/imageproxy?path=…`, encodée deux fois) : la vraie en est sortie. Une image seulement en http est demandée en https.
+ */
+export function imagePublique(brut: string): string | undefined {
+  if (brut.startsWith("/api/")) return brut;
+  let u: URL;
+  try {
+    u = new URL(brut.trim());
+    if (/\/imageproxy\/?$/.test(u.pathname)) u = new URL(decodeURIComponent(u.searchParams.get("path") ?? ""));
+  } catch { return undefined; }
+  if (u.protocol === "http:") {
+    if (u.port) return undefined;
+    u.protocol = "https:";
+  }
+  return adresseAcceptable(u.toString())?.toString();
+}
+
+/** L'image publique d'un album, d'un artiste ou d'une playlist de Deezer, d'après son seul numéro. */
+function secoursDe(uri: unknown): string | undefined {
+  const m = typeof uri === "string" ? /^deezer(?:--[A-Za-z0-9_-]{1,40})?:\/\/(album|artist|playlist)\/(\d{1,20})$/.exec(uri) : null;
+  return m ? `https://api.deezer.com/${m[1]}/${m[2]}/image?size=big` : undefined;
+}
+
 function imageDe(o: Record<string, unknown>, depuisAlbum = true): string | undefined {
-  const propre = imagePropre(o);
+  const brute = imagePropre(o);
+  const propre = brute && imagePublique(brute);
   if (propre) return propre;
   // 0.90.2 : un titre n'a souvent pas d'image à lui (Music Assistant la porte par son album) : on prend celle de l'album.
   if (depuisAlbum && o.album && typeof o.album === "object") return imageDe(o.album as Record<string, unknown>, false);
@@ -70,16 +98,16 @@ function imageDe(o: Record<string, unknown>, depuisAlbum = true): string | undef
 
 function imagePropre(o: Record<string, unknown>): string | undefined {
   const brut = o.image;
-  if (typeof brut === "string" && brut) return brut.slice(0, 1000);
+  if (typeof brut === "string" && brut) return brut.slice(0, 2000);
   if (brut && typeof brut === "object") {
     const p = (brut as Record<string, unknown>).path ?? (brut as Record<string, unknown>).url;
-    if (typeof p === "string" && p) return p.slice(0, 1000);
+    if (typeof p === "string" && p) return p.slice(0, 2000);
   }
   const meta = o.metadata && typeof o.metadata === "object" ? (o.metadata as Record<string, unknown>) : undefined;
   const images = Array.isArray(meta?.images) ? meta!.images : [];
   for (const i of images) {
     const p = i && typeof i === "object" ? (i as Record<string, unknown>).path : undefined;
-    if (typeof p === "string" && p) return p.slice(0, 1000);
+    if (typeof p === "string" && p) return p.slice(0, 2000);
   }
   return undefined;
 }
@@ -107,12 +135,14 @@ export function lireElement(brut: unknown, typeParDefaut?: TypeMedia): ElementMu
   const duree = typeof o.duration === "number" && Number.isFinite(o.duration) && o.duration > 0 ? Math.round(o.duration) : undefined;
   const artiste = nomArtiste(o);
   const image = imageDe(o);
+  const secours = secoursDe(uri) ?? secoursDe(o.album && typeof o.album === "object" ? (o.album as Record<string, unknown>).uri : undefined);
   return {
     uri, type, nom,
     ...(artiste ? { artiste } : {}),
     ...(album ? { album } : {}),
     ...(duree ? { duree } : {}),
     ...(image ? { image } : {}),
+    ...(secours && secours !== image ? { secours } : {}),
     ...(o.favorite === true ? { favori: true } : {}),
   };
 }
@@ -123,9 +153,10 @@ export interface ResultatsRecherche {
   artistes: ElementMusique[];
   playlists: ElementMusique[];
   radios: ElementMusique[];
+  podcasts: ElementMusique[];
 }
 
-export const vides = (): ResultatsRecherche => ({ titres: [], albums: [], artistes: [], playlists: [], radios: [] });
+export const vides = (): ResultatsRecherche => ({ titres: [], albums: [], artistes: [], playlists: [], radios: [], podcasts: [] });
 
 /** Les résultats d'un `music_assistant.search` (la réponse peut venir à plat ou sous une clé). */
 export function lireRecherche(brut: unknown, n = 8): ResultatsRecherche {
@@ -142,6 +173,7 @@ export function lireRecherche(brut: unknown, n = 8): ResultatsRecherche {
     artistes: liste(["artists", "artist"], "artist"),
     playlists: liste(["playlists", "playlist"], "playlist"),
     radios: liste(["radio", "radios"], "radio"),
+    podcasts: liste(["podcasts", "podcast"], "podcast"),
   };
 }
 

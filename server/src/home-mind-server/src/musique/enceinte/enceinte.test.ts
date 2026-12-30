@@ -107,6 +107,19 @@ describe("Un morceau", () => {
 });
 
 describe("L'enceinte", () => {
+  it("joue à plein volume, celui de la voiture faisant le reste ; zéro reste le silence", async () => {
+    const m = await maison({});
+    const e = m.e(), o: OrdreEnceinte[] = [];
+    e.branche("auto", (x) => o.push(x));
+    await jusqua(() => m.recu.some((x) => x.nom === "HELO"));
+    const gain = (g: number) => { const b = Buffer.alloc(18); b.writeUInt32BE(g, 10); return b; };
+    m.envoie("audg", gain(655));
+    await jusqua(() => o.some((x) => x.t === "volume"));
+    m.envoie("audg", gain(0));
+    await jusqua(() => o.filter((x) => x.t === "volume").length === 2);
+    expect(o.filter((x) => x.t === "volume")).toEqual([{ t: "volume", v: 1 }, { t: "volume", v: 0 }]);
+  });
+
   it("se présente, reçoit un morceau, dit ce que joue l'autoradio, enchaîne", async () => {
     const m = await maison({ "/1": son(Buffer.from("un")), "/2": son(Buffer.from("deux")) });
     const e = m.e(), o: OrdreEnceinte[] = [];

@@ -1,3 +1,24 @@
+## 0.133.0 — Musique dans la voiture : pochettes, podcasts et stations favorites
+
+Seul le cœur d'Igor change ; à compléter par la mise à jour de l'application sur le téléphone et l'autoradio.
+
+- **Les pochettes des recherches** : Igor retrouve l'adresse publique d'une image que Music Assistant enrobe dans la sienne, prend une image de secours quand la première manque, et redemande au bout de deux secondes et demie une image perdue par une coupure (deux minutes auparavant). Si une pochette manque encore, le journal dit de quel site elle venait et pourquoi.
+- **Les podcasts** se trouvent dans la recherche et dans la bibliothèque. Un podcast s'écoute en entier ; ses épisodes ne se choisissent pas encore un à un, l'intégration de Home Assistant ne les donnant pas.
+- **Des stations de radio favorites**, gardées par Igor : cent au plus, trouvées sur Radio Browser ou sur Deezer. Les deux sources doivent être ajoutées dans Music Assistant.
+- **L'autoradio joue à plein volume** et le son se règle au volant. Le curseur de l'enceinte « Autoradio » n'a donc plus d'effet ailleurs, sauf à zéro ; l'autoradio montre alors « Rétablir le son ».
+- **« Téléphone non connecté » affiché à tort** : l'autoradio apprend maintenant que votre téléphone est dans la voiture même si « Télécommande de l'autoradio » est éteint. Il ne reçoit alors ni appel, ni musique, ni message, et seul l'autoradio de la même personne le sait.
+- **Ce qui est essayé, et ce qui ne l'est pas** : la recherche, les images, les stations et la présence, face à un Music Assistant et un téléphone simulés. Pas encore : vos vrais appareils. La cause exacte des pochettes absentes chez vous n'est pas prouvée.
+
+## 0.132.0 — Mettre à jour le serveur d'Igor depuis le PC
+
+Seul le bureau du PC change : mettez le PC à jour, puis fermez et rouvrez votre session.
+
+- **Une ligne « Serveur d'Igor » dans le volet**, groupe « Système » : la version en service et, s'il y en a une plus récente, un bouton « Installer ».
+- **Une confirmation d'abord**, dans une fenêtre d'Igor. Le serveur se met ensuite à jour lui-même, comme depuis le téléphone, sans SSH. S'il ne redémarre pas bien, il revient à la version précédente.
+- **La suite se lit dans le volet**, et une notification dit si la mise à jour a réussi ou échoué. Igor est hors ligne quelques minutes pendant ce temps.
+- **Ce que ce bouton ne fait pas** : l'intégration se met à jour depuis Home Assistant, et le PC par sa propre ligne « Mises à jour ».
+- **Ce qui est essayé, et ce qui ne l'est pas** : le volet, le bouton, le suivi et la notification, sur un bureau d'essai face à un faux serveur. Pas encore : votre PC et votre vrai serveur.
+
 ## 0.131.0 — Homelab du PC : le terminal s'ouvre, dans la page
 
 Le cœur d'Igor, l'intégration Home Assistant et le bureau du PC : mettez les trois à jour, puis fermez et rouvrez votre session.

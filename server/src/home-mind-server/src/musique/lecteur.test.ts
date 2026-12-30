@@ -19,10 +19,10 @@ describe("Music Assistant (simulé)", () => {
   });
 
   it("cherche avec l'entrée réglée et lit les résultats", async () => {
-    const ha = haSimule({ reponses: { "music_assistant.search": { tracks: [{ uri: "deezer://track/1", name: "So What", media_type: "track", artists: [{ name: "Miles Davis" }], image: "https://x/i.jpg" }], albums: [{ name: "sans uri" }] } } });
+    const ha = haSimule({ reponses: { "music_assistant.search": { tracks: [{ uri: "deezer://track/1", name: "So What", media_type: "track", artists: [{ name: "Miles Davis" }], image: "https://x.exemple/i.jpg" }], albums: [{ name: "sans uri" }] } } });
     const r = await new MusicAssistant(ha, env).chercher("jazz");
     expect(ha.appels[0].data).toMatchObject({ config_entry_id: "01ABCDEFGH", name: "jazz" });
-    expect(r.titres).toEqual([{ uri: "deezer://track/1", type: "track", nom: "So What", artiste: "Miles Davis", image: "https://x/i.jpg" }]);
+    expect(r.titres).toEqual([{ uri: "deezer://track/1", type: "track", nom: "So What", artiste: "Miles Davis", image: "https://x.exemple/i.jpg" }]);
     expect(r.albums).toEqual([]);
   });
 
@@ -46,7 +46,7 @@ describe("Music Assistant (simulé)", () => {
   });
 
   it("lit une file et une recherche de forme inattendue sans panne", () => {
-    expect(lireRecherche("n'importe quoi")).toEqual({ titres: [], albums: [], artistes: [], playlists: [], radios: [] });
+    expect(lireRecherche("n'importe quoi")).toEqual({ titres: [], albums: [], artistes: [], playlists: [], radios: [], podcasts: [] });
     const f = lireFile({ "media_player.salon": { shuffle_enabled: true, repeat_mode: "all", current_index: 0, items: [{ media_item: { uri: "deezer://track/1", name: "A" } }, { media_item: { uri: "deezer://track/2", name: "B" } }] } }, "media_player.salon");
     expect(f?.aleatoire).toBe(true);
     expect(f?.suivants.map((s) => s.nom)).toEqual(["B"]);

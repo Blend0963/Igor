@@ -56,6 +56,7 @@ borne = os.environ.get("IGOR_FAUX_BORNE") == "1"
 p = d + "/prise"
 if os.path.exists(p): os.unlink(p)
 s = socket.socket(socket.AF_UNIX); s.bind(p); s.listen(8)
+maj = {"n": 0}
 def servir(c):
     r = json.loads(c.makefile("rb").readline())
     print("recu", r, flush=True)
@@ -72,6 +73,16 @@ def servir(c):
             [{"titre": f"Rendez-vous {i}", "debut": ici, "fin": None, "journee": True, "lieu": "", "couleur": None} for i in range(5)]})
         elif r.get("quoi") == "rappels": dire({"ok": True, "rappels": [{"texte": "Sortir les <i>poubelles</i>", "quand": ici + 86400000*2}]})
         else: dire({"ok": False, "erreur": "igor_indisponible"})
+    elif r["commande"] == "igor_maj":
+        if borne: dire({"ok": False, "erreur": "pas_le_droit"})
+        elif r["quoi"] == "installer": maj["n"] = 1; dire({"ok": True, "id": "b" * 16, "vers": "0.132.0"})
+        else:
+            # Trois lectures en route, dont une où le serveur se tait, puis la fin.
+            n = maj["n"]; maj["n"] += 1 if n else 0
+            fait = n > 3
+            if n == 2: dire({"ok": False, "erreur": "hors_ligne"})
+            else: dire({"ok": True, "installee": "0.132.0" if fait else "0.131.0", "disponible": "0.132.0", "aJour": fait, "service": "pret", "enCours": 0 < n <= 3, "id": "b" * 16 if n else "a" * 16,
+                        "code": "ok", "phase": "fait" if fait else "telechargement" if n else "repos", "vers": "0.132.0"})
     elif borne and r["commande"] in ("fils", "fil", "fil_nouveau", "fil_message", "fil_arreter"):
         dire({"ok": False, "erreur": "pas_le_droit"})
     elif r["commande"] == "conversation":

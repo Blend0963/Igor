@@ -11,7 +11,7 @@ Le journal ne reçoit ni position, ni texte, ni nom de réseau.
 import threading
 import time
 
-from . import echanges, explorer, journee
+from . import coeur_maj, echanges, explorer, journee
 from .blocs import JETON, composition_propre
 from .capteurs import Releve
 from .client import Interrompu, Refuse, Silence, SiteErreur
@@ -356,7 +356,7 @@ class Bureau:
                      "maison_eteindre": self._c_maison_eteindre, "maison_alarme": self._c_maison_alarme, "maison_serrure": self._c_maison_serrure,
                      "maison_appareils": self._c_maison_appareils, "maison_placer": self._c_maison_placer,
                      **{nom: lambda r, e, faire=faire: self._salon(r, faire) for nom, faire in GESTES_SALON.items()},
-                     "ouvrir_page": lambda r, e: self._c_ouvrir_page(r, e, ("explorer", *self._noms_pages)), "heure": self._c_heure,
+                     "ouvrir_page": lambda r, e: self._c_ouvrir_page(r, e, ("explorer", *self._noms_pages)), "heure": self._c_heure, "igor_maj": self._c_igor_maj,
                      "conversation": self._c_conversation, "piece_agir": self._c_piece_agir}.get(commande if isinstance(commande, str) else "")
             if faire is None:
                 return {"ok": False, "erreur": "commande_inconnue"}
@@ -461,6 +461,10 @@ class Bureau:
     def _c_heure(self, requete, ecrire) -> dict:
         """Le panneau de l'heure : l'agenda, les rappels, la météo ; en lecture, sous les gardes des pages (journee.py)."""
         return journee.commander(self._pages, requete, ecrire)
+
+    def _c_igor_maj(self, requete, ecrire) -> dict:
+        """Le serveur d'Igor : sa version, et sa mise à jour après la question du service (coeur_maj.py)."""
+        return coeur_maj.commander(self._pages, requete, ecrire)
 
     def _c_conversation(self, requete, ecrire) -> dict:
         """La conversation générale (téléphone, mur, voix), en lecture, sous les gardes des pages (echanges.py)."""

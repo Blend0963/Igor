@@ -152,7 +152,8 @@ export class Enceinte {
       this.envoie({ t: "relie", oui: true });
     }
     switch (o.t) {
-      case "volume": this.volume = o.v; return this.envoie({ t: "volume", v: o.v });
+      // Dans la voiture, le son se règle au volant : une enceinte neuve de Music Assistant (20 %) jouerait à peine. Zéro reste le silence.
+      case "volume": this.volume = o.v > 0 ? 1 : 0; return this.envoie({ t: "volume", v: this.volume });
       case "pause": this.fige(); return this.envoie({ t: "pause" });
       case "lecture": this.lecture = true; this.msA = this.now(); return this.envoie({ t: "lecture" });
       case "vide": case "stop":

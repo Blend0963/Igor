@@ -22,6 +22,7 @@ import type { OneShot } from "../llm/one-shot.js";
 import type { NotesStore } from "../notes/store.js";
 import type { Agenda } from "../agenda/agenda.js";
 import type { ReconnuesStore } from "../musique/reconnues.js";
+import { StationsStore } from "../musique/stations.js";
 import { MusicAssistant, type PorteHaMusique } from "../musique/ma.js";
 import { DetecteurEntreeMusique } from "../musique/entree-auto.js";
 import { Lecteur } from "../musique/lecteur.js";
@@ -92,7 +93,8 @@ export function brancherB2(o: {
   const detecteur = o.demanderHa ? new DetecteurEntreeMusique(o.demanderHa, Date.now, log) : undefined;
   const ma = new MusicAssistant(o.ha, process.env, detecteur ? () => detecteur.entree() : undefined);
   const lecteur = new Lecteur(ma);
-  const images = new RelaisImages({ ...(o.dataDir ? { dossier: path.join(o.dataDir, "pochettes") } : {}), ...(o.ha.picture ? { picture: (p: string) => o.ha.picture!(p) } : {}) });
+  const images = new RelaisImages({ log, ...(o.dataDir ? { dossier: path.join(o.dataDir, "pochettes") } : {}), ...(o.ha.picture ? { picture: (p: string) => o.ha.picture!(p) } : {}) });
+  const stations = new StationsStore(o.dataDir);
   const pagesOuvertes = new PageOuverte();
   const fermerPage = (appareil: string): number => o.messages?.order(appareil, { kind: "fermer_page", value: null }) ?? 0;
   const pages = new PagesMur(o.dataDir ? path.join(o.dataDir, "mur-pages.json") : undefined);
@@ -182,7 +184,7 @@ export function brancherB2(o: {
     routeurMur: (plafond) => {
       const r = Router();
       mountMusique(r, "/toile/musique", {
-        ma, lecteur, images, ha: o.ha, log,
+        ma, lecteur, images, stations, ha: o.ha, log,
         ...(o.reconnues ? { reconnues: (req: Request, res: Response) => { const p = personneDuMur(req, res); return p ? { store: o.reconnues!, personne: p } : undefined; } } : {}),
       }, (req, res, geste) => {
         const role = mur(req, res);
@@ -199,7 +201,7 @@ export function brancherB2(o: {
     pagesOuvertes,
     fermerPage,
     monterSite: (router) => {
-      mountMusique(router, "/musique/lecteur", { ma, lecteur, images, ha: o.ha, log }, (req, res) => droitSon(req, res, "site", o.proprietaire(), log)?.cle);
+      mountMusique(router, "/musique/lecteur", { ma, lecteur, images, stations, ha: o.ha, log }, (req, res) => droitSon(req, res, "site", o.proprietaire(), log)?.cle);
       mountPontSite(router, pont, log);
     },
     // À la porte des appareils, la signature couvre le corps : il arrive en octets, lu ici après elle (`corpsDe`).
@@ -208,7 +210,7 @@ export function brancherB2(o: {
         enceinte, proprietaire: o.proprietaire, log,
         encoreAdmis: (id) => { const d = o.devices?.list().find((x) => x.id === id); return d?.state === "active" && appareilEnceinte(o.roles.find((r) => r.name === d.role), d, o.proprietaire()); },
       });
-      mountMusique(router, "/musique/lecteur", { ma, lecteur, images, ha: o.ha, log, connusSeulement: true, seul: (req) => (porteEnceinte(req) ? enceinteParmi(enceinte) : undefined), corps: (req, res, next) => {
+      mountMusique(router, "/musique/lecteur", { ma, lecteur, images, stations, ha: o.ha, log, connusSeulement: true, seul: (req) => (porteEnceinte(req) ? enceinteParmi(enceinte) : undefined), corps: (req, res, next) => {
         if (Buffer.isBuffer(req.body) && req.body.length > 4096) { res.status(413).json({ ok: false, error: "requete" }); return; }
         req.body = corpsDe(req);
         next();

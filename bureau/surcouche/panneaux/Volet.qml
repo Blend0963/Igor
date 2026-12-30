@@ -191,7 +191,7 @@ Panneau {
             // le système : le disque, NixOS et son noyau, puis les mises à jour. « Vérifier » fait refaire le relevé par le
             // système ; « Installer » ouvre un terminal sur « igor-maj » (rien ne s'installe d'ici : la commande montre ce
             // qui change, puis le système demande le mot de passe).
-            Groupe { visible: disque.visible || nixos.visible || versions.visible; titre: "Système" }
+            Groupe { visible: disque.visible || serveur.visible || nixos.visible || versions.visible; titre: "Système" }
             LigneListe {
                 id: disque
                 readonly property bool la: Igor.machine !== null && typeof Igor.machine.disqueTotal === "number" && Igor.machine.disqueTotal > 0 && typeof Igor.machine.disqueLibre === "number"
@@ -199,6 +199,23 @@ Panneau {
                 width: parent.width; inerte: true
                 icone: "machine"; nom: "Disque"
                 etat: la ? Math.round(100 - 100 * Igor.machine.disqueLibre / Igor.machine.disqueTotal) + " %" : ""
+            }
+            // le serveur d'Igor : le service pose la question dans sa fenêtre, le volet s'efface devant elle
+            LigneListe {
+                id: serveur
+                visible: Systeme.serveurMontre
+                width: parent.width; inerte: true
+                height: 58
+                icone: "machine"; nom: Systeme.serveurNom
+                detail: Systeme.serveurDetail
+                Bouton {
+                    visible: Systeme.serveurBouton
+                    anchors.verticalCenter: parent.verticalCenter
+                    petit: true
+                    texte: "Installer"; ton: "or"
+                    actif: !Systeme.serveurDemande
+                    onActive: { Systeme.installerServeur(); if (!Theme.demo) Bureau.fermer(); }
+                }
             }
             LigneListe {
                 id: nixos

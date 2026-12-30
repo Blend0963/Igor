@@ -84,6 +84,13 @@ Singleton {
         a_confirmer: "Confirmation nécessaire, dans la page Maison ou sur le téléphone",
         expire: "Bouton périmé, à redemander à Igor",
         verrouille: "Écran verrouillé",
+        maj_a_jour: "Serveur d'Igor à jour",
+        maj_en_cours: "Mise à jour déjà en cours",
+        maj_intervention: "Mise à jour à faire sur le serveur",
+        maj_illisible: "Dernière version non vérifiée",
+        maj_incertaine: "Lancement non confirmé, état à vérifier",
+        maj_expiree: "Confirmation expirée, à refaire",
+        sans_confirmation: "Fenêtre de confirmation absente",
         erreur: "Échec de l'action"
     })
     function phrase(code) { return phrases[code] || phrases.erreur; }

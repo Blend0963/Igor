@@ -4,12 +4,14 @@ import type { PorteHaMusique } from "./ma.js";
 
 export interface Appel { domain: string; service: string; ids: string[]; data: Record<string, unknown> }
 
-export function haSimule(o: { etats?: EtatHa[]; reponses?: Record<string, unknown>; panne?: string[] } = {}): PorteHaMusique & { appels: Appel[]; etats: EtatHa[] } {
+export function haSimule(o: { etats?: EtatHa[]; reponses?: Record<string, unknown>; panne?: string[] } = {}): PorteHaMusique & { appels: Appel[]; etats: EtatHa[]; reponses: Record<string, unknown> } {
   const etats = o.etats ?? [];
   const appels: Appel[] = [];
+  const reponses = o.reponses ?? {};
   return {
     appels,
     etats,
+    reponses,
     async call(domain, service, ids, data) {
       appels.push({ domain, service, ids, data });
       if (o.panne?.includes(`${domain}.${service}`)) throw new Error("HA en panne");
@@ -20,7 +22,7 @@ export function haSimule(o: { etats?: EtatHa[]; reponses?: Record<string, unknow
         if (service === "media_stop") e.state = "idle";
         if (service === "volume_set") e.attributes = { ...e.attributes, volume_level: data.volume_level };
       }
-      return o.reponses?.[`${domain}.${service}`];
+      return reponses[`${domain}.${service}`];
     },
     async states() {
       return etats;
