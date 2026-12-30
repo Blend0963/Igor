@@ -38,8 +38,9 @@ MPRIS = "IGOR_MPV_MPRIS"    # le chemin du module MPRIS de mpv, posé par le paq
 def commande_mpv(prise, mpris=None, ao=None) -> list:
     return ["mpv", "--idle=yes", "--no-config", "--no-video", "--no-terminal", "--input-default-bindings=no", "--no-ytdl",
             "--load-scripts=no", "--osc=no", f"--input-ipc-server={prise}", "--audio-client-name=Igor", "--title=Igor", "--force-media-title=Igor",
-            "--gapless-audio=yes", "--prefetch-playlist=yes", "--cache=yes", f"--demuxer-max-bytes={RESERVE}", "--demuxer-readahead-secs=36000", "--cache-secs=36000",
-            "--cache-pause-initial=no", "--audio-display=no", "--resume-playback=no", "--save-position-on-quit=no",
+            "--gapless-audio=yes", "--prefetch-playlist=yes", "--cache=yes", f"--demuxer-max-bytes={RESERVE}", "--demuxer-max-back-bytes=4MiB", "--demuxer-readahead-secs=36000", "--cache-secs=36000",
+            # Le site n'envoie que du MP3. Sans cela, mpv devine : une liste (m3u, pls, edl, hls) lui ferait ouvrir une adresse ou un fichier.
+            "--demuxer=lavf", "--demuxer-lavf-format=mp3", "--cache-pause-initial=no", "--audio-display=no", "--resume-playback=no", "--save-position-on-quit=no",
             *([f"--script={mpris}"] if mpris else []), *([f"--ao={ao}"] if ao else [])]
 
 
@@ -148,6 +149,7 @@ class PlatineMpv:
             self._prise = s
             threading.Thread(target=self._lire, args=(s,), daemon=True, name="igor-mpv").start()
             self._demander("observe_property", 1, "pause")
+            self._demander("observe_property", 2, "idle-active")
             self._demander("set_property", "volume", self._volume_mpv())
             self._demander("set_property", "force-media-title", self._titre)
             return True
@@ -262,6 +264,15 @@ class PlatineMpv:
         self._gain = v
         self._demander("set_property", "volume", self._volume_mpv())
 
+    def rate(self, i) -> None:
+        """mpv n'a pas pris ce morceau. Celui qui attendait s'en va sans bruit : celui qui joue n'y est pour rien."""
+        if i in self.ids[1:]:
+            self._lacher(i)
+            self.ids.remove(i)
+        elif i in self.ids and not self.finie:
+            self.finie, self.lance = True, False
+            self.ecoute.erreur(i)
+
     def titre(self, t: str) -> None:
         """Ce que montrent les commandes multimédia du bureau (MPRIS)."""
         t = (t or "Igor")[:TITRE_MAX]
@@ -330,6 +341,10 @@ class PlatineMpv:
             if commence and joue == self._dite_en_pause:     # avant le premier son, une pause ne dit rien
                 self._dite_en_pause = not joue
                 (self.ecoute.repart if joue else self.ecoute.en_pause)()
+        elif e == "property-change" and m.get("name") == "idle-active":
+            # mpv n'a plus rien, sans avoir dit de fin (relu : l'événement a pu attendre pendant qu'un morceau se chargeait).
+            if m.get("data") is True and self.ids and not self.finie and self._demander("get_property", "idle-active") is True:
+                self.rate(self.ids[0])
         elif e == "mort":
             self.eteindre()
             if self.ids and not self.finie:
@@ -422,8 +437,7 @@ class EnceintePC:
         elif genre == "perdu":
             p.perdus.add(v)                         # dit quand la réserve est finie
         elif genre == "rate":
-            p.lance = False
-            e.erreur(v)
+            p.rate(v)
         elif genre == "titre":
             p.titre(v)
         elif genre == "tic":
@@ -460,7 +474,7 @@ class EnceintePC:
             try:
                 for ordre in self._site.enceinte_ordres(prendre):
                     if not self.relie:
-                        self.relie, derniere = True, None
+                        self.relie, derniere, self._prendre = True, None, False     # la place est prise : le geste est servi
                         self._log("enceinte : ce PC est une enceinte de la maison")
                     o = lire_ordre(ordre)
                     if o:
@@ -481,6 +495,8 @@ class EnceintePC:
             except Exception as e:  # noqa: BLE001
                 panne = f"erreur inattendue ({type(e).__name__})"
             self.relie = False
+            if attente in (APRES_REFUS_S, APRES_OCCUPE_S):
+                self._poser("ordre", ("stop",))     # ce PC n'est plus l'enceinte : il se tait
             if panne and panne != derniere:
                 self._log(f"enceinte : {panne}")
             derniere = panne or derniere

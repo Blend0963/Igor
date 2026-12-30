@@ -1,6 +1,8 @@
 """La musique partout, vue du service : la vue réduite, les gestes, la file, les touches, l'écran verrouillé. Faux site."""
 import json
 import stat
+import threading
+import time
 
 import pytest
 
@@ -198,8 +200,13 @@ def test_la_barre_n_a_pas_la_bibliotheque(b):
 
 def test_l_ecran_verrouille_montre_le_titre_puis_s_efface(b):
     p = b.bureau.partout
+    p.a_part = lambda f: f()
+    copies = b.dossier.parent.parent / "igor-verrou"
+    copies.mkdir(exist_ok=True)
+    (copies / "pochette-vieille.png").write_bytes(b"x")
     p.tic(False)
     assert not b.dossier.exists() and b.parti() == []
+    assert not copies.exists()                      # ce que l'écran verrouillé avait préparé part aussi
     p.tic(True)
     assert (b.dossier / "titre").read_text() == "Les heures bleues\nNord Lumière\nlecture"
     assert (b.dossier / "pochette-abcd1234.jpg").read_bytes() == JPEG
@@ -217,6 +224,20 @@ def test_l_ecran_verrouille_montre_le_titre_puis_s_efface(b):
     b.pose("GET", RACINE, SiteErreur(0))
     p.tic(True)
     assert not b.dossier.exists()
+
+
+def test_un_site_muet_ne_retarde_pas_le_service_et_ne_montre_rien_apres_coup(b):
+    p, lache = b.bureau.partout, threading.Event()
+    vraie = p.lire
+    p.lire = lambda *a: lache.wait(5) and vraie()
+    depart = time.monotonic()
+    p.tic(True)
+    p.tic(True)
+    assert time.monotonic() - depart < 0.5
+    p.tic(False)                                    # l'écran s'ouvre pendant que le site se tait
+    lache.set()
+    time.sleep(0.3)
+    assert not b.dossier.exists() and len(b.images) == 0
 
 
 @pytest.mark.parametrize("commande,route,arguments", [("musique_deplacer", "/deplacer", {"vers": "maison"}), ("musique_selection", "/selection", {"cle": "route-du-soir"})])

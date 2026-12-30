@@ -12,7 +12,7 @@ let
 in
 {
   bordure = commande "igor-bordure" (lib.optional (hyprland != null) hyprland) "";
-  toucheMusique = commande "igor-musique-touche" [ pkgs.playerctl igor ] "";
+  toucheMusique = commande "igor-musique-touche" [ pkgs.playerctl pkgs.findutils igor ] "";
   verrouMusique = commande "igor-musique-verrou" [ pkgs.gnused pkgs.gawk pkgs.imagemagick ] ''
     export LC_ALL=C.UTF-8
     export IGOR_VERROU_PIECES=${builtins.path { path = ../surcouche/fond/verrou; name = "igor-verrou"; filter = chemin: _: !lib.hasSuffix ".cjs" chemin; }}

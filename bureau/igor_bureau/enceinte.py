@@ -109,8 +109,9 @@ class Enceinte:
         p.volume(volume)
         ici = p.ids[0] if p.ids else None
         if not ids:
-            # Le cœur a oublié (redémarré, coupure longue) : le morceau en cours finit, il n'est pas arraché.
-            if ici and (not p.lance or p.finie):
+            # Le cœur a oublié (redémarré, coupure longue) : le morceau en cours finit, il n'est pas arraché. Mais relié à
+            # Music Assistant, il sait ce qu'il dit : la musique est arrêtée, ou elle joue ailleurs.
+            if ici and (relie or not p.lance or p.finie):
                 self._vide()
             return
         if ici not in ids:

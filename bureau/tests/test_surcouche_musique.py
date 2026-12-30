@@ -22,6 +22,15 @@ def test_le_pas_des_demandes():
     assert pas(joue=True, present=True) == 6000 and pas(present=True) == 15000 and pas() == 30000
 
 
+def test_sans_lien_la_pastille_s_efface_sauf_le_son_d_ici():
+    oubli = lambda **e: js("musique.js", "oubli", e)      # noqa: E731
+    assert oubli(relie=True, la=True) == 0
+    assert 30000 <= oubli(relie=False, la=True, sonIci=False) <= 60000 and oubli(relie=False, la=False, sonIci=True) <= 60000
+    assert oubli(relie=False, la=True, sonIci=True) == 600000      # mpv joue sa réserve ; elle a une fin
+    m = (SERVICES / "Musique.qml").read_text()
+    assert "running: !Theme.demo && musique.vue !== null && musique._oubli > 0; onTriggered: { musique.vue = null" in m
+
+
 def test_lire_ne_garde_qu_une_vue_lisible():
     assert js("musique.js", "lire", {"ok": True}) is None
     assert js("musique.js", "lire", {"musique": {"enceintes": [E("pc")], "joue": 7}, "son_ici": 1}) == {"enceintes": [E("pc")], "joue": -1, "ancien": False, "sonIci": False}

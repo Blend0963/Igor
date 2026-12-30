@@ -22,6 +22,9 @@ function pas(etat) {
     if (etat.ouverte) return 3000;
     return etat.joue ? 6000 : etat.present ? 15000 : 30000;
 }
+// Le lien avec la maison est perdu : au bout de combien de temps ne plus rien montrer (ms) ; 0, tant qu'il est là. Le son qui sort
+// d'ici continue, lui, sur la réserve de mpv : dix minutes au plus.
+function oubli(etat) { return etat.relie ? 0 : etat.la && etat.sonIci ? 600000 : 45000; }
 function temps(s) {
     s = Math.max(0, Math.floor(s || 0));
     var m = Math.floor(s / 60), h = Math.floor(m / 60), d = function (n) { return (n < 10 ? "0" : "") + n; };

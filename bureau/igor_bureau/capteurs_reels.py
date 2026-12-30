@@ -213,7 +213,11 @@ class CapteursReels:
             camera = None
         try:
             sorties = self._lancer(["pactl", "list", "source-outputs", "short"])
-            micro = micro_en_service(sorties, self._lancer(["pactl", "list", "sources", "short"]) if sorties.strip() else "")
+            try:
+                sources = self._lancer(["pactl", "list", "sources", "short"]) if sorties.strip() else ""
+            except Exception:  # noqa: BLE001 - on ignore ce qui est écouté : dans le doute, c'est le micro
+                sources = ""
+            micro = micro_en_service(sorties, sources)
         except Exception:  # noqa: BLE001 - pactl absent ou serveur de son arrêté : le micro est inconnu
             micro = None
         if camera or micro:

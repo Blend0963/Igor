@@ -45,6 +45,8 @@ Singleton {
     on_VerrouilleChanged: if (_verrouille) { vue = null; suite = []; }
     Component.onCompleted: if (_pas > 0) relire()
     Timer { interval: Math.max(3000, musique._pas); repeat: true; running: musique._pas > 0; onTriggered: musique.relire() }
+    readonly property int _oubli: Regles.oubli({ relie: _relie, la: Igor.present, sonIci: sonIci })
+    Timer { interval: Math.max(1000, musique._oubli); running: !Theme.demo && musique.vue !== null && musique._oubli > 0; onTriggered: { musique.vue = null; musique.suite = []; } }
     Timer { id: bientot; onTriggered: musique.relire() }
     function relire() {
         if (_pas === 0) return;

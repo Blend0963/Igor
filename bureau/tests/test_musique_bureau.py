@@ -58,10 +58,42 @@ def test_sinon_la_musique_de_la_maison(banc):
 
 
 def test_le_lecteur_d_igor_sur_ce_pc_passe_par_igor(banc):
-    banc.lecteurs(("Playing", "mpv.instance-a", f"appending://{banc.run}/igor/enceinte/son-3"))
+    banc.lecteurs(("Playing", "mpv.instance-a", f"file://{banc.run}/igor/son-a-3"))
     banc.faux("igor")
     banc.lance("igor-musique-touche", "precedent")
     assert banc.dits() == ["igor musique precedent"]
+
+
+def test_une_video_mise_en_pause_par_la_touche_repart_au_second_appui(banc):
+    banc.faux("igor")
+    banc.lecteurs(("Playing", "firefox.instance_1", "https://exemple.invalid/x"))
+    banc.lance("igor-musique-touche", "basculer")
+    banc.lecteurs(("Paused", "vlc", "file:///a"), ("Paused", "firefox.instance_1", "https://exemple.invalid/x"))
+    banc.lance("igor-musique-touche", "basculer")
+    assert banc.dits() == ["playerctl -p firefox.instance_1 play-pause"] * 2
+    banc.lance("igor-musique-touche", "basculer")       # une fois reprise, elle n'est plus retenue
+    assert banc.dits()[2:] == ["igor musique basculer"]
+
+
+@pytest.mark.parametrize("apres", ["parti", "vieux", "musique d'ici"])
+def test_un_lecteur_retenu_s_oublie(banc, apres):
+    banc.faux("igor")
+    banc.lecteurs(("Playing", "vlc", "file:///a"))
+    banc.lance("igor-musique-touche", "basculer")
+    if apres == "vieux":
+        os.utime(banc.run / "igor-touche", (1, 1))
+    banc.lecteurs(*{"parti": [("Paused", "autre", "u")], "vieux": [("Paused", "vlc", "file:///a")],
+                    "musique d'ici": [("Paused", "vlc", "file:///a"), ("Playing", "mpv", f"file://{banc.run}/igor/son-a-3")]}[apres])
+    banc.lance("igor-musique-touche", "basculer")
+    assert banc.dits()[1:] == ["igor musique basculer"]
+
+
+def test_igor_muet_n_attend_pas(banc):
+    banc.lecteurs(("Paused", "vlc", "file:///a"))
+    banc.faux("igor", "exec sleep 15")
+    depart = time.time()
+    banc.lance("igor-musique-touche", "basculer")
+    assert time.time() - depart < 6 and banc.dits()[-1] == "playerctl -p vlc play-pause"
 
 
 def test_sans_igor_le_dernier_logiciel_comme_avant(banc):
@@ -86,6 +118,9 @@ def test_au_verrou_un_bouton_invisible_ne_fait_rien(banc):
     banc.titre("Titre", "Artiste", "lecture")
     banc.lance("igor-musique-touche", "verrou", "basculer")
     assert banc.dits() == ["igor musique basculer"]
+    banc.lecteurs(("Playing", "vlc", "file:///a"))      # la carte montre la musique d'Igor : ses boutons sont pour elle
+    banc.lance("igor-musique-touche", "verrou", "suivant")
+    assert banc.dits()[1:] == ["igor musique suivant"]
 
 
 @pytest.mark.parametrize("args", [(), ("stop",), ("verrou", "x"), ("--help",)])
@@ -129,6 +164,11 @@ def test_la_pochette_est_refaite_a_part_puis_montree(banc):
     assert banc.lance("igor-musique-verrou", "fond", "/relief.jpg").stdout.strip() == str(banc.run / "igor-verrou/fond-abc.jpg")
     assert "jpeg:" + str(banc.run / "igor/musique/pochette-abc.jpg") + "[0]" in banc.dits()[0] and "-limit time" in banc.dits()[0]
     assert (banc.run / "igor-verrou").stat().st_mode & 0o077 == 0
+
+
+    (banc.run / "igor/musique/titre").unlink()          # plus de musique : aucune copie ne reste
+    banc.lance("igor-musique-verrou", "carte")
+    assert list((banc.run / "igor-verrou").iterdir()) == []
 
 
 def test_une_image_illisible_n_est_essayee_qu_une_fois(banc):
@@ -188,6 +228,11 @@ def test_la_bordure_est_du_lua(banc):
     for quoi in ("be4f95", "rendre"):
         code = banc.lance("igor-bordure", quoi, IGOR_BORDURE_DIRE="1").stdout
         assert subprocess.run([shutil.which("luac5.4") or "luac", "-p", "-"], input=code, text=True).returncode == 0
+
+
+def test_la_memoire_du_service_est_bornee():
+    s = (NIXOS / "service.nix").read_text()
+    assert 'MemoryHigh = "256M"' in s and 'MemoryMax = "384M"' in s
 
 
 def test_le_paquet_apporte_le_lecteur_et_ses_commandes():
