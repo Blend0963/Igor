@@ -125,6 +125,10 @@ def test_ssid_lu_dans_la_sortie_de_iw():
 def test_micro_en_service_selon_pactl():
     assert reels.micro_en_service("") is False
     assert reels.micro_en_service("71\t52\t70\tPipeWire\tfloat32le 2ch 48000Hz\n") is True
+    sources = "52\talsa_output.carte.monitor\tPipeWire\ts32le 2ch 48000Hz\tRUNNING\n53\talsa_input.carte\tPipeWire\ts32le 2ch 48000Hz\tRUNNING\n"
+    spectre, appel = "71\t52\t70\tPipeWire\tfloat32le 1ch 48000Hz\n", "72\t53\t70\tPipeWire\tfloat32le 1ch 48000Hz\n"
+    assert reels.micro_en_service(spectre, sources) is False            # le spectre écoute ce qui sort, pas le micro
+    assert reels.micro_en_service(spectre + appel, sources) is True
 
 
 def test_camera_en_service_selon_proc(tmp_path):

@@ -75,6 +75,12 @@ Singleton {
         en_visio: "Micro indisponible pendant un appel",
         aucun_micro: "Aucun micro détecté",
         aucune_sortie_son: "Aucune sortie audio",
+        // la musique
+        non_regle: "Music Assistant absent",
+        absente: "Enceinte hors ligne",
+        vide: "Aucune musique en cours",
+        conflit: "Action impossible sur ce titre",
+        encours: "Music Assistant prépare encore la liste",
         injoignable: "Téléphone injoignable",
         requete_invalide: "Demande non comprise",
         introuvable: "Conversation supprimée",

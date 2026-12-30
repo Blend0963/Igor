@@ -5,7 +5,7 @@ import qs.relief
 // La matière commune de tout ce qui se touche : du relief doux posé sur le verre (croquis 227). Ce qui se presse est en
 // bosse et s'enfonce sous le doigt ; ce qui se remplit, ou ce qui est choisi dans une liste, est en creux.
 //   genre : "" (bouton, tuile), "creux" (champ, glissière, ligne choisie), "zone" (un bloc, à plat), "plein" (allumé),
-//   "ambre" (la maison, l'action proposée), "ambreDoux" (une tuile allumée), "danger" (confirmer), "rien"
+//   "ambre" (la maison, l'action proposée), "ambreDoux" (une tuile allumée), "danger" (confirmer), "violet" (la musique), "rien"
 Item {
     id: matiere
     property string genre: ""
@@ -15,7 +15,7 @@ Item {
     property bool presse: false
     readonly property bool enBosse: genre !== "creux" && genre !== "zone" && genre !== "rien"
     readonly property var _tons: ({ "": Theme.bosse, creux: Theme.gorge, zone: Theme.zone, plein: Theme.pleinRelief, ambre: Theme.ambreRelief,
-        ambreDoux: Theme.ambreDoux, danger: Theme.danger, rien: Theme.rien })
+        ambreDoux: Theme.ambreDoux, danger: Theme.danger, violet: Theme.violetRelief, rien: Theme.rien })
     readonly property var tons: _tons[genre] || Theme.bosse
 
     Relief {

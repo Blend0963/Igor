@@ -47,15 +47,23 @@ window.IgorPochettes = function (I) {
   function lacher() { attente.splice(0).forEach(function (x) { x.ok(null); }); }
   // La couleur vive de la pochette, ramenée à une clarté moyenne : elle teinte le halo, jamais un texte.
   function couleur(c) {
-    var p = document.createElement("canvas"), x = p.getContext("2d", { willReadFrequently: true }), t = [0, 0, 0], poids = 0, d, i;
-    p.width = p.height = 12; x.drawImage(c, 0, 0, 12, 12); d = x.getImageData(0, 0, 12, 12).data;
-    for (i = 0; i < d.length; i += 4) {
-      var haut = Math.max(d[i], d[i + 1], d[i + 2]), bas = Math.min(d[i], d[i + 1], d[i + 2]), v = Math.pow((haut - bas) / 255, 2) * (haut / 255) + .002;
-      t[0] += d[i] * v; t[1] += d[i + 1] * v; t[2] += d[i + 2] * v; poids += v;
+    var o = document.createElement("canvas"), y = o.getContext("2d", { willReadFrequently: true }), d;
+    o.width = o.height = 12; y.drawImage(c, 0, 0, 12, 12); d = y.getImageData(0, 0, 12, 12).data;
+    // Les teintes voisines se cumulent par douzièmes du cercle ; la plus présente l'emporte, au lieu d'une moyenne qui grise tout.
+    var tas = [], i, k;
+    for (k = 0; k < 12; k++) tas.push([0, 0, 0, 0]);
+    for (i = 0; i + 3 < d.length; i += 4) {
+        var r = d[i], v = d[i + 1], b = d[i + 2], haut = Math.max(r, v, b), e = haut - Math.min(r, v, b);
+        if (!haut) continue;
+        var h = !e ? 0 : haut === r ? ((v - b) / e + 6) % 6 : haut === v ? (b - r) / e + 2 : (r - v) / e + 4;
+        var poids = Math.pow(e / haut, 2) * (e / 255) + 0.0005, t = tas[Math.floor(h * 2) % 12];
+        t[0] += r * poids; t[1] += v * poids; t[2] += b * poids; t[3] += poids;
     }
-    t = t.map(function (n) { return n / poids; });
-    var k = 165 / Math.max(60, t[0], t[1], t[2]);
-    return t.map(function (n) { return Math.round(Math.min(255, n * k)); });
+    var voisins = function (n) { return [tas[(n + 11) % 12], tas[n], tas[(n + 1) % 12]]; };
+    var total = function (n) { return voisins(n).reduce(function (s, x) { return s + x[3]; }, 0); };
+    for (k = 0, i = 1; i < 12; i++) if (total(i) > total(k)) k = i;
+    var p = total(k) || 1, m = [0, 1, 2].map(function (j) { return voisins(k).reduce(function (s, x) { return s + x[j]; }, 0) / p; }), f = 165 / Math.max(60, m[0], m[1], m[2]);
+    return m.map(function (n) { return Math.round(Math.min(255, n * f)); });
   }
   return { toile: toile, peindre: peindre, lacher: lacher, couleur: couleur };
 };
