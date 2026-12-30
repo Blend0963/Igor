@@ -9,7 +9,9 @@ Le cœur d'Igor et le bureau du PC changent ; à compléter par la mise à jour 
 - **La suite de la file se réordonne**, la musique s'arrête à l'heure choisie ou à la fin du titre, et Igor prépare des sélections d'après vos écoutes.
 - **Le son se règle sur l'appareil** : autoradio, téléphone et PC jouent à plein volume.
 - **À savoir** : le fondu entre les titres se choisit dans Music Assistant. « Écouter ensemble » avec un appareil hors de la maison peut prendre du retard.
-- **Ce qui est essayé, et ce qui ne l'est pas** : le passage, la file, les paroles et l'arrêt, face à un Music Assistant simulé. Pas encore : vos vrais appareils.
+- **Le titre qui suit celui en cours** est souvent déjà chargé par l'enceinte : Music Assistant peut le laisser en tête, même si vous le déplacez ou le retirez.
+- **PC verrouillé** : le titre se lit, et trois boutons commandent la musique d'Igor, là où elle joue.
+- **Ce qui est essayé, et ce qui ne l'est pas** : le passage, la file, les paroles et l'arrêt, face à un Music Assistant simulé ; le lecteur du PC avec un son muet. Pas encore : vos vrais appareils, ni le son du PC dans son service protégé.
 
 ## 0.133.0 — Musique dans la voiture : pochettes, podcasts et stations favorites
 
