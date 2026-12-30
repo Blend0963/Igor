@@ -9,7 +9,7 @@ Le cœur d'Igor et le bureau du PC changent ; à compléter par la mise à jour 
 - **Une longue playlist ne donne plus d'erreur.** Igor la laisse se préparer et l'écran attend ; au-delà de deux cents titres, la suite s'affiche à la demande.
 - **Les podcasts s'ouvrent sur leurs épisodes**, avec la date et la durée. La liste vient de Deezer ; seul le numéro du podcast lui est demandé. Un podcast d'une autre source se joue en entier.
 - **PC, écran verrouillé** : la musique est là dès que l'écran se verrouille.
-- **PC, barres d'animation** : elles restent dans la page Musique et dans la barre du haut, à côté du titre ; elles disparaissent partout ailleurs.
+- **PC, barres d'animation** : elles restent dans la page Musique et dans la barre du haut, à côté du titre ; elles disparaissent partout ailleurs. Le réglage « Bureau animé » et la bordure des fenêtres à la couleur de la pochette partent avec elles.
 
 ## 0.134.0 — La musique partout : téléphone, autoradio, maison et PC
 
