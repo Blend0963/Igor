@@ -24,7 +24,6 @@ Singleton {
 
     // ----- la pochette -----
     property string pochette: ""
-    property color couleur: Qt.rgba(118 / 255, 98 / 255, 160 / 255, 1)      // sa couleur vive (calculée par la pastille)
     readonly property string _version: present && enceinte.lecteur && enceinte.pochette ? enceinte.lecteur + " " + enceinte.pochette : ""
     on_VersionChanged: {
         if (Theme.demo) return;
@@ -113,16 +112,6 @@ Singleton {
     function melanger() { aleatoire = !aleatoire; agir("aleatoire"); if (!Theme.demo) apres.restart(); }
     function repeter() { repetition = { off: "all", all: "one" }[repetition] || "off"; agir("repetition"); }
     Timer { id: apres; interval: 1500; onTriggered: if (musique._quoi !== "") musique.relireSuite() }
-
-    // ----- le bureau animé : éteint d'origine, retenu ; il s'éteint de lui-même en économie d'énergie et sans animations -----
-    property bool anime: Theme.demo && Quickshell.env("IGOR_DEMO_ANIME") === "1"
-    readonly property bool bureauAnime: anime && joue && Theme.animations && Energie.profil !== 0 && !_verrouille
-    function basculerAnime() { anime = !anime; if (souvenir.item) souvenir.item.garder(JSON.stringify({ anime: anime })); }
-    readonly property string _dossier: Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") ? Quickshell.env("HOME") + "/.local/state" : "")
-    Loader { id: souvenir; active: !Theme.demo && musique._dossier !== ""; source: "reel/SouvenirMusique.qml"; onLoaded: { item.chemin = musique._dossier + "/igor-surcouche/musique.json"; item.lu.connect(v => musique.anime = v); } }
-    // La bordure de la fenêtre active prend la couleur de la pochette ; celle d'origine est rendue dès que le bureau redevient discret.
-    Loader { active: !Theme.demo && (Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "") !== ""; source: "reel/Bordure.qml"
-        onLoaded: item.couleur = Qt.binding(() => musique.bureauAnime ? Regles.hexa([musique.couleur.r * 255, musique.couleur.g * 255, musique.couleur.b * 255]) : "") }
 
     // ----- en démonstration -----
     readonly property var _demo: Theme.demo ? Demo.musique : null

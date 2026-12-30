@@ -41,14 +41,6 @@ def test_les_temps(s, dit):
     assert js("musique.js", "temps", s) == dit
 
 
-def test_la_couleur_vive_ne_se_dilue_pas():
-    rose, cyan, noir = [230, 60, 120, 255], [80, 210, 220, 255], [10, 10, 12, 255]
-    r, v, b = js("musique.js", "couleur", (rose * 6 + cyan * 3 + noir * 20))
-    assert r > 170 and v < 90 and b < 130
-    assert js("musique.js", "couleur", []) == [118, 98, 160]
-    assert js("musique.js", "hexa", [255, 0, 300]) == "ff00ff"
-
-
 def test_cava_des_nombres_et_rien_d_autre():
     assert js("musique.js", "mesures", "0;50;100;120;") == [0, .5, 1, 1]
     for faux in ("", "1;2;", "a;b;c;d;", "1;2;3;4", "1;2;3;4;" * 40):
@@ -57,9 +49,8 @@ def test_cava_des_nombres_et_rien_d_autre():
 
 
 def test_le_spectre_dessine_tient_dans_sa_place():
-    for large in (True, False):
-        for i in range(96):
-            assert .0 < js("musique.js", "dessinee", i, 96, large, 1.5 + i) <= 1
+    for i in range(40):
+        assert .0 < js("musique.js", "dessinee", i % 4, 1.5 + i) <= 1
 
 
 def test_cava_n_ecoute_que_la_sortie_et_n_est_lance_que_si_on_le_voit():
@@ -70,9 +61,8 @@ def test_cava_n_ecoute_que_la_sortie_et_n_est_lance_que_si_on_le_voit():
     assert "running: spectre.vivant" in spectre
 
 
-def test_le_bureau_anime_est_eteint_d_origine_et_cede_a_l_economie():
-    m = (SERVICES / "Musique.qml").read_text()
-    assert 'property bool anime: Theme.demo &&' in m
-    assert "bureauAnime: anime && joue && Theme.animations && Energie.profil !== 0 && !_verrouille" in m
-    bordure = (SERVICES / "reel" / "Bordure.qml").read_text()
-    assert '"igor-bordure"' in bordure and bordure.count('"rendre"') == 2
+def test_les_barres_ne_sont_que_dans_la_pastille():
+    """Demande de l'utilisateur : des barres animées dans la page « Musique » et à côté du titre dans la barre, nulle part ailleurs."""
+    ou = {f.relative_to(SURCOUCHE).as_posix() for f in SURCOUCHE.rglob("*.qml") if re.search(r"\bBarres \{|\bSpectre\.", f.read_text())}
+    assert ou == {"barre/PastilleMusique.qml", "composants/Barres.qml"}
+    assert not list((SURCOUCHE.parent).glob("nixos/musique/*bordure*"))

@@ -4,7 +4,7 @@ import qs.composants
 import qs.services
 import "../services/musique.js" as Regles
 
-// La surface de la musique (croquis 239), née de la pastille de la barre : ce qui joue, le spectre, les commandes, l'avancement, quatre
+// La surface de la musique (croquis 239), née de la pastille de la barre : ce qui joue, les commandes, l'avancement, quatre
 // enceintes où déplacer la musique, et les trois titres suivants. La pochette ouvre la page « Musique ».
 Panneau {
     id: surface
@@ -52,7 +52,6 @@ Panneau {
     }
 
     // ----- la tête -----
-    Barres { x: -surface.bord; y: -surface.bord; width: surface.width; height: 236; nombre: 56; large: true; opacity: surface.ouverture > 0.55 ? 0.2 : 0; bas: Theme.violetSombre; haut: "#22ffffff" }
     Item {
         id: tete
         y: -2
@@ -111,8 +110,6 @@ Panneau {
                 Texte { visible: Musique.repetition === "one"; x: 27; y: 4; text: "1"; color: Theme.violet; font.family: Theme.chiffres; font.pixelSize: 11 }
             }
         }
-        // Le bureau animé, en un appui.
-        Nu { anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.bottomMargin: 12; icone: "spectre"; allume: Musique.anime; onActive: Musique.basculerAnime() }
     }
 
     // ----- où elle joue -----

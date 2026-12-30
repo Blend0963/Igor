@@ -1,4 +1,4 @@
-"""Les trois commandes de la musique (nixos/musique/), avec de faux programmes : touches, écran verrouillé, bordure."""
+"""Les deux commandes de la musique (nixos/musique/), avec de faux programmes : touches, écran verrouillé."""
 import os
 import re
 import shutil
@@ -230,36 +230,12 @@ def test_le_verrou_ne_montre_que_des_commandes_fixes():
     assert "immediate_render" not in v and "grace" not in v          # aucun délai de grâce ajouté au passage
 
 
-# --- les touches du clavier et la bordure ---
+# --- les touches du clavier ---
 
 def test_les_touches_multimedia_passent_par_la_commande():
     h = (NIXOS / "hyprland.nix").read_text()
     for touche, geste in (("Prev", "precedent"), ("Play", "basculer"), ("Pause", "basculer"), ("Next", "suivant")):
         assert re.search(rf'"XF86Audio{touche}",\s+lancer\(\$\{{q "\$\{{lecteur\}} {geste}"\}}\), \{{ locked = true \}}', h), touche
-
-
-def test_la_bordure_ne_prend_qu_une_couleur(banc):
-    banc.faux("hyprctl")
-    for faux in ("", "rouge", "be4f9", "be4f95;x", 'be4f95")', "BE4F95"):
-        assert banc.lance("igor-bordure", faux, HYPRLAND_INSTANCE_SIGNATURE="x").returncode == 2
-    assert banc.dits() == []
-    banc.lance("igor-bordure", "be4f95", HYPRLAND_INSTANCE_SIGNATURE="x")
-    banc.lance("igor-bordure", "rendre", HYPRLAND_INSTANCE_SIGNATURE="x")
-    pose, rend = banc.dits()
-    assert pose.startswith("hyprctl eval if not igor_bordure then") and 'rgb(be4f95)' in pose
-    assert rend.startswith("hyprctl eval if igor_bordure then")
-
-
-def test_hors_de_hyprland_la_bordure_ne_fait_rien(banc):
-    banc.faux("hyprctl")
-    assert banc.lance("igor-bordure", "be4f95").returncode == 0 and banc.dits() == []
-
-
-@pytest.mark.skipif(not shutil.which("luac") and not shutil.which("luac5.4"), reason="luac absent")
-def test_la_bordure_est_du_lua(banc):
-    for quoi in ("be4f95", "rendre"):
-        code = banc.lance("igor-bordure", quoi, IGOR_BORDURE_DIRE="1").stdout
-        assert subprocess.run([shutil.which("luac5.4") or "luac", "-p", "-"], input=code, text=True).returncode == 0
 
 
 def test_la_memoire_du_service_est_bornee():
