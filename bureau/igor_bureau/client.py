@@ -25,6 +25,7 @@ from .sse import Lecteur
 
 SILENCE_S = 45  # le site écrit un commentaire toutes les 25 s
 HOTE = re.compile(r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$")
+SON_ID = re.compile(r"\A[a-z0-9]{1,12}-[0-9]{1,9}\Z")
 DEVICE_ID = re.compile(r"^[0-9a-f]{24}$")
 PAQUET_RECU = 100
 DELAI_S = 20
@@ -274,6 +275,31 @@ class Site:
                 raise SiteErreur(0, None, f"connexion coupée ({type(e).__name__})") from e
 
     # --- le rôle `bureau` (le contrat du lot 1) ---------------------------
+
+    # Le PC, enceinte de la maison (enceinte.py, enceinte_mpv.py).
+
+    def enceinte_ordres(self, prendre: bool = False) -> Iterator[dict]:
+        """Les ordres du cœur à l'enceinte. Lève `Silence` après 45 s sans rien recevoir (le site bat toutes les 25 s).
+        `prendre` : même si un autre PC la tient ; seulement sur un geste de la personne."""
+        lecteur = Lecteur()
+        with self._ouvrir_signe("GET", "/site/app/musique/enceinte/ordres" + ("?prendre=1" if prendre else ""), b"", SILENCE_S) as r:
+            try:
+                for brut in _lignes(r, LIGNE_FLUX_MAX):
+                    for _, donnees in lecteur.lignes(brut.decode("utf-8", "replace")):
+                        yield donnees
+            except (TimeoutError, OSError) as e:
+                if isinstance(e, TimeoutError) or "timed out" in str(e):
+                    raise Silence() from e
+                raise SiteErreur(0, None, f"connexion coupée ({type(e).__name__})") from e
+
+    def enceinte_flux(self, identifiant: str, octet: int):
+        """Le son d'un morceau à partir d'un octet : la réponse ouverte, à lire et à fermer (SonRepris)."""
+        if not SON_ID.match(identifiant) or not isinstance(octet, int) or octet < 0:
+            raise ValueError("morceau inconnu")
+        return self._ouvrir_signe("GET", f"/site/app/musique/enceinte/flux/{identifiant}/{octet}", b"", DELAI_S)
+
+    def enceinte_etat(self, identifiant: str, quoi: str, ms=None) -> None:
+        self._appel("POST", "/site/app/musique/enceinte/etat", _corps({"id": identifiant, "quoi": quoi, **({} if ms is None else {"ms": min(86_400_000, max(0, int(ms)))})}))
 
     def envoyer_etat(self, etat: dict) -> None:
         """L'état du bureau, tel que `etat.corps_etat` l'a construit."""
