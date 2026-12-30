@@ -17,6 +17,7 @@ Le pont ne garde rien, n'écrit rien : ni fichier, ni journal.
 """
 import json
 import math
+import re
 import threading
 
 from .pont import ABSENT, DEMANDE_MAX, REFUS, REPONSE_MAX, Pont
@@ -25,7 +26,8 @@ from .pont_explorer import sans_adresse
 LIGNE_FLUX_MAX = 64 * 1024
 DELAI_QUESTION_S = 110       # le service y pose sa question : une minute au plus
 # Celles qui attendent une personne : une question, le choix d'un fichier, une dictée, une lecture à voix haute.
-DELAIS = {"fil_supprimer": DELAI_QUESTION_S, "memoire_effacer_confirmer": DELAI_QUESTION_S, "homelab_agir": DELAI_QUESTION_S, "homelab_activer": DELAI_QUESTION_S, "fil_joindre": 320, "dicter": 140, "lire": 600}
+DELAIS = {"fil_supprimer": DELAI_QUESTION_S, "memoire_effacer_confirmer": DELAI_QUESTION_S, "homelab_agir": DELAI_QUESTION_S, "homelab_activer": DELAI_QUESTION_S,
+          "homelab_pause": DELAI_QUESTION_S, "homelab_domaine": DELAI_QUESTION_S, "homelab_maj": 660, "fil_joindre": 320, "dicter": 140, "lire": 600}
 EN_FLUX = "fil_message"
 SUR_GESTE = ("dicter", "fil_joindre")
 SANS_GESTE = '{"ok":false,"erreur":"annule"}'
@@ -42,6 +44,7 @@ _N = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)          
 _NN = lambda v: v is None or _N(v)                                                                 # noqa: E731
 _L = lambda v: isinstance(v, list) and len(v) <= 20 and all(isinstance(x, (str, int)) and not isinstance(x, bool) for x in v)   # noqa: E731
 _O = lambda v: isinstance(v, dict) and len(v) <= 4                                                 # noqa: E731
+_IDS = lambda v: isinstance(v, list) and 1 <= len(v) <= 100 and all(isinstance(x, str) and len(x) <= 24 for x in v)   # noqa: E731
 _ON = lambda v: v is None or _O(v)                                                                 # noqa: E731
 _VRAI = lambda v: v is True                                                                        # noqa: E731
 _EVENEMENT = {"titre": _texte(400), "debut": _T, "fin": _T, "lieu": _texte(400), "notes": _texte(4000)}
@@ -66,6 +69,8 @@ FORMES = {
     "couts": {"mois": _T}, "couts_tarifs": {}, "couts_alerte": {"eur": _NN},
     "homelab": {}, "homelab_reseau": {}, "homelab_dns": {"q": _texte(100), "bloquees": _B}, "homelab_agir": {"ref": _T, "sens": lambda v: v in ("on", "off")}, "homelab_activer": {"id": _T},
     "homelab_corriger": {"id": _T, "nom": _T, "type": _T, "zone": lambda v: v is None or _T(v), "retire": _B},
+    "homelab_trafic": {}, "homelab_regles": {}, "homelab_pause": {"minutes": lambda v: _N(v) and v in (0, 5, 30)}, "homelab_domaine": {"domaine": _T, "autoriser": _B}, "homelab_maj": {"ids": _IDS}, "homelab_enregistrer": {"ids": _IDS},
+    "terminal_ouvrir": {"nom": lambda v: isinstance(v, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", v) is not None},
     "reglages": {}, "reglages_cles": {},
     "ouvrir_page": {"vers": lambda v: v in ("maison", "explorer")},
 }

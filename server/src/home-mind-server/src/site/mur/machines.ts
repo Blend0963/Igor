@@ -25,6 +25,10 @@ import type { HaAsk } from "../ha-ws.js";
 import type { Reseau } from "./reseau.js";
 import { PLATEFORMES_HOMELAB } from "./plateformes.js";
 import { SANS_CORRECTION, SANS_VUE, TYPES_ELEMENT, construireModele, decouvrir, decrireEntite, mac, nomNu, noterVues, type Corrections, type EtatLu, type Modele, type Registres, type Sources, type Vues } from "./machines-modele.js";
+import { aVoirDe } from "../homelab/avoir.js";
+import { conteneursLus } from "../homelab/conteneurs.js";
+import { creerNouveaux, sourceDe, type Nouveaux } from "../homelab/nouveaux.js";
+import { schemaReseau } from "./schema-reseau.js";
 
 export const FICHIER_CORRECTIONS = "mur_machines.json";
 export const FICHIER_VUES = "mur_machines_vues.json";
@@ -155,6 +159,8 @@ export async function lireRegistres(ask: HaAsk): Promise<Registres> {
 export interface Machines {
   modele: (role: Role) => Promise<{ s: Sources; c: ReturnType<MemoireCorrections["lire"]>; m: Modele }>;
   corrections: MemoireCorrections;
+  /** Ce qui n'est pas encore enregistré : une seule mémoire pour le mur, le PC et le téléphone. */
+  nouveaux: Nouveaux;
 }
 
 /** Les sources, la dernière vue et les corrections : une seule fabrique pour le mur et pour le PC (site/app-bureau-homelab.ts). */
@@ -203,7 +209,7 @@ export function creerMachines(d: Pick<MachinesDeps, "ha" | "ask" | "etats" | "re
     garderVues(noterVues(lireVues(), decouverte, c.corrections, t, OUBLI_MS));
     return { s, c, m: construireModele(decouverte, c.corrections, lireVues(), s, (id) => canRead(role, id), t) };
   };
-  return { modele, corrections };
+  return { modele, corrections, nouveaux: creerNouveaux(d.dataDir, log) };
 }
 
 export function createMachinesRouter(d: MachinesDeps & { machines?: Machines }): Router {
@@ -230,16 +236,19 @@ export function createMachinesRouter(d: MachinesDeps & { machines?: Machines }):
   };
   const tropLire = debit(LECTURES_MACHINES_PAR_MINUTE), tropEcrire = debit(ECRITURES_MACHINES_PAR_MINUTE);
 
-  const { modele, corrections } = d.machines ?? creerMachines(d);
+  const { modele, corrections, nouveaux } = d.machines ?? creerMachines(d);
 
   router.get("/homelab/machines", async (req: AvecRole, res: Response) => {
     const g = garde(req, res);
     if (!g || tropLire(g.appareil, res)) return;
     try {
-      const { c, m } = await modele(g.role);
+      const { s, c, m } = await modele(g.role), lisible = (id: string): boolean => canRead(g.role, id), schema = schemaReseau(m, s, lisible);
+      // Les mêmes « À voir » et le même neuf que la page Homelab du PC ; lus seulement, sans aucune commande.
+      const neufs = nouveaux.lire(m, c.corrections, sourceDe({ s }));
+      const aVoir = aVoirDe(m, { s, reach: { mayRead: lisible, mayCall: () => false } as Parameters<typeof aVoirDe>[1]["reach"] }, conteneursLus(s, m, c.corrections, lisible, now()), neufs);
       // Une entité que ce rôle ne lit pas n'est jamais dite, même reliée.
       const elements = Object.fromEntries(Object.entries(c.corrections.elements).map(([id, e]) => [id, e.entites ? { ...e, entites: e.entites.filter((x) => canRead(g.role, x)) } : e]));
-      res.json({ ...m, rev: c.rev, modifiable: !c.abime && permis(g.appareil), corrections: { ...c.corrections, elements }, ...(c.abime ? { abime: true } : {}) });
+      res.json({ ...m, aVoir, nouveaux: neufs, ...(schema ? { schema } : {}), rev: c.rev, modifiable: !c.abime && permis(g.appareil), corrections: { ...c.corrections, elements }, ...(c.abime ? { abime: true } : {}) });
     } catch {
       res.status(502).json({ error: "maison injoignable" });
     }

@@ -16,6 +16,7 @@ Elle **habille, elle ne protège rien** : l'écran de verrouillage reste celui d
 | `services/reel/` | les vraies sources (services natifs de Quickshell, commandes) : chargées seulement hors démonstration |
 | `barre/` | la barre ; `EspacesHyprland.qml` est **le seul fichier qui parle à Hyprland** |
 | `panneaux/` | le calque et ses panneaux (volet, réglages rapides, lanceur, touches), les notifications, l'indicateur |
+| `terminal/` | l'espace « Terminal » (croquis 237) : onglets, machines, fichiers, Igor, autour du vrai `foot`, sur un calque **sous** les fenêtres ; tout passe par `services/Poste.qml` (la prise d'`igor-poste`) et `services/poste.js` (règles pures, et la place du terminal, reprise dans `nixos/hyprland.nix`) |
 | `banc/` | le banc d'essai et ses captures |
 
 ## Lancer
@@ -70,6 +71,8 @@ Un compositeur sans écran (sway), rendu logiciel, la surcouche en démonstratio
 nix shell nixpkgs#quickshell nixpkgs#sway nixpkgs#grim -c bash bureau/surcouche/banc/banc.sh tout     # ou : volet, volet-petit, rapide…
 nix shell nixpkgs#quickshell nixpkgs#sway nixpkgs#grim nixpkgs#wtype nixpkgs#fd -c bash bureau/surcouche/banc/essai-reel.sh
 ```
+
+`banc/essai-terminal.py` est l'essai de l'espace « Terminal » avec le vrai `igor-poste`, `foot`, `tmux` et un `sshd` local ; la souris et le clavier y font tout le chemin, d'une machine inconnue à une commande proposée par Igor.
 
 Le second lance la surcouche **sans** démonstration devant un faux service d'Igor (`banc/fauxigor.py`) : lecture du fichier d'état, question tapée au clavier, réponse reçue en flux par la prise, concentration, « faire sonner » ; puis les tuiles de la pièce, la recherche « maison » du lanceur et Entrée qui bascule, la recherche de fichiers avec le vrai `fd` (un nom de fichier piégé doit arriver à un faux `xdg-open` en un seul argument, un texte tapé qui ressemble à une option ne doit rien exécuter), et la voix avec un faux `pw-record` qui écrit un fichier WAV fabriqué (simple appui sans micro, refus écran verrouillé, arguments exacts, arrêt par SIGINT, fichier en 600 puis supprimé, texte reconnu parti comme une question) ; puis les fils (la question part dans un vrai fil, créé une seule fois ; la réponse arrive en flux ; un fil trouvé par le lanceur s'ouvre et se continue), « trop de demandes » qui laisse le dernier résultat, un lanceur, un script et un programme dont seul le dossier s'ouvre, l'écran verrouillé à l'instant (la prise le sait avant le fichier d'état), et USBGuard avec un faux `usbguard` (notification d'un appareil au nom hostile, rien d'autorisé sans geste).
 

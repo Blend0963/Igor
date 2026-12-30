@@ -31,6 +31,7 @@ var colonnes = [
     ] },
     { titre: "Système", lignes: [
         ["Terminal", ["Super", "Entrée"]],
+        ["Machines du réseau", ["Super", "Maj", "Entrée"]],
         ["Fichiers", ["Super", "E"]],
         ["Capture d'une zone", ["Impr"]],
         ["Capture de l'écran", ["Maj", "Impr"]],

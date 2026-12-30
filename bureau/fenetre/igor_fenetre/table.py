@@ -10,6 +10,7 @@ import re
 from collections import namedtuple
 
 NOM = re.compile(r"\A[a-z]{3,12}\Z")
+PIECE = re.compile(r"\A[a-z]{3,12}(-[a-z]{3,16})?\.(js|css)\Z")      # un morceau d'une page : son nom, ou son nom et un mot
 COMMANDE = re.compile(r"\A[a-z_]{3,40}\Z")
 GROUPES = ("Maison", "Dehors", "Igor", "Vous", "Système")
 COMMUNS = {"/vide.html": "text/html", "/commun.css": "text/css", "/commun.js": "text/javascript", "/riche.js": "text/javascript",
@@ -45,6 +46,10 @@ def lire(dossier: str) -> Table:
         commandes[p["document"]] = tuple(liste)
         fichiers["/" + p["document"]] = "text/html"
         fichiers["/" + nom + ".js"] = "text/javascript"
+        pieces = p.get("fichiers", [])      # une page faite de plusieurs morceaux dit lesquels : rien d'autre n'est servi
+        if not isinstance(pieces, list) or len(pieces) > 12 or len({str(f) for f in pieces}) != len(pieces) or any(not isinstance(f, str) or PIECE.match(f) is None or re.split(r"[-.]", f)[0] != nom or "/" + f in fichiers for f in pieces):
+            raise ValueError("pages.json : un morceau de page est mal formé")
+        fichiers.update({"/" + f: "text/css" if f.endswith(".css") else "text/javascript" for f in pieces})
         entrees.append({**commun, "document": p["document"]})
     return Table(entrees, documents, commandes, fichiers)
 

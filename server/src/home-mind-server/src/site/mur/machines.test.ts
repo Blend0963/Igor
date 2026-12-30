@@ -69,6 +69,15 @@ const par = (m: any, nom: string) => m.elements.find((e: any) => e.nom === nom);
 const plusTard = (ms: number) => { horloge += ms; };
 
 describe("le modèle", () => {
+  it("porte le schéma du réseau, le même que celui du PC", async () => {
+    carte.traffic = [{ key: "wan", name: "WAN", in: 4, out: 1 }, { key: "opt1", name: "BUREAU", in: 1, out: 3 }];
+    const m = await lire();
+    expect(m.schema.internet.fibre.debit).toEqual({ recu: 4, envoye: 1 });
+    expect(m.schema.reseaux[0]).toMatchObject({ nom: "Bureau", debit: { recu: 3, envoye: 1 } });
+    casse = new Set(["carte", "registres"]);
+    plusTard(60_000);
+    expect((await lire()).schema?.routeur).toBeUndefined();
+  });
   it("les VLAN d'OPNsense retrouvent leur nom et leur numéro ; un VLAN inconnu du fichier apparaît tout seul ; le site distant est à la fin", async () => {
     const m = await lire();
     expect(m.zones.map((z: any) => [z.nom, z.numero ?? null, !!z.distant])).toEqual([["Bureau", "10", false], ["Services", "20", false], ["Vide", "30", false], ["OBJETS", null, false], ["VPN · loin", null, true]]);
@@ -285,5 +294,60 @@ describe("les portes", () => {
     const m = await lire();
     expect(m.zones.filter((z: any) => /RESEAU/.test(z.nom))).toHaveLength(20);
     expect(m.elements.filter((e: any) => e.zone && /^Objet/.test(e.nom))).toHaveLength(200);
+  });
+});
+
+describe("« À voir » et ce qui est neuf, comme sur le PC", () => {
+  const imprimante = () => carte.nodes.push(appareil("192.0.2.9", "Imprimante", M(90), "BUREAU"));
+  const vmNeuve = () => {
+    appareils.push({ id: "d3", name: "QEMU vm-neuve (103)", via_device_id: "dn" });
+    entites.push({ entity_id: "sensor.vm_neuve_cpu_used", platform: "proxmoxve", device_id: "d3" }, { entity_id: "binary_sensor.vm_neuve_status", platform: "proxmoxve", device_id: "d3" });
+    etats.push(st("sensor.vm_neuve_cpu_used", "2"), st("binary_sensor.vm_neuve_status", "on"));
+  };
+  it("rien n'est neuf au premier relevé ; ensuite le neuf se dit, et le relire ne le range pas", async () => {
+    const m = await lire();
+    expect(m.nouveaux).toEqual([]);
+    expect(m.aVoir.map((x: any) => x.genre)).toEqual(["machine", "machine"]);
+    imprimante(); vmNeuve();
+    for (let i = 0; i < 4; i++) {
+      plusTard(61_000);
+      const v = await lire(), ids = [par(v, "vm-neuve").id, par(v, "Imprimante").id];
+      expect([...v.nouveaux].sort()).toEqual([...ids].sort());
+      expect(v.aVoir.filter((x: any) => x.ids).map((x: any) => [x.titre, x.genre, x.ids])).toEqual([["Machine ajoutée", "machine", [ids[0]]], ["Appareil inconnu", "appareil", [ids[1]]]]);
+    }
+    // Ni après un redémarrage du cœur, ni par une panne qui l'efface un moment.
+    server.close(); demarrer();
+    expect((await lire()).nouveaux).toHaveLength(2);
+    casse = new Set(["carte", "registres", "etats"]); plusTard(61_000); await lire();
+    casse = new Set(); plusTard(61_000);
+    expect((await lire()).nouveaux).toHaveLength(2);
+  });
+  it("nommer ou ranger par « Modifier » enregistre cet élément, et lui seul ; une correction vide n'enregistre rien", async () => {
+    await lire(); imprimante(); vmNeuve(); plusTard(61_000);
+    let v = await lire(); const vm = par(v, "vm-neuve").id, imp = par(v, "Imprimante").id;
+    expect((await put(v.rev, CORR({ elements: { [imp]: {} } }))).status).toBe(200);
+    v = await lire(); expect(v.nouveaux).toHaveLength(2);
+    expect((await put(v.rev, CORR({ elements: { [imp]: { nom: "Imprimante du bureau" } } }))).status).toBe(200);
+    v = await lire(); expect(v.nouveaux).toEqual([vm]);
+    expect(v.aVoir.filter((x: any) => x.ids).map((x: any) => x.ids)).toEqual([[vm]]);
+    expect((await put(v.rev, CORR({ elements: { [imp]: { nom: "Imprimante du bureau" }, [vm]: { zone: "20" } } }))).status).toBe(200);
+    v = await lire(); expect(v.nouveaux).toEqual([]);
+    // La correction retirée ensuite : l'élément reste connu.
+    expect((await put(v.rev, CORR())).status).toBe(200);
+    expect((await lire()).nouveaux).toEqual([]);
+  });
+  it("les alertes et mises à jour des conteneurs y sont, dans les bornes du rôle, et aucune commande", async () => {
+    entites.push({ entity_id: "binary_sensor.appli_out_of_memory", platform: "portainer", device_id: "dc", translation_key: "container_out_of_memory" }, { entity_id: "update.appli", platform: "portainer", device_id: "dc" });
+    etats.push(st("binary_sensor.appli_out_of_memory", "on"), st("update.appli", "on", { supported_features: 1 }));
+    // Le rôle du mur ne lit pas les `update.*` : la mise à jour n'est pas dite.
+    expect((await lire()).aVoir.some((x: any) => x.genre === "maj")).toBe(false);
+    roleCourant = { ...MUR, read: [...MUR.read, "update.*"] };
+    const m = await lire(), appli = par(m, "Appli").id;
+    expect(m.aVoir).toContainEqual({ id: appli, titre: "Appli a épuisé sa mémoire", detail: "dit par Docker", genre: "conteneur" });
+    expect(m.aVoir).toContainEqual({ ids: [appli], titre: "1 conteneur à mettre à jour", detail: "Appli", genre: "maj" });
+    for (const k of ["conteneurs", "piles", "actions", "parefeu", "coupures", "dnsReglages"]) expect(m[k]).toBeUndefined();
+    expect(JSON.stringify(m)).not.toMatch(/"c_[0-9a-f]{12}"/);
+    roleCourant = { ...roleCourant, except: ["update.*", "binary_sensor.appli_*"] };
+    expect(JSON.stringify((await lire()).aVoir)).not.toMatch(/Appli/);
   });
 });

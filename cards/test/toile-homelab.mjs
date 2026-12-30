@@ -93,5 +93,22 @@ check("la pièce `onglet` homelab ouvre l'écran Homelab", await attendre(page, 
 await page.evaluate(() => window.IgorToileHomelab.fermer());
 check("fermer", await page.evaluate(() => !window.IgorToileHomelab.ouvert()));
 check("aucune erreur de la page", !site.erreurs);
+// ---------- avec le schéma du réseau : la page s'ouvre sur les blocs ----------
+{
+  const noeud = { id: "h_noeud", nom: "noeud-a", etat: "on", machines: 1, aVoir: 0 };
+  const modele = { ...MODELE, zones: [{ id: "z1", nom: "Bureau" }], elements: [{ id: "h_noeud", nom: "noeud-a", type: "hote", zone: "z1", etat: "on", entites: [] }, { id: "h_vm", nom: "vm-a", type: "vm", hote: "h_noeud", zone: "z1", etat: "on", cpu: 12, entites: [] }],
+    schema: { internet: { fibre: { nom: "Internet", etat: "on", active: true, debit: { recu: 20, envoye: 2 } } }, routeur: { nom: "OPNsense", debit: { recu: 20, envoye: 2 } }, equipements: [], serveur: noeud, reseaux: [{ id: "z1", nom: "Bureau", appareils: 2, debit: { recu: 20, envoye: 2 } }], echanges: [] } };
+  const nav = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+  const b = await ouvrirMur(nav, { routes: (chemin, m, corps) => chemin === "/homelab/machines" ? [200, modele] : routes(chemin, m, corps), states: {} }), p = b.page; await p.waitForTimeout(600);
+  await p.evaluate(() => window.IgorToileHomelab.ouvrir()); await p.waitForTimeout(1500);
+  const blocs = () => dansToile(p, (r) => [...r.querySelectorAll(".rb-n")].map((n) => n.dataset.bloc).join());
+  check("avec le schéma, la page s'ouvre sur les blocs", (await blocs()) === "s:fibre,opn,z:z1");
+  await toucher(p, (r) => r.querySelector('.mc-plus [data-s="dns"]')); await p.waitForTimeout(500);
+  check("un sous-écran cache et arrête les blocs", await dansToile(p, (r) => r.querySelector(".mc-page").hidden && r.querySelector(".rb").hidden));
+  await toucher(p, (r) => r.querySelector(".homelab .hl-retour")); await p.waitForTimeout(900);
+  check("« Retour » : les blocs sont là", (await blocs()) === "s:fibre,opn,z:z1" && await dansToile(p, (r) => !r.querySelector(".rb").hidden));
+  await p.evaluate(() => window.IgorToileHomelab.fermer()); check("fermé : la scène s'arrête, sans erreur", await dansToile(p, (r) => r.querySelector(".rb").hidden) && !b.site.erreurs); await nav.close();
+}
+
 await browser.close();
 process.exit(bilan() ? 1 : 0);

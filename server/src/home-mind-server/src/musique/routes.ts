@@ -35,7 +35,7 @@ import type { ReconnuesStore } from "./reconnues.js";
 
 export const MUSIQUE_PAR_MINUTE = 60;
 /** Les images (pochettes, bibliothèque) ont leur propre compte : une page de playlists en demande trente d'un coup. */
-export const IMAGES_PAR_MINUTE = 180;
+export const IMAGES_PAR_MINUTE = 600;
 
 /** La garde d'une porte : rend la clé de quota, ou undefined quand la réponse (refus) est déjà partie. */
 export type GardeMusique = (req: Request, res: Response, geste: boolean) => string | undefined;
@@ -80,7 +80,7 @@ function echec(res: Response, e: unknown): void {
 /** Un élément pour l'écran : l'image devient un identifiant du relais. */
 export function pourEcran(e: ElementMusique, images: RelaisImages): Omit<ElementMusique, "image"> & { image?: string } {
   const { image, ...reste } = e;
-  const id = images.garder(image);
+  const id = images.garderPochette(image);
   return { ...reste, ...(id ? { image: id } : {}) };
 }
 
@@ -171,6 +171,7 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
       const file = lecture.file
         ? { ...lecture.file, courant: lecture.file.courant ? pourEcran(lecture.file.courant, deps.images) : undefined, suivants: lecture.file.suivants.map((e) => pourEcran(e, deps.images)) }
         : undefined;
+      deps.images.preparer([file?.courant?.image, ...(file?.suivants ?? []).slice(0, 8).map((e) => e.image)]);
       res.json({
         lecteur, etat: lecture.etat, ...(file ? { file } : {}),
         lecteurs: sansDoublons((deps.seul?.(req) ? tous.filter((e) => e.entity_id === lecteur) : tous).map((e) => { const s = etatDuLecteur(e, e.entity_id, now()); return { lecteur: s.lecteur, nom: s.nom, etat: s.etat, ...(s.groupe ? { groupe: s.groupe } : {}) }; })),
@@ -191,7 +192,7 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
       const image = id ? await deps.images.servir(id) : undefined;
       if (!image) return erreur(res, 404, "introuvable");
       res.setHeader("Content-Type", image.type);
-      res.setHeader("Cache-Control", "private, max-age=600");
+      res.setHeader("Cache-Control", req.query.v === undefined ? "private, max-age=600" : "private, max-age=86400, immutable");
       res.end(image.corps);
     } catch (e) { echec(res, e); }
   });
@@ -201,7 +202,7 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
     const image = await deps.images.servir(String(req.params.id)).catch(() => undefined);
     if (!image) return erreur(res, 404, "introuvable");
     res.setHeader("Content-Type", image.type);
-    res.setHeader("Cache-Control", "private, max-age=600");
+    res.setHeader("Cache-Control", "private, max-age=86400, immutable");
     res.end(image.corps);
   });
 
@@ -210,7 +211,9 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
     const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
     if (!q || q.length > 100) return erreur(res, 400, "requete");
     try {
-      res.json(recherchePourEcran(await deps.ma.chercher(q, { limite: 8 }), deps.images));
+      const r = recherchePourEcran(await deps.ma.chercher(q, { limite: 8 }), deps.images);
+      deps.images.preparer(Object.values(r).flat().map((e) => e.image));
+      res.json(r);
     } catch (e) { echec(res, e); }
   });
 
@@ -220,7 +223,9 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
     const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
     try {
       const elements = await deps.ma.bibliotheque(type, { favori: req.query.favori === "1", ...(q ? { recherche: q } : {}), limite: 30 });
-      res.json({ type, elements: elements.map((e) => pourEcran(e, deps.images)) });
+      const vus = elements.map((e) => pourEcran(e, deps.images));
+      deps.images.preparer(vus.map((e) => e.image));
+      res.json({ type, elements: vus });
     } catch (e) { echec(res, e); }
   });
 

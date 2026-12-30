@@ -191,7 +191,12 @@ def test_l_enfermement_rend_au_service_le_dossier_de_la_session():
     # « ProtectHome = tmpfs » vide aussi /run/user : sans « %t », le service ne démarre pas (essai-service.nix le montre).
     n = (BUREAU / "nixos" / "service.nix").read_text()
     assert 'BindPaths = [ "%h/.config/igor" "%t" ];' in n
-    assert 'InaccessiblePaths = [ "%t/igor-cloisons" "%t/libvirt" "-/run/igor-whonix" ];' in n
+    caches = re.search(r"InaccessiblePaths = \[([^\]]*)\];", n).group(1)
+    assert re.findall(r'"([^"]+)"', caches) == ["%t/igor-cloisons", "%t/libvirt", "-/run/igor-whonix", "%t/igor-poste", "%h/.config/igor/poste",
+                                                "-%t/ssh-agent", "%t/gcr", "%t/keyring", "%t/gnupg"]
+    # Sans tiret, le dossier doit exister avant le service ; un agent SSH relancé pose une prise neuve : le service repart avec lui.
+    assert all(f'"$session/{d}"' in n for d in ("gcr", "keyring", "gnupg"))
+    assert 'partOf = [ "ssh-agent.service" ];' in n and '"ssh-agent.service"' in re.search(r"after = \[([^\]]*)\];", n).group(1)
 
 
 # ----- une fenêtre d'Igor en demande une autre (la colonne, croquis 226) -----

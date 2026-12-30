@@ -14,6 +14,18 @@ Points {
     // Les panneaux s'ouvrent sur l'écran qui a le clavier.
     Binding { target: Bureau; property: "ecran"; value: Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "" }
 
+    // L'espace « Terminal » : l'écran qui le montre (la vue s'y dessine), y aller, en revenir, rendre le clavier au vrai
+    // terminal. Des commandes fixes : aucun nom de machine ne passe par ici.
+    readonly property string ecranTerminal: { var e = Hyprland.workspaces.values.find(e => e.name === "Terminal" && e.active); return e && e.monitor ? e.monitor.name : ""; }
+    Binding { target: Poste; property: "ecran"; value: espaces.ecranTerminal; when: Poste.la && !Theme.demo }
+    Connections {
+        target: Poste
+        enabled: Quickshell.screens.length > 0 && espaces.ecran === Quickshell.screens[0].name     // une barre par écran : une seule répond
+        function onVersEspace() { Hyprland.dispatch('hl.dsp.focus({ workspace = "name:Terminal" })'); }
+        function onVersTerminal() { Hyprland.dispatch('hl.dsp.focus({ window = "class:^igor-terminal$" })'); }
+        function onRetour() { Hyprland.dispatch('hl.dsp.focus({ workspace = "previous" })'); }
+    }
+
     // Un espace dont l'écran n'est pas encore connu n'est montré que s'il n'y a qu'un écran : pas de doute possible.
     etats: {
         var r = {};

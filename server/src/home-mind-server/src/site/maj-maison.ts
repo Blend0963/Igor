@@ -9,7 +9,7 @@
  * l'appareil et aux couples entité + version nouvelle) ; `installer` relit Home Assistant et
  * refuse toute ligne dont la version proposée a changé depuis.
  *
- * C'est le seul chemin vers `update.install` : /service et les tours d'Igor le refusent.
+ * Un seul autre chemin vers `update.install`, pour les conteneurs : la page Homelab (site/homelab/maj.ts). /service et les tours d'Igor le refusent.
  */
 import type { HaGate, SiteState } from "./router.js";
 import type { HaAsk } from "./ha-ws.js";

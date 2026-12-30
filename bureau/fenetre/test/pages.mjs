@@ -12,6 +12,7 @@ import { readFileSync, mkdirSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { donnees, MAINTENANT } from "./donnees-fictives.mjs";
+import { homelab } from "./pages-homelab.mjs";
 const require = createRequire(import.meta.url);
 let chromium;
 try { ({ chromium } = require("playwright")); } catch (e) { console.error("Playwright est absent : npm install -g playwright && npx playwright install chromium ; puis NODE_PATH=$(npm root -g)"); process.exit(2); }
@@ -110,7 +111,16 @@ function fauxService() {
     if (c === "couts") return { ok: true, ...D.couts, ...(d.mois ? { mois: d.mois, enCours: false } : {}) };
     if (c === "couts_tarifs") return { ok: true, tarifs: D.tarifs };
     if (c === "couts_alerte") { D.couts.alerte = d.eur; return { ok: true, alerte: d.eur }; }
-    if (S.homelabAncien && /^homelab(_reseau|_dns)?$/.test(c)) return { ok: false, erreur: "coeur_ancien" };
+    if (S.homelabAncien && /^homelab(_[a-z]+)?$/.test(c)) return { ok: false, erreur: "coeur_ancien" };
+    if (S.homelab0128 && /^homelab_(trafic|regles)$/.test(c)) return { ok: false, erreur: "coeur_ancien" };
+    if (c === "homelab" && S.homelab0128) return { ok: true, ...D.homelab, aVoir: D.homelab.aVoir.filter((x) => x.genre !== "maj").map((x) => ({ ...x, genre: null, ids: [] })), conteneurs: null, docker: [], piles: [], proxmox: null, dnsReglages: null, coupures: [], nouveaux: [] };
+    if (c === "homelab_trafic") return { ok: true, ...D.homelabTrafic };
+    if (c === "homelab_regles") return { ok: true, ...D.homelabRegles };
+    if (c === "homelab_pause") { D.homelab.dnsReglages.pause.jusqua = d.minutes ? MAINTENANT + d.minutes * 60000 : null; return { ok: true }; }
+    if (c === "homelab_domaine") return { ok: true };
+    if (c === "homelab_maj") { D.homelab.conteneurs.forEach((x) => { if (d.ids.includes(x.id)) x.majDispo = false; }); return { ok: true, faites: d.ids.length, instantanes: ["vm-essai-un"], nonVerifies: ["vm-essai-deux"], refusees: [] }; }
+    if (c === "homelab_enregistrer") { D.homelab.nouveaux = D.homelab.nouveaux.filter((x) => !d.ids.includes(x)); D.homelab.aVoir = D.homelab.aVoir.filter((x) => x.genre !== "appareil"); return { ok: true }; }
+    if (c === "terminal_ouvrir") return { ok: true };
     if (c === "homelab") return { ok: true, ...D.homelab };
     if (c === "homelab_reseau") return { ok: true, ...D.homelabReseau };
     if (c === "homelab_dns") { const l = D.homelabDns.requetes.filter((x) => (!d.bloquees || x.etat === "bloquee") && (!d.q || x.domaine.includes(d.q))); return { ok: true, ...D.homelabDns, requetes: l }; }
@@ -138,7 +148,7 @@ async function ouvrir(S, document, taille) {
     if (nom.startsWith("__polices/") && /^__polices\/[a-z0-9-]+\.woff2$/.test(nom)) return route.fulfill({ status: 200, contentType: "font/woff2", body: readFileSync(join(POLICES, nom.slice(10))) });
     if (nom === "qwebchannel.js") return route.fulfill({ status: 200, contentType: TYPES.js, body: FAUX_PONT, headers: entete });
     if (nom === "table.js") return route.fulfill({ status: 200, contentType: TYPES.js, body: TABLE_JS, headers: entete });
-    if (!/^[a-z]+\.(html|js|css)$/.test(nom) || !existsSync(join(PAGES, nom))) { dehors.push(u.href); return route.abort(); }
+    if (!/^[a-z-]+\.(html|js|css)$/.test(nom) || !existsSync(join(PAGES, nom))) { dehors.push(u.href); return route.abort(); }
     route.fulfill({ status: 200, contentType: TYPES[nom.split(".").pop()], body: readFileSync(join(PAGES, nom)), headers: entete });
   });
   page.on("pageerror", (e) => erreurs.push(String(e)));
@@ -156,7 +166,7 @@ async function ouvrir(S, document, taille) {
   return { page, dehors, erreurs, contexte };
 }
 const attendre = async (page, ms) => { await page.clock.runFor(ms || 400); await page.waitForTimeout(60); };
-const capture = async (page, nom) => { await attendre(page, 100); await page.evaluate(() => document.querySelectorAll(".defile, .msgs, .note-corps, .g-titres, #colonne").forEach((n) => { n.style.animation = "none"; }));      // horloge figée : le fondu des bords n'y vit pas
+const capture = async (page, nom) => { await attendre(page, 100); await page.evaluate(() => document.querySelectorAll(".defile, .msgs, .note-corps, .g-titres, #colonne, .mw").forEach((n) => { n.style.animation = "none"; }));      // horloge figée : le fondu des bords n'y vit pas
   await page.screenshot({ path: join(SORTIE, "pages-" + nom + ".png") }); console.log("  (capture pages-" + nom + ".png)"); };
 // Rien ne déborde : ni la page (pas d'ascenseur horizontal), ni un bloc hors de la fenêtre, ni le contenu d'une carte sur
 // le côté. En hauteur, seul ce qui est dans une zone qui défile peut dépasser ; en largeur, rien (sauf ce qui défile de
@@ -169,7 +179,7 @@ const deborde = (page) => page.evaluate(() => {
   document.querySelectorAll("#colonne *, #cadre *").forEach((e) => {
     const r = e.getBoundingClientRect(); if (!r.width || !r.height) return;
     let coupeX = false, coupeY = false;
-    for (let p = e.parentElement; p && p.id !== "cadre"; p = p.parentElement) { const s = getComputedStyle(p); if (p.matches(".seg, pre") || s.overflowX === "hidden") coupeX = true; if (/auto|scroll|hidden/.test(s.overflowY)) coupeY = true; }
+    for (let p = e.parentElement; p && p.id !== "cadre"; p = p.parentElement) { const s = getComputedStyle(p); if (p.matches(".seg, pre, .mw") || s.overflowX === "hidden") coupeX = true; if (/auto|scroll|hidden/.test(s.overflowY)) coupeY = true; }
     if ((!coupeX && (r.right > L + 1 || r.left < -1)) || (!coupeY && r.bottom > H + 1)) fautes.push(nom(e) + ":" + Math.round(r.right) + "x" + Math.round(r.bottom));
     if (e.matches(".carte, .defile, .grille, .tete, .form, .pied, .msgs, #page") && e.scrollWidth > e.clientWidth + 1) fautes.push("large " + nom(e) + ":" + e.scrollWidth + ">" + e.clientWidth);
     if (e.matches(".tete, .pied, .saisie, .ct") && e.scrollHeight > e.clientHeight + 14) fautes.push("haut " + nom(e));
@@ -190,6 +200,10 @@ async function autresTailles(S, document, nom, avant) {
     await o.contexte.close();
   }
 }
+
+const essaisHomelab = () => homelab({ ouvrir, fauxService, attendre, capture, deborde, hostile, check, autresTailles });
+// La page Homelab seule, pendant qu'on y travaille : IGOR_SEUL=homelab
+if (process.env.IGOR_SEUL === "homelab") { await essaisHomelab(); await navigateur.close(); console.log(passe + " passés, " + rate + " ratés"); process.exit(rate ? 1 : 0); }
 
 // ===== 0. les conversations : joindre, dicter, lire =====
 {
@@ -620,39 +634,7 @@ check("Coûts : rien ne déborde", (await deborde(page)).length === 0, await deb
 await capture(page, "couts");
 n = S.appels.length; await page.locator(".alerte .b[title='Modifier l\\'alerte']").click(); await page.locator(".alerte input").fill("20"); await page.keyboard.press("Enter"); await attendre(page);
 check("Coûts : le seuil d'alerte, seul réglage modifiable", S.appels.slice(n).some((d) => d.commande === "couts_alerte" && d.eur === 20) && !TABLE.find((p) => p.nom === "couts").commandes.some((c) => /tarif.+(ecrire|regler|modifier)/.test(c)));
-S.homelabAncien = true; await page.aller("homelab.html"); await attendre(page);
-check("Homelab : un cœur d'Igor d'avant la page le dit, sans « introuvable »", (await page.locator(".g-homelab").innerText()).includes("Le cœur d'Igor est à mettre à jour") && (await page.locator(".g-homelab .li").count()) === 0);
-S.homelabAncien = false;
-await page.aller("homelab.html"); await attendre(page);
-check("Homelab : les machines par genre, leur charge, ce qui est à voir", (await page.locator(".g-homelab .li.sel").count()) === S.D.homelab.elements.length && (await page.locator(".avoir .li").count()) === 2 && (await page.locator(".fiche .ct b").innerText()) === "vm-essai-un");
-check("Homelab : rien ne déborde (Machines)", (await deborde(page)).length === 0, await deborde(page));
-await capture(page, "homelab-machines");
-n = S.appels.length; await page.locator(".gestes .b", { hasText: "Redémarrer" }).click(); await attendre(page);
-check("Homelab : une commande part par sa référence, sans question dans la page", JSON.stringify(S.appels.slice(n)[0]) === JSON.stringify({ page: "homelab", commande: "homelab_agir", ref: "c_000000000003" }) && await page.locator("#question, .question").count() === 0);
-S.refuseHomelab = true; await page.locator(".gestes .b", { hasText: "Éteindre" }).click(); await attendre(page);
-check("Homelab : refusée dans la fenêtre du service, la page le dit et n'insiste pas", (await page.locator("#mot").innerText()) === "Annulé" && S.appels.filter((d) => d.ref === "c_000000000002").length === 1); S.refuseHomelab = false;
-await page.locator(".g-homelab .li.sel", { hasText: "conteneur-essai" }).click(); await attendre(page);
-n = S.appels.length; await page.locator(".fiche .inter").click(); await attendre(page);
-check("Homelab : un interrupteur envoie son sens", JSON.stringify(S.appels.slice(n).filter((d) => d.commande === "homelab_agir")) === JSON.stringify([{ page: "homelab", commande: "homelab_agir", ref: "c_000000000004", sens: "off" }]));
-await page.locator(".fiche .b[title='Modifier']").click(); await page.locator(".fiche input").fill("Photos");
-await page.clock.runFor(25000); await attendre(page);
-check("Homelab : une relecture n'efface pas une saisie", (await page.locator(".fiche input").inputValue()) === "Photos");
-await capture(page, "homelab-modifier");
-n = S.appels.length; await page.locator(".fiche .b", { hasText: "Enregistrer" }).click(); await attendre(page);
-check("Homelab : corriger n'envoie que ce qui change", JSON.stringify(S.appels.slice(n)[0]) === JSON.stringify({ page: "homelab", commande: "homelab_corriger", nom: "Photos", id: "h_0000000004" }) && (await page.locator(".fiche .ct b").innerText()) === "Photos");
-await page.locator(".tete .seg button", { hasText: "Réseau" }).click(); await attendre(page);
-check("Homelab : le réseau, ses VLAN, ses échanges et le tunnel", (await page.locator(".g-homelab").innerText()).includes("Relancer le tunnel") && (await page.locator(".avec-outils .li").count()) === S.D.homelabReseau.echanges.length);
-check("Homelab : rien ne déborde (Réseau)", (await deborde(page)).length === 0, await deborde(page));
-await capture(page, "homelab-reseau");
-await page.locator(".avec-outils .seg button", { hasText: "Règles" }).click(); await attendre(page);
-check("Homelab : les réglages du pare-feu ont un interrupteur, les règles d'automatisation se lisent", (await page.locator(".avec-outils .inter").count()) === S.D.homelab.parefeu.length);
-await capture(page, "homelab-regles");
-await page.locator(".tete .seg button", { hasText: "DNS" }).click(); await attendre(page);
-check("Homelab : le DNS, la part bloquée et les requêtes", (await page.locator(".gros2").innerText()).replace(/\s/g, " ") === "25 %" && (await page.locator(".avec-outils .li").count()) === S.D.homelabDns.requetes.length);
-check("Homelab : rien ne déborde (DNS)", (await deborde(page)).length === 0, await deborde(page));
-await capture(page, "homelab-dns");
-n = S.appels.length; await page.locator(".avec-outils .seg button", { hasText: "Bloquées" }).click(); await attendre(page);
-check("Homelab : « Bloquées » se demande au service", S.appels.slice(n).some((d) => d.commande === "homelab_dns" && d.bloquees === true));
+await essaisHomelab();
 await page.aller("reglages.html"); await attendre(page);
 check("Réglages : en lecture, aucun champ de saisie dans la page", await page.locator("#page input, #page textarea, #page select, #page [contenteditable]").count() === 0 && await page.locator(".reglage").count() === 2);
 await page.locator(".familles .li", { hasText: "Clés" }).click();
@@ -665,7 +647,7 @@ check("pages de lecture : aucune requête sortie, aucune erreur, aucune commande
 r = await page.evaluate(() => new Promise((ok) => { const k = 99003; window.__pont.repondu.connect((m2, t) => { if (m2 === k) ok(t); }); window.__pont.demander(k, JSON.stringify({ commande: "memoire" })); }));
 check("depuis Réglages, une commande de Mémoire est refusée", JSON.parse(r).ok === false && S.refuses.length === 1);
 await contexte.close();
-for (const nom of ["bourse", "actualites", "telephone", "couts", "homelab", "reglages"]) await autresTailles(fauxService(), nom + ".html", nom);
+for (const nom of ["bourse", "actualites", "telephone", "couts", "reglages"]) await autresTailles(fauxService(), nom + ".html", nom);
 
 await navigateur.close();
 console.log(rate ? "\n" + rate + " essai(s) RATÉ(S) sur " + (rate + passe) + "." : "\nTout passe : " + passe + " essais.");

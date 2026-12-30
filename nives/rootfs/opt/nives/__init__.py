@@ -54,6 +54,7 @@ from .const import (
     SERVICE_JOURNAL,
     SERVICE_NEWS,
     SERVICE_DNS_LOG,
+    SERVICE_DNS_RULE,
     SERVICE_DNS_MAP,
     SERVICE_WIFI,
     SERVICE_NET_MAP,
@@ -438,6 +439,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: IgorConfigEntry) -> bool
         _async_register_journal(hass)
         _async_register_news(hass)
         _async_register_dns_log(hass)
+        _async_register_dns_rule(hass)
         _async_register_dns_map(hass)
         _async_register_wifi(hass)
         _async_register_net_map(hass)
@@ -3098,6 +3100,48 @@ def _async_register_dns_log(hass: HomeAssistant) -> None:
     )
 
 
+def _dns_rule_domain(value: Any) -> str:
+    from .dns import rule_domain
+
+    try:
+        return rule_domain(value)
+    except ValueError as err:
+        raise vol.Invalid(str(err)) from err
+
+
+DNS_RULE_SCHEMA = vol.Schema(
+    {vol.Required("domaine"): _dns_rule_domain, vol.Required("action"): vol.In(["autoriser", "bloquer"]), vol.Optional("preuve"): str}
+)
+
+
+@callback
+def _async_register_dns_rule(hass: HomeAssistant) -> None:
+    """`nives.dns_rule`: allows or blocks one domain in AdGuard Home's user
+    rules (dns.py). Administrators only, and only with the core's proof: signed
+    with the hash of the pairing token, after the owner said yes on the Homelab page. An
+    automation or a script, even one the language model wrote, cannot make it."""
+    if hass.services.has_service(DOMAIN, SERVICE_DNS_RULE):
+        return
+    from homeassistant.exceptions import HomeAssistantError
+    from homeassistant.helpers.service import async_register_admin_service
+
+    from .dns import async_set_rule, check_proof
+
+    async def _dns_rule(call: ServiceCall) -> ServiceResponse:
+        token = next((t for e in hass.config_entries.async_entries(DOMAIN) if (t := entry_token(e.data))), None)
+        if not check_proof(call.data.get("preuve"), call.data["domaine"], call.data["action"], token, time.time()):
+            raise HomeAssistantError("Only the Homelab page of Igor can change AdGuard Home's rules")
+        try:
+            changed = await async_set_rule(hass, call.data["domaine"], call.data["action"] == "autoriser")
+        except LookupError as err:
+            raise HomeAssistantError(str(err)) from err
+        return {"ok": True, "change": changed}
+
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_DNS_RULE, _dns_rule, schema=DNS_RULE_SCHEMA, supports_response=SupportsResponse.OPTIONAL
+    )
+
+
 DNS_MAP_SCHEMA = vol.Schema(
     {vol.Optional("minutes", default=15): vol.All(vol.Coerce(int), vol.Range(min=1, max=120))}
 )
@@ -3368,9 +3412,23 @@ def _async_register_net_map(hass: HomeAssistant) -> None:
     from homeassistant.helpers.service import async_register_admin_service
 
     from .openwrt import UbusError
-    from .opnsense import add_vpn, build_blocked, build_map, ip_kind, parse_log, parse_rules, parse_states, parse_wireguard
+    from .opnsense import MAX_STATES, add_vpn, build_blocked, build_map, ip_kind, parse_log, parse_rules, parse_states, parse_wireguard, rules_full, rules_total
+    from .opnsense_debits import (ECART_MAX_S, debits, memoire_etats, octets_frais, parse_gateways, parse_traffic,
+                                  poser_debits)
 
-    state: dict[str, Any] = {"cache": None}
+    # `etats` : (heure, octets par connexion, relevé complet) ; `trafic` : les compteurs du relevé d'avant.
+    state: dict[str, Any] = {"cache": None, "etats": None, "trafic": None}
+
+    async def _trafic(router, session) -> list[dict]:
+        """Each interface's Mbit/s since the last reading; the first time, two readings a moment apart."""
+        lu = parse_traffic(await router.traffic(session))
+        avant = state["trafic"]
+        if not avant or not 0 <= lu["time"] - avant["time"] <= ECART_MAX_S:
+            avant = lu
+            await asyncio.sleep(1.5)
+            lu = parse_traffic(await router.traffic(session))
+        state["trafic"] = lu
+        return debits(avant, lu)
 
     async def _net_map(call: ServiceCall) -> ServiceResponse:
         conf = hass.data.get(OPNSENSE_KEY)
@@ -3412,9 +3470,14 @@ def _async_register_net_map(hass: HomeAssistant) -> None:
             ready = await hass.async_add_executor_job(db.open)
         except ImportError:
             ready = False
+        connexions, lu_a, avant = parse_states(states_body), time.monotonic(), state["etats"]
+        if avant:
+            octets_frais(avant[1], connexions, avant[2])
+        state["etats"] = (lu_a, memoire_etats(connexions), len(connexions) < MAX_STATES)
         out = await hass.async_add_executor_job(
-            build_map, parse_states(states_body), hosts, own, db.locate if ready else None, extra
+            build_map, connexions, hosts, own, db.locate if ready else None, extra
         )
+        poser_debits(out["edges"], lu_a - avant[0] if avant else 0.0)
         out["error"] = ""
         out["notes"] = list(inv["notes"])
         # What the firewall refused (its log) and its rules, when the key may read them.
@@ -3441,7 +3504,8 @@ def _async_register_net_map(hass: HomeAssistant) -> None:
         except (ValueError, aiohttp.ClientError, TimeoutError) as err:
             out["notes"].append(f"firewall log: {err}")
         try:
-            out["rules"] = parse_rules(await router.rules(session))
+            corps = await router.rules(session)
+            out["rules"], out["rules_total"], out["rules_full"] = parse_rules(corps), rules_total(corps), rules_full(corps)
         except (PermissionError, FileNotFoundError, ValueError, aiohttp.ClientError, TimeoutError):
             out["rules"] = []
         # WireGuard's peers: who is on the VPN, from where outside the house.
@@ -3453,6 +3517,23 @@ def _async_register_net_map(hass: HomeAssistant) -> None:
             out["notes"].append(f"wireguard: {err} (privilege « VPN: WireGuard: Status »)")
         except Exception as err:  # noqa: BLE001 - the VPN is a bonus: never the whole map
             out["notes"].append(f"wireguard: {err}")
+        # What flows through each interface, and the ways out to the internet: bonuses too, a note says what is missing.
+        # Read together and cut short: Igor's core gives the whole map 8 s.
+        bonus = (
+            ("traffic", _trafic, "Reporting: Traffic"),
+            ("gateways", type(router).gateways, "System: Gateways"),
+        )
+        lus = await asyncio.gather(*(asyncio.wait_for(lire(router, session), 3) for _, lire, _ in bonus), return_exceptions=True)
+        for (cle, _, droit), lu in zip(bonus, lus):
+            out[cle] = []
+            try:
+                if isinstance(lu, BaseException):
+                    raise lu
+                out[cle] = parse_gateways(*lu) if cle == "gateways" else lu
+            except (PermissionError, FileNotFoundError) as err:
+                out["notes"].append(f"{cle}: {err} (privilege « {droit} »)")
+            except Exception as err:  # noqa: BLE001
+                out["notes"].append(f"{cle}: {err}" if str(err) else f"{cle}: {type(err).__name__}")
         # Each network (VLAN) and the router's address on it.
         out["vlans"] = sorted(
             ({"name": hosts[ip].get("net", ""), "gateway": ip} for ip in own

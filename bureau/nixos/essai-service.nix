@@ -57,12 +57,13 @@
         machine.wait_until_succeeds(f"test -S {x}/igor/{prise}", timeout=120)
     machine.succeed(u + "igor etat | grep -q 'Ce PC'")
     # Ce que voit le service : sa session, jamais les prises des cloisons ni le dossier personnel.
-    machine.succeed(u + f"touch {x}/igor-cloisons/prise {x}/libvirt/prise")
+    machine.succeed(u + f"touch {x}/igor-cloisons/prise {x}/libvirt/prise {x}/igor-poste/prise")
     pid = machine.succeed(u + "systemctl --user show -p MainPID --value igor-bureau").strip()
     dedans = u + f"nsenter -t {pid} -U -m --preserve-credentials "
     machine.succeed(dedans + f"test -S {x}/bus", dedans + f"touch {x}/igor/x /home/user/.config/igor/x")
     machine.fail(dedans + f"ls {x}/igor-cloisons/prise")
     machine.fail(dedans + f"ls {x}/libvirt/prise")
+    machine.fail(dedans + f"ls {x}/igor-poste/prise")
     machine.fail(dedans + "ls /home/user/secret")
     machine.fail(dedans + "touch /var/tmp/../x")
     # Igor à voix haute, sous le même enfermement.

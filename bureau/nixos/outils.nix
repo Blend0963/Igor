@@ -1,5 +1,5 @@
 # Les petites commandes du bureau. Chacune fait une seule chose et se lit en entier.
-{ lib, pkgs, cfg, systemd, usbguard ? null, tunnel ? null, maj ? null, fenetre ? null, whonix ? null, machines ? null, hyprland ? null }:
+{ lib, pkgs, cfg, systemd, usbguard ? null, tunnel ? null, maj ? null, fenetre ? null, whonix ? null, machines ? null, hyprland ? null, poste ? null }:
 
 let
   qml = import ./surcouche-qml.nix { inherit lib; inherit (cfg) surcouche; };
@@ -41,6 +41,8 @@ let
     fenetre # igor-fenetre maison [--piece N] : la fenêtre « Maison » (liste d'arguments fixe, voir services/ouvrir.js)
   ] ++ lib.optionals (machines != null) [
     machines # igor-machines liste | ouvrir ID : le lanceur (identifiant vérifié, voir services/machines.js)
+  ] ++ lib.optionals (poste != null) [
+    poste # igor-poste terminal, sans argument : la fenêtre du terminal des machines (nixos/poste.nix)
   ] ++ lib.optionals (hyprland != null) [
     ecrans # igor-ecrans liste | regler | garder : la page « Écrans » (liste d'arguments vérifiée, voir services/ecrans.js)
   ] ++ lib.optionals (usbguard != null) [
@@ -59,7 +61,7 @@ in
 {
   # igor-surcouche            lance la surcouche Quickshell (au démarrage du bureau)
   # igor-surcouche <geste>    lui demande un geste, c'est-à-dire « quickshell ipc call igor <geste> » :
-  #                           parler, volet, lanceur, machines, concentration, telephone, reglages, aide, ecran, fermer,
+  #                           parler, volet, lanceur, machines, terminal, concentration, telephone, reglages, aide, ecran, fermer,
   #                           sonPlus, sonMoins, muet, lumierePlus, lumiereMoins,
   #                           gesteHaut, gesteBas (trois doigts sur le pavé tactile),
   #                           microAppui, microRelache (F12 : un appui ouvre le micro, un second envoie),
@@ -96,12 +98,13 @@ in
           ${if tunnel != null then "export IGOR_TUNNEL=1" else "unset IGOR_TUNNEL"}
           ${if whonix != null then "export IGOR_WHONIX='${whonix}/bin/igor-whonix-etat'" else "unset IGOR_WHONIX"}
           ${if machines != null then "export IGOR_MACHINES_LA=1" else "unset IGOR_MACHINES_LA"}
+          ${if poste != null then "export IGOR_POSTE_LA=1" else "unset IGOR_POSTE_LA"}
           ${if hyprland != null then "export IGOR_ECRANS=1" else "unset IGOR_ECRANS"}
           ${if maj != null then "export IGOR_MAJ=1" else "unset IGOR_MAJ"}
           exec ${lib.getExe pkgs.quickshell}
         fi
         exec ${lib.getExe pkgs.mako} ;;
-      parler|volet|lanceur|machines|concentration|telephone|reglages|aide|ecran|fermer|sonPlus|sonMoins|muet|lumierePlus|lumiereMoins|voixDebut|voixFin|microAppui|microRelache|gesteHaut|gesteBas|finEveil)
+      parler|volet|lanceur|machines|terminal|concentration|telephone|reglages|aide|ecran|fermer|sonPlus|sonMoins|muet|lumierePlus|lumiereMoins|voixDebut|voixFin|microAppui|microRelache|gesteHaut|gesteBas|finEveil)
         if [ -n "$dossier" ] && [ -f "$dossier/shell.qml" ]; then
           QS_CONFIG_PATH="$dossier" ${lib.getExe pkgs.quickshell} ipc call igor "$geste" >/dev/null 2>&1 && exit 0
         fi

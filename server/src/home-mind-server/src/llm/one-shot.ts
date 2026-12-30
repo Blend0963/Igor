@@ -21,17 +21,25 @@ function textOf(content: unknown): string {
   return "";
 }
 
-export function createOneShot(config: Config, label = "one-shot"): OneShot | undefined {
-  const model = config.fastModel ?? config.extractionModel ?? config.llmModel;
+export interface OneShotOptions {
+  /** The main model instead of the cheap one: for a few answers a person reads and acts on. */
+  principal?: boolean;
+  /** Log only the kind of failure: a provider's message may quote the text that was sent. */
+  discret?: boolean;
+}
+
+export function createOneShot(config: Config, label = "one-shot", options: OneShotOptions = {}): OneShot | undefined {
+  const model = options.principal ? config.llmModel : config.fastModel ?? config.extractionModel ?? config.llmModel;
+  const raison = (error: unknown): unknown => (options.discret ? (error instanceof Error ? error.name : "error") : error instanceof Error ? error.message : error);
   if (config.llmProvider === "anthropic") {
     if (!config.anthropicApiKey) return undefined;
-    const client = new Anthropic({ apiKey: config.anthropicApiKey });
+    const client = new Anthropic({ apiKey: config.anthropicApiKey, ...(options.principal ? { timeout: 60000, maxRetries: 0 } : {}) });
     return async (system, user, maxTokens = 400) => {
       try {
         const res = await client.messages.create({ model, max_tokens: maxTokens, system, messages: [{ role: "user", content: user }] });
         return res.content.map((b) => (b.type === "text" ? b.text : "")).join("");
       } catch (error) {
-        console.warn(`[${label}] failed:`, error instanceof Error ? error.message : error);
+        console.warn(`[${label}] failed:`, raison(error));
         return undefined;
       }
     };
@@ -60,7 +68,7 @@ export function createOneShot(config: Config, label = "one-shot"): OneShot | und
       );
       return textOf(res.choices[0]?.message?.content as unknown).replace(/<think>[\s\S]*?<\/think>/gi, "");
     } catch (error) {
-      console.warn(`[${label}] failed:`, error instanceof Error ? error.message : error);
+      console.warn(`[${label}] failed:`, raison(error));
       return undefined;
     }
   };

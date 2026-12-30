@@ -30322,6 +30322,531 @@
       }
     };
   }
+  // ===== le réseau en blocs (croquis 234 et 235) : la même scène pour le mur et la page Homelab du PC =====
+  // Une seule forme, le pavé aux arêtes cassées, posé en étages sur un socle : Internet en haut, la maison en bas. Le nom
+  // est écrit dessus, la jauge est sur la tranche ; ambre : à voir ; sombre : arrêté. Trois vues : « Échanges » (épaisseur
+  // des traits et petits paquets selon les débits), « Équipements » et « Serveur ». Une valeur que personne ne donne est absente.
+  //   reseauBlocs(boite, { vue, choisir(id | null), format?, panne?(oui) }) →
+  //     { donnees(d), vue(nom, idServeur?), choisi(id | null), montrer(oui), detruire(), dessine }
+  //     d : { schema, zones, elements } (GET …/homelab) ; format : "large" ou "haut", sinon selon la boîte ;
+  //     vue("serveur", id) : les machines de ce serveur (sinon le premier) ; lisible : la taille des noms (13 px) en dessous
+  //     de laquelle la scène s'agrandit et défile au lieu de rapetisser encore. Relire avec `donnees` ne refait que ce qui change ;
+  //     dessine : faux sans WebGL (ou quand le dessin est perdu : `panne` le dit), l'appelant montre alors sa liste.
+  //     Toucher un bloc le choisit et appelle `choisir` ; `choisi(id)` le choisit sans l'appeler.
+  // Pures, sans page ni WebGL : reseauBlocsVues, reseauBlocsServeurs, reseauBlocsDisposer, reseauBlocsEclaire, reseauBlocsAppareils,
+  // reseauBlocsFiche, reseauBlocsDit. Ce fichier sert tel quel dans la page fermée du PC : il ne connaît que `maquette`,
+  // ne lit rien au dehors, et n'écrit que par le DOM.
+  var RB_SOL = 24, RB_REPOS = 1.08;
+
+  // ----- les mots et les nombres -----
+  function rbNombre(x) { return typeof x === "number" && isFinite(x) && x >= 0 ? x : null; }
+  function rbDebit(d) { var r = d && rbNombre(d.recu), e = d && rbNombre(d.envoye); return r == null && e == null ? null : (r || 0) + (e || 0); }
+  function rbVirgule(x, n) { return x.toFixed(n).replace(/\.0+$/, "").replace(".", ","); }
+  // Un débit en Mbit/s : « 0,4 Mbit/s », « 42 Mbit/s », « 1,2 Gbit/s » ; vide quand personne ne le donne.
+  function reseauBlocsDit(x) {
+    if (rbNombre(x) == null) return "";
+    if (x < .05) return x < .005 ? "0\u00a0Mbit/s" : "<\u00a00,1\u00a0Mbit/s";
+    return x >= 999.5 ? rbVirgule(x / 1000, 1) + "\u00a0Gbit/s" : rbVirgule(x, x < 99.95 ? 1 : 0) + "\u00a0Mbit/s";
+  }
+  function rbNb(n, un, plusieurs) { return n + "\u00a0" + (n > 1 ? plusieurs : un); }
+  function rbAppareils(n) { return n ? rbNb(n, "appareil", "appareils") : "Aucun appareil"; }
+  function rbVit(e) { return e.etat === "on" || e.etat === "alerte"; }
+  function rbListe(x) { return Array.isArray(x) ? x : []; }
+  // L'état d'une sortie en un ou deux mots ; vide quand on ne sait pas.
+  function rbSortie(cle, s) {
+    if (s.etat === "off") return "Hors ligne";
+    if (s.etat === "lent") return "Connexion lente";
+    if (cle === "tunnel") return s.etat === "on" ? "Connecté" : "";
+    if (s.etat === "on") return s.active === false ? "En secours" : "En ligne";
+    return "";
+  }
+  function rbSorties(schema) {
+    var i = (schema && schema.internet) || {};
+    return ["fibre", "mobile", "tunnel"].filter(function (k) { return i[k]; }).map(function (k) { return { cle: k, id: "s:" + k, s: i[k], debit: rbDebit(i[k].debit) }; });
+  }
+  // Les serveurs : plusieurs, ou le seul qu'un cœur plus ancien donne.
+  function reseauBlocsServeurs(d) { var s = d && d.schema; return !s ? [] : rbListe(s.serveurs).length ? s.serveurs : s.serveur ? [s.serveur] : []; }
+  // Les machines d'un serveur (le premier, sans précision) : celles qui marchent d'abord, puis par nom ; un ordre qui ne saute pas avec la charge.
+  function rbMachines(d, id) {
+    var l = reseauBlocsServeurs(d), s = l.filter(function (x) { return x.id === id; })[0] || l[0];
+    return !s ? [] : rbListe(d.elements).filter(function (e) { return e.hote === s.id && e.type !== "ct" && e.etat !== "absent"; })
+      .sort(function (a, b) { return (a.etat === "off") - (b.etat === "off") || String(a.nom).localeCompare(String(b.nom), "fr", { numeric: true }); });
+  }
+  // Les vues qui ont de quoi se montrer : [[nom, titre]].
+  function reseauBlocsVues(d) {
+    var s = d && d.schema; if (!s) return [];
+    var z = rbListe(s.reseaux), l = [];
+    if (s.routeur || z.some(function (x) { return x.debit; })) l.push(["echanges", "Échanges"]);
+    if (s.routeur || z.length || reseauBlocsServeurs(d).length || rbListe(s.equipements).length) l.push(["reseau", "Équipements"]);
+    if (reseauBlocsServeurs(d).some(function (x) { return rbMachines(d, x.id).length; })) l.push(["serveur", "Serveur"]);
+    return l;
+  }
+
+  // ----- la disposition : des données aux blocs et aux traits (unités du plan) -----
+  // L'épaisseur d'un trait et ses paquets suivent le débit, ramené au plus gros (au moins 50 Mbit/s : une maison calme reste fine).
+  function rbEchelle(debits) { return Math.max.apply(null, [50].concat(debits.filter(function (x) { return x != null; }))); }
+  function reseauBlocsTrait(x, echelle) {
+    if (rbNombre(x) == null) return { epais: 3, paquets: 0 };
+    var k = Math.min(1, x / echelle);
+    return { epais: 3 + 17 * k, paquets: x < .01 ? 0 : Math.max(1, Math.round(5 * k)) };
+  }
+  // Une rangée, ou plusieurs : sauf la dernière, elles ont un nombre pair de blocs, et le trait passe au milieu, entre eux.
+  function rbRangees(n, max) {
+    var l = []; if (n <= max) return n ? [n] : l;
+    while (n > 12) { l.push(6); n -= 6; }
+    if (n <= 6) return l.concat([n]);
+    var a = 2 * Math.round(n / 4); if (n - a > 6) a += 2;
+    return l.concat([a, n - a]);
+  }
+  // Les places d'une rangée de blocs de même largeur : [x, largeur].
+  function rbRang(n, L, marge, ecart, plus, trou) {
+    var g = trou ? 16 : 0, pas = Math.min(plus + ecart, (L - 2 * marge + ecart - 2 * g) / n), l = [];
+    for (var i = 0; i < n; i++) l.push([L / 2 + (i - (n - 1) / 2) * pas + (trou ? (i < n / 2 ? -g : g) : 0), pas - ecart]);
+    return l;
+  }
+  function reseauBlocsDisposer(d, vue, format, serveur) {
+    var S = (d && d.schema) || {}, g = format !== "haut", L = g ? 1560 : 1200, m = L / 2, blocs = [], cables = [];
+    var plan = { vue: vue, format: g ? "large" : "haut", cadre: [0, 0, L, 0], blocs: blocs, cables: cables };
+    function bloc(id, nom, sous, x, y, l, p, h, plus) { blocs.push(Object.assign({ id: id, nom: String(nom || ""), sous: sous || "", x: x, y: y, l: l, p: p, h: h }, plus)); }
+    // `haut` : le bout du côté d'Internet, `bas` : le côté de la maison. `sens` : 1, le débit descend vers la maison.
+    function cable(haut, bas, pts, debit, ech) {
+      var x = debit ? rbDebit(debit) : null, t = vue === "echanges" ? reseauBlocsTrait(x, ech) : { epais: 3, paquets: x != null && x >= .01 ? 1 : 0 };
+      cables.push({ haut: haut, bas: bas, pts: pts.filter(function (p, i) { return !i || p[0] !== pts[i - 1][0] || p[1] !== pts[i - 1][1]; }), epais: t.epais, paquets: t.paquets, sens: debit && (debit.envoye || 0) > (debit.recu || 0) ? -1 : 1 });
+    }
+    if (vue === "serveur") return rbServeur(d, plan, bloc, g, L, serveur);
+
+    var ech = vue === "echanges", R = S.routeur, sorties = rbSorties(S), zones = rbListe(S.reseaux), debits = zones.map(function (z) { return rbDebit(z.debit); });
+    var total = R ? rbDebit(R.debit) : null, echelle = rbEchelle(debits.concat(sorties.map(function (s) { return s.debit; })));
+    var Y = ech ? (g ? [130, 470, 0, 880] : [140, 520, 0, 1010]) : g ? [120, 400, 700, 1010] : [130, 440, 770, 1120], fin = ech ? (g ? 150 : 165) : g ? 140 : 180;
+    var prof = g ? 140 : 150, y = sorties.length ? Y[0] : Y[0] + 10, yS = y, yO = null, base = [];
+    // Internet : une à trois sorties. Elles gardent leur place : la fibre, la 4G, le tunnel.
+    var xs = { 1: [0], 2: [-240, 240], 3: g ? [-400, 0, 400] : [-385, 0, 385] }[sorties.length] || [];
+    if (sorties.length && R) yO = y + Y[1] - Y[0]; else if (R) yO = y + 20;
+    sorties.forEach(function (s, i) {
+      var x = s.s, mot = rbSortie(s.cle, x), off = x.etat === "off" || (x.etat === "on" && x.active === false && s.cle !== "tunnel" && !(s.debit > .05)), jauge = ech && s.debit != null ? s.debit / Math.max(total || 0, s.debit, .01) * 100 : null;
+      bloc(s.id, x.nom, ech && !off && x.etat !== "lent" && s.debit != null ? reseauBlocsDit(s.debit) : mot, m + xs[i], yS, 300, prof, 34, { off: off, alerte: x.etat === "off" || x.etat === "lent", jauge: jauge });
+      if (R) { var y0 = (yS + yO) / 2; cable(s.id, "opn", [[m + xs[i], yS], [m + xs[i], y0], [m, y0], [m, yO]], x.debit || null, echelle); cables[cables.length - 1].actif = x.active === true && s.cle !== "tunnel"; }
+    });
+    if (sorties.length && !cables.some(function (c) { return c.actif; })) { var seul = cables.filter(function (c) { return c.haut === "s:fibre"; })[0] || cables[0]; if (seul) seul.actif = true; }
+    if (R) bloc("opn", R.nom || "OPNsense", ech ? [reseauBlocsDit(total), rbNombre(R.refus) != null ? rbNb(R.refus, "refus", "refus") : ""].filter(Boolean).join(", ") : "Routeur et pare-feu", m, yO, g ? 460 : 440, 170, 56, { fort: true, jauge: null });
+    var bas = R ? yO : sorties.length ? yS : null, yB = null, depart = null;
+
+    // Les équipements, le serveur, le Wi-Fi : une rangée, deux quand ils sont nombreux.
+    if (!ech) {
+      var porteurs = rbListe(S.equipements).map(function (e) { return { id: e.id, nom: e.nom, sous: e.etat === "alerte" ? "À voir" : e.etat === "on" ? "En marche" : e.etat === "off" ? "Arrêté" : e.etat === "absent" ? "Absent" : "", off: e.etat === "off" || e.etat === "absent", alerte: e.etat === "alerte" }; });
+      if (S.wifi) porteurs.push({ id: "wifi", nom: "Wi-Fi", sous: rbAppareils(S.wifi.n), off: !S.wifi.n });
+      var sv = reseauBlocsServeurs(d).map(function (x) {
+        return { id: x.id, nom: /^serveur/i.test(x.nom) ? x.nom : "Serveur " + x.nom, serveur: true, sous: rbNb(x.machines, "machine", "machines") + (x.aVoir ? ", " + x.aVoir + " à voir" : ""), off: x.etat === "off", alerte: x.etat === "alerte" || x.aVoir > 0 };
+      });
+      var n = porteurs.length + sv.length, max = g ? 5 : 4, lignes = [], moitie = Math.floor(porteurs.length / 2);
+      if (n > max) for (var a = sv.concat(porteurs); a.length;) lignes.push(a.splice(0, a.length <= max ? a.length : a.length - max <= 2 ? 2 : 4));
+      else if (n) lignes = [porteurs.slice(0, moitie).concat(sv, porteurs.slice(moitie))];
+      lignes.forEach(function (l, i) {
+        var yl = bas == null ? Y[0] + 30 : bas + (i ? (g ? 250 : 260) : Y[2] - Y[1]), double = i < lignes.length - 1, avant = bas; bas = yl;
+        rbMilieu(l, L, g, double).forEach(function (q) {
+          var e = q.e, h = e.serveur ? 56 : 38;
+          bloc(e.id, e.nom, e.sous, q.x, yl, q.l, e.serveur ? 170 : g ? 145 : 155, h, { fort: !!e.serveur, off: e.off, alerte: e.alerte, pct: null, jauge: null });
+          if (R) {
+            // Une seule rangée : le trait sort sur le côté du routeur (croquis 235) ; deux : il descend au milieu.
+            var yc = lignes.length > 1 ? (avant + yl) / 2 : null;
+            cable("opn", e.id, yc == null ? (Math.abs(q.x - m) < 1 ? [[m, yO], [m, yl]] : [[m, yO], [q.x, yO], [q.x, yl]]) : [[m, yO], [m, yc], [q.x, yc], [q.x, yl]], null);
+          }
+          if (!e.serveur && i === lignes.length - 1) base.push({ id: e.id, x: q.x, y: yl });
+        });
+      });
+    }
+
+    // Un bloc par réseau de la maison, une ou deux rangées.
+    var rz = rbRangees(zones.length, g ? 6 : 5), vu = 0, pasY = g ? 245 : 255;
+    rz.forEach(function (nz, i) {
+      var yz = bas == null ? Y[0] : bas + (i ? pasY : ech ? Y[3] - Y[1] : lignesBas()), trou = i < rz.length - 1;
+      if (!i && R) { yB = ech ? (bas + yz) / 2 + 20 : (bas + yz) / 2 + 10; depart = racineBas(); }
+      var yc = i ? (bas + yz) / 2 : yB, l = rbRang(nz, L, 40, g ? (ech ? 30 : 50) : 20, ech ? 300 : 310, trou);
+      l.forEach(function (q) {
+        var z = zones[vu], x = debits[vu], vide = !z.appareils; vu++;
+        bloc("z:" + z.id, z.nom, ech ? (x == null ? rbAppareils(z.appareils) : x < .005 ? "Aucun échange" : reseauBlocsDit(x)) : rbAppareils(z.appareils), q[0], yz, q[1], prof, 34,
+          { off: ech && x != null ? x < .005 : vide, jauge: ech && x != null ? x / Math.max(total || 0, echelleZones(), .01) * 100 : null });
+        if (R) cable(depart, "z:" + z.id, (ech ? [[m, yO]] : [[m, yB]]).concat([[m, yc], [q[0], yc], [q[0], yz]]), z.debit || null, echelle);
+      });
+      bas = yz;
+    });
+    function echelleZones() { return Math.max.apply(null, debits.map(function (x) { return x || 0; })); }
+    function lignesBas() { return Y[3] - (base.length || (sv && sv.length) ? Y[2] : Y[1]); }
+    // Ce qui relie la rangée des réseaux au routeur, dans la vue Équipements.
+    function racineBas() {
+      if (ech) return "opn";
+      if (base.length) base.forEach(function (b) { cable(b.id, "bus", [[b.x, b.y], [b.x, yB], [m, yB]], null); });
+      else if (sv && sv.length) { var x0 = sv.length > 1 ? 24 : m - (g ? 330 : 300); cable("opn", "bus", [[m, yO], [x0, yO], [x0, yB], [m, yB]], null); }
+      else cable("opn", "bus", [[m, yO], [m, yB]], null);
+      return "bus";
+    }
+    plan.cadre[3] = Math.max(420, (bas == null ? 0 : bas) + fin);
+    return plan;
+  }
+  // La rangée du milieu : le serveur est plus large que les équipements ; tout rétrécit ensemble quand la place manque.
+  function rbMilieu(l, L, g, trou) {
+    var c = g ? 340 : 280, s = g ? 460 : 420, e = g ? 100 : 60, larg = l.map(function (x) { return x.serveur ? s : c; }), r = [], x;
+    function somme(a) { return a.reduce(function (p, q) { return p + q; }, 0); }
+    if (trou) {
+      var n = l.length / 2, plus = Math.max(somme(larg.slice(0, n)), somme(larg.slice(n))), k = Math.min(1, (L / 2 - 20 - 36 - 30 * (n - 1)) / plus);
+      x = L / 2 - 20 - somme(larg.slice(0, n)) * k - 30 * (n - 1);
+      l.forEach(function (q, i) { if (i === n) x = L / 2 + 20; r.push({ e: q, x: x + larg[i] * k / 2, l: larg[i] * k }); x += larg[i] * k + 30; });
+      return r;
+    }
+    var t = somme(larg), f = Math.min(1, (L - 90 - 30 * (l.length - 1)) / t), ec = l.length > 1 ? Math.min(e, (L - 90 - t * f) / (l.length - 1)) : 0;
+    x = (L - t * f - ec * (l.length - 1)) / 2;
+    l.forEach(function (q, i) { r.push({ e: q, x: x + larg[i] * f / 2, l: larg[i] * f }); x += larg[i] * f + ec; });
+    return r;
+  }
+  function rbServeur(d, plan, bloc, g, L, serveur) {
+    var l = rbMachines(d, serveur), n = l.length, c = g ? (n > 20 ? 6 : n > 12 ? 5 : 4) : n > 12 ? 4 : 3, conteneurs = {};
+    rbListe(d.elements).forEach(function (e) { if (e.type === "ct" && e.hote) conteneurs[e.hote] = (conteneurs[e.hote] || 0) + 1; });
+    if (n < c) c = Math.max(1, n);
+    var w = Math.min((L - 80) / c, g ? 400 : 380), h = g ? (c > 4 ? 250 : 290) : c > 3 ? 235 : 265, H = Math.ceil(n / c) * h + 80, x0 = (L - w * c) / 2;
+    l.forEach(function (e, i) {
+      var off = e.etat === "off", cpu = off ? null : rbNombre(e.cpu), ct = conteneurs[e.id];
+      bloc(e.id, e.nom, off ? "Arrêtée" : ct ? rbNb(ct, "conteneur", "conteneurs") : e.etat === "alerte" ? "À voir" : e.etat === "on" && cpu == null ? "En marche" : "", x0 + w * (i % c + .5), 40 + h * (Math.floor(i / c) + .5), w - (c > 4 ? 34 : 50), h - (c > 4 ? 80 : 95), 44,
+        { off: off, alerte: e.etat === "alerte", pct: cpu == null ? null : Math.round(cpu), jauge: cpu });
+    });
+    plan.cadre[3] = Math.max(420, H);
+    return plan;
+  }
+
+  // Le cadrage : l'éloignement et la hauteur qui montrent tout le socle, au plus grand, au milieu d'une boîte de cette
+  // forme (largeur / hauteur). La même optique que `matrice` (toile-maquette.js), vue de face. `large` : c'est la largeur
+  // qui retient, une boîte plus haute ne grandirait plus rien ; `echelle(y)` : la part de la hauteur que prend une unité du plan.
+  function rbCadrage(cadre, forme) {
+    var f = 1 / Math.tan(.36), ci = Math.cos(RB_REPOS), si = Math.sin(RB_REPOS), dl = (cadre[2] + 1) / 2, dh = (cadre[3] + 2) / 2, d0 = Math.max(dl * f / forme, (dh * si + 70 * ci) * f) + dh * ci * .6, a = .8, b = 2.4, bon;
+    function essai(z) {
+      var d = d0 / z, haut = dh * si + 60 * ci, loin = d + dh * ci - 60 * si, bas = -(dh + 12) * si - 26 * ci, pres = d - (dh + 12) * ci + 26 * si, s = -(haut / loin + bas / pres) / (1 / loin + 1 / pres);
+      var large = f / forme * (dl + 12) / pres > .965;
+      return { zoom: z, baisse: (105 * si * ci - 20 * ci - s) / ci, ok: pres > 0 && !large && f * (haut + s) / loin <= .95, large: large, echelle: function (y) { return f * si / 2 / (d + (dh - y) * ci); } };
+    }
+    bon = essai(a);
+    for (var i = 0; i < 18; i++) { var m = essai((a + b) / 2); if (m.ok) { a = m.zoom; bon = m; } else { b = m.zoom; bon.large = m.large; } }
+    return bon;
+  }
+  // La hauteur de la scène : celle de la boîte, ou plus (la scène défile) quand les noms n'y seraient plus lisibles.
+  function rbHauteur(plan, l, h, lisible) {
+    function texte(H) { var c = rbCadrage(plan.cadre, l / H); return { large: c.large, t: Math.min.apply(null, plan.blocs.map(function (b) { var u = c.echelle(b.y) * H; return Math.min(b.p * u / (b.fort ? 3.05 : 2.65), b.l * .94 * u / Math.sin(RB_REPOS) / (b.fort ? 9.6 : 8)); })) }; }
+    var H = h;
+    for (var i = 0; i < 24; i++) { var x = texte(H); if (x.t >= lisible || x.large) break; H *= 1.08; }
+    return Math.round(H);
+  }
+
+  // ----- le bloc choisi : ce qui reste éclairé avec lui, jusqu'à Internet -----
+  // → null (rien de choisi, ou un bloc qui n'est pas là : tout reste éclairé) ou { blocs: {id: true}, cables: [vrai | faux] }.
+  function reseauBlocsEclaire(plan, id) {
+    if (id == null || !plan.blocs.some(function (b) { return b.id === id; })) return null;
+    var r = { blocs: {}, cables: plan.cables.map(function () { return false; }) }, vus = {}, file = [id];
+    r.blocs[id] = true;
+    if (id === "opn" || /^s:/.test(id)) {
+      plan.cables.forEach(function (c, i) { if (c.haut === id || c.bas === id) { r.cables[i] = r.blocs[c.haut] = r.blocs[c.bas] = true; } });
+      return r;
+    }
+    while (file.length) {
+      var x = file.pop(); if (vus[x]) continue; vus[x] = true;
+      plan.cables.forEach(function (c, i) { if (c.bas === x && (x !== "opn" || c.actif)) { r.cables[i] = r.blocs[c.haut] = true; file.push(c.haut); } });
+    }
+    return r;
+  }
+
+  // ----- la fiche d'un bloc qui n'est pas une machine -----
+  // Les appareils d'un réseau (`z:…`) ou du Wi-Fi : ceux qui répondent d'abord, puis par nom.
+  function reseauBlocsAppareils(d, id) {
+    var z = /^z:/.test(id) ? String(id).slice(2) : null;
+    return z == null && id !== "wifi" ? [] : rbListe(d && d.elements).filter(function (e) { return z != null ? e.zone === z && e.type !== "ct" : e.wifi && rbVit(e) && e.wifi.signal !== undefined; })
+      .sort(function (a, b) { return rbVit(b) - rbVit(a) || String(a.nom).localeCompare(String(b.nom), "fr", { numeric: true }); });
+  }
+  // → { titre, sous, lignes: [{ nom, valeur, ton? }] } ; ton : "bon", "alerte" ou "arret". Rien (null) pour une machine.
+  function reseauBlocsFiche(d, id) {
+    var S = d && d.schema, l = [], f = null; if (!S) return null;
+    function ligne(nom, valeur, ton) { if (valeur) l.push(ton ? { nom: nom, valeur: valeur, ton: ton } : { nom: nom, valeur: valeur }); }
+    function pct(x) { x = rbNombre(x); return x == null ? "" : Math.round(x) + "\u00a0%"; }
+    function debit(x) { if (x) { ligne("Reçu", reseauBlocsDit(x.recu)); ligne("Envoyé", reseauBlocsDit(x.envoye)); } }
+    if (id === "opn" && S.routeur) {
+      f = { titre: S.routeur.nom || "OPNsense", sous: "Routeur et pare-feu", lignes: l }; debit(S.routeur.debit);
+      if (rbNombre(S.routeur.refus) != null) ligne("Refus au journal", String(S.routeur.refus));
+      ligne("Processeur", pct(S.routeur.cpu), S.routeur.cpu >= 80 ? "alerte" : ""); ligne("Mémoire", pct(S.routeur.memoire), S.routeur.memoire >= 90 ? "alerte" : "");
+    } else if (id === "wifi" && S.wifi) {
+      f = { titre: "Wi-Fi", sous: rbAppareils(S.wifi.n), lignes: l };
+    } else if (/^s:/.test(id)) {
+      var s = rbSorties(S).filter(function (x) { return x.id === id; })[0]; if (!s) return null;
+      var e = s.s; f = { titre: e.nom, sous: s.cle === "tunnel" ? "Accès à distance" : "Accès à Internet", lignes: l };
+      ligne("État", rbSortie(s.cle, e), e.etat === "on" ? (e.active === false && s.cle !== "tunnel" ? "" : "bon") : e.etat === "inconnu" ? "" : "alerte"); debit(e.debit);
+      if (rbNombre(e.delai) != null) ligne("Délai", rbVirgule(e.delai, e.delai < 10 ? 1 : 0) + "\u00a0ms");
+      if (rbNombre(e.perte) != null) ligne("Paquets perdus", rbVirgule(e.perte, 1) + "\u00a0%", e.perte > 0 ? "alerte" : "");
+    } else if (/^z:/.test(id)) {
+      var z = rbListe(S.reseaux).filter(function (x) { return "z:" + x.id === id; })[0]; if (!z) return null;
+      f = { titre: z.nom, sous: rbAppareils(z.appareils), lignes: l }; debit(z.debit);
+    }
+    return f;
+  }
+
+  // ----- le dessin -----
+  var RB_CSS = [
+    ".rb { position: absolute; inset: 0; } .rb-scene { position: relative; width: 100%; height: 100%; } .rb.defile { overflow-x: hidden; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; --rb-h: 0px; --rb-b: 0px; -webkit-mask-image: linear-gradient(transparent, #000 var(--rb-h), #000 calc(100% - var(--rb-b)), transparent); mask-image: linear-gradient(transparent, #000 var(--rb-h), #000 calc(100% - var(--rb-b)), transparent); } .rb.avant { --rb-h: 56px; } .rb.apres { --rb-b: 56px; } .rb.defile .rb-n { touch-action: pan-y; }",
+    ".rb[hidden] { display: none; } .rb .rb-paquets { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }",
+    ".rb .rb-noms { position: absolute; inset: 0; pointer-events: none; overflow: hidden; font-size: 16px; }",
+    ".rb .rb-n { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .06em; margin: 0; padding: .1em .3em; min-width: 0; min-height: 0; height: auto; box-sizing: border-box; border: 0; border-radius: .6em; background: none; box-shadow: none; outline: 0; font: 500 1em/1.18 Barlow, sans-serif; color: #f4efe6; text-align: center; text-shadow: 0 1px 2px rgba(0,0,0,.65); cursor: pointer; pointer-events: auto; touch-action: none; user-select: none; -webkit-tap-highlight-color: transparent; transition: opacity .3s; }",
+    ".rb .rb-n span { display: flex; align-items: baseline; justify-content: center; gap: .3em; max-width: 100%; } .rb .rb-n b { font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: .06em; } .rb .rb-n i { flex: none; font: 400 .88em Rubik, Barlow, sans-serif; color: #e2dbd0; white-space: nowrap; }",
+    ".rb .rb-n u { display: block; max-width: 100%; text-decoration: none; font-weight: 400; font-size: .86em; color: #e2dbd0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: .08em; } .rb .rb-n u:empty { display: none; }",
+    ".rb .rb-n.fort { font-size: 1.2em; } .rb .rb-n.fort u { font-size: .8em; } .rb .rb-n.off { color: #b0a99f; } .rb .rb-n.off u, .rb .rb-n.off i { color: #a9a298; } .rb .rb-n.alerte u, .rb .rb-n.alerte i { color: rgb(240,189,98); } .rb .rb-n.loin { opacity: .34; } .rb .rb-n.choisi { color: #fff; }",
+    ".rb .rb-n:focus-visible { box-shadow: 0 0 0 2px #ece7de; opacity: 1; }",
+    "@media (prefers-reduced-motion: reduce) { .rb .rb-n { transition: none; } }"
+  ].join("\n"), RB_FEUILLE = null;
+  // Une feuille construite : elle suit la page (ou la racine d'ombre) sans balise, donc aussi là où la page refuse un style écrit.
+  function rbHabiller(n) {
+    var r = n.getRootNode(); if (!r || !r.adoptedStyleSheets) r = document;
+    try { if (!RB_FEUILLE) { RB_FEUILLE = new CSSStyleSheet(); RB_FEUILLE.replaceSync(RB_CSS); } if (Array.prototype.indexOf.call(r.adoptedStyleSheets, RB_FEUILLE) < 0) r.adoptedStyleSheets = Array.prototype.slice.call(r.adoptedStyleSheets).concat([RB_FEUILLE]); } catch (e) { /* navigateur ancien : les noms gardent le style de la page */ }
+  }
+  // Un pavé aux arêtes cassées : contour arrondi, chanfrein, normales lissées ; `vif` : 6 ou 7, une couleur qui éclaire.
+  function rbPave(S, CX, CY, boite, r, axe, d0, d1, b, t, vif) {
+    var c = [], u0 = boite[0], v0 = boite[1], u1 = boite[2], v1 = boite[3], PI = Math.PI, R = Math.SQRT1_2, i;
+    [[u1 - r, v0 + r, -PI / 2], [u1 - r, v1 - r, 0], [u0 + r, v1 - r, PI / 2], [u0 + r, v0 + r, PI]].forEach(function (q) { for (var k = 0; k <= 6; k++) { var a = q[2] + k * PI / 12; c.push([q[0] + Math.cos(a) * r, q[1] + Math.sin(a) * r]); } });
+    var n = c.length, m = [(u0 + u1) / 2, (v0 + v1) / 2];
+    function P(q, d) { return axe === "z" ? [q[0], q[1], d] : [q[0], d, q[1]]; }
+    function s(p, q) { S.push(p[0] - CX, p[1] - CY, p[2], q[0], q[1], q[2], t, vif || 2, 0, 0); }
+    function quad(p, q) { [0, 1, 2, 0, 2, 3].forEach(function (k) { s(p[k], q[k]); }); }
+    var N = c.map(function (p, k) { var a = c[(k + n - 1) % n], q = c[(k + 1) % n], x = q[0] - a[0], y = q[1] - a[1], l = Math.hypot(x, y) || 1; return [y / l, -x / l]; }), I = c.map(function (p, k) { return [p[0] - N[k][0] * b, p[1] - N[k][1] * b]; });
+    function bout(j, x, y, w) {
+      function h(q) { return P([q[0] * R, q[1] * R], w * R); }
+      quad([P(c[i], y), P(c[j], y), P(I[j], x), P(I[i], x)], [h(N[i]), h(N[j]), h(N[j]), h(N[i])]);
+      var f = P([0, 0], w); s(P(m, x), f); s(P(I[i], x), f); s(P(I[j], x), f);
+    }
+    for (i = 0; i < n; i++) { var j = (i + 1) % n, a = P(N[i], 0), e = P(N[j], 0); quad([P(c[i], d0 + b), P(c[j], d0 + b), P(c[j], d1 - b), P(c[i], d1 - b)], [a, e, e, a]); bout(j, d1, d1 - b, 1); bout(j, d0, d0 + b, -1); }
+  }
+  // Le contour convexe d'un nuage de points de l'écran : ce qu'un bloc cache.
+  function rbContour(pts) {
+    var l = pts.slice().sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+    function demi(q) { var h = []; q.forEach(function (p) { while (h.length > 1 && (h[h.length - 1][0] - h[h.length - 2][0]) * (p[1] - h[h.length - 2][1]) - (h[h.length - 1][1] - h[h.length - 2][1]) * (p[0] - h[h.length - 2][0]) <= 0) h.pop(); h.push(p); }); h.pop(); return h; }
+    return demi(l).concat(demi(l.slice().reverse()));
+  }
+  // La largeur d'un nom, en tailles de texte ; au delà de dix (une vingtaine de lettres), il sera coupé plutôt que de rapetisser les autres.
+  function rbLargeur(c, b) {
+    if (!c) return 6;
+    c.font = "500 100px Barlow, sans-serif"; var n = c.measureText(b.nom).width / 100 + .6; if (b.pct != null) n += c.measureText(b.pct + " %").width / 100 + .5;
+    c.font = "400 86px Barlow, sans-serif"; return Math.max(2, Math.min(10.5, Math.max(n, c.measureText(b.sous).width / 100 + .6)));
+  }
+  // Le bout d'un trait qui finit sous un bloc est ramené juste sous son bord : rien ne transparaît sur le dessus. Vide : tout est dessous.
+  function rbBord(blocs, a, p) {
+    if (!a || !p) return null;
+    var r = [a[0], a[1]];
+    for (var i = 0; i < blocs.length; i++) {
+      var b = blocs[i], w = b.l / 2 - 14, h = b.p / 2 - 14;
+      if (Math.abs(a[0] - b.x) >= w || Math.abs(a[1] - b.y) >= h) continue;
+      if (Math.abs(p[0] - b.x) < w && Math.abs(p[1] - b.y) < h) return null;
+      if (p[0] !== a[0]) r[0] = b.x + (p[0] > a[0] ? w : -w); else r[1] = b.y + (p[1] > a[1] ? h : -h);
+      return r;
+    }
+    return r;
+  }
+  // Où passe un paquet, à `d` du début d'un trait : [x, y, vrai si le trait va de côté].
+  function rbSur(pts, d) {
+    for (var i = 1; i < pts.length; i++) {
+      var a = pts[i - 1], b = pts[i], l = Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]);
+      if (d <= l || i === pts.length - 1) { var k = Math.min(1, d / (l || 1)); return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[1] === b[1]]; }
+      d -= l;
+    }
+    return [pts[0][0], pts[0][1], false];
+  }
+  function rbLong(pts) { return pts.reduce(function (s, p, i) { return i ? s + Math.abs(p[0] - pts[i - 1][0]) + Math.abs(p[1] - pts[i - 1][1]) : 0; }, 0); }
+  function rbWebgl() {
+    try { var g = document.createElement("canvas").getContext("webgl"), x = g && g.getExtension("WEBGL_lose_context"); if (x) x.loseContext(); return !!g; } catch (e) { return false; }
+  }
+
+  function reseauBlocs(boite, o) {
+    o = o || {};
+    var racine = document.createElement("div"), scene = document.createElement("div"), toile2 = document.createElement("canvas"), noms = document.createElement("div"), c2 = toile2.getContext("2d");
+    racine.className = "rb"; scene.className = "rb-scene"; toile2.className = "rb-paquets"; noms.className = "rb-noms"; toile2.setAttribute("aria-hidden", "true");
+    scene.appendChild(toile2); scene.appendChild(noms); racine.appendChild(scene); boite.appendChild(racine);
+    if (getComputedStyle(boite).position === "static") boite.style.position = "relative";
+    var q = null, D = null, P = null, vue = o.vue || "echanges", choisi = null, eclaire = null, visible = true, perdu = false, fini = false;
+    var options = null, vuK = "", defile = false, montree = null, serveur = null, signature = "", format = "", boutons = {}, projeter = null, caches = [], boucle = 0, dernier = 0, taille = null, calme = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    var api = {
+      dessine: rbWebgl(),
+      donnees: function (d) { D = d || null; composer(); },
+      vue: function (nom, id) { id = id || null; if (nom === vue && id === serveur) return; vue = nom; serveur = id; choisi = null; racine.scrollTop = 0; composer(); },
+      choisi: function (id) { if (id === undefined) id = null; if (id === choisi) return; choisi = id; composer(); },
+      montrer: function (oui) { visible = !!oui; racine.hidden = !visible; if (visible) composer(); veiller(); },
+      detruire: function () {
+        if (fini) return;
+        fini = true; arreter(); observateur.disconnect(); document.removeEventListener("visibilitychange", veiller); if (document.fonts) document.fonts.removeEventListener("loadingdone", polices);
+        if (calme && calme.removeEventListener) calme.removeEventListener("change", veiller);
+        if (q) { q.detruire(); q = null; }
+        racine.remove(); D = P = projeter = null; boutons = {}; caches = [];
+      }
+    };
+    function loin(id) { return !!eclaire && !eclaire.blocs[id]; }
+    function haut(b) { return RB_SOL + b.h + (b.id === choisi ? 20 : 0); }
+
+    // Des données à la scène ; rien n'est refait quand rien ne change.
+    function composer() {
+      if (fini || !D || !api.dessine || !visible) return;
+      var w = boite.clientWidth, h = boite.clientHeight; if (!w || !h) return;
+      format = o.format || (w / h >= 1.15 ? "large" : "haut");
+      var n = reseauBlocsDisposer(D, vue, format, serveur), s = JSON.stringify([n, choisi]);
+      if (s === signature) return;
+      var meme = P && q && P.cadre.join() === n.cadre.join();
+      signature = s; P = n; eclaire = reseauBlocsEclaire(P, choisi);
+      etirer();
+      if (!P.blocs.length) { if (q) { q.detruire(); q = null; } projeter = null; ecrire(); veiller(); return; }
+      if (meme) { boites(q.boites); q.refaire(true); } else monter();
+      if (!q) return;
+      cadrer();
+      ecrire(); if (projeter) placer(); if (montree !== choisi) { montree = choisi; approcher(); } veiller();
+    }
+    // La boîte change de forme : la vue suit ; un angle choisi au doigt reste quand rien ne bouge.
+    function cadrer() {
+      var c = rbCadrage(P.cadre, scene.clientWidth / scene.clientHeight), k = c.zoom.toFixed(3) + c.baisse.toFixed(1); if (k === vuK) return;
+      vuK = k; options.baisse = c.baisse; q.repos({ a: 0, i: RB_REPOS, z: c.zoom }); q.aller(0, RB_REPOS, c.zoom);
+    }
+    // Trop de blocs pour la boîte : la scène est plus haute qu'elle et défile, avec un fondu là où il y a une suite.
+    function etirer() {
+      var h = boite.clientHeight, H = P && P.blocs.length ? rbHauteur(P, boite.clientWidth, h, o.lisible || 13) : h; defile = H > h + 2;
+      scene.style.height = defile ? H + "px" : "100%"; racine.classList.toggle("defile", defile); if (q) q.el.style.touchAction = defile ? "pan-y" : "none"; suite();
+    }
+    function suite() { racine.classList.toggle("avant", defile && racine.scrollTop > 4); racine.classList.toggle("apres", defile && racine.scrollTop + racine.clientHeight < racine.scrollHeight - 4); }
+    // Les boîtes du moteur : les traits au sol, puis le socle et le cœur des blocs, qui donnent l'ombre de contact.
+    function boites(M) {
+      M.length = 0;
+      P.cables.forEach(function (c, j) {
+        var vif = !eclaire || eclaire.cables[j], t = vif ? (eclaire ? .6 : .42) : .14;
+        c.pts.slice(1).forEach(function (p, i) { var a = c.pts[i], e = c.epais; a = rbBord(P.blocs, a, p); p = rbBord(P.blocs, p, a); if (a && p) M.push([Math.min(a[0], p[0]) - e, Math.min(a[1], p[1]) - e, Math.max(a[0], p[0]) + e, Math.max(a[1], p[1]) + e, RB_SOL, RB_SOL + 5 + (vif ? .5 : 0), t, 6]); });
+      });
+      M.push([6, 6, P.cadre[2] - 6, P.cadre[3] - 6, 0, 18, 1]);
+      P.blocs.forEach(function (b) { M.push([b.x - b.l / 2 + 6, b.y - b.p / 2 + 6, b.x + b.l / 2 - 6, b.y + b.p / 2 - 6, 0, 30, 1]); });
+      return M;
+    }
+    function formes(S, CX, CY) {
+      rbPave(S, CX, CY, P.cadre, 14, "z", 0, RB_SOL, 3, .24);
+      P.blocs.forEach(function (b) {
+        var x0 = b.x - b.l / 2, x1 = b.x + b.l / 2, y1 = b.y + b.p / 2, h = haut(b), pale = loin(b.id);
+        rbPave(S, CX, CY, [x0, b.y - b.p / 2, x1, y1], 14, "z", RB_SOL, h, 4, (b.off ? .34 : b.fort ? .86 : .66) * (pale ? .5 : 1) + (b.id === choisi ? .3 : 0));
+        if (b.off || pale) return;
+        // La tranche : une jauge quand un nombre est connu, sinon un trait allumé.
+        var u0 = x0 + 22, u1 = x1 - 22, z = (RB_SOL + h) / 2, r = 3.4, k = b.jauge == null ? 1 : Math.max(.03, Math.min(1, b.jauge / 100));
+        if (b.jauge != null) rbPave(S, CX, CY, [u0, z - r, u1, z + r], r - .1, "y", y1 - 1, y1 + .6, .3, .16);
+        if (b.jauge !== 0) rbPave(S, CX, CY, [u0, z - r, u0 + (u1 - u0) * k, z + r], r - .1, "y", y1 - .5, y1 + 1.4, .3, 1, b.alerte ? 7 : 6);
+      });
+    }
+    function monter() {
+      if (q) { q.detruire(); q = null; }
+      projeter = null; taille = null; rbHabiller(boite); perdu = false;
+      var L = P.cadre[2], H = P.cadre[3], c = rbCadrage(P.cadre, scene.clientWidth / scene.clientHeight);
+      vuK = c.zoom.toFixed(3) + c.baisse.toFixed(1);
+      q = maquette(scene, options = {
+        plan: { cadre: P.cadre.slice(), hauteur: 118, murs: [], meubles: [{ boites: boites([]) }] }, seul: true, repos: { a: 0, i: RB_REPOS, z: c.zoom }, baisse: c.baisse, jour: .07, vif: [.36, .74, .52], vif2: [.97, .68, .27], portee: 620,
+        extra: function (face, CX, CY, S) { formes(S, CX, CY); }, apres: function (ecran) { projeter = ecran; placer(); if (!boucle) peindre(dernier); },
+        panne: function (oui) { perdu = oui; api.dessine = !oui; noms.hidden = toile2.hidden = oui; veiller(); if (o.panne) o.panne(oui); }
+      });
+      if (!q) { api.dessine = false; P = null; signature = ""; noms.replaceChildren(); boutons = {}; if (o.panne) o.panne(true); return; }
+      q.lampes([{ id: "a", x: L * .16, y: H * .75, z: 620, on: true, force: .2, couleur: [255, 216, 178] }, { id: "b", x: L * .85, y: H * .7, z: 640, on: true, force: .17, couleur: [196, 216, 240] }, { id: "c", x: L * .5, y: H * .3, z: 600, on: true, force: .17, couleur: [226, 226, 226] }]);
+      if (defile) q.el.style.touchAction = "pan-y";
+      toucher(q.el);
+    }
+
+    // ----- les noms, des boutons posés sur les blocs -----
+    function ecrire() {
+      var avant = boutons; boutons = {};
+      (P ? P.blocs : []).forEach(function (b, i) {
+        var n = avant[b.id] || nom(b.id); delete avant[b.id]; boutons[b.id] = n;
+        n.className = "rb-n" + (b.fort ? " fort" : "") + (b.off ? " off" : "") + (b.alerte ? " alerte" : "") + (loin(b.id) ? " loin" : "") + (b.id === choisi ? " choisi" : "");
+        poser(n.querySelector("b"), b.nom); poser(n.querySelector("i"), b.pct == null ? "" : b.pct + "\u00a0%"); poser(n.querySelector("u"), b.sous);
+        n.querySelector("i").hidden = b.pct == null;
+        n.setAttribute("aria-label", [b.nom, b.pct == null ? "" : b.pct + " %", b.sous].filter(Boolean).join(", ")); n.setAttribute("aria-pressed", b.id === choisi ? "true" : "false");
+        if (noms.children[i] !== n) noms.insertBefore(n, noms.children[i] || null);
+      });
+      Object.keys(avant).forEach(function (k) { avant[k].remove(); });
+      taille = null;
+    }
+    // Le bloc choisi ailleurs (une liste, une recherche) vient dans la partie visible.
+    function approcher() {
+      var b = choisi != null && defile && P.blocs.filter(function (x) { return x.id === choisi; })[0]; if (!b || !boutons[b.id]) return;
+      var c = scene.getBoundingClientRect(), n = boutons[b.id].getBoundingClientRect(), y = n.top - c.top, m = 70;
+      if (y - m < racine.scrollTop || y + n.height + m > racine.scrollTop + racine.clientHeight) racine.scrollTop = y + n.height / 2 - racine.clientHeight / 2;
+    }
+    function poser(n, t) { if (n.textContent !== t) n.textContent = t; }
+    function nom(id) {
+      var n = document.createElement("button"), s = document.createElement("span");
+      n.type = "button"; n.dataset.bloc = id; s.appendChild(document.createElement("b")); s.appendChild(document.createElement("i")); n.appendChild(s); n.appendChild(document.createElement("u"));
+      // Le doigt posé sur un nom tourne aussi la scène : le geste passe au dessin, qui sait ensuite quel bloc est touché.
+      n.addEventListener("pointerdown", function (ev) { if (!ev.isTrusted || !q) return; depart = null; q.el.dispatchEvent(new PointerEvent("pointerdown", { pointerId: ev.pointerId, pointerType: ev.pointerType, isPrimary: ev.isPrimary, clientX: ev.clientX, clientY: ev.clientY, button: ev.button, buttons: ev.buttons })); });
+      n.addEventListener("click", function (ev) { if (depart && ev.detail && Math.hypot(ev.clientX - depart[0], ev.clientY - depart[1]) > 8) return; choisir(id); });
+      return n;
+    }
+    function choisir(id) {
+      id = id === choisi ? null : id; if (id === choisi) return;
+      choisi = id; composer(); if (o.choisir) o.choisir(id);
+    }
+    // Chaque nom tient dans le dessus de son bloc : une seule taille de texte par scène, celle du bloc le plus petit. Un nom
+    // court y est toujours entier ; un nom long est coupé plutôt que de rapetisser tous les autres.
+    function placer() {
+      if (!projeter || !P) return;
+      var L = noms.clientWidth, H = noms.clientHeight, cle = L + "x" + H, petit = 28, serre = 99, dur = 99; if (!L || !H) return;
+      caches = P.blocs.map(function (b) {
+        var pts = [], z = haut(b); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function (s) { [z, RB_SOL].forEach(function (h) { var p = projeter(b.x + s[0] * b.l / 2, b.y + s[1] * b.p / 2, h); pts.push([p[0] * L, p[1] * H]); }); });
+        var n = boutons[b.id], g = projeter(b.x - b.l / 2, b.y, z), d = projeter(b.x + b.l / 2, b.y, z), a = projeter(b.x, b.y - b.p / 2, z), f = projeter(b.x, b.y + b.p / 2, z);
+        var large = Math.hypot((d[0] - g[0]) * L, (d[1] - g[1]) * H), pro = Math.hypot((f[0] - a[0]) * L, (f[1] - a[1]) * H);
+        petit = Math.min(petit, pro / (b.fort ? 3.05 : 2.65)); if (taille !== cle) { var tient = (large - 8) * .95 / (rbLargeur(c2, b) * (b.fort ? 1.2 : 1)); serre = Math.min(serre, tient); if (b.nom.length < 15) dur = Math.min(dur, tient); }
+        if (n) { n.style.width = Math.max(30, large - 8).toFixed(1) + "px"; n.style.transform = "translate(" + ((a[0] + f[0]) / 2 * L).toFixed(1) + "px," + ((a[1] + f[1]) / 2 * H).toFixed(1) + "px) translate(-50%,-50%)"; }
+        return rbContour(pts);
+      });
+      if (taille !== cle) { taille = cle; noms.style.fontSize = Math.max(11, Math.min(petit, dur, Math.max(serre, o.lisible || 13, petit * .66))).toFixed(2) + "px"; }
+    }
+
+    // ----- toucher la scène -----
+    var depart = null;
+    function sous(x, y) {
+      var l = null;
+      if (q && P) P.blocs.forEach(function (b) { [haut(b), (haut(b) + RB_SOL) / 2, RB_SOL].forEach(function (z) { var s = q.sol(x, y, z); if (s && Math.abs(s[0] - b.x) <= b.l / 2 && Math.abs(s[1] - b.y) <= b.p / 2 + 1) l = b.id; }); });
+      return l;
+    }
+    function toucher(T) {
+      T.addEventListener("pointerdown", function (ev) { depart = [ev.clientX, ev.clientY]; });
+      T.addEventListener("pointermove", function (ev) { if (!ev.buttons) T.style.cursor = sous(ev.clientX, ev.clientY) ? "pointer" : "grab"; });
+      T.addEventListener("click", function (ev) { if (depart && Math.hypot(ev.clientX - depart[0], ev.clientY - depart[1]) <= 8) choisir(sous(ev.clientX, ev.clientY)); });
+    }
+
+    // ----- les petits paquets, sur un calque à plat : la géométrie n'est pas refaite -----
+    function anime() { return visible && !fini && !perdu && !document.hidden && !(calme && calme.matches) && !!P && P.cables.some(function (c, j) { return c.paquets && (!eclaire || eclaire.cables[j]); }); }
+    function arreter() { cancelAnimationFrame(boucle); boucle = 0; }
+    function veiller() {
+      if (fini) return;
+      if (q) q.montrer(visible && !document.hidden);
+      if (anime()) { if (!boucle) boucle = requestAnimationFrame(tour); } else { arreter(); peindre(dernier); }
+    }
+    function tour(t) { boucle = anime() ? requestAnimationFrame(tour) : 0; if (t - dernier < 30) return; dernier = t; peindre(t); }
+    function peindre(t) {
+      if (!c2 || !visible || perdu) return;
+      var L = scene.clientWidth, H = scene.clientHeight, k = Math.min(2, window.devicePixelRatio || 1), w = Math.round(L * k), h = Math.round(H * k);
+      if (toile2.width !== w || toile2.height !== h) { toile2.width = w; toile2.height = h; } else c2.clearRect(0, 0, w, h);
+      if (!P || !projeter) return;
+      c2.setTransform(k, 0, 0, k, 0, 0); c2.globalCompositeOperation = "source-over"; c2.fillStyle = "rgb(124,255,179)";
+      P.cables.forEach(function (c, j) {
+        if (!c.paquets || (eclaire && !eclaire.cables[j])) return;
+        var l = rbLong(c.pts), g = c.epais + 1;
+        for (var i = 0; i < c.paquets; i++) {
+          var d = ((t || 1200) * .07 + j * 97 + i * l / c.paquets) % l, p = rbSur(c.pts, c.sens < 0 ? l - d : d), a = p[2] ? 13 : g, b = p[2] ? g : 13;
+          trace([[-a, -b], [a, -b], [a, b], [-a, b]].map(function (s) { var x = projeter(p[0] + s[0], p[1] + s[1], RB_SOL + 7); return [x[0] * L, x[1] * H]; }));
+        }
+      });
+      // Un paquet passe sous les blocs : ce qu'ils cachent est effacé.
+      c2.globalCompositeOperation = "destination-out"; c2.fillStyle = "#000"; caches.forEach(trace); c2.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    function trace(l) { c2.beginPath(); l.forEach(function (p, i) { if (i) c2.lineTo(p[0], p[1]); else c2.moveTo(p[0], p[1]); }); c2.closePath(); c2.fill(); }
+
+    // Les polices arrivent parfois après la scène : la taille des noms est alors refaite.
+    function polices() { taille = null; if (projeter && !fini) placer(); }
+    if (document.fonts) { document.fonts.addEventListener("loadingdone", polices); }
+    var observateur = new ResizeObserver(function () { composer(); if (P && visible && boite.clientWidth && boite.clientHeight) { etirer(); if (q) cadrer(); } taille = null; if (projeter) placer(); if (!boucle) peindre(dernier); });
+    observateur.observe(boite); racine.addEventListener("scroll", suite, { passive: true });
+    // Quand la scène défile, la molette fait défiler ; elle n'approche plus.
+    racine.addEventListener("wheel", function (ev) { if (defile) ev.stopPropagation(); }, { capture: true, passive: true });
+     document.addEventListener("visibilitychange", veiller);
+    if (calme && calme.addEventListener) calme.addEventListener("change", veiller);
+    return api;
+  }
   // ===== la page Machines (croquis 197) : le modèle devient un dessin =====
   // Pur : du modèle (GET /homelab/machines, site/mur/machines-modele.ts) aux boîtes de la maquette (toile-maquette.js),
   // aux noms à poser et aux endroits à toucher. Rien n'est écrit en dur : ajouter un VLAN ou une machine ne demande rien
@@ -30419,7 +30944,7 @@
   // Le modèle vient du site (GET /homelab/machines : VLAN et éléments découverts, corrections du propriétaire), le dessin
   // de toile-machines-dessin.js, la maquette de toile-maquette.js. Ici : la tête, la maquette et ses noms, ce qu'il y a
   // dessous, et « Modifier » (ranger en glissant, ajouter, renommer). La fiche d'un élément : toile-machines-fiche.js ;
-  // les échanges et le pare-feu : toile-machines-reseau.js. Une image n'est dessinée que si quelque chose change ; la
+  // les échanges et le pare-feu : toile-machines-reseau.js ; les vues en blocs : toile-machines-blocs.js. Une image n'est dessinée que si quelque chose change ; la
   // page se relit toutes les 30 s quand elle est montrée, jamais pendant une modification.
   // Les corrections (`page.C`) s'appliquent tout de suite au modèle montré (`page.M`) et ne partent qu'à « Terminé ».
   var MACHINES_RELIRE_MS = 30000;
@@ -30501,7 +31026,7 @@
     var tete = el("div", "mc-tete", boite), arch = el("div", "mc-arch", boite), noms = el("div", "mc-noms", boite), bas = el("div", "mc-bas", boite);
     var q = null, sansDessin = false, liste = false, D = null, secours = null, minuterie = 0, lecture = 0, visible = false, modif = false, garde = null, envoi = false, dessinee = "", dite = "", glisse = false;
     var page = {
-      toile: toile, boite: boite, M: null, C: null, mode: "vlan", vue: null, choisi: null,
+      toile: toile, boite: boite, M: null, C: null, mode: "vlan", vue: null, choisi: null, bloc: "echanges", serveur: null,
       modif: function () { return modif; }, modifiable: function () { return !!page.M && page.M.modifiable; },
       element: function (id) { return page.M && page.M.elements.filter(function (e) { return e.id === id; })[0]; },
       zone: function (id) { return page.M && page.M.zones.filter(function (z) { return z.id === id; })[0]; },
@@ -30587,9 +31112,9 @@
       if (q || sansDessin) return;
       q = maquette(arch, {
         plan: { cadre: MACHINES_CADRE, hauteur: 118, murs: [], meubles: [] }, seul: true, repos: { a: -.2, i: 1.16, z: .97 }, jour: .1, vif: [.36, .72, .5], vif2: [.95, .66, .26], portee: 210,
-        apres: poserNoms, panne: function (oui) { arch.hidden = noms.hidden = liste = oui; enSecours(oui); }
+        apres: poserNoms, panne: function (oui) { liste = oui; if (vues().length) return; arch.hidden = noms.hidden = oui; enSecours(oui); }
       });
-      if (!q) { sansDessin = liste = true; enSecours(true); return; }
+      if (!q) { sansDessin = liste = true; dessinee = ""; return; }
       q.lampes([{ id: "a", x: 400, y: 500, z: 330, on: true, force: .62, couleur: [255, 176, 92] }, { id: "b", x: 850, y: 800, z: 330, on: true, force: .5, couleur: [110, 200, 160] }, { id: "c", x: 420, y: 1250, z: 330, on: true, force: .5, couleur: [120, 165, 230] }]);
     }
     function poserNoms(ecran) {
@@ -30605,8 +31130,20 @@
         mis.push([px, py, n.w, n.h]); n.d.style.transform = "translate(" + px + "px," + py + "px)";
       });
     }
+    // Le schéma du réseau (un cœur récent) : les blocs, ou la liste. Sans lui, et pendant « Modifier » : la maquette par VLAN.
+    function vues() { return page.M && page.M.schema && !modif && !page.vue ? reseauBlocsVues(page.M) : []; }
+    var enListe = false;
     function disposer() {
       if (!page.M || !visible) return;
+      var l = vues();
+      if (l.length) {
+        if (page.bloc !== "liste" && !l.some(function (x) { return x[0] === page.bloc; })) page.bloc = l[0][0];
+        arch.hidden = noms.hidden = true; if (q) q.montrer(false);
+        enListe = page.bloc === "liste" || !page.blocs.montrer(); if (enListe) page.blocs.cacher();
+        enSecours(enListe); return;
+      }
+      page.blocs.cacher(); if (enListe) { enListe = false; dessinee = ""; enSecours(false); }
+      monter(); arch.hidden = noms.hidden = liste; if (q) q.montrer(true);
       var d = machinesDisposer(page.M, page), s = JSON.stringify([d.boites.map(function (b) { return b.map(Math.round); }), d.noms.map(function (n) { return [n.nom, n.dit, n.c]; }), page.choisi]);
       if (s === dessinee) { (D || d).places.forEach(function (p, i) { if (d.places[i]) { p.e = d.places[i].e; p.groupe = d.places[i].groupe; } }); return; }
       dessinee = s; D = d; noms.replaceChildren();
@@ -30623,10 +31160,12 @@
       if (liste) enSecours(true);
     }
     function enSecours(oui) {
+      var garde2 = secours ? secours.scrollTop : 0;
       if (secours) { secours.remove(); secours = null; }
       if (!oui || !page.M) return;
       secours = el("div", "mc-secours", null); boite.insertBefore(secours, bas);
-      machinesGroupes(page.M, page.mode).forEach(function (g) { machinesLigne(secours, g.hote ? "serveur" : "couches", g.nom, "", g.e.length ? String(g.e.length) : "vide", g.e.some(machinesVit) ? MACHINES_VERT : MACHINES_GRIS, function () { entrer(g.id); }).dataset.z = g.id; });
+      machinesGroupes(page.M, page.mode).forEach(function (g) { machinesLigne(secours, g.hote ? "serveur" : "couches", g.nom, "", g.e.length ? String(g.e.length) : "vide", g.e.some(machinesVit) ? MACHINES_VERT : MACHINES_GRIS, function () { if (vues().length) page.blocs.ouvrir("z:" + g.id); else entrer(g.id); }).dataset.z = g.id; });
+      secours.scrollTop = garde2;
     }
     // Ce qui est sous le doigt : un bloc d'abord, son plateau sinon.
     function sous(x, y) {
@@ -30679,7 +31218,7 @@
       var pan = toilePanneDe(bas); bas.replaceChildren(); if (pan) bas.appendChild(pan);
       var c, M = page.M;
       if (modif) {
-        c = el("div", "mc-ca", bas); el("div", "mc-et", c, "À ranger · glissez sur un VLAN");
+        c = el("div", "mc-ca", bas); el("div", "mc-et", c, "À ranger dans un VLAN");
         var l = page.aRanger();
         if (l.length) { var r = el("div", "mc-ranger", c); l.forEach(function (e) { bac(r, e); }); } else el("div", "mc-dim", c, "Tout est rangé.").style.cssText = "font-size:26px;padding:14px 0";
         c = el("div", "mc-g3", bas);
@@ -30705,23 +31244,36 @@
         if (!g.e.length && !g.hote) el("div", "mc-dim", c, "Personne pour l'instant.").style.cssText = "font-size:27px;padding:18px 0";
         return;
       }
-      machinesSeg(bas, [["vlan", "Par VLAN"], ["hote", "Par serveur"]], page.mode, function (m) { page.mode = m; tout(); }).classList.add("mc-mode");
+      var vs = vues();
+      if (vs.length) machinesSeg(bas, vs.concat([["liste", "Liste"]]), page.bloc, function (m) { page.fiche.fermer(); page.bloc = m; tout(); }).classList.add("mc-mode");
+      else machinesSeg(bas, [["vlan", "Par VLAN"], ["hote", "Par serveur"]], page.mode, function (m) { page.mode = m; tout(); }).classList.add("mc-mode");
       c = el("div", "mc-g3", bas);
       var s = M.resume.serveur, b = M.resume.bloques, n = M.elements.filter(function (e) { return e.type !== "ct"; }).length;
       tuile(c, "serveur", "Serveur", s ? Math.round(s.cpu) + " %" + (s.temperature !== undefined ? " · " + s.temperature + "°" : "") : "", s && s.cpu >= 80 ? MACHINES_AMBRE : MACHINES_VERT, function () { o.cartes("serveur"); });
       tuile(c, "boussole", "Réseau", n + " élément" + (n > 1 ? "s" : ""), MACHINES_BLEU, function () { page.reseau.ouvrir("elements"); });
       tuile(c, "bouclier", "Bloqués", b === undefined ? "" : b ? b + " au journal" : "aucun au journal", MACHINES_AMBRE, function () { page.reseau.ouvrir("refus"); });
       c = el("div", "mc-ca mc-voir", bas);
-      var v = [["reseau", "OPNsense"], ["proxmox", "Proxmox"], ["docker", "Docker"]].filter(function (y) { return M.sources[y[0]] === "injoignable"; }).map(function (y) { return { titre: y[1] + " ne répond pas", detail: "sa dernière vue est montrée" }; });
+      var v = [["reseau", "OPNsense"], ["proxmox", "Proxmox"], ["docker", "Docker"]].filter(function (y) { return M.sources[y[0]] === "injoignable"; }).map(function (y) { return { titre: y[1] + " est indisponible", detail: "sa dernière vue est montrée" }; });
       if (M.abime) v.push({ titre: "Vos corrections ne se lisent plus", detail: "le fichier est abîmé : il n'est ni montré, ni écrasé" });
       v = v.concat(M.aVoir);
+      // Rien à voir : les plus gros échanges du moment, comme sur le croquis 235.
+      var ech = vs.length && page.bloc === "echanges" && !v.length ? (M.schema.echanges || []).slice(0, 2) : [];
+      if (ech.length) { el("div", "mc-et", c, "En ce moment"); machinesEchanges(c, ech); }
+      else {
       el("div", "mc-et", c, "À voir" + (v.length > 2 ? " · 2 sur " + v.length : ""));
       v.slice(0, 2).forEach(function (y) { voir(c, y); });
       if (v.length > 2) { c.style.cursor = "pointer"; c.firstChild.setAttribute("role", "button"); c.firstChild.addEventListener("click", function () { page.fiche.liste("À voir", function (p) { v.forEach(function (y) { voir(p, y); }); }); }); }
-      if (!v.length) el("div", "mc-dim", c, "Rien à signaler.").style.cssText = "font-size:27px;padding:18px 0";
+      if (!v.length) el("div", "mc-dim", c, "Aucune alerte.").style.cssText = "font-size:27px;padding:18px 0";
+      }
       machinesSeg(bas, [["dns", "DNS"], ["monde", "Monde"], ["bavards", "Bavards"], ["feu", "Pare-feu"]], "", function (k) { if (k === "feu") page.reseau.ouvrir("echanges"); else o.cartes(k); }).classList.add("mc-plus");
     }
-    function voir(parent2, y) { machinesLigne(parent2, "alerte", y.titre, y.detail, y.valeur, MACHINES_AMBRE, y.id ? function () { page.fiche.ouvrir(y.id); } : null); }
+    function voir(parent2, y) { machinesLigne(parent2, "alerte", y.titre, y.detail, y.valeur, MACHINES_AMBRE, neuf(y) || (y.id ? function () { page.fiche.ouvrir(y.id); } : null)); }
+    // « Machine ajoutée », « Appareil inconnu » : l'écran Modifier, sur la fiche du premier (nom, type, réseau).
+    function neuf(y) {
+      var n = page.M.nouveaux || [], l = (y.ids || (y.id ? [y.id] : [])).filter(page.element);
+      if (!page.modifiable() || !l.length || !(l.some(function (i) { return n.indexOf(i) >= 0; }) || /^(Machine|Conteneur|Serveur) ajoutée?|^Appareil inconnu/.test(y.titre))) return null;
+      return function () { if (!modif) commencer(); page.fiche.ouvrir(l[0]); };
+    }
     function tuile(parent2, ic, titre, dit, c, clic) {
       var b = el("button", "mc-tuile", parent2), t; b.type = "button"; b.style.setProperty("--c", c); toileTrait(ic, b);
       t = el("span", "", b); el("b", "", t, titre); if (dit) el("i", "", t, dit);
@@ -30731,7 +31283,7 @@
     function tout() {
       if (!page.M || !visible) return;
       disposer();
-      var g = groupe(), s = JSON.stringify([page.M, modif, envoi, page.vue, page.mode]);
+      var g = groupe(), s = JSON.stringify([page.M, modif, envoi, page.vue, page.mode, page.bloc]);
       if (s === basDit) return;
       basDit = s; var d = bas.querySelector(".mc-defile"), y = d ? d.scrollTop : 0;
       dessinerTete(g); dessinerBas(g);
@@ -30775,10 +31327,11 @@
     }
 
     page.fiche = toileMachinesFiche(boite, page);
+    page.blocs = toileMachinesBlocs(boite, page);
     page.reseau = toileMachinesReseau(boite, page);
     page.montrer = function () {
       if (visible) return;
-      visible = true; boite.hidden = false; monter(); dessinee = basDit = ""; if (q) q.montrer(true);
+      visible = true; boite.hidden = false; dessinee = basDit = "";
       if (page.M) tout(); else { dessinerTete(null); }
       clearInterval(minuterie); minuterie = setInterval(function () { lire(); }, MACHINES_RELIRE_MS); lire(true);
     };
@@ -30786,10 +31339,10 @@
     page.cacher = function () {
       if (!visible) return;
       if (modif) { var g = JSON.parse(garde); page.M = g[0]; page.C = g[1]; modif = false; garde = null; dite = ""; }
-      page.fiche.fermer(); page.reseau.fermer(); visible = false; page.tour++; lecture = 0; clearInterval(minuterie); minuterie = 0; if (q) q.montrer(false); boite.hidden = true;
+      page.fiche.fermer(); page.reseau.fermer(); visible = false; page.tour++; lecture = 0; clearInterval(minuterie); minuterie = 0; if (q) q.montrer(false); page.blocs.cacher(); boite.hidden = true;
     };
-    page.oublier = function () { page.cacher(); page.M = page.C = D = null; page.vue = page.choisi = null; page.mode = "vlan"; sansDessin = liste = false; arch.hidden = noms.hidden = false; dessinee = basDit = ""; if (secours) { secours.remove(); secours = null; } if (q) { q.detruire(); q = null; } [tete, noms, bas].forEach(function (n) { n.replaceChildren(); }); page.reseau.oublier(); };
-    page.hass = function () { if (visible) { page.fiche.valeurs(); page.reseau.valeurs(); } };
+    page.oublier = function () { page.cacher(); page.M = page.C = D = null; page.vue = page.choisi = null; page.mode = "vlan"; page.bloc = "echanges"; page.serveur = null; sansDessin = liste = enListe = false; page.blocs.oublier(); arch.hidden = noms.hidden = false; dessinee = basDit = ""; if (secours) { secours.remove(); secours = null; } if (q) { q.detruire(); q = null; } [tete, noms, bas].forEach(function (n) { n.replaceChildren(); }); page.reseau.oublier(); };
+    page.hass = function () { if (visible) { page.fiche.valeurs(); page.blocs.valeurs(); page.reseau.valeurs(); } };
     page.images = function () { return q ? q.images() : 0; };
     return page;
   }
@@ -30822,11 +31375,11 @@
     return { running: "en marche", exited: "arrêté", stopped: "arrêté", paused: "en pause", healthy: "bonne", unhealthy: "mauvaise", starting: "démarre", home: "présent", not_home: "absent", open: "ouvert", closed: "fermé", locked: "verrouillé", unlocked: "déverrouillé" }[v] || v.slice(0, 28);
   }
   function toileMachinesFiche(boite, page) {
-    var F = el("div", "mc-feuille", boite), ici = null, change = false, vals = [], cherche = 0, tour = 0; F.setAttribute("data-clavier-zone", "");
+    var F = el("div", "mc-feuille", boite), ici = null, refaire = null, change = false, vals = [], cherche = 0, tour = 0; F.setAttribute("data-clavier-zone", "");
     page.toile.r.addEventListener("clavier-change", function (e) { boite.classList.toggle("clavier", !!(e.detail && e.detail.ouvert) && F.classList.contains("ouverte")); });
     function etat(id) { var h = page.toile.hassCourant; return h && h.states ? h.states[id] : null; }
     function fermerClavier() { var k = boite.getRootNode().querySelector("igor-clavier"); if (k && !k.hidden) k.fermer(); boite.classList.remove("clavier"); }
-    function ouvre(sorte) { tour++; clearTimeout(cherche); vals = []; ici = sorte; F.replaceChildren(); F.classList.add("ouverte"); return F; }
+    function ouvre(sorte) { tour++; clearTimeout(cherche); vals = []; ici = sorte; F.replaceChildren(); F.classList.add("ouverte"); F.classList.toggle("basse", sorte === "bloc"); return F; }
     function titre(texte, bouton, clic, champ) {
       var t = el("div", "mc-titre", F), r = null;
       if (champ) r = champ(t); else el("b", "", t, texte);
@@ -30884,7 +31437,13 @@
       function TYPES(ici2, clic) { Object.keys(MACHINES_TYPES).forEach(function (k) { machinesPil(c, MACHINES_TYPES[k][0], function () { clic(k); }, k === ici2 ? "sel" : "").dataset.t = k; }); }
       p = el("div", "mc-pt", b); p.style.marginTop = "22px";
       if (!e.ajoute) machinesPil(p, "C'est la même machine que…", function () { choisir("La même machine que", e, function (y) { page.fondre(e, y); page.disposer(); ouvrir(y.id); }, function () { ouvrir(e.id); }); }, "mc-meme");
-      machinesPil(p, e.ajoute ? "Supprimer" : "Retirer de la maquette", function () { page.retirer(e); fermer(); }, "mc-ote").style.color = "#f08a80";
+      machinesPil(p, e.ajoute ? "Supprimer" : "Retirer de la page", function () { page.retirer(e); fermer(); }, "mc-ote").style.color = "#f08a80";
+    }
+    // La fiche d'un bloc qui n'est pas une machine (toile-machines-blocs.js) : plus basse, le bloc choisi reste visible.
+    function bloc(id, t, sous, remplir) {
+      ouvre("bloc"); refaire = function () { page.blocs.ouvrir(id); }; page.choisi = id; page.disposer();
+      titre(t, "Fermer", fermer); if (sous) el("div", "mc-dim", F, sous).style.cssText = "margin-top:8px;flex:none";
+      remplir(el("div", "mc-corps", F));
     }
     function encore(e) { var y = F.querySelector(".mc-corps").scrollTop; page.disposer(); ouvrir(e.id); F.querySelector(".mc-corps").scrollTop = y; }
     // Les entités de Home Assistant : celles de l'élément d'abord, les autres en cherchant.
@@ -30892,7 +31451,7 @@
       ouvre("relier"); page.choisi = e.id;
       titre(e.nom, "Fermer", function () { fermerClavier(); page.disposer(); ouvrir(e.id); });
       el("div", "mc-et", F, "Entités de Home Assistant");
-      var c = machinesChamp(F, "", "Chercher une entité", 60); c.className = "mc-cherche"; c.style.flex = "none";
+      var c = machinesChamp(F, "", "Rechercher une entité", 60); c.className = "mc-cherche"; c.style.flex = "none";
       var dit = el("div", "mc-dit", F), b = el("div", "mc-corps mc-defile", F), n = tour;
       function lister() {
         page.toile.demander_(page.toile.api + "/homelab/machines/entites?element=" + encodeURIComponent(e.id) + "&nom=" + coder(e.nom) + "&q=" + coder(c.value.trim()), {}, 16000).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }).then(function (j) {
@@ -30908,9 +31467,9 @@
             });
             l.dataset.k = x.id; l.querySelector(".mc-va").remove(); var s = el("span", "mc-inter" + (e.entites.some(function (y) { return y.id === x.id; }) ? " on" : ""), l);
           });
-          if (!b.children.length) el("div", "mc-dim", b, c.value.trim() ? "Rien à ce nom." : "Rien ne lui ressemble : cherchez par son nom.").style.padding = "18px 0";
+          if (!b.children.length) el("div", "mc-dim", b, c.value.trim() ? "Aucun résultat." : "Aucune entité proposée.").style.padding = "18px 0";
           if (j.autres) el("div", "mc-dim", b, j.autres + " de plus : précisez.").style.padding = "18px 0";
-        }).catch(function () { if (n === tour) dit.textContent = "Home Assistant ne répond pas."; });
+        }).catch(function () { if (n === tour) dit.textContent = "Home Assistant est indisponible."; });
       }
       c.addEventListener("input", function () { clearTimeout(cherche); cherche = setTimeout(lister, 350); });
       lister();
@@ -30921,7 +31480,7 @@
     function coder(t) { return encodeURIComponent(t).replace(/[!'()*]/g, function (x) { return "%" + x.charCodeAt(0).toString(16).toUpperCase(); }); }
     function choisir(quoi, sauf, clic, retour) {
       ouvre("choix"); titre(quoi, "Fermer", retour);
-      var c = machinesChamp(F, "", "Chercher", 40), b = el("div", "mc-corps mc-pt", F); c.className = "mc-cherche"; c.style.flex = "none"; b.style.maxHeight = "500px";
+      var c = machinesChamp(F, "", "Rechercher", 40), b = el("div", "mc-corps mc-pt", F); c.className = "mc-cherche"; c.style.flex = "none"; b.style.maxHeight = "500px";
       function lister() { b.replaceChildren(); var m = nu(c.value); page.M.elements.filter(function (e) { return e !== sauf && (!m || nu(e.nom).indexOf(m) >= 0); }).forEach(function (e) { machinesPil(b, e.nom, function () { fermerClavier(); clic(e); }).dataset.e = e.id; }); }
       c.addEventListener("input", lister); lister();
     }
@@ -30932,7 +31491,7 @@
       ouvre("nouveau");
       if (k === "vlan") {
         c = titre("", "Annuler", fermer, function (t) { return machinesChamp(t, "", "Nom du VLAN"); });
-        el("div", "mc-dim", F, "Cela l'ajoute à la maquette. Le VLAN lui-même se crée toujours dans OPNsense ; dès qu'il y existe, il apparaît ici tout seul.").style.cssText = "line-height:1.4;margin:22px 0 0";
+        el("div", "mc-dim", F, "Le VLAN s'ajoute à cette page. Il se crée toujours dans OPNsense ; une fois créé, il apparaît ici tout seul.").style.cssText = "line-height:1.4;margin:22px 0 0";
         go = el("button", "mc-go", F, "Ajouter"); go.type = "button";
         go.addEventListener("click", function () { var n = c.value.trim(); if (!n) { ouvrirClavier(c); return; } page.ajouterVlan(n); fermer(); });
         return;
@@ -30951,8 +31510,9 @@
     return {
       ouvrir: ouvrir, fermer: fermer, nouveau: nouveau, valeurs: valeurs, relier: relier,
       // Une question ou un choix en cours : le modèle n'est pas relu dessous.
-      occupee: function () { return change || (!!ici && ici !== "fiche" && ici !== "liste"); },
-      rafraichir: function () { if (ici !== "fiche" || page.modif()) return; if (page.element(page.choisi)) encore(page.element(page.choisi)); else fermer(); },
+      occupee: function () { return change || (!!ici && ici !== "fiche" && ici !== "liste" && ici !== "bloc"); },
+      bloc: bloc, haut: function () { return F.classList.contains("ouverte") ? F.offsetTop : null; }, sorte: function () { return ici; },
+      rafraichir: function () { if (ici === "bloc") { var c = F.querySelector(".mc-corps"), y = c ? c.scrollTop : 0; refaire(); c = F.querySelector(".mc-corps"); if (c) c.scrollTop = y; return; } if (ici !== "fiche" || page.modif()) return; if (page.element(page.choisi)) encore(page.element(page.choisi)); else fermer(); },
       liste: function (t, remplir) { ouvre("liste"); titre(t, "Fermer", fermer); remplir(el("div", "mc-corps", F)); }
     };
   }
@@ -30967,7 +31527,7 @@
     ".mc-page .mc-res { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 12px 30px; " + MATIERE.carte + " } .mc-page .mc-res > .mc-et { margin: 22px 0 6px; }"
   ].join("\n");
   function toileMachinesReseau(boite, page) {
-    var R = el("div", "mc-reseau", boite), T = el("div", "mc-tete", R), segs = el("div", "", R), c = machinesChamp(R, "", "Chercher un nom, une adresse, un réseau", 40), L = el("div", "mc-res", R);
+    var R = el("div", "mc-reseau", boite), T = el("div", "mc-tete", R), segs = el("div", "", R), c = machinesChamp(R, "", "Rechercher un nom, une adresse, un réseau", 40), L = el("div", "mc-res", R);
     var onglet = "elements", filtre = null, d = null, panne = false, tour = 0, noeuds = {};
     R.hidden = true; c.className = "mc-cherche"; c.addEventListener("input", dessiner);
     function nu(t) { return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
@@ -30991,20 +31551,9 @@
     function rien(t) { el("div", "mc-dim", L, t).style.padding = "26px 0"; }
     // Les règles qui nomment ce VLAN, par son nom ou son réseau.
     function reglesDe(z) { var v = page.zone(z), cles = v ? [v.nom, v.reseau].filter(Boolean).map(nu) : []; return (d.rules || []).filter(function (r) { return cles.some(function (k) { return [r.iface, r.src, r.dst, r.descr].some(function (x) { return nu(x).indexOf(k) >= 0; }); }); }); }
-    // « Relancer le tunnel » : seulement si le script existe (shared/relance-tunnel.js). La porte du mur pose la question.
+    // « Relancer le tunnel » (toile-machines-blocs.js) : la clé de ce qui est montré.
     var relance = null;
-    function ligneRelance() {
-      var h = page.toile.hassCourant, r = relanceTunnel(h && h.states);
-      relance = cleRelance(r);
-      if (!r) return;
-      var l = machinesLigne(L, "", r.nom, r.encours ? "internet se coupe un instant" : r.quand ? "dernière relance " + machinesQuand(r.quand) : "internet se coupera un instant", r.encours ? "en cours" : "›", MACHINES_BLEU, function () {
-        if (l.disabled) return;
-        l.disabled = true;
-        lancerRelance(page.toile.hassCourant, r.id).then(function () { dire("lancé"); }, function (e) { dire(/cancelled/.test(String(e && e.message)) ? "›" : "refusé"); }).then(function () { l.disabled = false; });
-      });
-      l.dataset.k = "relance"; l.disabled = r.encours;
-      function dire(t) { l.querySelector(".mc-va").textContent = t; }
-    }
+    function ligneRelance() { relance = machinesRelance(L, page); }
     function dessiner() {
       if (R.hidden || !page.M) return;
       var ok = cherche(), zf = filtre && filtre.zone && page.zone(filtre.zone), ef = filtre && filtre.element && page.element(filtre.element);
@@ -31019,15 +31568,15 @@
         var par = {}; edges.forEach(function (x) { [x.a, x.b].forEach(function (i) { var e = noeud(i).e; if (e) par[e.id] = (par[e.id] || 0) + x.bytes; }); });
         l = page.M.elements.filter(function (e) { return ok(e.nom, e.adresse, e.mac, (page.zone(e.zone) || {}).nom); }).sort(function (a, b) { return (par[b.id] || 0) - (par[a.id] || 0) || a.nom.localeCompare(b.nom, "fr"); });
         l.forEach(function (e) { page.ligne(L, e, [(page.zone(e.zone) || { nom: "à ranger" }).nom, e.adresse, e.etat === "absent" && e.vu ? "dernière vue " + machinesQuand(e.vu) : ""].filter(Boolean).join(" · "), par[e.id] ? human(par[e.id]) : undefined); });
-        if (!l.length) rien("Rien à ce nom.");
+        if (!l.length) rien("Aucun résultat.");
         return;
       }
-      if (!d) { rien(panne ? "OPNsense ne répond pas." : "Lecture…"); return; }
+      if (!d) { rien(panne ? "OPNsense est indisponible." : "Lecture…"); return; }
       if (filtre) {
         var dedans = function (x) { var a = noeud(x.a), b = noeud(x.b); return filtre.paire ? a.zone === filtre.paire[0] && b.zone === filtre.paire[1] : ef ? (a.e && a.e.id === ef.id) || (b.e && b.e.id === ef.id) : (a.zone === filtre.zone || b.zone === filtre.zone) && a.zone !== b.zone; };
         var f = edges.filter(dedans), k = ko.filter(dedans), r = ef ? [] : filtre.paire ? reglesDe(filtre.paire[0]).concat(reglesDe(filtre.paire[1])).filter(function (x, i, t) { return t.indexOf(x) === i; }) : reglesDe(filtre.zone);
-        el("div", "mc-et", L, "Ce qui passe"); if (f.length) flux(f); else rien("Rien vu passer à travers OPNsense.");
-        el("div", "mc-et", L, "Refusé par le pare-feu"); if (k.length) refus(k); else rien("Rien de refusé au journal.");
+        el("div", "mc-et", L, "Ce qui passe"); if (f.length) flux(f); else rien("Aucun échange vu par OPNsense.");
+        el("div", "mc-et", L, "Refusé par le pare-feu"); if (k.length) refus(k); else rien("Aucun refus au journal.");
         if (r.length) { el("div", "mc-et", L, "Règles concernées"); regles(r); }
         return;
       }
@@ -31036,9 +31585,9 @@
         edges.forEach(function (x) { if (noeud(x.a).zone !== noeud(x.b).zone) { var p = paire(x); p.bytes += x.bytes; (x.ports || []).forEach(function (y) { p.ports[y] = 1; }); } }); ko.forEach(function (x) { paire(x).ko += x.count; });
         l = Object.keys(P).map(function (i) { return P[i]; }).filter(function (p) { return ok(nomZone(p.a), nomZone(p.b)); }).sort(function (a, b) { return b.bytes - a.bytes || b.ko - a.ko; });
         l.forEach(function (p) { machinesLigne(L, "", nomZone(p.a) + " → " + nomZone(p.b), [ports(Object.keys(p.ports)), p.ko ? "refusé ×" + p.ko : ""].filter(Boolean).join(" · "), p.bytes ? human(p.bytes) : "", "", function () { filtre = { paire: [p.a, p.b], avant: null }; L.scrollTop = 0; dessiner(); }); });
-        if (!l.length) rien("Rien vu passer d'un réseau à l'autre.");
+        if (!l.length) rien("Aucun échange d'un réseau à l'autre.");
       } else if (onglet === "refus") {
-        l = ko.filter(function (x) { return ok(noeud(x.a).nom, noeud(x.b).nom, x.a, x.b, (x.rules || [])[0]); }); if (l.length) refus(l); else rien("Rien de refusé au journal.");
+        l = ko.filter(function (x) { return ok(noeud(x.a).nom, noeud(x.b).nom, x.a, x.b, (x.rules || [])[0]); }); if (l.length) refus(l); else rien("Aucun refus au journal.");
       } else if (onglet === "regles") {
         l = (d.rules || []).filter(function (r2) { return ok(r2.descr, r2.src, r2.dst, r2.iface, r2.port); }); if (l.length) regles(l); else rien("Aucune règle lue.");
       } else if (onglet === "internet") {
@@ -31051,7 +31600,7 @@
         (d.notes || []).forEach(function (t) { var x = machinesLigne(L, "alerte", String(t), "", "", MACHINES_AMBRE); x.querySelector("b").style.whiteSpace = "normal"; });
         sans.forEach(function (e) { page.ligne(L, e, "sans nom", ""); });
         if (d.states) machinesLigne(L, "", d.states + " connexions suivies par OPNsense", "", "");
-        if (!sans.length && !(d.notes || []).length) rien("Rien à vérifier.");
+        if (!sans.length && !(d.notes || []).length) rien("Aucun point à vérifier.");
       }
     }
     function lire() {
@@ -31067,6 +31616,85 @@
       // Un nouvel état : seule la ligne de la relance en dépend.
       valeurs: function () { var h = page.toile.hassCourant; if (!R.hidden && relance !== null && cleRelance(relanceTunnel(h && h.states)) !== relance) { var y = L.scrollTop; dessiner(); L.scrollTop = y; } },
       fermer: fermer, ouvert: function () { return !R.hidden; }, oublier: function () { fermer(); d = null; noeuds = {}; T.replaceChildren(); L.replaceChildren(); }
+    };
+  }
+  // ===== la page Machines du mur, en blocs (Homelab 0.129) =====
+  // « Échanges », « Équipements » et « Serveur » : le module partagé avec le PC (toile-reseau-blocs.js), posé à la place de
+  // l'ancienne maquette quand le site donne le schéma du réseau. Ici : la scène, le choix du serveur quand il y en a plusieurs,
+  // et la fiche des blocs qui ne sont pas une machine (une sortie, OPNsense, le Wi-Fi, un réseau). Une machine garde sa fiche
+  // (toile-machines-fiche.js). Aucun terminal sur le mur.
+  var TOILE_MACHINES_BLOCS_CSS = [
+    ".mc-page .mc-blocs { position: absolute; left: 0; width: 1080px; top: 140px; height: 960px; } .mc-page .mc-blocs.plusieurs { top: 232px; height: 868px; } .mc-page .mc-blocs[hidden], .mc-page .mc-serveurs[hidden] { display: none; }",
+    ".mc-page .mc-serveurs { position: absolute; left: 48px; right: 48px; top: 150px; } .mc-page .mc-serveurs button { min-width: 0; padding: 0 14px; overflow: hidden; text-overflow: ellipsis; }",
+    ":host([data-appel]) .mc-page > .mc-blocs { top: 240px; height: 860px; } :host([data-appel]) .mc-page > .mc-blocs.plusieurs { top: 332px; height: 768px; } :host([data-appel]) .mc-page > .mc-serveurs { top: 250px; }",
+    ".mc-page .mc-feuille.basse { max-height: 860px; } .mc-page .mc-feuille.basse .mc-corps { padding-bottom: 60px; -webkit-mask-image: linear-gradient(#000 calc(100% - 64px), transparent); mask-image: linear-gradient(#000 calc(100% - 64px), transparent); } .mc-page .mc-feuille .mc-va.bon { color: rgb(127,199,154); } .mc-page .mc-feuille .mc-va.alerte { color: rgb(226,169,74); }"
+  ].join("\n");
+  // « Relancer le tunnel » : seulement si le script existe (shared/relance-tunnel.js) ; la porte du mur pose la question.
+  // Rend la clé de ce qui est montré, "" sans script.
+  function machinesRelance(parent, page) {
+    var h = page.toile.hassCourant, r = relanceTunnel(h && h.states); if (!r) return "";
+    var l = machinesLigne(parent, "", r.nom, r.encours ? "Internet est coupé pendant la relance" : r.quand ? "dernière relance " + machinesQuand(r.quand) : "Internet sera coupé quelques secondes", r.encours ? "en cours" : "›", MACHINES_BLEU, function () {
+      if (l.disabled) return;
+      l.disabled = true;
+      lancerRelance(page.toile.hassCourant, r.id).then(function () { dire("lancé"); }, function (e) { dire(/cancelled/.test(String(e && e.message)) ? "›" : "refusé"); }).then(function () { l.disabled = false; });
+    });
+    l.dataset.k = "relance"; l.disabled = r.encours;
+    function dire(t) { l.querySelector(".mc-va").textContent = t; }
+    return cleRelance(r);
+  }
+  // Les échanges en cours, du plus gros au plus petit.
+  function machinesEchanges(parent, l) { l.forEach(function (x) { machinesLigne(parent, "", x.de + " vers " + x.vers, x.sous || "", reseauBlocsDit(x.debit), MACHINES_BLEU); }); }
+
+  function toileMachinesBlocs(boite, page) {
+    var S = el("div", "mc-serveurs", boite), Z = el("div", "mc-blocs", boite), scene = null, sans = false, relance = "", vus = "", suivi = false; S.hidden = Z.hidden = true;
+    // Une fiche ouverte cache le bas de la scène : elle se resserre au-dessus, le bloc choisi reste visible.
+    function serrer() { var h = page.fiche ? page.fiche.haut() : null; Z.style.height = h == null || Z.offsetTop + Z.offsetHeight <= h && !Z.style.height ? "" : Math.min(Z.classList.contains("plusieurs") ? 868 : 960, Math.max(480, h - 12 - Z.offsetTop)) + "px"; }
+    var observe = new ResizeObserver(function () { if (!Z.hidden) serrer(); });
+    function serveurs() { return reseauBlocsServeurs(page.M); }
+    function ici() { var l = serveurs(); return l.filter(function (s) { return s.id === page.serveur; })[0] || l[0]; }
+    // Toucher un bloc : la fiche d'une machine, ou la sienne.
+    function choisir(id) { if (id == null) page.fiche.fermer(); else if (page.element(id)) page.fiche.ouvrir(id); else ouvrir(id); }
+    function ouvrir(id) {
+      var M = page.M, f = reseauBlocsFiche(M, id), z = /^z:/.test(id) && page.zone(id.slice(2)), app = reseauBlocsAppareils(M, id);
+      if (!f && z) f = { titre: z.nom, sous: app.length ? app.length + " appareil" + (app.length > 1 ? "s" : "") : "Aucun appareil", lignes: [] };
+      if (!f) { page.fiche.fermer(); return; }
+      page.fiche.bloc(id, f.titre, f.sous, function (b) {
+        f.lignes.forEach(function (x) { machinesLigne(b, "", x.nom, "", x.valeur).querySelector(".mc-va").className = "mc-va" + (x.ton ? " " + x.ton : ""); });
+        relance = id === "s:tunnel" || id === "opn" ? machinesRelance(b, page) : "";
+        var e = ((M.schema && M.schema.echanges) || []).filter(function (x) { return id === "opn" || (z && x.sous === z.nom); }).slice(0, id === "opn" ? 8 : 4);
+        if (e.length) { el("div", "mc-et", b, "En ce moment"); machinesEchanges(b, e); }
+        if (app.length) el("div", "mc-et", b, "Appareils");
+        app.forEach(function (x) { page.ligne(b, x, undefined, id === "wifi" ? x.wifi.signal + " dBm" : undefined); });
+        if (id === "opn" || (z && !z.ajoute)) { var p = el("div", "mc-pt", b); p.style.marginTop = "18px"; machinesPil(p, id === "opn" ? "Pare-feu" : "Ses échanges", function () { page.fiche.fermer(); page.reseau.ouvrir("echanges", z ? { zone: z.id } : null); }, "mc-echanges").style.cssText = "height:72px;padding:0 30px"; }
+      });
+    }
+    function choixServeur() {
+      var l = page.bloc === "serveur" ? serveurs() : [], cle = JSON.stringify([l.map(function (s) { return [s.id, s.nom]; }), l.length && ici().id]);
+      S.hidden = l.length < 2; Z.classList.toggle("plusieurs", l.length > 1);
+      if (cle === vus) return;
+      vus = cle; S.replaceChildren();
+      if (l.length > 1) machinesSeg(S, l.map(function (s) { return [s.id, s.nom]; }), ici().id, function (id) { page.fiche.fermer(); page.serveur = id; page.tout(); });
+    }
+    return {
+      // Faux : pas de WebGL, ou le dessin est perdu.
+      possible: function () { return scene ? scene.dessine : !sans; },
+      // Montre la scène à jour ; faux quand elle ne se dessine pas (la page montre alors la liste).
+      montrer: function () {
+        if (!scene && !sans) {
+          Z.hidden = false;
+          scene = reseauBlocs(Z, { vue: page.bloc, format: "haut", choisir: choisir, lisible: 16, panne: function () { setTimeout(page.tout, 0); } });
+          if (!scene.dessine) { scene.detruire(); scene = null; sans = true; }
+        }
+        if (!scene || !scene.dessine) { Z.hidden = S.hidden = true; return false; }
+        if (!suivi) { suivi = true; observe.observe(boite.querySelector(".mc-feuille")); }
+        Z.hidden = false; choixServeur(); serrer(); scene.vue(page.bloc, page.bloc === "serveur" && ici() ? ici().id : null); scene.donnees(page.M); scene.choisi(page.choisi); scene.montrer(true);
+        return true;
+      },
+      cacher: function () { Z.hidden = S.hidden = true; if (scene) scene.montrer(false); },
+      ouvrir: ouvrir,
+      // Un nouvel état : seule la relance du tunnel en dépend.
+      valeurs: function () { var h = page.toile.hassCourant; if (relance && page.fiche.sorte() === "bloc" && cleRelance(relanceTunnel(h && h.states)) !== relance) page.fiche.rafraichir(); },
+      oublier: function () { if (scene) scene.detruire(); scene = null; sans = false; vus = relance = ""; S.replaceChildren(); Z.replaceChildren(); Z.hidden = S.hidden = true; }
     };
   }
   // ===== l'écran Homelab du mur (lot L2 du mur complet) =====
@@ -39206,7 +39834,7 @@
       this.r = r;
       el("style", "", r, [TOILE_VARS, MATIERE_CSS, MOUVEMENT_CSS, TOILE_LUEURS_CSS, TOILE_OEIL_CSS, TOILE_TRAITS_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_DISCUSSION_CSS, TOILE_PAGE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
         // Écrans du mur (B1).
-        TOILE_ECRANS_CSS, TOILE_OBJET_CSS, TOILE_PLAN_CSS, TOILE_PLACER_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_ACTUALITES_CSS, TOILE_REVEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_MACHINES_CSS, TOILE_MACHINES_FICHE_CSS, TOILE_MACHINES_RESEAU_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_REPONSE_PLAN_CSS, TOILE_DITE_CSS, TOILE_VITRE_CSS, TOILE_ECOUTE_CSS, TOILE_SOURDINE_CSS, TOILE_INVITE_CSS,
+        TOILE_ECRANS_CSS, TOILE_OBJET_CSS, TOILE_PLAN_CSS, TOILE_PLACER_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_ACTUALITES_CSS, TOILE_REVEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_MACHINES_CSS, TOILE_MACHINES_FICHE_CSS, TOILE_MACHINES_RESEAU_CSS, TOILE_MACHINES_BLOCS_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_REPONSE_PLAN_CSS, TOILE_DITE_CSS, TOILE_VITRE_CSS, TOILE_ECOUTE_CSS, TOILE_SOURDINE_CSS, TOILE_INVITE_CSS,
         // « Tout » : les onglets du mur et la météo détaillée (L4).
         TOILE_ONGLETS_CSS, TOILE_METEO_CSS, TOILE_MAJ_CSS, TOILE_BOURSE_CSS, TOILE_MINUTEUR_PAGE_CSS, TOILE_SPORT_SCENE_CSS, TOILE_SPORT_CSS, TOILE_LECTURE_CSS, TOILE_LECTURE_SOI_CSS, METEO_SCENE_CSS, METEO_DOUX_CSS, TOILE_FONDU_CSS,
         // Les notifications : la cloche de la barre et son panneau (L8).

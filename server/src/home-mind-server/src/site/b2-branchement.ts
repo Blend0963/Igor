@@ -92,7 +92,7 @@ export function brancherB2(o: {
   const detecteur = o.demanderHa ? new DetecteurEntreeMusique(o.demanderHa, Date.now, log) : undefined;
   const ma = new MusicAssistant(o.ha, process.env, detecteur ? () => detecteur.entree() : undefined);
   const lecteur = new Lecteur(ma);
-  const images = new RelaisImages({ ...(o.ha.picture ? { picture: (p: string) => o.ha.picture!(p) } : {}) });
+  const images = new RelaisImages({ ...(o.dataDir ? { dossier: path.join(o.dataDir, "pochettes") } : {}), ...(o.ha.picture ? { picture: (p: string) => o.ha.picture!(p) } : {}) });
   const pagesOuvertes = new PageOuverte();
   const fermerPage = (appareil: string): number => o.messages?.order(appareil, { kind: "fermer_page", value: null }) ?? 0;
   const pages = new PagesMur(o.dataDir ? path.join(o.dataDir, "mur-pages.json") : undefined);

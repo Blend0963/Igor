@@ -3,6 +3,7 @@
  * l'écran) : la personne du site (fil, `/site/api/igor/ask`), un appareil signé (`/site/app/igor/ask`). Le mur
  * construit la sienne dans site/mur-branchement.ts. Sans type annoncé : undefined (aucun outil de pièce).
  */
+import { NEVER } from "../site/jamais.js";
 import type { Device } from "../site/devices.js";
 import { canCall, canRead, type Role } from "../site/roles.js";
 import type { DeviceReach } from "../llm/device-turn.js";
@@ -11,7 +12,7 @@ import { lireTypesAnnonces, type Ecran } from "./schema.js";
 import type { DemandePieces } from "./demande.js";
 
 /** Ce qu'aucun bouton ne lance (router.ts NEVER). */
-const JAMAIS = /^(hassio\.|homeassistant\.(stop|restart|reload_all|reload_core_config|set_location)$|shell_command\.|python_script\.|pyscript\.|recorder\.|backup\.|system_log\.|logger\.|persistent_notification\.dismiss_all$)/;
+const JAMAIS = NEVER;
 
 export function demandeDuSite(o: { entete: unknown; personne: string; role: Role; proprietaire?: string; cartes?: readonly SceneCard[]; resumeEcran?: string }): DemandePieces | undefined {
   const types = lireTypesAnnonces(o.entete);

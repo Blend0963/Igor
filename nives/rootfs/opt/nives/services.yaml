@@ -138,6 +138,19 @@ dns_log:
     search:
       selector:
         text:
+dns_rule:
+  fields:
+    domaine:
+      required: true
+      selector:
+        text:
+    action:
+      required: true
+      selector:
+        select:
+          options:
+            - autoriser
+            - bloquer
 dns_map:
   fields:
     minutes:

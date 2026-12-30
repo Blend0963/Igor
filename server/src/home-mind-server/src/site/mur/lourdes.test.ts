@@ -73,6 +73,7 @@ describe("les actions lourdes (§ 8)", () => {
     expect(q("automation.turn_on", "automation.a")).toBeDefined();
     expect(q("automation.turn_off", "automation.a")).toBeDefined();
     expect(q("nives.disarm")).toBeDefined();
+    expect(q("nives.dns_rule")).toBeDefined();
     expect(q("nives.unlock_screen")).toBeDefined();
     expect(q("opnsense.reload_interface")).toBeDefined();
     expect(q("opnsense.start_service")).toBeDefined();

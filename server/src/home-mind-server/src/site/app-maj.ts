@@ -10,7 +10,7 @@
  *   POST /maj/maison/notes, /maj/maison/preparer, /maj/maison/installer
  *
  * Droit : rôle d'appareil `admin` ET appareil confirmé (`owner`), sinon 403 `not allowed`, journalisé.
- * C'est le SEUL chemin vers `update.install` : /service et les tours d'Igor le refusent.
+ * Un seul autre chemin vers `update.install`, pour les conteneurs : la page Homelab (site/homelab/maj.ts). /service et les tours d'Igor le refusent.
  *
  * Ce fichier porte les routes et l'assemblage ; le travail est dans maj-igor.ts (la demande, l'état,
  * les jetons), maj-maison.ts (update.*), maj-veille.ts (les sources, les annonces) et maj-journal.ts.

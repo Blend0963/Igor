@@ -14,7 +14,7 @@ from .client import CodeFaux, Refuse, Site, SiteErreur, TropDEssais, hote_valide
 from .etat import FichierEtat
 from .porte import Porte
 from .photos import Photos
-from .prise import Prise
+from .prise import LIGNE_ENTIERE_MAX, Prise
 from .question import Question
 from .service import Bureau
 from .signature import Cle
@@ -42,7 +42,7 @@ def prises(execution, bureau, log=None) -> list:
     « Explorer » (explorer.py), dans `explorer/`, avec sa porte vers les deux adresses de Mapbox (porte.py) ;
     la carte de la page « Téléphone » a la même porte, dans `pages/`,
     ouverte seulement tant que cette carte est montrée."""
-    return [Prise(str(execution / "prise"), bureau.commander, log=log),
+    return [Prise(str(execution / "prise"), bureau.commander, log=log, ligne_max=LIGNE_ENTIERE_MAX),
             Prise(str(execution / "fenetre" / "prise"), bureau.commander_fenetre, log=log),
             Prise(str(execution / "pages" / "prise"), bureau.commander_pages, log=log),
             Porte(str(execution / "pages" / "porte"), bureau.porte_pages_permise, bureau.porte_pages_fermee, bureau.porte_retiree, log=log),

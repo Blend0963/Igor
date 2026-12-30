@@ -29,6 +29,7 @@ in
     ./tunnel-etat.nix # l'état du tunnel, visible en permanence : le relevé pour le cadenas de la barre, deux notifications
     ./maj.nix # la mise à jour assistée : le relevé quotidien, la notification, « igor-maj » (rien d'automatique)
     ./suite.nix # « igor-suite » : ce qui reste à faire après l'installation (mots de passe, disque, empreinte, tunnel…)
+    ./poste.nix # le terminal des machines de la maison : igor-poste (ssh, tmux), à part du service d'Igor
     ./fenetre.nix # la fenêtre « Maison » : la commande igor-fenetre, son moteur web, sa cloison
     ./photos.nix # « Prendre une photo » de la caméra : la range dans ~/Images/Caméra
   ];

@@ -37,6 +37,7 @@ dernière porte toujours `ok` (vrai ou faux, avec `erreur`), puis la connexion s
     {"commande":"conversation"}                           -> {"ok":true,"messages":[{"moi":bool,"texte","a":ms|null,"ou":"mur|maison"|null,"coupe":bool}]}
                                                              la conversation générale, 30 derniers (echanges.py ; PC administrateur, écran ouvert)
     {"commande":"heure","quoi":"agenda|rappels|meteo"}  -> le panneau de l'heure, en lecture (journee.py ; PC administrateur, écran ouvert)
+    {"commande":"terminal","quoi":"aide|procedures|procedure_ajouter|procedure_retirer|instantane"}  -> Igor à côté du terminal (terminal.py)
 
 La fenêtre « Maison » (igor-fenetre, PC administrateur ; écran verrouillé : `verrouille` pour toutes) :
     {"commande":"maison_vue"}                             -> {"ok":true,"fraiche":bool,"a":ms|null,"vue":Vue|null}   (pas fraîche : la dernière
@@ -96,14 +97,16 @@ import threading
 from .config import preparer_dossier
 
 LIGNE_MAX = 16 * 1024
+LIGNE_ENTIERE_MAX = 192 * 1024       # la prise entière seulement : une question à Igor peut porter trois sorties du terminal (terminal.py)
 CLIENTS_MAX = 8
 DELAI_LECTURE_S = 5
 
 
 class Prise:
-    def __init__(self, chemin: str, commander, log=None):
+    def __init__(self, chemin: str, commander, log=None, ligne_max: int = LIGNE_MAX):
         self.chemin = chemin
         self._commander = commander
+        self._ligne_max = ligne_max
         self._log = log or (lambda ligne: None)
         self._serveur = None
         self._ferme = False
@@ -164,12 +167,12 @@ class Prise:
                 return
             c.settimeout(DELAI_LECTURE_S)
             lecture = c.makefile("rb")
-            brut = lecture.readline(LIGNE_MAX + 1)
-            if len(brut) > LIGNE_MAX:
+            brut = lecture.readline(self._ligne_max + 1)
+            if len(brut) > self._ligne_max:
                 # Trop long : le reste de la ligne est lu et jeté (borné), pour que le client reçoive le refus.
                 reste, lu = brut, len(brut)
-                while reste and not reste.endswith(b"\n") and lu < 64 * LIGNE_MAX:
-                    reste = lecture.readline(LIGNE_MAX)
+                while reste and not reste.endswith(b"\n") and lu < 1024 * 1024:
+                    reste = lecture.readline(self._ligne_max)
                     lu += len(reste)
             c.settimeout(None)
             if not brut.strip():
@@ -177,7 +180,7 @@ class Prise:
                     self._repondre(c, {"ok": False, "erreur": "requete_invalide"})
                 return
             requete = None
-            if len(brut) <= LIGNE_MAX and brut.endswith(b"\n"):
+            if len(brut) <= self._ligne_max and brut.endswith(b"\n"):
                 try:
                     requete = json.loads(brut.decode("utf-8"))
                 except ValueError:

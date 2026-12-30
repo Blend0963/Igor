@@ -1,0 +1,185 @@
+/* La page « Homelab » (croquis 237, et les blocs du 235). Bleu : reçu ; ambre : envoyé, ou à voir ; rouge : refusé, en panne. */
+:root { --recu: 108, 182, 230; --envoye: 226, 169, 74; --refus: 240, 120, 116; }
+.g-homelab { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 316px; gap: 16px; }
+.gauche, .droite, .g-homelab .cote { display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; }
+.gauche > .carte { flex: none; }
+.gauche > .tab, .gauche > .flux, .gauche > .mat { flex: 1; }
+.droite > .carte { flex: 1; }
+.b.clair { background: var(--lait); color: var(--sur-clair); }
+.b.court { height: 34px; padding: 0 14px; border-radius: 17px; font-size: 14px; }
+.b.rond.petit { width: 36px; height: 36px; border-radius: 18px; background: none; box-shadow: none; color: var(--doux); }
+.b.rond.petit:hover { background: rgba(255, 255, 255, .06); color: var(--texte); }
+.b.rond.petit .ic { width: 18px; height: 18px; }
+.ambre { color: var(--ambre-clair); }
+.g-homelab .li .d.ambre { color: var(--ambre-clair); }
+.chif { font-variant-numeric: tabular-nums; }
+.jauge { height: 7px; border-radius: 4px; background: var(--creux); box-shadow: var(--gorge); display: flex; gap: 2px; min-width: 0; }
+.jauge i { display: block; height: 100%; border-radius: 4px; background: var(--lait); flex: none; min-width: 3px; }
+.g-homelab .barre { grid-template-columns: 92px minmax(0, 1fr) auto; height: 38px; }
+.g-homelab .barre .jauge { height: 7px; }
+.g-homelab .barre b { min-width: 42px; font: 400 14px var(--chiffres); }
+.g-homelab .pleine .jauge i { background: rgb(var(--envoye)); }
+.point { display: block; }
+.point.ko { background: var(--baisse); }
+.gestes { display: flex; flex-wrap: wrap; gap: 10px; padding-top: 14px; flex: none; }
+.gestes .b { height: 40px; padding: 0 16px; border-radius: 20px; white-space: normal; max-width: 100%; }
+.g-homelab .li.sel { justify-content: flex-start; }
+.avec-outils > .ct { min-height: 44px; }
+.avec-outils > .ct .cherche { flex: 0 1 240px; }
+.li.eteinte b { color: var(--doux); }
+
+/* les légendes */
+.lg { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--doux); font-size: 14px; }
+.lg span { white-space: nowrap; }
+.lg i { width: 14px; height: 4px; border-radius: 2px; display: inline-block; margin-right: 6px; vertical-align: 3px; }
+.lg b { font: 400 14px var(--chiffres); color: var(--texte); }
+i.recu { background: rgb(var(--recu)); }
+i.envoye { background: rgb(var(--envoye)); }
+i.bloque { background: rgb(var(--refus)); }
+
+/* la fiche, « À voir » */
+.fiche > .ct { min-height: 36px; margin-bottom: 2px; }
+.fiche.form > .ct { margin-bottom: 12px; }
+.fiche .haut { margin: 0 0 8px; }
+.fiche .act { gap: 2px; margin-right: -9px; }
+.fiche .li.nu { min-height: 44px; }
+.fiche .defile { padding-bottom: 4px; }
+.voir { padding: 12px 0 15px; flex: none; }
+.voir + .voir { border-top: 1px solid rgba(255, 255, 255, .06); }
+.voir b { font-weight: 500; overflow-wrap: anywhere; }
+.voir .vt { display: flex; justify-content: space-between; gap: 12px; }
+.voir .vt span { white-space: nowrap; font-family: var(--chiffres); font-size: 14px; }
+.voir p { margin: 2px 0 0; color: var(--doux); font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.voir .gestes { padding-top: 11px; }
+.sous.titre { margin-top: 18px; }
+
+/* la frise des 24 heures */
+.frise { padding-bottom: 12px; }
+.frise > .ct { margin-bottom: 6px; flex-wrap: wrap; gap: 4px 14px; }
+.frise > .ct > b { flex: none; }
+.frise > .ct > .leg { margin-left: auto; }
+.frise svg { display: block; width: 100%; height: 100px; cursor: crosshair; touch-action: pan-y; }
+.frise path { fill: none; }
+.frise .recu { fill: rgba(var(--recu), .28); }
+.frise .trait { stroke: rgb(var(--recu)); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.frise .envoye { fill: rgba(var(--envoye), .75); }
+.frise .curseur { stroke: var(--clair); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.axe { display: flex; justify-content: space-between; font: 400 12px var(--chiffres); color: #a29c92; padding-top: 7px; }
+.ct > .dire { height: 28px; min-width: 96px; padding: 0 12px; border-radius: 14px; background: var(--creux); box-shadow: var(--gorge); display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; color: var(--texte); }
+.dire.pas { color: var(--ambre-clair); }
+.dire.vif::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--vert); }
+
+/* plusieurs serveurs : celui qu'on regarde */
+.choix-serveur { flex: none; align-self: flex-start; max-width: 100%; }
+.choix-serveur select { height: 40px; }
+
+/* les blocs */
+.flux.en-blocs { background: radial-gradient(70% 90% at 52% 46%, #31312f, #2a2a29 75%); }
+.flux > .ct { margin-bottom: 8px; }
+.scene { flex: 1; min-height: 0; position: relative; margin: 0 -10px -8px; }
+.scene > .rb { display: block; margin: 0; padding: 0; animation: none; }      /* quand la scène défile, son fondu est le sien */
+
+/* les cartes du haut */
+.haut3 { flex: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; }
+.haut3 .carte { padding: 14px 18px 16px; min-height: 132px; }
+.haut3 .ct { margin-bottom: 4px; }
+.haut3 .barre { height: 34px; flex: none; }
+.haut3 .stock .defile { flex: none; max-height: 138px; }
+.g-homelab .haut3 .stock .barre { grid-template-columns: minmax(0, 1fr) auto; height: 46px; gap: 5px 10px; align-content: center; }
+.haut3 .stock .jauge { grid-area: 2 / 1 / 3 / 3; }
+.haut3 .gros2 { font-size: 34px; font-weight: 300; margin: 0; }
+.gros2 small { font: 400 15px var(--police); color: var(--doux); margin-left: 9px; }
+.haut3 .gestes { padding-top: 10px; }
+.haut3 .gestes .b { height: auto; min-height: 36px; padding: 6px 15px; border-radius: 18px; font-size: 14.5px; }
+.segm { display: flex; gap: 2px; height: 22px; margin: 8px 0 10px; flex: none; }
+.segm i { border-radius: 5px; min-width: 5px; flex-basis: 0; }
+
+/* les tableaux : une ligne se choisit */
+.tr { display: grid; grid-template-columns: minmax(120px, 1.5fr) minmax(90px, 1fr) minmax(90px, 1fr) 108px; gap: 16px; align-items: center; }
+.tr.en { color: var(--doux); font-size: 14px; flex: none; padding: 0 8px; min-height: 26px; }
+.tr.en span:last-child, .tr .d { text-align: right; }
+.g-homelab .tr.li { min-height: 48px; padding: 5px 14px; }
+.tr .d { justify-self: end; max-width: 100%; }
+.tab .sous:first-child { margin-top: 4px; }
+.nm { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.me { display: grid; grid-template-columns: minmax(0, 1fr) 42px; gap: 10px; align-items: center; font-size: 14px; }
+.me:empty { display: block; }
+.me .chif, .ctn .tr > .chif { text-align: right; font-size: 14px; color: var(--ligne-nav); white-space: nowrap; }
+.ctn .tr { grid-template-columns: minmax(120px, 1.6fr) minmax(110px, 1.1fr) 56px 68px; }
+.ctn .tr .d { justify-self: start; text-align: left; }
+.gm { display: flex; justify-content: space-between; align-items: center; min-height: 48px; padding-top: 6px; flex: none; color: var(--doux); }
+
+/* DNS */
+.deux-cartes { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 16px; }
+.cote > .reste { flex: 1; }
+.li.bi .jauge { margin-top: 7px; display: flex; }
+.li.bi .jauge i.recu, .li.bi .jauge i.bloque { display: block; }
+.li .fin { display: flex; align-items: center; gap: 12px; flex: none; }
+.li .fin .d { max-width: none; }
+
+/* les règles entre réseaux */
+.mw { flex: 1; min-height: 0; overflow: auto; scrollbar-width: none; margin: 0 -18px; padding: 0 18px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--bord-haut), #000 calc(100% - var(--bord-bas)), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--bord-haut), #000 calc(100% - var(--bord-bas)), transparent); }
+@supports (animation-timeline: scroll(self)) { .mw { animation: bords linear both; animation-timeline: scroll(self); } }
+.mat table { border-collapse: separate; border-spacing: 4px; width: 100%; height: 100%; table-layout: fixed; }
+.mat th { font-weight: 400; font-size: 14px; color: #c9c3b8; padding: 0; }
+.mat th.vu { color: #fff; }
+.mat thead th { height: 100px; position: relative; }
+.mat thead th span { position: absolute; left: 50%; bottom: 8px; transform-origin: 0 100%; transform: rotate(-48deg); white-space: nowrap; max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+.mat th:first-child { width: 118px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mat thead th:last-child { overflow: visible; }
+.mat td { padding: 0; }
+.mat td button { display: grid; place-items: center; width: 100%; height: 100%; min-height: 32px; border-radius: 9px; background: var(--creux); font: 400 12.5px var(--chiffres); transition: filter .15s; }
+.mat td button:hover { filter: brightness(1.25); }
+.mat .tout { background: rgba(127, 199, 154, .62); }
+.mat .partie { background: linear-gradient(135deg, rgba(127, 199, 154, .5) 50%, var(--creux) 50.5%); }
+.mat .inconnu { background: none; box-shadow: inset 0 0 0 1.5px #57544e; color: #a29c92; }
+.mat td .refus { box-shadow: inset 0 0 0 2px rgb(var(--envoye)); color: var(--ambre-clair); }
+.mat td .tout.refus, .mat td .partie.refus { color: #fff; text-shadow: 0 1px 3px #000; }
+.mat td button.on { outline: 2px solid var(--clair); outline-offset: 1px; }
+.mat td.soi { background: repeating-linear-gradient(135deg, rgba(255, 255, 255, .04) 0 3px, transparent 3px 7px); border-radius: 9px; }
+.lgm { display: flex; gap: 6px 20px; flex-wrap: wrap; color: var(--doux); font-size: 14px; padding-top: 12px; flex: none; }
+.lgm span { display: inline-flex; align-items: center; }
+.lgm i { width: 16px; height: 16px; border-radius: 5px; display: inline-grid; place-items: center; margin-right: 7px; background: #1f1f1e; font: 400 11px var(--chiffres); }
+.lgm i.tout { background: rgba(127, 199, 154, .62); }
+.lgm i.partie { background: linear-gradient(135deg, rgba(127, 199, 154, .5) 50%, #1f1f1e 50.5%); }
+.lgm i.refus { box-shadow: inset 0 0 0 2px rgb(var(--envoye)); }
+
+/* la recherche, par-dessus la page */
+.voile { position: fixed; inset: 0; z-index: 8; background: rgba(0, 0, 0, .56); display: grid; justify-items: center; align-items: start; padding: 11vh 16px 16px; }
+.rech { width: min(560px, 100%); max-height: 74vh; background: linear-gradient(180deg, #3d3d3b, #30302f); box-shadow: var(--flotte); }
+.rech > .cherche { height: 46px; border-radius: 23px; margin-bottom: 4px; }
+.rech .li.sel { flex: none; }
+
+@media (max-width: 1180px) {
+  .g-homelab { grid-template-columns: minmax(0, 1fr) 284px; }
+  .haut3 { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .haut3 .carte { padding-left: 15px; padding-right: 15px; }
+  .haut3 .stock .defile { margin: 0 -15px; padding: 0 15px; }
+  .g-homelab .haut3 .carte:not(.stock) .barre { grid-template-columns: 80px minmax(20px, 1fr) auto; gap: 9px; }
+  .tr { gap: 12px; }
+  .mat th:first-child { width: 104px; }
+}
+@media (max-height: 820px) { .haut3 .stock .defile { max-height: 92px; } .frise svg { height: 64px; } .mat td button { min-height: 26px; } .g-homelab .tr.li { min-height: 44px; } }
+/* une fenêtre étroite : les cartes l'une sous l'autre, la page défile */
+@media (max-width: 860px) {
+  #page:has(> .g-homelab) { overflow-y: auto; scrollbar-width: none; }
+  .g-homelab { flex: none; grid-template-columns: minmax(0, 1fr); }
+  .gauche > .tab, .gauche > .flux, .gauche > .mat { flex: none; height: 520px; }
+  .droite > .carte { flex: none; max-height: 640px; }
+  .deux-cartes { flex: none; grid-template-columns: minmax(0, 1fr); }
+  .deux-cartes > .carte, .deux-cartes .cote > .carte { flex: none; height: 420px; }
+  .avec-outils > .ct { flex-wrap: wrap; }
+  .mw table { min-width: 620px; }
+  .mw { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 34px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 34px), transparent); padding-right: 40px; }
+}
+@media (max-width: 640px) {
+  .tete .act:has(> .seg) { width: 100%; }
+  .tete .act > .seg { order: 3; width: 100%; }
+  .tete .act > .seg button { padding: 0 9px; font-size: 14px; }
+  .tete .act .b.clair { width: auto; padding: 0 19px; }
+  .tr, .ctn .tr { grid-template-columns: minmax(0, 1fr) auto; }
+  .tr > .me, .tr > .chif, .tr.en > :nth-child(2), .tr.en > :nth-child(3) { display: none; }
+  .flux > .ct .seg button { padding: 0 10px; font-size: 14px; }
+}

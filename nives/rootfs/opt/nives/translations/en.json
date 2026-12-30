@@ -254,6 +254,20 @@
         }
       }
     },
+    "dns_rule": {
+      "name": "DNS rule",
+      "description": "Allows or blocks one domain in AdGuard Home's user rules; every other rule is kept. Administrators only.",
+      "fields": {
+        "domaine": {
+          "name": "Domain",
+          "description": "The domain, such as example.com (its subdomains follow)."
+        },
+        "action": {
+          "name": "Action",
+          "description": "autoriser (allow) or bloquer (block)."
+        }
+      }
+    },
     "dns_map": {
       "name": "DNS map",
       "description": "Where the DNS answers of the last minutes point to, per country and operator, for the world map card. Administrators only.",

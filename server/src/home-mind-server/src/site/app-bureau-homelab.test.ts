@@ -84,6 +84,15 @@ describe("la page Homelab du PC", () => {
     expect(JSON.stringify(v)).not.toMatch(/(button|switch|sensor|script)\.[a-z]/);
   });
 
+  it("porte le schéma du réseau, sans identifiant de Home Assistant", async () => {
+    carte.gateways = [{ name: "SORTIE", key: "wan", genre: "internet", etat: "ok", active: true }];
+    carte.edges[0].mbps = 5;
+    const { schema } = (await json(await pc("GET", "/bureau/homelab"))).body;
+    expect(schema.internet.fibre).toEqual({ nom: "Internet", etat: "on", active: true });
+    expect(schema.echanges).toEqual([{ de: "Ordinateur", vers: "Operateur", sous: "BUREAU", internet: true, debit: 5 }]);
+    expect(JSON.stringify(schema)).not.toMatch(/(sensor|switch|button)\./);
+  });
+
   it("démarrer agit ; arrêter et redémarrer demandent, avec un jeton lié à cette commande", async () => {
     const [demarrer, eteindre, redemarrer] = machine(await vue(), "vm-a").actions;
     expect(await agir({ ref: demarrer.ref })).toEqual({ status: 200, body: { ok: true } });

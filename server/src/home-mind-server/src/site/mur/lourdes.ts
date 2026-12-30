@@ -33,7 +33,7 @@ const BOUTON_ARRET = /(restart|reboot|redemarr|shutdown|stop|halt|power_?off|arr
 /** Les entités qui mènent un portail ou un garage. */
 const PORTAIL_DOMAINES = new Set(["cover", "switch", "button", "input_boolean", "input_button", "valve"]);
 /** Les services toujours lourds, sans regarder l'entité. */
-const SERVICES_LOURDS = /^(scene\.(turn_on|apply|create)|script\.[a-z0-9_]+|automation\.(trigger|turn_on|turn_off|toggle)|nives\.(disarm|unlock_screen))$/;
+const SERVICES_LOURDS = /^(scene\.(turn_on|apply|create)|script\.[a-z0-9_]+|automation\.(trigger|turn_on|turn_off|toggle)|nives\.(disarm|unlock_screen|dns_rule))$/;
 /** Les lectures d'opnsense (le reste de ce domaine est lourd). */
 const LECTURE = /^(get|list|read|show|query|status|fetch)(_|$)/;
 const PORTAIL = /(^|_)(portail|gate|garage|porte_de_garage|garage_door)(_|$)|portail|garage/;

@@ -28,7 +28,7 @@ def test_la_table_est_fermee_et_c_est_celle_du_service():
     pages = [p for p in brut if "document" in p]
     assert {p["nom"]: tuple(p["commandes"]) for p in pages} == PAGES
     for p in brut:
-        assert set(p) in ({"nom", "libelle", "titre", "rang", "groupe", "document", "commandes"}, {"nom", "libelle", "titre", "rang", "groupe", "renvoi"})
+        assert set(p) - {"fichiers"} in ({"nom", "libelle", "titre", "rang", "groupe", "document", "commandes"}, {"nom", "libelle", "titre", "rang", "groupe", "renvoi"})
         assert re.fullmatch(r"[a-z]{3,12}", p["nom"]) and p["groupe"] in ("Maison", "Dehors", "Igor", "Vous", "Système")
     assert [p["nom"] for p in brut if "renvoi" in p] == ["maison", "explorer", "parler"]
     # La colonne : l'ordre et les noms du croquis 226. « Parler » (rang 0) n'y est pas.
@@ -62,6 +62,23 @@ def test_une_page_sans_titre_ou_sans_rang_arrete_le_demarrage(tmp_path, champ, v
     (tmp_path / "pages.json").write_text(json.dumps(brut), encoding="utf-8")
     with pytest.raises(ValueError):
         table.lire(str(tmp_path))
+
+
+@pytest.mark.parametrize("pieces", ["homelab.css", ["../x.js"], ["fils-x.js"], ["homelab.js"], ["homelab-x.html"], ["homelab-blocs.js", "homelab-blocs.js"], ["homelab-A.js"], [3], ["homelab-ab.js"] * 13])
+def test_un_morceau_de_page_ne_sert_que_les_fichiers_de_sa_page(tmp_path, pieces):
+    brut = json.loads((DOSSIER / "pages.json").read_text(encoding="utf-8"))
+    next(p for p in brut if p["nom"] == "homelab")["fichiers"] = pieces
+    (tmp_path / "pages.json").write_text(json.dumps(brut), encoding="utf-8")
+    with pytest.raises(ValueError):
+        table.lire(str(tmp_path))
+
+
+def test_les_morceaux_de_homelab_sont_tous_la_et_tous_charges():
+    html = (DOSSIER / "homelab.html").read_text(encoding="utf-8")
+    pieces = next(p for p in json.loads((DOSSIER / "pages.json").read_text(encoding="utf-8")) if p["nom"] == "homelab")["fichiers"]
+    assert {f.name for f in DOSSIER.glob("homelab*")} == {"homelab.html", "homelab.js", *pieces}
+    for f in pieces:
+        assert f'"{f}"' in html and TABLE.fichiers["/" + f] == ("text/css" if f.endswith(".css") else "text/javascript")
 
 
 def test_la_ligne_de_commande():
@@ -108,7 +125,8 @@ def test_le_pont_ne_relaie_que_les_commandes_du_document_charge(tmp_path):
     ("fils.html", {"commande": "fil_message", "id": FIL, "texte": "x" * 2001}), ("fils.html", {"commande": "fil_nouveau", "mode": "shell"}),
     ("fils.html", {"commande": "fil_regler", "id": FIL, "epingle": "oui"}), ("notes.html", {"commande": "note_ecrire", "id": "n", "corps": "x", "base": "4"}),
     ("notes.html", {"commande": "note_regler", "id": "n", "igor": "ajout"}), ("rappels.html", {"commande": "rappel_creer", "texte": "x", "quand": "demain"}),
-    ("couts.html", {"commande": "couts_alerte", "eur": "15"}), ("homelab.html", {"commande": "homelab_agir", "ref": "c_000000000000", "confirme": "x"}), ("homelab.html", {"commande": "homelab_agir", "ref": "c_000000000000", "sens": "oui"}), ("reglages.html", {"commande": "reglages", "valeur": "x"}), ("telephone.html", {"commande": "telephone", "position": "oui"}),
+    ("couts.html", {"commande": "couts_alerte", "eur": "15"}), ("homelab.html", {"commande": "homelab_agir", "ref": "c_000000000000", "confirme": "x"}), ("homelab.html", {"commande": "homelab_agir", "ref": "c_000000000000", "sens": "oui"}),
+    ("homelab.html", {"commande": "terminal_ouvrir", "nom": "vm-a; ls"}), ("homelab.html", {"commande": "terminal_ouvrir", "nom": "vm-a\n"}), ("notes.html", {"commande": "terminal_ouvrir", "nom": "vm-a"}), ("homelab.html", {"commande": "homelab_maj", "ids": []}), ("homelab.html", {"commande": "homelab_pause", "minutes": 60}), ("reglages.html", {"commande": "reglages", "valeur": "x"}), ("telephone.html", {"commande": "telephone", "position": "oui"}),
     ("agenda.html", {"commande": "agenda_ajouter", "titre": "x", "debut": "2026-12-28", "repetition": {}}), ("bourse.html", {"commande": "bourse_suivre", "valeurs": "x"}),
 ])
 def test_des_arguments_hors_forme_sont_refuses_sans_toucher_la_prise(tmp_path, document, demande):
@@ -119,7 +137,9 @@ def test_des_arguments_hors_forme_sont_refuses_sans_toucher_la_prise(tmp_path, d
 def test_les_deux_gestes_confirmes_partent_nus_l_hote_n_y_ajoute_ni_accord_ni_mot(tmp_path):
     """La confirmation est tenue par le SERVICE (sa propre fenêtre, hors de la cloison) : l'hôte ne pose plus rien, et
     ne peut donc rien forger. Il laisse seulement à ces deux demandes le temps de la question (une minute)."""
-    assert set(DELAIS) == {"fil_supprimer", "memoire_effacer_confirmer", "fil_joindre", "dicter", "lire", "homelab_agir", "homelab_activer"} and DELAI_QUESTION_S >= 60 + 20
+    assert set(DELAIS) == {"fil_supprimer", "memoire_effacer_confirmer", "fil_joindre", "dicter", "lire", "homelab_agir", "homelab_activer", "homelab_pause", "homelab_domaine", "homelab_maj"} and DELAI_QUESTION_S >= 60 + 20
+    from igor_bureau.pages.homelab import MAJ_DELAI_S
+    assert DELAIS["homelab_maj"] >= DELAI_QUESTION_S + MAJ_DELAI_S and DELAIS["homelab_pause"] == DELAIS["homelab_domaine"] == DELAI_QUESTION_S
     assert DELAIS["homelab_agir"] == DELAIS["homelab_activer"] == DELAIS["fil_supprimer"] == DELAIS["memoire_effacer_confirmer"] == DELAI_QUESTION_S
     with pytest.raises(TypeError):
         PontPages("x", TABLE.commandes, confirmer=lambda c: True)       # l'hôte n'a plus de fenêtre de confirmation

@@ -57,7 +57,7 @@ def test_l_essai_voit_bien_un_mot_abandonne():
 
 def test_les_textes_sont_courts_et_un_bouton_est_un_verbe():
     """Un bouton : un verbe à l'infinitif (« Enregistrer »), ou un nom de ce qu'il crée ou montre, sans point final."""
-    permis = {"Tout effacer", "Aujourd'hui", "Corbeille", "Nouvelle", "Nouvelle note", "Nouvelle liste", "Nouveau rappel", "Nouvel événement"}
+    permis = {"Tout effacer", "Aujourd'hui", "Corbeille", "Nouvelle", "Nouvelle note", "Nouvelle liste", "Nouveau rappel", "Nouvel événement", "Terminal", "Tout mettre à jour"}
     for f in SOURCES:
         if f.parent.name != "pages":
             continue
