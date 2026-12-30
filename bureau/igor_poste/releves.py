@@ -1,6 +1,6 @@
-"""Processeur, mémoire, disque : relevés par la connexion que le terminal a ouverte, sans rien installer sur la machine.
+"""Processeur, mémoire, disque, durée de marche : relevés par la connexion que le terminal a ouverte, sans rien installer sur la machine.
 
-Linux : deux lectures de fichiers (`/proc/stat`, `/proc/meminfo`) et une question sur le disque, par SFTP : aucune commande.
+Linux : trois lectures de fichiers (`/proc/stat`, `/proc/meminfo`, `/proc/uptime`) et une question sur le disque, par SFTP : aucune commande.
 FreeBSD (OPNsense) : une seule commande, constante (`SYSCTL`). Les conteneurs : `docker ps`, constante elle aussi.
 Une valeur que la machine ne donne pas est absente : ni zéro, ni estimation."""
 import os
@@ -12,16 +12,19 @@ import time
 from .commandes import CONTENEUR
 from .sftp import SftpErreur
 
-SYSCTL = ("sysctl", "-n", "kern.cp_time", "vm.stats.vm.v_page_count", "vm.stats.vm.v_active_count", "vm.stats.vm.v_wire_count")
-DOCKER = ("docker", "ps", "--all", "--no-trunc", "--format", '"{{.Names}}/{{.State}}"')
+SYSCTL = ("sysctl", "-n", "kern.cp_time", "vm.stats.vm.v_page_count", "vm.stats.vm.v_active_count", "vm.stats.vm.v_wire_count", "kern.boottime")
+DOCKER = ("docker", "ps", "--all", "--no-trunc", "--format", '"{{.Names}}/{{.State}}/{{.Ports}}"')
+PORT_PUBLIE = re.compile(r"(\S+):([0-9]{1,5})->[0-9]{1,5}/tcp\Z")
+PORTS_MAX = 60
 SYSTEME = "/etc/os-release"
 CONTENEURS_MAX = 100
 SORTIE_MAX = 256 * 1024
+NOMBRE = re.compile(r"\A[0-9]{1,18}\Z")        # ce que dit une machine est borné avant d'être un nombre : Python refuse d'en lire un de 5000 chiffres
 
 
 def processeur(texte: str):
     """(occupé, total) depuis le démarrage, en battements ; `/proc/stat`."""
-    m = re.match(r"cpu\s+((?:\d+\s+){3,}\d+)", texte)
+    m = re.match(r"cpu +((?:[0-9]{1,18} +){3,12}[0-9]{1,18})(?![0-9])", texte)
     if not m:
         return None
     n = [int(x) for x in m.group(1).split()[:8]]
@@ -30,7 +33,7 @@ def processeur(texte: str):
 
 
 def memoire(texte: str):
-    v = {k: int(n) for k, n in re.findall(r"^(MemTotal|MemAvailable):\s+(\d+) kB", texte, re.M)}
+    v = {k: int(n) for k, n in re.findall(r"^(MemTotal|MemAvailable): +([0-9]{1,18}) kB", texte, re.M)}
     return round(100 * (1 - v["MemAvailable"] / v["MemTotal"])) if v.get("MemTotal") and "MemAvailable" in v else None
 
 
@@ -41,9 +44,19 @@ def part(avant, apres):
     return max(0, min(100, round(100 * (apres[0] - avant[0]) / (apres[1] - avant[1]))))
 
 
+def demarree(texte: str, maintenant: float):
+    """Depuis combien de secondes la machine tourne : `/proc/uptime` (Linux), ou la ligne `kern.boottime` (FreeBSD)."""
+    m = re.match(r"([0-9]{1,12})\.[0-9]+ ", texte)
+    if m:
+        return int(m.group(1))
+    m = re.search(r"^\{ sec = ([0-9]{1,12}), usec", texte, re.M)
+    return int(maintenant) - int(m.group(1)) if m and int(m.group(1)) <= maintenant else None
+
+
 def freebsd(texte: str):
+    texte = re.sub(r"^\{ sec = .*$", "", texte, flags=re.M)
     lignes = [l.split() for l in texte.strip().splitlines()]
-    if not lignes or len(lignes[0]) != 5 or not all(x.isdigit() for l in lignes for x in l):
+    if not lignes or len(lignes[0]) != 5 or not all(NOMBRE.match(x) for l in lignes for x in l):
         return None, None
     cp = [int(x) for x in lignes[0]]
     pages = [int(l[0]) for l in lignes[1:4]]
@@ -56,11 +69,14 @@ def nom_du_systeme(texte: str):
 
 
 def conteneurs(texte: str) -> list:
+    """`[{nom, marche, ports}]`. `ports` : ceux que Docker publie en TCP, et qu'on peut joindre d'ailleurs que de la machine."""
     liste = []
     for l in texte.splitlines()[:CONTENEURS_MAX]:
-        nom, _, etat = l.strip().rpartition("/")
+        nom, _, reste = l.strip().partition("/")
+        etat, _, publies = reste.partition("/")
         if CONTENEUR.match(nom) and re.fullmatch(r"[a-z]{1,20}", etat):
-            liste.append({"nom": nom, "marche": etat == "running"})
+            vus = {int(m.group(2)) for p in publies.split(", ") if (m := PORT_PUBLIE.match(p)) and not m.group(1).startswith(("127.", "[::1]", "::1"))}
+            liste.append({"nom": nom, "marche": etat == "running", "ports": sorted(p for p in vus if 1 <= p <= 65535)})
     return sorted(liste, key=lambda c: c["nom"])
 
 
@@ -96,7 +112,7 @@ class Moniteur:
     def __init__(self, genre: str, lire, place, commande=None):
         self._genre, self._lire, self._place, self._commande = genre, lire, place, commande
         self._avant = None
-        self.systeme = None
+        self.systeme = self.depuis = None
 
     def _texte(self, chemin: str) -> str:
         try:
@@ -110,9 +126,12 @@ class Moniteur:
         if self.systeme is None:
             self.systeme = nom_du_systeme(self._texte(SYSTEME)) or ""
         if self._genre == "freebsd":
-            cpu, ram = freebsd((self._commande(*SYSCTL) if self._commande else None) or "")
+            dit = (self._commande(*SYSCTL) if self._commande else None) or ""
+            cpu, ram = freebsd(dit)
         else:
             cpu, ram = processeur(self._texte("/proc/stat")), memoire(self._texte("/proc/meminfo"))
+            dit = self._texte("/proc/uptime")
+        self.depuis = demarree(dit, time.time())
         charge, self._avant = part(self._avant, cpu), cpu
         try:
             disque = self._place()

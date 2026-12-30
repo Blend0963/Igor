@@ -37,7 +37,7 @@ def test_aucune_fenetre_n_est_transparente():
 
 def test_les_videos_et_les_images_ne_sont_pas_assombries():
     regles = [l for l in HYPRLAND.splitlines() if "no_dim = true" in l]
-    assert len(regles) == 3 and "igor-terminal" in regles.pop() and "Picture-in-Picture" in regles[0] and "mpv|vlc|imv" in regles[1]
+    assert len(regles) == 2 and "Picture-in-Picture" in regles[0] and "mpv|vlc|imv" in regles[1]
 
 
 def test_le_flou_ne_vaut_que_pour_le_verre_vivant_et_le_secours_des_panneaux():

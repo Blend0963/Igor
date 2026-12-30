@@ -150,6 +150,7 @@ Au redémarrage, l'accueil demande votre mot de passe, puis le bureau s'ouvre : 
 | **Super + Maj + T** | le navigateur Tor jetable, si Whonix est installé |
 | **Super + Maj + C** | passer le texte copié du bureau au navigateur isolé ; depuis le navigateur isolé, l'inverse (si le navigateur isolé et son copier-coller sont allumés) |
 | **Super + Entrée** | un terminal |
+| **Super + Maj + Entrée** | la fenêtre « Homelab », sur les terminaux de vos machines |
 | **Super + P** (F9) | les écrans : place, résolution, taille, recopie |
 | **Super + V** | le volet d'Igor |
 | **Super + R** | les réglages rapides (Wi-Fi, Bluetooth, son, luminosité, lumière de nuit, énergie) |
@@ -258,7 +259,7 @@ Dans la colonne, « Maison » et « Parler à Igor » rappellent seulement leurs
 
 **Ce que la fenêtre ne peut pas faire.** Comme la fenêtre « Maison », son moteur web est enfermé : pas de réseau, pas d'accès à votre dossier personnel, rien d'écrit sur le disque. Elle a sa propre prise vers le service d'Igor. Aucun lien ne s'ouvre, aucune image distante ne se charge. Aucune clé ne s'y saisit ni ne s'y affiche. Écran verrouillé, la fenêtre se vide ; elle se vide aussi si le service d'Igor ne répond plus pendant six secondes (elle revient d'elle-même, mais un texte en cours de frappe est alors perdu). Igor Code tourne chez Igor : il n'a jamais de terminal sur le portable.
 
-**Le tri par page, et ce qu'il ne vaut pas.** Chaque page ne peut appeler que ses propres commandes : la fenêtre se fie au document qu'elle a elle-même servi (pas à l'adresse que la page affiche), et le service refait ce tri. Cela protège d'**une page fautive** : une erreur dans la page des actualités ne lui donne pas vos fils. Cela **ne protège pas d'un moteur web entièrement pris** (une faille du moteur, déclenchée par un texte venu d'internet : c'est rare, pas impossible). Celui-là peut passer d'une page à l'autre comme vous le faites par la colonne, et il a alors **les commandes des onze pages** : lire vos fils, vos notes, vos souvenirs, votre agenda, le portefeuille, la position du téléphone ; écrire des notes, des souvenirs, des rendez-vous, des rappels ; faire sonner le téléphone ; et **écrire à Igor dans un fil**, donc lui demander ce que vous pourriez lui demander (la maison par la parole, une recherche sur internet, Igor Code). Ce qui le borne : la cloison (ni réseau, ni fichiers, ni autre programme du portable), la prise réservée (rien d'autre du service : ni la fenêtre Maison, ni la voix), les confirmations ci-dessous, la serrure qui ne se commande jamais depuis un PC, et l'écran verrouillé qui ferme tout.
+**Le tri par page, et ce qu'il ne vaut pas.** Chaque page ne peut appeler que ses propres commandes : la fenêtre se fie au document qu'elle a elle-même servi (pas à l'adresse que la page affiche), et le service refait ce tri. Cela protège d'**une page fautive** : une erreur dans la page des actualités ne lui donne pas vos fils. Cela **ne protège pas d'un moteur web entièrement pris** (une faille du moteur, déclenchée par un texte venu d'internet : c'est rare, pas impossible). Celui-là peut passer d'une page à l'autre comme vous le faites par la colonne, et il a alors **les commandes des dix pages de cette fenêtre** : lire vos fils, vos notes, vos souvenirs, votre agenda, le portefeuille, la position du téléphone ; écrire des notes, des souvenirs, des rendez-vous, des rappels ; faire sonner le téléphone ; et **écrire à Igor dans un fil**, donc lui demander ce que vous pourriez lui demander (la maison par la parole, une recherche sur internet, Igor Code). Ce qui le borne : la cloison (ni réseau, ni fichiers, ni autre programme du portable), la prise réservée (rien d'autre du service : ni la fenêtre Maison, ni la voix), les confirmations ci-dessous, la serrure qui ne se commande jamais depuis un PC, et l'écran verrouillé qui ferme tout.
 
 **Supprimer un fil** et **tout effacer la mémoire** : c'est le **service d'Igor** qui pose la question, dans une petite fenêtre à lui, **hors de la cloison** de la fenêtre « Igor ». Ni la page, ni la fenêtre, même entièrement prises, ne peuvent y répondre ; elles peuvent seulement la faire s'ouvrir (une à la fois, et pas avant cinq secondes après un refus). La question **nomme le fil** (son titre, lu par le service auprès d'Igor) ; pour la mémoire, il faut taper le mot EFFACER. Sans réponse en une minute, ou si l'écran se verrouille, elle se referme et rien n'est fait. Limite : un programme de votre session, hors de toute cloison, n'est pas arrêté par cela (il a déjà la clé du portable).
 
@@ -272,6 +273,21 @@ Dans la colonne, « Maison » et « Parler à Igor » rappellent seulement leurs
 **S'en passer** : `igor.bureau.pages.enable = false;` (la fenêtre « Maison » reste). Sans la fenêtre « Maison » (`maison.enable = false`), il n'y a pas non plus de pages : c'est le même programme. Les autres pages de la colonne de « Maison » ne s'ouvrent alors pas.
 
 **À vérifier sur le portable**, car cela n'a pas pu l'être sans lui : que Super + G ouvre et ramène la fenêtre, que les deux fenêtres (Maison et Igor) vivent côte à côte, que les dates et les heures des champs sont au format français, que la petite fenêtre de confirmation (lancée par le service, depuis son unité systemd enfermée) s'ouvre, flotte et passe bien devant, et chaque page devant votre vrai Igor.
+
+### La fenêtre « Homelab » : le réseau, les machines, et leurs terminaux
+
+**L'ouvrir** : **Super + Maj + Entrée** (sur ses terminaux), ou « Homelab » dans la colonne des pages et dans le lanceur. Une seule fenêtre, ramenée si elle est déjà ouverte, agrandie à l'ouverture. Les réglages des machines (`igor.poste`), la clé SSH et les limites : [le README](../README.md), « Les terminaux des machines ».
+
+**Les touches**, dans un terminal : Ctrl + Maj + C et Ctrl + Maj + V (copier, coller), Ctrl + « + », « - » et 0 (la taille), Ctrl + Tab (l'onglet suivant), Ctrl + K (chercher), F11 (plein écran). Tout le reste va au terminal, Échap compris.
+
+**Écran verrouillé**, la fenêtre se vide et les terminaux en sont détachés ; ce qui y tourne continue, et vous le retrouvez ensuite. Fermer la fenêtre n'arrête rien non plus.
+
+**Dépannage** :
+
+- *Super + Maj + Entrée ne fait rien* : `igor-fenetre homelab` dans un terminal dit pourquoi.
+- *« Service du terminal arrêté »* : `systemctl --user status igor-poste`. *« Terminal désactivé »* alors qu'il vient d'être allumé : refermez et rouvrez la fenêtre.
+
+**À vérifier sur le portable**, car cela n'a pas pu l'être sans lui : que la touche ouvre, agrandit et ramène la fenêtre sous Hyprland, la netteté du terminal à l'échelle de l'écran, une connexion à chacune de vos machines (OPNsense surtout), et le choix d'un fichier à envoyer.
 
 ### La fenêtre « Explorer » : la carte (`explorer.enable`, allumée par défaut)
 

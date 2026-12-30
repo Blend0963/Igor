@@ -230,7 +230,7 @@ def contenu_fichier(releve: Releve, reglages: Reglages, lien: str, concentration
         "machine": machine_propre(releve.machine),
         "horsTunnel": hors_tunnel is True,
         "miseAJour": mise_a_jour if isinstance(mise_a_jour, dict) else None,
-        "ouvrir": ouvrir,      # {page, a} : la fenêtre d'Igor demandée par l'autre, que la surcouche ouvre une fois ; {page: "terminal", nom, a} : le terminal d'une machine
+        "ouvrir": ouvrir,      # {page, a} : la fenêtre d'Igor demandée par l'autre, que la surcouche ouvre une fois
         "geste": geste,        # {genre, jeton, a} : ce que la surcouche fait pour une fenêtre (gestes.py), une fois
         "ligne": ligne(lien, concentration_propre(concentration)),
     }

@@ -7,15 +7,17 @@ import socket
 import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
 import pytest
 
-from igor_poste import cles, commandes, fichiers, machines, masque, poste, releves, sftp, suivi, tmux
+from igor_poste import cles, commandes, essai, fichiers, machines, masque, poste, releves, sftp, suivi, tmux
 from igor_poste.annuaire import Annuaire
 from igor_poste.machines import ListeFausse
-from igor_poste.prise import Prise, dossier_prive
+from igor_poste.prise import Prise, dossier_prive, est_homelab
+from poste_reel import relais
 
 BONNE = {"nom": "serveur-1", "adresse": "serveur-1.exemple", "utilisateur": "admin"}
 
@@ -25,7 +27,8 @@ BONNE = {"nom": "serveur-1", "adresse": "serveur-1.exemple", "utilisateur": "adm
 @pytest.mark.parametrize("champ, valeur", [
     ("adresse", "-oProxyCommand=x"), ("adresse", "a b"), ("adresse", "a;b"), ("adresse", "a@b"), ("adresse", "$(x)"), ("adresse", ""), ("adresse", "a\n"), ("adresse", "-"),
     ("utilisateur", "-l"), ("utilisateur", "a b"), ("utilisateur", "root\n"), ("nom", "Local"), ("nom", "local"), ("nom", "-x"), ("nom", "a/b"), ("nom", "x\n"),
-    ("port", 0), ("port", 70000), ("port", "22"), ("port", True), ("genre", "windows"), ("cle", "-x"), ("cle", "a b"), ("editeur", "rm -rf"), ("commande", "x"), ("titre", "a\x1b")])
+    ("port", 0), ("port", 70000), ("port", "22"), ("port", True), ("genre", "windows"), ("cle", "-x"), ("cle", "a b"), ("editeur", "rm -rf"), ("commande", "x"), ("titre", "a\x1b"),
+    ("web", {}), ("web", {"port": "80"}), ("web", {"port": 0}), ("web", {"port": 80, "https": 1}), ("web", {"port": 80, "url": "x"}), ("web", 80), ("igor", ""), ("igor", "a b"), ("igor", 3)])
 def test_une_machine_mal_formee_est_refusee(champ, valeur):
     with pytest.raises(ListeFausse):
         machines.lire(json.dumps([{**BONNE, champ: valeur}]))
@@ -49,7 +52,7 @@ def test_l_annuaire_ecrit_relit_et_se_refuse_a_ecraser(tmp_path):
     assert a.ecrire(neuve).editeur == "ee"
     assert stat.S_IMODE(f.stat().st_mode) == 0o600 and stat.S_IMODE(f.parent.stat().st_mode) == 0o700 and os.listdir(f.parent) == ["machines.json"]
     assert [(m.nom, m.fixe) for m in Annuaire(str(fixe), str(f)).toutes().values()] == [("serveur-1", True), ("vm-exemple", False)]
-    for saisie, ancien, code in ((neuve, None, "nom_pris"), ({**neuve, "nom": "serveur-1"}, None, "nom_pris"), ({**neuve, "nom": "local"}, None, "saisie_refusee"), ({**neuve, "nom": "x", "cle": "~/k"}, None, "saisie_refusee"),
+    for saisie, ancien, code in ((neuve, None, "nom_pris"), ({**neuve, "nom": "serveur-1"}, None, "nom_pris"), ({**neuve, "nom": "local"}, None, "saisie_refusee"), ({**neuve, "nom": "x", "editeur": "vi"}, None, "saisie_refusee"), ({**neuve, "nom": "x", "cle": "-oX"}, None, "saisie_refusee"),
                                  (neuve, "serveur-1", "machine_fixe"), (neuve, "absente", "machine_inconnue"), ("x", None, "saisie_refusee")):
         with pytest.raises(ListeFausse, match=code):
             a.ecrire(saisie, ancien)
@@ -255,21 +258,61 @@ def test_les_chemins_et_les_noms(tmp_path):
 def _appeler(chemin):
     with socket.socket(socket.AF_UNIX) as s:
         s.connect(chemin)
-        s.sendall(b'{"commande":"x"}\n')
+        try:
+            s.sendall(b'{"commande":"x"}\n')
+        except BrokenPipeError:             # refusé avant d'être lu
+            pass
         return json.loads(s.makefile().readline())
 
 
-def test_la_prise_n_ecoute_que_la_surcouche(tmp_path):
+@pytest.mark.parametrize("mots, oui", [
+    (["-P", "-m", "igor_fenetre", "homelab"], True), (["-m", "igor_fenetre", "homelab", "--terminal"], True),
+    (["-P", "-m", "igor_fenetre", "pages"], False), (["-P", "-m", "igor_fenetre", "maison"], False), (["-m", "igor_fenetre"], False), (["-m", "igor_fenetre", "homelab", "x"], False),
+    (["-c", "x", "-m", "igor_fenetre", "homelab"], False), (["x.py", "-m", "igor_fenetre", "homelab"], False), (["-m", "igor_bureau", "homelab"], False), ([], False)])
+def test_la_ligne_de_commande_de_la_fenetre(mots, oui):
+    assert est_homelab(b"\0".join(m.encode() for m in ["/x/python3", *mots]) + b"\0") is oui
+
+
+def test_la_prise_n_ecoute_que_la_fenetre_homelab(tmp_path):
+    """Le programme ET sa ligne de commande : un vrai processus « homelab » passe, le même Python lancé autrement non."""
     ici = os.path.realpath(sys.executable)
-    appels = []
-    for i, (admis, oui) in enumerate(((ici, True), (os.path.dirname(ici), True), ("/usr/bin/autre", False), (ici[:-1], False), (None, False), ("", False), ("/", False))):
-        p = Prise(str(tmp_path / f"p{i}"), lambda r, e: appels.append(r) or {"ok": True}, admis)
-        p.ouvrir()
-        assert stat.S_IMODE(os.stat(p.chemin).st_mode) == 0o600
-        avant = len(appels)
-        assert _appeler(p.chemin) == ({"ok": True} if oui else {"ok": False, "erreur": "refuse"}), admis
-        assert len(appels) - avant == int(oui)
-        p.fermer()
+    base, appels, lances = pathlib.Path(tempfile.mkdtemp(prefix="p")), [], []
+    try:
+        for i, (programme, mots, oui) in enumerate(((ici, ("homelab",), True), (ici, ("homelab", "--terminal"), True), (ici, ("pages",), False), (ici, (), False), (os.path.dirname(ici), ("homelab",), False),
+                                                    ("/usr/bin/autre", ("homelab",), False), (None, ("homelab",), False), ("", ("homelab",), False), ("/", ("homelab",), False))):
+            p = Prise(str(base / f"p{i}"), lambda r, e: appels.append(r) or {"ok": True}, programme)
+            p.ouvrir()
+            assert stat.S_IMODE(os.stat(p.chemin).st_mode) == 0o600
+            avant, chemin = len(appels), p.chemin
+            if mots:
+                processus, chemin = relais(base, pathlib.Path(p.chemin), *mots)
+                lances.append(processus)
+            assert _appeler(str(chemin)) == ({"ok": True} if oui else {"ok": False, "erreur": "refuse"}), (programme, mots)
+            assert len(appels) - avant == int(oui)
+            p.fermer()
+    finally:
+        for x in lances:
+            x.kill()
+            x.wait()
+        shutil.rmtree(base)
+
+
+def test_un_descripteur_joint_ne_reste_jamais_ouvert(tmp_path, monkeypatch):
+    monkeypatch.setattr(Prise, "_admis", lambda *a: True)
+    recus = []
+    p = Prise(str(tmp_path / "p"), lambda r, e: recus.append((e.fd, os.fstat(e.fd).st_ino)) or {"ok": True}, None)
+    p.ouvrir()
+    a, b = os.pipe()
+    with socket.socket(socket.AF_UNIX) as s:
+        s.connect(p.chemin)
+        socket.send_fds(s, [b'{"commande":"attacher"}\n'], [a])
+        assert s.makefile().readline() == '{"ok":true}\n' and s.recv(1) == b""
+    assert recus[0][1] == os.fstat(a).st_ino
+    time.sleep(0.05)
+    with pytest.raises(OSError):
+        os.fstat(recus[0][0])
+    os.close(a); os.close(b)
+    p.fermer()
 
 
 def test_le_dossier_de_la_prise_est_a_nous_seuls(tmp_path):
@@ -354,7 +397,8 @@ def test_une_machine_qui_ne_finit_jamais_ne_retient_rien(faux_sftp):
     assert time.monotonic() - debut < 8
 
 
-def test_les_listes_abandonnees_rendent_leur_place(tmp_path, faux_sftp):
+def test_les_listes_abandonnees_rendent_leur_place(tmp_path, faux_sftp, monkeypatch):
+    monkeypatch.setattr(Prise, "_admis", lambda *a: True)
     f = faux_sftp("lent")
 
     def commander(r, e):
@@ -362,7 +406,7 @@ def test_les_listes_abandonnees_rendent_leur_place(tmp_path, faux_sftp):
             return {"ok": r["commande"] == "x" or bool(f.lister("/x", sftp.Limite(60, e.parti)))}
         except sftp.SftpErreur as x:
             return {"ok": False, "erreur": x.code}
-    p = Prise(str(tmp_path / "p"), commander, os.path.realpath(sys.executable))
+    p = Prise(str(tmp_path / "p"), commander, None)
     p.ouvrir()
     for _ in range(16):
         with socket.socket(socket.AF_UNIX) as s:
@@ -441,6 +485,7 @@ class _Client:
 
 
 def test_annuler_ferme_la_fenetre_du_choix(tmp_path, monkeypatch):
+    monkeypatch.setenv("WAYLAND_DISPLAY", "w")
     (tmp_path / "faux-choix").write_text(f"#!/bin/sh\necho $$ > {tmp_path}/pid\nexec sleep 60\n")
     (tmp_path / "faux-choix").chmod(0o755)
     monkeypatch.setattr(poste, "CHOIX", [str(tmp_path / "faux-choix")])
@@ -462,7 +507,7 @@ def test_annuler_ferme_la_fenetre_du_choix(tmp_path, monkeypatch):
     # Un fichier choisi, et une fenêtre fermée.
     monkeypatch.setattr(poste, "CHOIX", ["echo", "/a b/c"])
     assert poste._choisir(lambda: False) == "/a b/c"
-    monkeypatch.setattr(poste, "CHOIX", ["false"])
+    monkeypatch.setattr(poste, "CHOIX", ["sh", "-c", "sleep 0.7; exit 1"])
     assert poste._choisir(lambda: False) is None
 
 
@@ -477,3 +522,370 @@ def test_un_dossier_de_telechargement_impossible_se_dit(tmp_path):
             return {"mode": None, "taille": 1}
     with pytest.raises(sftp.SftpErreur, match="dossier_inaccessible"):
         fichiers.recevoir(Sftp(), "/x", str(tmp_path / "absent"), lambda *a: None)
+
+
+# ----- la fenêtre Homelab (0.131) -----
+
+def test_un_nom_se_fait_du_titre():
+    assert [machines.nom_de(t, {"nas", "nas-2"}) for t in ("NAS", "Serveur d'été n°1", "Cœur", "local", "***", "x" * 60)] == ["nas-3", "serveur-d-ete-n1", "coeur", "local-2", "machine", "x" * 36]
+    for t in ("NAS", "local", "é" * 50):
+        assert machines.NOM.match(machines.nom_de(t, set()))
+
+
+def test_les_nouveaux_champs_se_relisent_et_un_ancien_fichier_aussi(tmp_path):
+    f = tmp_path / "poste/machines.json"
+    a = Annuaire(None, str(f))
+    m = {"titre": "Mon NAS", "adresse": "192.0.2.4", "utilisateur": "admin", "port": 22, "genre": "linux", "cle": "~/.ssh/id_x", "web": {"port": 5001, "https": False}, "igor": "h_0123456789"}
+    assert a.ecrire(m).nom == "mon-nas"
+    relue = Annuaire(None, str(f)).toutes()["mon-nas"]
+    assert (relue.titre, relue.cle, relue.web, relue.igor) == ("Mon NAS", "~/.ssh/id_x", (5001, False), "h_0123456789")
+    assert a.ecrire({**m, "titre": "Autre"}, "mon-nas").nom == "mon-nas"        # modifiée : elle garde son nom
+    ancien = [{"nom": "vm-a", "adresse": "192.0.2.5", "utilisateur": "admin", "port": 22, "genre": "linux"}]
+    f.write_text(json.dumps(ancien))
+    assert list(Annuaire(None, str(f)).toutes()) == ["vm-a"]
+
+
+def test_l_essai_a_les_gardes_du_terminal_et_ne_demande_rien():
+    a = machines.ssh_essai(machines.une({**BONNE, "cle": "~/.ssh/id_x"}), essai.SONDE)
+    for garde in machines.SURES + ("BatchMode=yes", "ControlMaster=no", "ControlPath=none", "IdentitiesOnly=yes"):
+        assert garde in a and a[a.index(garde) - 1] == "-o"
+    assert a[-3:] == ["--", "serveur-1.exemple", essai.SONDE] and "-t" not in a
+    assert machines.ssh_essai(machines.une({**BONNE, "adresse": "2001:db8::4", "port": 2222}), "x")[-3:-1] == ["--", "2001:db8::4"]
+    assert machines.une({**BONNE, "adresse": "2001:db8::4", "port": 2222}).hote_connu == "[2001:db8::4]:2222"
+
+
+@pytest.mark.parametrize("code, dit, ici, cle, attendu", [
+    (0, "", True, None, None), (255, 'Authenticated to x ([192.0.2.1]:22) using "publickey".', True, None, None),
+    (255, "Offering public key: x\nServer accepts key: x\nPermission denied (publickey).", True, None, "cle_protegee"), (255, "Offering public key: x\nPermission denied", True, None, "cle_refusee"),
+    (255, "Permission denied", False, None, "cle_absente"), (255, "Offering public key: agent\nPermission denied", False, None, "cle_refusee"), (255, "Offering public key: autre\nPermission denied", False, "~/.ssh/x", "cle_absente")])
+def test_ce_que_ssh_dit_de_la_cle(code, dit, ici, cle, attendu):
+    assert essai.juger_la_cle(machines.une({**BONNE, **({"cle": cle} if cle else {})}), code, dit, ici) == attendu
+
+
+def test_la_sonde_lit_le_shell_et_ne_montre_rien_d_autre():
+    assert essai._lire_la_sonde("bienvenue\nigor:/usr/bin/zsh\n/dossier/.zshrc\n") == ("zsh", {"bienvenue", ".zshrc"})
+    assert essai._lire_la_sonde("") == ("", set())
+
+
+def test_les_cles_ici_ne_lisent_que_les_moities_publiques(tmp_path):
+    b64 = "A" * 68
+    (tmp_path / "id_a.pub").write_text(f"ssh-ed25519 {b64} moi@ici")
+    os.mkfifo(tmp_path / "id_a")       # l'ouvrir bloquerait l'essai
+    (tmp_path / "seule.pub").write_text(f"ecdsa-sha2-nistp256 {b64}")                                  # sans moitié privée, et pas dans l'agent
+    (tmp_path / "x y.pub").write_text(f"ssh-rsa {b64}")
+    (tmp_path / "x y").write_text("")
+    (tmp_path / "faux.pub").write_text("pas une clé")
+
+    class R:
+        returncode, stdout = 0, f"256 {cles.empreinte(b64)} moi (ED25519)\n".encode()
+    assert cles.cles_ici(lambda *a, **k: R, str(tmp_path))["agent"] is True
+    tenues = cles.cles_ici(lambda *a, **k: R, str(tmp_path))["cles"]
+    assert tenues == [{"nom": "id_a", "chemin": "~/.ssh/id_a", "genre": "ed25519", "agent": True}, {"nom": "seule", "chemin": "~/.ssh/seule", "genre": "ecdsa", "agent": True}]
+    R.returncode, R.stdout = 2, b""
+    assert cles.cles_ici(lambda *a, **k: R, str(tmp_path)) == {"cles": [{"nom": "id_a", "chemin": "~/.ssh/id_a", "genre": "ed25519", "agent": False}], "agent": False}
+
+
+def test_les_ports_publies_et_la_duree_de_marche():
+    texte = ("web/running/0.0.0.0:8080->80/tcp, [::]:8080->80/tcp, 0.0.0.0:8443->443/tcp, 9000/tcp, 0.0.0.0:53->53/udp\n"
+             "ici/running/127.0.0.1:5432->5432/tcp\nmort/exited/\nx;y/running/\n")
+    assert releves.conteneurs(texte) == [{"nom": "ici", "marche": True, "ports": []}, {"nom": "mort", "marche": False, "ports": []}, {"nom": "web", "marche": True, "ports": [8080, 8443]}]
+    assert releves.demarree("93784.52 1234.1\n", 0) == 93784 and releves.demarree("", 0) is None
+    bsd = "1 2 3 4 90\n1000\n100\n100\n{ sec = 1700000000, usec = 5 } Tue Nov 14 22:13:20 2023\n"
+    assert releves.demarree(bsd, 1700000100.5) == 100 and releves.freebsd(bsd) == ((10, 100), 20)
+    assert releves.demarree(bsd, 5) is None
+
+
+def _web(monkeypatch, tmp_path, commande, **champs):
+    vus = []
+
+    class P:
+        def __init__(self, args, **k): vus.append(args)
+
+        def wait(self, delai=None): return 0
+    monkeypatch.setattr(poste.subprocess, "Popen", P)
+    a = _Annuaire()
+    a.toutes = lambda: {n: machines.une({**BONNE, "nom": n, **c}) for n, c in {"nas": {"web": {"port": 5001}}, "nu": {}, "six": {"adresse": "2001:db8::4", "web": {"port": 80, "https": False}}}.items()}
+    return poste.Poste(a, str(tmp_path)).commander({"commande": "web", **champs}, _Client()), vus
+
+
+@pytest.mark.parametrize("champs, attendu", [
+    ({"nom": "nas"}, "https://serveur-1.exemple:5001/"), ({"nom": "nas", "port": 5001}, "https://serveur-1.exemple:5001/"), ({"nom": "nas", "port": 8080}, "http://serveur-1.exemple:8080/"), ({"nom": "nu", "port": 8443}, "https://serveur-1.exemple:8443/"),
+    ({"nom": "six"}, "http://[2001:db8::4]:80/"), ({"nom": "nu"}, "sans_web"), ({"nom": "absente"}, "machine_inconnue"), ({"nom": "local", "port": 80}, "machine_inconnue"), ({"nom": "nas", "port": "80"}, "requete_invalide"), ({"nom": "nas", "port": 0}, "requete_invalide"),
+    ({"nom": "nas", "url": "https://x"}, "requete_invalide")])
+def test_le_navigateur_n_ouvre_qu_une_adresse_de_la_liste(monkeypatch, tmp_path, champs, attendu):
+    rendu, vus = _web(monkeypatch, tmp_path, "web", **champs)
+    assert (vus == [["xdg-open", attendu]] and rendu == {"ok": True}) if "://" in attendu else (vus == [] and rendu["erreur"] == attendu)
+
+
+# ----- la relecture de sécurité de la 0.131 -----
+
+def _poste_local(tmp_path, **k):
+    p = poste.Poste(_Annuaire(), str(tmp_path), **k)
+    p._onglets["local"] = poste.Onglet("local", None, "%0", "j")
+    return p
+
+
+def test_un_fichier_confidentiel_ne_se_montre_pas(tmp_path):
+    p = _poste_local(tmp_path)
+    (tmp_path / ".ssh").mkdir()
+    # « entete » : assemblé ici, pour qu'aucun fichier du dépôt ne ressemble à une vraie clé.
+    entete = "-----BEGIN OPENSSH PRIVATE" + " KEY-----\nFAUSSE\n"
+    for nom, contenu in {".ssh/id_ed25519": "x", ".env": "A=1", "notes.txt": "début\n" + entete, "ordinaire.txt": "bonjour"}.items():
+        (tmp_path / nom).write_text(contenu)
+    (tmp_path / "photo.txt").symlink_to(tmp_path / ".env")
+    voir = lambda nom: p.commander({"commande": "apercu", "nom": "local", "chemin": str(tmp_path / nom)}, _Client())  # noqa: E731
+    for nom in (".ssh/id_ed25519", ".env", "notes.txt", "photo.txt"):
+        assert voir(nom) == {"ok": False, "erreur": "confidentiel"}, nom
+    assert p.commander({"commande": "apercu", "nom": "local", "chemin": "/proc/self/environ"}, _Client()) == {"ok": False, "erreur": "confidentiel"}
+    assert voir("ordinaire.txt")["texte"] == "bonjour" and voir("absent")["erreur"] == "introuvable"
+
+    class Labas(fichiers.Labas):             # à distance aussi : c'est le chemin réel qui compte
+        def __init__(self): self.lus = []
+        def reel(self, chemin): return "/srv/app/.env"
+        def lire(self, *a): raise AssertionError("lu quand même")
+    o = p._onglets["serveur-1"] = poste.Onglet("serveur-1", p.machines["serveur-1"], "%1", "j")
+    o.lien = "ouverte"
+    p._acces = lambda o: Labas()
+    assert p.commander({"commande": "apercu", "nom": "serveur-1", "chemin": "/srv/lisez-moi"}, _Client()) == {"ok": False, "erreur": "confidentiel"}
+
+
+@pytest.mark.parametrize("brut", [b"\x1b]7;file://[x\x07", "\x1b]133;D;²;igor=j\x07".encode(), b"\x1b]133;D;" + b"9" * 5000 + b";igor=j\x07"])
+def test_une_sequence_piegee_ne_leve_rien(brut):
+    s = suivi.Suivi("j")
+    s.recevoir(b"\x1b]133;A;igor=j\x07" + brut)
+    s.recevoir(b"\x1b]133;C;igor=j\x07")
+    assert s.etat == "occupe"
+
+
+def test_un_onglet_piege_ne_fait_pas_tomber_les_autres(tmp_path, capsys):
+    p = _poste_local(tmp_path)
+    o = p._onglets["local"]
+    o.suivi.etat = "invite"
+    o.suivi.recevoir = lambda brut: 1 / 0
+    p._sortie("%0", b"x")
+    assert o.suivi.etat == "inconnu" and "ZeroDivisionError" in capsys.readouterr().err
+    o.suivi.etat = "invite"
+    p._ecoute._chute()                       # tout ce qui s'est dit pendant la chute est perdu
+    assert o.suivi.etat == "inconnu"
+
+
+def test_l_ecoute_dit_sa_chute_et_repart(tmp_path):
+    chutes, arret = [], threading.Event()
+
+    class T:
+        def _args(self, *mots): return ["sh", "-c", "echo '%output %1 x'; exit 0"]
+
+    def sortie(case, brut): raise RuntimeError
+    e = tmux.Ecoute(T(), sortie, lambda c: None, lambda: None, lambda: chutes.append(1) or (len(chutes) > 1 and arret.set()))
+    f = threading.Thread(target=e.tourner, args=(arret,), daemon=True)
+    f.start()
+    f.join(6)
+    assert len(chutes) == 2 and not f.is_alive() and not e.prete.is_set()
+
+
+@pytest.mark.parametrize("faire", [
+    lambda: releves.processeur("cpu " + "1" * 5000 + " 1 1 1 1"), lambda: releves.processeur("cpu  ² 1 1 1"), lambda: releves.memoire("MemTotal: " + "9" * 5000 + " kB\nMemAvailable: 1 kB"),
+    lambda: releves.memoire("MemTotal: ٣ kB\nMemAvailable: 1 kB")])
+def test_des_nombres_demesures_ne_sont_pas_des_mesures(faire):
+    assert faire() is None
+
+
+def test_des_nombres_demesures_d_un_freebsd():
+    for x in ("²", "9" * 5000, "٣"):
+        assert releves.freebsd(f"{x} 1 1 1 1\n1\n1\n1") == (None, None)
+
+
+def test_une_machine_hostile_ne_tue_pas_les_releves(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(poste, "RELEVE_S", 0)
+    p = _poste_local(tmp_path)
+    o = p._onglets["serveur-1"] = poste.Onglet("serveur-1", p.machines["serveur-1"], "%1", "j")
+    o.lien, p._actif, p._deux, p._suiveurs, vus = "ouverte", "serveur-1", "local", 1, []
+
+    def un(o):
+        vus.append(o.nom)
+        if o.machine:
+            raise ValueError("SECRET-DE-LA-MACHINE")
+    p._relever_un = un
+    f = threading.Thread(target=p._relever, daemon=True)
+    f.start()
+    for _ in range(60):
+        if vus.count("serveur-1") > 1 and vus.count("local") > 1:
+            break
+        time.sleep(0.05)
+    assert f.is_alive() and vus.count("serveur-1") > 1 and vus.count("local") > 1
+    p._arret.set()
+    f.join(3)
+    dit = capsys.readouterr().err
+    assert dit.count("ValueError") == 1 and "SECRET" not in dit
+
+
+def test_tmux_mort_on_repart(tmp_path, monkeypatch):
+    class T:
+        neuves, mort = 0, True
+        def cases(self):
+            if self.mort: raise tmux.TmuxErreur("mort")
+            return [dict(case="%7", mort="0", code="-", fenetre="@1", active="1", devant="1", nom="local", jeton="j")]
+        def demarrer(self, *a): self.neuves += 1; self.mort = False; return "%7"
+        def ensemble(self, *a): pass
+        def marquer(self, *a): pass
+        def montrer(self, *a): pass
+        def relancer(self, *a): pass
+        def fenetres(self): return 0
+    t = T()
+    p = _poste_local(tmp_path, tmux=t)
+    o = p._onglets["serveur-1"] = poste.Onglet("serveur-1", p.machines["serveur-1"], "%1", "j")
+    o.lien, p._actif, p._deux, p._ensemble = "ouverte", "serveur-1", "local", True
+    monkeypatch.setattr(p, "_couper", lambda o: None)
+    p._ecoute.prete.set()
+    f = threading.Thread(target=p._veiller, daemon=True)
+    p._a_ranger.set()
+    f.start()
+    for _ in range(120):
+        if t.neuves and p._onglets.get("local") and p._onglets["local"].case == "%7" and p._actif == "local":
+            break
+        time.sleep(0.05)
+    etat = p._dit()
+    p._arret.set(); p._a_ranger.set(); f.join(3)
+    assert t.neuves == 1 and [o["nom"] for o in etat["onglets"]] == ["local"] and (etat["actif"], etat["deux"], etat["ensemble"]) == ("local", None, False)
+
+
+def test_la_prise_survit_a_un_accept_refuse(tmp_path, monkeypatch):
+    monkeypatch.setattr(Prise, "_admis", lambda *a: True)
+    p = Prise(str(tmp_path / "p"), lambda r, e: {"ok": True}, None)
+    p.ouvrir()
+    vrai = p._s
+
+    class S:
+        fois = 0
+        def accept(self):
+            S.fois += 1
+            if S.fois < 3: raise OSError(24, "EMFILE")
+            return vrai.accept()
+        def shutdown(self, x): vrai.shutdown(x)
+        def close(self): vrai.close()
+    p._s = S()
+    with socket.socket(socket.AF_UNIX) as s:       # l'accept en cours rend cette connexion ; les suivants échouent deux fois
+        s.connect(p.chemin); s.sendall(b'{"commande":"x"}\n'); s.makefile().readline()
+    assert _appeler(p.chemin) == {"ok": True} and S.fois >= 3
+    fil = next(t for t in threading.enumerate() if t.name == "prise" and t._args == () and t._target == p._accepter)
+    p.fermer()
+    fil.join(2)
+    assert not fil.is_alive()
+
+
+def test_l_appelant_est_refuse_avant_d_etre_lu(tmp_path, monkeypatch):
+    monkeypatch.setattr(Prise, "_admis", lambda *a: False)
+    p = Prise(str(tmp_path / "p"), lambda r, e: {"ok": True}, None)
+    p.ouvrir()
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(2)
+        s.connect(p.chemin)                        # rien n'est envoyé : le refus vient quand même
+        assert json.loads(s.makefile().readline()) == {"ok": False, "erreur": "refuse"}
+    p.fermer()
+
+
+def test_un_seul_descripteur_et_pour_attacher_seulement(tmp_path, monkeypatch):
+    monkeypatch.setattr(Prise, "_admis", lambda *a: True)
+    recus, vrai, tenus = [], socket.recv_fds, []
+    monkeypatch.setattr("igor_poste.prise.socket.recv_fds", lambda *a: (lambda r: tenus.extend(r[1]) or r)(vrai(*a)))
+    p = Prise(str(tmp_path / "p"), lambda r, e: recus.append(e.fd) or {"ok": True}, None)
+    p.ouvrir()
+    a, b = os.pipe()
+    for commande, n in (("attacher", 1), ("ecrire", 0)):
+        tenus.clear()
+        with socket.socket(socket.AF_UNIX) as s:
+            s.connect(p.chemin)
+            for i in range(5):
+                socket.send_fds(s, [b" "], [a])
+                time.sleep(0.02)
+            s.sendall(b'{"commande":"%s"}\n' % commande.encode())
+            assert s.makefile().readline() == '{"ok":true}\n' and s.recv(1) == b""
+        time.sleep(0.05)
+        assert (recus.pop() is not None) == bool(n) and len(tenus) == 5
+        for fd in set(tenus):
+            with pytest.raises(OSError):
+                os.fstat(fd)
+    os.close(a); os.close(b)
+    p.fermer()
+
+
+def test_une_erreur_imprevue_se_repond(tmp_path, monkeypatch, capsys):
+    p = _poste_local(tmp_path)
+    p._acces = lambda o: 1 / 0
+    assert p.commander({"commande": "fichiers", "nom": "local"}, _Client()) == {"ok": False, "erreur": "erreur"}
+    monkeypatch.setattr(Prise, "_admis", lambda *a: True)
+    q = Prise(str(tmp_path / "p"), lambda r, e: 1 / 0, None)
+    q.ouvrir()
+    assert _appeler(q.chemin) == {"ok": False, "erreur": "erreur"}
+    q.fermer()
+    assert "ZeroDivisionError" in capsys.readouterr().err
+
+
+def test_le_choix_impossible_n_est_pas_un_choix_annule(tmp_path, monkeypatch):
+    monkeypatch.setenv("WAYLAND_DISPLAY", "w")
+    p, lignes = _poste_local(tmp_path), []
+    p._onglets["serveur-1"] = poste.Onglet("serveur-1", p.machines["serveur-1"], "%1", "j")
+
+    class C(_Client):
+        def __call__(self, o): lignes.append(o)
+
+    def envoyer(*choix):
+        monkeypatch.setattr(poste, "CHOIX", list(choix))
+        return p.commander({"commande": "envoyer", "nom": "serveur-1", "chemin": "/x"}, C())["erreur"]
+    assert envoyer("/absent/zenity") == "choix_impossible"
+    assert envoyer("sh", "-c", "echo 'cannot open display' >&2; exit 1") == "choix_impossible"
+    assert envoyer("sh", "-c", "sleep 0.7; echo 'Failed to open display' >&2; exit 1") == "choix_impossible"
+    monkeypatch.setattr(poste, "ATTEND_S", 0.2)
+    assert envoyer("sh", "-c", "sleep 0.9; echo 'Gtk-WARNING: x' >&2; exit 1") == "annule" and {"attend": True} in lignes
+    monkeypatch.delenv("WAYLAND_DISPLAY"); monkeypatch.delenv("DISPLAY", raising=False)
+    assert envoyer("echo", "/a") == "choix_impossible"        # aucun écran : rien n'est même lancé
+
+
+def test_une_case_sans_machine_se_ferme_au_demarrage(tmp_path):
+    faits = []
+
+    class T:
+        def cases(self): return [dict(case=c, mort="0", code="-", fenetre="@1", active="1", devant=d, nom=n, jeton="j") for c, d, n in (("%0", "0", "local"), ("%1", "1", "retiree"), ("%2", "0", "serveur-1"))]
+        def demarrer(self, *a): return None
+        def __getattr__(self, nom): return lambda *a: faits.append((nom, *a))
+    p = poste.Poste(_Annuaire(), str(tmp_path), tmux=T())
+    p._reprendre()
+    assert set(p._onglets) == {"local", "serveur-1"} and p._actif == "local"
+    assert ("fermer", "%1") in faits and faits[-1] == ("montrer", "%0")
+    # Une liste illisible n'est pas une liste vide : rien ne se ferme.
+    faits.clear()
+    p = poste.Poste(_Annuaire(), str(tmp_path), tmux=T())
+    p.annuaire.erreurs = ("nixos",)
+    p._reprendre()
+    assert not any(f[0] == "fermer" for f in faits) and faits[-1] == ("montrer", "%0")
+
+
+def test_le_verrou_de_l_ecran_se_lit_dans_proc(tmp_path):
+    for n, nom in (("12", "bash"), ("self", "hyprlock"), ("13", "hyprlock-autre")):
+        (tmp_path / n).mkdir()
+        (tmp_path / n / "comm").write_text(nom + "\n")
+    (tmp_path / "14").mkdir()                       # un processus parti entre-temps
+    assert poste.ecran_verrouille(str(tmp_path)) is False
+    (tmp_path / "12/comm").write_text("hyprlock\n")
+    assert poste.ecran_verrouille(str(tmp_path)) is True and poste.ecran_verrouille(str(tmp_path / "absent")) is True
+
+
+def test_une_ipv6_a_une_seule_ecriture():
+    for a in ("2001:DB8:0:0:0:0:0:4", "2001:db8::0004", "2001:db8::4"):
+        assert machines.une({**BONNE, "adresse": a}).adresse == "2001:db8::4"
+    for a in ("::::", "2001:db8", "1:2:3:4:5:6:7:8:9"):
+        with pytest.raises(ListeFausse):
+            machines.une({**BONNE, "adresse": a})
+
+
+@pytest.mark.parametrize("dit, code", [("@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\nHost key verification failed.", "empreinte_changee"),
+                                       ("No ED25519 host key is known for x and you have requested strict checking.\nHost key verification failed.", "empreinte_inconnue")])
+def test_une_empreinte_non_verifiee_n_est_pas_une_empreinte_changee(monkeypatch, dit, code):
+    class C:
+        def connue(self, m): return True
+        def relever(self, m, d): return {"genre": "ssh-ed25519", "empreinte": "SHA256:x"}
+    monkeypatch.setattr(essai, "adresses", lambda *a: [(0, 0, 0, "", ("192.0.2.1", 22))])
+    monkeypatch.setattr(essai, "banniere", lambda *a: "SSH-2.0-x")
+    lignes = []
+    assert essai.essayer(machines.une(BONNE), C(), lignes.append, lambda: False, courir=lambda *a: (255, "", dit)) is False
+    assert [l for l in lignes if l["etat"] == "echec"] == [{"etape": "empreinte", "etat": "echec", "code": code, **({"genre": "ssh-ed25519", "empreinte": "SHA256:x"} if code == "empreinte_inconnue" else {})}]

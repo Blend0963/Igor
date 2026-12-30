@@ -228,7 +228,10 @@ class Suivi:
     def _sequence(self, corps: bytes) -> None:
         genre, _, reste = corps.partition(b";")
         if genre == b"7":
-            u = urllib.parse.urlsplit(reste.decode("utf-8", "replace"))
+            try:
+                u = urllib.parse.urlsplit(reste.decode("utf-8", "replace"))
+            except ValueError:              # « file://[x » : une adresse impossible, venue de la machine
+                return
             if u.scheme == "file":
                 self._dossier_dit = urllib.parse.unquote(u.path, errors="replace")
         elif genre == b"1337" and reste.startswith(b"CurrentDir="):
@@ -241,7 +244,7 @@ class Suivi:
         code = None
         if lettre == "D":
             dit, _, suite = suite.partition(";")
-            code = int(dit) if dit.isdigit() and len(dit) < 6 else None
+            code = int(dit) if re.fullmatch(r"[0-9]{1,5}", dit) else None
         marque = "igor=" + self.jeton
         if suite != marque and not suite.startswith(marque + ";"):
             return                      # une séquence d'ailleurs (un fichier affiché, un autre shell) : elle ne compte pas

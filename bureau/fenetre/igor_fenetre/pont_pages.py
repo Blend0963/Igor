@@ -27,12 +27,14 @@ LIGNE_FLUX_MAX = 64 * 1024
 DELAI_QUESTION_S = 110       # le service y pose sa question : une minute au plus
 # Celles qui attendent une personne : une question, le choix d'un fichier, une dictée, une lecture à voix haute.
 DELAIS = {"fil_supprimer": DELAI_QUESTION_S, "memoire_effacer_confirmer": DELAI_QUESTION_S, "homelab_agir": DELAI_QUESTION_S, "homelab_activer": DELAI_QUESTION_S,
-          "homelab_pause": DELAI_QUESTION_S, "homelab_domaine": DELAI_QUESTION_S, "homelab_maj": 660, "fil_joindre": 320, "dicter": 140, "lire": 600}
+          "homelab_pause": DELAI_QUESTION_S, "homelab_domaine": DELAI_QUESTION_S, "homelab_maj": 660, "homelab_aide": DELAI_QUESTION_S, "fil_joindre": 320, "dicter": 140, "lire": 600}
+LONGUES = {"homelab_aide": 190 * 1024}      # une question à Igor peut porter trois sorties du terminal (la prise de Homelab en lit 192 Kio)
 EN_FLUX = "fil_message"
 SUR_GESTE = ("dicter", "fil_joindre")
 SANS_GESTE = '{"ok":false,"erreur":"annule"}'
+QUESTION_GESTE_S = 60           # une question à Igor porte ce que la page veut : un vrai geste, il y a une minute au plus (ouvrir la machine, attendre son invite)
 COTE_MIN, COTE_MAX = 120, 8000     # le cadre de la carte (page « Téléphone »), en pixels
-PARTOUT = ("ouvrir_page",)      # la colonne, la même sur toutes les pages : ouvrir la fenêtre « Maison »
+PARTOUT = ("ouvrir_page",)      # la colonne, la même sur toutes les pages : ouvrir une autre fenêtre d'Igor (le service dit lesquelles)
 
 
 def _texte(maxi: int = 256):
@@ -70,22 +72,27 @@ FORMES = {
     "homelab": {}, "homelab_reseau": {}, "homelab_dns": {"q": _texte(100), "bloquees": _B}, "homelab_agir": {"ref": _T, "sens": lambda v: v in ("on", "off")}, "homelab_activer": {"id": _T},
     "homelab_corriger": {"id": _T, "nom": _T, "type": _T, "zone": lambda v: v is None or _T(v), "retire": _B},
     "homelab_trafic": {}, "homelab_regles": {}, "homelab_pause": {"minutes": lambda v: _N(v) and v in (0, 5, 30)}, "homelab_domaine": {"domaine": _T, "autoriser": _B}, "homelab_maj": {"ids": _IDS}, "homelab_enregistrer": {"ids": _IDS},
-    "terminal_ouvrir": {"nom": lambda v: isinstance(v, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", v) is not None},
+    "homelab_courbes": {},
+    "homelab_aide": {"quoi": lambda v: v in ("aide", "procedures", "procedure_ajouter", "procedure_retirer", "instantane"), "question": _texte(1000), "machine": _texte(60), "systeme": _texte(60),
+                     "sorties": lambda v: isinstance(v, list) and len(v) <= 3 and all(isinstance(x, dict) and set(x) == {"commande", "texte"} and _texte(500)(x["commande"]) and _texte(8000)(x["texte"]) for x in v),
+                     "fil": lambda v: isinstance(v, list) and len(v) <= 12 and all(isinstance(x, dict) and set(x) == {"de", "texte"} and x["de"] in ("moi", "igor") and _texte(2000)(x["texte"]) for x in v),
+                     "nom": _texte(60), "etapes": lambda v: isinstance(v, list) and 1 <= len(v) <= 20 and all(_texte(500)(x) for x in v), "id": _T},
     "reglages": {}, "reglages_cles": {},
-    "ouvrir_page": {"vers": lambda v: v in ("maison", "explorer")},
+    "ouvrir_page": {"vers": lambda v: isinstance(v, str) and re.fullmatch(r"[a-z]{3,12}", v) is not None},
 }
 
 
 def demande_propre(texte, permises) -> dict | None:
     """La demande de la page, relue : un objet JSON, une commande PERMISE AU DOCUMENT, ses seuls arguments. Sinon None."""
-    if not isinstance(texte, str) or len(texte.encode("utf-8", "replace")) > DEMANDE_MAX - 128:
+    poids = len(texte.encode("utf-8", "replace")) if isinstance(texte, str) else None
+    if poids is None or poids > max(LONGUES.values()) - 128:
         return None
     try:
         d = json.loads(texte)
     except (ValueError, RecursionError):
         return None
     commande = d.get("commande") if isinstance(d, dict) else None
-    if not isinstance(commande, str) or commande not in permises + PARTOUT or commande not in FORMES:
+    if not isinstance(commande, str) or commande not in permises + PARTOUT or commande not in FORMES or poids > LONGUES.get(commande, DEMANDE_MAX) - 128:
         return None
     formes, propre = FORMES[commande], {"commande": commande}
     for cle, valeur in d.items():
@@ -157,6 +164,7 @@ class PontPages(Pont):
         super().__init__(prise, **kw)
         self._commandes = {d: tuple(c) for d, c in commandes.items()}
         self.geste = lambda: False      # vrai, une fois, si l'on vient de cliquer ou de taper dans la fenêtre (posé par l'hôte)
+        self.age = lambda: None         # les secondes depuis ce geste, sans le prendre (posé par l'hôte)
         self._lectures = 0
 
     def demander(self, texte, document=None, flux=None) -> str:
@@ -168,13 +176,17 @@ class PontPages(Pont):
             return REFUS
         if demande["commande"] in SUR_GESTE and self.geste() is not True:
             return SANS_GESTE           # une page ne rouvre pas seule le micro ni le choix d'un fichier
+        if demande["commande"] == "homelab_aide" and demande.get("quoi") == "aide":
+            age = self.age()
+            if age is None or not 0 <= age <= QUESTION_GESTE_S:
+                return '{"ok":false,"erreur":"geste"}'
         lecture = demande["commande"] == "lire"
         demande["page"] = document[:-len(".html")]
         ligne = (json.dumps(demande, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
         en_flux = flux if demande["commande"] == EN_FLUX else None
-        delai = DELAIS.get(demande["commande"])
+        delai, maxi = DELAIS.get(demande["commande"]), LONGUES.get(demande["commande"], DEMANDE_MAX)
         del demande
-        if len(ligne) > DEMANDE_MAX:
+        if len(ligne) > maxi:
             return REFUS
         self._lectures += lecture
         try:

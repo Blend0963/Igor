@@ -6,7 +6,10 @@ contrôle (`tmux -C`), qui rend la sortie brute des cases (suivi.py) sans compte
 import os
 import re
 import subprocess
+import sys
 import threading
+
+from .journal import journal
 
 SESSION = "igor"
 CASE = re.compile(r"\A%[0-9]{1,9}\Z")
@@ -18,7 +21,7 @@ set -s escape-time 10
 set -s set-clipboard off
 set -s copy-command "@COPIER@"
 set -g default-terminal "tmux-256color"
-set -s terminal-features[90] "foot*:RGB"
+set -s terminal-features[90] "xterm-256color:RGB"
 set -g status off
 set -g mouse on
 set -g history-limit 20000
@@ -45,6 +48,9 @@ unbind-key -aq -T prefix
 SANS = [m + "MouseDown3" + ou for m in ("", "M-") for ou in ("Pane", "Status", "StatusLeft", "StatusRight", "StatusDefault", "Empty", "Border", "ScrollbarUp", "ScrollbarSlider", "ScrollbarDown")] + [
     f"MouseDown1Control{n}" for n in range(10)] + [f"{m}-MouseDrag1{ou}" for m in "MC" for ou in ("Pane", "Border", "Empty")]
 REGLAGE = REGLAGE.replace("@SOURIS@", "".join(f"unbind-key -q -T root {t}\n" for t in SANS))
+
+
+RATTACHER = "import fcntl, os, sys, termios; fcntl.ioctl(0, termios.TIOCSCTTY, 0); os.execvp(sys.argv[1], sys.argv[1:])"
 
 
 class TmuxErreur(Exception):
@@ -99,8 +105,8 @@ class Tmux:
         self.faire("set-option", "-p", "-t", case, "@igor-nom", nom, ";", "set-option", "-p", "-t", case, "@igor-jeton", jeton)
 
     def cases(self) -> list:
-        rendu = self.faire("list-panes", "-s", "-t", "=" + SESSION, "-F", "#{pane_id} #{pane_dead} #{?pane_dead_status,#{pane_dead_status},-} #{window_id} #{pane_active} #{window_active} #{@igor-nom} #{@igor-jeton}")
-        champs = ("case", "mort", "code", "fenetre", "active", "devant", "nom", "jeton")
+        rendu = self.faire("list-panes", "-s", "-t", "=" + SESSION, "-F", "#{pane_id} #{pane_dead} #{?pane_dead_status,#{pane_dead_status},-} #{window_id} #{pane_active} #{window_active} #{?bracket_paste_flag,1,0} #{@igor-nom} #{@igor-jeton}")
+        champs = ("case", "mort", "code", "fenetre", "active", "devant", "collage", "nom", "jeton")
         return [dict(zip(champs, l.split(" "))) for l in rendu.splitlines() if l.count(" ") == len(champs) - 1]
 
     def ecran(self, case: str) -> str:
@@ -123,27 +129,48 @@ class Tmux:
         """Ce que la personne tape dans une case va aussi dans l'autre."""
         self.faire("set-option", "-w", "-t", case, "synchronize-panes", "on" if oui else "off")
 
-    def ecrire(self, case: str, texte: str, vises: list) -> None:
+    def ecrire(self, case: str, texte: str, vises: list, envoyer: bool = False, seule: bool = False) -> None:
         """Pose `texte` à l'invite, tel quel et sans retour à la ligne (`send-keys -l`). `vises` : les cases qui le recevront.
+        `envoyer` : Entrée en plus ; seul `cd` le demande (poste.c_cd). `seule` : « Écrire dans les deux » est allumé, et la ligne
+        ne vaut que pour cette case ; il s'éteint le temps de l'écrire.
 
         Une case remontée dans son défilement prendrait le texte pour des raccourcis : on l'en sort d'abord. Puis la ligne est
         effacée : celle que NOUS y avions écrite, ou ce qui a été tapé d'avance sans s'afficher (suivi.py voit le reste). Tout cela en un seul appel : rien ne se glisse entre."""
         sortir = [m for c in vises for m in ("copy-mode", "-q", "-t", c, ";")]
-        self.faire(*sortir, "send-keys", "-t", case, "C-u", ";", "send-keys", "-t", case, "-l", "--", argument(texte))
+        def ensemble(v):
+            return ("set-option", "-w", "-t", case, "synchronize-panes", v)
+        self.faire(*sortir, *((*ensemble("off"), ";") if seule else ()), "send-keys", "-t", case, "C-u", ";", "send-keys", "-t", case, "-l", "--", argument(texte),
+                   *((";", "send-keys", "-t", case, "Enter") if envoyer else ()), *((";", *ensemble("on")) if seule else ()))
 
     def fenetres(self) -> int:
-        """Combien de vrais terminaux (foot) montrent la session."""
+        """Combien de vrais terminaux (la fenêtre Homelab) montrent la session."""
         return sum(1 for l in self.faire("list-clients", "-t", "=" + SESSION, "-F", "#{client_control_mode}").splitlines() if l == "0")
 
-    def attacher(self) -> list:
-        return self._args("attach-session", "-t", "=" + SESSION)
+    def detacher(self) -> None:
+        """Détache les vrais terminaux, et eux seuls : l'écoute (`tmux -C`) reste."""
+        for l in self.faire("list-clients", "-t", "=" + SESSION, "-F", "#{client_control_mode} #{client_name}").splitlines():
+            mode, _, client = l.partition(" ")
+            if mode == "0" and client:
+                try:
+                    self.faire("detach-client", "-t", client)
+                except TmuxErreur:
+                    pass                        # parti entre-temps
+
+    def attacher(self, fd: int) -> subprocess.Popen:
+        """Le client tmux de la fenêtre, sur LE terminal qu'elle nous a passé (`fd`). Il a sa propre session POSIX, et `fd` pour
+        terminal de contrôle : la taille qui change (SIGWINCH), Ctrl+C et la fin (SIGHUP) lui arrivent. Un petit Python pose cela
+        puis devient tmux : `preexec_fn` n'est pas sûr dans un programme à plusieurs fils."""
+        env = {**os.environ, "TERM": "xterm-256color"}
+        return subprocess.Popen([sys.executable, "-I", "-S", "-c", RATTACHER, *self._args("attach-session", "-t", "=" + SESSION)],
+                                stdin=fd, stdout=fd, stderr=fd, start_new_session=True, env=env)
 
 
 class Ecoute:
-    """Le mode de contrôle : `sortie(case, octets)`, `perdue(case)` (trop de sortie d'un coup), `change()` (une case est née, morte, active)."""
+    """Le mode de contrôle : `sortie(case, octets)`, `perdue(case)` (trop de sortie d'un coup), `change()` (une case est née, morte, active),
+    `chute()` (l'écoute est tombée : ce que les cases disent d'ici à la suivante est perdu)."""
 
-    def __init__(self, tmux: Tmux, sortie, perdue, change):
-        self._tmux, self._sortie, self._perdue, self._change = tmux, sortie, perdue, change
+    def __init__(self, tmux: Tmux, sortie, perdue, change, chute):
+        self._tmux, self._sortie, self._perdue, self._change, self._chute = tmux, sortie, perdue, change, chute
         self._p, self._verrou = None, threading.Lock()
         self.prete = threading.Event()          # la première case ne lance son shell qu'écoutée : sa première invite compte
 
@@ -151,8 +178,10 @@ class Ecoute:
         while not arret.is_set():
             try:
                 self._une_fois()
-            except (OSError, ValueError):
-                pass
+            except Exception as e:  # noqa: BLE001 - sans l'écoute, plus aucun onglet ne se suit : elle repart quoi qu'il arrive
+                journal("écoute de tmux", e)
+            self.prete.clear()
+            self._chute()
             if arret.wait(1):
                 break
 
@@ -170,7 +199,7 @@ class Ecoute:
         self._p = subprocess.Popen(self._tmux._args("-C", "attach-session", "-t", "=" + SESSION, "-f", "ignore-size,pause-after=3"),
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         try:
-            self._dire("refresh-client -B 'igor:%*:#{pane_dead},#{pane_dead_status},#{pane_active},#{window_active}'")
+            self._dire("refresh-client -B 'igor:%*:#{pane_dead},#{pane_dead_status},#{pane_active},#{window_active},#{bracket_paste_flag}'")
             self._change()
             for ligne in self._p.stdout:
                 self.prete.set()

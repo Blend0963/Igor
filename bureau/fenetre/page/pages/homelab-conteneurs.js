@@ -1,67 +1,43 @@
-// Homelab, l'onglet « Conteneurs » : ceux de Docker, par machine ; l'espace qu'ils prennent, les mises à jour.
+// Homelab, l'onglet « Conteneurs » : ce que Portainer dit de Docker, machine par machine, et les mises à jour.
 (function () {
   "use strict";
-  var I = window.Igor, H = window.IgorHomelab, el = I.el, etat = H.etat, dom = H.dom;
-  var FILTRES = [["tous", "Tous"], ["maj", "À mettre à jour"], ["avoir", "À surveiller"]];
-  function garde(c) { return etat.conteneurs === "tous" || (etat.conteneurs === "maj" ? c.majDispo : c.etat !== "on"); }
+  var I = window.Igor, H = window.IgorHomelab, el = I.el, etat = H.etat;
+  var FILTRES = [["tous", "Tous", function () { return true; }], ["maj", "À mettre à jour", function (c) { return c.majDispo; }], ["voir", "À surveiller", function (c) { return c.etat !== "on" && c.etat !== "inconnu"; }]];
+  function nomHote(id) { var e = H.element(id); return e ? e.nom : "Autres"; }
 
-  function carteNombre(l) {
-    var c = I.carte("Conteneurs"), n = l.filter(function (x) { return x.etat === "on" || x.etat === "alerte"; }).length;
-    c.appendChild(el("div", "gros2", String(n), [el("small", null, "en marche sur " + l.length)]));
-    return c;
+  // Portainer lui-même est un conteneur : sa page web est celle de la machine qui le porte.
+  function portainer() { var c = H.trouver(H.conteneurs(), function (x) { return /^portainer(-ce|-ee)?$/i.test(x.nom); }); return c ? H.boutonWeb(H.element(c.hote), "Portainer", 9443) : null; }
+  function espace() {
+    var d = H.liste(etat.h.docker), net = d.filter(function (x) { return x.nettoyer; });
+    function somme(cle) { return d.reduce(function (s, x) { return s + (H.num(x[cle]) || 0); }, 0); }
+    var b = H.partagee([{ nom: "Images", teinte: "recu", octets: somme("imagesOctets") }, { nom: "Volumes", teinte: "envoye", octets: somme("volumesOctets") }]);
+    if (!b.parts.length && !net.length) return null;
+    var dits = b.parts.length ? H.partage(b.parts.map(function (p) { return p.octets; })) : [], total = b.parts.reduce(function (s, p) { return s + p.octets; }, 0);
+    return H.cle(H.carte("", [H.tt("Espace de Docker", total ? el("small", "chif", H.octets(total)) : null), b.parts.length ? b.barre : null, b.parts.length ? H.legende(b.parts.map(function (p, i) { return [p.teinte, p.nom, dits[i]]; })) : null,
+      net.length ? H.gst([net.length === 1 ? H.b("Supprimer les images inutilisées", function () { H.agir(net[0].nettoyer); }, "", net[0].nettoyer.ref) : H.b("Supprimer les images inutilisées", function () { choisirHote(net); }, "", "net")]) : null]), "espace");
   }
-  function carteEspace(l) {
-    l = l.filter(function (d) { return d.imagesOctets !== null || d.volumesOctets !== null || d.nettoyer; });
-    if (!l.length) return null;
-    function somme(cle) { var connus = l.filter(function (d) { return d[cle] !== null; }); return connus.length ? connus.reduce(function (n, d) { return n + d[cle]; }, 0) : null; }
-    var im = somme("imagesOctets"), vo = somme("volumesOctets"), tout = (im || 0) + (vo || 0), c = I.carte("Espace de Docker", tout ? [el("span", null, H.octets(tout))] : null);
-    if (tout) {
-      var s = el("div", "segm"), parts = [["recu", "Images ", im], ["envoye", "Volumes ", vo]].filter(function (x) { return x[2] !== null; });
-      parts.forEach(function (x) { var i = el("i", x[0]); i.style.flexGrow = String(x[2] / tout); s.appendChild(i); });
-      c.appendChild(s); c.appendChild(H.legende(parts.map(function (x) { return [x[0], x[1], H.octets(x[2])]; })));
-    }
-    var nets = l.filter(function (d) { return d.nettoyer; });
-    if (nets.length) c.appendChild(el("div", "gestes", null, nets.map(function (d) {
-      var hote = nets.length > 1 && H.element(d.hote);
-      return H.bouton("Supprimer les images inutilisées" + (hote ? " de " + hote.nom : ""), "", d.nettoyer.ref, function () { H.envoyer("homelab_agir", { ref: d.nettoyer.ref }, d.nettoyer.ref, "Nettoyage demandé"); });
-    })));
-    return c;
+  function choisirHote(net) {
+    H.dialogue(el("div", null, null, [el("h3", null, "Images inutilisées"), el("p", null, "Les conteneurs et leurs données restent en place."), el("div", "lst", null, net.map(function (x) { return H.l(nomHote(x.hote), "", "Supprimer", "rge", function () { H.fermerDialogue(); H.agir(x.nettoyer); }); })), H.gst([H.b("Annuler", H.fermerDialogue)])]), { nom: "Images inutilisées" });
   }
-  function carteMaj() {
-    if (!etat.h.conteneurs) return null;      // un cœur d'avant la 0.129.0 ne le sait pas
-    var l = H.aJour(), c = I.carte("Mises à jour");
-    c.appendChild(el("div", "gros2", l.length ? String(l.length) : "Aucune"));
-    if (l.length) c.appendChild(el("div", "gestes", null, [H.bouton("Tout mettre à jour", "", "maj", function () { H.maj(l.map(function (x) { return x.id; }), "maj"); })]));
-    return c;
-  }
+  H.memoireCt = function (c) { return H.num(c.memoireMo) === null ? "" : H.octets(c.memoireMo * 1e6); };
   function rang(c) {
-    var t = H.etatCt(c), arret = c.etat === "off";
-    var b = el("button", "tr li sel" + (c.id === etat.choix ? " on" : "") + (arret ? " eteinte" : ""), null, [
-      el("span", "nm", null, [el("i", "point" + (c.etat === "on" ? " la" : c.etat === "alerte" ? " ko" : "")), el("span", "g", null, [el("b", null, c.nom), c.pile && c.pile !== c.nom ? el("span", null, c.pile) : null])]),
-      el("span", "d " + t[1], t[0]), el("span", "chif", arret ? "" : H.pct(c.cpu)), el("span", "chif", arret || c.memoireMo === null ? "" : H.octets(c.memoireMo * 1e6))]);
-    b.type = "button"; b.addEventListener("click", function () { H.choisir(c.id); });
-    return H.cle(b, "c" + c.id);
+    var e = H.etatCt(c), on = H.marche(c), point = el("i");
+    point.style.setProperty("--c", c.etat === "alerte" ? "var(--rouge3)" : on ? "var(--vert3)" : "110,106,99");
+    return H.cle(H.clic(el("button", "tr li2" + (etat.choix === c.id ? " on" : ""), null, [el("span", "nm", null, [point, el("span", null, null, [el("b", null, c.nom), el("small", null, c.pile && c.pile !== c.nom ? c.pile : "")])]), el("span", "v " + e[1], e[0]), el("span", "num", on ? H.pct(c.cpu) : ""), el("span", "num", on ? H.memoireCt(c) : "")]), function () { H.choisir(c.id); }), "c:" + c.id);
   }
+  H.toutMaj = function () { return H.maj(H.aJour().map(function (c) { return c.id; }), "maj"); };
   H.vues.conteneurs = {
-    construire: function (gauche) {
-      gauche.appendChild(dom.haut = el("div", "haut3"));
-      dom.filtre = I.segments(FILTRES, etat.conteneurs, function (v) { etat.conteneurs = v; dom.liste.scrollTop = 0; H.dessiner(); });
-      var c = I.carte(dom.filtre, null, "tab ctn avec-outils"); c.appendChild(dom.liste = el("div", "defile")); gauche.appendChild(c);
-    },
     dessiner: function () {
-      var l = H.conteneurs(), vus = l.filter(garde), hotes = [];
-      I.vider(dom.haut);
-      [carteNombre(l), carteEspace(etat.h.docker || []), carteMaj()].forEach(function (c) { if (c) dom.haut.appendChild(c); });
-      dom.filtre.hidden = !etat.h.conteneurs;
-      vus.forEach(function (c) { if (hotes.indexOf(c.hote) < 0) hotes.push(c.hote); });
-      H.remplir(dom.liste, function (b) {
-        hotes.forEach(function (id) {
-          var e = H.element(id), t = H.aTerminal(e);
-          b.appendChild(el("div", "gm", null, [el("span", null, e ? e.nom : "Autres conteneurs"), t ? H.boutonTerminal(t, "clair court") : null]));
-          vus.filter(function (c) { return c.hote === id; }).forEach(function (c) { b.appendChild(rang(c)); });
-        });
-        if (!vus.length) b.appendChild(I.rien("Aucun conteneur"));
+      var tous = H.conteneurs(), marche = tous.filter(H.marche).length, maj = H.aJour().length, f = H.trouver(FILTRES, function (x) { return x[0] === etat.conteneurs; }) || FILTRES[0], l = tous.filter(f[2]), hotes = [], rangs = [];
+      l.forEach(function (c) { if (hotes.indexOf(c.hote) < 0) hotes.push(c.hote); });
+      hotes.forEach(function (h) {
+        rangs.push(H.cle(el("div", "gm", null, [el("b", null, nomHote(h)), H.boutonTerminal(H.element(h), "pt", "gm")]), "g:" + h));
+        l.forEach(function (c) { if (c.hote === h) rangs.push(rang(c)); });
       });
+      if (!rangs.length) rangs = [el("p", "dx", tous.length ? "Aucun conteneur" : "Aucun conteneur : Portainer n'est pas dans Home Assistant")];
+      return [H.cle(el("div", "r4", null, [H.cle(H.carte("", [H.tt("Conteneurs", tous.length ? el("small", null, "Portainer") : null), el("div", "gd", null, [document.createTextNode(tous.length ? marche + " " : "Aucun"), tous.length ? el("small", "dx", "en marche sur " + tous.length) : null]), H.gst([portainer()])]), "nombre"), espace(),
+        tous.length ? H.cle(H.carte("", [H.tt("Mises à jour"), el("div", "gd", maj || "Aucune"), maj ? H.gst([H.b("Tout mettre à jour", H.toutMaj, "", "maj")]) : null]), "maj") : null]), "r4"),
+        H.cle(H.carte("tab ctn", [H.segments(FILTRES, f[0], function (v) { etat.conteneurs = v; H.dessiner(); var d = H.dom.gauche.querySelector(".lst"); if (d) d.scrollTop = 0; }, "fl"), H.cle(el("div", "lst", null, rangs), "lst")]), "tab")];
     },
   };
 })();

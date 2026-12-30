@@ -98,6 +98,11 @@ class Veille:
     def __init__(self):
         self._silences = 0
 
+    @property
+    def muet(self) -> bool:
+        """L'écran n'est tenu pour verrouillé que parce que le service se tait."""
+        return self._silences >= self.MUET_MAX
+
     def lue(self, verrouillee) -> bool | None:
         """`verrouillee` : True, False, ou None (pas de réponse). Rend l'état à appliquer, ou None : ne rien changer."""
         if isinstance(verrouillee, bool):

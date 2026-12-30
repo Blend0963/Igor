@@ -104,7 +104,7 @@ class Pages:
             raise self._traduire(e) from None
         return reponse if isinstance(reponse, dict) else {}
 
-    def confirmer_site(self, corps) -> str:
+    def confirmer_site(self, corps, precision: str = "") -> str:
         """Le site demande une confirmation (409, une question et un jeton) : le SERVICE pose cette question dans sa
         propre fenêtre et rend le jeton si l'on confirme. Ni l'une ni l'autre ne passent par la page."""
         corps = corps if isinstance(corps, dict) else {}
@@ -115,18 +115,18 @@ class Pages:
             jeton = None
         if not question or not jeton:
             raise Refus("conflit")
-        self.confirmer("action", {"question": question}, True)
+        self.confirmer("action", {"question": f"{question} {precision}".strip()}, True)
         return jeton
 
-    def site_confirme(self, chemin: str, corps: dict, delai: float | None = None) -> dict:
+    def site_confirme(self, chemin: str, corps: dict, delai: float | None = None, precision: str = "") -> dict:
         """Un `POST` que le site peut faire confirmer : une question au plus, puis le même appel avec son jeton.
-        `delai` : pour ce que le site met longtemps à faire (mettre à jour des conteneurs)."""
+        `delai` : pour ce que le site met longtemps à faire (mettre à jour des conteneurs). `precision` : ajoutée à la question."""
         try:
             return self.site("POST", chemin, corps, delai=delai)
         except Refus as e:
             if e.statut != 409:
                 raise
-            jeton = self.confirmer_site(e.corps)
+            jeton = self.confirmer_site(e.corps, precision)
         return self.site("POST", chemin, {**corps, "confirme": jeton}, delai=delai)
 
     def _admin(self) -> bool:

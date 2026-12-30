@@ -21,6 +21,7 @@ s.bind(prise)
 os.chmod(prise, 0o600)
 s.listen(8)
 tours = 0
+HOMELAB = {"homelab": "homelab", "homelab_reseau": "homelabReseau", "homelab_trafic": "homelabTrafic", "homelab_courbes": "homelabCourbes", "homelab_regles": "homelabRegles", "homelab_dns": "homelabDns"}
 
 
 def verrouille():
@@ -49,6 +50,8 @@ def repondre(d):
         if f is None:
             return {"ok": False, "erreur": "introuvable"}
         return {"ok": True, "fil": {"id": f["id"], "titre": f["titre"], "code": f["code"], "enCours": False, "partiel": "", "messages": D["messages"].get(f["id"], []), "avant": 0, "coupe": False}}
+    if c in HOMELAB:
+        return {"ok": True, **D[HOMELAB[c]]}
     if c == "memoire":
         return {"ok": True, "faits": D["faits"], "oublies": D["oublies"], "apprentissage": "explicit", "filsSeuls": 0}
     if c in ("fil_supprimer", "memoire_effacer_confirmer"):
@@ -69,7 +72,7 @@ while True:
             recu += morceau
         d = json.loads(recu.decode("utf-8"))
         with open(journal, "a", encoding="utf-8") as f:
-            f.write(" ".join(str(x) for x in (d.get("commande"), d.get("page") or "-", d.get("id") or d.get("q") or "") if x != "") + (" accord" if "accord" in d else "") + (" mot" if "mot" in d else "") + "\n")
+            f.write(" ".join(str(x) for x in (d.get("commande"), d.get("page") or "-", d.get("id") or d.get("q") or d.get("vers") or "") if x != "") + (" accord" if "accord" in d else "") + (" mot" if "mot" in d else "") + "\n")
         c.sendall((json.dumps(repondre(d), ensure_ascii=False) + "\n").encode())
     except (OSError, ValueError):
         pass

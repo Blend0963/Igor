@@ -46,6 +46,34 @@ def test_prise_en_600_dans_un_dossier_en_700(banc):
     assert stat.S_ISSOCK(os.stat(prise.chemin).st_mode)
 
 
+def test_la_prise_survit_a_un_accept_refuse(tmp_path):
+    """Plus un descripteur de libre (EMFILE) : la prise attend et reprend, au lieu de ne plus jamais répondre."""
+    p = Prise(str(tmp_path / "igor" / "prise"), lambda r, e: {"ok": True})
+    p.ouvrir()
+    vrai = p._serveur
+
+    class S:
+        fois = 0
+        def accept(self):
+            S.fois += 1
+            if S.fois < 3:
+                raise OSError(24, "EMFILE")
+            return vrai.accept()
+        def shutdown(self, x): vrai.shutdown(x)
+        def close(self): vrai.close()
+    p._serveur = S()
+    try:
+        for _ in range(2):          # l'attente en cours rend la première connexion ; la seconde passe après deux refus
+            with socket.socket(socket.AF_UNIX) as s:
+                s.settimeout(5)
+                s.connect(p.chemin)
+                s.sendall(b'{"commande":"x"}\n')
+                assert s.makefile().readline() == '{"ok":true}\n'
+        assert S.fois >= 3
+    finally:
+        p.fermer()
+
+
 def test_etat(banc):
     prise, _, _ = banc
     [r] = demander(prise, {"commande": "etat"})

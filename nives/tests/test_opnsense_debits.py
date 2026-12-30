@@ -105,3 +105,9 @@ def test_build_map_porte_les_octets_frais(monkeypatch):
     lien = O.build_map(vus, {}, set())["edges"][0]
     assert lien["bytes"] == 4000 and lien["frais"] == 3000
     assert "frais" not in O.build_map([s], {}, set())["edges"][0]
+
+
+def test_net_map_rend_le_compte_de_connexions_d_opnsense():
+    source = (_F.parent / "__init__.py").read_text()
+    # Le total que dit OPNsense ; `states` ne compte que les lignes lues et retenues.
+    assert 'out["states_total"] = rules_total(states_body)' in source

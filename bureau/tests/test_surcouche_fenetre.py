@@ -107,7 +107,7 @@ def test_une_action_a_confirmer_est_refusee_proprement_par_la_surcouche():
     assert re.search(r'a_confirmer: "[^"]*[Cc]onfirmation[^"]*page Maison[^"]*"', igor)
     assert re.search(r'verrouille: "[^"]+"', igor)
     for f in SURCOUCHE.rglob("*.qml"):
-        if "banc" not in f.parts and f.name != "Poste.qml":      # (celui d'igor-poste confirme une ligne du terminal, pas un appareil)
+        if "banc" not in f.parts:
             assert not re.search(r"\bconfirme\b", "\n".join(l.split("//", 1)[0] for l in f.read_text().splitlines())), f.name
 
 
@@ -131,7 +131,10 @@ def test_la_commande_des_pages_est_une_liste_fixe():
     assert js("fenetre.js", "commandePages", "fils", FIL) == ["igor-fenetre", "pages", "--fil", FIL]
     assert js("fenetre.js", "commandePages", None, FIL) == ["igor-fenetre", "pages", "--fil", FIL]
     for p in _table():
-        assert js("fenetre.js", "commandePages", p["nom"], None) == ["igor-fenetre", "pages", "--page", p["nom"]]
+        assert js("fenetre.js", "commandePages", p["nom"], None) == (["igor-fenetre", "homelab"] if p["nom"] == "homelab" else ["igor-fenetre", "pages", "--page", p["nom"]])
+    # « Homelab » a sa fenêtre ; son terminal, une commande fixe elle aussi, offerte par le lanceur au début de trois mots.
+    assert js("fenetre.js", "commandeHomelab", True) == ["igor-fenetre", "homelab", "--terminal"] and js("fenetre.js", "commandeHomelab", "; ls") == ["igor-fenetre", "homelab"]
+    assert all(js("fenetre.js", "repondTerminal", q) for q in ("term", "machines", " SSH")) and not any(js("fenetre.js", "repondTerminal", q) for q in ("", "te", "minal", None))
 
 
 @pytest.mark.parametrize("page, fil", [("maison", None), ("--no-sandbox", None), ("memoire; rm -rf ~", None), ("../x", None), (3, None), (["memoire"], None), ("Mémoire", None),
@@ -152,7 +155,7 @@ def test_le_lanceur_propose_une_page_pour_le_debut_d_un_mot_de_son_nom(texte, at
 
 def test_la_surcouche_demande_les_pages_par_cette_seule_regle_et_les_touches_disent_super_g():
     fenetre = (SURCOUCHE / "services" / "Fenetre.qml").read_text()
-    assert re.search(r"execDetached\(Regles\.commandePages\(nom, fil\)\)", fenetre) and fenetre.count("execDetached") == 5
+    assert re.search(r"execDetached\(Regles\.commandePages\(nom, fil\)\)", fenetre) and fenetre.count("execDetached") == 6
     assert 'execDetached(["igor-bureau", "joindre", d.jeton])' in fenetre
     assert "const c = Regles.demandee(ouvrir, _derniere, Date.now());" in fenetre and "execDetached(c)" in fenetre
     assert '["Pages", ["Super", "G"]]' in (SURCOUCHE / "panneaux" / "Raccourcis.js").read_text()

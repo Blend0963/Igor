@@ -37,7 +37,6 @@ dernière porte toujours `ok` (vrai ou faux, avec `erreur`), puis la connexion s
     {"commande":"conversation"}                           -> {"ok":true,"messages":[{"moi":bool,"texte","a":ms|null,"ou":"mur|maison"|null,"coupe":bool}]}
                                                              la conversation générale, 30 derniers (echanges.py ; PC administrateur, écran ouvert)
     {"commande":"heure","quoi":"agenda|rappels|meteo"}  -> le panneau de l'heure, en lecture (journee.py ; PC administrateur, écran ouvert)
-    {"commande":"terminal","quoi":"aide|procedures|procedure_ajouter|procedure_retirer|instantane"}  -> Igor à côté du terminal (terminal.py)
 
 La fenêtre « Maison » (igor-fenetre, PC administrateur ; écran verrouillé : `verrouille` pour toutes) :
     {"commande":"maison_vue"}                             -> {"ok":true,"fraiche":bool,"a":ms|null,"vue":Vue|null}   (pas fraîche : la dernière
@@ -93,11 +92,12 @@ import socket
 import stat
 import struct
 import threading
+import time
 
 from .config import preparer_dossier
 
 LIGNE_MAX = 16 * 1024
-LIGNE_ENTIERE_MAX = 192 * 1024       # la prise entière seulement : une question à Igor peut porter trois sorties du terminal (terminal.py)
+LIGNE_HOMELAB_MAX = 192 * 1024       # la prise de la fenêtre « Homelab » seulement : une question à Igor peut porter trois sorties du terminal (terminal.py)
 CLIENTS_MAX = 8
 DELAI_LECTURE_S = 5
 
@@ -137,12 +137,19 @@ class Prise:
             try:
                 c, _ = self._serveur.accept()
             except OSError:
-                return
+                if self._ferme:
+                    return
+                time.sleep(0.2)         # plus un descripteur de libre, un client déjà reparti : la prise, elle, reste
+                continue
             if not self._places.acquire(blocking=False):
                 self._repondre(c, {"ok": False, "erreur": "occupe"})
                 c.close()
                 continue
-            threading.Thread(target=self._servir, args=(c,), daemon=True).start()
+            try:
+                threading.Thread(target=self._servir, args=(c,), daemon=True).start()
+            except RuntimeError:        # plus de fil disponible : ce client-là s'en va, la prise reste
+                self._places.release()
+                c.close()
 
     @staticmethod
     def _meme_utilisateur(c: socket.socket) -> bool:
@@ -208,6 +215,10 @@ class Prise:
     def fermer(self) -> None:
         self._ferme = True
         if self._serveur:
+            try:
+                self._serveur.shutdown(socket.SHUT_RDWR)        # réveille `accept`
+            except OSError:
+                pass
             try:
                 self._serveur.close()
             except OSError:

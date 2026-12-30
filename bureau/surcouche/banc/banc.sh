@@ -27,7 +27,6 @@
 #           rapide-ecrans, rapide-ecrans-trois, rapide-ecrans-essai (la question), rapide-son : ces pages des réglages.
 #           barre-son-fort, barre-son-zero : le volume dans la barre ; barre-cable, rapide-cable : le câble relié ; rapide-eveil : la tasse.
 #           autorisation-doigt, -doigt-rate, -passe, -passe-rate, -usb, -commande : l'encart « empreinte ou mot de passe ».
-#           terminal, terminal-igor, -joint, -procedures, -fichier, -formulaire, -empreinte, -cle, -confirmer, -deux, -vide : l'espace « Terminal ».
 # IGOR_BANC_FOND=ffffff change la couleur derrière la surcouche (une page blanche : tout doit rester lisible).
 # IGOR_BANC_ECRAN=1280x720 change la taille de l'écran pour n'importe quel panneau.
 set -u

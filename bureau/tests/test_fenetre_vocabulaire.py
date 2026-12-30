@@ -12,8 +12,8 @@ SOURCES = [f for f in sorted((FENETRE / "page").glob("*.js")) + sorted((FENETRE 
            if f.name not in ("maquette.js", "horaires.js")]      # fabriqués : le moteur du plan, sans texte, et la lecture des horaires du mur
 
 ABANDONNES = [
-    r"\bfils?\b(?! de l)", r"\bmaquette\b", r"\bportes?\b(?! d'entrée)", r"\btuiles?\b", r"\bpanneau\b", r"rendez-vous",
-    r"\b(?:ce|cet|le|votre) (?:pc|portable)\b", r"cette machine", r"machine de code", r"\boui\b", r"\bnon\b(?! (?:armée|autorisée?|appairée?|affichés?|enregistrée?|comprise))",
+    r"\bfils?\b(?! de l)", r"\bmaquette\b", r"\bportes?\b(?! d'entrée| déjà)", r"\btuiles?\b", r"\bpanneau\b", r"rendez-vous",
+    r"\b(?:ce|cet|le|votre) (?:pc|portable)\b", r"cette machine", r"machine de code", r"\boui\b", r"\bnon\b(?! (?:suivi|connu|[a-zà-ÿ]+(?:ée?s?|ues?|ise?|ite?|[ai]bles?|ides?))\b)",
     r"\breli[ée]e?s?\b", r"\bjeter\b", r"\boublier\b", r"\bvider\b", r"\bgarder\b", r"\bgardez?\b", r"\brelire\b", r"\brégler\b", r"\brendre\b", r"\bécrire à\b", r"^chercher\b",
     r"injoignable", r"ne répond pas", r"\bun instant\b", r"n'a pas marché", r"\brien\b", r"toute la journée", r"douze mois", r"où le dire", r"qui vous êtes", r"a remarqué", r"position fraîche", r"dès qu'il revient",
     r"au même rythme", r"\bdemandez\b", r"\bchoisissez\b", r"\bcliquez\b", r"\bappuyez\b", r"\bglisse[rz]\b", r"double-clic", r"\bmolette\b", r"pour (?:ouvrir|fermer|tourner|zoomer)",
@@ -48,9 +48,9 @@ def test_les_titres_de_la_colonne_et_la_question_native_suivent_le_vocabulaire()
 
 
 def test_l_essai_voit_bien_un_mot_abandonne():
-    for t in ("Nouveau fil", "Ce PC n'est plus reconnu", "Rien ce jour-là.", "Ctrl + N : une nouvelle note.", "Jeter ?", "Par porte", "Igor est injoignable.", "Oui"):
+    for t in ("Nouveau fil", "Ce PC n'est plus reconnu", "Rien ce jour-là.", "Ctrl + N : une nouvelle note.", "Jeter ?", "Par porte", "Igor est injoignable.", "Oui", "Non", "Non merci"):
         assert refuse(t), t
-    for t in ("Porte d'entrée", "Au fil de l'eau", "Enregistrer", "Supprimer", "Action non autorisée", "Message", "Aucun rappel", "Mémoire effacée"):
+    for t in ("Porte d'entrée", "Au fil de l'eau", "Règles non lues", "État non connu", "Un fichier porte déjà ce nom", "Enregistrer", "Supprimer", "Action non autorisée", "Message", "Aucun rappel", "Mémoire effacée"):
         assert refuse(t) is None, t
     assert textes('el("div", "li", "Aucun rappel"); I.demander("fil_supprimer"); // "Nouveau fil"') == ["Aucun rappel"]
 

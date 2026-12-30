@@ -97,8 +97,7 @@ def test_une_action_simple_ne_demande_rien_et_un_409_sans_question_est_un_confli
     ("homelab_domaine", {"domaine": "pub.exemple.test"}), ("homelab_domaine", {"autoriser": True}), ("homelab_domaine", {"domaine": "||pub^", "autoriser": True}), ("homelab_domaine", {"domaine": "a b.test", "autoriser": True}),
     ("homelab_domaine", {"domaine": "sanspoint", "autoriser": True}), ("homelab_domaine", {"domaine": "a.test\n", "autoriser": True}), ("homelab_domaine", {"domaine": "a." * 130 + "test", "autoriser": True}),
     ("homelab_maj", {}), ("homelab_maj", {"ids": []}), ("homelab_maj", {"ids": ["update.x"]}), ("homelab_maj", {"ids": [VM, VM]}), ("homelab_maj", {"ids": VM}), ("homelab_enregistrer", {}), ("homelab_enregistrer", {"ids": ["x"]}),
-    ("homelab_trafic", {"x": 1}), ("homelab_regles", {"x": 1})] + [("terminal_ouvrir", x) for x in (
-        {}, {"nom": ""}, {"nom": "-x"}, {"nom": "vm a"}, {"nom": "vm-a;reboot"}, {"nom": "VM-A"}, {"nom": "vm-a\n"}, {"nom": "../vm"}, {"nom": "a" * 41}, {"nom": ["vm-a"]}, {"nom": "vm-a", "commande_a_taper": "ls"})])
+    ("homelab_trafic", {"x": 1}), ("homelab_regles", {"x": 1}), ("homelab_courbes", {"x": 1}), ("homelab_aide", {}), ("homelab_aide", {"quoi": "executer", "x": "ls"}), ("homelab_aide", {"quoi": ["aide"]})])
 def test_formes_fermees(tmp_path, commande, mauvais):
     b, _ = banc(tmp_path)
     assert b.c("homelab", commande, **mauvais) == {"ok": False, "erreur": "requete_invalide"}
@@ -173,15 +172,39 @@ def test_enregistrer_un_appareil(tmp_path):
     assert b.c("homelab", "homelab_enregistrer", ids=[VM]) == {"ok": True} and b.parti() == [("POST", BASE + "/enregistrer", {"ids": [VM]})]
 
 
-def test_le_terminal_ne_recoit_qu_un_nom_et_rien_ne_part_vers_le_site(tmp_path, monkeypatch):
-    b, demandes = Banc(tmp_path), []
-    monkeypatch.setattr(type(b.bureau._pages), "ouvrir_terminal", lambda self, nom: demandes.append(nom), raising=False)
-    assert b.c("homelab", "terminal_ouvrir", nom="serveur-1") == {"ok": True} and demandes == ["serveur-1"] and b.parti() == []
-    b.session = "verrouille"
-    assert b.c("homelab", "terminal_ouvrir", nom="serveur-1") == {"ok": False, "erreur": "verrouille"} and len(demandes) == 1
-    b.session = "actif"
-    monkeypatch.setattr(type(b.bureau._pages), "ouvrir_terminal", lambda self, nom: {"ok": False, "erreur": "occupe"}, raising=False)
-    assert b.c("homelab", "terminal_ouvrir", nom="serveur-1") == {"ok": False, "erreur": "occupe"}
+def test_les_courbes_du_processeur(tmp_path):
+    b = Banc(tmp_path)
+    p = [{"t": 2, "v": 7.5}, {"t": 1, "v": 3}]
+    b.pose("GET", BASE + "/courbes", {"courbes": {VM: [*p, {"t": 3}, {"t": 4, "v": 900}, "x"], "sensor.x y": p, VM[:-1]: [p[0]]}})
+    assert b.c("homelab", "homelab_courbes") == {"ok": True, "courbes": {VM: [p[1], p[0]]}, "passerelles": {}}
+    b.pose("GET", BASE + "/courbes", {})
+    assert b.c("homelab", "homelab_courbes") == {"ok": True, "courbes": {}, "passerelles": {}}
+    assert b.c("homelab", "homelab_courbes", heures=3) == {"ok": False, "erreur": "requete_invalide"}
+
+
+def test_les_blocs_de_la_0131_et_rien_d_invente(tmp_path):
+    b = Banc(tmp_path)
+    neufs = ("serveurs", "stockage", "routeur", "passerelles", "adguard")
+    b.pose("GET", BASE, {})
+    assert not set(neufs) & set(b.c("homelab", "homelab"))
+    b.pose("GET", BASE, {
+        "elements": [{"id": VM, "nom": "A", "type": "vm", "etat": "on", "adresse": "192.0.2.7", "systeme": "Debian", "memoireTotale": 4e9, "debit": {"recu": 1, "envoye": 2}, "depuis": 5, "vers": "Vidéo"}],
+        "zones": [{"id": "z", "nom": "Z", "debit": {"recu": 1, "envoye": 2}, "coupe": False, "ref": "c_0123456789ab", "appareils": 3}, {"id": "y", "nom": "Y", "coupe": "non", "ref": "x"}],
+        "serveurs": [{"id": VM, "nom": "serveur-1", "cpu": 12, "memoire": 40, "memoireTotale": 64e9, "disque": 120, "depuis": 5}, {"nom": "x"}],
+        "stockage": {"utilise": 5, "total": 10, "parts": [{"genre": "iso", "octets": 1}, {"genre": "?", "octets": 2}, {"genre": "iso"}]},
+        "routeur": {"nom": "OPNsense", "version": "26.1", "temperature": 51, "cpu": 3, "connexions": 812, "mois": {"recu": 1}, "services": [{"nom": "Unbound", "marche": True, "ref": "c_0123456789ab"}, {"nom": "x"}], "autre": 1},
+        "passerelles": [{"id": "wan", "nom": "Fibre", "genre": "fibre", "etat": "on", "delai": 4, "perte": 0, "secours": False}, {"id": "a", "nom": "B", "genre": "?"}],
+        "adguard": {"requetes": 100, "bloquees": 20, "part": 20, "protection": True, "x": 1}})
+    r = b.c("homelab", "homelab")
+    e = r["elements"][0]
+    assert (e["systeme"], e["memoireTotale"], e["debit"], e["depuis"], e["vers"]) == ("Debian", 4e9, {"recu": 1, "envoye": 2}, 5, "Vidéo")
+    assert {k: r["zones"][0][k] for k in ("coupe", "ref", "appareils", "debit")} == {"coupe": False, "ref": "c_0123456789ab", "appareils": 3, "debit": {"recu": 1, "envoye": 2}}
+    assert not {"coupe", "ref", "debit"} & set(r["zones"][1])
+    assert r["serveurs"] == [{"id": VM, "nom": "serveur-1", "cpu": 12, "memoire": 40, "memoireTotale": 64e9, "depuis": 5}]
+    assert r["stockage"] == {"utilise": 5, "total": 10, "parts": [{"genre": "autre", "octets": 2}, {"genre": "iso", "octets": 1}]}
+    assert r["routeur"] == {"nom": "OPNsense", "version": "26.1", "temperature": 51, "cpu": 3, "connexions": 812, "services": [{"nom": "Unbound", "marche": True, "ref": "c_0123456789ab"}]}
+    assert r["passerelles"] == [{"id": "wan", "nom": "Fibre", "genre": "fibre", "etat": "on", "delai": 4, "perte": 0, "secours": False}, {"id": "a", "nom": "B", "genre": "autre", "etat": "inconnu"}]
+    assert r["adguard"] == {"requetes": 100, "bloquees": 20, "part": 20, "protection": True}
 
 
 def test_une_mise_a_jour_a_le_temps_de_se_faire(tmp_path):

@@ -58,13 +58,16 @@ def test_les_reglages_n_ont_aucun_champ_et_aucune_page_ne_saisit_un_secret():
         if nom in ("blocs.js", "fils.js"):         # le jeton d'un bouton composé par Igor : un repère à usage unique, reçu et rendu, jamais saisi ni montré ; celui d'un fichier joint aussi
             assert "I.champ(" not in SCRIPTS["blocs.js"] and not re.search(r"(?:el|dire)\([^)]*jeton", texte), nom
             texte = re.sub(r"\bx\.jeton\b|\bagir: function \(jeton, b\)|\{ jeton: jeton \}|\{ jeton: j\.jeton \}|return j\.jeton;", "", texte)
+        if nom in ("homelab-config.js", "homelab-terminal.js", "homelab-poste.js"):       # ils DISENT qu'un mot de passe se tape dans le terminal ; aucun champ ne le prend
+            assert not re.search(r'\.type\s*=(?![=\s]*"button"|=)', texte), nom
+            texte = re.sub(r"mot de passe", "", texte, flags=re.IGNORECASE)
         assert not re.search(r"[\"']password[\"']|mot de passe|\bjeton\b|\bclé d", texte, re.IGNORECASE) or nom == "reglages.js", nom
     assert not re.search(r"champ\(|type\s*=\s*[\"']password", SANS_COMMENTAIRES["reglages.js"])
 
 
 def test_le_mot_qui_efface_la_memoire_n_est_ecrit_dans_aucune_page_et_la_serrure_n_y_est_pas():
     for nom, texte in SCRIPTS.items():
-        assert "EFFACER" not in texte and "accord" not in SANS_COMMENTAIRES[nom], nom
+        assert "EFFACER" not in texte and not re.search(r"\baccord\b", SANS_COMMENTAIRES[nom]), nom
         assert not re.search(r"serrure|verrou\b|lock\.", SANS_COMMENTAIRES[nom], re.IGNORECASE), nom
 
 

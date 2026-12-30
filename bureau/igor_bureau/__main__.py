@@ -14,7 +14,7 @@ from .client import CodeFaux, Refuse, Site, SiteErreur, TropDEssais, hote_valide
 from .etat import FichierEtat
 from .porte import Porte
 from .photos import Photos
-from .prise import LIGNE_ENTIERE_MAX, Prise
+from .prise import LIGNE_HOMELAB_MAX, Prise
 from .question import Question
 from .service import Bureau
 from .signature import Cle
@@ -41,13 +41,15 @@ def prises(execution, bureau, log=None) -> list:
     le service ne sert que les commandes de la page nommée (filtre par page, pages/__init__.py) ; celle de la fenêtre
     « Explorer » (explorer.py), dans `explorer/`, avec sa porte vers les deux adresses de Mapbox (porte.py) ;
     la carte de la page « Téléphone » a la même porte, dans `pages/`,
-    ouverte seulement tant que cette carte est montrée."""
-    return [Prise(str(execution / "prise"), bureau.commander, log=log, ligne_max=LIGNE_ENTIERE_MAX),
+    ouverte seulement tant que cette carte est montrée ; et celle de la fenêtre « Homelab », dans `homelab/`, qui ne
+    sert que cette page."""
+    return [Prise(str(execution / "prise"), bureau.commander, log=log),
             Prise(str(execution / "fenetre" / "prise"), bureau.commander_fenetre, log=log),
             Prise(str(execution / "pages" / "prise"), bureau.commander_pages, log=log),
             Porte(str(execution / "pages" / "porte"), bureau.porte_pages_permise, bureau.porte_pages_fermee, bureau.porte_retiree, log=log),
             Prise(str(execution / "explorer" / "prise"), bureau.commander_explorer, log=log),
-            Porte(str(execution / "explorer" / "porte"), bureau.porte_permise, bureau.ecran_verrouille, bureau.porte_retiree, log=log)]
+            Porte(str(execution / "explorer" / "porte"), bureau.porte_permise, bureau.ecran_verrouille, bureau.porte_retiree, log=log),
+            Prise(str(execution / "homelab" / "prise"), bureau.commander_homelab, log=log, ligne_max=LIGNE_HOMELAB_MAX)]
 
 
 def question_du_service(env):

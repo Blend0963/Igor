@@ -11,6 +11,7 @@ import re
 import stat
 import unicodedata
 
+from .masque import fichier_confidentiel
 from .sftp import BLOC, Limite, SftpErreur
 
 ENTREES_MAX = 2000
@@ -60,6 +61,16 @@ def ranger(entrees: list) -> list:
     return sorted(entrees, key=cle)
 
 
+def apercu(ou, chemin: str, limite=None) -> dict:
+    """L'aperçu, sauf d'un fichier de secrets : son nom, le fichier où mène un lien, ou une clé privée dedans. C'est ce fichier-là qui est lu."""
+    if fichier_confidentiel(chemin) or fichier_confidentiel(chemin := chemin_propre(ou.reel(chemin))):
+        raise SftpErreur("confidentiel")
+    octets, complet = ou.lire(chemin, APERCU_MAX, limite)
+    if b"PRIVATE KEY-----" in octets:
+        raise SftpErreur("confidentiel")
+    return apercu_de(octets, complet)
+
+
 def apercu_de(octets: bytes, complet: bool) -> dict:
     """Le début d'un fichier texte, ou `{"texte": None}` si ce n'en est pas un."""
     from igor_bureau.texte import texte_net
@@ -78,6 +89,9 @@ class Ici:
 
     def personnel(self) -> str:
         return os.path.expanduser("~")
+
+    def reel(self, chemin: str) -> str:
+        return os.path.realpath(chemin)
 
     def lister(self, chemin: str, limite=None) -> tuple:
         entrees, tronque = [], False
@@ -123,6 +137,9 @@ class Labas:
         if self._chez is None:
             self._chez = chemin_propre(self.sftp.chemin_reel("."))
         return self._chez
+
+    def reel(self, chemin: str) -> str:
+        return self.sftp.chemin_reel(chemin)
 
     def lister(self, chemin: str, limite: Limite | None = None) -> tuple:
         limite = limite or Limite()

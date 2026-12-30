@@ -14,12 +14,13 @@ from .commun import Refus, arguments, booleen, dans, elements, entier, ligne, li
 BASE = "/site/app/bureau/homelab"
 REF = re.compile(r"\Ac_[0-9a-f]{12}\Z")
 ELEMENT = re.compile(r"\A[hra]_[a-z0-9]{6,16}\Z")
+SORTIE = re.compile(r"\Ag_[a-z0-9]{6,16}\Z")
 TYPES = ("vm", "ct", "hote", "reseau", "appareil")
 ETATS = ("on", "off", "alerte", "absent", "inconnu")
 SOURCES = ("ok", "injoignable", "absente")
 MAXI = 1024 * 1024
-TERMINAL = re.compile(r"\A[a-z0-9][a-z0-9-]{0,39}\Z")      # le nom d'une machine de la liste du terminal ; la surcouche tient la liste
 DOMAINE = re.compile(r"\A(?=.{3,253}\Z)[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?(\.[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?)+\Z")
+PARTS_MAX = 40                      # les parts du stockage ; au-delà, « Autres »
 MAJ_MAX, MAJ_DELAI_S = 60, 540      # un instantané, puis chaque conteneur : le site répond quand tout est fait
 
 
@@ -33,6 +34,14 @@ def _ids(v, maxi):
 
 def _pct(v):
     return nombre(v, 0, 100)
+
+
+def _octets(v):
+    return nombre(v, 0, 1e18)
+
+
+def _bool(v):
+    return v if isinstance(v, bool) else None
 
 
 def _action(x):
@@ -57,13 +66,15 @@ def _element(x):
             "adresse": ligne(x.get("adresse"), 45), "mac": ligne(x.get("mac"), 17), "fabricant": ligne(x.get("fabricant"), 60),
             "wifi": {"nom": ligne(wifi.get("nom"), 40), "signal": nombre(wifi.get("signal"), -120, 0)} if wifi else None,
             "vpn": {"enligne": vpn.get("enLigne") is True} if vpn else None,
-            "infos": elements(x.get("infos"), _info, 12), "actions": elements(x.get("actions"), _action, 16), "dormantes": naturel(x.get("dormantes"), 20)}
+            "infos": elements(x.get("infos"), _info, 12), "actions": elements(x.get("actions"), _action, 16), "dormantes": naturel(x.get("dormantes"), 20),
+            **_sans_vide(systeme=ligne(x.get("systeme"), 60) or None, memoireTotale=_octets(x.get("memoireTotale")), debit=_debit(x.get("debit")), depuis=moment(x.get("depuis")), vers=ligne(x.get("vers"), 60) or None)}
 
 
 def _zone(x):
     if not isinstance(x, dict) or not ligne(x.get("id"), 40) or not ligne(x.get("nom"), 40):
         return None
-    return {"id": ligne(x["id"], 40), "nom": ligne(x["nom"], 40), "numero": ligne(x.get("numero"), 6), "passerelle": ligne(x.get("passerelle"), 45), "distant": x.get("distant") is True}
+    return {"id": ligne(x["id"], 40), "nom": ligne(x["nom"], 40), "numero": ligne(x.get("numero"), 6), "passerelle": ligne(x.get("passerelle"), 45), "distant": x.get("distant") is True,
+            **_sans_vide(debit=_debit(x.get("debit")), coupe=_bool(x.get("coupe")), ref=_id(x.get("ref"), REF), appareils=naturel(x["appareils"], 10000) if nombre(x.get("appareils"), 0, 10000) is not None else None)}
 
 
 def _voir(x):
@@ -160,7 +171,7 @@ def _stockage(x):
     if not isinstance(x, dict) or not ligne(x.get("nom"), 40):
         return None
     utilise, total = nombre(x.get("utilise"), 0, 1e18), nombre(x.get("total"), 1, 1e18)
-    return {"nom": ligne(x["nom"], 40), "utilise": utilise, "total": total} if utilise is not None and total is not None else None
+    return _sans_vide(nom=ligne(x["nom"], 40), utilise=utilise, total=total, partage=True if x.get("partage") is True else None) if utilise is not None and total is not None else None
 
 
 def _proxmox(x):
@@ -169,7 +180,63 @@ def _proxmox(x):
         return None
     s = x.get("sauvegarde")
     return {"hote": _id(x.get("hote")), "stockages": elements(x.get("stockages"), _stockage, 20),
-            "sauvegarde": {"quand": moment(s.get("quand")), "ok": s["ok"] if isinstance(s.get("ok"), bool) else None} if isinstance(s, dict) else None}
+            "sauvegarde": {"quand": moment(s.get("quand")), "ok": s["ok"] if isinstance(s.get("ok"), bool) else None, **_sans_vide(duree=nombre(s.get("duree"), 0, 1e10))} if isinstance(s, dict) else None}
+
+
+# --- les blocs de la 0.131 : un champ que le site ne donne pas est absent, jamais inventé ---
+
+def _serveur_proxmox(x):
+    if not isinstance(x, dict) or _id(x.get("id")) is None or not ligne(x.get("nom"), 60):
+        return None
+    return _sans_vide(id=x["id"], nom=ligne(x["nom"], 60), cpu=_pct(x.get("cpu")), memoire=_pct(x.get("memoire")), memoireTotale=_octets(x.get("memoireTotale")), disque=_pct(x.get("disque")), depuis=moment(x.get("depuis")))
+
+
+def _place(x):
+    """La place de Proxmox, et ce qui la prend."""
+    if not isinstance(x, dict):
+        return None
+    utilise, total = _octets(x.get("utilise")), nombre(x.get("total"), 1, 1e18)
+
+    def morceau(y):
+        n = _octets(y.get("octets")) if isinstance(y, dict) else None
+        return _sans_vide(genre=dans(y.get("genre"), ("machines", "sauvegardes", "iso", "autre"), "autre"), nom=ligne(y.get("nom"), 40) or None, octets=n) if n is not None else None
+    parts = sorted(elements(x.get("parts"), morceau, 400), key=lambda y: -y["octets"])
+    # Ce qui dépasse n'est pas jeté : la somme des parts reste la place prise.
+    if len(parts) > PARTS_MAX:
+        reste = parts[PARTS_MAX - 1:]
+        parts = parts[:PARTS_MAX - 1] + [{"genre": "autre", "nom": "Autres", "octets": sum(y["octets"] for y in reste)}]
+    return {"utilise": utilise, "total": total, "parts": parts} if None not in (utilise, total) else None
+
+
+def _service(x):
+    if not isinstance(x, dict) or not ligne(x.get("nom"), 60) or not isinstance(x.get("marche"), bool):
+        return None
+    return _sans_vide(nom=ligne(x["nom"], 60), marche=x["marche"], ref=_id(x.get("ref"), REF))
+
+
+def _routeur(x):
+    if not isinstance(x, dict):
+        return None
+    mois = objet(x.get("mois"))
+    recu, envoye = _octets(mois.get("recu")), _octets(mois.get("envoye"))
+    avis = nombre(x.get("avis"), 0, 1e6)
+    return _sans_vide(nom=ligne(x.get("nom"), 40) or "OPNsense", version=ligne(x.get("version"), 60) or None, depuis=moment(x.get("depuis")), temperature=nombre(x.get("temperature"), -50, 200), cpu=_pct(x.get("cpu")), memoire=_pct(x.get("memoire")),
+                      connexions=nombre(x.get("connexions"), 0, 1e9), avis=avis if avis is not None else ligne(x.get("avis"), 160) or None, mois=_sans_vide(recu=recu, envoye=envoye, depuis=moment(mois.get("depuis"))) if None not in (recu, envoye) else None,
+                      debit=_debit(x.get("debit")), services=_liste_ou_rien(x.get("services"), _service, 60))
+
+
+def _passerelle(x):
+    if not isinstance(x, dict) or not ligne(x.get("id"), 60) or not ligne(x.get("nom"), 60):
+        return None
+    return _sans_vide(id=ligne(x["id"], 60), nom=ligne(x["nom"], 60), genre=dans(x.get("genre"), ("fibre", "mobile", "tunnel", "autre"), "autre"), etat=dans(x.get("etat"), ("on", "lent", "off", "inconnu"), "inconnu"),
+                      delai=nombre(x.get("delai"), 0, 1e5), perte=_pct(x.get("perte")), debit=_debit(x.get("debit")), secours=_bool(x.get("secours")))
+
+
+def _adguard(x):
+    if not isinstance(x, dict):
+        return None
+    protection = x.get("protection")
+    return _sans_vide(requetes=nombre(x.get("requetes"), 0, 1e12), bloquees=nombre(x.get("bloquees"), 0, 1e12), part=_pct(x.get("part")), protection=protection if isinstance(protection, bool) else None)
 
 
 def _dns_reglages(x):
@@ -210,7 +277,8 @@ def _lire(p, requete, ecrire):
             "bloques": nombre(objet(r.get("resume")).get("bloques"), 0, 1e9), "aVoir": elements(r.get("aVoir"), _voir, 30),
             "zones": elements(r.get("zones"), _zone, 40), "elements": elements(r.get("elements"), _element, 400), "tunnel": tunnel, "parefeu": elements(r.get("parefeu"), _reglage, 400),
             "schema": _schema(r.get("schema")), "conteneurs": _liste_ou_rien(r.get("conteneurs"), _conteneur, 300), "docker": elements(r.get("docker"), _docker, 20), "piles": elements(r.get("piles"), _pile, 100), "proxmox": _liste_ou_rien(r.get("proxmox"), _proxmox, 6),
-            "dnsReglages": _dns_reglages(r.get("dnsReglages")), "coupures": elements(r.get("coupures"), _coupure, 40), "nouveaux": _ids(r.get("nouveaux"), 100)}
+            "dnsReglages": _dns_reglages(r.get("dnsReglages")), "coupures": elements(r.get("coupures"), _coupure, 40), "nouveaux": _ids(r.get("nouveaux"), 100),
+            **_sans_vide(serveurs=_liste_ou_rien(r.get("serveurs"), _serveur_proxmox, 12), stockage=_place(r.get("stockage")), routeur=_routeur(r.get("routeur")), passerelles=_liste_ou_rien(r.get("passerelles"), _passerelle, 12), adguard=_adguard(r.get("adguard")))}
 
 
 def _mots(v, maxi, taille):
@@ -353,15 +421,33 @@ def _enregistrer(p, requete, ecrire):
     return {"ok": True}
 
 
-def _terminal(p, requete, ecrire):
-    """La page demande le terminal d'une machine. Le service ne lance rien et n'écrit rien dans ce terminal : il note un nom de
-    forme stricte (`Pages.ouvrir_terminal`) ; la surcouche, qui a sa propre liste de machines, l'ouvre ou l'ignore."""
-    a = arguments(requete, nom=motif(TERMINAL))
-    if "nom" not in a:
-        raise ValueError("nom")
-    r = p.ouvrir_terminal(a["nom"])
-    return {"ok": True} if not isinstance(r, dict) or r.get("ok") is True else {"ok": False, "erreur": r["erreur"] if isinstance(r.get("erreur"), str) else "erreur"}
+def _courbe(v, maxi):
+    """Une courbe `[{t, v}]` dans l'ordre du temps ; vide sans deux points au moins. Un point hors bornes est un trou."""
+    def point(x):
+        t, y = (moment(x.get("t")), nombre(x.get("v"), 0, maxi)) if isinstance(x, dict) else (None, None)
+        return {"t": t, "v": y} if None not in (t, y) else None
+    points = sorted(elements(v, point, 120), key=lambda x: x["t"])
+    return points if len(points) > 1 else None
 
 
-COMMANDES = {"homelab": _lire, "homelab_reseau": _reseau, "homelab_trafic": _trafic, "homelab_regles": _matrice, "homelab_dns": _dns, "homelab_agir": _agir, "homelab_activer": _activer, "homelab_corriger": _corriger,
-             "homelab_pause": _pause, "homelab_domaine": _domaine, "homelab_maj": _maj, "homelab_enregistrer": _enregistrer, "terminal_ouvrir": _terminal}
+def _courbes(p, requete, ecrire):
+    """Une heure : le processeur de chaque élément (`courbes`), le délai (ms) et le débit (Mbit/s) de chaque sortie (`passerelles`)."""
+    arguments(requete)
+    r = _relever(p, "/courbes")
+    lues = {i: _courbe(v, 100) for i, v in list(objet(r.get("courbes")).items())[:800] if _id(i)}
+    sorties = {i: _sans_vide(delai=_courbe(v.get("delai"), 1e5), debit=_courbe(v.get("debit"), 1e6)) for i, v in list(objet(r.get("passerelles")).items())[:24] if _id(i, SORTIE) and isinstance(v, dict)}
+    return {"ok": True, "courbes": dict([(i, c) for i, c in lues.items() if c][:400]), "passerelles": {i: x for i, x in sorties.items() if x}}
+
+
+def _aide(p, requete, ecrire):
+    """Igor à côté du terminal : une question, des procédures, un instantané (terminal.py). Aucun accès aux machines."""
+    from .. import terminal                 # (ici : terminal.py lit des formes de ce module-ci)
+    quoi = requete.get("quoi")
+    partie = terminal.PARTIES.get(quoi) if isinstance(quoi, str) else None
+    if partie is None:
+        raise ValueError("quoi")
+    return partie(p, {k: v for k, v in requete.items() if k != "quoi"}, ecrire)
+
+
+COMMANDES = {"homelab": _lire, "homelab_reseau": _reseau, "homelab_trafic": _trafic, "homelab_courbes": _courbes, "homelab_regles": _matrice, "homelab_dns": _dns, "homelab_agir": _agir, "homelab_activer": _activer, "homelab_corriger": _corriger,
+             "homelab_pause": _pause, "homelab_domaine": _domaine, "homelab_maj": _maj, "homelab_enregistrer": _enregistrer, "homelab_aide": _aide}

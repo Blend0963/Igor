@@ -13,10 +13,13 @@ import type { Role } from "../roles.js";
 import type { HaGate } from "../router.js";
 import { aideSchema, demanderAide } from "./aide.js";
 import { domaineNet, preuveDeRegle, questionDomaine, questionPause, type Pause } from "./dns.js";
+import type { Historiques } from "./courbes.js";
 import type { Lu } from "./lecture.js";
 import { MAJ_MAX, mettreAJour, preparer, questionMaj } from "./maj.js";
 import { creerProcedures, idProcedure, procedureSchema } from "./procedures.js";
 import { matriceDesRegles } from "./regles.js";
+import { passerellesDe } from "./routeur.js";
+import { entitesParElement } from "./serveurs.js";
 import { traficDe } from "./trafic.js";
 
 export type Garde = (req: Request, res: Response, geste: string, parMinute: number) => Role | undefined;
@@ -32,7 +35,7 @@ const retirerSchema = z.strictObject({ id: idProcedure });
 export interface HomelabRoutesOptions {
   outils: OutilsMaison; garde: Garde; lire: (role: Role) => Promise<Lu | undefined>;
   ha: Pick<HaGate, "call" | "states">; ask?: HaAsk; bodyOf: (req: Request) => unknown; log: (l: string) => void; now: () => number;
-  pause: Pause; peutSuspendre: (domaine: string, service: string) => Promise<boolean>;
+  historiques: Historiques; pause: Pause; peutSuspendre: (domaine: string, service: string) => Promise<boolean>;
   dataDir?: string; aide?: OneShot; cleLien?: () => string | undefined; dormir?: (ms: number) => Promise<void>;
 }
 
@@ -61,6 +64,7 @@ export function homelabRoutes(router: Router, options: HomelabRoutesOptions): vo
   const noter = (req: Request, quoi: string): void => { const { device, role } = o.qui(req); options.log(`[app] ${device.id} (${role.name}): homelab, ${quoi}`); };
 
   lecture("trafic", (l) => traficDe(l, options.ask, options.now()));
+  lecture("courbes", (l) => options.historiques.courbes({ m: l.m, par: entitesParElement(l, l.elementDe), passerelles: passerellesDe(l, l.m), d: l }));
   lecture("regles", (l) => matriceDesRegles(l.m, l.s));
 
   poster(deux("pause"), "homelab action", ACTIONS, pauseSchema, async ({ minutes, confirme }, role, req, res) => {

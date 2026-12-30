@@ -103,7 +103,7 @@ cd bureau && bash nixos/essai-fenetre.sh                           # le raccourc
 Le dossier `bureau/surcouche/` est le bureau visible : la barre, le volet d'Igor, les réglages rapides, le lanceur, les notifications. Le module le copie dans le magasin Nix (sans son banc d'essai) et fournit la commande **`igor-surcouche`** :
 
 - `igor-surcouche` (sans rien) lance Quickshell sur ce dossier ; Hyprland l'appelle au démarrage du bureau. Les outils que la surcouche appelle sont mis sur son chemin (`quickshell`, `brightnessctl`, `nmcli`, `systemctl`, `loginctl`) ; la batterie, les profils d'énergie, le réseau et le Bluetooth lui parviennent par les services du système, que le module allume ; les polices Barlow et Rubik sont installées.
-- `igor-surcouche <geste>` lui demande un geste, c'est-à-dire `quickshell ipc call igor <geste>`. Les gestes : `parler`, `volet`, `lanceur`, `machines`, `terminal`, `concentration`, `telephone`, `reglages`, `aide`, `ecran`, `fermer`, pour les touches `sonPlus`, `sonMoins`, `muet`, `lumierePlus`, `lumiereMoins`, et pour la voix `microAppui` et `microRelache` (F12), `voixDebut` et `voixFin` (Super + I enfoncé, puis relâché). La commande n'accepte que ces mots.
+- `igor-surcouche <geste>` lui demande un geste, c'est-à-dire `quickshell ipc call igor <geste>`. Les gestes : `parler`, `volet`, `lanceur`, `machines`, `concentration`, `telephone`, `reglages`, `aide`, `ecran`, `fermer`, pour les touches `sonPlus`, `sonMoins`, `muet`, `lumierePlus`, `lumiereMoins`, et pour la voix `microAppui` et `microRelache` (F12), `voixDebut` et `voixFin` (Super + I enfoncé, puis relâché). La commande n'accepte que ces mots.
 
 Les raccourcis de Hyprland n'appellent que cette commande. **À la construction, le module vérifie que chaque geste demandé par un raccourci existe dans la surcouche** (il lit `surcouche/Commandes.qml`) : sinon la construction s'arrête avec un message. Les touches de son et de luminosité passent par la surcouche pour que son indicateur apparaisse ; **si elle ne répond pas, la commande règle le son ou l'écran elle-même** (`wpctl`, `brightnessctl`).
 
@@ -113,24 +113,25 @@ Le flou de Hyprland est demandé calque par calque, par leur nom : `igor-notific
 
 Sans surcouche (`igor.bureau.surcouche = null;`), le bureau marche quand même : un lanceur et des notifications de secours prennent la place.
 
-### Le terminal des machines (`igor_poste/`, `surcouche/terminal/`)
+### Les terminaux des machines (`igor_poste/`, `fenetre/`)
 
-**Super + Maj + Entrée** ouvre l'espace « Terminal » : un onglet par machine de la maison (et « Local »), les fichiers dessous, Igor à côté. La page Homelab y mène aussi, par le nom de la machine. Le terminal est un vrai `foot` avec `tmux` et `ssh`, jamais une page web ; la surcouche dessine autour.
+**Super + Maj + Entrée** ouvre la fenêtre « Homelab » sur son terminal (`igor-fenetre homelab --terminal`) : un onglet par machine de la maison (et « Local »), les fichiers dessous, Igor à côté. La colonne des pages et le lanceur y mènent aussi. Le terminal est un vrai composant de Qt (QTermWidget, le moteur de Konsole : `fenetre/terminal/`), branché sur un vrai `tmux` et un vrai `ssh`. Il est posé au-dessus de la page, qui n'en voit et n'y écrit pas un octet.
+
+Les terminaux sont allumés d'office avec le bureau ; `igor.poste.enable = false;` les éteint (la fenêtre reste, sans terminal).
 
 ```nix
 igor.poste = {
-  enable = true;
   machines = [
     { nom = "serveur-1"; titre = "Serveur 1"; adresse = "serveur-1.exemple"; utilisateur = "admin"; }
     { nom = "pare-feu"; adresse = "pare-feu.exemple"; utilisateur = "admin"; genre = "freebsd"; }               # OPNsense
-    { nom = "vm-exemple"; adresse = "vm.exemple"; utilisateur = "moi"; port = 2222; cle = "~/.ssh/id_ed25519"; }
+    { nom = "vm-exemple"; adresse = "vm.exemple"; utilisateur = "moi"; port = 2222; cle = "~/.ssh/id_ed25519"; web = { port = 8443; }; }
   ];
 };
 ```
 
-`nom` est celui de la page Homelab : minuscules sans accents, chiffres, tirets. **Une machine s'ajoute aussi à l'écran** (« + », ou la page Homelab quand la machine n'est pas encore connue) : elle va dans `~/.config/igor/poste/machines.json` et se modifie ou se retire à l'écran. Celles de la configuration NixOS ne s'y modifient pas et l'emportent à nom égal.
+`nom` est celui de la page Homelab : minuscules sans accents, chiffres, tirets. `web` : le port de sa page web, ouverte dans votre navigateur (`https = false;` si elle n'est pas chiffrée). `igor` : l'identifiant de la machine chez Igor, s'il ne la reconnaît ni à son nom ni à son adresse. **Une machine s'ajoute aussi à l'écran** (« + », ou « Configuration ») : elle va dans `~/.config/igor/poste/machines.json` et se modifie ou se retire à l'écran. Celles de la configuration NixOS ne s'y modifient pas et l'emportent à nom égal.
 
-**La clé SSH.** `ssh-keygen -t ed25519`, avec une phrase secrète ; un agent (`programs.ssh.startAgent = true;`) évite de la retaper. À la première connexion, la surcouche montre l'empreinte présentée par la machine : à comparer avec celle que donne, sur la machine elle-même, `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`, puis à accepter (ou bien `cleHote` dans la configuration). Si la machine n'admet pas encore votre clé, « Installer la clé » écrit `ssh-copy-id …` dans « Local » : vous le relisez et l'envoyez. **OPNsense** : la clé se colle dans son interface (Système, Accès, Utilisateurs), qui réécrit le fichier des clés admises.
+**La clé SSH.** `ssh-keygen -t ed25519`, avec une phrase secrète ; un agent (`programs.ssh.startAgent = true;`) évite de la retaper. « Vérifier la connexion » essaie l'adresse, le port, l'empreinte, la clé et le suivi, et dit ce qui manque. À la première connexion, la fenêtre montre l'empreinte présentée par la machine : à comparer avec celle que donne, sur la machine elle-même, `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`, puis à accepter (ou bien `cleHote` dans la configuration). Si la machine n'admet pas encore votre clé, « Installer la clé » écrit `ssh-copy-id …` dans « Local » : vous le relisez et l'envoyez. **OPNsense** : la clé se colle dans son interface (Système, Accès, Utilisateurs), qui réécrit le fichier des clés admises.
 
 **Suivre `cd`.** Avec bash, sans rien écrire sur la machine. zsh et csh (OPNsense) ne lisent leurs réglages que d'un fichier ; à ajouter soi-même, à la fin de `~/.zshrc` :
 
@@ -153,11 +154,17 @@ endif
 
 Sans suivi : les fichiers partent du dossier personnel (« Dossier non suivi »), et ni « Écrire » ni les gestes du dossier ne marchent, faute de savoir si l'invite est libre ; la commande se copie.
 
-**Ce qui est tenu séparé.** `igor-poste` est un service de votre session, sans lien avec le site ; sa prise n'écoute que le programme de la surcouche. Le service d'Igor ne voit ni cette prise, ni vos clés, ni les agents SSH, ni la liste des machines. Une sortie ne va à Igor que par « Joindre la sortie », montrée telle qu'elle partira, secrets reconnus masqués (un secret d'une forme inconnue ne l'est pas : relisez). « Écrire » pose la commande à l'invite ; c'est vous qui appuyez sur Entrée.
+**Ce qui est tenu séparé.** `igor-poste` est un service de votre session, sans lien avec le site ; sa prise (`igor-poste/fenetre/prise`) n'écoute que la fenêtre « Homelab » (même compte, même programme, même ligne de commande). Cette fenêtre est enfermée comme les autres : ni réseau, ni dossier personnel, ni clés, ni `tmux` ; c'est `igor-poste`, dehors, qui lance `ssh`. Ce qui change quelque chose (ouvrir, écrire, supprimer, enregistrer) demande en plus un vrai geste récent dans la fenêtre. Le service d'Igor ne voit ni cette prise, ni vos clés, ni les agents SSH, ni la liste des machines. Une sortie ne va à Igor que par « Joindre la sortie », montrée telle qu'elle partira, secrets reconnus masqués (un secret d'une forme inconnue ne l'est pas : relisez). « Écrire » pose la commande à l'invite ; c'est vous qui appuyez sur Entrée.
 
-**Les limites, franchement.** Ce que vous tapez vous-même n'est ni lu d'avance ni retenu : la question avant une commande risquée ne vaut que pour les boutons et les propositions d'Igor. « Local » est un terminal ordinaire, avec tous les droits de votre compte. Un programme hostile déjà lancé sous votre compte peut se servir de vos clés sans passer par ici, et se faire passer pour la surcouche. « Igor n'a aucun accès » tient contre une erreur ou une page piégée, pas contre un service `igor-bureau` entièrement détourné : il garde le bus de la session et la prise de Hyprland, par lesquels on peut lancer un programme. Une sortie dont le shell ne dit pas la commande (répétée, précédée d'une espace, csh) ne part à Igor qu'avec un accord de plus. Après un redémarrage du service, les terminaux restent, mais l'état de l'invite n'est su qu'à la ligne suivante.
+**Entrée et le collage.** Après que la fenêtre a écrit une commande, ou donné le clavier au terminal, Entrée attend 0,7 s (un clic dans le terminal la rend aussitôt) : une touche déjà en route n'envoie rien. Le terminal ne se montre pas et ne prend pas le clavier sous 400 × 120 pixels. Coller plusieurs lignes demande « Coller 3 lignes ? » quand le programme en vue les exécuterait une à une (tcsh, `cat`…) ; bash et zsh les reçoivent en un bloc, sans question.
 
-**Essayé** avec un vrai `sshd` local, `tmux`, `foot` et la vraie surcouche (`tests/test_poste_reel.py`, `surcouche/banc/essai-terminal.py`), avec bash, zsh et tcsh. **Non essayé** : une vraie machine OPNsense, le placement par un Hyprland affiché (sa configuration est acceptée par `--verify-config`), un agent SSH, le choix d'un fichier à envoyer dans sa fenêtre.
+**Un fichier confidentiel** (clé privée, `.env`, `secrets.yaml`…) n'a pas d'aperçu ; « Ouvrir » le montre dans le terminal, que la page ne voit pas. On le reconnaît à son vrai nom, ou à une clé privée dans son contenu : un secret rangé dans un fichier au nom ordinaire s'aperçoit comme le reste.
+
+**Si le service d'Igor s'arrête**, les terminaux restent, tant qu'`igor-poste` voit l'écran déverrouillé (il cherche `hyprlock`). Sans l'un ni l'autre, la fenêtre se vide et le dit : « Service d'Igor arrêté ».
+
+**Les limites, franchement.** Une page détournée peut profiter d'un clic donné pour autre chose : une ou deux lignes écrites à l'invite, jamais envoyées par elle, ou un onglet ouvert. C'est votre Entrée qui envoie : relisez la ligne. Ce que vous tapez vous-même n'est ni lu d'avance ni retenu : la question avant une commande risquée ne vaut que pour les boutons et les propositions d'Igor. « Local » est un terminal ordinaire, avec tous les droits de votre compte. Un programme hostile déjà lancé sous votre compte peut se servir de vos clés sans passer par ici, et se faire passer pour la fenêtre. Qui prendrait la main sur tout le programme de la fenêtre (pas seulement sur sa page) pourrait écrire dans vos terminaux. « Igor n'a aucun accès » tient contre une erreur ou une page piégée, pas contre un service `igor-bureau` entièrement détourné : il garde le bus de la session et la prise de Hyprland, par lesquels on peut lancer un programme. Une sortie dont le shell ne dit pas la commande (répétée, précédée d'une espace, csh) ne part à Igor qu'avec un accord de plus. Après un redémarrage du service, les terminaux restent, mais l'état de l'invite n'est su qu'à la ligne suivante.
+
+**Essayé** avec un vrai `sshd` local et `tmux`, avec bash, zsh et tcsh (`tests/test_poste_reel.py`) ; et la vraie fenêtre dans sa vraie cloison, sur un écran sans matériel (`fenetre/banc/banc-homelab.sh` : frappe, collage, plein écran, volet, verrouillage, redémarrage du service, service d'Igor muet, page hostile). **Non essayé** : une vraie machine OPNsense, une adresse IPv6, un agent SSH, un Hyprland affiché (sa configuration est acceptée par `--verify-config`), le choix d'un fichier à envoyer dans sa fenêtre.
 
 ### Sur une autre distribution
 

@@ -8,6 +8,7 @@ import type { Role } from "../roles.js";
 import { cite, commandesDe, MUET, RELANCES, type Commande, type Droits } from "./commandes.js";
 import { conteneursDe, indexer, type Conteneurs } from "./conteneurs.js";
 import type { Nouveaux } from "./nouveaux.js";
+import { relancesDe } from "./routeur.js";
 import { reglagesDns, type ReglagesDns } from "./dns.js";
 
 const REGLAGES_MAX = 400;
@@ -23,6 +24,8 @@ export interface Lu extends Droits {
   /** L'élément qui porte cet identifiant, un de ses alias ou un élément qu'une correction lui confond. */
   elementDe: (id: string) => ElementModele | undefined;
   nouveaux: Nouveaux;
+  /** « Relancer » de chaque service du routeur. */
+  relances: Commande[];
   /** Toutes les commandes que la page a pu recevoir. */
   commandes: Commande[];
 }
@@ -31,6 +34,8 @@ export interface LectureOptions {
   interdites?: () => ReadonlySet<string>;
   reach: (role: Role) => Promise<DeviceReach>;
   now?: () => number;
+  /** Home Assistant a-t-il cette action ? */
+  connait?: (domaine: string, service: string) => Promise<boolean>;
 }
 
 const nu = (x: string): string => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -75,10 +80,11 @@ export async function lireHomelab(o: LectureOptions, role: Role): Promise<Lu | u
   const droits: Droits = { s, reach, interdites };
   const docker = conteneursDe({ ...droits, elementDe: (a) => parId.get(empreinteId("h", `ha:${a}`)), commandesDe: (id) => parElement.get(id) ?? [], now: (o.now ?? Date.now)() });
   const dns = reglagesDns(droits);
+  const relances = relancesDe(droits), relancer = relances.length > 0 && (await o.connait?.("opnsense", "restart_service")) === true ? relances : [];
   return {
-    ...droits, m, corrections: c.corrections, nouveaux: machines.nouveaux, parElement, parefeu, ...(tunnel ? { tunnel } : {}), docker, dns, memes, elementDe: (id) => parId.get(id),
+    ...droits, m, corrections: c.corrections, nouveaux: machines.nouveaux, parElement, parefeu, relances: relancer, ...(tunnel ? { tunnel } : {}), docker, dns, memes, elementDe: (id) => parId.get(id),
     coupures: [...coupes].flatMap(([zone, commande]) => (commande ? [{ zone, commande }] : [])),
-    commandes: [...parefeu, ...(tunnel ? [tunnel] : []), ...docker.commandes, ...(dns ? dns.commandes : []), ...[...parElement.values()].flat()],
+    commandes: [...parefeu, ...relancer, ...(tunnel ? [tunnel] : []), ...docker.commandes, ...(dns ? dns.commandes : []), ...[...parElement.values()].flat()],
   };
 }
 

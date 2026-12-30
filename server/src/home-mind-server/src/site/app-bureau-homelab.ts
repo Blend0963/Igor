@@ -3,7 +3,9 @@
  * DNS de la maison, et leurs commandes. Le modèle est celui de la page Machines du mur (mur/machines-modele.ts), avec
  * les mêmes corrections.
  *
- *   GET  /bureau/homelab                 → { sources, resume, aVoir, zones, elements, tunnel, parefeu }
+ *   GET  /bureau/homelab                 → { sources, resume, aVoir, zones, elements, tunnel, parefeu, serveurs, stockage,
+ *                                            routeur, passerelles, adguard, … } (homelab/serveurs.ts, homelab/routeur.ts)
+ *   GET  /bureau/homelab/courbes         → { courbes: { <élément>: [{t, v}] }, passerelles } (homelab/courbes.ts)
  *   GET  /bureau/homelab/reseau          → { etat, bavards, echanges, refuses, regles, notes }
  *   GET  /bureau/homelab/dns?q=&bloquees=1 → { requetes, resume: { total, bloquees, cache, clients, domaines } }
  *   POST /bureau/homelab/action          { ref, sens?: "on"|"off", confirme? }   → { ok }
@@ -43,12 +45,15 @@ import { connaitService, memoirePause, montrerDns } from "./homelab/dns.js";
 import { eteintes, infos, lireHomelab, type Lu } from "./homelab/lecture.js";
 import { sourceDe } from "./homelab/nouveaux.js";
 import { proxmoxDe } from "./homelab/proxmox.js";
+import { creerHistoriques } from "./homelab/courbes.js";
+import { adguardDe, passerellesDe, routeurDe, zonesDe } from "./homelab/routeur.js";
+import { entitesParElement, mesuresDe, serveursDe, stockageDe } from "./homelab/serveurs.js";
 import { homelabRoutes, type Garde } from "./homelab/routes.js";
 export { commandesDe, gesteDe } from "./homelab/commandes.js";
 
 export const HOMELAB_PAR_MINUTE = 60;
 export const ACTIONS_PAR_MINUTE = 20;
-const DNS_LUES = 400, DNS_RENDUES = 200, LIGNES = 150, DELAI_MS = 15_000;
+const DNS_LUES = 400, DNS_RENDUES = 200, LIGNES = 150, DELAI_MS = 15_000, HISTORIQUE_MS = 3_000;
 const MAUVAIS = { error: "bad request" }, PANNE = { error: "unavailable" }, REFUS = { error: "not allowed" };
 
 const ref = z.string().regex(/^c_[0-9a-f]{12}$/), idElement = z.string().regex(/^[hra]_[a-z0-9]{6,16}$/), jeton = z.string().regex(JETON).optional();
@@ -93,8 +98,13 @@ export function appBureauHomelabRoutes(router: Router, options: AppBureauHomelab
   };
 
   const now = options.now ?? Date.now;
-  const lire = (role: Role): Promise<Lu | undefined> => lireHomelab({ ...options, now }, role);
-  const pause = memoirePause(options.dataDir, now), peutSuspendre = connaitService(options.ask, now);
+  const pause = memoirePause(options.dataDir, now), peutSuspendre = connaitService(options.ask, now), historiques = creerHistoriques(options.ask, now);
+  const lire = (role: Role): Promise<Lu | undefined> => lireHomelab({ ...options, now, connait: peutSuspendre }, role);
+  /** Un complément venu de l'historique : en retard ou refusé, il manque, et la page s'affiche quand même. */
+  const siTot = async <T>(p: Promise<T>): Promise<T | undefined> => {
+    let m: NodeJS.Timeout | undefined;
+    try { return await Promise.race([p, new Promise<undefined>((ok) => { m = setTimeout(() => ok(undefined), HISTORIQUE_MS); })]); } catch { return undefined; } finally { clearTimeout(m); }
+  };
 
   /** La porte `/homelab` : le téléphone du propriétaire d'Igor (son appareil personnel), et lui seul. Ni mur, ni voiture, ni invité. */
   const telephoneDuProprietaire = (req: Request, res: Response): boolean => {
@@ -118,17 +128,21 @@ export function appBureauHomelabRoutes(router: Router, options: AppBureauHomelab
       if (!l) { res.status(503).json(PANNE); return; }
       const neufs = l.nouveaux.lire(l.m, l.corrections, sourceDe(l)), dns = l.dns;
       const possible = !!dns?.protection && l.reach.mayCall("adguard.pause_protection", []) && await peutSuspendre("adguard", "pause_protection");
+      const schema = schemaReseau(l.m, l.s, (id) => l.reach.mayRead(id)) ?? null, par = entitesParElement(l, l.elementDe), passerelles = passerellesDe(l, l.m), source = { m: l.m, par, passerelles, d: l };
+      const [debits, mois] = await Promise.all([siTot(historiques.debits(source)), siTot(historiques.mois(source))]);
+      const proxmox = proxmoxDe(l, (a) => l.elementDe(empreinteId("h", `ha:${a}`)));
       res.json({
-        schema: schemaReseau(l.m, l.s, (id) => l.reach.mayRead(id)) ?? null,
-        sources: l.m.sources, resume: l.m.resume, aVoir: aVoirDe(l.m, l, l.docker, neufs), zones: l.m.zones,
+        schema,
+        sources: l.m.sources, resume: l.m.resume, aVoir: aVoirDe(l.m, l, l.docker, neufs), zones: zonesDe(l, l.m, l.coupures, passerelles),
+        serveurs: serveursDe(l, l.m, par), stockage: stockageDe(proxmox), routeur: routeurDe(l, l.m, l.relances, mois, schema?.routeur?.debit), passerelles: passerelles.map((p) => p.vue), adguard: adguardDe(l),
         // Aucun identifiant de Home Assistant ne va au PC : les valeurs sont lues ici, les commandes sont des références.
         elements: l.m.elements.map((e) => {
-          const { entites: _e, noeuds: _n, alias: _a, origine: _o, ...reste } = e, dormantes = eteintes(l, e.id).length;
-          return { ...reste, infos: infos(l, e), actions: (l.parElement.get(e.id) ?? []).map(montrer), ...(dormantes ? { dormantes } : {}) };
+          const { entites: _e, noeuds: _n, alias: _a, origine: _o, ...reste } = e, dormantes = eteintes(l, e.id).length, debit = debits?.get(e.id);
+          return { ...reste, ...mesuresDe(l, e, par.get(e.id)), ...(debit ? { debit } : {}), infos: infos(l, e), actions: (l.parElement.get(e.id) ?? []).map(montrer), ...(dormantes ? { dormantes } : {}) };
         }),
         tunnel: l.tunnel ? { ref: l.tunnel.ref, nom: l.tunnel.nom, encours: l.tunnel.encours, quand: l.tunnel.quand } : null,
         conteneurs: l.docker.conteneurs, docker: l.docker.docker, piles: l.docker.piles,
-        proxmox: proxmoxDe(l, (a) => l.elementDe(empreinteId("h", `ha:${a}`))),
+        proxmox,
         dnsReglages: dns ? montrerDns(dns, possible, pause.jusqua(dns.protection)) : null,
         coupures: l.coupures.map((c) => ({ zone: c.zone, action: montrer(c.commande) })), nouveaux: neufs,
         parefeu: l.parefeu.map((c) => ({ ref: c.ref, nom: c.nom, groupe: c.groupe, actif: c.actif })),
@@ -206,6 +220,15 @@ export function appBureauHomelabRoutes(router: Router, options: AppBureauHomelab
       const c = l.commandes.find((x) => x.ref === corps.data.ref);
       if (!c) { res.status(404).json({ error: "inconnue" }); return; }
       if ((c.genre === "bascule") !== (sens !== undefined)) { res.status(400).json(MAUVAIS); return; }
+      if (c.relance) {
+        if (!l.reach.mayCall("opnsense.restart_service", [c.entite])) { options.log(`[app] ${device.id} (${role.name}): REFUSÉ, homelab`); res.status(403).json(REFUS); return; }
+        if (!o.confirme(req, res, `homelab ${c.ref} relancer`, c.question.press ?? "", corps.data.confirme)) return;
+        // L'entité désigne le routeur, en texte : l'action refuse une liste ; le service est celui que l'intégration nomme elle-même.
+        await options.ha.call("opnsense", "restart_service", [], { ...c.relance, entity_id: c.entite });
+        options.log(`[app] ${device.id} (${role.name}): homelab, un service du routeur relancé (${c.entite})`);
+        res.json({ ok: true });
+        return;
+      }
       const d = domaineDe(c.entite), nom = sens ? `turn_${sens}` : d === "script" || d === "scene" ? "turn_on" : "press";
       if (!l.reach.mayCall(`${d}.${nom}`, [c.entite]) || await desarmerait({ service: `${d}.${nom}`, ids: [c.entite] }, () => options.ha.states())) {
         options.log(`[app] ${device.id} (${role.name}): REFUSÉ, homelab`);
@@ -249,7 +272,7 @@ export function appBureauHomelabRoutes(router: Router, options: AppBureauHomelab
     }
   });
 
-  homelabRoutes(router, { ...options, outils: o, now, garde, lire, pause, peutSuspendre });
+  homelabRoutes(router, { ...options, outils: o, now, garde, lire, pause, peutSuspendre, historiques });
 
   router.post(["/bureau/homelab/corriger", "/homelab/corriger"], async (req: Request, res: Response) => {
     const role = garde(req, res, "homelab action", ACTIONS_PAR_MINUTE);

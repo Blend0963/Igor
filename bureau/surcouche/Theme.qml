@@ -54,7 +54,6 @@ Singleton {
     // ----- polices -----
     readonly property string police: "Barlow"
     readonly property string chiffres: "Rubik"
-    readonly property string mono: "Noto Sans Mono"      // une commande, une sortie : la police du terminal (nixos/habillage.nix)
 
     // ----- la marque -----
     // « IGOR » à côté de l'œil, écrit comme au mur et sur l'autoradio : Barlow, graisse 500, en capitales, lettres

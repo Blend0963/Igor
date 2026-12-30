@@ -41,6 +41,20 @@ def test_rien_d_autre_ne_passe_la_prise_des_pages(tmp_path, commande):
     assert b.parti() == [] and b.site.appels == []
 
 
+def test_la_fenetre_homelab_et_celle_des_pages_s_ouvrent_l_une_l_autre(tmp_path):
+    b = Banc(tmp_path)
+    b.temps = 10
+    assert b.c("fils", "ouvrir_page", vers="homelab") == {"ok": True}
+    for n, page in enumerate(["maison", "explorer", *(p for p in PAGES if p != "homelab")]):
+        b.temps = 20 + 10 * n
+        assert b.c("homelab", "ouvrir_page", vers=page) == {"ok": True}, page
+    b.temps = 900
+    for page, vers in (("homelab", "homelab"), ("homelab", "terminal"), ("fils", "notes")):
+        assert b.c(page, "ouvrir_page", vers=vers)["ok"] is False
+    # La page « Homelab » n'est plus servie par la prise des pages, pas même pour ouvrir.
+    assert b.bureau.commander_pages({"commande": "ouvrir_page", "page": "homelab", "vers": "maison"}, None) == {"ok": False, "erreur": "requete_invalide"}
+
+
 def test_session_est_servie_a_l_hote_sans_page(tmp_path):
     assert Banc(tmp_path).bureau.commander_pages({"commande": "session"}, lambda o: None) == {"ok": True, "presence": "actif"}
 

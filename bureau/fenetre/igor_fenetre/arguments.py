@@ -3,6 +3,7 @@
     igor-fenetre maison [--piece N]                   N : 1 à 9, le RANG d'une pièce, jamais son nom
     igor-fenetre pages [--page NOM] [--fil UUID]      NOM : une page de la table ; UUID : un fil (ouvre la page « fils »)
     igor-fenetre explorer                             aucun lieu ne passe par ici
+    igor-fenetre homelab [--terminal]                 --terminal : sur l'onglet du terminal ; aucune machine ne passe par ici
 
 Rien d'autre : aucune option de Qt ni de Chromium ne passe par la ligne de commande. L'hôte refuse de démarrer en
 administrateur (Chromium y coupe son bac à sable) et refuse tout environnement qui couperait ce bac, ouvrirait un port
@@ -31,18 +32,20 @@ def lire(argv) -> int | None:
     raise Refus("usage : igor-fenetre maison [--piece N]   (N : de 1 à 9)")
 
 
-USAGE = "usage : igor-fenetre maison [--piece N] | igor-fenetre pages [--page NOM] [--fil UUID] | igor-fenetre explorer"
+USAGE = "usage : igor-fenetre maison [--piece N] | igor-fenetre pages [--page NOM] [--fil UUID] | igor-fenetre explorer | igor-fenetre homelab [--terminal]"
 UUID = re.compile(r"\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\Z")
 
 
 def lire_tout(argv, pages=()) -> tuple:
-    """`("maison", rang ou None)` ou `("pages", nom ou None, fil ou None)` ou `("explorer",)`. `pages` : les noms de la table (ceux qui
+    """`("maison", rang ou None)` ou `("pages", nom ou None, fil ou None)` ou `("explorer",)` ou `("homelab", terminal ?)`. `pages` : les noms de la table (ceux qui
     ont un document). Tout autre argument : `Refus`. Un fil ne va qu'avec la page « fils »."""
     argv = list(argv)
     if argv[:1] == ["maison"]:
         return ("maison", lire(argv))
     if argv == ["explorer"]:
         return ("explorer",)
+    if argv in (["homelab"], ["homelab", "--terminal"]):
+        return ("homelab", len(argv) == 2)
     if argv[:1] != ["pages"] or len(argv) not in (1, 3, 5):
         raise Refus(USAGE)
     page = fil = None

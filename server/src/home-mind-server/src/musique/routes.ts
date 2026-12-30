@@ -13,7 +13,8 @@
  *   GET  /pochette             ?lecteur=&v= → l'image de ce qui joue (relayée : jamais son adresse)
  *   GET  /image/:id            une image de la bibliothèque ou d'une recherche (identifiant du relais)
  *   GET  /chercher             ?q= → {titres, albums, artistes, playlists, radios} (images en identifiants)
- *   GET  /bibliotheque         ?type=playlist|album|artist|track|radio&favori=1&q= → {elements}
+ *   GET  /bibliotheque         ?type=playlist|album|artist|track|radio&favori=1&recents=1&q= → {elements}
+ *   GET  /contenu              ?lecteur=&uri=&type=playlist|album|artist → {titre, elements} (titres, ou albums d'un artiste)
  *   POST /commande             {lecteur?, commande, valeur?} → {etat}
  *   POST /jouer                {lecteur?, uri? | recherche?, type?, mode?: play|next|add|replace, radio?} → {ok}
  *   POST /groupe               {lecteur, avec: [lecteurs], action: joindre|quitter} → {ok}
@@ -27,7 +28,7 @@
  */
 import { json, Router, type Request, type RequestHandler, type Response } from "express";
 import { z } from "zod";
-import { ErreurMusique, LECTEUR, TYPES_MEDIA, type ElementMusique, type MusicAssistant, type PorteHaMusique, type ResultatsRecherche } from "./ma.js";
+import { ErreurMusique, LECTEUR, TYPES_MEDIA, TYPES_OUVRABLES, type ElementMusique, type MusicAssistant, type PorteHaMusique, type ResultatsRecherche } from "./ma.js";
 import { COMMANDES, adressePochette, etatDuLecteur, sansDoublons, versionPochette, type Lecteur } from "./lecteur.js";
 import type { RelaisImages } from "../site/lecture/images.js";
 import type { EtatHa } from "../pieces/resolveurs.js";
@@ -222,10 +223,28 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
     const type = typeof req.query.type === "string" && (TYPES_MEDIA as readonly string[]).includes(req.query.type) ? (req.query.type as (typeof TYPES_MEDIA)[number]) : "playlist";
     const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
     try {
-      const elements = await deps.ma.bibliotheque(type, { favori: req.query.favori === "1", ...(q ? { recherche: q } : {}), limite: 30 });
+      const elements = await deps.ma.bibliotheque(type, { favori: req.query.favori === "1", ...(q ? { recherche: q } : {}), ...(req.query.recents === "1" ? { ordre: "last_played_desc" } : {}), limite: 30 });
       const vus = elements.map((e) => pourEcran(e, deps.images));
       deps.images.preparer(vus.map((e) => e.image));
-      res.json({ type, elements: vus });
+      // Dit que le tri a bien eu lieu : une application ne montre « Écoutés récemment » qu'à cette condition.
+      res.json({ type, ...(req.query.recents === "1" ? { recents: true } : {}), elements: vus });
+    } catch (e) { echec(res, e); }
+  });
+
+  router.get(`${prefixe}/contenu`, async (req, res) => {
+    if (!passer(req, res, false)) return;
+    const uri = typeof req.query.uri === "string" && req.query.uri.length <= 300 && uriMusique(req.query.uri) ? req.query.uri : undefined;
+    const type = TYPES_OUVRABLES.find((t) => t === req.query.type);
+    if (!uri || !type || uri.split("://")[1].split("/")[0].toLowerCase() !== type) return erreur(res, 400, "requete");
+    try {
+      const lecteur = await leLecteur(req, req.query.lecteur);
+      if (!lecteur) return erreur(res, 503, "non_reglee");
+      const c = await deps.ma.contenu(lecteur, uri, type);
+      if (!c) return erreur(res, 404, "introuvable");
+      // Le même tri que pour jouer : un élément qu'Igor ne saurait pas jouer n'est pas montré.
+      const vus = c.elements.filter((e) => uriMusique(e.uri)).map((e) => pourEcran(e, deps.images));
+      deps.images.preparer(vus.slice(0, 30).map((e) => e.image));
+      res.json({ titre: c.titre, elements: vus });
     } catch (e) { echec(res, e); }
   });
 

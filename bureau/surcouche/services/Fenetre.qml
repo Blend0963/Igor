@@ -40,8 +40,6 @@ Singleton {
     property double _derniere: 0
     function demandee(ouvrir) {
         if (Theme.demo) return;
-        const machine = Regles.terminalDemande(ouvrir, _derniere, Date.now());
-        if (machine !== "") { _derniere = ouvrir.a; Poste.demander(machine); return; }
         const c = Regles.demandee(ouvrir, _derniere, Date.now());
         if (!c) return;
         _derniere = ouvrir.a;
@@ -56,5 +54,8 @@ Singleton {
     }
     function repondExplorer(texte) { return carte && Regles.repondExplorer(texte); }
     function explorer() { if (Theme.demo) return; Quickshell.execDetached(Regles.commandeExplorer()); }
+    // La fenêtre « Homelab », sur son terminal : une commande fixe, sans nom de machine.
+    function repondTerminal(texte) { return presente && Regles.repondTerminal(texte); }
+    function terminal() { if (Theme.demo) return; Quickshell.execDetached(Regles.commandeHomelab(true)); }
     function pages(nom, fil) { if (Theme.demo) return; Quickshell.execDetached(Regles.commandePages(nom, fil)); }
 }

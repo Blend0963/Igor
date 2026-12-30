@@ -20,6 +20,11 @@
 # que là, écran ouvert. Le programme de la carte (mapbox-gl) est pris ici, haché, et embarqué ; il n'est pas dans le dépôt.
 # Mapbox voit les zones regardées et l'adresse Internet du PC, comme avec le téléphone.
 #
+# LA FENÊTRE « HOMELAB » (Super + Maj + Entrée sur son terminal, la colonne, ou le lanceur) : la même commande,
+# « igor-fenetre homelab ». Du service, elle ne voit que SA prise ; et, seule, celle du service des terminaux
+# (nixos/poste.nix). Son terminal est un vrai composant de Qt (QTermWidget, fenetre/terminal/), posé sur la page : la
+# page n'en voit ni n'en écrit un octet. Elle n'a pas de réseau : c'est igor-poste, dehors, qui lance ssh.
+#
 # LA QUESTION DU SERVICE (« igor-question ») : supprimer un fil et tout effacer la mémoire ne se confirment PAS dans
 # la fenêtre « Igor ». C'est le service d'Igor qui pose la question, en lançant lui-même ce petit programme (une
 # boîte de dialogue Qt, sans moteur web), HORS de la cloison de la fenêtre : ni la page ni son hôte ne peuvent y
@@ -62,8 +67,10 @@ let
   '';
 
   python = pkgs.python3.withPackages (p: [ p.pyside6 ]);
-  # Les polices de la page : Barlow et Rubik, plus Noto pour les signes qu'elles n'ont pas. Rien d'autre n'est lu.
-  polices = pkgs.makeFontsConf { fontDirectories = [ pkgs.barlow pkgs.rubik pkgs.noto-fonts ]; };
+  # Le composant du terminal, compilé avec la même Qt que PySide6.
+  terminal = pkgs.callPackage ../fenetre/terminal/paquet.nix { };
+  # Les polices de la page : Barlow et Rubik, JetBrains Mono (le terminal), plus Noto pour les signes qu'elles n'ont pas. Rien d'autre n'est lu.
+  polices = pkgs.makeFontsConf { fontDirectories = [ pkgs.barlow pkgs.rubik pkgs.jetbrains-mono pkgs.noto-fonts ]; };
 
   gabarit = builtins.readFile ../fenetre/igor-fenetre.sh;
   commande = pkgs.writeTextFile {
@@ -71,8 +78,8 @@ let
     executable = true;
     destination = "/bin/igor-fenetre";
     text = builtins.replaceStrings
-      [ "#!/bin/sh" "@chemin@" "@bwrap@" "@python@" "@paquet@" "@page@" "@polices@" "@mapbox@" " @plus@" ]
-      [ "#!${pkgs.runtimeShell}" "${pkgs.coreutils}/bin" (lib.getExe pkgs.bubblewrap) "${python}/bin/python3" "${code}" "${page}" "${polices}" (if cfg.explorer.enable then "${mapbox}" else "") "" ]
+      [ "#!/bin/sh" "@chemin@" "@bwrap@" "@python@" "@paquet@" "@page@" "@polices@" "@mapbox@" "@terminal@" " @plus@" ]
+      [ "#!${pkgs.runtimeShell}" "${pkgs.coreutils}/bin" (lib.getExe pkgs.bubblewrap) "${python}/bin/python3" "${code}" "${page}" "${polices}" (if cfg.explorer.enable then "${mapbox}" else "") (if config.igor.poste.enable then "${terminal}" else "") "" ]
       gabarit;
     checkPhase = ''
       ${pkgs.stdenv.shellDryRun} "$target"

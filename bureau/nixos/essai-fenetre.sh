@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Essai du branchement de la fenêtre « Maison » dans le module, sans portable :
 #   1. Hyprland : Super + M lance la commande fixe « igor-fenetre maison », Super + G « igor-fenetre pages » (la
-#      fenêtre « Igor »), Super + X « igor-fenetre explorer », les règles de fenêtre sont là ;
+#      fenêtre « Igor »), Super + X « igor-fenetre explorer », Super + Maj + Entrée
+#      « igor-fenetre homelab --terminal », les règles de fenêtre sont là ;
 #   2. la commande construite par le module : gabarit entièrement rempli, cloison complète, bac à sable jamais coupé ;
 #   3. la page du paquet est celle du dépôt, et son moteur est à jour du moteur du mur ;
 #   4. une sonde lancée dans LA cloison construite (chemins du magasin) n'y voit ni réseau ni dossier personnel.
@@ -35,7 +36,7 @@ for sans in 'maison.enable = false' 'maison.permissions = false'; do
     autre="$(nix eval --raw --impure --expr "((builtins.getFlake \"path:$PWD\").nixosConfigurations.exemple.extendModules { modules = [ { igor.bureau.$sans; } ]; }).config.environment.etc.\"igor/hyprland.lua\".text")" || rate "la machine d'exemple ne s'évalue plus avec « $sans »"
     echo "$autre" | grep -q 'enforce_permissions\|hl.permission' && rate "avec « $sans », des permissions restent posées"
 done
-[ "$(echo "$lua" | grep -c 'igor-fenetre')" = 3 ] || rate "« igor-fenetre » est écrit ailleurs que dans les trois commandes fixes"
+[ "$(echo "$lua" | grep -c 'igor-fenetre')" = 4 ] || rate "« igor-fenetre » est écrit ailleurs que dans les quatre commandes fixes"
 # La fenêtre « Igor » : Super + G, une commande fixe elle aussi, sa règle de fenêtre ; rien sans elle.
 echo "$lua" | grep -qE '^ *local pages = "/nix/store/[a-z0-9]+-igor-fenetre/bin/igor-fenetre pages"$' || rate "Super + G ne lance pas la commande fixe"
 echo "$lua" | grep -q 'hl.get_window("class:^igor-pages\$")' || rate "Super + G ne cherche pas la fenêtre déjà ouverte"
@@ -57,6 +58,17 @@ for sans in 'explorer.enable = false' 'maison.enable = false'; do
     autre="$(nix eval --raw --impure --expr "((builtins.getFlake \"path:$PWD\").nixosConfigurations.exemple.extendModules { modules = [ { igor.bureau.$sans; } ]; }).config.environment.etc.\"igor/hyprland.lua\".text")" || rate "la machine d'exemple ne s'évalue pas avec « $sans »"
     echo "$autre" | grep -q 'igor-explorer\|SUPER + X' && rate "avec « $sans », la fenêtre Explorer reste branchée"
 done
+# La fenêtre « Homelab » : Super + Maj + Entrée, sur son terminal ; elle s'ouvre agrandie ; sans le programme des fenêtres, rien.
+echo "$lua" | grep -qE '^ *local homelab = "/nix/store/[a-z0-9]+-igor-fenetre/bin/igor-fenetre homelab --terminal"$' || rate "Super + Maj + Entrée ne lance pas la commande fixe"
+echo "$lua" | grep -q 'hl.get_window("class:^igor-homelab\$")' || rate "Super + Maj + Entrée ne cherche pas la fenêtre déjà ouverte"
+echo "$lua" | grep -q 'match = { class = "^igor-homelab\$" }, maximize = true' || rate "la règle de la fenêtre Homelab manque"
+[ "$(echo "$lua" | grep -c '"SUPER + SHIFT + Return"')" = 2 ] || rate "Super + Maj + Entrée est lié ailleurs"
+avec() { nix eval --json --impure --expr "((builtins.getFlake \"path:$PWD\").nixosConfigurations.exemple.extendModules { modules = [ { $1 } ]; }).config.$2" "${@:3}"; }
+avec 'igor.bureau.maison.enable = false;' 'environment.etc."igor/hyprland.lua".text' | grep -q 'igor-homelab\|SHIFT + Return' && rate "sans fenêtres, Homelab reste branchée"
+# Les terminaux : allumés d'office avec le bureau, éteints d'une ligne ; la prise n'écoute que l'interprète de la fenêtre.
+[ "$(nix eval "$machine.igor.poste.enable")" = true ] && [ "$(avec 'igor.poste.enable = false;' igor.poste.enable)" = false ] || rate "igor.poste.enable ne suit pas le bureau, ou ne s'éteint pas"
+avec 'igor.poste.enable = false;' 'systemd.user.services' --apply builtins.attrNames 2>/dev/null | grep -q '"igor-poste"' && rate "éteint, le service des terminaux reste"
+reel="$(nix eval --json "$machine.systemd.user.services.igor-poste.serviceConfig.Environment" | grep -oE 'IGOR_POSTE_FENETRE=/nix/store/[^"]+' | cut -d= -f2)"
 # « Prendre une photo » : l'unité guette le dossier d'attente du service, et sa commande construite range la photo.
 [ "$(nix eval --raw "$machine.systemd.user.paths.igor-photo.pathConfig.DirectoryNotEmpty")" = "%t/igor/photos" ] || rate "les photos de la caméra ne sont rangées par personne"
 photo="$(nix eval --raw "$machine.systemd.user.services.igor-photo.serviceConfig.ExecStart")"
@@ -103,6 +115,12 @@ for mauvais in "--no-sandbox" "Paris" "--piece 1" "explorer"; do
     # shellcheck disable=SC2086
     "$commande" explorer $mauvais 2>/dev/null; [ $? -eq 2 ] || rate "« explorer $mauvais » n'est pas refusé"
 done
+for mauvais in "--no-sandbox" "--terminal --terminal" "--page notes" "serveur-1"; do
+    # shellcheck disable=SC2086
+    "$commande" homelab $mauvais 2>/dev/null; [ $? -eq 2 ] || rate "« homelab $mauvais » n'est pas refusé"
+done
+terminal="$(grep -oE '/nix/store/[a-z0-9]+-igor-terminal-1' "$commande" | head -n 1)"
+[ -f "$terminal/lib/libigor-terminal.so" ] && [ -f "$terminal/couleurs/Igor.colorscheme" ] || rate "le composant du terminal manque"
 mapbox="$(grep -oE '/nix/store/[a-z0-9]+-igor-mapbox-gl-[0-9.]+' "$commande" | head -n 1)"
 [ -n "$mapbox" ] && [ "$(ls "$mapbox" | tr '\n' ' ')" = "mapbox-gl.css mapbox-gl.js " ] || rate "le programme de la carte manque"
 # La question construite : le programme du paquet, lancé sans cloison ni argument libre ; il refuse tout autre mot.
@@ -122,12 +140,13 @@ page="$(grep -o '/nix/store/[a-z0-9]*-igor-fenetre-page' "$commande" | head -n 1
 diff -r "$page" fenetre/page > /dev/null || rate "la page du paquet n'est pas celle du dépôt"
 if [ -f ../cards/build.mjs ] && command -v node > /dev/null; then node fenetre/assembler.mjs --check || rate "le moteur de la page n'est pas à jour"; fi
 codepy="$(grep -o '/nix/store/[a-z0-9]*-igor-fenetre-code' "$commande" | head -n 1)"
-[ "$(cd "$codepy" && find . -type f | sort | tr '\n' ' ')" = "./igor_fenetre/__init__.py ./igor_fenetre/__main__.py ./igor_fenetre/arguments.py ./igor_fenetre/carte_lieu.py ./igor_fenetre/elan.py ./igor_fenetre/hote.py ./igor_fenetre/hote_explorer.py ./igor_fenetre/hote_pages.py ./igor_fenetre/pont.py ./igor_fenetre/pont_explorer.py ./igor_fenetre/pont_pages.py ./igor_fenetre/question.py ./igor_fenetre/table.py " ] || rate "le paquet contient autre chose que le code de l'hôte : $(cd "$codepy" && find . -type f | tr '\n' ' ')"
+[ "$(cd "$codepy" && find . -type f | sort | tr '\n' ' ')" = "./igor_fenetre/__init__.py ./igor_fenetre/__main__.py ./igor_fenetre/arguments.py ./igor_fenetre/carte_lieu.py ./igor_fenetre/elan.py ./igor_fenetre/hote.py ./igor_fenetre/hote_explorer.py ./igor_fenetre/hote_homelab.py ./igor_fenetre/hote_pages.py ./igor_fenetre/pont.py ./igor_fenetre/pont_explorer.py ./igor_fenetre/pont_pages.py ./igor_fenetre/pont_poste.py ./igor_fenetre/question.py ./igor_fenetre/table.py ./igor_fenetre/terminal_natif.py " ] || rate "le paquet contient autre chose que le code de l'hôte : $(cd "$codepy" && find . -type f | tr '\n' ' ')"
 
 # L'expression du refus doit désigner le programme tel que le noyau le nomme (c'est ce que Hyprland compare) : on lance
 # l'interprète du paquet et on compare son chemin réel.
 python_du_paquet="$(grep -o '/nix/store/[a-z0-9]*-python3-[0-9.]*-env/bin/python3' "$commande" | head -n 1)"
 "$python_du_paquet" -c 'import json, os, re, sys; sys.exit(0 if re.fullmatch(json.loads(sys.argv[1]), os.readlink("/proc/self/exe")) else 1)' "$interprete" || rate "le refus de capture ne désigne pas l'interprète réel de la fenêtre ($interprete)"
+[ "$("$python_du_paquet" -c 'import os; print(os.readlink("/proc/self/exe"))')" = "$reel" ] || rate "igor-poste n'écoute pas l'interprète réel de la fenêtre ($reel)"
 
 # --- la sonde, dans la cloison construite ---
 t="$(mktemp -d /tmp/igor-essai-fenetre.XXXXXX)"; trap 'rm -rf "$t"' EXIT

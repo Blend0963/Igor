@@ -8,6 +8,7 @@
  *   music_assistant.get_library   {config_entry_id, media_type, favorite?, search?, limit, order_by?} → {items}
  *   music_assistant.play_media    cible un lecteur ; {media_id, media_type?, enqueue?: play|next|add|replace, radio_mode?}
  *   music_assistant.get_queue     cible un lecteur → {<lecteur>: {items?, current_item, next_item, shuffle_enabled, repeat_mode…}}
+ *   media_player.browse_media     cible un lecteur ; {media_content_type, media_content_id} → {<lecteur>: {title, children}}
  *   media_player.*                pause, suivant, volume, aléatoire, répétition, join/unjoin (les groupes)
  *
  * Les réglages : `musique_lecteur` (MUSIQUE_LECTEUR, le lecteur par défaut, l'enceinte du salon aujourd'hui) et
@@ -177,6 +178,36 @@ export function lireFile(brut: unknown, lecteur: string, n = 24): FileMusique | 
   };
 }
 
+/** Ce qui s'ouvre : une playlist ou un album (ses titres), un artiste (ses albums). */
+export const TYPES_OUVRABLES = ["playlist", "album", "artist"] as const;
+export type TypeOuvrable = (typeof TYPES_OUVRABLES)[number];
+export interface ContenuMusique { titre: string; elements: ElementMusique[] }
+export const CONTENU_MAX = 200;
+
+/**
+ * Le contenu d'une playlist, d'un album ou d'un artiste (`media_player.browse_media`), ou undefined. L'intégration écrit
+ * chaque enfant « Artiste - Titre » en un seul mot : il est coupé au premier « - ». Elle ne donne pas les durées.
+ */
+export function lireContenu(brut: unknown, lecteur: string): ContenuMusique | undefined {
+  const objet = (v: unknown): Record<string, unknown> | undefined => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined);
+  const tout = objet(brut);
+  const o = objet(tout?.[lecteur]) ?? tout;
+  if (!o || !Array.isArray(o.children)) return undefined;
+  const elements: ElementMusique[] = [];
+  for (const x of o.children.slice(0, CONTENU_MAX)) {
+    const e = objet(x);
+    const entier = texte(e?.title, 200), coupe = entier.indexOf(" - ");
+    // `media_content_type` vaut « music » pour tous : le genre se lit dans l'adresse.
+    const genre = typeof e?.media_content_id === "string" ? /^[^:]+:\/\/([a-z]+)\//i.exec(e.media_content_id)?.[1] : undefined;
+    const lu = e && lireElement({
+      uri: e.media_content_id, media_type: genre, image: e.thumbnail,
+      ...(coupe > 0 && entier.slice(coupe + 3).trim() ? { artist: entier.slice(0, coupe), name: entier.slice(coupe + 3) } : { name: entier }),
+    });
+    if (lu) elements.push(lu);
+  }
+  return { titre: texte(o.title, 120), elements };
+}
+
 /** Un lecteur de Music Assistant (ses attributs le disent), ou le lecteur réglé. */
 export function estLecteurMusique(e: EtatHa, reglage: ReglageMusique = reglageMusique()): boolean {
   if (!LECTEUR.test(e.entity_id)) return false;
@@ -254,6 +285,12 @@ export class MusicAssistant {
     }, true);
     const items = r && typeof r === "object" && Array.isArray((r as Record<string, unknown>).items) ? ((r as Record<string, unknown>).items as unknown[]) : Array.isArray(r) ? r : [];
     return items.map((x) => lireElement(x, type)).filter((x): x is ElementMusique => !!x);
+  }
+
+  /** Ce que contient une playlist, un album ou un artiste ; Music Assistant le lit à travers un de ses lecteurs. */
+  async contenu(lecteur: string, uri: string, type: TypeOuvrable): Promise<ContenuMusique | undefined> {
+    if (!LECTEUR.test(lecteur)) throw new ErreurMusique("refuse", "lecteur invalide");
+    return lireContenu(await this.appeler("media_player", "browse_media", [lecteur], { media_content_type: type, media_content_id: uri }, true), lecteur);
   }
 
   /** Joue (ou met dans la file) : une adresse de Music Assistant (`deezer://track/1`…) ou une recherche (« jazz »). */

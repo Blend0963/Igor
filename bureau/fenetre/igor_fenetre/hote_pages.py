@@ -37,6 +37,7 @@ from .pont_pages import PontPages, Servi, cadre_propre
 HOTE = "pages"
 POLITIQUE = hote.POLITIQUE.replace(b"igor://maison", b"igor://pages")
 VIDE = QUrl("igor://pages/vide.html")
+ARRETE = QUrl("igor://pages/vide.html#arrete")          # la même page vide, avec une phrase : le service ne répond plus
 ACCUEIL = "fils.html"
 EN_COURS_MAX = 6
 GESTE_S = 2
@@ -101,15 +102,28 @@ class Gestes(QObject):
     """Les vrais clics et les vraies touches de cette fenêtre, vus par Qt avant la page : elle ne peut pas les inventer."""
     GENRES = (QEvent.Type.MouseButtonPress, QEvent.Type.KeyPress, QEvent.Type.TouchBegin)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, compte=lambda e: True):
         super().__init__(parent)
-        self._verrou, self._a = threading.Lock(), None
+        self._verrou, self._a, self._n, self._compte = threading.Lock(), None, 0, compte
 
     def eventFilter(self, objet, e):
-        if e.type() in self.GENRES and e.spontaneous():
-            with self._verrou:
-                self._a = time.monotonic()
+        if e.type() in self.GENRES and e.spontaneous() and self._compte(e):
+            self.noter()
         return False
+
+    def noter(self) -> None:
+        with self._verrou:
+            self._a, self._n = time.monotonic(), self._n + 1
+
+    def numero(self) -> int:
+        """Lequel : deux demandes sous le même numéro viennent du même geste."""
+        with self._verrou:
+            return self._n
+
+    def age(self) -> float | None:
+        """Les secondes depuis le dernier geste (sans le prendre), ou None."""
+        with self._verrou:
+            return None if self._a is None else time.monotonic() - self._a
 
     def prendre(self) -> bool:
         """Un geste de moins de deux secondes ? Il ne sert qu'une fois."""
@@ -119,31 +133,40 @@ class Gestes(QObject):
 
 
 class FenetrePages(QMainWindow):
+    """La fenêtre des pages ; celle de Homelab (hote_homelab.py) en reprend tout, sauf ce que nomment ces attributs et ces deux fonctions."""
     _session_lue = Signal(object)
+    TITRE, FENETRE, ACCUEIL = "Igor", "pages", ACCUEIL      # le titre : jamais celui d'un fil ni d'une note, la barre et le sélecteur le montrent
+
+    def _faire_pont(self, prise: str) -> PontPages:
+        return PontPages(prise, self._table.commandes)
+
+    def _faire_passerelle(self) -> PasserellePages:
+        return PasserellePages(self._pont, self._affiche, self._a_montrer, self._placer_carte, self)
 
     def __init__(self, dossier: str, prise: str, page=None, fil=None, mapbox: str = ""):
         super().__init__()
-        self.setWindowTitle("Igor")             # jamais un titre de fil ni de note : la barre et le sélecteur le montrent
+        self.setWindowTitle(self.TITRE)
         self.resize(1280, 820)
-        self._table = table.lire(dossier)
-        self._verrouillee = False
+        self._table = table.lire(dossier, self.FENETRE)
+        self._verrouillee = self._muet = False
         self._ferme = False
         self._lecture = threading.Lock()
         self._veille = Veille()
         self._servi = Servi(self._table.documents)      # le document réellement servi au cadre principal
         self._fil = None                        # un fil à montrer dès que la page « fils » est prête (une fois)
-        self._courant = self._document_de(page) or ACCUEIL
+        self._courant = self._document_de(page) or self.ACCUEIL
 
         class Page(hote.Page):
-            permises = tuple(adresse(d) for d in self._table.documents) + (VIDE,)
+            permises = tuple(adresse(d) for d in self._table.documents) + (VIDE, ARRETE)
 
-        fabriques = {"/table.js": table.script(dossier).encode()}
+        fabriques = {"/table.js": table.script(dossier, self.FENETRE).encode()}
         fichiers = hote.Fichiers(hote.lire_fichiers(dossier, self._table.fichiers, fabriques), self, HOTE, self._table.fichiers, POLITIQUE, self._servi)
         self.profil, self.barrage, self.page = hote.moteur(self, fichiers, hote.Barrage(self, HOTE, self._servi), Page)
-        self._pont = PontPages(prise, self._table.commandes)
-        self.gestes = Gestes(self)
+        self._pont = self._faire_pont(prise)
+        self.gestes = Gestes(self, self._geste_compte)
         self._pont.geste = self.gestes.prendre
-        self.passerelle = PasserellePages(self._pont, self._affiche, self._a_montrer, self._placer_carte, self)
+        self._pont.age = self.gestes.age
+        self.passerelle = self._faire_passerelle()
         self.passerelle.destroyed.connect(self._pont_detruit)
         self.canal = QWebChannel(self)
         self.canal.registerObject("pont", self.passerelle)
@@ -167,6 +190,10 @@ class FenetrePages(QMainWindow):
         self._minuterie.setInterval(2000)
         self._minuterie.timeout.connect(self._lire_session)
         self._minuterie.start()
+
+    def _geste_compte(self, e) -> bool:
+        """Ce clic ou cette touche va-t-il à la page ?"""
+        return True
 
     def _document_de(self, page):
         return page + ".html" if isinstance(page, str) and page + ".html" in self._table.documents else None
@@ -209,9 +236,13 @@ class FenetrePages(QMainWindow):
     @Slot(object)
     def _appliquer_session(self, verrouillee):
         # Le service se tait (arrêté, en redémarrage) : après trois silences de suite, la page est vidée quand même.
-        verrouillee = self._veille.lue(verrouillee)
+        verrouillee, muet = self._veille.lue(verrouillee), self._veille.muet
+        if verrouillee and self._verrouillee and muet != self._muet:
+            self._muet = muet
+            self.page.load(ARRETE if muet else VIDE)        # déjà vide : seule la raison change
         if verrouillee is None or verrouillee == self._verrouillee:
             return
+        self._muet = muet
         if verrouillee:
             # La page où revenir : celle que l'hôte a servie, pas l'adresse que la page affiche.
             servi = self._servi.document()
@@ -223,7 +254,7 @@ class FenetrePages(QMainWindow):
         # D'abord la page est REMPLACÉE (plus rien d'un fil, d'une note, d'un compte dans le moteur) ; ensuite seulement
         # la page est prévenue (cela peut échouer : pont détruit). La question du service, s'il y en a une d'ouverte,
         # c'est le service qui la referme (question.py).
-        self.page.load(VIDE if verrouillee else adresse(self._courant))
+        self.page.load(adresse(self._courant) if not verrouillee else ARRETE if muet else VIDE)
         try:
             self.passerelle.session.emit(verrouillee)
         except RuntimeError:
