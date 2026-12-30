@@ -1,10 +1,9 @@
-// L'onglet « Son » (croquis 229) : ce qui joue, la bibliothèque de Music Assistant, trois volumes (musique, télé, Igor),
-// les enceintes et le Bluetooth. Tout geste passe par `A.agir`, comme le reste de la page ; aucun volume général.
+// L'onglet « Son » (croquis 229) : ce qui joue dans la maison, trois volumes (musique, télé, Igor), les enceintes et le
+// Bluetooth. Chercher et choisir de la musique se fait dans la page « Musique » (croquis 239), que la carte ouvre. Tout geste passe par `A.agir`, comme le reste de la page ; aucun volume général.
 window.IgorSon = function (A) {
   "use strict";
   var D = A.D, el = D.el, icone = D.icone, E = A.E, boite = A.$("salon"), RELIRE_MS = 4000;
-  var M = null, son = null, lecteur = null, a = 0, vivant = false, minuterie = 0, tic = 0, erreur = "", genre = "playlist", listes = {}, trouve = null, cherche = "", frappe = 0, passe = 0;
-  var GENRES = [["playlist", "Playlists"], ["album", "Albums"], ["radio", "Radios"]];
+  var M = null, son = null, lecteur = null, a = 0, vivant = false, minuterie = 0, tic = 0, erreur = "", passe = 0;
   var ETATS = { lecture: "En lecture", pause: "En pause", arret: "Arrêtée", indisponible: "Hors ligne" };
 
   function ici() { return E.onglet === "son" && !!E.vue && E.fraiche && !E.exception && document.visibilityState !== "hidden"; }
@@ -23,31 +22,11 @@ window.IgorSon = function (A) {
       else erreur = r[0].erreur === "non_regle" ? "Music Assistant absent" : r[0].erreur === "pas_le_droit" ? "Musique non autorisée sur cet ordinateur" : "Music Assistant hors ligne";
       if (!r[0].ok) { M = null; if (lecteur) lecteur = null; }
       son = r[1].ok ? D.son(r[1].son) : null;
-      if (M && M.etat) lister();
       prevoir(RELIRE_MS);
       A.rendre();
     });
   }
   function prevoir(ms) { clearTimeout(minuterie); minuterie = setTimeout(function () { if (vivant) lire(); }, ms); }
-  function lister() {
-    var g = genre;
-    if (listes[g]) return;
-    listes[g] = { attend: true, elements: [] };
-    A.images.file({ commande: "maison_musique_liste", type: g }).then(function (r) { if (!vivant) { delete listes[g]; return; } listes[g] = { panne: !r.ok, elements: r.ok ? D.elements(r.elements) : [] }; A.rendre(); if (!r.ok) setTimeout(function () { delete listes[g]; }, 15000); });
-  }
-  function chercher(q) {
-    q = q.trim().slice(0, 100);
-    if (q === cherche) return;
-    cherche = q; trouve = null; A.rendre();
-    if (!q) return;
-    A.images.file({ commande: "maison_musique_liste", q: q }).then(function (r) {
-      if (!vivant || cherche !== q) return;
-      var t = r.ok && r.trouve || {};
-      trouve = { panne: !r.ok, elements: ["titres", "albums", "playlists", "radios"].reduce(function (l, k) { return l.concat(D.elements(t[k])); }, []) };
-      A.rendre();
-    });
-  }
-
   function jouer(geste, plus) {
     var e = etat();
     if (!e) return Promise.resolve({ ok: false });
@@ -77,23 +56,8 @@ window.IgorSon = function (A) {
       rond("suivant", "Suivant", "", function () { jouer("suivant"); }, libre), rond("coeur", "Ajouter aux favoris", "", function () { jouer("favori").then(function (r) { if (r.ok) A.dire("Ajouté aux favoris"); }); }, libre && !!e.titre)));
     c.appendChild(el("div", "joue", null, p, inf));
 
-    var champ = el("input"), s = el("div", "seg"); champ.type = "search"; champ.placeholder = "Rechercher de la musique"; champ.setAttribute("aria-label", "Rechercher de la musique"); champ.setAttribute("maxlength", "100"); champ.setAttribute("autocomplete", "off"); champ.spellcheck = false;
-    champ.addEventListener("input", function () { var v = this.value; clearTimeout(frappe); frappe = setTimeout(function () { chercher(v); }, 450); });
-    champ.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { clearTimeout(frappe); chercher(this.value); } });
-    GENRES.forEach(function (x) { var b = el("button", !cherche && x[0] === genre ? "on" : "", x[1]); b.type = "button"; b.dataset.cle = x[0]; b.onclick = function () { genre = x[0]; cherche = ""; trouve = null; var i = boite.querySelector(".cher input"); if (i) i.value = ""; lister(); A.rendre(); }; s.appendChild(b); });
-    c.appendChild(el("div", "rang", null, el("div", "cher", null, icone("loupe"), champ), s));
-    var l = cherche ? trouve : listes[genre], corps = el("div", "defile"); corps.dataset.cle = cherche ? "q" + cherche : genre;
-    if (l && l.elements.length) {
-      var grille = el("div", "albs");
-      l.elements.forEach(function (x) {
-        var im = el("div", "", null, icone("son")), b = el("button", "alb", null, im, el("b", "", x.nom), el("span", "", x.artiste)); b.type = "button"; b.dataset.cle = x.uri; b.disabled = !libre;
-        if (x.image) im.appendChild(A.images.toile({ commande: "maison_musique_image", image: x.image }, 320, 320));
-        b.onclick = function () { jouer("jouer", { uri: x.uri, type: x.type }).then(function (r) { if (r.ok) A.dire("Lecture : " + x.nom); }); };
-        grille.appendChild(b);
-      });
-      corps.appendChild(grille);
-    } else corps.appendChild(el("p", "rien", !l || l.attend ? "Chargement…" : l.panne ? "Music Assistant hors ligne" : "Aucun résultat"));
-    c.appendChild(corps); deux.appendChild(c);
+    c.appendChild(el("div", "rang", null, A.bouton("Ouvrir Musique", "musique", "", function () { A.ouvrirPage("musique"); })));
+    deux.appendChild(c);
   }
   function volume(vols, nom, v, faire) {
     if (v === null || v === undefined) return;
@@ -146,7 +110,7 @@ window.IgorSon = function (A) {
     c.style.setProperty("--p", (position() / e.duree * 100).toFixed(1) + "%"); t.textContent = mmss(position());
     if (position() >= e.duree) prevoir(600);
   }
-  function arreter() { vivant = false; passe++; A.images.lacher(); clearTimeout(minuterie); clearInterval(tic); clearTimeout(frappe); }
+  function arreter() { vivant = false; passe++; A.images.lacher(); clearTimeout(minuterie); clearInterval(tic); }
   function rendre() {
     var on = ici();
     if (on && !vivant) { vivant = true; tic = setInterval(avancer, 1000); lire(); }
@@ -155,5 +119,5 @@ window.IgorSon = function (A) {
     window.IgorFondre.enfants(boite, remplir);
     A.images.peindre(boite);
   }
-  return { rendre: rendre, vider: function () { arreter(); M = son = lecteur = trouve = null; listes = {}; cherche = ""; } };
+  return { rendre: rendre, vider: function () { arreter(); M = son = lecteur = null; } };
 };

@@ -24,10 +24,10 @@ import urllib.parse
 
 from ..client import CORPS_MAX, Silence, SiteErreur
 from ..maison import confirme_propre, une_ligne
-from . import actualites, agenda, bourse, couts, fils, homelab, memoire, notes, rappels, reglages, telephone
+from . import actualites, agenda, bourse, couts, fils, homelab, memoire, musique, notes, rappels, reglages, telephone
 from .commun import Refus
 
-MODULES = {"fils": fils, "memoire": memoire, "agenda": agenda, "notes": notes, "rappels": rappels, "bourse": bourse,
+MODULES = {"fils": fils, "memoire": memoire, "agenda": agenda, "notes": notes, "musique": musique, "rappels": rappels, "bourse": bourse,
            "actualites": actualites, "telephone": telephone, "couts": couts, "homelab": homelab, "reglages": reglages}
 PAGES = {nom: tuple(module.COMMANDES) for nom, module in MODULES.items()}
 DROIT_RELU_S = 60       # le rôle du PC (administrateur ou borné), relu au plus une fois par minute ; un refus n'est jamais gardé

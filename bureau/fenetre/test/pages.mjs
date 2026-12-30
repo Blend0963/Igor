@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { donnees, MAINTENANT } from "./donnees-fictives.mjs";
 import { homelab } from "./pages-homelab.mjs";
+import { musique } from "./pages-musique.mjs";
 const require = createRequire(import.meta.url);
 let chromium;
 try { ({ chromium } = require("playwright")); } catch (e) { console.error("Playwright est absent : npm install -g playwright && npx playwright install chromium ; puis NODE_PATH=$(npm root -g)"); process.exit(2); }
@@ -204,6 +205,8 @@ async function autresTailles(S, document, nom, avant) {
 }
 
 const essaisHomelab = () => homelab({ ouvrir, fauxService, attendre, capture, deborde, hostile, check, autresTailles });
+const essaisMusique = () => musique({ ouvrir, fauxService, attendre, capture, deborde, hostile, check, autresTailles });
+if (process.env.IGOR_SEUL === "musique") { await essaisMusique(); await navigateur.close(); console.log(passe + " passés, " + rate + " ratés"); process.exit(rate ? 1 : 0); }
 // La page Homelab seule, pendant qu'on y travaille : IGOR_SEUL=homelab
 if (process.env.IGOR_SEUL === "homelab") { await essaisHomelab(); await navigateur.close(); console.log(passe + " passés, " + rate + " ratés"); process.exit(rate ? 1 : 0); }
 
@@ -250,18 +253,18 @@ console.log("Le socle commun");
 let S = fauxService();
 let { page, dehors, erreurs, contexte } = await ouvrir(S, "fils.html");
 const lignes = await page.locator("#colonne .pg").allInnerTexts();
-check("la colonne montre les pages, dans l'ordre et avec les noms du croquis", lignes.join("|") === "Maison|Explorer|Téléphone|Conversations|Agenda|Notes|Rappels|Bourse|Actualités|Mémoire|Coûts|Homelab|Réglages", lignes);
+check("la colonne montre les pages, dans l'ordre et avec les noms du croquis", lignes.join("|") === "Maison|Explorer|Téléphone|Conversations|Musique|Agenda|Notes|Rappels|Bourse|Actualités|Mémoire|Coûts|Homelab|Réglages", lignes);
 check("ni groupe, ni chiffre, ni touche, ni champ dans la colonne au repos ; « Réglages » est en bas", await page.locator("#colonne .et, #colonne kbd").count() === 0 && !(await page.locator("#cherche-page").isVisible()) && await page.evaluate(() => { const l = [...document.querySelectorAll("#colonne .pg")].map((e) => e.getBoundingClientRect()); return l.at(-1).top - l.at(-2).bottom > 100; }));
 check("la page ouverte est creusée, et elle seule", (await page.locator("#colonne .pg.on").allInnerTexts()).join() === "Conversations");
 check("Maison est un bouton comme les autres", await page.locator("#colonne button.pg", { hasText: "Maison" }).count() === 1);
 check("le titre de la fenêtre ne dit jamais ce que la page montre", await page.title() === "Igor");
 await page.keyboard.press("Control+2"); await page.waitForURL("**/fils.html").catch(() => {}); await page.waitForFunction("window.__pret === true");
-await page.keyboard.press("Control+3"); await page.waitForURL("**/agenda.html"); await page.waitForFunction("window.__pret === true");
-check("Ctrl + 3 ouvre la troisième page de la colonne (Agenda)", page.url().endsWith("/agenda.html"));
+await page.keyboard.press("Control+4"); await page.waitForURL("**/agenda.html"); await page.waitForFunction("window.__pret === true");
+check("Ctrl + 4 ouvre la quatrième page de la colonne (Agenda)", page.url().endsWith("/agenda.html"));
 await page.keyboard.press("Control+k"); await page.keyboard.type("mémo");
 check("Ctrl + K montre la recherche ; Échap la range", await page.locator("#cherche-page").isVisible() && await page.locator("#colonne .pg").count() === 1);
 await page.keyboard.press("Escape"); await attendre(page, 50);
-check("la colonne revient entière", !(await page.locator("#cherche-page").isVisible()) && await page.locator("#colonne .pg").count() === 13);
+check("la colonne revient entière", !(await page.locator("#cherche-page").isVisible()) && await page.locator("#colonne .pg").count() === 14);
 await page.keyboard.press("Control+k"); await page.keyboard.type("rappel"); await page.keyboard.press("Enter"); await page.waitForURL("**/rappels.html"); await page.waitForFunction("window.__pret === true");
 check("Ctrl + K, « rappel », Entrée : les Rappels", page.url().endsWith("/rappels.html"));
 await page.keyboard.press("Alt+ArrowRight"); await page.waitForURL("**/bourse.html"); await page.waitForFunction("window.__pret === true");
@@ -640,6 +643,7 @@ await capture(page, "couts");
 n = S.appels.length; await page.locator(".alerte .b[title='Modifier l\\'alerte']").click(); await page.locator(".alerte input").fill("20"); await page.keyboard.press("Enter"); await attendre(page);
 check("Coûts : le seuil d'alerte, seul réglage modifiable", S.appels.slice(n).some((d) => d.commande === "couts_alerte" && d.eur === 20) && !TABLE.find((p) => p.nom === "couts").commandes.some((c) => /tarif.+(ecrire|regler|modifier)/.test(c)));
 await essaisHomelab();
+await essaisMusique();
 await page.aller("reglages.html"); await attendre(page);
 check("Réglages : en lecture, aucun champ de saisie dans la page", await page.locator("#page input, #page textarea, #page select, #page [contenteditable]").count() === 0 && await page.locator(".reglage").count() === 2);
 await page.locator(".familles .li", { hasText: "Clés" }).click();

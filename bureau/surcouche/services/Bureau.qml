@@ -6,10 +6,11 @@ import qs
 // L'état de la surcouche : quel panneau est ouvert, sur quel écran, et l'indicateur de volume ou de luminosité.
 Singleton {
     id: bureau
-    readonly property var panneaux: ["volet", "rapide", "lanceur", "aide", "heure", "machines"]
+    readonly property var panneaux: ["volet", "rapide", "lanceur", "aide", "heure", "machines", "musique"]
     property string panneau: ""
     property string ecran: ""              // nom de l'écran qui porte les panneaux ("" : le premier)
     property string page: ""               // la page des réglages rapides à montrer à l'ouverture ("whonix"), une seule fois
+    property rect depart: Qt.rect(0, 0, 0, 0)      // d'où naît la surface de la musique : sa pastille, dans l'écran
     property string amorce: ""             // texte à poser dans le lanceur ou le volet à l'ouverture
 
     function ouvrir(nom) { if (panneaux.indexOf(nom) < 0) return; if (nom !== "rapide") page = ""; panneau = nom; }

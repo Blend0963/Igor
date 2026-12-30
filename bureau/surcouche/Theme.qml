@@ -49,6 +49,11 @@ Singleton {
     readonly property color ambreClair: "#f0bd63"
     readonly property color surAmbre: "#1a1408"
     readonly property color vert: Qt.rgba(127 / 255, 199 / 255, 154 / 255, 1)
+    // La musique, et elle seule (croquis 239).
+    readonly property var violetRelief: ["#cdb4f3", "#9775d0"]
+    readonly property color violet: "#c4a8ee"
+    readonly property color violetSombre: "#9775d0"
+    readonly property color surViolet: "#1c1230"
     readonly property color vertClair: "#9fcf9a"
 
     // ----- polices -----

@@ -64,6 +64,12 @@ La fenêtre « Maison » (igor-fenetre, PC administrateur ; écran verrouillé :
     {"commande":"maison_musique_agir","geste","lecteur",…} -> {"ok":true}   (geste_musique : lecture, volume, jouer, joindre, favori…)
     {"commande":"maison_son"}                             -> {"ok":true,"son":{"muet","tele","igor","bluetooth"}}
     {"commande":"maison_son_agir","geste","…"}            -> idem   (geste_son : volume de la télé ou d'Igor, muet, Bluetooth)
+    {"commande":"musique"}                                -> {"ok":true,"musique":{"enceintes","joue","proposer","suite","arret","paroles","ancien"},"son_ici":bool}
+    {"commande":"musique_etat|musique_file","lecteur"}    -> aléatoire et répétition ; la file (pages/musique.py, en tête : les autres commandes de la musique)
+    {"commande":"musique_image","image"} ou {…,"lecteur","v"} -> comme maison_camera
+    {"commande":"musique_agir","geste","lecteur",…}       -> {"ok":true}   (geste_musique)
+    {"commande":"musique_deplacer","vers":"pc|voiture|telephone|maison|media_player.…"[,"de","lecture"]} -> {"ok":true[,"encours":true]} ; `absente`, `vide`, `remplace`, `encours`
+    {"commande":"musique_touche","geste":"basculer|suivant|precedent"} -> {"ok":true} ; `sans_musique` (les touches du clavier, admise écran verrouillé)
     {"commande":"ouvrir_page","vers":"<page>"}            -> {"ok":true}   (l'autre fenêtre : une page d'ici, « maison » depuis les pages ;
                                                              le service ne lance rien, la surcouche ouvre)
 Vue, Alarme : maison.py (`vue_propre`) ; Plan : plan.py (`plan_propre`, la forme de site/mur/plan.ts).

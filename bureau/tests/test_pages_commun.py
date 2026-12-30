@@ -10,8 +10,8 @@ from pages_banc import FIL, Banc
 TOUTES = [(page, commande) for page, commandes in PAGES.items() for commande in commandes]
 
 
-def test_les_onze_pages_et_aucune_commande_de_la_maison():
-    assert set(PAGES) == {"fils", "memoire", "agenda", "notes", "rappels", "bourse", "actualites", "telephone", "couts", "homelab", "reglages"}
+def test_les_douze_pages_et_aucune_commande_de_la_maison():
+    assert set(PAGES) == {"fils", "memoire", "agenda", "notes", "musique", "rappels", "bourse", "actualites", "telephone", "couts", "homelab", "reglages"}
     for commandes in PAGES.values():
         assert not set(commandes) & (set(COMMANDES_FENETRE) - {"session"})
         assert not set(commandes) & {"parler", "voix", "etat", "concentration", "piece", "maison", "session"}

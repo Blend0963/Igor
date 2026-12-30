@@ -1,0 +1,250 @@
+// La page « Musique » (croquis 239) : la bibliothèque, les enceintes, ce qui joue. Le service relit tout ce qu'il rend ; les images
+// sont dans musique-images.js, la colonne de lecture dans musique-lecture.js.
+// Sondage : toutes les 3 s quand la musique joue, 10 s sinon ; plus aucun quand la fenêtre ne se voit pas.
+(function () {
+  "use strict";
+  var I = window.Igor, el = I.el, P = window.IgorPochettes(I);
+  var SECTIONS = [["ecouter", "Écouter", "lire"], ["track", "Titres", "musique"], ["album", "Albums", "disque"], ["playlist", "Playlists", "grille"], ["radio", "Radios", "radio"], ["podcast", "Podcasts", "micro"], ["favoris", "Favoris", "coeur"]];
+  var ICONES = { telephone: "mobile", voiture: "voiture", pc: "pc", maison: "enceinte" }, ETATS = { lecture: "En lecture", pause: "En pause", arret: "Disponible", indisponible: "Hors ligne" };
+  var MOTS = { non_regle: "Music Assistant absent", absente: "Enceinte hors ligne", vide: "Aucune musique en cours", change: "La suite a changé", conflit: "Action impossible sur ce titre", encours: "Music Assistant prépare encore la liste" };
+  var FINIT_SEUL_MS = 4000;      // Music Assistant achève seul une longue liste : la suite est relue un peu plus tard
+  var racine = null, colonne = null, milieu = null, champ = null, section = "ecouter", minuterie = 0, tic = 0, tard = 0, passe = 0, tour = 0, frappe = 0, suivi = "", etatA = 0, retour = null, fond = null;
+  var M = { a: 0, vue: { enceintes: [], joue: null, proposer: null, suite: "proposer", arret: null, paroles: false, ancien: false }, etat: { aleatoire: false, repetition: "off" }, paroles: undefined, file: undefined, cible: null };
+
+  // ----- ce qui joue, et où -----
+  function cle(x) { return x.lecteur || x.genre; }
+  M.icone = function (x) { return ICONES[x.genre] || "enceinte"; };
+  M.joignable = function (x) { return x.present !== false && x.etat !== "indisponible"; };
+  M.dit = function (x) { return M.joignable(x) ? ETATS[x.etat] || "" : ETATS.indisponible; };
+  M.courant = function () {
+    var v = M.vue;
+    if (v.joue !== null && v.enceintes[v.joue]) return v.enceintes[v.joue];
+    return v.enceintes.find(function (x) { return cle(x) === M.cible; }) || v.enceintes.find(function (x) { return x.ici && M.joignable(x); }) || v.enceintes.find(M.joignable) || null;
+  };
+  M.estCourant = function (x) { var e = M.courant(); return !!e && cle(e) === cle(x); };
+  M.position = function () { var e = M.courant(); return !e || !e.position ? 0 : Math.min(e.duree || Infinity, e.position + (e.etat === "lecture" ? (Date.now() - M.a) / 1000 : 0)); };
+  M.teinter = function (c) { if (racine) racine.style.setProperty("--c", "rgb(" + (c || [118, 98, 160]).join(",") + ")"); };
+
+  // « remplace » : un geste plus récent l'emporte ; ce n'est pas un refus à montrer.
+  function erreur(r) { if (r.erreur === "remplace") return; if (MOTS[r.erreur]) I.dire(MOTS[r.erreur], "ko"); else I.erreur(r); }
+  M.demander = function (commande, args) { return I.demander(commande, args).then(function (r) { if (!r.ok) erreur(r); return r; }); };
+  M.agir = function (geste, plus) {
+    var e = M.courant(), d = { geste: geste, lecteur: e && e.lecteur || undefined };
+    Object.keys(plus || {}).forEach(function (k) { d[k] = plus[k]; });
+    if (!d.lecteur) { I.dire(MOTS.absente, "ko"); return Promise.resolve({ ok: false }); }
+    passe++; prevoir(3000);
+    return M.demander("musique_agir", d).then(function (r) { passe++; prevoir(r.ok ? 700 : 100); return r; });
+  };
+  // L'état demandé se voit tout de suite ; la lecture suivante tranche.
+  M.basculer = function () {
+    var e = M.courant(); if (!e) return;
+    var va = e.etat === "lecture" ? "pause" : "lecture"; e.position = M.position(); M.a = Date.now(); e.etat = va; montrer(); M.agir(va);
+  };
+  M.aller = function (s) { var e = M.courant(); if (!e) return; e.position = s; M.a = Date.now(); colonne.montrer(); M.agir("position", { valeur: Math.round(s) }); };
+  // Toucher une enceinte : la musique y continue ; sans musique, ce sera l'enceinte de la prochaine lecture. Un second choix pendant
+  // un déplacement est envoyé aussi : le dernier geste l'emporte.
+  M.choisir = function (x) {
+    var e = M.courant();
+    if (e && cle(e) === cle(x)) return;
+    M.cible = cle(x);
+    if (M.vue.joue === null) { montrer(); return; }
+    if (M.vue.ancien) { I.dire("La musique partout demande un Igor plus récent", "ko"); return; }
+    I.dire("Musique en route : " + x.nom); passe++; prevoir(3000);
+    M.demander("musique_deplacer", { vers: x.lecteur || x.genre, de: e.lecteur || e.genre }).then(function (r) { passe++; if (r.ok) I.dire(""); return M.relire(); });
+  };
+  // Music Assistant peut laisser en tête le titre déjà confié à l'enceinte : la suite est relue après le geste, puis encore un peu
+  // plus tard, et c'est l'ordre réel qui se montre.
+  M.ranger = I.unique(function (de, vers) {
+    var f = M.file, e = M.courant(); if (!f || !f.courant || !e) return null;
+    var x = f.elements[de], d = { lecteur: e.lecteur, courant: f.courant.uri, uri: x.uri, de: de };
+    if (vers !== null) d.vers = vers;
+    f.elements.splice(de, 1); if (vers !== null) f.elements.splice(vers, 0, x);
+    colonne.montrer();
+    return M.demander("musique_ranger", d).then(function (r) { if (r.ok) relirePlusTard(); return r.ok && r.encours ? null : M.relireFile(); });
+  });
+  function relirePlusTard() { clearTimeout(tard); tard = setTimeout(M.relireFile, FINIT_SEUL_MS); }
+
+  // ----- lire -----
+  function visible() { return !!racine && racine.isConnected && document.visibilityState !== "hidden"; }
+  M.relire = function () {
+    clearTimeout(minuterie);
+    if (!visible()) return Promise.resolve();
+    var moi = ++passe;
+    return I.demander("musique").then(function (r) {
+      if (moi !== passe || !visible()) return;
+      if (r.ok) { M.vue = r.musique; M.a = Date.now(); suivre(); montrer(); }
+      else if (r.erreur === "non_regle") annoncer(MOTS.non_regle);
+      var e = M.courant();
+      prevoir(!r.ok ? 30000 : e && e.etat === "lecture" ? 3000 : 10000);
+    });
+  };
+  function prevoir(ms) { clearTimeout(minuterie); minuterie = setTimeout(M.relire, ms); }
+  // Un autre titre, ou une autre enceinte : ses paroles, sa suite, ses réglages. Une fois par titre, jamais à chaque lecture.
+  function suivre() {
+    var e = M.courant(), k = e && e.titre && e.lecteur ? e.lecteur + "|" + e.titre + "|" + e.artiste : "";
+    if (k !== suivi) {
+      suivi = k; etatA = 0; M.paroles = M.file = undefined;
+      if (k) { lireParoles(k); M.relireFile(); } else { M.paroles = null; M.file = { elements: [], total: 0, modifiable: false }; }
+    }
+    if (k && Date.now() - etatA > 20000) { etatA = Date.now(); I.demander("musique_etat", { lecteur: e.lecteur }).then(function (r) { if (r.ok && suivi === k) { M.etat = { aleatoire: r.aleatoire, repetition: r.repetition }; colonne.montrer(); } }); }
+  }
+  function lireParoles(k) {
+    if (!M.vue.paroles) { M.paroles = null; return; }
+    I.demander("musique_paroles", { lecteur: M.courant().lecteur }).then(function (r) { if (suivi === k) { M.paroles = r.ok ? r.paroles : null; colonne.montrer(); } });
+  }
+  M.relireFile = function () {
+    var e = M.courant(), k = suivi;
+    if (!k || !e || M.vue.ancien || !visible()) return Promise.resolve();
+    return I.demander("musique_file", { lecteur: e.lecteur }).then(function (r) { if (suivi === k) { M.file = r.ok ? r.file : { elements: [], total: 0, modifiable: false }; colonne.montrer(); } });
+  };
+
+  // ----- la page -----
+  function annoncer(texte) { var a = racine.querySelector(".mu-annonce"); a.textContent = texte || ""; a.hidden = !texte; }
+  function construire() {
+    var page = I.vider(document.getElementById("page"));
+    suivi = ""; colonne = window.IgorLecture(I, P, M);
+    var boite = I.recherche(function (q) { clearTimeout(frappe); frappe = setTimeout(function () { chercher(q.slice(0, 100)); }, 450); });
+    champ = boite.champ; champ.placeholder = "Titre, artiste, album, podcast"; champ.maxLength = 100; champ.setAttribute("aria-label", "Rechercher de la musique");
+    champ.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { clearTimeout(frappe); chercher(champ.value.trim()); } });
+    milieu = el("div", "defile mu-defile");
+    var gauche = el("nav", "mu-gau", null, [el("h2", null, "Musique"), el("div", "mu-sections", null, SECTIONS.map(function (s) {
+      var b = el("button", "mu-s", null, [I.ic(s[2]), el("span", null, s[1])]); b.type = "button"; b.title = s[1]; b.dataset.s = s[0]; b.addEventListener("click", function () { ouvrir(s[0]); }); return b;
+    })), el("div", "mu-ou defile")]);
+    gauche.setAttribute("aria-label", "Musique");
+    racine = page.appendChild(el("div", "mu", null, [gauche, el("section", "mu-mil", null, [boite, el("div", "mu-annonce"), milieu]), colonne.racine, compacte()]));
+    M.teinter(null); annoncer("");
+    ouvrir(section === "recherche" ? "ecouter" : section);
+  }
+  // Fenêtre étroite : la lecture tient en une ligne ; un appui l'ouvre en grand, un autre la referme.
+  function compacte() {
+    var b = el("button", "mu-ouvrir", null, [el("span", "mu-vig"), el("span", "g", null, [el("b"), el("span")])]), l = I.bouton("", "", function () { M.basculer(); }, "lire");
+    b.type = "button"; b.setAttribute("aria-label", "Agrandir la lecture"); l.classList.add("mu-lire"); l.setAttribute("aria-label", "Lire ou mettre en pause");
+    b.addEventListener("click", function () { racine.classList.toggle("ouverte"); });
+    return el("div", "mu-bas", null, [b, l]);
+  }
+  function montrer() {
+    var e = M.courant(), ou = racine.querySelector(".mu-ou"), k = JSON.stringify([M.vue.enceintes.map(function (x) { return [cle(x), x.nom, x.etat, x.present]; }), e && cle(e)]);
+    if (ou.dataset.k !== k) {
+      ou.dataset.k = k; I.vider(ou);
+      M.vue.enceintes.forEach(function (x) {
+        var moi = M.estCourant(x), b = el("button", "mu-s" + (moi ? " joue" : ""), null, [I.ic(M.icone(x)), el("span", null, x.nom), moi && x.etat === "lecture" ? el("i", "mu-sp", null, [el("i"), el("i"), el("i"), el("i")]) : null]);
+        b.type = "button"; b.title = x.nom + " · " + M.dit(x); b.disabled = !M.joignable(x); b.setAttribute("aria-pressed", String(moi));
+        b.addEventListener("click", function () { M.choisir(x); }); ou.appendChild(b);
+      });
+    }
+    annoncer(M.vue.ancien ? "La musique partout demande un Igor plus récent" : "");
+    var bas = racine.querySelector(".mu-bas"), v = bas.querySelector(".mu-vig"), kb = e ? [e.lecteur, e.pochette].join("|") : "";
+    bas.querySelector("b").textContent = e && e.titre || "Aucune musique"; bas.querySelector(".g span").textContent = e ? e.artiste || e.nom : "";
+    var l = bas.querySelector(".mu-lire"), i = e && e.etat === "lecture" ? "pause" : "lire"; l.disabled = !(e && e.titre);
+    if (l.dataset.i !== i) { l.dataset.i = i; l.replaceChild(I.ic(i), l.firstChild); }
+    if (v.dataset.k !== kb) { v.dataset.k = kb; I.vider(v).appendChild(I.ic("disque")); if (e && e.lecteur && e.pochette) { v.appendChild(P.toile({ lecteur: e.lecteur, v: e.pochette }, 96, 96)); P.peindre(v); } }
+    colonne.montrer();
+  }
+
+  // ----- la bibliothèque -----
+  function neuve(s) { section = s; tour++; retour = null; P.lacher(); racine.classList.remove("ouverte"); racine.querySelectorAll(".mu-sections .mu-s").forEach(function (b) { b.classList.toggle("on", b.dataset.s === s); }); I.vider(milieu); milieu.scrollTop = 0; return tour; }
+  function ouvrir(s) {
+    clearTimeout(frappe); champ.value = "";
+    var moi = neuve(s);
+    if (s === "ecouter") ecouter(moi);
+    else if (s === "favoris") [["track", "Titres"], ["album", "Albums"], ["playlist", "Playlists"]].forEach(function (t) { bloc(moi, t[1], "musique_liste", { type: t[0], favori: true }, t[0] === "track", t[0] === "track"); });
+    else if (s === "radio") radios(moi);
+    else bloc(moi, SECTIONS.find(function (x) { return x[0] === s; })[1], "musique_liste", { type: s }, s === "track", true);
+  }
+  // Un titre et ce qu'il annonce. `seul` : le bloc dit aussi quand il est vide ou en panne ; les autres s'effacent.
+  function bloc(moi, titre, commande, args, enLignes, seul, faire) {
+    var b = milieu.appendChild(el("section", "mu-bloc", null, [el("h3", null, titre), I.rien("Chargement")]));
+    I.demander(commande, args).then(function (r) {
+      if (moi !== tour) return;
+      var l = r.ok ? r.elements : [];
+      if (!l.length && !seul) { b.hidden = true; return; }
+      if (faire && r.ok) faire(b, r);
+      if (!r.ok) b.replaceChild(el("div", "seul", null, [el("b", null, MOTS[r.erreur] || I.ERREURS[r.erreur] || I.ERREURS.erreur), I.bouton("Réessayer", "", function () { ouvrir(section); })]), b.lastChild);
+      else b.replaceChild(!l.length ? I.rien("Aucun élément") : enLignes ? enListe(l) : grille(l), b.lastChild);
+      P.peindre(b);
+    });
+  }
+  function ecouter(moi) {
+    var tete = milieu.appendChild(el("div", "mu-tete"));
+    I.demander("musique_selections").then(function (r) {
+      if (moi !== tour || !r.ok) return;
+      r.selections.slice(0, 5).forEach(function (s, i) {
+        var b = el("button", i ? "mu-petite" : "mu-grande", null, [i ? null : P.toile(null, 1200, 360, "mu-fond"), el("span", "g", null, [el("span", null, i ? s.sous || s.n + " titres" : "Préparé par Igor"), el("b", null, s.titre)]), i ? null : el("span", "mu-lire rond", null, [I.ic("lire")])]);
+        b.type = "button";
+        b.addEventListener("click", I.unique(function () { var e = M.courant(); I.dire("Lecture : " + s.titre); return M.demander("musique_selection", { cle: s.cle, vers: e ? e.lecteur || e.genre : undefined }).then(function (x) { if (x.ok) { M.relire(); relirePlusTard(); } }); }));
+        tete.appendChild(b);
+      });
+      illustrer();
+    });
+    bloc(moi, "Écoutés récemment", "musique_liste", { type: "track", recents: true }, false, true, function (b, r) { fond = (r.elements.find(function (x) { return x.image; }) || {}).image; if (!r.recents) b.firstChild.textContent = "Titres"; illustrer(); });
+  }
+  function illustrer() { var c = milieu.querySelector(".mu-fond"); if (c && fond) { c.dataset.demande = JSON.stringify({ image: fond }); P.peindre(milieu); } }
+  function radios(moi) {
+    I.demander("musique_stations").then(function (r) {
+      if (moi !== tour) return;
+      var miennes = r.ok ? r.stations : [];
+      if (miennes.length) { var b = milieu.appendChild(el("section", "mu-bloc", null, [el("h3", null, "Vos stations"), grille(miennes, true)])); P.peindre(b); }
+      bloc(moi, "Radios", "musique_liste", { type: "radio" }, false, !miennes.length);
+    });
+  }
+  function chercher(q) {
+    if (!q) { if (section === "recherche") ouvrir("ecouter"); return; }
+    var moi = neuve("recherche");
+    milieu.appendChild(I.rien("Recherche en cours"));
+    I.demander("musique_chercher", { q: q }).then(function (r) {
+      if (moi !== tour) return;
+      I.vider(milieu);
+      if (!r.ok) { milieu.appendChild(I.rien(MOTS[r.erreur] || I.ERREURS[r.erreur] || I.ERREURS.erreur)); return; }
+      [["titres", "Titres"], ["albums", "Albums"], ["artistes", "Artistes"], ["playlists", "Playlists"], ["podcasts", "Podcasts"], ["radios", "Radios"]].forEach(function (g) {
+        var l = r.trouve[g[0]]; if (l.length) milieu.appendChild(el("section", "mu-bloc", null, [el("h3", null, g[1]), g[0] === "titres" ? enListe(l.slice(0, 6)) : grille(l.slice(0, 8))]));
+      });
+      if (!milieu.firstChild) milieu.appendChild(I.rien("Aucun résultat"));
+      P.peindre(milieu);
+    });
+  }
+  function image(x, cote) { var v = el("span", "mu-vig", null, [I.ic({ radio: "radio", podcast: "micro", playlist: "grille", album: "disque" }[x.type] || "musique")]); if (x.image) v.appendChild(P.toile({ image: x.image }, cote, cote)); return v; }
+  function grille(l, stations) {
+    return el("div", "mu-gr", null, l.map(function (x) {
+      var b = el("button", "mu-c", null, [image(x, 320), el("b", null, x.nom), el("span", null, x.artiste || x.album)]);
+      b.type = "button"; b.title = x.nom; b.addEventListener("click", function () { if (["album", "playlist", "artist"].indexOf(x.type) >= 0) contenu(x); else jouer(x); });
+      if (x.type !== "radio") return b;
+      var c = el("button", "mu-nu mu-sur" + (stations ? " on" : ""), null, [I.ic("coeur")]);
+      c.type = "button"; c.title = stations ? "Retirer des stations" : "Ajouter aux stations"; c.setAttribute("aria-label", c.title + " : " + x.nom);
+      c.addEventListener("click", function () { M.demander("musique_station", stations ? { uri: x.uri, retirer: true } : { uri: x.uri, nom: x.nom, image: x.image || undefined }).then(function (r) { if (r.ok) ouvrir("radio"); }); });
+      return el("div", "mu-pose", null, [b, c]);
+    }));
+  }
+  function enListe(l) {
+    return el("div", "mu-liste", null, l.map(function (x) {
+      var b = el("button", "mu-lig", null, [image(x, 96), el("div", "g", null, [el("b", null, x.nom), el("span", null, x.artiste)]), el("span", "chif dim", x.duree ? colonne.mmss(x.duree) : "")]);
+      b.type = "button"; b.addEventListener("click", function () { jouer(x); });
+      return el("div", "mu-pose ligne", null, [b, ajout("suite", "Lire ensuite", x, "next", "Lu ensuite : "), ajout("plus", "Ajouter à la suite", x, "add", "Ajouté : ")]);
+    }));
+  }
+  function ajout(icone, dit, x, mode, mot) {
+    var b = el("button", "mu-nu", null, [I.ic(icone)]); b.type = "button"; b.title = dit; b.setAttribute("aria-label", dit + " : " + x.nom);
+    b.addEventListener("click", function () { M.agir("jouer", { uri: x.uri, type: x.type, mode: mode }).then(function (r) { if (r.ok) { I.dire(mot + x.nom); M.relireFile(); } }); });
+    return b;
+  }
+  function jouer(x) { M.agir("jouer", { uri: x.uri, type: x.type }).then(function (r) { if (r.ok) { I.dire("Lecture : " + x.nom); relirePlusTard(); } }); }
+  function contenu(x) {
+    var avant = section, q = champ.value.trim(), moi = neuve(section), e = M.courant();
+    retour = function () { if (avant === "recherche" && q) chercher(q); else ouvrir(avant); };
+    var b = I.bouton("", "", retour, "gauche"); b.title = "Revenir"; b.setAttribute("aria-label", "Revenir");
+    milieu.appendChild(el("div", "mu-album", null, [b, image(x, 240), el("div", "g", null, [el("h3", null, x.nom), el("span", null, x.artiste)]), I.bouton("Lire", "mu-violet", function () { jouer(x); }, "lire")]));
+    bloc(moi, "Titres", "musique_contenu", { uri: x.uri, type: x.type, lecteur: !M.vue.ancien && e && e.lecteur || undefined }, true, true);
+    P.peindre(milieu);
+  }
+
+  // Aucune minuterie quand la fenêtre ne se voit pas, aucun dessin quand la musique se tait.
+  function battre() { var e = M.courant(); if (visible() && e && e.etat === "lecture" && !colonne.glisse()) colonne.avancer(); }
+  function reveiller() { clearInterval(tic); tic = 0; if (document.visibilityState !== "hidden") tic = setInterval(battre, 250); }
+  document.addEventListener("visibilitychange", function () { reveiller(); if (tic) M.relire(); else clearTimeout(minuterie); });
+  reveiller();
+
+  I.page({
+    charger: function () { if (!racine || !racine.isConnected) construire(); M.relire(); },
+    chercher: function () { champ.focus(); champ.select(); },
+    fermer: function () { if (racine.classList.contains("ouverte")) racine.classList.remove("ouverte"); else if (champ.value) ouvrir("ecouter"); else if (retour) retour(); },
+  });
+})();
