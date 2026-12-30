@@ -29,7 +29,8 @@ const JOURNAL_MS = 3600_000;
 export const DISQUE_MAX = 3000;
 /** Pochettes préparées en même temps. */
 const ENSEMBLE = 6;
-export const ID_IMAGE = /^[A-Za-z0-9_-]{16}$/;
+/** Des minuscules seulement : la garde des appareils (site/app-router.ts) refuse tout chemin avec une majuscule, et l'image avec lui. */
+export const ID_IMAGE = /^[0-9a-f]{16}$/;
 
 /** De Home Assistant, seulement les pochettes : une page lue ou une réponse ne fait jamais relayer autre chose de son API. */
 const HA_IMAGE = /^\/api\/(media_player_proxy|image_proxy)\//;
@@ -72,7 +73,7 @@ export class RelaisImages {
   garder(adresse: string | undefined): string | undefined {
     if (!adresse || adresse.length > 2000) return undefined;
     if (!(HA_IMAGE.test(adresse) && !adresse.includes("..")) && !adresse.startsWith("https://")) return undefined;
-    const id = createHash("sha256").update(adresse).digest("base64url").slice(0, 16);
+    const id = createHash("sha256").update(adresse).digest("hex").slice(0, 16);
     this.ids.delete(id);
     this.ids.set(id, adresse);
     while (this.ids.size > IDS_MAX) {

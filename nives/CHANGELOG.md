@@ -1,3 +1,13 @@
+## 0.135.0 — Musique : vignettes, longues playlists, épisodes de podcasts
+
+Le cœur d'Igor et le bureau du PC changent ; à compléter par la mise à jour de l'application sur le téléphone et l'autoradio.
+
+- **Les vignettes des albums, des playlists et des titres s'affichent.** Igor refusait ses propres images aux appareils, à cause de majuscules dans leur numéro ; seule la pochette du morceau en cours passait.
+- **Une longue playlist ne donne plus d'erreur.** Igor la laisse se préparer et l'écran attend ; au-delà de deux cents titres, la suite s'affiche à la demande.
+- **Les podcasts s'ouvrent sur leurs épisodes**, avec la date et la durée. La liste vient de Deezer ; seul le numéro du podcast lui est demandé. Un podcast d'une autre source se joue en entier.
+- **PC, écran verrouillé** : la musique est là dès que l'écran se verrouille.
+- **PC, barres d'animation** : elles restent dans la page Musique et dans la barre du haut, à côté du titre ; elles disparaissent partout ailleurs.
+
 ## 0.134.0 — La musique partout : téléphone, autoradio, maison et PC
 
 Le cœur d'Igor et le bureau du PC changent ; à compléter par la mise à jour de l'application sur le téléphone et l'autoradio.

@@ -40,6 +40,7 @@ import { mountPontMur, mountPontSite, Pont } from "./pont.js";
 import { setVieAcces } from "../pieces/resolveurs-vie.js";
 import { setAnnoncesMaison } from "./annonces-maison.js";
 import { droitSon } from "../son/routes.js";
+import { Contenus } from "../musique/contenus.js";
 import { Enceintes, serveurSlim } from "../musique/enceinte/enceinte.js";
 import { appareilEnceinte, enceinteParmi, genreEnceinte, mountEnceinte } from "../musique/enceinte/routes.js";
 import { ArretProgramme } from "../musique/arret.js";
@@ -98,6 +99,7 @@ export function brancherB2(o: {
   const lecteur = new Lecteur(ma);
   const images = new RelaisImages({ log, ...(o.dataDir ? { dossier: path.join(o.dataDir, "pochettes") } : {}), ...(o.ha.picture ? { picture: (p: string) => o.ha.picture!(p) } : {}) });
   const stations = new StationsStore(o.dataDir);
+  const contenus = new Contenus(ma);
   const pagesOuvertes = new PageOuverte();
   const fermerPage = (appareil: string): number => o.messages?.order(appareil, { kind: "fermer_page", value: null }) ?? 0;
   const pages = new PagesMur(o.dataDir ? path.join(o.dataDir, "mur-pages.json") : undefined);
@@ -190,7 +192,7 @@ export function brancherB2(o: {
     routeurMur: (plafond) => {
       const r = Router();
       mountMusique(r, "/toile/musique", {
-        ma, lecteur, images, stations, ha: o.ha, log,
+        ma, lecteur, images, stations, contenus, ha: o.ha, log,
         ...(o.reconnues ? { reconnues: (req: Request, res: Response) => { const p = personneDuMur(req, res); return p ? { store: o.reconnues!, personne: p } : undefined; } } : {}),
       }, (req, res, geste) => {
         const role = mur(req, res);
@@ -207,7 +209,7 @@ export function brancherB2(o: {
     pagesOuvertes,
     fermerPage,
     monterSite: (router) => {
-      mountMusique(router, "/musique/lecteur", { ma, lecteur, images, stations, ha: o.ha, log }, (req, res) => droitSon(req, res, "site", o.proprietaire(), log)?.cle);
+      mountMusique(router, "/musique/lecteur", { ma, lecteur, images, stations, contenus, ha: o.ha, log }, (req, res) => droitSon(req, res, "site", o.proprietaire(), log)?.cle);
       mountPontSite(router, pont, log);
     },
     // À la porte des appareils, la signature couvre le corps : il arrive en octets, lu ici après elle (`corpsDe`).
@@ -228,7 +230,7 @@ export function brancherB2(o: {
         // L'autoradio et le PC écoutent en permanence ; seul le téléphone s'endort.
         reveiller: (g) => g === "telephone" && (o.messages?.enceinte(o.proprietaire() ?? "") ?? 0) > 0,
       });
-      mountMusique(router, "/musique/lecteur", { ma, lecteur, images, stations, ha: o.ha, log, connusSeulement: true, seul: (req) => (porteEnceinte(req) ? enceinteParmi(enceinte) : undefined), corps }, (req, res) => {
+      mountMusique(router, "/musique/lecteur", { ma, lecteur, images, stations, contenus, ha: o.ha, log, connusSeulement: true, seul: (req) => (porteEnceinte(req) ? enceinteParmi(enceinte) : undefined), corps }, (req, res) => {
         const r = req as Request & { role?: Role; device?: Device };
         if (porteEnceinte(req)) return `enceinte:${r.device!.id}`;
         // Un rôle d'enceinte sur l'appareil d'une autre personne ne se rabat pas sur les enceintes de la maison.

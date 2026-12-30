@@ -21,6 +21,7 @@
  */
 import type { EtatHa } from "../pieces/resolveurs.js";
 import { adresseAcceptable } from "../site/lecture/fetch-sur.js";
+import { ENCOURS, patienter } from "./patience.js";
 
 export interface PorteHaMusique {
   call(domain: string, service: string, entityIds: string[], data: Record<string, unknown>, wantResponse?: boolean, delaiMs?: number): Promise<unknown>;
@@ -44,7 +45,9 @@ export function reglageMusique(env: NodeJS.ProcessEnv = process.env): ReglageMus
 }
 
 export const TYPES_MEDIA = ["track", "album", "artist", "playlist", "radio", "podcast"] as const;
-export type TypeMedia = (typeof TYPES_MEDIA)[number];
+/** Un épisode de podcast se joue, mais ni la recherche ni la bibliothèque n'en rendent. */
+export const TYPES_JOUABLES = [...TYPES_MEDIA, "podcast_episode"] as const;
+export type TypeMedia = (typeof TYPES_JOUABLES)[number];
 
 /** Un élément de la musique, tel qu'Igor le garde (l'image reste ici). */
 export interface ElementMusique {
@@ -57,6 +60,8 @@ export interface ElementMusique {
   image?: string;
   /** L'image à prendre si la première manque ou ne vient pas. */
   secours?: string;
+  /** Le jour d'un épisode (AAAA-MM-JJ). */
+  date?: string;
   favori?: boolean;
 }
 
@@ -214,7 +219,8 @@ export function lireFile(brut: unknown, lecteur: string, n = 24): FileMusique | 
 export const TYPES_OUVRABLES = ["playlist", "album", "artist"] as const;
 export type TypeOuvrable = (typeof TYPES_OUVRABLES)[number];
 export interface ContenuMusique { titre: string; elements: ElementMusique[] }
-export const CONTENU_MAX = 200;
+/** Au-delà, la liste est coupée : Music Assistant ne la donne que d'un bloc. */
+export const CONTENU_MAX = 5_000;
 
 /**
  * Le contenu d'une playlist, d'un album ou d'un artiste (`media_player.browse_media`), ou undefined. L'intégration écrit
@@ -240,6 +246,18 @@ export function lireContenu(brut: unknown, lecteur: string): ContenuMusique | un
   return { titre: texte(o.title, 120), elements };
 }
 
+/**
+ * Ce que Music Assistant peut jouer d'ici : `fournisseur://genre/identifiant`, la forme de ses propres éléments. Jamais une
+ * adresse du réseau ni un fichier, même portés par un fournisseur (`builtin://radio/http://…`) : il irait les chercher.
+ */
+export function uriMusique(uri: string): boolean {
+  const m = /^([a-z][a-z0-9_+.-]{1,40}):\/\/(artist|album|track|playlist|radio|podcast|podcast_episode|audiobook)\/([^\s\\]{1,250})$/i.exec(uri);
+  if (!m || /^(https?|ftps?|file|rtsps?|rtmps?|smb|nfs|data)$/i.test(m[1])) return false;
+  let reste = m[3];
+  for (let i = 0; i < 3; i++) { try { reste = decodeURIComponent(reste); } catch { break; } }
+  return !/:\/|:%2f|^\/|(^|\/)\.\.(\/|$)/i.test(reste);
+}
+
 /** Un lecteur de Music Assistant (ses attributs le disent), ou le lecteur réglé. */
 export function estLecteurMusique(e: EtatHa, reglage: ReglageMusique = reglageMusique()): boolean {
   if (!LECTEUR.test(e.entity_id)) return false;
@@ -259,6 +277,10 @@ export class ErreurMusique extends Error {
 
 /** Music Assistant résout les titres un par un, et attend le départ du son : bien plus que les huit secondes d'un geste. */
 const LONG_MS = 60_000;
+/** Lire une playlist de plusieurs milliers de titres, page par page, chez Deezer. */
+const LIRE_MS = 90_000;
+/** Une recherche interroge tous les fournisseurs : la plus lente (les radios du monde) décide. */
+const CHERCHER_MS = 15_000;
 
 export class MusicAssistant {
   /**
@@ -307,7 +329,7 @@ export class MusicAssistant {
     const r = await this.appeler("music_assistant", "search", [], {
       config_entry_id: await this.entree(), name: q, limit: Math.min(25, Math.max(1, o.limite ?? 8)),
       ...(o.types?.length ? { media_type: o.types } : {}),
-    }, true);
+    }, true, CHERCHER_MS);
     return lireRecherche(r, o.limite ?? 8);
   }
 
@@ -325,7 +347,7 @@ export class MusicAssistant {
   /** Ce que contient une playlist, un album ou un artiste ; Music Assistant le lit à travers un de ses lecteurs. */
   async contenu(lecteur: string, uri: string, type: TypeOuvrable): Promise<ContenuMusique | undefined> {
     if (!LECTEUR.test(lecteur)) throw new ErreurMusique("refuse", "lecteur invalide");
-    return lireContenu(await this.appeler("media_player", "browse_media", [lecteur], { media_content_type: type, media_content_id: uri }, true), lecteur);
+    return lireContenu(await this.appeler("media_player", "browse_media", [lecteur], { media_content_type: type, media_content_id: uri }, true, LIRE_MS), lecteur);
   }
 
   /** Joue (ou met dans la file) : une adresse de Music Assistant (`deezer://track/1`…) ou une recherche (« jazz »). */
@@ -338,7 +360,16 @@ export class MusicAssistant {
       ...(o.type ? { media_type: o.type } : {}),
       ...(o.enqueue ? { enqueue: o.enqueue } : {}),
       ...(o.radio ? { radio_mode: true } : {}),
-    });
+    }, false, LONG_MS);
+  }
+
+  /** Jouer sans attendre la fin d'une longue liste : `encours` quand Music Assistant la prépare encore, un échec tardif au journal. */
+  async lancer(lecteur: string, o: Parameters<MusicAssistant["jouer"]>[1], log: (l: string) => void = () => {}, patienceMs?: number): Promise<{ encours?: true }> {
+    const fait = this.jouer(lecteur, o);
+    let tard = false;
+    fait.catch((e: unknown) => { if (tard) log(`[musique] liste refusée par Music Assistant (${e instanceof Error ? e.message : "?"})`); });
+    tard = (await patienter(fait, patienceMs)) === ENCOURS;
+    return tard ? { encours: true } : {};
   }
 
   async file(lecteur: string): Promise<FileMusique | undefined> {

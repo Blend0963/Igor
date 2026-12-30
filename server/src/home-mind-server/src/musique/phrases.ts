@@ -38,7 +38,7 @@ export class PhrasesMusique {
   private async jouer(e: ElementMusique): Promise<PlanToile> {
     const lecteur = await this.lecteur.parDefaut();
     if (!lecteur) return plan("La musique n'est pas réglée.");
-    await this.ma.jouer(lecteur, { media: e.uri, type: e.type, enqueue: "play" });
+    await this.ma.lancer(lecteur, { media: e.uri, type: e.type, enqueue: "play" });
     return plan(`Je mets ${e.nom}${e.artiste && e.type !== "artist" ? `, de ${e.artiste}` : ""}.`, [piece("musique")]);
   }
 

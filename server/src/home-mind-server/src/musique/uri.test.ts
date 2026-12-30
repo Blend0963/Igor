@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { rechercheMusique, uriMusique } from "./routes.js";
+import { uriMusique } from "./ma.js";
+import { rechercheMusique } from "./routes.js";
 import { RelaisImages } from "../site/lecture/images.js";
 
 describe("ce que Music Assistant peut jouer d'ici", () => {

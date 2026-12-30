@@ -57,6 +57,33 @@ describe("la musique par un appareil signé", () => {
     expect((await sans("GET", "/musique/lecteur/contenu?type=playlist&uri=library://playlist/4")).status).toBe(403);
   });
 
+  it("la vignette d'une liste passe la porte des appareils, quel que soit son numéro (elle manquait partout jusqu'à la 0.134)", async () => {
+    const pc = await b.device("pc", "PC", "alice"), jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(40)]);
+    const enfants = Array.from({ length: 40 }, (_, i) => ({ title: `Titre ${i}`, media_content_id: `deezer://track/${i + 1}`, thumbnail: `/api/media_player_proxy/media_player.salon?cache=${i}` }));
+    ha.reponses["media_player.browse_media"] = { "media_player.salon": { title: "Longue", children: enfants } };
+    ha.picture = async () => ({ type: "image/jpeg", body: jpeg });
+    const o = await (await pc("GET", "/musique/lecteur/contenu?type=playlist&uri=library://playlist/8")).json() as { elements: { image: string }[] };
+    for (const e of o.elements) { const r = await pc("GET", `/musique/lecteur/image/${e.image}`); expect(r.status, e.image).toBe(200); expect(Buffer.from(await r.arrayBuffer())).toEqual(jpeg); }
+  });
+
+  it("une longue playlist vient par pages ; un podcast hors de Deezer se dit sans épisodes", async () => {
+    const pc = await b.device("pc", "PC", "alice");
+    ha.reponses["media_player.browse_media"] = { "media_player.salon": { title: "Longue", children: Array.from({ length: 450 }, (_, i) => ({ title: `Titre ${i}`, media_content_id: `deezer://track/${i + 1}` })) } };
+    const page = async (n: string) => await (await pc("GET", `/musique/lecteur/contenu?type=playlist&uri=library://playlist/9${n}`)).json() as { elements: { nom: string }[]; total: number };
+    const [a, c] = [await page(""), await page("&depuis=400")];
+    expect([a.elements.length, a.total, c.elements.length, c.elements[0].nom]).toEqual([200, 450, 50, "Titre 400"]);
+    expect(ha.appels.filter((x) => x.service === "browse_media")).toHaveLength(1);
+    for (const d of ["-1", "x", "1.5"]) expect((await pc("GET", `/musique/lecteur/contenu?type=playlist&uri=library://playlist/9&depuis=${d}`)).status).toBe(400);
+    const p = await pc("GET", "/musique/lecteur/contenu?type=podcast&uri=itunes--x://podcast/9");
+    expect([p.status, await p.json()]).toEqual([404, { ok: false, error: "sans_episodes" }]);
+  });
+
+  it("un épisode se joue par son numéro", async () => {
+    const pc = await b.device("pc", "PC", "alice");
+    expect((await pc("POST", "/musique/lecteur/jouer", { uri: "deezer--x1://podcast_episode/42", type: "podcast_episode", mode: "replace" })).status).toBe(200);
+    expect(ha.appels.at(-1)).toMatchObject({ service: "play_media", data: { media_id: "deezer--x1://podcast_episode/42", media_type: "podcast_episode", enqueue: "replace" } });
+  });
+
   it("les derniers écoutés : l'ordre demandé à Music Assistant", async () => {
     const pc = await b.device("pc", "PC", "alice");
     // `recents: true` dit à l'application que l'ordre est bien celui-là : un cœur d'avant ne le dit pas.

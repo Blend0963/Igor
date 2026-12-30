@@ -22,17 +22,16 @@ import type { EcoutesStore } from "./ecoutes.js";
 import type { Enceintes } from "./enceinte/enceinte.js";
 import { enceinteParmi } from "./enceinte/routes.js";
 import { etatDuLecteur, GENRES_ENCEINTE, nomAffiche, NOMS_ENCEINTE, sansDoublons, type EtatLecteur, type GenreEnceinte, type Lecteur } from "./lecteur.js";
-import { LECTEUR, type MusicAssistant } from "./ma.js";
+import { LECTEUR, uriMusique, type MusicAssistant } from "./ma.js";
+import { ENCOURS, patienter } from "./patience.js";
 import type { ChercheurParoles } from "./paroles.js";
-import { echec, erreur, pourEcran, servirPochette, uriMusique, IMAGES_PAR_MINUTE } from "./routes.js";
+import { echec, erreur, pourEcran, servirPochette, IMAGES_PAR_MINUTE } from "./routes.js";
 
 export const REVEIL_MS = 15_000;
 export const PROPOSER_MS = 30 * 60_000;
 /** Le corps le plus long : deux cents titres rangés. */
 export const FILE_MUSIQUE_MAX = 65_536;
 const PAR_MINUTE = 120;
-/** Au-delà, l'écran n'attend plus la fin d'une liste. */
-const PATIENCE_MS = 6_000;
 const JOUR = 86_400_000;
 /** En dessous, une sélection n'en est pas une. */
 const SELECTION_MIN = 8;
@@ -273,9 +272,7 @@ export function mountPartout(router: Router, d: PartoutDeps): void {
     listes.add(lecteur);
     const fait = f().finally(() => listes.delete(lecteur));
     fait.catch(() => d.log("[musique] liste refusée par Music Assistant"));
-    let minuteur: ReturnType<typeof setTimeout> | undefined;
-    const tard = new Promise<{ encours: true }>((r) => { minuteur = setTimeout(() => r({ encours: true }), d.patienceMs ?? PATIENCE_MS); minuteur.unref?.(); });
-    try { return await Promise.race([fait.then(() => ({})), tard]); } finally { clearTimeout(minuteur); }
+    return (await patienter(fait, d.patienceMs)) === ENCOURS ? { encours: true } : {};
   };
 
   route("get", "/file", {}, async (req, res, qui) => {

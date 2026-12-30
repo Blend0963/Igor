@@ -14,9 +14,10 @@
  *   GET  /image/:id            une image de la bibliothèque ou d'une recherche (identifiant du relais)
  *   GET  /chercher             ?q=&type= → {titres, albums, artistes, playlists, radios, podcasts} (images en identifiants) ; un seul genre : 20 au plus
  *   GET  /bibliotheque         ?type=playlist|album|artist|track|radio|podcast&favori=1&recents=1&q= → {elements}
- *   GET  /contenu              ?lecteur=&uri=&type=playlist|album|artist → {titre, elements} (titres, ou albums d'un artiste)
+ *   GET  /contenu              ?lecteur=&uri=&type=playlist|album|artist|podcast&depuis= → {titre, elements, total} (titres, albums d'un
+ *                              artiste, épisodes) ; {encours: true} : la liste se lit encore ; 404 `sans_episodes`
  *   POST /commande             {lecteur?, commande, valeur?} → {etat}
- *   POST /jouer                {lecteur?, uri? | recherche?, type?, mode?: play|next|add|replace, radio?} → {ok}
+ *   POST /jouer                {lecteur?, uri? | recherche?, type?, mode?: play|next|add|replace, radio?} → {ok, encours?}
  *   POST /groupe               {lecteur, avec: [lecteurs], action: joindre|quitter} → {ok}
  *   POST /favori               {lecteur?} → {ok} | 409 « favori impossible » (seulement ce qui joue, à vérifier)
  *   GET  /stations             → {stations} : les stations de radio favorites de la maison
@@ -30,12 +31,13 @@
  */
 import { json, Router, type Request, type RequestHandler, type Response } from "express";
 import { z } from "zod";
-import { ErreurMusique, LECTEUR, TYPES_MEDIA, TYPES_OUVRABLES, type ElementMusique, type MusicAssistant, type PorteHaMusique, type ResultatsRecherche } from "./ma.js";
+import { ErreurMusique, LECTEUR, TYPES_JOUABLES, TYPES_MEDIA, TYPES_OUVRABLES, uriMusique, type ElementMusique, type MusicAssistant, type PorteHaMusique, type ResultatsRecherche } from "./ma.js";
 import { COMMANDES, adressePochette, etatDuLecteur, sansDoublons, versionPochette, type Lecteur } from "./lecteur.js";
 import type { RelaisImages } from "../site/lecture/images.js";
 import type { EtatHa } from "../pieces/resolveurs.js";
 import type { ReconnuesStore } from "./reconnues.js";
 import type { StationsStore } from "./stations.js";
+import { Contenus, SansEpisodes } from "./contenus.js";
 
 export const MUSIQUE_PAR_MINUTE = 60;
 /** Les images (pochettes, bibliothèque) ont leur propre compte : une page de playlists en demande trente d'un coup. */
@@ -49,6 +51,8 @@ export interface MusiqueDeps {
   lecteur: Lecteur;
   images: RelaisImages;
   stations?: StationsStore;
+  /** Le contenu des listes, partagé entre les portes. */
+  contenus?: Contenus;
   ha: PorteHaMusique;
   /** Le mur seulement : les reconnues de la personne du mur (son propriétaire). */
   reconnues?: (req: Request, res: Response) => { store: ReconnuesStore; personne: string } | undefined;
@@ -98,17 +102,6 @@ const recherchePourEcran = (r: ResultatsRecherche, images: RelaisImages) => ({
   podcasts: r.podcasts.map((e) => pourEcran(e, images)),
 });
 
-/**
- * Ce que Music Assistant peut jouer d'ici : `fournisseur://genre/identifiant`, la forme de ses propres éléments. Jamais une
- * adresse du réseau ni un fichier, même portés par un fournisseur (`builtin://radio/http://…`) : il irait les chercher.
- */
-export function uriMusique(uri: string): boolean {
-  const m = /^([a-z][a-z0-9_+.-]{1,40}):\/\/(artist|album|track|playlist|radio|podcast|podcast_episode|audiobook)\/([^\s\\]{1,250})$/i.exec(uri);
-  if (!m || /^(https?|ftps?|file|rtsps?|rtmps?|smb|nfs|data)$/i.test(m[1])) return false;
-  let reste = m[3];
-  for (let i = 0; i < 3; i++) { try { reste = decodeURIComponent(reste); } catch { break; } }
-  return !/:\/|:%2f|^\/|(^|\/)\.\.(\/|$)/i.test(reste);
-}
 /** Des mots, jamais une adresse : Music Assistant ouvrirait un « http://… » ou un chemin de fichier donné en recherche. */
 export const rechercheMusique = (q: string): boolean => !/:\/\/|^[\s\u0000-\u001f\u007f<>]*[\/\\]/.test(q);
 
@@ -118,7 +111,7 @@ const jouerSchema = z.object({
   lecteur: lecteurOpt,
   uri: z.string().min(3).max(300).refine(uriMusique).optional(),
   recherche: z.string().min(1).max(100).refine(rechercheMusique).optional(),
-  type: z.enum(TYPES_MEDIA).optional(),
+  type: z.enum(TYPES_JOUABLES).optional(),
   mode: z.enum(["play", "next", "add", "replace"]).optional(),
   radio: z.boolean().optional(),
 }).strict().refine((b) => !!b.uri !== !!b.recherche);
@@ -155,6 +148,7 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
   const now = deps.now ?? Date.now;
   const fenetres = new Map<string, number[]>();
   const corps = deps.corps ?? json({ limit: "4kb" });
+  const contenus = deps.contenus ?? new Contenus(deps.ma);
 
   const passer = (req: Request, res: Response, geste: boolean, image = false): string | undefined => {
     const qui = garde(req, res, geste);
@@ -251,18 +245,17 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
   router.get(`${prefixe}/contenu`, async (req, res) => {
     if (!passer(req, res, false)) return;
     const uri = typeof req.query.uri === "string" && req.query.uri.length <= 300 && uriMusique(req.query.uri) ? req.query.uri : undefined;
-    const type = TYPES_OUVRABLES.find((t) => t === req.query.type);
-    if (!uri || !type || uri.split("://")[1].split("/")[0].toLowerCase() !== type) return erreur(res, 400, "requete");
+    const type = ([...TYPES_OUVRABLES, "podcast"] as const).find((t) => t === req.query.type);
+    const depuis = req.query.depuis === undefined ? 0 : /^\d{1,5}$/.test(String(req.query.depuis)) ? Number(req.query.depuis) : -1;
+    if (!uri || !type || depuis < 0 || uri.split("://")[1].split("/")[0].toLowerCase() !== type) return erreur(res, 400, "requete");
     try {
       const lecteur = await leLecteur(req, req.query.lecteur);
       if (!lecteur) return erreur(res, 503, "non_reglee");
-      const c = await deps.ma.contenu(lecteur, uri, type);
-      if (!c) return erreur(res, 404, "introuvable");
-      // Le même tri que pour jouer : un élément qu'Igor ne saurait pas jouer n'est pas montré.
-      const vus = c.elements.filter((e) => uriMusique(e.uri)).map((e) => pourEcran(e, deps.images));
+      const c = await contenus.lire(lecteur, uri, type, depuis);
+      const vus = c.elements.map((e) => pourEcran(e, deps.images));
       deps.images.preparer(vus.slice(0, 30).map((e) => e.image));
-      res.json({ titre: c.titre, elements: vus });
-    } catch (e) { echec(res, e); }
+      res.json({ titre: c.titre, elements: vus, total: c.total, ...(c.encours ? { encours: true } : {}) });
+    } catch (e) { if (e instanceof SansEpisodes) erreur(res, 404, "sans_episodes"); else echec(res, e); }
   });
 
   router.post(`${prefixe}/commande`, corps, async (req, res) => {
@@ -290,9 +283,9 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
     try {
       const lecteur = await leLecteur(req, b.data.lecteur);
       if (!lecteur) return erreur(res, 503, "non_reglee");
-      await deps.ma.jouer(lecteur, { media: (b.data.uri ?? b.data.recherche)!, ...(b.data.type ? { type: b.data.type } : {}), enqueue: b.data.mode ?? "play", ...(b.data.radio ? { radio: true } : {}) });
+      const r = await deps.ma.lancer(lecteur, { media: (b.data.uri ?? b.data.recherche)!, ...(b.data.type ? { type: b.data.type } : {}), enqueue: b.data.mode ?? "play", ...(b.data.radio ? { radio: true } : {}) }, log);
       log(`[musique] ${qui} : jouer (${b.data.mode ?? "play"})`);
-      res.json({ ok: true });
+      res.json({ ok: true, ...r });
     } catch (e) { echec(res, e); }
   });
 
@@ -377,7 +370,7 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
       const lecteur = await leLecteur(req, b.data.lecteur);
       if (!lecteur) return erreur(res, 503, "non_reglee");
       const media = m.deezer ? `deezer://track/${m.deezer}` : m.artiste ? `${m.artiste} - ${m.titre}` : m.titre;
-      await deps.ma.jouer(lecteur, { media, type: "track", enqueue: b.data.mode ?? "play" });
+      await deps.ma.lancer(lecteur, { media, type: "track", enqueue: b.data.mode ?? "play" });
       log(`[musique] ${qui} : reconnue jouée (${b.data.mode ?? "play"})`);
       res.json({ ok: true });
     } catch (e) { echec(res, e); }
