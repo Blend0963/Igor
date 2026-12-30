@@ -34,9 +34,10 @@ def test_la_matiere_est_celle_du_croquis_226_la_meme_que_dans_maison():
 
 
 def test_aucun_bleu_nuit_et_rien_de_distant_dans_la_feuille():
+    ENCRE = (0x1C, 0x12, 0x30)      # le texte posé sur le violet de la musique (croquis 239), et lui seul
     for r, g, b in [tuple(int(x, 16) for x in t) for t in re.findall(r"#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})\b", FEUILLES)] + \
                    [tuple(int(x) for x in t) for t in re.findall(r"rgba?\((\d+),\s*(\d+),\s*(\d+)", FEUILLES)]:
-        assert not (b > r + 12 and b > g + 6 and r + g + b < 380), (r, g, b)
+        assert (r, g, b) == ENCRE or not (b > r + 12 and b > g + 6 and r + g + b < 380), (r, g, b)
     assert not re.search(r"url\(|@import|@font-face|https?:|expression\(", FEUILLES)
 
 

@@ -13,7 +13,7 @@ check("les pièces sont en haut, « Toutes » d'abord, avec leur température (�
 check("les appareils actifs ont une pastille allumée (deux lampes, le volet ouvert, le chevet, le radiateur)", await page.locator("#pastilles .pa.on").count() === 5, await page.locator("#pastilles .pa.on").count());
 check("un nom hostile reste un texte : aucune balise n'est née de lui", await page.locator("img, script:not([src]), iframe").count() === 0 && (await page.locator("#pastilles .pa").evaluateAll((l) => l.map((n) => n.getAttribute("aria-label")))).some((x) => x.startsWith("<img src=x")));
 check("l'angle de départ est celui d'une maquette couchée, en paysage", await page.evaluate("document.querySelector('#maq').clientWidth > document.querySelector('#maq').clientHeight"));
-check("la colonne des pages est celle du croquis ; Maison est la page ouverte, les autres des boutons", (await page.locator("#menu .pg").allInnerTexts()).join("|") === "Maison|Explorer|Téléphone|Conversations|Agenda|Notes|Rappels|Bourse|Actualités|Mémoire|Coûts|Homelab|Réglages" && await page.locator("#menu button").count() === 12 && await page.locator("#menu div.pg.on").count() === 1);
+check("la colonne des pages est celle du croquis ; Maison est la page ouverte, les autres des boutons", (await page.locator("#menu .pg").allInnerTexts()).join("|") === "Maison|Explorer|Téléphone|Conversations|Musique|Agenda|Notes|Rappels|Bourse|Actualités|Mémoire|Coûts|Homelab|Réglages" && await page.locator("#menu button").count() === 13 && await page.locator("#menu div.pg.on").count() === 1);
 {
   const n = S.appels.length;
   await page.locator("#menu .pg", { hasText: "Conversations" }).click();

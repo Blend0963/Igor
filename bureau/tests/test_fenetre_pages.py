@@ -34,7 +34,7 @@ def test_la_table_est_fermee_et_c_est_celle_du_service():
     assert [p["nom"] for p in brut if "renvoi" in p] == ["maison", "explorer", "parler"]
     assert {p["nom"]: p["fenetre"] for p in brut if "fenetre" in p} == {"homelab": "homelab"}
     # La colonne : l'ordre et les noms du croquis 226. « Parler » (rang 0) n'y est pas.
-    assert [p["titre"] for p in sorted(brut, key=lambda p: p["rang"]) if p["rang"]] == ["Maison", "Explorer", "Téléphone", "Conversations", "Agenda", "Notes", "Rappels", "Bourse", "Actualités", "Mémoire", "Coûts", "Homelab", "Réglages"]
+    assert [p["titre"] for p in sorted(brut, key=lambda p: p["rang"]) if p["rang"]] == ["Maison", "Explorer", "Téléphone", "Conversations", "Musique", "Agenda", "Notes", "Rappels", "Bourse", "Actualités", "Mémoire", "Coûts", "Homelab", "Réglages"]
     assert [p["nom"] for p in brut if p["rang"] == 0] == ["parler"]
     assert TABLE.documents == {p["document"]: p["nom"] for p in pages} and all(d == n + ".html" for d, n in TABLE.documents.items())
     # « telephone_carte » (le jeton public, les repères) est pour l'hôte seul : le service la connaît, la page ne peut pas l'envoyer.
@@ -139,7 +139,7 @@ def test_des_arguments_hors_forme_sont_refuses_sans_toucher_la_prise(tmp_path, d
 def test_les_deux_gestes_confirmes_partent_nus_l_hote_n_y_ajoute_ni_accord_ni_mot(tmp_path):
     """La confirmation est tenue par le SERVICE (sa propre fenêtre, hors de la cloison) : l'hôte ne pose plus rien, et
     ne peut donc rien forger. Il laisse seulement à ces deux demandes le temps de la question (une minute)."""
-    assert set(DELAIS) == {"fil_supprimer", "memoire_effacer_confirmer", "fil_joindre", "dicter", "lire", "homelab_agir", "homelab_activer", "homelab_pause", "homelab_domaine", "homelab_maj", "homelab_aide"} and DELAI_QUESTION_S >= 60 + 20
+    assert set(DELAIS) == {"fil_supprimer", "memoire_effacer_confirmer", "fil_joindre", "musique_deplacer", "musique_ranger", "musique_selection", "dicter", "lire", "homelab_agir", "homelab_activer", "homelab_pause", "homelab_domaine", "homelab_maj", "homelab_aide"} and DELAI_QUESTION_S >= 60 + 20
     from igor_bureau.pages.homelab import MAJ_DELAI_S
     from igor_bureau.terminal import AIDE_DELAI_S
     assert DELAIS["homelab_aide"] > AIDE_DELAI_S

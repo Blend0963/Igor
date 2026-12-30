@@ -24,6 +24,7 @@ function repond(texte) {
 // essai compare). Une liste écrite ici, pour que rien d'autre qu'un de ces noms n'atteigne la ligne de commande.
 var PAGES = [
     {"nom": "telephone", "libelle": "Téléphone"},
+    {"nom": "musique", "libelle": "Musique"},
     {"nom": "fils", "libelle": "Conversations"},
     {"nom": "memoire", "libelle": "Mémoire"},
     {"nom": "agenda", "libelle": "Agenda"},
