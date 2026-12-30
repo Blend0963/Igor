@@ -130,8 +130,6 @@ Panneau {
                 Rond { visible: Ecran.nuit >= 0; width: grille.pas; icone: "lune"; nom: "Nuit"; detail: Ecran.nuit === 1 ? "Activé" : "Désactivé"; allume: Ecran.nuit === 1; onActive: Ecran.basculerNuit() }
                 Rond { width: grille.pas; inerte: !Ecrans.la; liste: Ecrans.la; onActive: rapide.page = "ecrans"; onOuvre: rapide.page = "ecrans"; icone: "ecran"; nom: "Écrans"; detail: Ecran.externes === 0 ? "Intégré" : Ecran.externes === 1 ? "1 externe" : Ecran.externes + " externes"; allume: Ecran.externes > 0 }
                 Rond { width: grille.pas; icone: "tasse"; nom: "Rester actif"; detail: Session.eveil ? "Activé" : "Désactivé"; allume: Session.eveil; onActive: Session.basculerEveil() }
-                // Le spectre sous les fenêtres et la bordure à la couleur de la pochette ; seulement quand il y a de la musique, ou qu'il est allumé.
-                Rond { visible: Musique.present || Musique.anime; width: grille.pas; icone: "spectre"; nom: "Bureau animé"; detail: !Musique.anime ? "Désactivé" : Energie.profil === 0 || !Theme.animations ? "En économie" : "Activé"; allume: Musique.anime; onActive: Musique.basculerAnime() }
                 Rond { visible: Reseau.wifiPresent || Reseau.bluetoothPresent; width: grille.pas; icone: "avion"; nom: "Avion"; detail: Reseau.avion ? "Activé" : "Désactivé"; allume: Reseau.avion; onActive: Reseau.basculerAvion() }
             }
 

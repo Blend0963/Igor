@@ -1,4 +1,4 @@
-"""Les trois commandes de la musique (nixos/musique/), avec de faux programmes : touches, écran verrouillé, bordure."""
+"""Les deux commandes de la musique (nixos/musique/), avec de faux programmes : touches, écran verrouillé."""
 import os
 import re
 import shutil
@@ -171,6 +171,38 @@ def test_la_pochette_est_refaite_a_part_puis_montree(banc):
     assert list((banc.run / "igor-verrou").iterdir()) == []
 
 
+FAUX_MAGICK = 'sleep ${LENT:-0}; for a; do :; done; echo faux > "${a#png:}"; for a; do case "$a" in jpeg:*/fond) echo faux > "${a#jpeg:}";; esac; done'
+
+
+def test_la_premiere_image_du_verrou_est_la_bonne(banc):
+    depart = lambda **e: banc.lance("igor-musique-verrou", "depart", "/relief.jpg", **e).stdout.split()      # noqa: E731
+    banc.faux("magick", FAUX_MAGICK)
+    assert depart() == ["/pieces/vide.png", "/pieces/vide.png", "/relief.jpg"] and banc.dits() == []
+    banc.titre("t", "a", "lecture")
+    (banc.run / "igor/musique/pochette-abc.jpg").write_bytes(b"x")
+    banc.lance("igor-musique-verrou", "preparer")
+    pret = banc.run / "igor-verrou"
+    assert (pret / "pochette-abc.png").exists() and (pret / "fond-abc.jpg").exists()          # prête dès le retour de la commande
+    banc.lance("igor-musique-verrou", "preparer")
+    assert depart() == ["/pieces/musique-lecture.png", str(pret / "pochette-abc.png"), str(pret / "fond-abc.jpg")] and len(banc.dits()) == 1
+
+
+def test_le_verrou_n_attend_pas_plus_d_une_seconde(banc):
+    banc.faux("magick", FAUX_MAGICK)
+    banc.titre("t", "a", "pause")
+    (banc.run / "igor/musique/pochette-abc.jpg").write_bytes(b"x")
+    avant = time.time()
+    r = banc.lance("igor-musique-verrou", "depart", "/relief.jpg", LENT="3").stdout.split()
+    assert time.time() - avant < 1.8 and r == ["/pieces/musique-pause.png", "/pieces/musique-sans.png", "/relief.jpg"]
+
+
+def test_verrouiller_ne_depend_jamais_de_la_musique():
+    v = (NIXOS / "verrou.nix").read_text()
+    script = v[v.index("verrouiller = "):v.index("hypridleConf = ")]
+    assert "timeout -k 0.2 1.8 ${musique} depart" in script and script.index("export IGOR_VERROU_FOND=") < script.index("${musique} depart") < script.index("exec ${hyprlock}")
+    assert "set -e" not in script and script.count("exit") == 1
+
+
 def test_une_image_illisible_n_est_essayee_qu_une_fois(banc):
     banc.titre("t", "a", "lecture")
     (banc.run / "igor/musique/pochette-abc.png").write_bytes(b"x")
@@ -198,36 +230,12 @@ def test_le_verrou_ne_montre_que_des_commandes_fixes():
     assert "immediate_render" not in v and "grace" not in v          # aucun délai de grâce ajouté au passage
 
 
-# --- les touches du clavier et la bordure ---
+# --- les touches du clavier ---
 
 def test_les_touches_multimedia_passent_par_la_commande():
     h = (NIXOS / "hyprland.nix").read_text()
     for touche, geste in (("Prev", "precedent"), ("Play", "basculer"), ("Pause", "basculer"), ("Next", "suivant")):
         assert re.search(rf'"XF86Audio{touche}",\s+lancer\(\$\{{q "\$\{{lecteur\}} {geste}"\}}\), \{{ locked = true \}}', h), touche
-
-
-def test_la_bordure_ne_prend_qu_une_couleur(banc):
-    banc.faux("hyprctl")
-    for faux in ("", "rouge", "be4f9", "be4f95;x", 'be4f95")', "BE4F95"):
-        assert banc.lance("igor-bordure", faux, HYPRLAND_INSTANCE_SIGNATURE="x").returncode == 2
-    assert banc.dits() == []
-    banc.lance("igor-bordure", "be4f95", HYPRLAND_INSTANCE_SIGNATURE="x")
-    banc.lance("igor-bordure", "rendre", HYPRLAND_INSTANCE_SIGNATURE="x")
-    pose, rend = banc.dits()
-    assert pose.startswith("hyprctl eval if not igor_bordure then") and 'rgb(be4f95)' in pose
-    assert rend.startswith("hyprctl eval if igor_bordure then")
-
-
-def test_hors_de_hyprland_la_bordure_ne_fait_rien(banc):
-    banc.faux("hyprctl")
-    assert banc.lance("igor-bordure", "be4f95").returncode == 0 and banc.dits() == []
-
-
-@pytest.mark.skipif(not shutil.which("luac") and not shutil.which("luac5.4"), reason="luac absent")
-def test_la_bordure_est_du_lua(banc):
-    for quoi in ("be4f95", "rendre"):
-        code = banc.lance("igor-bordure", quoi, IGOR_BORDURE_DIRE="1").stdout
-        assert subprocess.run([shutil.which("luac5.4") or "luac", "-p", "-"], input=code, text=True).returncode == 0
 
 
 def test_la_memoire_du_service_est_bornee():

@@ -33,8 +33,7 @@ let
     capture # igor-capture zone | ecran : la ligne « Capture » des réglages rapides
     pkgs.bash # sh : seulement pour poser « umask 177 » devant pw-record (texte constant, voir services/Voix.qml)
     pkgs.pipewire # pw-record : la voix (touche tenue), mono 16 kHz, 30 s au plus, vers $XDG_RUNTIME_DIR/igor/voix.wav
-    pkgs.cava # le spectre de la musique, seulement quand le son sort de ce PC et qu'on le voit (services/cava.conf)
-    musique.bordure # igor-bordure RRGGBB | rendre : le bureau animé (couleur vérifiée, voir services/reel/Bordure.qml)
+    pkgs.cava # le spectre de la musique, seulement quand le son sort de ce PC et que la pastille se voit (services/cava.conf)
   ] ++ lib.optionals (tunnel != null) [
     tunnel # igor-tunnel pause | reprise : le rond « Tunnel » et la pastille « Hors tunnel » (le système demande le mot de passe)
   ] ++ lib.optionals (maj != null) [
@@ -55,7 +54,7 @@ let
     export PATH=${lib.makeBinPath (lib.optional (hyprland != null) hyprland)}:"$PATH"
     exec ${pkgs.python3}/bin/python3 -I ${builtins.path { path = ./machines/igor-ecrans.py; name = "igor-ecrans.py"; }} "$@"
   '';
-  musique = import ./musique.nix { inherit lib pkgs hyprland; };
+  musique = import ./musique.nix { inherit lib pkgs; };
   wpctl = "${pkgs.wireplumber}/bin/wpctl";
   lumiere = lib.getExe pkgs.brightnessctl;
 in
@@ -116,7 +115,7 @@ in
   '';
 
   inherit capture;
-  inherit (musique) bordure toucheMusique verrouMusique; # igor-bordure, igor-musique-touche, igor-musique-verrou (nixos/musique.nix)
+  inherit (musique) toucheMusique verrouMusique; # igor-musique-touche, igor-musique-verrou (nixos/musique.nix)
 
   # igor-presse-papiers : choisir dans l'historique du presse-papiers.
   pressePapiers = pkgs.writeShellScriptBin "igor-presse-papiers" ''

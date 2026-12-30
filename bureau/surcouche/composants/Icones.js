@@ -59,7 +59,6 @@ var TRAITS = {
     repeter: "<path d='M4 11V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H4M7 21l-3-3 3-3'/>",
     voiture: "<path d='M4 16v-4l2-5h12l2 5v4zM4 12h16M6 16v2.500M18 16v2.500'/>",
     pc: "<path d='M4 5h16v11H4zM2 19.500h20'/>",
-    spectre: "<path d='M4 14v5M8 9v10M12 4v15M16 11v8M20 15v4'/>",
     lire: "<path d='M8 5.500l10.500 6.500L8 18.500z'/>",
     pause: "<path d='M9 6v12M15 6v12'/>",
     web: "<circle cx='12' cy='12' r='8.500'/><path d='M3.500 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17'/>",
