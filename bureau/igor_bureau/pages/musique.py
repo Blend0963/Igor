@@ -10,7 +10,7 @@ from datetime import date
 from .. import salon
 from ..client import DELAI_LISTE_S
 from ..partout import ROUTE, SUITES
-from .commun import Refus, arguments, booleen, elements, entier, ligne, motif, naturel, nombre, objet, parmi, texte
+from .commun import Refus, arguments, bloc, booleen, elements, entier, ligne, motif, naturel, nombre, objet, parmi, texte
 
 GENRES = ("telephone", "voiture", "pc", "maison")
 LISTE_MAX, PAROLES_MAX = 200, 400
@@ -18,6 +18,8 @@ FILE_OCTETS = 512 * 1024
 DELAI_DEPLACER_S = 65       # le site attend l'enceinte d'arrivée, et Music Assistant : une minute dans le pire cas
 REFUS_409 = ("absente", "vide", "change", "remplace", "encours")      # « remplace » : un geste plus récent l'emporte ; « encours » : la liste se prépare encore
 TYPES = salon.TYPES_MEDIA
+ANNEE = salon.re.compile(r"\A[12][0-9]{3}\Z")
+APROPOS_MAX = 4000
 OUVRABLES = ("playlist", "album", "artist", "podcast")
 _lecteur = motif(salon.re.compile(rf"\A{salon.LECTEUR.pattern}\Z"))
 _uri = motif(salon.re.compile(rf"\A(?:{salon.URI.pattern})\Z", salon.re.I))
@@ -82,7 +84,8 @@ def element(x):
         return None
     return {"uri": x["uri"], "type": x["type"], "nom": nom, "artiste": ligne(x.get("artiste"), 120), "album": ligne(x.get("album"), 120),
             "duree": nombre(x.get("duree"), 0, 360_000), "image": salon._forme(salon.IMAGE, x.get("image")), "favori": x.get("favori") is True,
-            **({"date": _jour(x.get("date"))} if x["type"] == "podcast_episode" else {})}
+            **({"date": _jour(x.get("date"))} if x["type"] == "podcast_episode" else {}),
+            **({"annee": x["annee"] if isinstance(x.get("annee"), str) and ANNEE.match(x["annee"]) else None} if x["type"] == "album" else {})}
 
 
 def _partout(p, requete, ecrire):
@@ -222,7 +225,28 @@ def _liste(p, requete, ecrire):
 def _chercher(p, requete, ecrire):
     a = _exige(arguments(requete, q=texte(100), type=parmi(*TYPES)), "q")
     r = p.site("GET", "/site/app/musique/lecteur/chercher", question=a, maxi=FILE_OCTETS)
-    return {"ok": True, "trouve": {k: elements(r.get(k), element, 25) for k in ("titres", "albums", "artistes", "playlists", "radios", "podcasts")}}
+    return {"ok": True, "trouve": {**{k: elements(r.get(k), element, 25) for k in ("titres", "albums", "artistes", "playlists", "radios", "podcasts")},
+                                   "premier": element(r.get("premier")), "meilleurs": elements(r.get("meilleurs"), element, 5)}}
+
+
+def _un_artiste(requete, **plus) -> dict:
+    a = _exige(arguments(requete, uri=_uri, nom=texte(200), **plus), "uri", "nom")
+    if "://artist/" not in a["uri"].lower():
+        raise ValueError("artiste")
+    return a
+
+
+def _artiste(p, requete, ecrire):
+    r = p.site("GET", "/site/app/musique/lecteur/artiste", question=_un_artiste(requete, lecteur=_lecteur), maxi=FILE_OCTETS, delai=DELAI_LISTE_S)
+    return {"ok": True, "artiste": {"nom": ligne(r.get("nom"), 120), "image": salon._forme(salon.IMAGE, r.get("image")),
+                                    **{k: elements(r.get(k), element, n) for k, n in (("meilleurs", 50), ("albums", LISTE_MAX), ("singles", LISTE_MAX), ("apparitions", LISTE_MAX), ("proches", 30))}}}
+
+
+def _apropos(p, requete, ecrire):
+    """La présentation d'un artiste, en texte brut. Vide : il n'y en a pas."""
+    r = p.site("GET", "/site/app/musique/lecteur/apropos", question=_un_artiste(requete), delai=DELAI_LISTE_S)
+    propos = bloc(r.get("texte"), APROPOS_MAX) if isinstance(r.get("texte"), str) else ""
+    return {"ok": True, "texte": propos, "source": ligne(r.get("source"), 40) if propos else ""}
 
 
 def _contenu(p, requete, ecrire):
@@ -255,7 +279,7 @@ def _station(p, requete, ecrire):
 COMMANDES = {"musique": _partout, "musique_etat": _etat, "musique_image": _image_, "musique_agir": _agir, "musique_deplacer": _deplacer, "musique_file": _file,
              "musique_ranger": _ranger, "musique_paroles": _paroles, "musique_arret": _arret, "musique_suite": _suite, "musique_selections": _selections,
              "musique_selection": _selection, "musique_liste": _liste, "musique_chercher": _chercher, "musique_contenu": _contenu, "musique_stations": _stations,
-             "musique_station": _station}
+             "musique_station": _station, "musique_artiste": _artiste, "musique_apropos": _apropos}
 COMMANDES = {commande: _dit(f) for commande, f in COMMANDES.items()}
 # Celles de la barre et de sa surface (prise de la surcouche) : la même musique, sans la bibliothèque.
 DE_LA_BARRE = ("musique", "musique_etat", "musique_image", "musique_agir", "musique_deplacer", "musique_file")

@@ -73,7 +73,7 @@ FORMES = {
     "musique_ranger": {"lecteur": _T, "courant": _texte(300), "uri": _texte(300), "de": _N, "vers": _N}, "musique_paroles": {"lecteur": _T},
     "musique_arret": {"minutes": _N, "fin": _VRAI, "annuler": _VRAI}, "musique_suite": {"suite": _T}, "musique_selections": {}, "musique_selection": {"cle": _T, "vers": _T},
     "musique_liste": {"type": _T, "favori": _VRAI, "recents": _VRAI, "q": _texte(100)}, "musique_chercher": {"q": _texte(100), "type": _T},
-    "musique_contenu": {"uri": _texte(300), "type": _T, "lecteur": _T, "depuis": _N}, "musique_stations": {}, "musique_station": {"uri": _texte(300), "nom": _texte(200), "image": _T, "retirer": _VRAI},
+    "musique_contenu": {"uri": _texte(300), "type": _T, "lecteur": _T, "depuis": _N}, "musique_stations": {}, "musique_artiste": {"uri": _texte(300), "nom": _texte(200), "lecteur": _T}, "musique_apropos": {"uri": _texte(300), "nom": _texte(200)}, "musique_station": {"uri": _texte(300), "nom": _texte(200), "image": _T, "retirer": _VRAI},
     "telephone": {"position": _VRAI}, "telephone_fond": {}, "sonner": {}, "silence": {}, "attente": {"active": _B},
     "couts": {"mois": _T}, "couts_tarifs": {}, "couts_alerte": {"eur": _NN},
     "homelab": {}, "homelab_reseau": {}, "homelab_dns": {"q": _texte(100), "bloquees": _B}, "homelab_agir": {"ref": _T, "sens": lambda v: v in ("on", "off")}, "homelab_activer": {"id": _T},

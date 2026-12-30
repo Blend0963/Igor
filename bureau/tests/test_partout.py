@@ -241,6 +241,47 @@ def test_jouer_une_liste_qui_se_prepare(b):
     assert b.c("musique", "musique_agir", **d) == {"ok": False, "erreur": "conflit"}
 
 
+def test_la_recherche_groupee(b):
+    route = "/site/app/musique/lecteur/chercher"
+    artiste = {"uri": "deezer--a://artist/4", "type": "artist", "nom": "Camille Untel"}
+    b.pose("GET", route, {"titres": titres(8), "artistes": [artiste], "premier": artiste, "meilleurs": titres(9)})
+    r = b.c("musique", "musique_chercher", q="camille")["trouve"]
+    assert r["premier"]["nom"] == "Camille Untel" and len(r["meilleurs"]) == 5 and len(r["titres"]) == 8
+    b.pose("GET", route, {"titres": titres(1), "premier": {**artiste, "uri": "http://x"}, "meilleurs": 3})
+    r = b.c("musique", "musique_chercher", q="camille")["trouve"]
+    assert r["premier"] is None and r["meilleurs"] == []
+
+
+def test_la_page_d_un_artiste(b):
+    route, d = "/site/app/musique/lecteur/artiste", {"uri": "deezer--a://artist/4", "nom": "Camille Untel"}
+    album = {"uri": "deezer--a://album/1", "type": "album", "nom": "Nationale 12"}
+    b.pose("GET", route, {**d, "image": "a" * 16, "meilleurs": titres(60), "albums": [{**album, "annee": "2026"}, {**album, "annee": "vers 2020"}], "apparitions": "x", "adresse": "http://x"})
+    r = b.c("musique", "musique_artiste", **d)["artiste"]
+    assert r["nom"] == "Camille Untel" and r["image"] == "a" * 16 and len(r["meilleurs"]) == 50
+    assert [x["annee"] for x in r["albums"]] == ["2026", None] and r["singles"] == r["apparitions"] == r["proches"] == [] and "adresse" not in r
+    assert b.parti()[-1][1] == route + "?uri=deezer--a%3A%2F%2Fartist%2F4&nom=Camille+Untel"
+    b.pose("GET", route, SiteErreur(404, {"error": "introuvable"}))
+    assert b.c("musique", "musique_artiste", **d) == {"ok": False, "erreur": "introuvable"}
+    n = len(b.parti())
+    for faux in ({"uri": d["uri"]}, {**d, "uri": "library://album/1"}, {**d, "nom": ""}, {**d, "x": 1}):
+        assert b.c("musique", "musique_artiste", **faux) == {"ok": False, "erreur": "requete_invalide"}
+    assert len(b.parti()) == n
+
+
+def test_a_propos_d_un_artiste(b):
+    route, d = "/site/app/musique/lecteur/apropos", {"uri": "deezer--a://artist/4", "nom": "Camille Untel"}
+    b.pose("GET", route, {"texte": "Une artiste.\nUn album.\x1b[2J" + "x" * 5000, "source": "Wikipédia"})
+    r = b.c("musique", "musique_apropos", **d)
+    assert r["texte"].startswith("Une artiste.\nUn album.") and len(r["texte"]) <= 4000 and "\x1b" not in r["texte"] and r["source"] == "Wikipédia"
+    b.pose("GET", route, {})
+    assert b.c("musique", "musique_apropos", **d) == {"ok": True, "texte": "", "source": ""}
+
+
+def test_lire_un_artiste_remplace_la_suite(b):
+    d = {"lecteur": SALON, "geste": "jouer", "uri": "deezer--a://artist/4", "type": "artist", "mode": "replace"}
+    assert b.c("musique", "musique_agir", **d)["ok"] and b.agis[-1][1]["mode"] == "replace"
+
+
 def test_les_touches_suivent_la_musique_meme_ecran_verrouille(b):
     b.session = "verrouille"
     assert b.bureau.commander({"commande": "musique_touche", "geste": "suivant"}, None) == {"ok": True}

@@ -43,9 +43,9 @@ window.IgorPochettes = function (I) {
     var cle = c.dataset.demande;
     if (garde.has(cle)) { dessiner(c, garde.get(cle)); return; }
     demander(JSON.parse(cle)).then(function (r) {
-      if (r === LACHEE) { if (c.isConnected) { c.demandee = ""; peindre(c.parentNode); } return; }
+      if (r === LACHEE) { c.demandee = ""; if (c.isConnected) peindre(c.parentNode); return; }
       return lire(r).then(function (b) {
-        if (!b) { if (!essai) setTimeout(function () { if (c.isConnected && c.dataset.demande === cle) aller(c, 1); }, REDEMANDER_MS); return; }
+        if (!b) { if (!essai) setTimeout(function () { if (c.dataset.demande !== cle) return; if (c.isConnected) aller(c, 1); else c.demandee = ""; }, REDEMANDER_MS); return; }
         if (garde.has(cle)) garde.get(cle).close();
         garde.set(cle, b);
         if (garde.size > GARDEES) { var vieille = garde.keys().next().value; garde.get(vieille).close(); garde.delete(vieille); }

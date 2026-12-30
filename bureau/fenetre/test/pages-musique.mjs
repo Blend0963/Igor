@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { artistes } from "./pages-musique-artiste.mjs";
 const DEMO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "surcouche", "demo");
 const TITRES = [["Station-service", "Groupe inventé", "neon", 251], ["Marée basse", "Les Phares Lointains", "vagues", 178], ["Nationale 12", "Camille Untel", "route", 187], ["Retour", "Les Peupliers", "arbres", 230], ["Pluie d'été", "Camille Untel", "pluie", 199],
   ["Kiosque", "Nour et Basile", "formes", 206], ["Un très long titre qui n'en finit pas de finir", "Orchestre des Aulnaies", "arcs", 402], ["Les phares dans la brume", "Groupe inventé", "phares", 214], ["<img src=x onerror=alert(1)>", "<b>hostile</b>", "x", 60]];
@@ -44,7 +45,7 @@ export async function musique({ ouvrir, fauxService, attendre, capture, deborde,
       if (c === "musique_liste") return { ok: true, recents: !!d.recents, elements: d.type === "track" ? TITRES.map((_, i) => element(i)) : d.favori && d.type === "playlist" ? [] : TITRES.slice(0, 7).map((_, i) => element(i, d.type)) };
       if (c === "musique_contenu") return { ok: true, titre: "", elements: TITRES.slice(0, 8).map((_, i) => element(i)), total: 8, suite: null };
       if (c === "musique_stations") return { ok: true, stations: [element(5, "radio")] };
-      if (c === "musique_chercher") return { ok: true, trouve: { titres: [element(1)], albums: [element(1, "album")], artistes: [], playlists: [], radios: [], podcasts: [] } };
+      if (c === "musique_chercher") return { ok: true, trouve: { premier: null, meilleurs: [], titres: [element(1)], albums: [element(1, "album")], artistes: [], playlists: [], radios: [], podcasts: [] } };
       return { ok: true };
     };
     S.dits = (c) => S.appels.filter((d) => d.commande === c);
@@ -125,6 +126,7 @@ export async function musique({ ouvrir, fauxService, attendre, capture, deborde,
   await o.contexte.close();
 
   await listes();
+  for (const taille of [undefined, { width: 1024, height: 700 }, { width: 480, height: 800 }]) await artistes({ service, ouvrir, attendre, capture, deborde, hostile, check, taille });
 
   // Un Igor plus ancien : l'essentiel marche encore, et c'est dit. Puis sans musique.
   const A = service((s) => { s.m.ancien = true; s.m.paroles = false; s.m.enceintes = s.m.enceintes.filter((x) => x.genre === "maison"); s.m.joue = null; s.panne = { musique_selections: "introuvable" }; }), a = await ouvrir(A, "musique.html");
