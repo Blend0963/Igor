@@ -173,9 +173,12 @@ export interface Lecture {
 export const FONDU_PAS = 5;
 export const FONDU_MS = 10_000;
 
-/** L'enceinte de la voiture (musique/enceinte/) chez Music Assistant : « Bonne nuit » ou une voix à la maison n'y touchent pas. */
-export const NOM_ENCEINTE = "Autoradio";
-const horsMaison = (e: EtatHa): boolean => e.attributes?.friendly_name === NOM_ENCEINTE;
+/** Les appareils du propriétaire qui jouent eux-mêmes la musique (musique/enceinte/) ; le reste est la maison. */
+export const GENRES_ENCEINTE = ["telephone", "voiture", "pc"] as const;
+export type GenreEnceinte = (typeof GENRES_ENCEINTE)[number];
+/** Leur nom chez Music Assistant : « Bonne nuit » ou une voix à la maison n'y touchent pas. */
+export const NOMS_ENCEINTE: Readonly<Record<GenreEnceinte, string>> = { telephone: "Téléphone", voiture: "Autoradio", pc: "PC" };
+const horsMaison = (e: EtatHa): boolean => (Object.values(NOMS_ENCEINTE) as unknown[]).includes(e.attributes?.friendly_name);
 
 export class Lecteur {
   constructor(private readonly ma: MusicAssistant, private readonly attendre: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)), private readonly now: () => number = Date.now) {}
@@ -208,13 +211,13 @@ export class Lecteur {
     return attendu(etat, c, s.data);
   }
 
-  /** Les lecteurs de Music Assistant qui jouent maintenant dans la maison ; [voiture] : l'autoradio aussi. */
-  async quiJoue(voiture = false): Promise<EtatLecteur[]> {
-    return (await this.ma.lecteurs()).filter((e) => voiture || !horsMaison(e)).map((e) => etatDuLecteur(e, e.entity_id, this.now())).filter((e) => e.etat === "lecture");
+  /** Les lecteurs de Music Assistant qui jouent maintenant dans la maison ; [partout] : les appareils aussi. */
+  async quiJoue(partout = false): Promise<EtatLecteur[]> {
+    return (await this.ma.lecteurs()).filter((e) => partout || !horsMaison(e)).map((e) => etatDuLecteur(e, e.entity_id, this.now())).filter((e) => e.etat === "lecture");
   }
 
-  /** « Bonne nuit » : fondu sur 10 s puis arrêt partout ; rend les lecteurs arrêtés. */
-  async bonneNuit(): Promise<string[]> {
+  /** « Bonne nuit » : fondu sur 10 s puis arrêt (ou pause) partout dans la maison ; rend les lecteurs arrêtés. */
+  async bonneNuit(fin: "media_stop" | "media_pause" = "media_stop"): Promise<string[]> {
     const joue = await this.quiJoue();
     if (!joue.length) return [];
     const ids = joue.map((j) => j.lecteur);
@@ -222,7 +225,7 @@ export class Lecteur {
       await this.attendre(FONDU_MS / FONDU_PAS);
       await Promise.all(joue.map((j) => this.ma.service("media_player", "volume_set", [j.lecteur], { volume_level: Math.round(((j.volume ?? 30) * (FONDU_PAS - i)) / FONDU_PAS) / 100 }).catch(() => {})));
     }
-    await this.ma.service("media_player", "media_stop", ids).catch(() => this.ma.service("media_player", "media_pause", ids));
+    await this.ma.service("media_player", fin, ids).catch(() => this.ma.service("media_player", "media_pause", ids));
     // Le volume d'avant, pour la prochaine fois (rien ne joue plus).
     await Promise.all(joue.map((j) => (j.volume === undefined ? Promise.resolve() : this.ma.service("media_player", "volume_set", [j.lecteur], { volume_level: j.volume / 100 }).catch(() => {}))));
     return ids;

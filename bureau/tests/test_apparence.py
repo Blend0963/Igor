@@ -72,8 +72,8 @@ def test_le_verrou_a_le_fond_du_bureau_et_un_champ_sans_contour():
     champ = VERROU.split("input-field {", 1)[1].split("\n    }", 1)[0]
     assert "outer_color = rgba(00000000)" in champ and 'then "rgba(00000000)" else "rgb(272727)"' in champ      # (posé dans le champ en creux ; image absente : uni)
     assert "color = rgb(121212)" in VERROU.split("background {", 1)[1].split("}", 1)[0]      # l'image manque : uni
-    # Rien de privé : l'heure, la date, et la seule ligne d'Igor. Ni copie de l'écran, ni image de l'utilisateur.
-    assert re.findall(r"^\s+text = (.*)$", VERROU, re.M) == ["$TIME", """cmd[update:60000] ${pkgs.coreutils}/bin/date +"%A %-d %B" | ${pkgs.gnused}/bin/sed 's/./\\U&/'""", "cmd[update:10000] ${ligne}"]
+    # Rien de privé : l'heure, la date, la ligne d'Igor, et la musique qui joue (croquis 239). Ni copie de l'écran, ni image de l'utilisateur.
+    assert sorted(re.findall(r"^\s+text = (.*)$", VERROU, re.M)) == sorted(["$TIME", """cmd[update:60000] ${pkgs.coreutils}/bin/date +"%A %-d %B" | ${pkgs.gnused}/bin/sed 's/./\\U&/'""", "cmd[update:4000] ${musique} ${quoi}", "cmd[update:10000] ${ligne}"])
     assert "screenshot" not in VERROU and "$USER" not in VERROU
     # Le message vu à l'échec est français et sobre, pas « Ce n'est pas ça » : le croquis 223 veut du professionnel.
     assert ">Non reconnu<" in VERROU
@@ -83,10 +83,12 @@ def test_le_verrou_a_le_fond_du_bureau_et_un_champ_sans_contour():
 
 
 def test_l_ecran_verrouille_ne_commande_que_la_veille():
-    # Deux boutons : valider le mot de passe, mettre en veille. Ni redémarrer ni éteindre : un clic ferait perdre un travail. Rien de la maison ni d'Igor.
+    # Valider le mot de passe, mettre en veille ; et depuis le croquis 239 les trois touches multimédia (tests/test_musique_bureau.py). Ni redémarrer ni éteindre : un clic ferait perdre un travail. Rien de la maison ni d'Igor.
     assert re.findall(r'clic = "([^"]+)"', VERROU) == ["${pkgs.wtype}/bin/wtype -k Return", "${systemctl} suspend"]
     noms = set(re.findall(r'piece \{ nom = "(\w+)"', VERROU))
-    assert noms == {f.stem for f in (BUREAU / "surcouche/fond/verrou").glob("*.png")}
+    musique = {"vide", "musique-lecture", "musique-pause", "musique-sans"}
+    assert noms | musique == {f.stem for f in (BUREAU / "surcouche/fond/verrou").glob("*.png")}
+    assert VERROU.count("onclick = ") == 2
 
 
 def test_le_verrouillage_part_meme_si_l_echelle_est_illisible():

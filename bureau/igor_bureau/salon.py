@@ -13,8 +13,8 @@ ETATS_DETECTEUR = ("detecte", "calme", "indisponible")
 POSITIONS_MAX, DETECTEURS_MAX, JOURNAL_MAX = 6, 12, 30
 LECTEURS_MAX, ELEMENTS_MAX, TITRE_MAX = 20, 30, 120
 TYPES_MUSIQUE = ("playlist", "album", "radio")
-TYPES_MEDIA = TYPES_MUSIQUE + ("track", "artist")
-COMMANDES_MUSIQUE = ("lecture", "pause", "suivant", "precedent", "volume", "position")
+TYPES_MEDIA = TYPES_MUSIQUE + ("track", "artist", "podcast")
+COMMANDES_MUSIQUE = ("lecture", "pause", "suivant", "precedent", "volume", "position", "aleatoire", "repetition")
 GESTES_BLUETOOTH = ("allumer", "eteindre", "connecter", "deconnecter")
 
 LECTEUR = re.compile(r"media_player\.[a-z0-9_]{1,100}")
@@ -168,7 +168,9 @@ def geste_musique(requete) -> tuple:
         return "favori", {"lecteur": lecteur}
     if geste == "jouer":
         _exiger(_forme(URI, requete.get("uri")) and isinstance(requete.get("type"), str) and requete["type"] in TYPES_MEDIA)
-        return "jouer", {"lecteur": lecteur, "uri": requete["uri"], "type": requete["type"]}
+        mode = requete.get("mode")
+        _exiger(mode is None or mode in ("next", "add"))        # sans mode : tout de suite
+        return "jouer", {"lecteur": lecteur, "uri": requete["uri"], "type": requete["type"], **({"mode": mode} if mode else {})}
     if geste in ("joindre", "quitter"):
         avec = requete.get("avec")
         lecteur_valide(avec)

@@ -38,6 +38,17 @@ Singleton {
         { chemin: "", nom: "plan-bureau.pdf", dossier: "Documents", estDossier: false },
         { chemin: "", nom: "facture-decembre.pdf", dossier: "Téléchargements", estDossier: false }
     ]
+    // La musique (croquis 239), titres inventés. IGOR_DEMO_MUSIQUE choisit la pochette ; sans elle, aucune musique.
+    readonly property var _titres: ({ phares: ["Les phares dans la brume", "Groupe inventé", 214], neon: ["Station-service", "Groupe inventé", 251], vagues: ["Marée basse", "Les Phares Lointains", 178], route: ["Nationale 12", "Camille Untel", 187], pluie: ["Pluie d'été", "Camille Untel", 199], arcs: ["Un très long titre qui n'en finit pas de finir", "Orchestre des Aulnaies", 402] })
+    function _pochette(nom) { return Qt.resolvedUrl("../demo/" + nom + ".jpg").toString(); }
+    readonly property var musique: {
+        var nom = Quickshell.env("IGOR_DEMO_MUSIQUE") || (Quickshell.env("IGOR_OUVRIR") === "musique" ? "phares" : ""), t = _titres[nom];
+        if (!t) return null;
+        var e = (genre, n, etat) => ({ genre: genre, nom: n, lecteur: "media_player." + genre, etat: etat, ici: genre === "pc", present: etat !== "indisponible", titre: "", artiste: "", duree: null, position: null, pochette: null });
+        return { pochette: _pochette(nom), vue: { joue: 3, ancien: false, sonIci: false, enceintes: [e("telephone", "Téléphone", "arret"), e("voiture", "Autoradio", "arret"), e("maison", "Séjour", "arret"),
+            Object.assign(e("pc", "PC", "lecture"), { titre: t[0], artiste: t[1], duree: t[2], position: 92 })] },
+            suite: ["route", "pluie", "neon"].map(k => ({ uri: k, nom: _titres[k][0], artiste: _titres[k][1], duree: _titres[k][2], image: k })) };
+    }
     readonly property string titreFenetre: Quickshell.env("IGOR_DEMO_TITRE") || "igor.nix"
     // Le panneau de l'heure : des rendez-vous, des rappels et un temps inventés.
     function _a(jour, h, m) { return new Date(2026, 11, jour, h, m || 0).getTime(); }

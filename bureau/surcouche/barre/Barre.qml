@@ -128,8 +128,18 @@ PanelWindow {
             MouseArea { id: zoneHeure; anchors.fill: parent; hoverEnabled: true; onClicked: fenetre.basculer("heure") }
         }
 
+        // La musique, à droite de l'heure (croquis 239) ; rien sans musique. Un appui ouvre la surface, qui naît d'elle.
+        PastilleMusique {
+            id: disque
+            anchors.verticalCenter: parent.verticalCenter
+            x: Math.max(heure.x + heure.width + 14, parent.width / 2 + 104)
+            place: droite.x - x - 16
+            onActive: { Bureau.depart = Qt.rect(barre.x + x, barre.y + y, width, height); fenetre.basculer("musique"); }
+        }
+
         // ----- à droite -----
         Row {
+            id: droite
             anchors.right: parent.right; anchors.rightMargin: 7
             anchors.verticalCenter: parent.verticalCenter
             spacing: 1

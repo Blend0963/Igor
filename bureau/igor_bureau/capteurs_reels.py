@@ -100,9 +100,12 @@ def ssid_de_iw(sortie: str) -> str | None:
     return None
 
 
-def micro_en_service(sortie: str) -> bool:
-    """`pactl list source-outputs short` : une ligne par programme qui enregistre."""
-    return any(ligne.strip() for ligne in sortie.splitlines())
+def micro_en_service(sortie: str, sources: str = "") -> bool:
+    """`pactl list source-outputs short` : une ligne par programme qui enregistre. Écouter ce qui SORT du PC (une source « .monitor »
+    de `pactl list sources short` : le spectre de la musique) n'est pas se servir du micro."""
+    retours = {c[0] for c in (x.split("\t") for x in sources.splitlines()) if len(c) > 1 and c[1].endswith(".monitor")}
+    lignes = [x.split("\t") for x in sortie.splitlines() if x.strip()]
+    return any(len(c) < 2 or c[1] not in retours for c in lignes)
 
 
 def camera_en_service(racine_proc: str = "/proc") -> bool:
@@ -209,7 +212,12 @@ class CapteursReels:
         except OSError:
             camera = None
         try:
-            micro = micro_en_service(self._lancer(["pactl", "list", "source-outputs", "short"]))
+            sorties = self._lancer(["pactl", "list", "source-outputs", "short"])
+            try:
+                sources = self._lancer(["pactl", "list", "sources", "short"]) if sorties.strip() else ""
+            except Exception:  # noqa: BLE001 - on ignore ce qui est écouté : dans le doute, c'est le micro
+                sources = ""
+            micro = micro_en_service(sorties, sources)
         except Exception:  # noqa: BLE001 - pactl absent ou serveur de son arrêté : le micro est inconnu
             micro = None
         if camera or micro:

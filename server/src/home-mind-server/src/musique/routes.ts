@@ -68,11 +68,11 @@ export interface MusiqueDeps {
 class LecteurInconnu extends Error {}
 class EnceinteAbsente extends Error {}
 
-const erreur = (res: Response, code: number, error: string): void => {
+export const erreur = (res: Response, code: number, error: string): void => {
   res.status(code).json({ ok: false, error });
 };
 
-function echec(res: Response, e: unknown): void {
+export function echec(res: Response, e: unknown): void {
   if (e instanceof EnceinteAbsente) return erreur(res, 409, "absente");
   if (e instanceof LecteurInconnu) return erreur(res, 404, "introuvable");
   if (e instanceof ErreurMusique) {
@@ -137,6 +137,19 @@ export function boutonFavori(etats: readonly { entity_id: string }[], lecteur: s
   return etats.map((e) => e.entity_id).find((id) => id.startsWith(`button.${objet}`) && /favou?rite|favori/.test(id));
 }
 
+/** La pochette de ce que joue ce lecteur (déjà permis) ; [v] : la version attendue. */
+export async function servirPochette(deps: Pick<MusiqueDeps, "ma" | "images">, lecteur: string, v: unknown, res: Response): Promise<void> {
+  const e = await deps.ma.etat(lecteur);
+  const adresse = typeof e?.attributes?.entity_picture === "string" ? e.attributes.entity_picture : "";
+  if (!adresse || (v !== undefined && v !== versionPochette(adresse))) return erreur(res, 404, "introuvable");
+  const id = deps.images.garder(adressePochette(lecteur, adresse));
+  const image = id ? await deps.images.servir(id) : undefined;
+  if (!image) return erreur(res, 404, "introuvable");
+  res.setHeader("Content-Type", image.type);
+  res.setHeader("Cache-Control", v === undefined ? "private, max-age=600" : "private, max-age=86400, immutable");
+  res.end(image.corps);
+}
+
 export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps, garde: GardeMusique): void {
   const log = deps.log ?? (() => {});
   const now = deps.now ?? Date.now;
@@ -196,15 +209,7 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
     if (!lecteur) return erreur(res, 400, "requete");
     try {
       await leLecteur(req, lecteur);
-      const e = await deps.ma.etat(lecteur);
-      const adresse = typeof e?.attributes?.entity_picture === "string" ? e.attributes.entity_picture : "";
-      if (!adresse || (req.query.v !== undefined && req.query.v !== versionPochette(adresse))) return erreur(res, 404, "introuvable");
-      const id = deps.images.garder(adressePochette(lecteur, adresse));
-      const image = id ? await deps.images.servir(id) : undefined;
-      if (!image) return erreur(res, 404, "introuvable");
-      res.setHeader("Content-Type", image.type);
-      res.setHeader("Cache-Control", req.query.v === undefined ? "private, max-age=600" : "private, max-age=86400, immutable");
-      res.end(image.corps);
+      await servirPochette(deps, lecteur, req.query.v, res);
     } catch (e) { echec(res, e); }
   });
 

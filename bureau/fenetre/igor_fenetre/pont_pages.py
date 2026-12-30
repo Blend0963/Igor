@@ -27,7 +27,7 @@ LIGNE_FLUX_MAX = 64 * 1024
 DELAI_QUESTION_S = 110       # le service y pose sa question : une minute au plus
 # Celles qui attendent une personne : une question, le choix d'un fichier, une dictée, une lecture à voix haute.
 DELAIS = {"fil_supprimer": DELAI_QUESTION_S, "memoire_effacer_confirmer": DELAI_QUESTION_S, "homelab_agir": DELAI_QUESTION_S, "homelab_activer": DELAI_QUESTION_S,
-          "homelab_pause": DELAI_QUESTION_S, "homelab_domaine": DELAI_QUESTION_S, "homelab_maj": 660, "homelab_aide": DELAI_QUESTION_S, "fil_joindre": 320, "dicter": 140, "lire": 600}
+          "homelab_pause": DELAI_QUESTION_S, "homelab_domaine": DELAI_QUESTION_S, "homelab_maj": 660, "homelab_aide": DELAI_QUESTION_S, "musique_deplacer": 70, "musique_ranger": 70, "musique_selection": 70, "fil_joindre": 320, "dicter": 140, "lire": 600}
 LONGUES = {"homelab_aide": 190 * 1024}      # une question à Igor peut porter trois sorties du terminal (la prise de Homelab en lit 192 Kio)
 EN_FLUX = "fil_message"
 SUR_GESTE = ("dicter", "fil_joindre")
@@ -67,6 +67,13 @@ FORMES = {
     "rappel_supprimer": {"id": _T}, "rappel_essayer": {"id": _T},
     "bourse": {}, "bourse_serie": {"nom": _T, "periode": _T}, "bourse_chercher": {"q": _T}, "bourse_actus": {"nom": _T}, "bourse_portefeuille": {}, "bourse_suivre": {"valeurs": _L},
     "actualites": {},
+    "musique": {}, "musique_etat": {"lecteur": _T}, "musique_image": {"image": _T, "lecteur": _T, "v": _T},
+    "musique_agir": {"lecteur": _T, "geste": _T, "valeur": lambda v: _B(v) or _N(v) or _T(v), "uri": _texte(300), "type": _T, "avec": _T, "mode": _T},
+    "musique_deplacer": {"vers": _T, "de": _T, "lecture": _B}, "musique_file": {"lecteur": _T},
+    "musique_ranger": {"lecteur": _T, "courant": _texte(300), "uri": _texte(300), "de": _N, "vers": _N}, "musique_paroles": {"lecteur": _T},
+    "musique_arret": {"minutes": _N, "fin": _VRAI, "annuler": _VRAI}, "musique_suite": {"suite": _T}, "musique_selections": {}, "musique_selection": {"cle": _T, "vers": _T},
+    "musique_liste": {"type": _T, "favori": _VRAI, "recents": _VRAI, "q": _texte(100)}, "musique_chercher": {"q": _texte(100), "type": _T},
+    "musique_contenu": {"uri": _texte(300), "type": _T, "lecteur": _T}, "musique_stations": {}, "musique_station": {"uri": _texte(300), "nom": _texte(200), "image": _T, "retirer": _VRAI},
     "telephone": {"position": _VRAI}, "telephone_fond": {}, "sonner": {}, "silence": {}, "attente": {"active": _B},
     "couts": {"mois": _T}, "couts_tarifs": {}, "couts_alerte": {"eur": _NN},
     "homelab": {}, "homelab_reseau": {}, "homelab_dns": {"q": _texte(100), "bloquees": _B}, "homelab_agir": {"ref": _T, "sens": lambda v: v in ("on", "off")}, "homelab_activer": {"id": _T},

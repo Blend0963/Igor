@@ -32,7 +32,8 @@ let
       "Hyprland : un raccourci demande le geste « ${geste} », que la surcouche ne connaît pas (voir Commandes.qml).";
     q "${o.surcouche}/bin/igor-surcouche ${geste}";
   wpctl = "${pkgs.wireplumber}/bin/wpctl";
-  lecteur = lib.getExe pkgs.playerctl;
+  # Les touches multimédia : le logiciel de ce PC qui joue, sinon la musique de la maison, là où elle joue (nixos/musique/).
+  lecteur = "${cfg.outils.toucheMusique}/bin/igor-musique-touche";
   systemctl = "${config.systemd.package}/bin/systemctl";
   loginctl = "${config.systemd.package}/bin/loginctl";
 
@@ -394,10 +395,10 @@ let
     hl.bind("XF86AudioLowerVolume",  lancer(${surcouche "sonMoins"}), tenue)
     hl.bind("XF86AudioRaiseVolume",  lancer(${surcouche "sonPlus"}), tenue)
     hl.bind("XF86AudioMicMute",      lancer(${q "${wpctl} set-mute @DEFAULT_AUDIO_SOURCE@ toggle"}))
-    hl.bind("XF86AudioPrev",         lancer(${q "${lecteur} previous"}), { locked = true })
-    hl.bind("XF86AudioPlay",         lancer(${q "${lecteur} play-pause"}), { locked = true })
-    hl.bind("XF86AudioPause",        lancer(${q "${lecteur} play-pause"}), { locked = true })
-    hl.bind("XF86AudioNext",         lancer(${q "${lecteur} next"}), { locked = true })
+    hl.bind("XF86AudioPrev",         lancer(${q "${lecteur} precedent"}), { locked = true })
+    hl.bind("XF86AudioPlay",         lancer(${q "${lecteur} basculer"}), { locked = true })
+    hl.bind("XF86AudioPause",        lancer(${q "${lecteur} basculer"}), { locked = true })
+    hl.bind("XF86AudioNext",         lancer(${q "${lecteur} suivant"}), { locked = true })
     hl.bind("XF86MonBrightnessDown", lancer(${surcouche "lumiereMoins"}), tenue)
     hl.bind("XF86MonBrightnessUp",   lancer(${surcouche "lumierePlus"}), tenue)
     -- F9 (écran externe) envoie Super + P ; F12 (la touche du Framework) envoie XF86AudioMedia : parler à Igor.

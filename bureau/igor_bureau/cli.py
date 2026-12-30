@@ -9,6 +9,7 @@
     igor attente [non]                le faire sonner dès qu'il revient (24 h) ; « non » annule
     igor concentration [60|120|fin]   Igor garde ses messages : 1 h, 2 h, ou jusqu'à « fin » (12 h au plus)
     igor concentration etat           où en est la concentration
+    igor musique [suivant|precedent]  met en pause ou reprend la musique, là où elle joue ; ou change de titre
 """
 import json
 import math
@@ -31,6 +32,7 @@ ERREURS = {
     "trop_de_demandes": "Trop de demandes à la suite : attendez un peu.",
     "igor_indisponible": "Igor n'a pas pu répondre.",
     "requete_invalide": "La demande n'a pas été comprise.",
+    "sans_musique": "Aucune musique ne joue dans la maison.",
     "occupe": "Le service d'Igor est occupé : réessayez dans un instant.",
 }
 SONNERIES = {"normal": "sonnerie normale", "vibreur": "en vibreur", "silencieux": "en silencieux"}
@@ -50,6 +52,8 @@ def analyser(args: list) -> dict | None:
         return {"commande": "telephone", "position": True}
     if args[0] == "attente" and (len(args) == 1 or (len(args) == 2 and args[1] in ("oui", "non"))):
         return {"commande": "attente", "active": args[1:] != ["non"]}
+    if args[0] == "musique" and (len(args) == 1 or (len(args) == 2 and args[1] in ("basculer", "suivant", "precedent"))):
+        return {"commande": "musique_touche", "geste": args[1] if len(args) == 2 else "basculer"}
     if args[0] == "concentration" and len(args) <= 2:
         suite = args[1] if len(args) == 2 else None
         if suite is None:
