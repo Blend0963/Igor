@@ -143,6 +143,7 @@
   });
 
   I.page({
+    occupee: function () { return etat.sale; },
     charger: function () { if (!dom.pret) construire(); if (!etat.sale) lister(); },
     nouveau: function () { creer("note"); },
     chercher: function () { dom.cherche.champ.focus(); dom.cherche.champ.select(); },

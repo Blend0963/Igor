@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Fabrique trois fichiers de page à partir du code du mur. `page/pages/homelab-blocs.js` : le réseau en blocs
+// Fabrique cinq fichiers de page à partir du code du mur. `page/pages/homelab-blocs.js` : le réseau en blocs
 // (cards/src/wall/toile/toile-reseau-blocs.js), avec le moteur de la maquette dont il se sert. `page/explorer/horaires.js` : la lecture des horaires
 // (cards/src/map/gps-horaires.js), pour la fenêtre « Explorer ». Et bureau/fenetre/page/maquette.js : le moteur de la maquette du mur (cards/src/wall/toile/toile-maquette.js),
 // LE MÊME FICHIER, à l'octet près, enveloppé pour la page embarquée de la fenêtre « Maison ». Ne jamais modifier
 // maquette.js à la main : on modifie le moteur commun, puis on relance les deux assemblages (cards/build.mjs et celui-ci).
 //
-//   node bureau/fenetre/assembler.mjs           écrit les trois fichiers
+//   node bureau/fenetre/assembler.mjs           écrit les cinq fichiers
 //   node bureau/fenetre/assembler.mjs --check   n'écrit rien : échoue si l'un d'eux n'est pas à jour
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -44,3 +44,5 @@ function fabriquer(source, sortie, avant, apres, voulue) {
 fabriquer(MOTEUR, SORTIE, AVANT, APRES, /\n  function maquette\(boite, opts\) \{/);
 fabriquer(HORAIRES, join(ici, "page", "explorer", "horaires.js"), AVANT_H, APRES_H, /\n  function gpsOpenState\(oh, date\) \{/);
 fabriquer([MOTEUR, BLOCS], join(ici, "page", "pages", "homelab-blocs.js"), AVANT_B, APRES_B, /\n  function maquette\(boite, opts\) \{[^]*\n  function reseauBlocs\(boite, o\) \{/);
+// Les onglets qui glissent : la même source pour les trois dossiers de page.
+for (const dossier of ["pages", "explorer"]) fabriquer(join(ici, "page", "glisse.js"), join(ici, "page", dossier, "glisse.js"), "// FABRIQUÉ par bureau/fenetre/assembler.mjs à partir de page/glisse.js : ne pas modifier à la main.\n", "\n", /pseudoElement: "::before"/);

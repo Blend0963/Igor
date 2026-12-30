@@ -1,3 +1,10 @@
+## 0.135.1 — Des onglets qui glissent partout, une seule fenêtre à la fois
+
+- **PC, changement de page** : la page demandée dans la colonne remplace toujours celle qu'on regardait. Certaines pages (Maison, Explorer, Homelab) ouvraient une deuxième fenêtre par-dessus la première. L'ancienne reste ouverte seulement si un texte ou une modification n'est pas enregistré, si un transfert de fichier est en cours ou si une conversation avec Igor est commencée dans Homelab. Les raccourcis du clavier ouvrent toujours leur propre fenêtre.
+- **PC, onglets** : le choix glisse d'un onglet à l'autre dans toutes les pages : Homelab et ses Machines, le terminal, Conversations, Actualités, Bourse, Musique, Sécurité et l'Explorer.
+- **Mur** : la même animation pour les périodes de la Bourse, l'échelle et la vue de l'Explorer, et « Placer ».
+- Les animations réduites du système sont respectées : le choix change alors d'un coup.
+
 ## 0.135.0 — Musique : recherche groupée, page d'artiste, vignettes, épisodes de podcasts
 
 Le cœur d'Igor et le bureau du PC changent ; à compléter par la mise à jour de l'application sur le téléphone et l'autoradio.

@@ -71,9 +71,9 @@
     function pilule(parent, texte, trait, cls) { var b = el("button", "pil" + (cls ? " " + cls : ""), parent); b.type = "button"; if (trait === "P") el("b", "", b, "P"); else if (trait) toileTrait(trait, b); if (texte) el("span", "", b, texte); return b; }
     var recentrer = pilule(ou, "Recentrer", "maison", "recentrer");
     function segment(parent, cls, noms, toucher) {
-      var s = el("div", "seg-ex " + cls, parent);
+      var s = el("div", "seg-ex " + cls, parent), glisser = mouvementSelecteur();
       noms.forEach(function (n, i) { var b = el("button", "", s, n); b.type = "button"; b.addEventListener("click", function () { toucher(i); }); });
-      return function (i) { Array.from(s.children).forEach(function (b, j) { b.classList.toggle("on", i === j); b.setAttribute("aria-pressed", i === j ? "true" : "false"); }); return s; };
+      return function (i) { Array.from(s.children).forEach(function (b, j) { b.classList.toggle("on", i === j); b.setAttribute("aria-pressed", i === j ? "true" : "false"); }); glisser(s, s.children[i], i); return s; };
     }
     var echelles = segment(sous, "echelles", EX_ECHELLES, versEchelle);
     var rangee = el("div", "choix-ex", sous), racc = el("div", "raccourcis", rangee);

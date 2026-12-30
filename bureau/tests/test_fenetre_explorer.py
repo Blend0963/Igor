@@ -102,7 +102,7 @@ def test_les_deux_adresses_sont_les_memes_partout():
 
 def test_la_page_n_interprete_rien_et_ne_charge_que_l_embarque():
     html = (PAGE / "index.html").read_text()
-    assert set(re.findall(r'(?:src|href)="([^"]+)"', html)) == {"mapbox-gl.css", "explorer.css", "qwebchannel.js", "mapbox-gl.js", "horaires.js", "pictos.js", "familles.js", "style.js", "carte.js", "explorer.js"}
+    assert set(re.findall(r'(?:src|href)="([^"]+)"', html)) == {"mapbox-gl.css", "explorer.css", "qwebchannel.js", "mapbox-gl.js", "horaires.js", "pictos.js", "familles.js", "style.js", "carte.js", "glisse.js", "explorer.js"}
     assert set(re.findall(r'(?:src|href)="([^"]+)"', (PAGE / "lieu.html").read_text())) == {"mapbox-gl.css", "explorer.css", "mapbox-gl.js", "pictos.js", "familles.js", "style.js", "carte.js", "lieu.js"}
     for f in PAGE.glob("*.js"):
         texte = "\n".join(re.sub(r"(^|\s)//.*$", "", l) for l in f.read_text().splitlines())

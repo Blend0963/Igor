@@ -258,6 +258,7 @@
   }
 
   I.page({
+    occupee: function () { return !!dictee || Object.keys(enEnvoi).length > 0 || !!(ouvert && dom.texte && dom.texte.value.trim()) || Object.keys(brouillons).some(function (k) { return k !== ouvert && brouillons[k].trim() !== ""; }); },
     charger: function () {
       if (!dom.pret) construire();
       lister().then(function () { if (ouvert && fil && !enEnvoi[ouvert] && fil.enCours) ouvrir(ouvert); });

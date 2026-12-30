@@ -192,7 +192,10 @@ if (faire("bourse")) {
   check("bourse : l'investi et la plus-value de l'ensemble", /investi 2\s280 €/.test(await texte(page, ".bourse-mur .b-carte")) && /\+\s?110/.test(await texte(page, ".bourse-mur .b-carte")));
   check("bourse : une valeur seulement suivie n'a pas de parts", await dansToile(page, (r) => { const l = [...r.querySelectorAll(".bourse-mur .b-ligne")].find((x) => /Indice C/.test(x.textContent)); return !!l && !/part/.test(l.textContent); }));
   await vrai(page, (r) => !!r.querySelector(".bourse-mur .courbe path"));
+  // La pastille du choix glisse d'une période à l'autre (la rangée est refaite à chaque dessin).
+  await page.evaluate(() => { window.__pas = 0; const a = Element.prototype.animate; Element.prototype.animate = function (k, o) { if (this.localName === "m-calque" && Array.isArray(k) && /translate/.test(k[0].transform || "")) window.__pas++; return a.call(this, k, o); }; });
   await toucher(page, (r) => [...r.querySelectorAll(".bourse-mur .seg button")].find((b) => b.textContent === "Jour")); await page.waitForTimeout(600);
+  check("bourse : le choix de la période glisse, une seule fois", (await page.evaluate(() => window.__pas)) === 1, await page.evaluate(() => window.__pas));
   check("bourse : la variation du jour est celle du site", /0,3 % aujourd'hui/.test(await texte(page, ".bourse-mur .ob-var")));
   await toucher(page, (r) => [...r.querySelectorAll(".bourse-mur .seg button")].find((b) => b.textContent === "Mois")); await page.waitForTimeout(600);
   check("bourse : sept périodes ; le mois lit la série de chaque ligne", await dansToile(page, (r) => r.querySelectorAll(".bourse-mur .seg button").length === 7) && series.includes("Société A:mois") && series.includes("Fonds B:mois"));

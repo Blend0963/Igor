@@ -260,3 +260,8 @@
   .conf .tr > :nth-child(3), .conf .tr > :nth-child(2) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .hT * { animation: none !important; } }
+
+/* le choix glisse d'un onglet à l'autre : sa matière est à part (glisse.js) */
+.hT .ongs > button { position: relative; z-index: 1; }
+.hT .ongs > button.on { z-index: 0; background: none; box-shadow: none; }
+.hT .ongs > button.on::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: #3a3a39; }

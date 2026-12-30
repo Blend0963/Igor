@@ -29,6 +29,7 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QMainWindow
 
 from . import elan
+from .passage import Passage
 from .pont import REFUS, Pont, Veille, piece_propre
 
 SCHEMA = b"igor"
@@ -38,7 +39,7 @@ VIDE = QUrl("igor://maison/vide.html")
 # La table fixe : ce que le schéma interne sert, et rien d'autre. Le dernier vient de Qt lui-même (le pont, côté page).
 FICHIERS = {
     "/index.html": "text/html", "/vide.html": "text/html", "/style.css": "text/css",
-    "/donnees.js": "text/javascript", "/maquette.js": "text/javascript", "/placer.js": "text/javascript", "/fondre.js": "text/javascript",
+    "/donnees.js": "text/javascript", "/maquette.js": "text/javascript", "/placer.js": "text/javascript", "/fondre.js": "text/javascript", "/glisse.js": "text/javascript",
     "/alarme.js": "text/javascript", "/images.js": "text/javascript", "/securite.js": "text/javascript", "/son.js": "text/javascript", "/commandes.js": "text/javascript", "/app.js": "text/javascript", "/qwebchannel.js": "text/javascript",
 }
 POLITIQUE = (b"default-src 'none'; script-src igor://maison; style-src igor://maison; img-src igor://maison; font-src igor://maison; "
@@ -199,10 +200,11 @@ class Passerelle(QObject):
     session = Signal(bool)          # l'écran vient de se verrouiller (vrai) ou de se rouvrir
     montrer = Signal(int)           # 1 à 9 : le rang d'une pièce ; 0 : toute la maison
 
-    def __init__(self, pont: Pont, piece, parent=None):
+    def __init__(self, pont: Pont, piece, parent=None, passage=None):
         super().__init__(parent)
         self._pont = pont
         self._piece = piece_propre(piece)
+        self._passage = passage or Passage()
         self._places = threading.BoundedSemaphore(EN_COURS_MAX)
         self._relais = Relais()             # sans parent Qt : il n'est l'enfant d'aucun objet publié
         self._relais.fini.connect(self.repondu, Qt.ConnectionType.QueuedConnection)
@@ -216,13 +218,14 @@ class Passerelle(QObject):
         def faire():
             try:
                 reponse = self._pont.demander(texte)
+                passage.noter(texte, reponse)
             except Exception:  # noqa: BLE001 - rien de la demande ne remonte
                 reponse = REFUS
             finally:
                 self._places.release()
             relais.fini.emit(n, reponse)
 
-        relais = self._relais
+        relais, passage = self._relais, self._passage
         threading.Thread(target=faire, daemon=True).start()
 
     @Slot()
@@ -258,7 +261,8 @@ class Fenetre(QMainWindow):
 
         self.profil, self.barrage, self.page = self._faire_moteur(dossier_page)
 
-        self.passerelle = Passerelle(self._pont, piece, self)
+        self._passage = Passage()
+        self.passerelle = Passerelle(self._pont, piece, self, self._passage)
         # Une page compromise peut détruire son pont (`deleteLater`, que Qt offre toujours) : la fenêtre n'aurait plus
         # de quoi lui dire que l'écran se verrouille. Alors la page est vidée et la fenêtre se ferme.
         self.passerelle.destroyed.connect(self._pont_detruit)
@@ -279,6 +283,12 @@ class Fenetre(QMainWindow):
         self._minuterie.setInterval(2000)
         self._minuterie.timeout.connect(self._lire_session)
         self._minuterie.start()
+
+    def changeEvent(self, e):
+        super().changeEvent(e)
+        passage = getattr(self, "_passage", None)       # Qt appelle ceci dès la construction
+        if passage is not None:
+            passage.changement(self, e)
 
     def _lire_session(self):
         if not self._lecture.acquire(blocking=False):

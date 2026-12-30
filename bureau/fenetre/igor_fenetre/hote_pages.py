@@ -31,6 +31,7 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QMainWindow
 
 from . import carte_lieu, elan, hote, hote_explorer, table
+from .passage import Passage
 from .pont import REFUS, Veille
 from .pont_pages import PontPages, Servi, cadre_propre
 
@@ -60,6 +61,7 @@ class PasserellePages(QObject):
         super().__init__(parent)
         self._placer = placer               # une fonction : le cadre de la carte, tel que la page le dit (à relire)
         self._pont = pont
+        self.passage = Passage()            # un simple objet de Python : la page ne le voit pas
         self._document = document           # une fonction : le document affiché, vu de l'hôte
         self._attendu = attendu             # une fonction : (page, fil) à montrer une fois la page prête, ou None
         self._places = threading.BoundedSemaphore(EN_COURS_MAX)
@@ -74,11 +76,12 @@ class PasserellePages(QObject):
         if not self._places.acquire(blocking=False):
             self.repondu.emit(n, '{"ok":false,"erreur":"occupe"}')
             return
-        relais, relais_flux = self._relais, self._relais_flux
+        relais, relais_flux, passage = self._relais, self._relais_flux, self.passage
 
         def faire():
             try:
                 reponse = self._pont.demander(texte, document, lambda ligne: relais_flux.fini.emit(n, ligne))
+                passage.noter(texte, reponse)
             except Exception:  # noqa: BLE001 - rien de la demande ne remonte
                 reponse = REFUS
             finally:
@@ -211,6 +214,12 @@ class FenetrePages(QMainWindow):
     def closeEvent(self, e):
         self._taire()
         super().closeEvent(e)
+
+    def changeEvent(self, e):
+        super().changeEvent(e)
+        passage = getattr(getattr(self, "passerelle", None), "passage", None)       # Qt appelle ceci dès la construction
+        if passage is not None:
+            passage.changement(self, e)
 
     def _placer_carte(self, texte):
         if self._carte is not None:

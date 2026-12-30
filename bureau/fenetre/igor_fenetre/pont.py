@@ -38,7 +38,7 @@ COMMANDES = {
                       "code": lambda v: isinstance(v, str) and 4 <= len(v) <= 12 and v.isascii() and v.isdigit()},
     "maison_serrure": {"id": _TEXTE, "action": lambda v: v in ("verrouiller", "deverrouiller")},
     "maison_appareils": {},
-    "ouvrir_page": {"vers": lambda v: isinstance(v, str) and re.fullmatch(r"[a-z]{3,12}", v) is not None},
+    "ouvrir_page": {"vers": lambda v: isinstance(v, str) and re.fullmatch(r"[a-z]{3,12}", v) is not None, "garder": lambda v: isinstance(v, bool)},
     # Les onglets « Sécurité » et « Son ».
     "maison_securite": {},
     "maison_camera": {},
@@ -165,6 +165,7 @@ class Pont:
         demande = demande_propre(texte, self.commandes)
         if demande is None:
             return REFUS
+        demande.pop("garder", None)         # pour l'hôte seul (passage.py)
         ligne = (json.dumps(demande, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
         delai = DELAI_QUESTION_S if demande["commande"] in A_CONFIRMER else None
         del demande

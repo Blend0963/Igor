@@ -127,3 +127,14 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 #exception .bt { flex: none; padding: 0 26px; }
 @media (max-width: 900px) { #echelles { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* le choix glisse d'un onglet à l'autre : sa matière est à part (glisse.js) */
+#echelles > button { position: relative; z-index: 1; }
+#echelles > button.on { z-index: 0; background: none; box-shadow: none; }
+#echelles > button.on::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(160deg, #4a4a4a, #343434); }
+.modes > button { position: relative; z-index: 1; }
+.modes > button.on { z-index: 0; background: none; box-shadow: none; }
+.modes > button.on::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(160deg, #1f5f7a, #1a4357); }
+#familles > button { position: relative; z-index: 1; }
+#familles > button.on { z-index: 0; background: none; box-shadow: none; }
+#familles > button.on::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(145deg, rgba(var(--k), .5), rgba(var(--k), .26)), #2b2b2b; }

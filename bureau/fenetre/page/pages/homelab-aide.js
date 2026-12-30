@@ -24,6 +24,9 @@
     return K.pluriel(s.lignes, "ligne") + (s.masquees > 0 ? ", " + (s.masquees > 1 ? s.masquees + " valeurs masquées" : "1 valeur masquée") : "") + (s.tronquee ? ", la fin seulement" : "");
   }
 
+  // Une conversation avec Igor ne vit que dans cette fenêtre.
+  A.occupee = function () { return saisie.trim() !== "" || Object.keys(tours).some(function (n) { return tours[n].length > 0; }); };
+
   // ----- demander -----
   A.joindre = function () {
     var n = nom();

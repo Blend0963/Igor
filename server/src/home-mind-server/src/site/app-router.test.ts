@@ -360,7 +360,8 @@ describe("the applications' own door (/site/app)", () => {
       await disarm(d, "9753");
       await disarm(d, "4321");
       expect(lines.filter((l) => l.includes(d.id) && /disarm/i.test(l)).length).toBe(2);
-      expect(lines.join("\n")).not.toMatch(/9753|4321/);
+      // Les numéros d'appareil sont tirés au hasard et peuvent contenir ces chiffres : on regarde le reste de la ligne.
+      expect(lines.join("\n").replace(/\b[0-9a-f]{24}\b/g, "")).not.toMatch(/9753|4321/);
     });
   });
 

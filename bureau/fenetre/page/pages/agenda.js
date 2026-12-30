@@ -168,6 +168,7 @@
   }
 
   I.page({
+    occupee: function () { return !!etat.forme; },
     charger: function () { if (!dom.pret) construire(); charger(); },
     nouveau: function () { ouvrirForme(null); },
     fermer: function () { if (etat.forme) fermer(); },

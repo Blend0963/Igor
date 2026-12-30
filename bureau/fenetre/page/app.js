@@ -48,7 +48,7 @@
   function peutAgir() { return !!pont && E.fraiche && !!E.vue && !E.exception; }
   A.demander = function (o) { return demander(o); }; A.peutAgir = peutAgir;
   // Une page d'Igor (la colonne) : une autre fenêtre, que le service fait ouvrir.
-  A.ouvrirPage = function (nom) { demander({ commande: "ouvrir_page", vers: nom }).then(function (r) { if (!r.ok) dire("Page indisponible", true); }); };
+  A.ouvrirPage = function (nom) { demander(A.placer.actif() ? { commande: "ouvrir_page", vers: nom, garder: true } : { commande: "ouvrir_page", vers: nom }).then(function (r) { if (!r.ok) dire("Page indisponible", true); }); };
 
   // ----- lire : le plan (une fois, puis sur demande), la vue (toutes les 5 s fenêtre visible) -----
   function lire(avecPlan) {

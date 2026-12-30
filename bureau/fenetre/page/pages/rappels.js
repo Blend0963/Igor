@@ -107,6 +107,7 @@
   function annuler() { etat.sale = false; etat.nouveau = false; etat.vu = false; charger(); }
 
   I.page({
+    occupee: function () { return etat.sale; },
     charger: function () { if (!dom.pret) construire(); charger(); },
     nouveau: nouveau,
     fermer: function () { if (etat.nouveau || etat.sale) annuler(); },
