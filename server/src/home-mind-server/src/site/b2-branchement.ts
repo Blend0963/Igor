@@ -100,7 +100,7 @@ export function brancherB2(o: {
   const lecteur = new Lecteur(ma);
   const images = new RelaisImages({ log, ...(o.dataDir ? { dossier: path.join(o.dataDir, "pochettes") } : {}), ...(o.ha.picture ? { picture: (p: string) => o.ha.picture!(p) } : {}) });
   const stations = new StationsStore(o.dataDir);
-  const contenus = new Contenus(ma), artistes = new Artistes(ma);
+  const contenus = new Contenus(ma), artistes = new Artistes(ma, contenus);
   const pagesOuvertes = new PageOuverte();
   const fermerPage = (appareil: string): number => o.messages?.order(appareil, { kind: "fermer_page", value: null }) ?? 0;
   const pages = new PagesMur(o.dataDir ? path.join(o.dataDir, "mur-pages.json") : undefined);

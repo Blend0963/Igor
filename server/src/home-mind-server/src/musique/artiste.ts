@@ -6,12 +6,17 @@
  * cent titres les plus écoutés, ceux d'un autre artiste. La présentation vient de Wikipédia en français : seul le nom part.
  */
 import { lireSur, type Resultat } from "../site/lecture/fetch-sur.js";
-import { imagePublique, uriMusique, type ElementMusique, type MusicAssistant } from "./ma.js";
+import type { Contenus } from "./contenus.js";
+import { imageDuWeb, type ElementMusique, type MusicAssistant } from "./ma.js";
 import { mots } from "./premier.js";
 
 export interface PageArtiste {
   uri: string; nom: string; image?: string;
   meilleurs: ElementMusique[]; albums: ElementMusique[]; singles: ElementMusique[]; apparitions: ElementMusique[]; proches: ElementMusique[];
+  /** Hors de Deezer : Music Assistant lit encore ses albums. */
+  encours?: true;
+  /** Une partie a manqué : la page se redemande bientôt. */
+  incomplete?: true;
 }
 export type LireJson = (url: string) => Promise<Resultat>;
 
@@ -19,8 +24,8 @@ const ARTISTE_DEEZER = /^(deezer(?:--[A-Za-z0-9_-]{1,40})?):\/\/artist\/(\d{1,20
 export const MEILLEURS_MAX = 50;
 const APPARITIONS_MAX = 30, PROCHES_MAX = 20, GARDES_MAX = 60;
 const PAGE_MS = 6 * 3600_000, TEXTE_MS = 24 * 3600_000;
-/** Une présentation introuvable : redemandée plus tôt. */
-const VIDE_MS = 3600_000;
+/** Une présentation introuvable : redemandée plus tôt ; ce qui a manqué par une panne, bien plus tôt. */
+const VIDE_MS = 3600_000, PANNE_MS = 90_000;
 export const TEXTE_MAX = 4000;
 
 type O = Record<string, unknown>;
@@ -28,7 +33,7 @@ const objet = (v: unknown): O | undefined => (v && typeof v === "object" && !Arr
 const ligne = (v: unknown, n = 160): string => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, n) : "");
 const numero = (v: unknown): string => (/^\d{1,20}$/.test(String(v ?? "")) ? String(v) : "");
 /** Deezer donne une adresse sans numéro (« /artist//500x500… ») quand il n'a pas d'image : une silhouette grise. */
-const image = (v: unknown): string | undefined => (typeof v === "string" && !/\/images\/[a-z]+\/\//.test(v) ? imagePublique(v) : undefined);
+const image = (v: unknown): string | undefined => (typeof v === "string" && !/\/images\/[a-z]+\/\//.test(v) ? imageDuWeb(v) : undefined);
 
 function lireJsonObjet(r: Resultat): O | undefined {
   if (!r.ok) return undefined;
@@ -77,18 +82,18 @@ export function lireArtistes(o: O | undefined, f: string): ElementMusique[] {
   }).slice(0, PROCHES_MAX);
 }
 
-/** Ce qui dit qu'une page parle de musique, cherché dans sa description et sa première phrase. */
-const MUSIQUE = /\b(chant|music|musiq|rapp|slam|groupe|duo |trio |quatuor|orchestre|composit|dj\b|disc[- ]jockey|producteur|productrice|guitar|pianist|violon|batteu|bassist|saxo|trompett|band\b|singer|humorist)/i;
+/** Ce qui dit qu'une page parle d'un artiste : des mots entiers, dans sa précision, sa description ou sa première phrase. */
+const MUSIQUE = /(?<!\p{L})(chant(eur|euse|eurs|euses|re|res)|(auteure?|autrice)[- ]compositr?\p{L}+|musicien(ne)?s?|musical(e|es)?|musiques?|rapp\p{L}+|slameu\p{L}+|(groupe|duo|trio|quatuor|collectif|ensemble)( \p{L}+){0,2} de (rock|pop|rap|hip[- ]hop|metal|métal|punk|jazz|reggae|électro|chanson|folk|funk|soul|blues|house|techno)\p{L}*|(compositeur|compositrice|guitariste|pianiste|violoniste|batteur|batteuse|bassiste|saxophoniste|trompettiste|disc[- ]jockey|dj)s?|singer|band)(?!\p{L})/iu;
 
 /** Le texte de Wikipédia sur cet artiste, ou undefined au moindre doute : un homonyme serait pire que rien. */
 export function lirePresentation(o: O | undefined, nom: string): string | undefined {
   const pages = objet(o?.query)?.pages, q = mots(nom);
   if (!Array.isArray(pages) || !q) return undefined;
   const bonnes = (pages as unknown[]).map(objet).filter((p): p is O => !!p).flatMap((p) => {
-    const titre = typeof p.title === "string" ? p.title : "", texte = typeof p.extract === "string" ? p.extract.trim() : "";
+    const titre = typeof p.title === "string" && p.title.length <= 200 ? p.title : "", texte = typeof p.extract === "string" ? p.extract.trim() : "";
     const precision = /\(([^)]*)\)\s*$/.exec(titre)?.[1] ?? "";
     if (texte.length < 60 || mots(titre) !== q && mots(titre.replace(/\s*\([^)]*\)\s*$/, "")) !== q || objet(p.pageprops)?.disambiguation !== undefined) return [];
-    if (!MUSIQUE.test(`${precision} ${ligne(p.description, 200)} ${texte.slice(0, 350)}`.normalize("NFC"))) return [];
+    if (!MUSIQUE.test(`${precision} ${ligne(p.description, 200)} ${/^[^\n]{0,350}?[a-zà-ÿ0-9)»]\.(?=\s)/i.exec(texte)?.[0] ?? texte.slice(0, 350).split("\n")[0]}`.normalize("NFC"))) return [];
     return [{ texte, rang: (MUSIQUE.test(precision) ? 0 : 100) + (typeof p.index === "number" ? p.index : 50) }];
   }).sort((a, b) => a.rang - b.rang);
   if (!bonnes.length) return undefined;
@@ -117,24 +122,24 @@ export class Artistes {
   private readonly textes: Garde<string | undefined>;
   private readonly numeros: Garde<string>;
   private readonly lireJson: LireJson;
-  constructor(private readonly ma: MusicAssistant, o: { lireJson?: LireJson; now?: () => number } = {}) {
+  constructor(private readonly ma: MusicAssistant, private readonly contenus: Contenus, o: { lireJson?: LireJson; now?: () => number } = {}) {
     const now = o.now ?? Date.now;
     this.lireJson = o.lireJson ?? ((url) => lireSur(url, { genre: "json" }));
-    this.pages = new Garde(now, () => PAGE_MS);
+    this.pages = new Garde(now, (p) => (p.incomplete ? PANNE_MS : PAGE_MS));
     this.tops = new Garde(now, () => PAGE_MS);
     this.textes = new Garde(now, (t) => (t ? TEXTE_MS : VIDE_MS));
-    this.numeros = new Garde(now, (u) => (u ? TEXTE_MS : VIDE_MS));
+    this.numeros = new Garde(now, (u) => (u ? TEXTE_MS : PANNE_MS));
   }
 
   async page(lecteur: string, uri: string, nom: string): Promise<PageArtiste> {
     const m = ARTISTE_DEEZER.exec(await this.chezDeezer(uri, nom));
     if (m) {
-      const p = await this.pages.lire(m[2], () => this.deDeezer(m[1], m[2], nom)).catch(() => undefined);
-      if (p) return { ...p, uri };
+      const p = await this.pages.lire(`${m[1]}|${m[2]}`, () => this.deDeezer(m[1], m[2])).catch(() => undefined);
+      if (p) return { ...p, uri, nom: p.nom || nom };
     }
     // Hors de Deezer, ou Deezer absent : ses albums, par Music Assistant.
-    const c = await this.ma.contenu(lecteur, uri, "artist");
-    return { uri, nom: nom || c?.titre || "", meilleurs: [], singles: [], apparitions: [], proches: [], albums: (c?.elements ?? []).filter((e) => e.type === "album" && uriMusique(e.uri)) };
+    const c = await this.contenus.lire(lecteur, uri, "artist");
+    return { uri, nom: nom || c.titre, meilleurs: [], singles: [], apparitions: [], proches: [], albums: c.elements.filter((e) => e.type === "album"), ...(c.encours ? { encours: true as const } : {}) };
   }
 
   /** Ses cinq meilleurs titres, pour la recherche ; aucun si Deezer ne le connaît pas. */
@@ -163,13 +168,13 @@ export class Artistes {
 
   private top(id: string): Promise<O> { return this.tops.lire(id, () => this.deezer(`artist/${id}/top?limit=100`)); }
 
-  private async deDeezer(f: string, id: string, nomConnu: string): Promise<PageArtiste> {
+  private async deDeezer(f: string, id: string): Promise<PageArtiste> {
     // Les titres et les albums font la page ; sans les proches ou le portrait, elle vaut encore.
     const [qui, top, albums, proches] = await Promise.all([
       this.deezer(`artist/${id}`).catch(() => undefined), this.top(id), this.deezer(`artist/${id}/albums?limit=100`), this.deezer(`artist/${id}/related?limit=${PROCHES_MAX}`).catch(() => undefined),
     ]);
-    const nom = ligne(qui?.name, 120) || nomConnu, portrait = image(qui?.picture_xl ?? qui?.picture_big);
-    return { uri: `${f}://artist/${id}`, nom, ...(portrait ? { image: portrait } : {}), ...lireTitres(top, f, id), ...lireAlbums(albums, f, nom), proches: lireArtistes(proches, f) };
+    const nom = ligne(qui?.name, 120), portrait = image(qui?.picture_xl ?? qui?.picture_big);
+    return { uri: `${f}://artist/${id}`, nom, ...(portrait ? { image: portrait } : {}), ...lireTitres(top, f, id), ...lireAlbums(albums, f, nom), proches: lireArtistes(proches, f), ...(qui && proches ? {} : { incomplete: true as const }) };
   }
 
   /** Un artiste de la bibliothèque ne dit pas son numéro chez Deezer : celui du même nom, trouvé par la recherche. */

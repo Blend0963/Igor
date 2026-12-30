@@ -110,7 +110,6 @@ export function mountPartout(router: Router, d: PartoutDeps): void {
   let geste = 0;
   let enCours: { cle: string; fait: Promise<string> } | undefined;
   /** Les lecteurs dont Music Assistant prépare encore une liste. */
-  const listes = new Set<string>();
 
   type Qui = { genre: GenreEnceinte; id: string };
   const passer = (req: Request, res: Response, o: { image?: boolean; sansVoiture?: boolean } = {}): Qui | undefined => {
@@ -268,9 +267,7 @@ export function mountPartout(router: Router, d: PartoutDeps): void {
    * `encours` et la suite se fait sans lui. Une seule liste à la fois par lecteur.
    */
   const liste = async (lecteur: string, f: () => Promise<void>): Promise<{ encours?: true }> => {
-    if (listes.has(lecteur)) throw new Refus(409, "encours");
-    listes.add(lecteur);
-    const fait = f().finally(() => listes.delete(lecteur));
+    const fait = d.ma.preparer(lecteur, f);
     fait.catch(() => d.log("[musique] liste refusée par Music Assistant"));
     return (await patienter(fait, d.patienceMs)) === ENCOURS ? { encours: true } : {};
   };

@@ -1,7 +1,7 @@
 /** Les listes lues à part et les épisodes de Deezer (la forme : une vraie réponse enregistrée par la bibliothèque deezer-python). */
 import { describe, expect, it } from "vitest";
 import { Contenus, lireEpisodes, SansEpisodes } from "./contenus.js";
-import { MusicAssistant, type PorteHaMusique } from "./ma.js";
+import { lireElement, MusicAssistant, type PorteHaMusique } from "./ma.js";
 import { haSimule, salon } from "./ma-test-kit.js";
 
 const L = "media_player.salon", env = { MUSIQUE_ENTREE: "01ABCDEFGH" };
@@ -42,6 +42,22 @@ describe("les listes lues à part", () => {
     l.rater(); await new Promise((r) => setTimeout(r, 1));
     expect(journal).toEqual(["[musique] liste refusée par Music Assistant (coupé)"]);
     await expect(new MusicAssistant(haSimule({ panne: ["music_assistant.play_media"] }), env).lancer(L, { media: "library://playlist/1" })).rejects.toThrow();
+  });
+});
+
+describe("une seule liste à la fois", () => {
+  it("pendant qu'une playlist se prépare, tout autre départ est refusé sur ce lecteur seulement", async () => {
+    const l = lente(haSimule()), ma = new MusicAssistant(l.ha, env);
+    await ma.lancer(L, { media: "library://playlist/1" }, undefined, 5);
+    await expect(ma.lancer(L, { media: "deezer://track/1", type: "track" })).rejects.toMatchObject({ code: "encours" });
+    await expect(ma.preparer(L, async () => 1)).rejects.toMatchObject({ code: "encours" });
+    expect(l.n()).toBe(1);
+    l.finir({}); await new Promise((r) => setTimeout(r, 1));
+    expect(await ma.lancer("media_player.autre", { media: "deezer://track/1", type: "track" }, undefined, 5)).toEqual({ encours: true });
+    expect(await ma.lancer(L, { media: "deezer://track/2", type: "track" }, undefined, 5)).toEqual({ encours: true });
+  });
+  it("un épisode reste lisible dans la suite", () => {
+    expect(lireElement({ uri: "deezer://podcast_episode/4", name: "Épisode", media_type: "podcast_episode" })?.type).toBe("podcast_episode");
   });
 });
 

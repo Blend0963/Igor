@@ -88,6 +88,12 @@ export function imagePublique(brut: string): string | undefined {
   return adresseAcceptable(u.toString())?.toString();
 }
 
+/** Une image donnée par un service du web : jamais un chemin de Home Assistant, qu'Igor lirait avec son jeton. */
+export function imageDuWeb(v: unknown): string | undefined {
+  const a = typeof v === "string" ? imagePublique(v) : undefined;
+  return a?.startsWith("https://") ? a : undefined;
+}
+
 /** L'image publique d'un album, d'un artiste ou d'une playlist de Deezer, d'après son seul numéro. */
 function secoursDe(uri: unknown): string | undefined {
   const m = typeof uri === "string" ? /^deezer(?:--[A-Za-z0-9_-]{1,40})?:\/\/(album|artist|playlist)\/(\d{1,20})$/.exec(uri) : null;
@@ -136,7 +142,7 @@ export function lireElement(brut: unknown, typeParDefaut?: TypeMedia): ElementMu
   const uri = typeof o.uri === "string" && URI.test(o.uri) ? o.uri : typeof o.media_id === "string" && URI.test(o.media_id) ? o.media_id : "";
   const nom = texte(o.name ?? o.title, 120);
   const t = typeof o.media_type === "string" ? o.media_type.toLowerCase() : typeParDefaut;
-  const type = (TYPES_MEDIA as readonly string[]).includes(String(t)) ? (t as TypeMedia) : undefined;
+  const type = (TYPES_JOUABLES as readonly string[]).includes(String(t)) ? (t as TypeMedia) : undefined;
   if (!uri || !nom || !type) return undefined;
   const album = o.album && typeof o.album === "object" ? texte((o.album as Record<string, unknown>).name, 120) : texte(o.album, 120);
   const duree = typeof o.duration === "number" && Number.isFinite(o.duration) && o.duration > 0 ? Math.round(o.duration) : undefined;
@@ -272,7 +278,7 @@ export function estLecteurMusique(e: EtatHa, reglage: ReglageMusique = reglageMu
 export const NON_REGLEE = "Igor n'a pas trouvé Music Assistant dans Home Assistant : vérifiez que l'intégration Music Assistant y est installée et chargée, ou saisissez son identifiant (« Musique : identifiant de Music Assistant ») dans les Réglages d'Igor.";
 
 export class ErreurMusique extends Error {
-  constructor(readonly code: "non_reglee" | "injoignable" | "refuse", message: string) {
+  constructor(readonly code: "non_reglee" | "injoignable" | "refuse" | "encours", message: string) {
     super(message);
   }
 }
@@ -284,7 +290,13 @@ const LIRE_MS = 90_000;
 /** Une recherche interroge tous les fournisseurs : la plus lente (les radios du monde) décide. */
 const CHERCHER_MS = 15_000;
 
+/** Ce qui se prépare titre par titre ; un titre ou une radio partent aussitôt. */
+const LISTES: readonly (TypeMedia | undefined)[] = ["playlist", "album", "artist", "podcast"];
+
 export class MusicAssistant {
+  /** Les lecteurs pour lesquels une liste se prépare, toutes portes confondues. */
+  private readonly preparent = new Set<string>();
+
   /**
    * `detecter` : l'identifiant de l'intégration trouvé dans Home Assistant (entree-auto.ts), quand le réglage
    * `musique_entree` est vide ; le réglage garde la priorité.
@@ -367,11 +379,25 @@ export class MusicAssistant {
 
   /** Jouer sans attendre la fin d'une longue liste : `encours` quand Music Assistant la prépare encore, un échec tardif au journal. */
   async lancer(lecteur: string, o: Parameters<MusicAssistant["jouer"]>[1], log: (l: string) => void = () => {}, patienceMs?: number): Promise<{ encours?: true }> {
-    const fait = this.jouer(lecteur, o);
+    const seule = LISTES.includes(o.type ?? (/^[^:]+:\/\/([a-z_]+)\//i.exec(o.media)?.[1]?.toLowerCase() as TypeMedia | undefined));
+    const fait = seule ? this.preparer(lecteur, () => this.jouer(lecteur, o)) : this.libre(lecteur, () => this.jouer(lecteur, o));
     let tard = false;
     fait.catch((e: unknown) => { if (tard) log(`[musique] liste refusée par Music Assistant (${e instanceof Error ? e.message : "?"})`); });
     tard = (await patienter(fait, patienceMs)) === ENCOURS;
     return tard ? { encours: true } : {};
+  }
+
+  /** Une seule liste à la fois par lecteur : la plus lente finirait par remplacer la dernière demandée. */
+  async preparer<T>(lecteur: string, f: () => Promise<T>): Promise<T> {
+    return this.libre(lecteur, async () => {
+      this.preparent.add(lecteur);
+      try { return await f(); } finally { this.preparent.delete(lecteur); }
+    });
+  }
+
+  private async libre<T>(lecteur: string, f: () => Promise<T>): Promise<T> {
+    if (this.preparent.has(lecteur)) throw new ErreurMusique("encours", "Music Assistant prépare déjà une liste");
+    return f();
   }
 
   async file(lecteur: string): Promise<FileMusique | undefined> {

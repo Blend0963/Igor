@@ -51,7 +51,7 @@ export class PhrasesMusique {
     try {
       return await this.essayer(nettoyer(question), appareil, o.son === true);
     } catch (e) {
-      return plan(e instanceof ErreurMusique && e.code === "non_reglee" ? "La musique n'est pas réglée : Igor n'a pas trouvé Music Assistant dans Home Assistant." : "La musique ne répond pas.");
+      return plan(e instanceof ErreurMusique && e.code === "non_reglee" ? "La musique n'est pas réglée : Igor n'a pas trouvé Music Assistant dans Home Assistant." : e instanceof ErreurMusique && e.code === "encours" ? "Music Assistant prépare encore la liste précédente." : "La musique ne répond pas.");
     }
   }
 

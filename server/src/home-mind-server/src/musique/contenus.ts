@@ -8,7 +8,7 @@
  * (api.deezer.com, sans compte ni clé) la remplace ; seul le numéro du podcast part. Un autre podcast se joue en entier.
  */
 import { lireSur, type Resultat } from "../site/lecture/fetch-sur.js";
-import { imagePublique, uriMusique, type ElementMusique, type MusicAssistant, type TypeOuvrable } from "./ma.js";
+import { imageDuWeb, uriMusique, type ElementMusique, type MusicAssistant, type TypeOuvrable } from "./ma.js";
 import { ENCOURS, patienter, PATIENCE_MS } from "./patience.js";
 
 export const PAGE_CONTENU = 200;
@@ -36,7 +36,7 @@ export function lireEpisodes(brut: string, fournisseur: string): { elements: Ele
     const id = x && (typeof x.id === "number" || typeof x.id === "string") ? String(x.id) : "", nom = ligne(x?.title, 200);
     if (!/^\d{1,20}$/.test(id) || !nom) continue;
     const date = typeof x.release_date === "string" ? /^(20\d\d-[01]\d-[0-3]\d)\b/.exec(x.release_date)?.[1] : undefined;
-    const image = typeof x.picture === "string" ? imagePublique(x.picture) : undefined;
+    const image = imageDuWeb(x.picture);
     const duree = typeof x.duration === "number" && x.duration > 0 ? Math.round(x.duration) : undefined;
     elements.push({ uri: `${fournisseur}://podcast_episode/${id}`, type: "podcast_episode", nom, ...(duree ? { duree } : {}), ...(image ? { image } : {}), ...(date ? { date } : {}) });
   }
@@ -48,6 +48,7 @@ interface Garde { a: number; fait: Promise<PageContenu>; echec?: number }
 
 export class Contenus {
   private readonly gardes = new Map<string, Garde>();
+  private readonly numeros = new Map<string, { a: number; vrai: string }>();
   constructor(private readonly ma: MusicAssistant, private readonly o: { lireJson?: LireJson; now?: () => number; patienceMs?: number } = {}) {}
 
   async lire(lecteur: string, uri: string, type: TypeOuvrable | "podcast", depuis = 0): Promise<PageContenu> {
@@ -55,7 +56,7 @@ export class Contenus {
     const cle = type === "podcast" ? `${uri}#${depuis}` : uri, now = (this.o.now ?? Date.now)();
     let g = this.gardes.get(cle);
     if (!g || now - g.a > GARDE_MS || (g.echec !== undefined && now - g.echec > ECHEC_MS)) {
-      const neuf: Garde = { a: now, fait: type === "podcast" ? this.episodes(uri, depuis) : this.tout(lecteur, uri, type) };
+      const neuf: Garde = { a: now, fait: type === "podcast" ? this.episodes(uri, depuis, now) : this.tout(lecteur, uri, type) };
       neuf.fait.catch(() => { neuf.echec = (this.o.now ?? Date.now)(); });
       g = neuf;
       this.gardes.delete(cle);
@@ -75,8 +76,8 @@ export class Contenus {
     return { titre: c.titre, elements, total: elements.length };
   }
 
-  private async episodes(uri: string, depuis: number): Promise<PageContenu> {
-    const m = PODCAST_DEEZER.exec(uri.startsWith("library://") ? await this.chezDeezer(uri) : uri);
+  private async episodes(uri: string, depuis: number, now: number): Promise<PageContenu> {
+    const m = PODCAST_DEEZER.exec(uri.startsWith("library://") ? await this.connu(uri, now) : uri);
     if (!m) throw new SansEpisodes();
     const lire = this.o.lireJson ?? ((url: string) => lireSur(url, { genre: "json" }));
     const r = await lire(`https://api.deezer.com/podcast/${m[2]}/episodes?limit=${PAGE_EPISODES}&index=${depuis}`);
@@ -84,6 +85,16 @@ export class Contenus {
     if (!p) throw new Error("épisodes illisibles");
     // La dernière page dit le compte exact : un épisode illisible laisserait sinon une suite sans fin.
     return { titre: "", elements: p.elements, total: p.lus < PAGE_EPISODES ? depuis + p.elements.length : p.total };
+  }
+
+  /** Le numéro trouvé sert aux pages suivantes ; un échec se redemande. */
+  private async connu(uri: string, now: number): Promise<string> {
+    const g = this.numeros.get(uri);
+    if (g && now - g.a < GARDE_MS) return g.vrai;
+    const vrai = await this.chezDeezer(uri);
+    if (vrai) this.numeros.set(uri, { a: now, vrai });
+    while (this.numeros.size > GARDES_MAX) this.numeros.delete(this.numeros.keys().next().value as string);
+    return vrai;
   }
 
   /** Un podcast de la bibliothèque ne dit pas son numéro chez Deezer : celui du même nom, trouvé par la recherche. */

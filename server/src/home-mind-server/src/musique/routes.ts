@@ -14,7 +14,7 @@
  *   GET  /image/:id            une image de la bibliothèque ou d'une recherche (identifiant du relais)
  *   GET  /chercher             ?q=&type= → {titres, albums, artistes, playlists, radios, podcasts} (images en identifiants) ; un seul genre : 20 au plus
  *                              Sans genre : aussi `premier` (le meilleur résultat, tous genres) et, si c'est un artiste, `meilleurs` (ses titres)
- *   GET  /artiste              ?uri=&nom= → {uri, nom, image, meilleurs, albums, singles, apparitions, proches}
+ *   GET  /artiste              ?uri=&nom= → {uri, nom, image, meilleurs, albums, singles, apparitions, proches, encours?}
  *   GET  /apropos              ?uri=&nom= → {texte, source} (Wikipédia) ou {} : jamais une erreur
  *   GET  /bibliotheque         ?type=playlist|album|artist|track|radio|podcast&favori=1&recents=1&q= → {elements}
  *   GET  /contenu              ?lecteur=&uri=&type=playlist|album|artist|podcast&depuis= → {titre, elements, total} (titres, albums d'un
@@ -93,6 +93,7 @@ export function echec(res: Response, e: unknown): void {
   if (e instanceof ErreurMusique) {
     if (e.code === "non_reglee") return erreur(res, 503, "non_reglee");
     if (e.code === "refuse") return erreur(res, 400, "requete");
+    if (e.code === "encours") return erreur(res, 409, "encours");
   }
   erreur(res, 502, "injoignable");
 }
@@ -160,7 +161,7 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
   const fenetres = new Map<string, number[]>();
   const corps = deps.corps ?? json({ limit: "4kb" });
   const contenus = deps.contenus ?? new Contenus(deps.ma);
-  const artistes = deps.artistes ?? new Artistes(deps.ma);
+  const artistes = deps.artistes ?? new Artistes(deps.ma, contenus);
 
   const passer = (req: Request, res: Response, geste: boolean, image = false): string | undefined => {
     const qui = garde(req, res, geste);
@@ -259,9 +260,9 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
       const lecteur = await leLecteur(req, req.query.lecteur);
       if (!lecteur) return erreur(res, 503, "non_reglee");
       const p = await artistes.page(lecteur, a.uri, a.nom);
-      if (!p.meilleurs.length && !p.albums.length && !p.singles.length) return erreur(res, 404, "introuvable");
+      if (!p.encours && !p.meilleurs.length && !p.albums.length && !p.singles.length) return erreur(res, 404, "introuvable");
       const vus = (l: ElementMusique[]) => l.map((e) => pourEcran(e, deps.images)), image = deps.images.garderPochette(p.image);
-      const r = { uri: p.uri, nom: p.nom, ...(image ? { image } : {}), meilleurs: vus(p.meilleurs), albums: vus(p.albums), singles: vus(p.singles), apparitions: vus(p.apparitions), proches: vus(p.proches) };
+      const r = { uri: p.uri, nom: p.nom, ...(image ? { image } : {}), meilleurs: vus(p.meilleurs), albums: vus(p.albums), singles: vus(p.singles), apparitions: vus(p.apparitions), proches: vus(p.proches), ...(p.encours ? { encours: true } : {}) };
       deps.images.preparer([image, ...[r.meilleurs, r.albums, r.singles, r.apparitions, r.proches].flatMap((l) => l.slice(0, 8).map((e) => e.image))]);
       res.json(r);
     } catch (e) { echec(res, e); }
