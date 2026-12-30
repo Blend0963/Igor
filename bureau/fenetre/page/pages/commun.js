@@ -273,8 +273,10 @@
   // Une page sans document ici s'ouvre dans une autre fenêtre (Homelab a la sienne) : la demande passe par le service.
   function ailleurs(p) { return p.nom === "maison" || p.nom === "explorer" || !(typeof p.document === "string" && /^[a-z]{3,12}\.html$/.test(p.document)); }
   function ouvrables() { return pages().filter(function (p) { return p.nom !== "maison" && p.nom !== "explorer"; }); }
+  // La fenêtre laisse sa place à celle qu'on demande (passage.py), sauf si la page dit qu'une saisie ou un travail s'y perdrait.
+  function saisie() { return !!(laPage && laPage.occupee && laPage.occupee()); }
   function aller(p) {
-    if (p && ailleurs(p)) return demander("ouvrir_page", { vers: p.nom }).then(function (r) { if (!r.ok) erreur(r); });
+    if (p && ailleurs(p)) return demander("ouvrir_page", saisie() ? { vers: p.nom, garder: true } : { vers: p.nom }).then(function (r) { if (!r.ok) erreur(r); });
     if (p && p.nom !== document.body.dataset.page) location.href = p.document;
   }
   function colonne() {
@@ -352,7 +354,7 @@
     el: el, ic: ic, bouton: bouton, vider: vider, champ: champ, option: option, demander: demander, dire: dire, erreur: erreur, ERREURS: ERREURS,
     tete: tete, carte: carte, entete: entete, ligne: ligne, segments: segments, interrupteur: interrupteur, recherche: recherche, liste: liste, champDate: champDate, champHeure: champHeure, etiquette: etiquette, rien: rien, echec: echec, unique: unique,
     heure: heure, jour: jour, quand: quand, age: age, ilYA: ilYA, nombre: nombre, deux: deux, MOIS: MOIS, JOURS: JOURS,
-    // Une page se déclare : { charger, nouveau?, chercher?, fermer?, montrer? }.
+    // Une page se déclare : { charger, nouveau?, chercher?, fermer?, montrer?, occupee? }.
     page: function (p) { laPage = p; if (montreAttendu && p.montrer) { p.montrer(montreAttendu[0], montreAttendu[1]); montreAttendu = null; } },
     // « Supprimer » en deux temps, dans la page (pour ce qui se rattrape) : le premier appui arme, le second agit.
     deuxTemps: function (b, texte, action) {

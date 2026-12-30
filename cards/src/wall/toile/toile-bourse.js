@@ -148,7 +148,7 @@
     var valeurVoulue = typeof choix.valeur === "string" && choix.valeur ? choix.valeur : null;
     var minuterie = null, grand = null, points = [], doigt = null, tour = 0, garde = {};
     var tete = el("div", "ob-tete", page.haut), tNom = el("div", "ob-nom", tete), tVal = el("div", "ob-val num", tete), tVar = el("div", "ob-var", tete);
-    var zone = el("div", "", page.haut), seg = el("div", "seg", page.haut), detail = toileObjetCarte(page.bas, "Ma ligne", "b-detail"), carte = toileObjetCarte(page.bas, "", "b-carte");
+    var glisser = mouvementSelecteur(), zone = el("div", "", page.haut), seg = el("div", "seg", page.haut), detail = toileObjetCarte(page.bas, "Ma ligne", "b-detail"), carte = toileObjetCarte(page.bas, "", "b-carte");
     var tuiles = el("div", "g3", page.bas), zoneMes = el("div", "", page.bas), note = el("div", "b-note", page.bas);
     var tSuivre = toileObjetTuile(tuiles, "plus", "Suivre", "une valeur", OBJET_GRIS, "b-suivre", function () { etat.edition = !etat.edition; etat.msg = ""; dessiner(); if (etat.edition) toileObjetVoir(zoneMes); });
     var tGenre = toileObjetTuile(tuiles, "courbe", "Bougies", "", OBJET_VERT, "b-genre", function () { etat.graphique = etat.graphique === "bougies" ? "courbe" : "bougies"; dessinerHaut(); });
@@ -215,6 +215,7 @@
       etat.periodes.forEach(function (x) {
         var b = el("button", x[0] === etat.periode ? "choisi" : "", seg, (TOILE_BOURSE_MOTS[x[0]] || [x[1]])[0]); b.type = "button"; b.setAttribute("aria-pressed", x[0] === etat.periode ? "true" : "false");
         b.addEventListener("click", function () { if (x[0] === etat.periode) return; etat.periode = x[0]; dessinerHaut(); lireSeries(); });
+        if (x[0] === etat.periode) glisser(seg, b, x[0]);
       });
       var bo = etat.graphique === "bougies";
       tGenre.el.hidden = !etat.choisie; tGenre.el.classList.toggle("on", bo); tGenre.titre.textContent = bo ? "Courbe" : "Bougies";

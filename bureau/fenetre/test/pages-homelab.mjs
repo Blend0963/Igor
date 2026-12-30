@@ -41,6 +41,15 @@ export async function homelab({ ouvrir, fauxService, attendre, capture, deborde,
   const choisir = async (texte) => { await page.locator(".tab .li2", { hasText: texte }).first().click(); await attendre(page); };
   const lignes = async (ou) => page.locator(ou).evaluateAll((l) => l.map((n) => getComputedStyle(n).maskImage !== "none"));
 
+  // ----- d'un onglet à l'autre -----
+  const trajet = await page.evaluate(async () => {
+    const s = document.querySelector(".tete .seg"), l = []; s.querySelectorAll("button")[1].click();
+    for (let i = 0; i < 40; i++) { await new Promise(requestAnimationFrame); const on = s.querySelector(".on"); l.push(on.offsetLeft + parseFloat(getComputedStyle(on, "::before").left) - on.offsetLeft); }
+    return l;
+  });
+  check("Homelab : de Réseau à Machines, le choix part de l'ancien onglet", trajet[0] < -10 , trajet.slice(0, 6));
+  await page.waitForTimeout(450); await aller(page, "Réseau");
+
   // ----- la tête et le flux -----
   check("Homelab : les onglets du croquis, dans son ordre", (await page.locator(".tete .seg button").allInnerTexts()).join() === "Réseau,Machines,Conteneurs,Terminal,DNS,Règles");
   check("Homelab : la recherche et la configuration, rondes et alignées", await page.locator(".tete .ro").evaluateAll((l) => l.length === 2 && l.every((n) => n.offsetWidth === 40 && n.offsetHeight === 40) && l[0].getBoundingClientRect().top === l[1].getBoundingClientRect().top));

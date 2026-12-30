@@ -188,3 +188,8 @@ body[data-page="musique"]:not(.colonne-ouverte) .pg span, body[data-page="musiqu
   .mu-album { flex-wrap: wrap; }
   .mu-album .mu-vig { width: 84px; height: 84px; }
 }
+
+/* le choix glisse d'un onglet à l'autre : sa matière est à part (glisse.js) */
+.mu-sections > button { position: relative; z-index: 1; }
+.mu-sections > button.on { z-index: 0; background: none; box-shadow: none; }
+.mu-sections > button.on::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--creux); box-shadow: var(--gorge); }

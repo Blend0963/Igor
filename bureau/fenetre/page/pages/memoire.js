@@ -97,6 +97,7 @@
   function nouveau() { if (etat.categorie === OUBLIES) etat.categorie = ""; etat.ouvert = "nouveau"; dessiner(); }
 
   I.page({
+    occupee: function () { return !!etat.ouvert; },
     charger: function () { if (!dom.pret) construire(); if (!etat.ouvert) charger(); },
     nouveau: nouveau,
     chercher: function () { dom.cherche.champ.focus(); dom.cherche.champ.select(); },

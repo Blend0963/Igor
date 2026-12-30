@@ -21,6 +21,7 @@
     var seg = el("div", "seg-p", pan), trou = el("div", "trou", pan), bas = el("div", "bas-p", pan), bac = el("div", "p-bac", bas), choix = el("div", "p-choix", bas);
     [bAnnule, bFini].forEach(function (b) { b.type = "button"; });
     var outil = "appareils", choisi = null, meuble = null, garde = null, prochaine = 0, dehors = false, ouvert = false;
+    var glisser = mouvementSelecteur();
     var segs = [["appareils", "Lampes et appareils"], ["meubles", "Meubles"]].map(function (x) {
       var b = el("button", "", seg, x[1]); b.type = "button"; b.dataset.o = x[0];
       b.addEventListener("click", function () { outil = x[0]; meuble = null; choisir(null); });
@@ -79,7 +80,7 @@
     function choisir(id) {
       choisi = id;
       p.relire();
-      segs.forEach(function (b) { b.classList.toggle("on", b.dataset.o === outil); });
+      segs.forEach(function (b) { b.classList.toggle("on", b.dataset.o === outil); if (b.dataset.o === outil) glisser(seg, b, outil); });
       bac.replaceChildren(); choix.replaceChildren();
       if (outil === "meubles") {
         el("div", "et", bac, "Les murs"); el("div", "dit", bac, "Les murs, la cuisine et la salle de bain viennent de votre plan : ils ne bougent pas ici.");

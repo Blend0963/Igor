@@ -27,7 +27,7 @@ HOTE = "explorer"
 DEHORS = ("api.mapbox.com", "events.mapbox.com")
 FICHIERS = {
     "/index.html": "text/html", "/vide.html": "text/html", "/explorer.css": "text/css", "/mapbox-gl.css": "text/css",
-    "/horaires.js": "text/javascript", "/pictos.js": "text/javascript", "/familles.js": "text/javascript", "/style.js": "text/javascript", "/carte.js": "text/javascript", "/explorer.js": "text/javascript",
+    "/horaires.js": "text/javascript", "/glisse.js": "text/javascript", "/pictos.js": "text/javascript", "/familles.js": "text/javascript", "/style.js": "text/javascript", "/carte.js": "text/javascript", "/explorer.js": "text/javascript",
     "/mapbox-gl.js": "text/javascript", "/qwebchannel.js": "text/javascript",
 }
 MAPBOX = ("/mapbox-gl.js", "/mapbox-gl.css")

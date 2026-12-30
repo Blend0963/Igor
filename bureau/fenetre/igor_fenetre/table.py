@@ -16,7 +16,7 @@ COMMANDE = re.compile(r"\A[a-z_]{3,40}\Z")
 FENETRES = ("pages", "homelab")          # `igor-fenetre pages` (sans précision), `igor-fenetre homelab`
 PIECES_MAX = 24
 GROUPES = ("Maison", "Dehors", "Igor", "Vous", "Système")
-COMMUNS = {"/vide.html": "text/html", "/commun.css": "text/css", "/commun.js": "text/javascript", "/riche.js": "text/javascript",
+COMMUNS = {"/vide.html": "text/html", "/commun.css": "text/css", "/commun.js": "text/javascript", "/glisse.js": "text/javascript", "/riche.js": "text/javascript",
            "/graphe.js": "text/javascript", "/blocs.js": "text/javascript", "/fond.js": "text/javascript",
            "/table.js": "text/javascript", "/qwebchannel.js": "text/javascript"}
 

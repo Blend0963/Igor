@@ -655,6 +655,17 @@ check("pages de lecture : aucune requête sortie, aucune erreur, aucune commande
 // Une page ne peut pas se servir des commandes d'une autre : le tri est fait par document.
 r = await page.evaluate(() => new Promise((ok) => { const k = 99003; window.__pont.repondu.connect((m2, t) => { if (m2 === k) ok(t); }); window.__pont.demander(k, JSON.stringify({ commande: "memoire" })); }));
 check("depuis Réglages, une commande de Mémoire est refusée", JSON.parse(r).ok === false && S.refuses.length === 1);
+// La fenêtre laisse sa place à celle qu'on demande, sauf quand un texte pas encore envoyé s'y perdrait.
+await page.aller("fils.html"); await attendre(page);
+const demandes = async () => { const k = S.appels.length; await page.locator("#colonne .pg", { hasText: "Maison" }).click(); await attendre(page); return S.appels.slice(k).filter((d) => d.commande === "ouvrir_page").map((d) => d.garder === true).join(); };
+check("La colonne : sans saisie, la fenêtre peut laisser sa place", await demandes() === "false");
+await page.locator("#page textarea").first().fill("Pas encore envoyé");
+check("La colonne : une saisie en cours garde la fenêtre", await demandes() === "true");
+await page.aller("rappels.html"); await attendre(page);
+const lu = await page.locator("#page textarea").first().inputValue();
+check("La colonne : un rappel ouvert sans modification ne la garde pas", lu !== "" && await demandes() === "false", lu);
+await page.locator("#page textarea").first().fill("Modifié");
+check("La colonne : un rappel modifié la garde", await demandes() === "true");
 await contexte.close();
 for (const nom of ["bourse", "actualites", "telephone", "couts", "reglages"]) await autresTailles(fauxService(), nom + ".html", nom);
 

@@ -176,6 +176,7 @@
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { H.apres(); });
 
   I.page({
+    occupee: function () { return !!(H.fichiers && H.fichiers.transfert) || !!(H.aide && H.aide.occupee && H.aide.occupee()); },
     charger: H.charger, chercher: function () { H.recherche(); },
     fermer: function () { if (!H.fermerDialogue() && etat.choix) H.fermerFiche(); },
     montrer: function (page, ou) { if (page === "homelab" && H.vues[ou]) H.ouvrir(ou); },

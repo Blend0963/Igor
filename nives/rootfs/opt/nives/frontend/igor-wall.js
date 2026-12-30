@@ -32477,6 +32477,7 @@
     var seg = el("div", "seg-p", pan), trou = el("div", "trou", pan), bas = el("div", "bas-p", pan), bac = el("div", "p-bac", bas), choix = el("div", "p-choix", bas);
     [bAnnule, bFini].forEach(function (b) { b.type = "button"; });
     var outil = "appareils", choisi = null, meuble = null, garde = null, prochaine = 0, dehors = false, ouvert = false;
+    var glisser = mouvementSelecteur();
     var segs = [["appareils", "Lampes et appareils"], ["meubles", "Meubles"]].map(function (x) {
       var b = el("button", "", seg, x[1]); b.type = "button"; b.dataset.o = x[0];
       b.addEventListener("click", function () { outil = x[0]; meuble = null; choisir(null); });
@@ -32535,7 +32536,7 @@
     function choisir(id) {
       choisi = id;
       p.relire();
-      segs.forEach(function (b) { b.classList.toggle("on", b.dataset.o === outil); });
+      segs.forEach(function (b) { b.classList.toggle("on", b.dataset.o === outil); if (b.dataset.o === outil) glisser(seg, b, outil); });
       bac.replaceChildren(); choix.replaceChildren();
       if (outil === "meubles") {
         el("div", "et", bac, "Les murs"); el("div", "dit", bac, "Les murs, la cuisine et la salle de bain viennent de votre plan : ils ne bougent pas ici.");
@@ -34765,9 +34766,9 @@
     function pilule(parent, texte, trait, cls) { var b = el("button", "pil" + (cls ? " " + cls : ""), parent); b.type = "button"; if (trait === "P") el("b", "", b, "P"); else if (trait) toileTrait(trait, b); if (texte) el("span", "", b, texte); return b; }
     var recentrer = pilule(ou, "Recentrer", "maison", "recentrer");
     function segment(parent, cls, noms, toucher) {
-      var s = el("div", "seg-ex " + cls, parent);
+      var s = el("div", "seg-ex " + cls, parent), glisser = mouvementSelecteur();
       noms.forEach(function (n, i) { var b = el("button", "", s, n); b.type = "button"; b.addEventListener("click", function () { toucher(i); }); });
-      return function (i) { Array.from(s.children).forEach(function (b, j) { b.classList.toggle("on", i === j); b.setAttribute("aria-pressed", i === j ? "true" : "false"); }); return s; };
+      return function (i) { Array.from(s.children).forEach(function (b, j) { b.classList.toggle("on", i === j); b.setAttribute("aria-pressed", i === j ? "true" : "false"); }); glisser(s, s.children[i], i); return s; };
     }
     var echelles = segment(sous, "echelles", EX_ECHELLES, versEchelle);
     var rangee = el("div", "choix-ex", sous), racc = el("div", "raccourcis", rangee);
@@ -38403,7 +38404,7 @@
     var valeurVoulue = typeof choix.valeur === "string" && choix.valeur ? choix.valeur : null;
     var minuterie = null, grand = null, points = [], doigt = null, tour = 0, garde = {};
     var tete = el("div", "ob-tete", page.haut), tNom = el("div", "ob-nom", tete), tVal = el("div", "ob-val num", tete), tVar = el("div", "ob-var", tete);
-    var zone = el("div", "", page.haut), seg = el("div", "seg", page.haut), detail = toileObjetCarte(page.bas, "Ma ligne", "b-detail"), carte = toileObjetCarte(page.bas, "", "b-carte");
+    var glisser = mouvementSelecteur(), zone = el("div", "", page.haut), seg = el("div", "seg", page.haut), detail = toileObjetCarte(page.bas, "Ma ligne", "b-detail"), carte = toileObjetCarte(page.bas, "", "b-carte");
     var tuiles = el("div", "g3", page.bas), zoneMes = el("div", "", page.bas), note = el("div", "b-note", page.bas);
     var tSuivre = toileObjetTuile(tuiles, "plus", "Suivre", "une valeur", OBJET_GRIS, "b-suivre", function () { etat.edition = !etat.edition; etat.msg = ""; dessiner(); if (etat.edition) toileObjetVoir(zoneMes); });
     var tGenre = toileObjetTuile(tuiles, "courbe", "Bougies", "", OBJET_VERT, "b-genre", function () { etat.graphique = etat.graphique === "bougies" ? "courbe" : "bougies"; dessinerHaut(); });
@@ -38470,6 +38471,7 @@
       etat.periodes.forEach(function (x) {
         var b = el("button", x[0] === etat.periode ? "choisi" : "", seg, (TOILE_BOURSE_MOTS[x[0]] || [x[1]])[0]); b.type = "button"; b.setAttribute("aria-pressed", x[0] === etat.periode ? "true" : "false");
         b.addEventListener("click", function () { if (x[0] === etat.periode) return; etat.periode = x[0]; dessinerHaut(); lireSeries(); });
+        if (x[0] === etat.periode) glisser(seg, b, x[0]);
       });
       var bo = etat.graphique === "bougies";
       tGenre.el.hidden = !etat.choisie; tGenre.el.classList.toggle("on", bo); tGenre.titre.textContent = bo ? "Courbe" : "Bougies";

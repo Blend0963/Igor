@@ -58,7 +58,9 @@ const texte = (page, sel) => dansToile(page, (r, s) => (r.querySelector(".explor
 
   // 2. Reculer jusqu'à la Terre par le segment, puis revenir.
   await surveiller(page);
+  await page.evaluate(() => { window.__pas = 0; const a = Element.prototype.animate; Element.prototype.animate = function (k, o) { if (this.localName === "m-calque" && Array.isArray(k) && /translate/.test(k[0].transform || "")) window.__pas++; return a.call(this, k, o); }; });
   await toucher(page, (r) => r.querySelectorAll(".echelles button")[1]); await calme(page);
+  check("l'échelle choisie glisse d'un mot à l'autre", (await page.evaluate(() => window.__pas)) >= 1, await page.evaluate(() => window.__pas));
   v = await vue(page);
   check("Ville : le bloc est refermé, les quartiers nommés", Math.abs(v.z - 12.3) < 0.05 && Math.abs(v.cote - 700) < 1 && (await texte(page, ".ici")) === "Bancville" && await dansToile(page, (r) => r.querySelectorAll(".exb-noms .nom").length > 0));
   await capture(page, "bloc-3-ville.png");

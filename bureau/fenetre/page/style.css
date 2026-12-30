@@ -347,3 +347,8 @@ button.pg:hover { background: rgba(255, 255, 255, .04); }
   .defile { overflow: visible; -webkit-mask-image: none; mask-image: none; }
   #alarme { width: 372px; max-height: none; }
 }
+
+/* le choix glisse d'un onglet à l'autre : sa matière est à part (glisse.js) */
+.seg:not(.glisse) > button { position: relative; z-index: 1; }
+.seg:not(.glisse) > button.on { z-index: 0; background: none; box-shadow: none; }
+.seg:not(.glisse) > button.on::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--lait); box-shadow: var(--petit); }

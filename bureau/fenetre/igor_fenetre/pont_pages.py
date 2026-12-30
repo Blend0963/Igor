@@ -85,7 +85,7 @@ FORMES = {
                      "fil": lambda v: isinstance(v, list) and len(v) <= 12 and all(isinstance(x, dict) and set(x) == {"de", "texte"} and x["de"] in ("moi", "igor") and _texte(2000)(x["texte"]) for x in v),
                      "nom": _texte(60), "etapes": lambda v: isinstance(v, list) and 1 <= len(v) <= 20 and all(_texte(500)(x) for x in v), "id": _T},
     "reglages": {}, "reglages_cles": {},
-    "ouvrir_page": {"vers": lambda v: isinstance(v, str) and re.fullmatch(r"[a-z]{3,12}", v) is not None},
+    "ouvrir_page": {"vers": lambda v: isinstance(v, str) and re.fullmatch(r"[a-z]{3,12}", v) is not None, "garder": lambda v: isinstance(v, bool)},
 }
 
 
@@ -189,6 +189,7 @@ class PontPages(Pont):
                 return '{"ok":false,"erreur":"geste"}'
         lecture = demande["commande"] == "lire"
         demande["page"] = document[:-len(".html")]
+        demande.pop("garder", None)         # pour l'hôte seul (passage.py)
         ligne = (json.dumps(demande, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
         en_flux = flux if demande["commande"] == EN_FLUX else None
         delai, maxi = DELAIS.get(demande["commande"]), LONGUES.get(demande["commande"], DEMANDE_MAX)
