@@ -23,7 +23,7 @@ import type { EtatHa } from "../pieces/resolveurs.js";
 import { adresseAcceptable } from "../site/lecture/fetch-sur.js";
 
 export interface PorteHaMusique {
-  call(domain: string, service: string, entityIds: string[], data: Record<string, unknown>, wantResponse?: boolean): Promise<unknown>;
+  call(domain: string, service: string, entityIds: string[], data: Record<string, unknown>, wantResponse?: boolean, delaiMs?: number): Promise<unknown>;
   states(): Promise<EtatHa[]>;
   picture?(path: string): Promise<{ type: string; body: Buffer }>;
 }
@@ -257,6 +257,9 @@ export class ErreurMusique extends Error {
   }
 }
 
+/** Music Assistant résout les titres un par un, et attend le départ du son : bien plus que les huit secondes d'un geste. */
+const LONG_MS = 60_000;
+
 export class MusicAssistant {
   /**
    * `detecter` : l'identifiant de l'intégration trouvé dans Home Assistant (entree-auto.ts), quand le réglage
@@ -290,9 +293,9 @@ export class MusicAssistant {
     throw new ErreurMusique("non_reglee", NON_REGLEE);
   }
 
-  private async appeler(domain: string, service: string, ids: string[], data: Record<string, unknown>, reponse = false): Promise<unknown> {
+  private async appeler(domain: string, service: string, ids: string[], data: Record<string, unknown>, reponse = false, delaiMs?: number): Promise<unknown> {
     try {
-      return await this.ha.call(domain, service, ids, data, reponse);
+      return await (delaiMs ? this.ha.call(domain, service, ids, data, reponse, delaiMs) : this.ha.call(domain, service, ids, data, reponse));
     } catch (e) {
       throw new ErreurMusique("injoignable", e instanceof Error ? e.message : "Home Assistant ne répond pas");
     }
@@ -349,13 +352,13 @@ export class MusicAssistant {
   /** Déplace la file (et sa position) d'un lecteur à l'autre. */
   async deplacer(vers: string, de: string, lecture = true): Promise<void> {
     if (!LECTEUR.test(vers) || !LECTEUR.test(de)) throw new ErreurMusique("refuse", "lecteur invalide");
-    await this.appeler("music_assistant", "transfer_queue", [vers], { source_player: de, auto_play: lecture });
+    await this.appeler("music_assistant", "transfer_queue", [vers], { source_player: de, auto_play: lecture }, false, LONG_MS);
   }
 
   /** Plusieurs titres d'un coup : à la place de la file, ou de sa suite. */
   async jouerListe(lecteur: string, uris: readonly string[], enqueue: "replace" | "replace_next"): Promise<void> {
     if (!LECTEUR.test(lecteur) || !uris.length) throw new ErreurMusique("refuse", "liste invalide");
-    await this.appeler("music_assistant", "play_media", [lecteur], { media_id: [...uris], enqueue });
+    await this.appeler("music_assistant", "play_media", [lecteur], { media_id: [...uris], enqueue }, false, LONG_MS);
   }
 
   /** Ce qui joue et toute la suite, [max] titres au plus. `complet` faux : un Home Assistant qui ne donne que le suivant, ou trop de titres. */

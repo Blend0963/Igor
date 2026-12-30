@@ -22,7 +22,7 @@ import type { EcoutesStore } from "./ecoutes.js";
 import type { Enceintes } from "./enceinte/enceinte.js";
 import { enceinteParmi } from "./enceinte/routes.js";
 import { etatDuLecteur, GENRES_ENCEINTE, nomAffiche, NOMS_ENCEINTE, sansDoublons, type EtatLecteur, type GenreEnceinte, type Lecteur } from "./lecteur.js";
-import { ErreurMusique, LECTEUR, type MusicAssistant } from "./ma.js";
+import { LECTEUR, type MusicAssistant } from "./ma.js";
 import type { ChercheurParoles } from "./paroles.js";
 import { echec, erreur, pourEcran, servirPochette, uriMusique, IMAGES_PAR_MINUTE } from "./routes.js";
 
@@ -31,6 +31,8 @@ export const PROPOSER_MS = 30 * 60_000;
 /** Le corps le plus long : deux cents titres rangés. */
 export const FILE_MUSIQUE_MAX = 65_536;
 const PAR_MINUTE = 120;
+/** Au-delà, l'écran n'attend plus la fin d'une liste. */
+const PATIENCE_MS = 6_000;
 const JOUR = 86_400_000;
 /** En dessous, une sélection n'en est pas une. */
 const SELECTION_MIN = 8;
@@ -61,6 +63,7 @@ export interface PartoutDeps {
   log: (l: string) => void;
   now?: () => number;
   attendre?: (ms: number) => Promise<void>;
+  patienceMs?: number;
 }
 
 const cible = z.union([z.enum([...GENRES_ENCEINTE, "maison"]), z.string().regex(LECTEUR)]);
@@ -103,8 +106,12 @@ export function mountPartout(router: Router, d: PartoutDeps): void {
   const reglage = fichier(d.dataDir, "musique-partout.json", z.object({ suite: z.enum(SUITES) }).strict());
   const suite = (): Suite => { const l = reglage.lire(); return l && l !== "abime" ? l.suite : "proposer"; };
   const fenetres = new Map<string, number[]>();
-  /** Un déplacement à la fois : deux gestes croisés perdraient la file. */
+  /** Un déplacement à la fois, et le dernier geste l'emporte sur ceux qui attendent encore un réveil. */
   let chaine: Promise<unknown> = Promise.resolve();
+  let geste = 0;
+  let enCours: { cle: string; fait: Promise<string> } | undefined;
+  /** Les lecteurs dont Music Assistant prépare encore une liste. */
+  const listes = new Set<string>();
 
   type Qui = { genre: GenreEnceinte; id: string };
   const passer = (req: Request, res: Response, o: { image?: boolean; sansVoiture?: boolean } = {}): Qui | undefined => {
@@ -121,7 +128,8 @@ export function mountPartout(router: Router, d: PartoutDeps): void {
   };
 
   /** Ce que cet appareil voit ; [pauses] : depuis quand chaque lecteur est en pause. */
-  const vues = async (qui: Qui): Promise<{ l: EnceinteVue[]; pauses: Map<string, number> }> => {
+  interface Vues { l: EnceinteVue[]; pauses: Map<string, number>; defaut?: string }
+  const vues = async (qui: Qui): Promise<Vues> => {
     const tous = await d.ma.lecteurs(), t = now();
     const pauses = new Map<string, number>();
     const vue = (genre: Lieu, nom: string, e: EtatHa | undefined, present: boolean, ici: boolean): EnceinteVue => {
@@ -133,7 +141,7 @@ export function mountPartout(router: Router, d: PartoutDeps): void {
         ...(s.titre ? { titre: s.titre } : {}), ...(s.artiste ? { artiste: s.artiste } : {}), ...(s.album ? { album: s.album } : {}),
         ...(s.duree ? { duree: s.duree } : {}), ...(s.position !== undefined ? { position: s.position } : {}), ...(s.pochette ? { pochette: s.pochette } : {}),
         // Les appareils jouent à plein volume : le leur se règle dessus.
-        ...(genre === "maison" && s.volume !== undefined ? { volume: s.volume } : {}), ...(s.groupe && s.groupe.length > 1 ? { groupe: s.groupe } : {}),
+        ...(genre === "maison" && s.volume !== undefined ? { volume: s.volume } : {}), ...(qui.genre !== "voiture" && s.groupe && s.groupe.length > 1 ? { groupe: s.groupe } : {}),
       };
     };
     const l = GENRES_ENCEINTE.map((g) => {
@@ -145,31 +153,33 @@ export function mountPartout(router: Router, d: PartoutDeps): void {
     const maison = tous.filter((e) => !noms.has(e.attributes?.friendly_name) && (qui.genre !== "voiture" || e.entity_id === defaut));
     const gardes = new Set(sansDoublons(maison.map((e) => ({ lecteur: e.entity_id, nom: String(e.attributes?.friendly_name ?? ""), etat: e.state === "playing" ? "lecture" : "" }))).map((x) => x.lecteur));
     for (const e of maison) if (gardes.has(e.entity_id)) l.push(vue("maison", nomAffiche(etatDuLecteur(e, e.entity_id, t).nom), e, true, false));
-    return { l, pauses };
+    return { l, pauses, ...(defaut ? { defaut } : {}) };
   };
 
   /** Là où est la musique : ce qui joue (ici d'abord), sinon la pause la plus récente de moins de trente minutes. */
-  const ouEst = ({ l, pauses }: Awaited<ReturnType<typeof vues>>, sauf?: EnceinteVue): EnceinteVue | undefined => {
+  const ouEst = ({ l, pauses }: Vues, sauf?: EnceinteVue): EnceinteVue | undefined => {
     const autres = l.filter((e) => e !== sauf && e.lecteur);
     const joue = autres.filter((e) => e.etat === "lecture");
     if (joue.length) return joue.find((e) => e.ici) ?? joue[0];
     return autres.filter((e) => e.etat === "pause" && now() - pauses.get(e.lecteur!)! < PROPOSER_MS).sort((a, b) => pauses.get(b.lecteur!)! - pauses.get(a.lecteur!)!)[0];
   };
 
-  const trouve = (l: readonly EnceinteVue[], x: string): EnceinteVue => {
-    const e = l.find((v) => v.lecteur === x) ?? l.find((v) => v.genre === x);
+  const trouve = ({ l, defaut }: Pick<Vues, "l" | "defaut">, x: string): EnceinteVue => {
+    // « maison » : l'enceinte par défaut, jamais une autre pièce à sa place.
+    const e = l.find((v) => v.lecteur === x) ?? (x === "maison" ? l.find((v) => v.genre === x && v.lecteur === defaut) : l.find((v) => v.genre === x));
+    if (!e && x === "maison") throw new Refus(409, "absente");
     if (!e) throw new Refus(404, "introuvable");
     return e;
   };
 
   /** Le lecteur d'arrivée, réveillé au besoin ; 409 `absente` s'il ne se montre pas à temps. */
-  const pret = async (qui: Qui, e: EnceinteVue): Promise<string> => {
+  const pret = async (qui: Qui, e: EnceinteVue, tenu: () => boolean = () => true): Promise<string> => {
     if (e.present && e.lecteur) return e.lecteur;
     if (e.genre === "maison") throw new Refus(409, "absente");
     const enceinte = d.enceintes.pour(e.genre);
     if (!enceinte.ecoutee && !d.reveiller(e.genre) && !e.ici) throw new Refus(409, "absente");
     const limite = now() + REVEIL_MS;
-    while (now() < limite) {
+    while (now() < limite && tenu()) {
       await attendre(500);
       if (!enceinte.presente) continue;
       const v = (await vues(qui)).l.find((x) => x.genre === e.genre);
@@ -181,7 +191,7 @@ export function mountPartout(router: Router, d: PartoutDeps): void {
   /** Le lecteur nommé, s'il est de ceux que cet appareil voit ; l'autoradio : le sien seulement. */
   const lecteurVu = async (qui: Qui, x: unknown): Promise<string> => {
     if (typeof x !== "string" || !LECTEUR.test(x)) throw new Refus(400, "requete");
-    const e = trouve((await vues(qui)).l, x);
+    const e = trouve(await vues(qui), x);
     if (qui.genre === "voiture" && !e.ici) throw new Refus(403, "refuse");
     return e.lecteur!;
   };
@@ -210,28 +220,63 @@ export function mountPartout(router: Router, d: PartoutDeps): void {
   });
 
   route("get", "/pochette", { image: true }, async (req, res, qui) => {
-    const e = trouve((await vues(qui)).l, String(req.query.de ?? ""));
+    const e = trouve(await vues(qui), String(req.query.de ?? ""));
     if (!e.lecteur) throw new Refus(404, "introuvable");
     await servirPochette(d, e.lecteur, req.query.v, res);
   });
 
   route("post", "/deplacer", {}, async (req, res, qui) => {
     const b = lu(deplacerSchema, req);
-    const fait = chaine.then(async () => {
-      const v = await vues(qui), vers = trouve(v.l, b.vers), de = b.de ? trouve(v.l, b.de) : ouEst(v, vers);
-      if (!de?.lecteur || de.etat === "arret" || de.etat === "indisponible") throw new Refus(409, "vide");
-      if (de === vers) return de.lecteur;
-      const arrivee = await pret(qui, vers);
-      try { await d.ma.deplacer(arrivee, de.lecteur, b.lecture ?? true); } catch (e) {
-        if (e instanceof ErreurMusique && /no items|empty/i.test(e.message)) throw new Refus(409, "vide");
-        throw e;
-      }
-      d.log(`[musique] ${qui.genre} : musique déplacée (${de.genre} → ${vers.genre})`);
-      return arrivee;
-    });
-    chaine = fait.catch(() => {});
-    res.json({ ok: true, lecteur: await fait });
+    const cle = JSON.stringify([qui.id, b]);
+    // Un second appui sur la même enceinte attend la même réponse.
+    if (enCours?.cle !== cle) {
+      const tour = ++geste;
+      const tenu = () => tour === geste;
+      const fait = (async () => {
+        const avant = await vues(qui), vers = trouve(avant, b.vers);
+        const source = async (v: Vues): Promise<EnceinteVue | undefined> => {
+          const la = trouve(v, vers.lecteur ?? b.vers), de = b.de ? trouve(v, b.de) : ouEst(v, la);
+          // Déjà là : une vieille pause d'ailleurs ne remplace pas ce qui joue.
+          if (de === la || (!b.de && la.etat === "lecture" && de?.etat !== "lecture")) return undefined;
+          if (!de?.lecteur || de.etat === "arret" || de.etat === "indisponible") throw new Refus(409, "vide");
+          return de;
+        };
+        if (!(await source(avant))) return vers.lecteur!;
+        const arrivee = await pret(qui, vers, tenu);
+        const suite = chaine.then(async () => {
+          if (!tenu()) throw new Refus(409, "remplace");
+          const de = await source(await vues(qui));
+          if (!de) return arrivee;
+          // Une source sans file (AirPlay…) ne se déplace pas ; Home Assistant ne le dirait que par une erreur muette.
+          if (!(await d.ma.file(de.lecteur!))?.courant) throw new Refus(409, "vide");
+          await d.ma.deplacer(arrivee, de.lecteur!, b.lecture ?? true);
+          d.arret.deplace(arrivee);
+          d.log(`[musique] ${qui.genre} : musique déplacée (${de.genre} → ${vers.genre})`);
+          return arrivee;
+        });
+        chaine = suite.catch(() => {});
+        return suite;
+      })();
+      const moi = { cle, fait };
+      enCours = moi;
+      fait.catch(() => {}).finally(() => { if (enCours === moi) enCours = undefined; });
+    }
+    res.json({ ok: true, lecteur: await enCours!.fait });
   });
+
+  /**
+   * Une liste donnée à Music Assistant, qui résout les titres un par un : au-delà de quelques secondes, l'écran reçoit
+   * `encours` et la suite se fait sans lui. Une seule liste à la fois par lecteur.
+   */
+  const liste = async (lecteur: string, f: () => Promise<void>): Promise<{ encours?: true }> => {
+    if (listes.has(lecteur)) throw new Refus(409, "encours");
+    listes.add(lecteur);
+    const fait = f().finally(() => listes.delete(lecteur));
+    fait.catch(() => d.log("[musique] liste refusée par Music Assistant"));
+    let minuteur: ReturnType<typeof setTimeout> | undefined;
+    const tard = new Promise<{ encours: true }>((r) => { minuteur = setTimeout(() => r({ encours: true }), d.patienceMs ?? PATIENCE_MS); minuteur.unref?.(); });
+    try { return await Promise.race([fait.then(() => ({})), tard]); } finally { clearTimeout(minuteur); }
+  };
 
   route("get", "/file", {}, async (req, res, qui) => {
     const s = await d.ma.suite(await lecteurVu(qui, req.query.lecteur));
@@ -244,9 +289,17 @@ export function mountPartout(router: Router, d: PartoutDeps): void {
     const b = lu(rangerSchema, req);
     const lecteur = await lecteurVu(qui, b.lecteur), s = await d.ma.suite(lecteur);
     if (!s.complet || s.aleatoire || s.courant?.uri !== b.courant || !memeSuite(s.suivants.map((e) => e.uri), b.ordre)) throw new Refus(409, "change");
-    await d.ma.jouerListe(lecteur, b.ordre, "replace_next");
+    const premier = s.suivants[0].uri;
+    const r = await liste(lecteur, async () => {
+      await d.ma.jouerListe(lecteur, b.ordre, "replace_next");
+      // Le titre suivant, déjà confié à l'enceinte, reste en tête quoi qu'on demande : il ne doit pas y être deux fois.
+      const i = b.ordre.indexOf(premier);
+      if (i <= 0) return;
+      const apres = await d.ma.suite(lecteur);
+      if (apres.courant?.uri === b.courant && apres.suivants[0]?.uri === premier && apres.suivants.length === b.ordre.length + 1) await d.ma.jouerListe(lecteur, b.ordre.filter((_, k) => k !== i), "replace_next");
+    });
     d.log(`[musique] ${qui.genre} : file rangée`);
-    res.json({ ok: true });
+    res.json({ ok: true, ...r });
   });
 
   route("get", "/paroles", {}, async (req, res, qui) => {
@@ -282,10 +335,9 @@ export function mountPartout(router: Router, d: PartoutDeps): void {
     const s = d.ecoutes && selections(d.ecoutes, now()).find((x) => x.cle === b.cle);
     if (!s) throw new Refus(404, "introuvable");
     const v = await vues(qui);
-    const lecteur = await pret(qui, b.vers ? trouve(v.l, b.vers) : ouEst(v) ?? v.l.find((e) => e.ici) ?? trouve(v.l, "maison"));
-    if (s.radio) await d.ma.jouer(lecteur, { media: s.uris[0], type: "track", enqueue: "replace", radio: true });
-    else await d.ma.jouerListe(lecteur, s.uris, "replace");
+    const lecteur = await pret(qui, b.vers ? trouve(v, b.vers) : ouEst(v) ?? v.l.find((e) => e.ici) ?? trouve(v, "maison"));
+    const r = await liste(lecteur, () => (s.radio ? d.ma.jouer(lecteur, { media: s.uris[0], type: "track", enqueue: "replace", radio: true }) : d.ma.jouerListe(lecteur, s.uris, "replace")));
     d.log(`[musique] ${qui.genre} : sélection jouée`);
-    res.json({ ok: true });
+    res.json({ ok: true, ...r });
   });
 }

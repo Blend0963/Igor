@@ -30,12 +30,12 @@ export function createHaGate(haUrl: string, token: string, fetcher: typeof fetch
       });
       return reading;
     },
-    async call(domain, service, entityIds, data, wantResponse) {
+    async call(domain, service, entityIds, data, wantResponse, delaiMs = 8000) {
       const res = await fetcher(`${base}/api/services/${domain}/${service}${wantResponse ? "?return_response" : ""}`, {
         method: "POST",
         headers,
         body: JSON.stringify(entityIds.length ? { ...data, entity_id: entityIds } : data),
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(delaiMs),
       });
       if (!res.ok) throw new Error(`Home Assistant answered ${res.status}`);
       cached = undefined; // the next page read sees the result

@@ -24,7 +24,7 @@ const e = (id: string, nom: string, state = "idle", a: Record<string, unknown> =
 const piste = (n: number) => ({ queue_item_id: `q${n}`, name: `T${n}`, media_item: { uri: `deezer://track/${n}`, name: `T${n}`, media_type: "track" } });
 
 function monte(etats: EtatHa[], o: { reponses?: Record<string, unknown>; tenues?: Partial<Record<GenreEnceinte, string>>; endormies?: GenreEnceinte[]; reveil?: (g: GenreEnceinte) => boolean; ecoutes?: EcoutesStore; fetch?: typeof fetch } = {}) {
-  const ha = haSimule({ etats, reponses: o.reponses });
+  const ha = haSimule({ etats, reponses: o.reponses ?? Object.fromEntries([["music_assistant.get_queue", { items: 1, current_index: 0, current_item: piste(1) }]]) });
   const ma = new MusicAssistant(ha, { MUSIQUE_LECTEUR: "media_player.salon" }), lecteur = new Lecteur(ma, async () => {}, () => T);
   const tenues: Partial<Record<GenreEnceinte, string>> = o.tenues ?? { telephone: "tel", voiture: "auto", pc: "pc" };
   const endormies = new Set(o.endormies);
@@ -125,6 +125,29 @@ describe("Déplacer", () => {
     expect((await m.dis("/deplacer", { vers: "telephone" }))[0]).toBe(200);
     expect(m.transferts()).toEqual([["media_player.telephone", "media_player.autoradio", true]]);
   });
+  it("un double appui ne déplace qu'une fois ; ce qui joue déjà à l'arrivée n'est pas remplacé par une vieille pause", async () => {
+    const m = monte(maison()), appel = m.ha.call.bind(m.ha);
+    m.ha.call = async (...x) => { await new Promise((f) => setTimeout(f, 40)); return appel(...x); };
+    const r = await Promise.all([m.dis("/deplacer", { vers: "voiture" }), m.dis("/deplacer", { vers: "voiture" })]);
+    expect([r.map((x) => x[0]), m.transferts().length]).toEqual([[200, 200], 1]);
+    const n = monte(maison("paused", "idle", "playing"));
+    expect(await n.dis("/deplacer", { vers: "maison" })).toEqual([200, { ok: true, lecteur: "media_player.salon" }]);
+    expect(n.transferts()).toEqual([]);
+    expect((await n.dis("/deplacer", { vers: "maison", de: "telephone" }))[0]).toBe(200);
+    expect(n.transferts().length).toBe(1);
+  });
+  it("une source sans file ne se déplace pas ; « maison » n'est jamais une autre pièce", async () => {
+    const m = monte(maison(), { reponses: {} });
+    expect((await m.dis("/deplacer", { vers: "voiture" }))[1].error).toBe("vide");
+    const n = monte(maison("playing", "idle", "unavailable"));
+    expect((await n.dis("/deplacer", { vers: "maison" }, "tel"))[1].error).toBe("absente");
+    expect(n.transferts()).toEqual([]);
+  });
+  it("l'autoradio n'apprend pas le nom des pièces groupées", async () => {
+    const m = monte([e("salon", "VM son", "playing", { group_members: ["media_player.salon", "media_player.chambre"] }), e("autoradio", "Autoradio")]);
+    expect(JSON.stringify((await m.lis())[1])).not.toContain("chambre");
+    expect(JSON.stringify((await m.lis("", "tel"))[1])).toContain("chambre");
+  });
   it("dit l'appareil absent, sans attendre s'il n'y a personne à réveiller", async () => {
     const m = monte(maison("playing"), { tenues: { telephone: "tel", voiture: "auto" } });
     expect(await m.dis("/deplacer", { vers: "pc" }, "tel")).toEqual([409, { ok: false, error: "absente" }]);
@@ -142,7 +165,9 @@ describe("La file", () => {
     expect([r.elements.map((x: any) => x.nom), r.total, r.modifiable]).toEqual([["T2", "T3", "T4"], 3, true]);
     const range = (courant: number, ...o: number[]) => m.dis("/file", { lecteur: "media_player.telephone", courant: `deezer://track/${courant}`, ordre: o.map((n) => `deezer://track/${n}`) }, "tel");
     expect((await range(1, 4, 2))[0]).toBe(200);
-    expect(m.ha.appels.at(-1)).toMatchObject({ service: "play_media", ids: ["media_player.telephone"], data: { media_id: ["deezer://track/4", "deezer://track/2"], enqueue: "replace_next" } });
+    const listes = () => m.ha.appels.filter((a) => a.service === "play_media").map((a) => [a.ids[0], a.data.enqueue, ...(a.data.media_id as string[]).map((u) => u.at(-1))]);
+    // T2, déjà confié à l'enceinte, est resté en tête : la suite est redonnée sans lui, il ne jouera pas deux fois.
+    expect(listes()).toEqual([["media_player.telephone", "replace_next", "4", "2"], ["media_player.telephone", "replace_next", "4"]]);
     const n = m.ha.appels.filter((a) => a.service === "play_media").length;
     expect((await range(1, 9))[1].error).toBe("change");
     expect((await range(2, 3))[1].error).toBe("change");
@@ -175,6 +200,12 @@ describe("Les paroles", () => {
     expect(vus.length).toBe(2);
     expect([...new URL(vus[0]).searchParams.keys()].sort()).toEqual(["album_name", "artist_name", "duration", "track_name"]);
   });
+  it("les paroles exactes sans temps valent mieux que rien ; une demande sur deux suffit", async () => {
+    const p = (get: () => Response, search: () => Response) => new ChercheurParoles({ env: {}, fetch: (async (u: string) => (u.includes("/get?") ? get() : search())) as never }).de({ titre: "a", artiste: "b", album: "c", duree: 100 });
+    expect(await p(() => new Response(JSON.stringify({ plainLyrics: "Un" })), () => new Response("[]"))).toEqual({ synchro: false, lignes: [{ texte: "Un" }] });
+    expect((await p(() => { throw new Error("réseau"); }, () => new Response(JSON.stringify([{ duration: 100, syncedLyrics: "[00:01]Un" }]))))?.synchro).toBe(true);
+    await expect(p(() => { throw new Error("réseau"); }, () => new Response("[]"))).rejects.toThrow();
+  });
   it("dit qu'il n'y en a pas ; une panne n'est pas gardée", async () => {
     expect((await monte(maison()).lis("/paroles?lecteur=media_player.telephone", "tel"))[1].error).toBe("sans_paroles");
     let n = 0;
@@ -202,6 +233,28 @@ describe("L'arrêt, le réglage et les sélections", () => {
     a.dans(0.0005);
     await new Promise((r) => setTimeout(r, 120));
     expect([a.etat, ha.etats.map((x) => x.state)]).toEqual([undefined, ["paused", "idle", "paused", "idle", "idle"]]);
+  });
+  it("la fin du titre se suit d'une enceinte à l'autre", async () => {
+    let t = T;
+    const etats = [e("telephone", "Téléphone", "playing", { media_position: 199.5 }), e("salon", "Salon", "idle")];
+    const ha = haSimule({ etats }), ma = new MusicAssistant(ha, {}), l = new Lecteur(ma, async () => {}, () => t);
+    const a = new ArretProgramme({ ma, lecteur: l, log: () => {}, now: () => t });
+    defaire.push(() => a.annule());
+    a.finDuTitre((await l.lire("media_player.telephone", false)).etat);
+    Object.assign(etats[0], e("telephone", "Téléphone", "idle"));
+    Object.assign(etats[1], e("salon", "Salon", "playing", { media_position: 20 }));
+    a.deplace("media_player.salon");
+    await new Promise((r) => setTimeout(r, 200));
+    expect([a.etat, etats[1].state]).toEqual([{ fin: true }, "playing"]);
+  });
+  it("Home Assistant muet : l'arrêt est retenté, puis abandonné", async () => {
+    let n = 0;
+    const etats = maison("playing"), ha = haSimule({ etats }), appel = ha.call.bind(ha);
+    ha.call = async (...x) => { if (x[1] === "media_pause" && n++ < 2) throw new Error("muet"); return appel(...x); };
+    const ma = new MusicAssistant(ha, {}), a = new ArretProgramme({ ma, lecteur: new Lecteur(ma, async () => {}, () => T), log: () => {}, now: () => T, reessaiMs: 10 });
+    a.dans(0.0005);
+    await new Promise((r) => setTimeout(r, 200));
+    expect([a.etat, etats[2].state, n]).toEqual([undefined, "paused", 3]);
   });
   it("retient « Continuer là où je suis »", async () => {
     const m = monte(maison());

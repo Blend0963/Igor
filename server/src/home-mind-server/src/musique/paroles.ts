@@ -59,13 +59,18 @@ export class ChercheurParoles {
   }
 
   private async cherche(t: TitreCherche): Promise<Paroles | undefined> {
+    let exact: Paroles | undefined, echec: unknown;
     if (t.album && t.duree) {
-      const exact = lire(await this.demande("get", { track_name: t.titre, artist_name: t.artiste, album_name: t.album, duration: String(t.duree) }));
+      try { exact = lire(await this.demande("get", { track_name: t.titre, artist_name: t.artiste, album_name: t.album, duration: String(t.duree) })); } catch (e) { echec = e; }
       if (exact?.synchro) return exact;
     }
-    const l = await this.demande("search", { track_name: t.titre, artist_name: t.artiste });
+    let l: unknown;
+    try { l = await this.demande("search", { track_name: t.titre, artist_name: t.artiste }); } catch (e) { if (exact) return exact; throw e; }
     const proches = (Array.isArray(l) ? l : []).filter((x) => !t.duree || Math.abs(Number((x as { duration?: unknown })?.duration) - t.duree) <= ECART_S).map(lire).filter((x): x is Paroles => !!x);
-    return proches.find((x) => x.synchro) ?? proches[0];
+    const trouve = proches.find((x) => x.synchro) ?? exact ?? proches[0];
+    // Une demande sur deux en échec, et rien trouvé : à redemander, plutôt que « sans paroles ».
+    if (!trouve && echec) throw echec;
+    return trouve;
   }
 
   private async demande(quoi: "get" | "search", params: Record<string, string>): Promise<unknown> {
