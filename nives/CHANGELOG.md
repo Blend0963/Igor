@@ -1,3 +1,13 @@
+## 0.132.0 — Mettre à jour le serveur d'Igor depuis le PC
+
+Seul le bureau du PC change : mettez le PC à jour, puis fermez et rouvrez votre session.
+
+- **Une ligne « Serveur d'Igor » dans le volet**, groupe « Système » : la version en service et, s'il y en a une plus récente, un bouton « Installer ».
+- **Une confirmation d'abord**, dans une fenêtre d'Igor. Le serveur se met ensuite à jour lui-même, comme depuis le téléphone, sans SSH. S'il ne redémarre pas bien, il revient à la version précédente.
+- **La suite se lit dans le volet**, et une notification dit si la mise à jour a réussi ou échoué. Igor est hors ligne quelques minutes pendant ce temps.
+- **Ce que ce bouton ne fait pas** : l'intégration se met à jour depuis Home Assistant, et le PC par sa propre ligne « Mises à jour ».
+- **Ce qui est essayé, et ce qui ne l'est pas** : le volet, le bouton, le suivi et la notification, sur un bureau d'essai face à un faux serveur. Pas encore : votre PC et votre vrai serveur.
+
 ## 0.131.0 — Homelab du PC : le terminal s'ouvre, dans la page
 
 Le cœur d'Igor, l'intégration Home Assistant et le bureau du PC : mettez les trois à jour, puis fermez et rouvrez votre session.

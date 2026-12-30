@@ -37,6 +37,8 @@ dernière porte toujours `ok` (vrai ou faux, avec `erreur`), puis la connexion s
     {"commande":"conversation"}                           -> {"ok":true,"messages":[{"moi":bool,"texte","a":ms|null,"ou":"mur|maison"|null,"coupe":bool}]}
                                                              la conversation générale, 30 derniers (echanges.py ; PC administrateur, écran ouvert)
     {"commande":"heure","quoi":"agenda|rappels|meteo"}  -> le panneau de l'heure, en lecture (journee.py ; PC administrateur, écran ouvert)
+    {"commande":"igor_maj","quoi":"etat|installer"}     -> la version du serveur d'Igor, et sa mise à jour (coeur_maj.py ; PC administrateur, écran
+                                                             ouvert) : « installer » attend la réponse à la question que le service pose lui-même
 
 La fenêtre « Maison » (igor-fenetre, PC administrateur ; écran verrouillé : `verrouille` pour toutes) :
     {"commande":"maison_vue"}                             -> {"ok":true,"fraiche":bool,"a":ms|null,"vue":Vue|null}   (pas fraîche : la dernière

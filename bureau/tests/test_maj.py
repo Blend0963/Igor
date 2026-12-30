@@ -127,7 +127,9 @@ def test_aucune_commande_de_la_prise_ne_lance_la_mise_a_jour(tmp_path):
     b = bureau(tmp_path, lambda: None)
     for commande in ("maj", "mise_a_jour", "mettre_a_jour", "miseAJour", "igor-maj", "verifier", "update", "nixos-rebuild"):
         assert b.commander({"commande": commande}, lambda o: None) == {"ok": False, "erreur": "commande_inconnue"}, commande
-    assert not any("maj" in nom or "jour" in nom for nom in re.findall(r'"(\w+)": self\._c_', PAQUET["service.py"]))
+    # « igor_maj » met à jour le SERVEUR d'Igor, par le site (coeur_maj.py) ; elle ne touche pas à ce PC : aucun programme lancé.
+    assert [nom for nom in re.findall(r'"(\w+)": self\._c_', PAQUET["service.py"]) if "maj" in nom or "jour" in nom] == ["igor_maj"]
+    assert re.findall(r"^(?:import|from) .*", PAQUET["coeur_maj.py"], re.M) == ["import re", "from .pages.commun import Refus"]
 
 
 def test_aucun_ordre_du_site_ne_lance_la_mise_a_jour():

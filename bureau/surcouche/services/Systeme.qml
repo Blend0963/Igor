@@ -91,5 +91,65 @@ Singleton {
     Timer { id: oubli; interval: 10000; onTriggered: systeme.majEchec = false }
     function mettreAJour() { if (!Theme.demo && majActive) Quickshell.execDetached(["igor-maj-terminal"]); }
 
+    // ----- le serveur d'Igor (igor_bureau/coeur_maj.py) -----
+    // Lu à l'ouverture du volet, puis toutes les 5 secondes pendant une mise à jour (180 lectures au plus, 15 minutes). « Installer » demande au
+    // service : c'est lui qui pose la question, dans sa fenêtre, et qui parle au site. Le serveur redémarre en route : un
+    // silence n'efface pas la ligne. Un PC borné, un écran verrouillé ou un Igor plus ancien : pas de ligne.
+    property var _serveur: Theme.demo ? Demo.serveurIgor : null
+    property var _suivi: null                    // { id, vers, lectures } : la mise à jour demandée d'ici
+    property var _lecture: null
+    property bool serveurDemande: false          // la question est ouverte, ou la demande part
+    property string _serveurErreur: ""
+    property bool _serveurMuet: false            // hors mise à jour : la dernière lecture n'a pas abouti, ce qu'on sait est peut-être périmé
+    readonly property var _ligneServeur: Regles.serveurIgor(_serveur, _suivi)
+    readonly property bool serveurMontre: _ligneServeur !== null
+    readonly property string serveurNom: serveurMontre ? _ligneServeur.nom : ""
+    readonly property string serveurDetail: !serveurMontre ? "" : _serveurErreur !== "" ? _serveurErreur : _serveurMuet ? Igor.phrase("hors_ligne") : _ligneServeur.detail
+    readonly property bool serveurBouton: serveurMontre && _ligneServeur.bouton && !_serveurMuet
+    readonly property bool _voletOuvert: Bureau.panneau === "volet"
+    on_VoletOuvertChanged: if (_voletOuvert && !serveurDemande) { _serveurErreur = ""; lireServeur(); }
+    function lireServeur() {
+        if (Theme.demo || !Igor.present || _lecture) return;
+        _lecture = Igor.demande({ commande: "igor_maj", quoi: "etat" }, null, o => {
+            systeme._lecture = null;
+            systeme._serveurMuet = !o.ok && !systeme._suivi && !(systeme._serveur && systeme._serveur.enCours);
+            // Le compte des lectures, pas l'heure : une veille ou un écran verrouillé ne font pas conclure trop tôt.
+            if (systeme._suivi && o.erreur !== "verrouille") systeme._suivi.lectures++;
+            if (o.ok) systeme._serveur = o;
+            else if (["pas_le_droit", "refuse", "introuvable"].indexOf(o.erreur) >= 0) systeme._serveur = null;
+            var l = systeme._ligneServeur;
+            if (systeme._suivi && l && l.fini !== "") systeme.serveurFini(l.fini === "ok", l);
+        }, 30000);
+    }
+    function installerServeur() {
+        if (Theme.demo || !serveurBouton || serveurDemande) return;
+        serveurDemande = true; _serveurErreur = "";
+        Igor.demande({ commande: "igor_maj", quoi: "installer" }, null, o => {
+            systeme.serveurDemande = false;
+            if (o.ok && typeof o.id === "string") { systeme._suivi = { id: o.id, vers: o.vers, lectures: 0 }; systeme.lireServeur(); return; }
+            if (!o.ok && o.erreur === "annule") return;
+            systeme._serveurErreur = Igor.phrase(o.erreur);
+            systeme.direServeur(o.erreur === "maj_incertaine" ? "Mise à jour d'Igor non confirmée" : "Mise à jour d'Igor non lancée", systeme._serveurErreur);
+            systeme.lireServeur();
+        });
+    }
+    function serveurFini(bien, l) {
+        _suivi = null;
+        direServeur(bien ? "Igor mis à jour" : "Mise à jour d'Igor en échec", bien ? "Version " + _serveur.installee + " en service" : l.detail);
+    }
+    function direServeur(resume, corps) {
+        var n = { appName: "Igor", picto: "relancer", summary: resume, body: corps, urgency: 1, expireTimeout: 0, actionOr: false, locale: true, actions: [] };
+        n.dismiss = function () {};
+        Notifs.surgir(n);
+    }
+    Timer {
+        interval: 5000; repeat: true
+        running: !Theme.demo && (systeme._suivi !== null || (systeme._voletOuvert && systeme._serveur !== null && systeme._serveur.enCours === true))
+        onTriggered: {
+            if (systeme._suivi && systeme._suivi.lectures > 180) { systeme._suivi = null; systeme.direServeur("Mise à jour d'Igor non confirmée", "État à vérifier dans le volet"); return; }
+            systeme.lireServeur();
+        }
+    }
+
     Loader { id: reel; active: !Theme.demo; source: "reel/SystemeReel.qml" }
 }
