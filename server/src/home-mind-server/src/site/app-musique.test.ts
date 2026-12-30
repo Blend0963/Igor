@@ -78,6 +78,21 @@ describe("la musique par un appareil signé", () => {
     expect([p.status, await p.json()]).toEqual([404, { ok: false, error: "sans_episodes" }]);
   });
 
+  it("la recherche groupée dit le meilleur résultat ; un seul genre, non", async () => {
+    const pc = await b.device("pc", "PC", "alice");
+    ha.reponses["music_assistant.search"] = { tracks: [{ uri: "tidal://track/1", name: "Nationale 12", media_type: "track" }], artists: [{ uri: "tidal://artist/2", name: "Camille Untel", media_type: "artist" }] };
+    expect(await (await pc("GET", "/musique/lecteur/chercher?q=camille")).json()).toMatchObject({ premier: { type: "artist", nom: "Camille Untel" }, titres: [{ nom: "Nationale 12" }] });
+    expect(await (await pc("GET", "/musique/lecteur/chercher?q=camille&type=track")).json()).not.toHaveProperty("premier");
+  });
+
+  it("la page d'un artiste hors de Deezer : ses albums ; une adresse qui n'en est pas une : refusée", async () => {
+    const pc = await b.device("pc", "PC", "alice");
+    ha.reponses["media_player.browse_media"] = { "media_player.salon": { title: "Camille", children: [{ title: "Camille - Retour", media_content_id: "tidal://album/1" }] } };
+    const r = await pc("GET", "/musique/lecteur/artiste?uri=tidal://artist/2&nom=Camille%20Untel");
+    expect([r.status, await r.json()]).toMatchObject([200, { nom: "Camille Untel", albums: [{ nom: "Retour" }], meilleurs: [], proches: [] }]);
+    for (const x of ["artiste", "apropos"]) for (const q of ["", "?uri=tidal://album/2&nom=x", "?uri=http://192.0.2.1/artist/2&nom=x", "?uri=tidal://artist/2&nom=http://x.exemple"]) expect((await pc("GET", `/musique/lecteur/${x}${q}`)).status, x + q).toBe(400);
+  });
+
   it("un épisode se joue par son numéro", async () => {
     const pc = await b.device("pc", "PC", "alice");
     expect((await pc("POST", "/musique/lecteur/jouer", { uri: "deezer--x1://podcast_episode/42", type: "podcast_episode", mode: "replace" })).status).toBe(200);

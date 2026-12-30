@@ -1,7 +1,10 @@
-## 0.135.0 — Musique : vignettes, longues playlists, épisodes de podcasts
+## 0.135.0 — Musique : recherche groupée, page d'artiste, vignettes, épisodes de podcasts
 
 Le cœur d'Igor et le bureau du PC changent ; à compléter par la mise à jour de l'application sur le téléphone et l'autoradio.
 
+- **Une seule recherche, groupée**, quel que soit l'onglet : le meilleur résultat en haut, puis les titres, les artistes, les albums, les playlists, les radios et les podcasts.
+- **La page d'un artiste** : ses cinq meilleurs titres, ses albums, ses singles, ses apparitions, sa présentation et les artistes proches. Les listes viennent de Deezer, qui ne reçoit que le numéro de l'artiste ; la présentation vient de Wikipédia, qui ne reçoit que son nom.
+- **À savoir** : les apparitions sont tirées des titres les plus écoutés de l'artiste, la liste n'est donc pas complète. Sans certitude sur la bonne page de Wikipédia, la présentation n'apparaît pas.
 - **Les vignettes des albums, des playlists et des titres s'affichent.** Igor refusait ses propres images aux appareils, à cause de majuscules dans leur numéro ; seule la pochette du morceau en cours passait.
 - **Une longue playlist ne donne plus d'erreur.** Igor la laisse se préparer et l'écran attend ; au-delà de deux cents titres, la suite s'affiche à la demande.
 - **Les podcasts s'ouvrent sur leurs épisodes**, avec la date et la durée. La liste vient de Deezer ; seul le numéro du podcast lui est demandé. Un podcast d'une autre source se joue en entier.

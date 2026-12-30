@@ -62,6 +62,8 @@ export interface ElementMusique {
   secours?: string;
   /** Le jour d'un épisode (AAAA-MM-JJ). */
   date?: string;
+  /** L'année d'un album (page d'un artiste). */
+  annee?: string;
   favori?: boolean;
 }
 

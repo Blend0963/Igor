@@ -13,6 +13,9 @@
  *   GET  /pochette             ?lecteur=&v= → l'image de ce qui joue (relayée : jamais son adresse)
  *   GET  /image/:id            une image de la bibliothèque ou d'une recherche (identifiant du relais)
  *   GET  /chercher             ?q=&type= → {titres, albums, artistes, playlists, radios, podcasts} (images en identifiants) ; un seul genre : 20 au plus
+ *                              Sans genre : aussi `premier` (le meilleur résultat, tous genres) et, si c'est un artiste, `meilleurs` (ses titres)
+ *   GET  /artiste              ?uri=&nom= → {uri, nom, image, meilleurs, albums, singles, apparitions, proches}
+ *   GET  /apropos              ?uri=&nom= → {texte, source} (Wikipédia) ou {} : jamais une erreur
  *   GET  /bibliotheque         ?type=playlist|album|artist|track|radio|podcast&favori=1&recents=1&q= → {elements}
  *   GET  /contenu              ?lecteur=&uri=&type=playlist|album|artist|podcast&depuis= → {titre, elements, total} (titres, albums d'un
  *                              artiste, épisodes) ; {encours: true} : la liste se lit encore ; 404 `sans_episodes`
@@ -38,6 +41,9 @@ import type { EtatHa } from "../pieces/resolveurs.js";
 import type { ReconnuesStore } from "./reconnues.js";
 import type { StationsStore } from "./stations.js";
 import { Contenus, SansEpisodes } from "./contenus.js";
+import { Artistes } from "./artiste.js";
+import { ENCOURS, patienter } from "./patience.js";
+import { premierDe } from "./premier.js";
 
 export const MUSIQUE_PAR_MINUTE = 60;
 /** Les images (pochettes, bibliothèque) ont leur propre compte : une page de playlists en demande trente d'un coup. */
@@ -46,6 +52,9 @@ export const IMAGES_PAR_MINUTE = 600;
 /** La garde d'une porte : rend la clé de quota, ou undefined quand la réponse (refus) est déjà partie. */
 export type GardeMusique = (req: Request, res: Response, geste: boolean) => string | undefined;
 
+/** Ce qu'une recherche attend les meilleurs titres de l'artiste trouvé. */
+const MEILLEURS_MS = 2_500;
+
 export interface MusiqueDeps {
   ma: MusicAssistant;
   lecteur: Lecteur;
@@ -53,6 +62,8 @@ export interface MusiqueDeps {
   stations?: StationsStore;
   /** Le contenu des listes, partagé entre les portes. */
   contenus?: Contenus;
+  /** Les pages d'artiste, partagées de même. */
+  artistes?: Artistes;
   ha: PorteHaMusique;
   /** Le mur seulement : les reconnues de la personne du mur (son propriétaire). */
   reconnues?: (req: Request, res: Response) => { store: ReconnuesStore; personne: string } | undefined;
@@ -149,6 +160,7 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
   const fenetres = new Map<string, number[]>();
   const corps = deps.corps ?? json({ limit: "4kb" });
   const contenus = deps.contenus ?? new Contenus(deps.ma);
+  const artistes = deps.artistes ?? new Artistes(deps.ma);
 
   const passer = (req: Request, res: Response, geste: boolean, image = false): string | undefined => {
     const qui = garde(req, res, geste);
@@ -223,10 +235,44 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
     const type = TYPES_MEDIA.find((t) => t === req.query.type);
     if (req.query.type !== undefined && !type) return erreur(res, 400, "requete");
     try {
-      const r = recherchePourEcran(await deps.ma.chercher(q, type ? { types: [type], limite: type === "radio" ? 25 : 20 } : { limite: 8 }), deps.images);
-      deps.images.preparer(Object.values(r).flat().map((e) => e.image));
+      const brut = await deps.ma.chercher(q, type ? { types: [type], limite: type === "radio" ? 25 : 20 } : { limite: 8 });
+      const r = recherchePourEcran(brut, deps.images), premier = type ? undefined : premierDe(q, brut);
+      // Les résultats n'attendent pas Deezer longtemps : sans ses meilleurs titres, les titres trouvés les remplacent.
+      const lus = premier?.type === "artist" ? await patienter(artistes.meilleurs(premier.uri, premier.nom).catch(() => []), MEILLEURS_MS) : [];
+      const meilleurs = (lus === ENCOURS ? [] : lus).map((e) => pourEcran(e, deps.images));
+      deps.images.preparer([...meilleurs, ...Object.values(r).flat()].map((e) => e.image));
+      res.json({ ...r, ...(premier ? { premier: pourEcran(premier, deps.images) } : {}), ...(meilleurs.length ? { meilleurs } : {}) });
+    } catch (e) { echec(res, e); }
+  });
+
+  /** L'artiste demandé, ou rien : son adresse, et son nom (des mots). */
+  const artisteDe = (req: Request): { uri: string; nom: string } | undefined => {
+    const { uri, nom = "" } = req.query;
+    return typeof uri === "string" && uri.length <= 300 && uriMusique(uri) && /^[^:]+:\/\/artist\//i.test(uri) && typeof nom === "string" && nom.length <= 120 && rechercheMusique(nom) ? { uri, nom: nom.trim() } : undefined;
+  };
+
+  router.get(`${prefixe}/artiste`, async (req, res) => {
+    if (!passer(req, res, false)) return;
+    const a = artisteDe(req);
+    if (!a) return erreur(res, 400, "requete");
+    try {
+      const lecteur = await leLecteur(req, req.query.lecteur);
+      if (!lecteur) return erreur(res, 503, "non_reglee");
+      const p = await artistes.page(lecteur, a.uri, a.nom);
+      if (!p.meilleurs.length && !p.albums.length && !p.singles.length) return erreur(res, 404, "introuvable");
+      const vus = (l: ElementMusique[]) => l.map((e) => pourEcran(e, deps.images)), image = deps.images.garderPochette(p.image);
+      const r = { uri: p.uri, nom: p.nom, ...(image ? { image } : {}), meilleurs: vus(p.meilleurs), albums: vus(p.albums), singles: vus(p.singles), apparitions: vus(p.apparitions), proches: vus(p.proches) };
+      deps.images.preparer([image, ...[r.meilleurs, r.albums, r.singles, r.apparitions, r.proches].flatMap((l) => l.slice(0, 8).map((e) => e.image))]);
       res.json(r);
     } catch (e) { echec(res, e); }
+  });
+
+  router.get(`${prefixe}/apropos`, async (req, res) => {
+    if (!passer(req, res, false)) return;
+    const a = artisteDe(req);
+    if (!a) return erreur(res, 400, "requete");
+    const texte = await artistes.presentation(a.nom).catch(() => undefined);
+    res.json(texte ? { texte, source: "Wikipédia" } : {});
   });
 
   router.get(`${prefixe}/bibliotheque`, async (req, res) => {
