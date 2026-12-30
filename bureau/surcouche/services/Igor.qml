@@ -77,6 +77,7 @@ Singleton {
         aucune_sortie_son: "Aucune sortie audio",
         // la musique
         non_regle: "Music Assistant absent",
+        ma_hors_ligne: "Music Assistant hors ligne",
         absente: "Enceinte hors ligne",
         vide: "Aucune musique en cours",
         conflit: "Action impossible sur ce titre",

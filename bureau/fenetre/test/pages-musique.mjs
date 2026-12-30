@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { bords } from "./pages-musique-bords.mjs";
 import { artistes } from "./pages-musique-artiste.mjs";
 const DEMO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "surcouche", "demo");
 const TITRES = [["Station-service", "Groupe inventé", "neon", 251], ["Marée basse", "Les Phares Lointains", "vagues", 178], ["Nationale 12", "Camille Untel", "route", 187], ["Retour", "Les Peupliers", "arbres", 230], ["Pluie d'été", "Camille Untel", "pluie", 199],
@@ -126,6 +127,7 @@ export async function musique({ ouvrir, fauxService, attendre, capture, deborde,
   await o.contexte.close();
 
   await listes();
+  await bords({ service, element, ouvrir, attendre, check, capture });
   for (const taille of [undefined, { width: 1024, height: 700 }, { width: 480, height: 800 }]) await artistes({ service, ouvrir, attendre, capture, deborde, hostile, check, taille });
 
   // Un Igor plus ancien : l'essentiel marche encore, et c'est dit. Puis sans musique.
@@ -181,6 +183,14 @@ export async function musique({ ouvrir, fauxService, attendre, capture, deborde,
     check("Musique : l'épisode choisi se lit", L.dits("musique_agir").at(-1).uri === "library://podcast_episode/2" && L.dits("musique_agir").at(-1).type === "podcast_episode");
     await q.locator(".mu-album .mu-violet").click(); await attendre(q, 100);
     check("Musique : « Lire » vaut pour tout le podcast", L.dits("musique_agir").at(-1).type === "podcast" && L.dits("musique_agir").at(-1).uri === "library://podcast/1");
+    // Un épisode illisible décale les rangs : le même revient dans la suite.
+    const lot = (de, a) => Array.from({ length: a - de }, (_, i) => ({ ...episodes[0], uri: "library://podcast_episode/" + (de + i), nom: "Épisode " + (de + i) }));
+    L.contrat = { musique_contenu: (d) => ({ ok: true, titre: "", total: 20, ...(!d.depuis ? { elements: lot(0, 6), suite: 6 } : d.depuis === 6 ? { elements: lot(5, 11), suite: 12 } : { elements: lot(9, 11), suite: 18 }) }) };
+    await q.locator(".mu-album [title=Revenir]").click(); await dort(); await q.locator(".mu-c").first().click(); await dort();
+    await q.locator(".mu-suite .b").click(); await dort(); const noms = await textes(".mu-lig b");
+    check("Musique : un épisode déjà montré ne revient pas dans la suite", noms.length === 11 && new Set(noms).size === 11 && (await textes(".mu-suite .dim")).join() === "11 sur 20", noms);
+    await q.locator(".mu-suite .b").click(); await dort();
+    check("Musique : une page sans nouvel épisode finit la liste", await q.locator(".mu-lig").count() === 11 && await q.locator(".mu-suite").count() === 0);
     L.contrat = { musique_contenu: () => ({ ok: false, erreur: "sans_episodes" }) };
     await q.locator(".mu-album [title=Revenir]").click(); await dort();
     check("Musique : revenir aux podcasts", await q.locator(".mu-c").count() === 7 && await q.locator(".mu-album").count() === 0);

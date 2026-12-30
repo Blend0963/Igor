@@ -21,7 +21,12 @@ ranger() {
 preparer() { # $1 image reçue, $2 nom
   umask 077
   mkdir -p "$prets" && [ ! -L "$prets" ] || return
-  mkdir "$prets/$2.encours" 2>/dev/null || return
+  # Un calcul dure onze secondes au plus : un dossier plus vieux vient d'un arrêt net, il est repris.
+  if ! mkdir "$prets/$2.encours" 2>/dev/null; then
+    ne="$(stat -c %Y "$prets/$2.encours" 2>/dev/null)" && [ $(($(date +%s) - ne)) -gt 15 ] || return
+    rm -rf "${prets:?}/$2.encours"
+    mkdir "$prets/$2.encours" 2>/dev/null || return
+  fi
   bornes="-limit memory 128MiB -limit map 128MiB -limit disk 0 -limit area 64MP -limit width 8KP -limit height 8KP -limit time 8 -limit thread 1"
   f="${1##*.}"; [ "$f" = jpg ] && f=jpeg
   # shellcheck disable=SC2086

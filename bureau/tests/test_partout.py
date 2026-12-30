@@ -268,6 +268,12 @@ def test_la_page_d_un_artiste(b):
     assert len(b.parti()) == n
 
 
+def test_un_artiste_encore_en_lecture(b):
+    b.pose("GET", "/site/app/musique/lecteur/artiste", {"nom": "Camille Untel", "albums": [{"uri": "library://album/1", "type": "album", "nom": "Nationale 12"}], "encours": True})
+    r = b.c("musique", "musique_artiste", uri="library://artist/4", nom="Camille Untel")
+    assert r["encours"] is True and len(r["artiste"]["albums"]) == 1
+
+
 def test_a_propos_d_un_artiste(b):
     route, d = "/site/app/musique/lecteur/apropos", {"uri": "deezer--a://artist/4", "nom": "Camille Untel"}
     b.pose("GET", route, {"texte": "Une artiste.\nUn album.\x1b[2J" + "x" * 5000, "source": "Wikipédia"})
@@ -348,6 +354,27 @@ def test_au_verrouillage_tout_est_deja_la(b):
     b.c("musique", "musique")
     p.tic(False)
     assert not b.dossier.exists()                   # la musique s'arrête : plus aucun fichier
+
+
+@pytest.mark.parametrize("verrouille", [True, False])
+def test_une_pochette_manquee_est_redemandee_sans_insister(b, verrouille):
+    p, demandes, prete = b.bureau.partout, [], []
+    p.a_part = lambda f: f()
+
+    def pochette(*a):
+        demandes.append(b.temps)
+        if not prete:
+            raise SiteErreur(502, {"error": "injoignable"})
+        return JPEG
+    p.pochette = pochette
+    for b.temps in range(0, 60, 5):
+        if b.temps == 30:
+            prete.append(1)
+        b.c("musique", "musique")
+        p.tic(verrouille)
+        assert (b.dossier / "titre").exists()
+    assert 2 <= len(demandes) <= 4 and all(10 <= y - x <= 30 for x, y in zip(demandes, demandes[1:]))
+    assert (b.dossier / "pochette-abcd1234.jpg").read_bytes() == JPEG
 
 
 def test_sans_lecture_recente_les_fichiers_s_effacent(b):

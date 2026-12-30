@@ -66,3 +66,18 @@ def test_les_barres_ne_sont_que_dans_la_pastille():
     ou = {f.relative_to(SURCOUCHE).as_posix() for f in SURCOUCHE.rglob("*.qml") if re.search(r"\bBarres \{|\bSpectre\.", f.read_text())}
     assert ou == {"barre/PastilleMusique.qml", "composants/Barres.qml"}
     assert not list((SURCOUCHE.parent).glob("nixos/musique/*bordure*"))
+
+
+def test_une_panne_de_music_assistant_se_dit():
+    assert 'ma_hors_ligne: "Music Assistant hors ligne"' in (SERVICES / "Igor.qml").read_text()
+
+
+def test_une_pochette_manquee_est_redemandee():
+    m = (SERVICES / "Musique.qml").read_text()
+    assert re.search(r'interval: 20000; repeat: true; running: [^;]*_pas > 0 && [^;]*pochette === ""; onTriggered: musique\._peindre\(\)', m)
+
+
+def test_la_bordure_du_bureau_anime_est_rendue_une_fois():
+    m = (SERVICES / "Musique.qml").read_text()
+    assert m.count("RENDRE_BORDURE") == 1 and m.index("Component.onCompleted") < m.index("RENDRE_BORDURE")
+    assert "var RENDRE_BORDURE = 'if igor_bordure then " in (SERVICES / "musique.js").read_text()

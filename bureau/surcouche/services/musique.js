@@ -45,3 +45,6 @@ function mesuree(m, i, n) {
     var x = i / Math.max(1, n - 1) * (m.length - 1), a = Math.floor(x), b = Math.min(m.length - 1, a + 1);
     return Math.max(0.05, m[a] + (m[b] - m[a]) * (x - a));
 }
+
+// Ce que Hyprland avait avant le bureau animé, gardé par lui dans sa configuration : remis s'il y est encore, rien sinon.
+var RENDRE_BORDURE = 'if igor_bordure then local o = igor_bordure; igor_bordure = nil; hl.config({ general = { border_size = o[1], col = { active_border = o[2], inactive_border = o[3] } }, decoration = { shadow = { color = o[4] } } }) end';

@@ -238,7 +238,7 @@ def _un_artiste(requete, **plus) -> dict:
 
 def _artiste(p, requete, ecrire):
     r = p.site("GET", "/site/app/musique/lecteur/artiste", question=_un_artiste(requete, lecteur=_lecteur), maxi=FILE_OCTETS, delai=DELAI_LISTE_S)
-    return {"ok": True, "artiste": {"nom": ligne(r.get("nom"), 120), "image": salon._forme(salon.IMAGE, r.get("image")),
+    return {"ok": True, **_encours(r), "artiste": {"nom": ligne(r.get("nom"), 120), "image": salon._forme(salon.IMAGE, r.get("image")),
                                     **{k: elements(r.get(k), element, n) for k, n in (("meilleurs", 50), ("albums", LISTE_MAX), ("singles", LISTE_MAX), ("apparitions", LISTE_MAX), ("proches", 30))}}}
 
 

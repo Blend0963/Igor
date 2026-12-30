@@ -169,7 +169,7 @@ async function ouvrir(S, document, taille) {
   return { page, dehors, erreurs, contexte };
 }
 const attendre = async (page, ms) => { await page.clock.runFor(ms || 400); await page.waitForTimeout(60); };
-const capture = async (page, nom) => { await attendre(page, 100); await page.evaluate(() => document.querySelectorAll(".defile, .msgs, .note-corps, .g-titres, #colonne, .mw").forEach((n) => { n.style.animation = "none"; }));      // horloge figée : le fondu des bords n'y vit pas
+const capture = async (page, nom) => { await attendre(page, 100);
   await page.screenshot({ path: join(SORTIE, "pages-" + nom + ".png") }); console.log("  (capture pages-" + nom + ".png)"); };
 // Rien ne déborde : ni la page (pas d'ascenseur horizontal), ni un bloc hors de la fenêtre, ni le contenu d'une carte sur
 // le côté. En hauteur, seul ce qui est dans une zone qui défile peut dépasser ; en largeur, rien (sauf ce qui défile de

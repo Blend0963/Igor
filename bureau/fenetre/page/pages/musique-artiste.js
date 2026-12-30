@@ -2,17 +2,18 @@
 // proches. Le nom et l'image déjà connus se voient tout de suite ; la présentation arrive à part, et son échec ne se voit pas.
 window.IgorArtiste = function (I, P, M, B, R) {
   "use strict";
-  var el = I.el, N = 5, PROCHES = 10;
+  var el = I.el, N = 5, PROCHES = 10, ATTENTE_MS = 90000;
 
-  // Les premiers d'une liste ; « Tout afficher » montre les autres sur place.
-  function partie(titre, l, faire) {
+  // Les premiers d'une liste ; « Tout afficher » montre les autres sur place. `ouvertes` : celles qui le sont, si la page se complète.
+  function partie(titre, l, faire, ouvertes) {
     if (!l.length) return null;
-    var ouverte = false, b = R.rubrique(titre, faire(l.slice(0, N)), l.length > N ? function () {
-      ouverte = !ouverte; b.replaceChild(faire(ouverte ? l : l.slice(0, N)), b.lastChild); P.peindre(b);
-      bouton.textContent = ouverte ? "Réduire" : "Tout afficher"; bouton.setAttribute("aria-label", bouton.textContent + " : " + titre); bouton.setAttribute("aria-expanded", String(ouverte));
-    } : null), bouton = b.querySelector(".mu-tout");
-    if (bouton) bouton.setAttribute("aria-expanded", "false");
-    return b;
+    var b = R.rubrique(titre, el("div"), l.length > N ? function () { ouvertes[titre] = !ouvertes[titre]; poser(); P.peindre(b); } : null), bouton = b.querySelector(".mu-tout");
+    function poser() {
+      b.replaceChild(faire(ouvertes[titre] ? l : l.slice(0, N)), b.lastChild);
+      if (!bouton) return;
+      bouton.textContent = ouvertes[titre] ? "Réduire" : "Tout afficher"; bouton.setAttribute("aria-label", bouton.textContent + " : " + titre); bouton.setAttribute("aria-expanded", String(!!ouvertes[titre]));
+    }
+    poser(); return b;
   }
   function albums(sous) { return function (l) { return B.grille(l, false, sous); }; }
 
@@ -39,22 +40,33 @@ window.IgorArtiste = function (I, P, M, B, R) {
   }
 
   function ouvrir(x, place) {
-    var v = B.neuve(B.section(), place || "dessus"), e = M.courant(), haut = v.appendChild(bandeau(x)), attente = v.appendChild(I.rien("Chargement"));
-    v.classList.add("mu-cinq");
-    I.demander("musique_artiste", { uri: x.uri, nom: x.nom, lecteur: !M.vue.ancien && e && e.lecteur || undefined }).then(function (r) {
-      if (v.morte) return;
-      attente.remove();
-      if (!r.ok) { v.appendChild(B.panne(r, function () { ouvrir(x, "ici"); })); return; }
-      var a = r.artiste, propos = el("section", "mu-bloc"), sousTitre = function (y) { return y.album || y.artiste; };
-      propos.hidden = true;
-      if (!x.image && a.image) portrait(haut, a.image);
-      var parties = [partie("Meilleurs titres", a.meilleurs, function (l) { return B.enListe(l, sousTitre); }), partie("Albums", a.albums, albums(function (y) { return y.annee; })),
-        partie("Singles et EP", a.singles, albums(function (y) { return y.annee; })), partie("Apparitions", a.apparitions, albums(function (y) { return y.artiste; }))].filter(Boolean);
-      parties.concat(propos, a.proches.length ? R.rubrique("Artistes proches", R.ronds(a.proches.slice(0, PROCHES))) : []).forEach(function (b) { v.appendChild(b); });
-      if (!parties.length) v.insertBefore(I.rien("Aucun titre disponible"), propos);
-      P.peindre(v);
-      I.demander("musique_apropos", { uri: x.uri, nom: x.nom }).then(function (s) { if (!v.morte && s.ok && s.texte) presenter(propos, s); });
+    var v = B.neuve(B.section(), place || "dessus"), e = M.courant(), haut = v.appendChild(bandeau(x)), corps = v.appendChild(el("div", "mu-vue")), attente = v.appendChild(I.rien("Chargement"));
+    var d = { uri: x.uri, nom: x.nom, lecteur: !M.vue.ancien && e && e.lecteur || undefined }, propos = el("section", "mu-bloc"), ouvertes = {}, lu = "", fin = Date.now() + ATTENTE_MS;
+    v.classList.add("mu-cinq"); corps.hidden = propos.hidden = true;
+    I.demander("musique_artiste", d).then(function suite(r) {
+      if (v.morte) return null;
+      var premiere = !lu, encore = r.ok && r.encours && Date.now() < fin;
+      if (r.ok) remplir(r.artiste, encore);
+      attente.hidden = !encore;
+      if (premiere && r.ok) I.demander("musique_apropos", { uri: x.uri, nom: x.nom }).then(function (s) { if (!v.morte && s.ok && s.texte) presenter(propos, s); });
+      // Rien à montrer, et plus rien à attendre : la panne se dit. Ce qui est déjà là reste.
+      if (!encore && (!r.ok || r.encours) && !corps.querySelector(".mu-lig, .mu-c")) { corps.hidden = true; v.appendChild(B.panne(r.ok ? { ok: false, erreur: "encours" } : r, function () { ouvrir(x, "ici"); })); }
+      // Music Assistant lit encore : le reste se redemande, sans toucher à ce qui se lit déjà s'il n'a pas changé.
+      return encore ? B.dormir(v).then(function () { return v.morte ? null : I.demander("musique_artiste", d).then(suite); }) : null;
     });
+    function remplir(a, encore) {
+      var cle = JSON.stringify(a) + !!encore;
+      if (cle === lu) return;
+      lu = cle; I.vider(corps);
+      if (a.image && !haut.querySelector(".mu-portrait")) portrait(haut, a.image);
+      var annee = albums(function (y) { return y.annee; });
+      var parties = [partie("Meilleurs titres", a.meilleurs, function (l) { return B.enListe(l, function (y) { return y.album || y.artiste; }); }, ouvertes), partie("Albums", a.albums, annee, ouvertes),
+        partie("Singles et EP", a.singles, annee, ouvertes), partie("Apparitions", a.apparitions, albums(function (y) { return y.artiste; }), ouvertes)].filter(Boolean);
+      if (!parties.length && !encore) parties.push(I.rien("Aucun titre disponible"));
+      parties.concat(propos, a.proches.length ? R.rubrique("Artistes proches", R.ronds(a.proches.slice(0, PROCHES))) : []).forEach(function (b) { corps.appendChild(b); });
+      corps.hidden = !parties.length && propos.hidden && !a.proches.length;
+      P.peindre(v);
+    }
   }
 
   // Quatre lignes, et le reste sur place. Un texte, jamais du balisage.
@@ -64,7 +76,7 @@ window.IgorArtiste = function (I, P, M, B, R) {
     suite.addEventListener("click", function () { var o = texte.classList.toggle("entier"); suite.textContent = o ? "Réduire" : "Lire la suite"; suite.setAttribute("aria-expanded", String(o)); });
     b.appendChild(el("div", "mu-tit", null, [el("h3", null, "À propos")]));
     b.appendChild(el("div", "mu-wiki", null, [texte, el("div", "mu-source", null, [el("span", null, s.source), suite])]));
-    b.hidden = false;
+    b.hidden = false; if (b.parentNode) b.parentNode.hidden = false;
     // Le bouton n'est là que s'il reste à lire ; la largeur de la fenêtre en décide.
     new ResizeObserver(function () { if (!texte.classList.contains("entier")) suite.hidden = texte.scrollHeight <= texte.clientHeight + 1; }).observe(texte);
   }
