@@ -11,7 +11,7 @@ Le journal ne reçoit ni position, ni texte, ni nom de réseau.
 import threading
 import time
 
-from . import echanges, explorer, journee, terminal
+from . import echanges, explorer, journee
 from .blocs import JETON, composition_propre
 from .capteurs import Releve
 from .client import Interrompu, Refuse, Silence, SiteErreur
@@ -69,6 +69,7 @@ COMMANDES_FENETRE = ("maison_vue", "maison_plan", "maison_action", "maison_ambia
                      "maison_appareils", "maison_placer", "maison_securite", "maison_camera", "maison_camera_regler", "maison_photo",
                      "maison_musique", "maison_musique_image", "maison_musique_liste", "maison_musique_agir", "maison_son", "maison_son_agir",
                      "ouvrir_page", "session")
+HOMELAB = "homelab"           # la page qui a sa propre fenêtre, et sa propre prise
 OUVRIR_TOUTES_LES_S = 1      # une page prise ne peut pas faire défiler les fenêtres
 
 
@@ -122,10 +123,10 @@ class Bureau:
         self._parole = Parole(lambda t: self._maison(lambda: self._site.dire(t)), self._pas_de_voix)   # Igor à voix haute
         self._session = session                    # l'état de la session relu À L'INSTANT (actif, verrouille, veille), ou rien
         self._derniere = DerniereVue()             # la dernière vue de la maison : en mémoire seulement, jamais sur le disque
-        from .pages import PAGES                     # (ici : pages/ lit des bornes de ce module-ci)
+        from .pages import PAGES, Pages                     # (ici : pages/ lit des bornes de ce module-ci)
         self._ouvrir, self._ouvrir_a = None, None  # la fenêtre demandée par l'autre : dite à la surcouche par le fichier d'état
         self._noms_pages = tuple(PAGES)
-        self._pages = terminal.PagesDuPoste(site, self, code_erreur, horloge, question)   # `question` : la fenêtre native du service (question.py)
+        self._pages = Pages(site, self, code_erreur, horloge, question)   # `question` : la fenêtre native du service (question.py)
         self.gestes = Gestes(self._ecrire_fichier, self._ecran_verrouille)      # le micro, le choix d'un fichier : faits par la surcouche
         self.joints = Joints(getattr(fichier, "chemin", None) and fichier.chemin.parent or "/nonexistent")
         self.ordres = Ordres(site, actions, self._poser_concentration, log=self._log)
@@ -355,7 +356,7 @@ class Bureau:
                      "maison_eteindre": self._c_maison_eteindre, "maison_alarme": self._c_maison_alarme, "maison_serrure": self._c_maison_serrure,
                      "maison_appareils": self._c_maison_appareils, "maison_placer": self._c_maison_placer,
                      **{nom: lambda r, e, faire=faire: self._salon(r, faire) for nom, faire in GESTES_SALON.items()},
-                     "ouvrir_page": lambda r, e: self._c_ouvrir_page(r, e, ("explorer", *self._noms_pages)), "heure": self._c_heure, "terminal": self._c_terminal,
+                     "ouvrir_page": lambda r, e: self._c_ouvrir_page(r, e, ("explorer", *self._noms_pages)), "heure": self._c_heure,
                      "conversation": self._c_conversation, "piece_agir": self._c_piece_agir}.get(commande if isinstance(commande, str) else "")
             if faire is None:
                 return {"ok": False, "erreur": "commande_inconnue"}
@@ -376,14 +377,26 @@ class Bureau:
     def commander_pages(self, requete, ecrire) -> dict:
         """La prise RÉSERVÉE à la fenêtre des pages d'Igor (`igor-fenetre pages`) : « session » pour son hôte, et les
         commandes de la page que la demande nomme, filtrées PAR PAGE ici même (pages/__init__.py). Rien d'autre :
-        ni `parler`, ni la voix, ni la maison, ni l'état du bureau. Ne lève jamais."""
+        ni `parler`, ni la voix, ni la maison, ni l'état du bureau, ni le homelab. Ne lève jamais."""
+        return self._servir_pages(requete, ecrire, tuple(n for n in self._noms_pages if n != HOMELAB), ("maison", "explorer", HOMELAB))
+
+    def commander_homelab(self, requete, ecrire) -> dict:
+        """La prise RÉSERVÉE à la fenêtre « Homelab » (`igor-fenetre homelab`) : « session », les commandes de cette seule
+        page, et l'ouverture des autres fenêtres. Ce service ne voit pas igor-poste ; c'est la fenêtre qui parle aux deux."""
+        return self._servir_pages(requete, ecrire, (HOMELAB,), ("maison", "explorer", *(n for n in self._noms_pages if n != HOMELAB)))
+
+    def _servir_pages(self, requete, ecrire, pages, ouvrables) -> dict:
+        """`pages` : celles de cette prise ; `ouvrables` : les fenêtres qu'elles peuvent demander."""
         try:
             if isinstance(requete, dict) and requete.get("commande") == "session" and "page" not in requete:
                 return self._c_session(requete, ecrire)
             if not isinstance(requete, dict):
                 return {"ok": False, "erreur": "commande_inconnue"}
+            permise = isinstance(requete.get("page"), str) and requete["page"] in pages
             if requete.get("commande") == "ouvrir_page":
-                return self._c_ouvrir_page(requete, ecrire, ("maison", "explorer") if isinstance(requete.get("page"), str) and requete["page"] in self._noms_pages else ())
+                return self._c_ouvrir_page(requete, ecrire, ouvrables if permise else ())
+            if not permise:
+                return {"ok": False, "erreur": "commande_inconnue"}
             return self._pages.commander(requete, ecrire)
         except Exception as e:  # noqa: BLE001
             self._noter_erreur(e)
@@ -433,13 +446,6 @@ class Bureau:
             return {"ok": False, "erreur": "requete_invalide"}
         return self._demander_ouverture({"page": vers})
 
-    def ouvrir_terminal(self, nom: str) -> dict:
-        """La page « Homelab » demande le terminal d'une machine : un NOM, de forme stricte, posé dans le fichier d'état. Ce
-        service n'a ni la liste des machines, ni un accès à elles : la surcouche ouvre, ou montre « Ajouter une machine »."""
-        if not isinstance(nom, str) or terminal.NOM.match(nom) is None:
-            return {"ok": False, "erreur": "requete_invalide"}
-        return self._demander_ouverture({"page": "terminal", "nom": nom})
-
     def _demander_ouverture(self, quoi: dict) -> dict:
         if self._ecran_verrouille():
             return {"ok": False, "erreur": "verrouille"}
@@ -451,10 +457,6 @@ class Bureau:
             self._ouvrir = {**quoi, "a": int(time.time() * 1000)}      # (l'heure de CE portable : la surcouche la compare à la sienne)
         self._ecrire_fichier()
         return {"ok": True}
-
-    def _c_terminal(self, requete, ecrire) -> dict:
-        """Igor à côté du terminal : une question, des procédures, un instantané (terminal.py). Aucun accès aux machines."""
-        return terminal.commander(self._pages, requete, ecrire)
 
     def _c_heure(self, requete, ecrire) -> dict:
         """Le panneau de l'heure : l'agenda, les rappels, la météo ; en lecture, sous les gardes des pages (journee.py)."""

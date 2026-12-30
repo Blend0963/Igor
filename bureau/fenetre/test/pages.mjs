@@ -24,7 +24,8 @@ const TABLE = JSON.parse(readFileSync(join(PAGES, "pages.json"), "utf8"));
 const TYPES = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8" };
 const POLITIQUE = /POLITIQUE = \(b"([^"]+)"\s+b"([^"]+)"\)/.exec(readFileSync(join(ici, "..", "igor_fenetre", "hote.py"), "utf8"));
 const CSP = (POLITIQUE[1] + POLITIQUE[2]).replaceAll("igor://maison", "'self'");
-const TABLE_JS = "window.IgorTable = " + JSON.stringify(TABLE.map((p) => ({ nom: p.nom, libelle: p.libelle, titre: p.titre, rang: p.rang, groupe: p.groupe, ...(p.document ? { document: p.document } : { renvoi: p.renvoi }) }))) + ";\n";
+// Chaque fenêtre a SA table (igor_fenetre/table.py) : une page d'une autre fenêtre n'y est qu'un renvoi, sans document.
+const TABLE_JS = (fenetre) => "window.IgorTable = " + JSON.stringify(TABLE.map((p) => ({ nom: p.nom, libelle: p.libelle, titre: p.titre, rang: p.rang, groupe: p.groupe, ...(p.document && (p.fenetre || "pages") === fenetre ? { document: p.document } : { renvoi: p.renvoi || "igor-fenetre" }) }))) + ";\n";
 const FAUX_PONT = `window.qt = { webChannelTransport: {} };
 window.QWebChannel = function (t, pret) {
   function signal() { var l = []; var s = function () { var a = arguments; l.forEach(function (f) { f.apply(null, a); }); }; s.connect = function (f) { l.push(f); }; return s; }
@@ -45,13 +46,14 @@ function fauxService() {
   const entiere = (n) => ({ ...n, modifiable: !n.corbeille && Buffer.byteLength(n.corps) <= 12 * 1024 });
   S.repondre = async (n, document, texte) => {
     const d = JSON.parse(texte);
-    if (!(permises[document] || []).includes(d.commande) || "page" in d || "accord" in d || "mot" in d) { S.refuses.push({ document, ...d }); return { ok: false, erreur: "requete_invalide" }; }
+    if (!(d.commande === "ouvrir_page" || (permises[document] || []).includes(d.commande)) || "page" in d || "accord" in d || "mot" in d) { S.refuses.push({ document, ...d }); return { ok: false, erreur: "requete_invalide" }; }
     // Les deux gestes confirmés HORS de la page : le service pose sa question ; sans accord, rien n'est fait.
     if (d.commande === "fil_supprimer") { if (S.hote.fil_supprimer !== true) return { ok: false, erreur: "annule" }; d.accord = true; }
     if (d.commande === "memoire_effacer_confirmer") { if (S.hote.memoire_effacer_confirmer !== "EFFACER") return { ok: false, erreur: "annule" }; d.mot = "EFFACER"; }
     S.appels.push({ page: document.replace(".html", ""), ...d });
     if (S.erreur) return { ok: false, erreur: S.erreur };
     const c = d.commande;
+    if (c === "ouvrir_page") return { ok: true };
     if (c === "fils") return { ok: true, fils: D.fils.filter((f) => !d.q || (f.titre + f.extrait).toLowerCase().includes(d.q.toLowerCase())).sort((a, b) => b.epingle - a.epingle || b.maj - a.maj) };
     if (c === "fil") { const f = D.fils.find((x) => x.id === d.id); if (!f) return { ok: false, erreur: "introuvable" }; return { ok: true, fil: { id: f.id, titre: f.titre, code: f.code, enCours: false, partiel: "", messages: D.messages[f.id] || [], avant: 0, coupe: false } }; }
     if (c === "fil_nouveau") { const id = `${String(D.fils.length + 1).padStart(8, "0")}-2222-4222-8222-222222222222`; D.fils.unshift({ id, titre: "Nouvelle conversation", maj: MAINTENANT, enCours: false, extrait: "", epingle: false, code: d.mode === "code", messages: 0 }); D.messages[id] = []; return { ok: true, id, code: d.mode === "code" }; }
@@ -147,7 +149,7 @@ async function ouvrir(S, document, taille) {
     const nom = u.pathname.slice(1), entete = { "Content-Security-Policy": CSP };
     if (nom.startsWith("__polices/") && /^__polices\/[a-z0-9-]+\.woff2$/.test(nom)) return route.fulfill({ status: 200, contentType: "font/woff2", body: readFileSync(join(POLICES, nom.slice(10))) });
     if (nom === "qwebchannel.js") return route.fulfill({ status: 200, contentType: TYPES.js, body: FAUX_PONT, headers: entete });
-    if (nom === "table.js") return route.fulfill({ status: 200, contentType: TYPES.js, body: TABLE_JS, headers: entete });
+    if (nom === "table.js") return route.fulfill({ status: 200, contentType: TYPES.js, body: TABLE_JS(route.request().frame().url().endsWith("/homelab.html") ? "homelab" : "pages"), headers: entete });
     if (!/^[a-z-]+\.(html|js|css)$/.test(nom) || !existsSync(join(PAGES, nom))) { dehors.push(u.href); return route.abort(); }
     route.fulfill({ status: 200, contentType: TYPES[nom.split(".").pop()], body: readFileSync(join(PAGES, nom)), headers: entete });
   });
@@ -264,6 +266,9 @@ await page.keyboard.press("Control+k"); await page.keyboard.type("rappel"); awai
 check("Ctrl + K, « rappel », Entrée : les Rappels", page.url().endsWith("/rappels.html"));
 await page.keyboard.press("Alt+ArrowRight"); await page.waitForURL("**/bourse.html"); await page.waitForFunction("window.__pret === true");
 check("Alt + → : la page suivante (Bourse)", page.url().endsWith("/bourse.html"));
+const versHomelab = () => S.appels.filter((d) => d.commande === "ouvrir_page").map((d) => d.vers).join();
+await page.locator("#colonne .pg", { hasText: "Homelab" }).click(); await attendre(page);
+check("Homelab a sa fenêtre : la colonne la demande au service", page.url().endsWith("/bourse.html") && versHomelab().endsWith("homelab"), versHomelab());
 check("aucune requête n'est sortie, aucune erreur", dehors.length === 0 && erreurs.length === 0, { dehors, erreurs });
 // Les états communs.
 S.erreur = "hors_ligne"; await page.aller("memoire.html");

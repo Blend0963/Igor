@@ -39,10 +39,11 @@ var FIL = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 function pages() { return PAGES; }
 
 // « igor-fenetre pages », « … --page NOM » (NOM pris dans la liste ci-dessus), ou « … --fil UUID » (l'identifiant d'un
-// fil, de forme stricte ; il ouvre la page des fils). Tout le reste ouvre simplement la fenêtre, sans argument.
+// fil, de forme stricte ; il ouvre la page des fils). « homelab » : « igor-fenetre homelab », sa propre fenêtre. Tout le reste ouvre simplement la fenêtre, sans argument.
 function commandePages(nom, fil) {
     var connue = typeof nom === "string" && PAGES.some(function (p) { return p.nom === nom; });
     if ((nom === null || nom === undefined || nom === "fils") && typeof fil === "string" && FIL.test(fil)) return ["igor-fenetre", "pages", "--fil", fil];
+    if (nom === "homelab") return commandeHomelab(false);       // elle a sa fenêtre à elle
     if (connue && (fil === null || fil === undefined || nom !== "fils")) return ["igor-fenetre", "pages", "--page", nom];
     return ["igor-fenetre", "pages"];
 }
@@ -57,6 +58,14 @@ function repondExplorer(texte) {
     return q.length >= 3 && ("explorer".indexOf(q) === 0 || "carte".indexOf(q) === 0);
 }
 
+// ----- la fenêtre « Homelab » (Super + Maj + Entrée : sur son terminal). Deux commandes fixes : aucun nom de machine n'y passe. -----
+function commandeHomelab(terminal) { return terminal === true ? ["igor-fenetre", "homelab", "--terminal"] : ["igor-fenetre", "homelab"]; }
+// Le lanceur propose le terminal pour le début de « terminal », « machines », « ssh » (3 lettres au moins).
+function repondTerminal(texte) {
+    var q = typeof texte === "string" ? texte.trim().toLowerCase() : "";
+    return q.length >= 3 && ["terminal", "machines", "ssh"].some(function (m) { return m.indexOf(q) === 0; });
+}
+
 // Une fenêtre d'Igor en demande une autre (sa colonne) : le service l'écrit dans le fichier d'état, {page, a}. Rend la
 // commande à lancer, ou null : déjà faite (`derniere`, l'heure de la dernière demande vue), vieille, ou d'un nom inconnu.
 function demandee(ouvrir, derniere, maintenant) {
@@ -65,14 +74,6 @@ function demandee(ouvrir, derniere, maintenant) {
     if (ouvrir.page === "maison") return commande(0);
     if (ouvrir.page === "explorer") return commandeExplorer();
     return PAGES.some(function (p) { return p.nom === ouvrir.page; }) ? commandePages(ouvrir.page, null) : null;
-}
-
-// La page « Homelab » demande le terminal d'une machine, {page: "terminal", nom, a} : un nom de forme stricte, ou "". La
-// liste des machines est ailleurs (igor-poste) ; un nom qui n'y est pas n'ouvre que le formulaire.
-function terminalDemande(ouvrir, derniere, maintenant) {
-    if (!ouvrir || typeof ouvrir !== "object" || ouvrir.page !== "terminal" || typeof ouvrir.a !== "number" || ouvrir.a === derniere) return "";
-    if (!(Math.abs(maintenant - ouvrir.a) <= 15000) || typeof ouvrir.nom !== "string") return "";
-    return /^[a-z0-9][a-z0-9-]{0,39}$/.test(ouvrir.nom) ? ouvrir.nom : "";
 }
 
 // Un geste demandé par une fenêtre enfermée (gestes.py), {genre, jeton, a}. Rend {genre, jeton}, ou null : déjà fait,

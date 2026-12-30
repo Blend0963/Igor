@@ -1,32 +1,40 @@
-"""Le poste, assemblé : les onglets (un par machine, et « Local »), ce qu'ils montrent, et les commandes de la surcouche.
+"""Le poste, assemblé : les onglets (un par machine, et « Local »), ce qu'ils montrent, et les commandes de la fenêtre Homelab.
 
     {"commande":"suivre"}                                  -> {"etat":Etat} à chaque changement, tant que la connexion dure
     {"commande":"ouvrir","nom":"serveur-1"}                -> {"ok":true}     ouvre l'onglet, ou y va ; rien n'y est tapé
     {"commande":"reconnecter"|"fermer","nom","confirme"?}  -> {"ok":true}     (fermer : `a_confirmer` si un programme tourne)
-    {"commande":"machine_ecrire","machine":{nom,adresse,utilisateur,port,genre},"ancien"?}   ajouter, ou modifier `ancien`
+    {"commande":"machine_ecrire","machine":Machine,"ancien"?} -> {"ok":true,"nom"}   ajouter, ou modifier `ancien`
     {"commande":"machine_retirer","nom"}                   -> {"ok":true}     ferme la connexion ; rien n'est effacé sur la machine
     {"commande":"cle","nom"}                               -> {"ok":true,"genre","empreinte"}   la clé que la machine présente
-    {"commande":"cle_accepter","nom","empreinte"}          -> {"ok":true}     … acceptée, puis nouvelle connexion
+    {"commande":"cle_accepter","nom"|"machine","empreinte"} -> {"ok":true}    … (ou celle de l'essai) acceptée, puis nouvelle connexion
     {"commande":"cle_installer","nom"}                     -> {"ok":true}     pose `ssh-copy-id …` dans « Local », sans l'envoyer
+    {"commande":"cles_ici"}                                -> {"ok":true,"cles":[{nom,chemin,genre,agent}],"agent"}   (cles.py)
+    {"commande":"essayer","nom"|"machine"}                 -> {"etape","etat","code"?,…}… puis {"ok":true,"reussi"}   (essai.py)
+    {"commande":"web","nom","port"?}                       -> {"ok":true}     ouvre son interface web dans le navigateur
+    {"commande":"attacher"} + un terminal (SCM_RIGHTS)     -> {"attache":true}, puis {"ok":true} quand il se détache
     {"commande":"diviser","nom":"serveur-2"|null}          -> {"ok":true}     à côté de l'onglet en vue ; null : un seul
     {"commande":"ensemble","actif":bool}                   -> {"ok":true}     écrire dans les deux
     {"commande":"ecrire","nom","texte","confirme"?}        -> {"ok":true}     pose la ligne à l'invite, sans l'envoyer
-    {"commande":"cd"|"editer"|"supprimer","nom","chemin"}  -> {"ok":true}     … la même chose, la ligne étant faite ici
+    {"commande":"editer"|"supprimer","nom","chemin"}       -> {"ok":true}     … la même chose, la ligne étant faite ici
+    {"commande":"cd","nom","chemin"}                       -> {"ok":true}     … et envoyée : la seule ligne qui part sans Entrée
     {"commande":"fichiers","nom","chemin"?}                -> {"ok":true,"chemin","chez","entrees":[…],"tronque","gestes":[…]}
     {"commande":"apercu","nom","chemin"}                   -> {"ok":true,"texte"|null,"tronque"}
     {"commande":"recevoir","nom","chemin"}                 -> {"fait","total"}… puis {"ok":true,"nom","dossier"} ; fermer la connexion annule
     {"commande":"envoyer","nom","chemin"}                  -> idem ; le fichier se choisit dans une fenêtre du système, ouverte d'ici
     {"commande":"sortie","nom"}                            -> {"ok":true,"commande"|null,"texte","lignes","masquees","tronquee","confidentielle"}
 
-Etat : {"machines":[{nom,titre,genre,adresse,utilisateur,port,fixe}],"erreurs":["nixos"|"fichier"],"onglets":[Onglet],"actif","deux","ensemble","fenetre":bool}
+Machine : {nom, titre, adresse, utilisateur, port, genre, "cle"?, "web"?:{port,https}, "igor"?} (annuaire.py)
+Etat : {"machines":[Machine + "fixe"],"erreurs":["nixos"|"fichier"],"onglets":[Onglet],"actif","deux","ensemble","fenetre":bool}
 Onglet : {"nom","titre","genre","lien","motDePasse":bool,"cleAbsente":bool,"etat":"invite|occupe|inconnu","dossier"|null,
-"derniere":{rang,commande,code}|null,"systeme","releve":{cpu,memoire,disque}|null,"conteneurs":[{nom,marche}]}
+"derniere":{rang,commande,code}|null,"systeme","releve":{cpu,memoire,disque}|null,"conteneurs":[{nom,marche}],
+"ports":[{nom,port}] (publiés par Docker),"depuis" (durée de marche, en secondes)|null}
 lien : "connexion", "ouverte", "perdue", "refusee" (jamais ouverte), "terminee" (la session a été quittée), "cle_inconnue", "cle_changee".
 cleAbsente : la machine a demandé un mot de passe, ou refusé nos clés : celle de ce portable n'y est pas admise.
 
 `nom` est toujours cherché dans la liste fermée (annuaire.py) ; un nom inconnu n'ouvre rien (`machine_inconnue` : la
-surcouche montre alors le formulaire). `chemin` ne va qu'à SFTP, ou, cité (commandes.cite), dans la ligne que la personne
-relit avant d'appuyer sur Entrée. Aucune commande n'exécute quoi que ce soit sur une machine."""
+page montre alors le formulaire). `essayer` et `cle_accepter` prennent aussi une machine pas encore enregistrée, vérifiée
+par les mêmes règles. `chemin` ne va qu'à SFTP, ou, cité (commandes.cite), dans la ligne que la personne relit avant d'appuyer
+sur Entrée. Une seule exception : `cd`, dont la ligne est faite ici, et qui ne part que sur une invite vide."""
 import glob
 import json
 import os
@@ -36,9 +44,11 @@ import re
 import subprocess
 import threading
 import time
+from dataclasses import replace
 
-from . import commandes, fichiers, machines, masque, releves, suivi
-from .cles import Cles
+from . import annuaire as annuaires
+from . import commandes, essai, fichiers, machines, masque, releves, suivi
+from .cles import Cles, cles_ici
 from .machines import LOCAL, ListeFausse, prise_ssh, ssh_ordre, ssh_partage, ssh_terminal
 from .sftp import Limite, Sftp, SftpErreur
 from .tmux import Ecoute, Tmux, TmuxErreur
@@ -49,8 +59,10 @@ BATTEMENT_S = 10
 JOINT_MAX = 8000
 CHOIX = ["zenity", "--file-selection", "--title=Envoyer un fichier"]
 CHOIX_S = 300
+NAVIGATEUR = ["xdg-open"]
 ATTENTE = ["tail", "-f", "/dev/null"]
 MOT_DE_PASSE = re.compile(r"(password|passcode|mot de passe)[^\n]{0,80}:\s*\Z", re.I)
+HTTPS_COURANTS = (443, 8443, 9443, 8006, 8007)      # sans précision, le chiffré pour ceux-là
 CHANGEE = "REMOTE HOST IDENTIFICATION HAS CHANGED"
 
 
@@ -80,7 +92,9 @@ class Onglet:
                 "motDePasse": self.mot_de_passe and self.lien == "connexion", "cleAbsente": self.cle_absente,
                 "etat": s.etat if self.lien == "ouverte" else "inconnu", "dossier": s.dossier,
                 "derniere": {"rang": s.rang, "commande": d["commande"], "code": d["code"]} if d else None,
-                "systeme": (self.moniteur.systeme if self.moniteur else None) or "", "releve": self.releve, "conteneurs": self.conteneurs}
+                "systeme": (self.moniteur.systeme if self.moniteur else None) or "", "releve": self.releve, "conteneurs": [{"nom": c["nom"], "marche": c["marche"]} for c in self.conteneurs],
+                "ports": [{"nom": c["nom"], "port": p} for c in self.conteneurs if c["marche"] for p in c["ports"]][:releves.PORTS_MAX],
+                "depuis": self.moniteur.depuis if self.moniteur and self.releve else None}
 
 
 class Poste:
@@ -92,6 +106,7 @@ class Poste:
         self._change = threading.Condition()
         self._version, self._suiveurs = 0, 0
         self._onglets, self._actif, self._deux, self._ensemble, self._fenetre = {}, LOCAL, None, False, False
+        self._attache, self._attacher = None, threading.Lock()       # le client tmux de la fenêtre : un seul
         self._arret = threading.Event()
         self._a_ranger = threading.Event()
         self._ecoute = Ecoute(self.tmux, self._sortie, self._perdue, self._a_ranger.set)
@@ -126,6 +141,8 @@ class Poste:
         self._arret.set()
         self._a_ranger.set()
         self._ecoute.arreter()
+        if self._attache is not None:
+            self._attache.terminate()
         self._dire()
         for o in list(self._onglets.values()):
             if o.machine is not None and o.fichiers is not None:
@@ -313,13 +330,12 @@ class Poste:
                 o.fichiers = fichiers.Labas(Sftp(ssh_partage(o.machine, self.dossier, sftp=True)))
             return o.fichiers
 
-    # --- les commandes de la surcouche -------------------------------------------------------------------
+    # --- les commandes de la fenêtre -------------------------------------------------------------------
 
     def _dit(self) -> dict:
         with self._verrou:
             ordre = [LOCAL] + [n for n in self._onglets if n != LOCAL]
-            return {"machines": [{"nom": m.nom, "titre": m.titre or m.nom, "genre": m.genre, "adresse": m.adresse, "utilisateur": m.utilisateur, "port": m.port, "fixe": m.fixe}
-                                 for m in self.machines.values()],
+            return {"machines": [{**annuaires.dite(m), "titre": m.titre or m.nom, "fixe": m.fixe} for m in self.machines.values()],
                     "erreurs": list(self.annuaire.erreurs), "onglets": [self._onglets[n].dit() for n in ordre if n in self._onglets],
                     "actif": self._actif, "deux": self._deux, "ensemble": self._ensemble, "fenetre": self._fenetre}
 
@@ -372,6 +388,37 @@ class Poste:
             with self._verrou:
                 self._suiveurs -= 1
 
+    def c_attacher(self, ecrire) -> None:
+        """Le terminal que la fenêtre dessine (l'esclave de son pty) est branché sur la session tmux. Réservé à l'hôte de la fenêtre :
+        la page ne peut pas le demander (fenetre/igor_fenetre/pont_poste.py), et n'aurait pas de terminal à donner. Un nouveau
+        rattachement prend la place du précédent. La réponse finale arrive quand il se détache ; raccrocher détache."""
+        fd = ecrire.fd
+        if fd is None or not os.isatty(fd):
+            raise Refus("requete_invalide")
+        with self._attacher:
+            ancien, self._attache = self._attache, None
+            if ancien is not None:
+                ancien.terminate()
+            self.tmux.detacher()                             # y compris celui d'un service d'avant, qui tiendrait encore la place
+            fin = time.monotonic() + 2
+            while self.tmux.fenetres() and time.monotonic() < fin:
+                time.sleep(0.05)
+            p = self._attache = self.tmux.attacher(fd)
+        self._a_ranger.set()
+        try:
+            ecrire({"attache": True})
+            while p.poll() is None and not self._arret.is_set() and not ecrire.parti():
+                time.sleep(0.1)
+        finally:
+            if p.poll() is None:
+                p.terminate()
+            try:
+                p.wait(3)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait()
+            self._a_ranger.set()
+
     def c_ouvrir(self, ecrire, nom=None) -> None:
         if not isinstance(nom, str) or (nom != LOCAL and nom not in self.machines):
             raise Refus("machine_inconnue")
@@ -422,11 +469,15 @@ class Poste:
     # --- la liste des machines -----------------------------------------------------------------------------
 
     def c_machine_ecrire(self, ecrire, machine=None, ancien=None) -> dict:
-        """Ajoute ou modifie. L'onglet d'une machine modifiée se ferme : il montrait l'ancienne adresse."""
+        """Ajoute ou modifie. L'onglet d'une machine dont l'accès change se ferme : il montrait l'ancien. Un titre ou une
+        interface web qui change ne coupe rien."""
         with self._verrou:
             m = self.annuaire.ecrire(machine, ancien)
-            if ancien in self._onglets:
-                self._fermer(self._onglets[ancien])
+            avant = self._onglets.get(ancien) if ancien is not None else None
+            if avant is not None and replace(avant.machine, titre=m.titre, web=m.web, igor=m.igor) == m:
+                avant.machine = m
+            elif avant is not None:
+                self._fermer(avant)
             self.machines = self.annuaire.toutes()
         self._dire()
         return {"nom": m.nom}
@@ -492,11 +543,55 @@ class Poste:
             raise Refus("machine_muette")
         return vue
 
-    def c_cle_accepter(self, ecrire, nom=None, empreinte=None) -> None:
-        erreur = self.cles.accepter(self._a_reconnaitre(nom), empreinte)
+    def _visee(self, nom, machine):
+        """Une machine de la liste, ou celle du formulaire, pas encore enregistrée."""
+        if (nom is None) == (machine is None):
+            raise ValueError("nom ou machine")
+        if machine is not None:
+            try:
+                return machines.une({**machine, "nom": "essai"}, annuaires.CHAMPS, fixe=False)
+            except (ListeFausse, TypeError):
+                raise Refus("saisie_refusee") from None
+        if not isinstance(nom, str) or nom not in self.machines:
+            raise Refus("machine_inconnue")
+        return self.machines[nom]
+
+    def c_cle_accepter(self, ecrire, nom=None, empreinte=None, machine=None) -> None:
+        m = self._visee(nom, machine)
+        erreur = self.cles.accepter(m, empreinte)
         if erreur:
             raise Refus(erreur)
-        self.c_reconnecter(ecrire, nom)
+        for o in list(self._onglets.values()):               # ceux qui n'attendaient que cela
+            if o.machine is not None and o.lien == "cle_inconnue" and o.machine.hote_connu == m.hote_connu:
+                self.c_reconnecter(ecrire, o.nom)
+
+    def c_cles_ici(self, ecrire) -> dict:
+        return cles_ici()
+
+    def c_essayer(self, ecrire, nom=None, machine=None) -> dict:
+        try:
+            return {"reussi": essai.essayer(self._visee(nom, machine), self.cles, ecrire, lambda: self._arret.is_set() or ecrire.parti())}
+        except essai.Raccroche:
+            raise Refus("annule") from None
+
+    def c_web(self, ecrire, nom=None, port=None) -> None:
+        """L'adresse vient de la liste ; la page ne donne qu'un nom et, au plus, un numéro de port."""
+        m = self._visee(nom, None)
+        if port is None and m.web is None:
+            raise Refus("sans_web")
+        if port is not None and (isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535):
+            raise ValueError("port")
+        port, https = m.web if m.web and port in (None, m.web[0]) else (port, port in HTTPS_COURANTS)
+        hote = f"[{m.adresse}]" if ":" in m.adresse else m.adresse
+        try:
+            p = subprocess.Popen([*NAVIGATEUR, f"http{'s' if https else ''}://{hote}:{port}/"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError:
+            raise Refus("navigateur_absent") from None
+        try:
+            if p.wait(2):
+                raise Refus("navigateur_absent")
+        except subprocess.TimeoutExpired:                    # le navigateur est resté au premier plan : il est ouvert
+            threading.Thread(target=p.wait, daemon=True).start()
 
     def c_cle_installer(self, ecrire, nom=None) -> None:
         """Le NOM d'une clé publique (`~/.ssh/*.pub`) suffit : ni elle ni la clé privée n'est lue ici."""
@@ -513,9 +608,10 @@ class Poste:
 
     # --- écrire à l'invite --------------------------------------------------------------------------------
 
-    def _poser(self, nom, texte, confirme) -> None:
+    def _poser(self, nom, texte, confirme, envoyer=False) -> None:
         """La seule porte vers un terminal. Refuse dès qu'un doute existe : ce qu'on pose doit tomber sur une invite vide.
-        `confirme` : la personne l'a relue, ou elle ne peut rien abîmer (« cd », l'éditeur : seul le nom du fichier ferait croire le contraire)."""
+        `confirme` : la personne l'a relue, ou elle ne peut rien abîmer (« cd », l'éditeur : seul le nom du fichier ferait croire le contraire).
+        `envoyer` (« cd » seulement) : l'invite doit alors être VIDE ; une proposition qui attend d'être relue ne se remplace pas."""
         if not commandes.ecrivable(texte):
             raise Refus("commande_refusee")
         with self._verrou:
@@ -526,18 +622,18 @@ class Poste:
                     raise Refus("pas_de_connexion")
                 if v.suivi.etat != "invite":
                     raise Refus("occupe" if v.suivi.etat == "occupe" else "invite_inconnue")
-                if v.suivi.ligne == "saisie":
+                if v.suivi.ligne == "saisie" or envoyer and v.suivi.ligne != "vide":
                     raise Refus("ligne_occupee")
             if commandes.risquee(texte) and confirme is not True:
                 raise Refus("a_confirmer", texte)
             for v in vises:
                 v.suivi.ecrit()
-            self.tmux.ecrire(o.case, texte, [v.case for v in vises])      # « Écrire dans les deux » : tmux recopie lui-même
+            self.tmux.ecrire(o.case, texte, [v.case for v in vises], envoyer)      # « Écrire dans les deux » : tmux recopie lui-même
 
     def c_ecrire(self, ecrire, nom=None, texte=None, confirme=False) -> None:
         self._poser(nom, texte, confirme)
 
-    def _ligne(self, nom, chemin, avant: list, confirme) -> None:
+    def _ligne(self, nom, chemin, avant: list, confirme, envoyer=False) -> None:
         o = self._onglet(nom)
         chemin = fichiers.chemin_propre(chemin)
         ici = o.suivi.dossier
@@ -547,10 +643,10 @@ class Poste:
             mot = commandes.cite(court, o.genre)
         except ValueError:
             raise Refus("nom_refuse") from None
-        self._poser(nom, " ".join([*avant, mot]), confirme)
+        self._poser(nom, " ".join([*avant, mot]), confirme, envoyer)
 
     def c_cd(self, ecrire, nom=None, chemin=None) -> None:
-        self._ligne(nom, chemin, ["cd"], True)
+        self._ligne(nom, chemin, ["cd"], True, envoyer=True)
 
     def c_editer(self, ecrire, nom=None, chemin=None) -> None:
         o = self._onglet(nom)
@@ -593,7 +689,7 @@ class Poste:
                 try:
                     ecrire({"fait": fait, "total": total})
                 except OSError:
-                    raise fichiers.Annule from None         # la surcouche a fermé la connexion : « Annuler »
+                    raise fichiers.Annule from None         # la fenêtre a fermé la connexion : « Annuler »
         sftp = Sftp(ssh_partage(o.machine, self.dossier, sftp=True))        # un canal à part : la liste reste vive
         try:
             return faire(sftp, avance)
@@ -656,7 +752,7 @@ def _place_ici() -> tuple:
 
 
 def _choisir(parti) -> str | None:
-    """Le choix d'un fichier par la fenêtre du système : un programme et des arguments constants. « Annuler » dans la surcouche
+    """Le choix d'un fichier par la fenêtre du système : un programme et des arguments constants. « Annuler » dans la page
     (`parti()`) la ferme aussi."""
     try:
         p = subprocess.Popen(CHOIX, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)

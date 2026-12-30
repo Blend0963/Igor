@@ -37,7 +37,6 @@ dernière porte toujours `ok` (vrai ou faux, avec `erreur`), puis la connexion s
     {"commande":"conversation"}                           -> {"ok":true,"messages":[{"moi":bool,"texte","a":ms|null,"ou":"mur|maison"|null,"coupe":bool}]}
                                                              la conversation générale, 30 derniers (echanges.py ; PC administrateur, écran ouvert)
     {"commande":"heure","quoi":"agenda|rappels|meteo"}  -> le panneau de l'heure, en lecture (journee.py ; PC administrateur, écran ouvert)
-    {"commande":"terminal","quoi":"aide|procedures|procedure_ajouter|procedure_retirer|instantane"}  -> Igor à côté du terminal (terminal.py)
 
 La fenêtre « Maison » (igor-fenetre, PC administrateur ; écran verrouillé : `verrouille` pour toutes) :
     {"commande":"maison_vue"}                             -> {"ok":true,"fraiche":bool,"a":ms|null,"vue":Vue|null}   (pas fraîche : la dernière
@@ -97,7 +96,7 @@ import threading
 from .config import preparer_dossier
 
 LIGNE_MAX = 16 * 1024
-LIGNE_ENTIERE_MAX = 192 * 1024       # la prise entière seulement : une question à Igor peut porter trois sorties du terminal (terminal.py)
+LIGNE_HOMELAB_MAX = 192 * 1024       # la prise de la fenêtre « Homelab » seulement : une question à Igor peut porter trois sorties du terminal (terminal.py)
 CLIENTS_MAX = 8
 DELAI_LECTURE_S = 5
 

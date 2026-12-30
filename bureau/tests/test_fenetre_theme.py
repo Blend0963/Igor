@@ -128,7 +128,7 @@ def test_la_cloison_ne_coupe_jamais_le_bac_a_sable_et_n_ouvre_ni_reseau_ni_dossi
         assert mot in commandes
     assert not re.search(r"no-sandbox|DISABLE_SANDBOX|--share-net|--bind /home|\$HOME|--bind / |--dev-bind / |disable-gpu", commandes)
     assert set(re.findall(r"--(?:ro-)?bind(?:-try)? (\S+)", commandes)) == {
-        "/nix/store", "/run/opengl-driver", "/etc/localtime", "/sys/dev/char", "/sys/devices", '"$execution/$affichage"', '"$execution/igor/$prise"', '"$execution/$instance"'}
+        "/nix/store", "/run/opengl-driver", "/etc/localtime", "/sys/dev/char", "/sys/devices", '"$execution/$affichage"', '"$execution/igor/$prise"', '"$execution/$instance"', '"$poste"'}      # $poste : pour Homelab seulement (test_fenetre_homelab.py)
     # L'hôte et le pont n'écrivent rien : ni fichier, ni journal.
     for nom in ("pont.py", "hote.py"):
         code = (BUREAU / "fenetre" / "igor_fenetre" / nom).read_text()

@@ -1,8 +1,8 @@
 # Le terminal des machines de la maison : « igor-poste », un service de votre session, À PART du service d'Igor.
 #
-# Il ouvre de vrais terminaux (ssh, tmux ; la fenêtre est foot), liste et copie des fichiers par SFTP. Il n'a aucun lien
-# avec le site d'Igor. Dans l'autre sens, le service d'Igor (service.nix) ne voit ni sa prise, ni ses connexions, ni vos
-# clés, ni la liste des machines. Seule la surcouche parle aux deux : la prise vérifie quel programme l'appelle.
+# Il ouvre de vrais terminaux (ssh, tmux), liste et copie des fichiers par SFTP. On les voit dans la fenêtre « Homelab »
+# (`igor-fenetre homelab`, Super + Maj + Entrée). Il n'a aucun lien avec le site d'Igor. Dans l'autre sens, le service d'Igor (service.nix) ne voit ni sa prise, ni ses connexions, ni vos
+# clés, ni la liste des machines. Seule cette fenêtre parle aux deux : la prise vérifie quel programme l'appelle.
 #
 # CE N'EST PAS UNE CLOISON : l'onglet « Local » est un terminal ordinaire, avec tous les droits de votre compte ; le
 # service n'est donc pas enfermé. Un programme hostile qui tourne déjà sous votre compte n'a pas besoin de lui : vos clés
@@ -12,7 +12,7 @@
 { config, lib, pkgs, ... }:
 
 let
-  inherit (lib) mkOption mkEnableOption types;
+  inherit (lib) mkOption types;
   cfg = config.igor.poste;
   machine = types.submodule {
     options = {
@@ -24,6 +24,18 @@ let
       genre = mkOption { type = types.enum [ "linux" "freebsd" ]; default = "linux"; description = "`freebsd` pour OPNsense."; };
       cle = mkOption { type = types.nullOr (types.strMatching "(~|/)[A-Za-z0-9_./@+-]{1,200}"); default = null; example = "~/.ssh/id_ed25519"; description = "Le CHEMIN de la clé à présenter (jamais son contenu). `null` : celles que ssh essaie d'ordinaire."; };
       cleHote = mkOption { type = types.nullOr (types.strMatching "(ssh|ecdsa|sk)-[A-Za-z0-9@.-]+ [A-Za-z0-9+/=]+"); default = null; example = "ssh-ed25519 AAAA…"; description = "La clé PUBLIQUE de la machine (/etc/ssh/ssh_host_ed25519_key.pub). Donnée ici, aucune empreinte n'est à accepter à l'écran."; };
+      web = mkOption {
+        type = types.nullOr (types.submodule {
+          options = {
+            port = mkOption { type = types.port; example = 8006; description = "Le port de sa page web."; };
+            https = mkOption { type = types.bool; default = true; description = "`false` : sans chiffrement."; };
+          };
+        });
+        default = null;
+        example = { port = 8006; };
+        description = "Sa page web, que « Interface web » ouvre dans votre navigateur.";
+      };
+      igor = mkOption { type = types.nullOr (types.strMatching "[A-Za-z0-9_.:-]{1,64}"); default = null; description = "L'identifiant de cette machine chez Igor, s'il ne la reconnaît pas à son nom ou à son adresse."; };
       editeur = mkOption { type = types.nullOr (types.strMatching "[a-z][a-z0-9-]{0,19}"); default = null; example = "vim"; description = "L'éditeur ouvert par « Modifier » (sinon nano ; `ee` sous FreeBSD)."; };
       suivi = mkOption { type = types.nullOr types.bool; default = null; description = "Poser le suivi de `cd` en se connectant (bash ; rien n'est écrit sur la machine). `null` : oui sous Linux, non sous FreeBSD."; };
     };
@@ -43,7 +55,12 @@ let
 in
 {
   options.igor.poste = {
-    enable = mkEnableOption "le terminal des machines de la maison (igor-poste)";
+    enable = mkOption {
+      type = types.bool;
+      default = config.igor.bureau.enable;
+      defaultText = lib.literalExpression "config.igor.bureau.enable";
+      description = "Les terminaux des machines de la maison, dans la fenêtre « Homelab » (igor-poste). `false` : la fenêtre reste, sans terminal.";
+    };
     machines = mkOption {
       type = types.listOf machine;
       default = [ ];
@@ -55,9 +72,9 @@ in
     commande = mkOption {
       internal = true;
       type = types.package;
-      description = "igor-poste service | terminal, avec ses outils.";
+      description = "igor-poste service, avec ses outils.";
       default = pkgs.writeShellScriptBin "igor-poste" ''
-        export PATH='${lib.makeBinPath [ pkgs.tmux pkgs.openssh pkgs.foot pkgs.wl-clipboard pkgs.zenity pkgs.coreutils pkgs.bashInteractive ]}'":$PATH"
+        export PATH='${lib.makeBinPath [ pkgs.tmux pkgs.openssh pkgs.wl-clipboard pkgs.xdg-utils pkgs.zenity pkgs.coreutils pkgs.bashInteractive ]}'":$PATH"
         exec ${pkgs.python3}/bin/python3 -I -c 'import sys; sys.path.insert(0, "${code}"); from igor_poste.__main__ import main; sys.exit(main())' "$@"
       '';
     };
@@ -91,8 +108,9 @@ in
         LimitCORE = 0;
         Environment = [
           "IGOR_POSTE_MACHINES=${liste}"
-          # Le seul programme que la prise écoute : la surcouche (celle que lance outils.nix).
-          "IGOR_POSTE_SURCOUCHE=${pkgs.quickshell}"
+          # Le seul programme que la prise écoute : l'interprète de la fenêtre « Homelab » (celui de fenetre.nix, tel que
+          # le noyau le voit une fois l'enveloppe « withPackages » passée), lancé sur « -m igor_fenetre homelab ».
+          "IGOR_POSTE_FENETRE=${pkgs.python3.interpreter}"
         ] ++ lib.optional (agent != null) "SSH_AUTH_SOCK=${agent}";
       };
     };

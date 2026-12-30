@@ -1,3 +1,17 @@
+## 0.131.0 — Homelab du PC : le terminal s'ouvre, dans la page
+
+Le cœur d'Igor, l'intégration Home Assistant et le bureau du PC : mettez les trois à jour, puis fermez et rouvrez votre session.
+
+- **Le bouton Terminal ne faisait rien** : le service des terminaux était éteint d'office, et rien ne le disait. Il est maintenant actif avec le bureau. S'il ne peut pas s'ouvrir, la page dit pourquoi et quoi faire.
+- **Homelab a sa fenêtre**, comme Explorer. Le terminal est dans la page, avec les fichiers du dossier en dessous et l'état de la machine à droite. Il se divise, passe en plein écran (F11), et s'ouvre en volet depuis la fiche d'une machine sans quitter ce que vous regardiez. Fermer la fenêtre n'arrête pas vos terminaux.
+- **Toute la page est redessinée** : Réseau avec ses liens et ses débits, serveurs, stockage, dernière sauvegarde, processeur sur une heure, conteneurs, DNS, règles. Les blocs 3D restent accessibles par un petit bouton.
+- **Une page Configuration** (l'engrenage) : vos machines, leur adresse, leur compte et leur clé. Celles qu'Igor connaît déjà se proposent, il reste à vérifier le compte. « Vérifier la connexion » dit à quelle étape cela bloque : adresse, port, empreinte ou clé.
+- **Igor n'a toujours aucun accès à vos machines** : il propose une commande, elle ne part que lorsque vous appuyez sur Entrée.
+- **Ce qui change** : l'espace « Terminal » du bureau disparaît. Super + Maj + Entrée ouvre Homelab sur le terminal. Pour vous passer du terminal : `igor.poste.enable = false;`.
+- **À activer dans Home Assistant pour tout voir** : pour chaque machine Proxmox, « Réseau descendant » et « Réseau montant » ; pour chaque stockage, l'espace total et l'espace utilisé ; « Last backup », « Backup status » et « Backup duration » ; pour OPNsense, le délai des sorties et les interrupteurs des services à relancer ; pour le trafic du mois, le greffon vnStat. Ce qui manque est masqué ou laissé vide, la page marche sans.
+- **Ce que Home Assistant ne donne pas** : le partage du stockage entre machines et sauvegardes (il est montré volume par volume) et le détail des requêtes DNS par heure. La mise à jour d'OPNsense se lance depuis OPNsense.
+- **Ce qui est essayé, et ce qui ne l'est pas** : les pages face à une maison inventée ; la vraie fenêtre et son terminal, avec une vraie connexion SSH, sur un bureau d'essai. Pas encore : vos vraies machines, votre Hyprland et votre carte graphique, OPNsense par SSH, une clé protégée par une phrase secrète.
+
 ## 0.130.0 — Musique : ouvrir une playlist, et ce que vous avez écouté
 
 Cette version prépare la nouvelle page Musique de l'autoradio et du téléphone, qui vient avec la prochaine version de l'application. Mettez Igor à jour d'abord : sans lui, la page marche, mais une playlist se lance sans montrer ses titres et « Écoutés récemment » n'apparaît pas.

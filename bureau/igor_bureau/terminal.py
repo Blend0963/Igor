@@ -1,11 +1,11 @@
-"""Igor à côté du terminal (surcouche, vue « Terminal ») : une question, des procédures, un instantané. RIEN D'AUTRE.
+"""Igor à côté du terminal (fenêtre Homelab, commande `homelab_aide`, pages/homelab.py) : une question, des procédures, un instantané. RIEN D'AUTRE.
 
-    {"commande":"terminal","quoi":"aide","question","machine","systeme"?,"sorties":[{"commande","texte"}],"fil":[{"de":"moi|igor","texte"}]}
+    {"commande":"homelab_aide","quoi":"aide","question","machine","systeme"?,"sorties":[{"commande","texte"}],"fil":[{"de":"moi|igor","texte"}]}
         -> {"ok":true,"texte","etapes":[{"commande","modifie":bool}]}                    (8 étapes au plus)
-    {"commande":"terminal","quoi":"procedures"}                      -> {"ok":true,"procedures":[{"id","nom","etapes":[…]}]}
-    {"commande":"terminal","quoi":"procedure_ajouter","nom","etapes":["…"]}   -> {"ok":true}
-    {"commande":"terminal","quoi":"procedure_retirer","id"}          -> {"ok":true}
-    {"commande":"terminal","quoi":"instantane","machine"}            -> {"ok":true}  (« sans_instantane » : cette machine n'en propose pas)
+    {"commande":"homelab_aide","quoi":"procedures"}                      -> {"ok":true,"procedures":[{"id","nom","etapes":[…]}]}
+    {"commande":"homelab_aide","quoi":"procedure_ajouter","nom","etapes":["…"]}   -> {"ok":true}
+    {"commande":"homelab_aide","quoi":"procedure_retirer","id"}          -> {"ok":true}
+    {"commande":"homelab_aide","quoi":"instantane","machine"}            -> {"ok":true}  (« sans_instantane » : cette machine n'en propose pas)
 
 Ce service n'a AUCUN accès aux machines : ni clé, ni connexion, ni la prise du poste (igor_poste, un autre service, que
 son enfermement lui cache). Il porte au site le texte que la personne a vu et envoyé, et rend des commandes à relire.
@@ -14,7 +14,6 @@ marque « modifie: false » du site, une étape est réputée modifier. Mêmes g
 import re
 import unicodedata
 
-from .pages import Pages
 from .pages.commun import Refus, arguments, elements, liste, motif, parmi, texte
 from .pages.homelab import BASE, REF
 from .texte import texte_net
@@ -26,13 +25,6 @@ INSTANTANE = "Créer un instantané"
 NOM = re.compile(r"\A[a-z0-9][a-z0-9-]{0,39}\Z")
 PROCEDURE = re.compile(r"\Ap_[0-9a-f]{12}\Z")
 _CACHES = re.compile("[\u00ad\u200b-\u200d\u2060-\u2064\ufeff\ufffd]")
-
-
-class PagesDuPoste(Pages):
-    """Les pages, avec ce qu'elles ne peuvent faire que par le service : demander le terminal d'une machine (pages/homelab.py)."""
-
-    def ouvrir_terminal(self, nom: str) -> dict:
-        return self.bureau.ouvrir_terminal(nom)
 
 
 def _ligne(maxi: int, vide: bool = False):
@@ -124,10 +116,3 @@ def _instantane(p, requete, ecrire):
 
 PARTIES = {"aide": _aide, "procedures": _procedures, "procedure_ajouter": _ajouter, "procedure_retirer": _retirer, "instantane": _instantane}
 
-
-def commander(pages, requete: dict, ecrire) -> dict:
-    quoi = requete.get("quoi")
-    partie = PARTIES.get(quoi) if isinstance(quoi, str) else None
-    if partie is None:
-        return {"ok": False, "erreur": "requete_invalide"}
-    return pages.garder(partie, {k: v for k, v in requete.items() if k not in ("commande", "quoi")}, ecrire)

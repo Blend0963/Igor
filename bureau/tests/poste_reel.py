@@ -2,10 +2,14 @@
 
 Tout vit dans un dossier jetable. Quand l'essai tourne en root, les comptes (`/etc/passwd`) sont remplacés le temps de
 l'essai dans un espace de montage à part (`unshare -m`) : ni le dossier personnel, ni le known_hosts de la machine d'essai
-ne sont touchés."""
+ne sont touchés.
+
+La prise n'écoute que la fenêtre Homelab (programme ET ligne de commande) : l'essai passe donc par un vrai processus
+`python -m igor_fenetre homelab`, un relais (RELAIS) qui recopie les demandes et le terminal qui les accompagne."""
 import json
 import os
 import pathlib
+import re
 import shutil
 import signal
 import socket
@@ -15,6 +19,45 @@ import time
 
 BUREAU = pathlib.Path(__file__).resolve().parent.parent
 OUTILS = ("sshd", "ssh", "ssh-keygen", "ssh-keyscan", "tmux", "bash")
+
+
+RELAIS = """import os, socket, sys, threading
+ici, vers = os.environ["RELAIS"], os.environ["PRISE"]
+s = socket.socket(socket.AF_UNIX); s.bind(ici); s.listen(16)
+def servir(c):
+    try:
+        brut, fds, _, _ = socket.recv_fds(c, 65536, 1)
+        v = socket.socket(socket.AF_UNIX); v.connect(vers)
+        socket.send_fds(v, [brut], fds)
+        for fd in fds: os.close(fd)
+        def monter():
+            try:
+                while c.recv(1): pass
+            except OSError: pass
+            try: v.shutdown(socket.SHUT_RDWR)
+            except OSError: pass
+        threading.Thread(target=monter, daemon=True).start()
+        while b := v.recv(65536): c.sendall(b)
+    except OSError: pass
+    try: c.shutdown(socket.SHUT_RDWR)
+    except OSError: pass
+    c.close()
+while True: threading.Thread(target=servir, args=(s.accept()[0],), daemon=True).start()
+"""
+
+
+def relais(base: pathlib.Path, prise: pathlib.Path, *mots):
+    """Un programme que la prise prend pour la fenêtre Homelab ; rend (processus, sa prise à lui)."""
+    paquet = base / "relais" / "igor_fenetre"
+    if not paquet.exists():
+        paquet.mkdir(parents=True)
+        (paquet / "__init__.py").write_text("")
+        (paquet / "__main__.py").write_text(RELAIS)
+    ici = base / f"r{len(list(base.glob('r*')))}"
+    env = {**os.environ, "PYTHONPATH": str(paquet.parent), "RELAIS": str(ici), "PRISE": str(prise)}
+    p = subprocess.Popen([sys.executable, "-m", "igor_fenetre", *(mots or ("homelab",))], env=env, stdin=subprocess.DEVNULL)
+    attendre(ici.exists, quoi="le relais")
+    return p, ici
 
 
 def possible() -> bool:
@@ -39,6 +82,29 @@ def port_libre() -> int:
         return s.getsockname()[1]
 
 
+def _ipv6() -> bool:
+    try:
+        with socket.socket(socket.AF_INET6) as s:
+            s.bind(("::1", 0))
+            return True
+    except OSError:
+        return False
+
+
+IPV6 = _ipv6()
+
+
+def _sans_bouderie() -> str:
+    """Depuis 9.8, sshd ferme sa porte à qui échoue plusieurs fois : ces essais échouent exprès."""
+    if shutil.which("ssh") is None:
+        return ""
+    v = re.search(r"OpenSSH_(\d+)\.(\d+)", subprocess.run(["ssh", "-V"], capture_output=True, text=True).stderr)
+    return "PerSourcePenalties no\n" if v and (int(v[1]), int(v[2])) >= (9, 8) else ""
+
+
+SANS_BOUDERIE = _sans_bouderie()
+
+
 class Banc:
     def __init__(self, base: pathlib.Path, shell: str = "bash"):
         self.base, self.port = base, port_libre()
@@ -50,8 +116,8 @@ class Banc:
         subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "essai", "-f", str(self.pc / ".ssh/id_ed25519")], check=True)
         self.cle_admise(True)
         (base / "sshd.conf").write_text(
-            f"Port {self.port}\nListenAddress 127.0.0.1\nHostKey {base}/hote\nPidFile none\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n"
-            f"PermitRootLogin yes\nStrictModes no\nAuthorizedKeysFile {self.serveur}/.ssh/authorized_keys\nSubsystem sftp internal-sftp\nSetEnv LANG=C.UTF-8\nMaxSessions 20\n")
+            f"Port {self.port}\nListenAddress 127.0.0.1\n{'ListenAddress ::1' if IPV6 else ''}\nHostKey {base}/hote\nPidFile none\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n"
+            f"PermitRootLogin yes\nStrictModes no\nAuthorizedKeysFile {self.serveur}/.ssh/authorized_keys\nSubsystem sftp internal-sftp\nSetEnv LANG=C.UTF-8\nMaxSessions 20\n" + SANS_BOUDERIE)
         self.compte = "root" if os.getuid() == 0 else subprocess.run(["id", "-un"], capture_output=True, text=True).stdout.strip()
         self.sshd = None
         self.allumer()
@@ -83,17 +149,17 @@ class Banc:
         _tuer(self.sshd)
 
     def lancer(self, machines=None) -> None:
-        env = {"XDG_RUNTIME_DIR": str(self.execution), "IGOR_POSTE_SURCOUCHE": os.path.realpath(sys.executable), "PYTHONPATH": str(BUREAU), "XDG_CONFIG_HOME": str(self.pc / ".config")}
+        env = {"XDG_RUNTIME_DIR": str(self.execution), "IGOR_POSTE_FENETRE": os.path.realpath(sys.executable), "PYTHONPATH": str(BUREAU), "XDG_CONFIG_HOME": str(self.pc / ".config")}
         env["SSH_AUTH_SOCK"] = ""
         if machines is not None:
             (self.base / "machines.json").write_text(json.dumps(machines))
             env["IGOR_POSTE_MACHINES"] = str(self.base / "machines.json")
         self.service = self._comptes(self.pc, shutil.which("bash"), [sys.executable, "-m", "igor_poste", "service"], env)
-        attendre(lambda: self.prise.exists() and self.dire("etat_inconnu") is not None, quoi="le service")
-
-    @property
-    def prise(self) -> pathlib.Path:
-        return self.execution / "igor-poste/prise"
+        vraie = self.execution / "igor-poste/fenetre/prise"
+        attendre(vraie.exists, quoi="la prise")
+        p, self.prise = relais(self.base, vraie)
+        self._processus.append(p)
+        attendre(lambda: self.dire("etat_inconnu") is not None, quoi="le service")
 
     def machine(self, nom="serveur-1", **plus) -> dict:
         return {"nom": nom, "adresse": "localhost", "utilisateur": self.compte, "port": self.port, **plus}

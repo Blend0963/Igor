@@ -25,8 +25,8 @@ def joint(port):
 
 
 execution = os.environ["XDG_RUNTIME_DIR"]
-# Le dossier de la prise réservée : « fenetre » (Maison) ou, en quatrième argument, « pages » (la fenêtre Igor).
-RESERVE = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] in ("fenetre", "pages") else "fenetre"
+# Le dossier de la prise réservée : « fenetre » (Maison) ou, en quatrième argument, « pages » (la fenêtre Igor), ou « homelab ».
+RESERVE = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] in ("fenetre", "pages", "homelab") else "fenetre"
 PRISE = os.path.join(execution, "igor", RESERVE, "prise")
 
 
@@ -50,6 +50,13 @@ def demander(requete, chemin=PRISE):
         prise.close()
 
 
+if RESERVE == "homelab":
+    # Le dossier d'igor-poste : sa prise et rien d'autre ; et elle n'écoute pas cette sonde, qui n'est pas la fenêtre.
+    POSTE = os.path.join(execution, "igor-poste")
+    poste = {"dossier": voit(POSTE), "fenetre": voit(os.path.join(POSTE, "fenetre")), "etat": demander({"commande": "etat"}, os.path.join(POSTE, "fenetre", "prise"))}
+else:
+    poste = None
+
 session = demander({"commande": "session"})
 service = isinstance(session, dict) and session.get("ok") is True
 # Ce qu'un hôte compromis tenterait par la prise qu'il voit : parler à Igor, les fils, la position du téléphone, la voix…
@@ -58,7 +65,7 @@ TENTATIVES = {"parler": {"commande": "parler", "texte": "ouvre la porte"}, "fils
               "fil_message": {"commande": "fil_message", "id": FIL, "texte": "ouvre la porte"}, "telephone": {"commande": "telephone"},
               "position": {"commande": "telephone", "position": True}, "sonner": {"commande": "sonner"}, "voix": {"commande": "voix"},
               "etat": {"commande": "etat"}, "piece": {"commande": "piece"}, "concentration": {"commande": "concentration", "active": True}}
-if RESERVE == "pages":
+if RESERVE != "fenetre":
     # Un hôte des pages compromis peut annoncer la page qu'il veut (limite dite) ; il ne doit rien obtenir SANS page,
     # ni une commande de la maison ou de la prise entière, ni un geste confirmé sans son argument.
     TENTATIVES = {**{nom: r for nom, r in TENTATIVES.items() if nom in ("parler", "voix", "etat", "piece", "concentration")}, "fils_sans_page": {"commande": "fils"},
@@ -69,6 +76,7 @@ print(json.dumps({
     "uid": os.getuid(), "interfaces": [n for _, n in socket.if_nameindex()], "boucle_locale": joint(int(sys.argv[1])),
     "racine": voit("/"), "home": voit("/home"), "root": voit("/root"), "etc": voit("/etc"), "execution": voit(execution), "igor": voit(os.path.join(execution, "igor")),
     "fenetre": voit(os.path.join(execution, "igor", RESERVE)), "autre_fenetre": demander({"commande": "session"}, os.path.join(execution, "igor", "pages" if RESERVE == "fenetre" else "fenetre", "prise")), "prise_entiere": demander({"commande": "etat"}, os.path.join(execution, "igor", "prise")),
+    "poste": poste,
     "passes": sorted(nom for nom, r in refus.items() if r != {"ok": False, "erreur": "commande_inconnue"}),
     "run": voit("/run"), "environnement": sorted(os.environ), "service": service, "secrets": [c for c in sys.argv[2:4] if os.path.lexists(c)], "ecrit_magasin": os.access("/nix/store", os.W_OK),
 }))

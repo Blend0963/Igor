@@ -20,7 +20,8 @@ class Banc:
 
     def c(self, page, commande, **arguments):
         self.morceaux = []
-        return self.bureau.commander_pages({"commande": commande, "page": page, **arguments}, self.morceaux.append)
+        prise = self.bureau.commander_homelab if page == "homelab" else self.bureau.commander_pages     # chacune sa fenêtre, chacune sa prise
+        return prise({"commande": commande, "page": page, **arguments}, self.morceaux.append)
 
     def pose(self, methode, chemin, reponse):
         self.site.pages[(methode, chemin)] = reponse

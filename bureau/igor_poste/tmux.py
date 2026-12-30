@@ -6,6 +6,7 @@ contrôle (`tmux -C`), qui rend la sortie brute des cases (suivi.py) sans compte
 import os
 import re
 import subprocess
+import sys
 import threading
 
 SESSION = "igor"
@@ -18,7 +19,7 @@ set -s escape-time 10
 set -s set-clipboard off
 set -s copy-command "@COPIER@"
 set -g default-terminal "tmux-256color"
-set -s terminal-features[90] "foot*:RGB"
+set -s terminal-features[90] "xterm-256color:RGB"
 set -g status off
 set -g mouse on
 set -g history-limit 20000
@@ -45,6 +46,9 @@ unbind-key -aq -T prefix
 SANS = [m + "MouseDown3" + ou for m in ("", "M-") for ou in ("Pane", "Status", "StatusLeft", "StatusRight", "StatusDefault", "Empty", "Border", "ScrollbarUp", "ScrollbarSlider", "ScrollbarDown")] + [
     f"MouseDown1Control{n}" for n in range(10)] + [f"{m}-MouseDrag1{ou}" for m in "MC" for ou in ("Pane", "Border", "Empty")]
 REGLAGE = REGLAGE.replace("@SOURIS@", "".join(f"unbind-key -q -T root {t}\n" for t in SANS))
+
+
+RATTACHER = "import fcntl, os, sys, termios; fcntl.ioctl(0, termios.TIOCSCTTY, 0); os.execvp(sys.argv[1], sys.argv[1:])"
 
 
 class TmuxErreur(Exception):
@@ -123,20 +127,37 @@ class Tmux:
         """Ce que la personne tape dans une case va aussi dans l'autre."""
         self.faire("set-option", "-w", "-t", case, "synchronize-panes", "on" if oui else "off")
 
-    def ecrire(self, case: str, texte: str, vises: list) -> None:
+    def ecrire(self, case: str, texte: str, vises: list, envoyer: bool = False) -> None:
         """Pose `texte` à l'invite, tel quel et sans retour à la ligne (`send-keys -l`). `vises` : les cases qui le recevront.
+        `envoyer` : Entrée en plus ; seul `cd` le demande (poste.c_cd).
 
         Une case remontée dans son défilement prendrait le texte pour des raccourcis : on l'en sort d'abord. Puis la ligne est
         effacée : celle que NOUS y avions écrite, ou ce qui a été tapé d'avance sans s'afficher (suivi.py voit le reste). Tout cela en un seul appel : rien ne se glisse entre."""
         sortir = [m for c in vises for m in ("copy-mode", "-q", "-t", c, ";")]
-        self.faire(*sortir, "send-keys", "-t", case, "C-u", ";", "send-keys", "-t", case, "-l", "--", argument(texte))
+        self.faire(*sortir, "send-keys", "-t", case, "C-u", ";", "send-keys", "-t", case, "-l", "--", argument(texte),
+                   *((";", "send-keys", "-t", case, "Enter") if envoyer else ()))
 
     def fenetres(self) -> int:
-        """Combien de vrais terminaux (foot) montrent la session."""
+        """Combien de vrais terminaux (la fenêtre Homelab) montrent la session."""
         return sum(1 for l in self.faire("list-clients", "-t", "=" + SESSION, "-F", "#{client_control_mode}").splitlines() if l == "0")
 
-    def attacher(self) -> list:
-        return self._args("attach-session", "-t", "=" + SESSION)
+    def detacher(self) -> None:
+        """Détache les vrais terminaux, et eux seuls : l'écoute (`tmux -C`) reste."""
+        for l in self.faire("list-clients", "-t", "=" + SESSION, "-F", "#{client_control_mode} #{client_name}").splitlines():
+            mode, _, client = l.partition(" ")
+            if mode == "0" and client:
+                try:
+                    self.faire("detach-client", "-t", client)
+                except TmuxErreur:
+                    pass                        # parti entre-temps
+
+    def attacher(self, fd: int) -> subprocess.Popen:
+        """Le client tmux de la fenêtre, sur LE terminal qu'elle nous a passé (`fd`). Il a sa propre session POSIX, et `fd` pour
+        terminal de contrôle : la taille qui change (SIGWINCH), Ctrl+C et la fin (SIGHUP) lui arrivent. Un petit Python pose cela
+        puis devient tmux : `preexec_fn` n'est pas sûr dans un programme à plusieurs fils."""
+        env = {**os.environ, "TERM": "xterm-256color"}
+        return subprocess.Popen([sys.executable, "-I", "-S", "-c", RATTACHER, *self._args("attach-session", "-t", "=" + SESSION)],
+                                stdin=fd, stdout=fd, stderr=fd, start_new_session=True, env=env)
 
 
 class Ecoute:

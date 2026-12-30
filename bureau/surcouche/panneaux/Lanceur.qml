@@ -3,7 +3,6 @@ import Quickshell
 import qs
 import qs.composants
 import qs.services
-import "../services/poste.js" as Terminal
 import "../services/menu.js" as Regles
 
 // Le lanceur (croquis 226, planche 5). Vide, il montre six catégories ; chacune a sa page (« ‹ Maison ») et son champ.
@@ -58,7 +57,7 @@ Panneau {
     function lFil(f) { return { cle: "t:" + f.id, genre: "fil", objet: f, nom: f.titre, etat: Systeme.ilYACourt(f.maj), picto: "bulle", chevron: true }; }
     function lPage(p) { return { cle: "p:" + p.nom, genre: "page", objet: p, nom: p.libelle, picto: pictosPages[p.nom] || "pages", chevron: true }; }
     readonly property var lFenetre: ({ cle: "fenetre", genre: "fenetre", objet: null, nom: "Maison", etat: "Ouvrir la page", picto: "maison", chevron: true })
-    readonly property bool terminal: partout && Poste.la && Terminal.repond(texte)
+    readonly property bool terminal: partout && Fenetre.repondTerminal(texte)
     readonly property var lTerminal: ({ cle: "terminal", genre: "terminal", objet: null, nom: "Terminal", etat: "Machines du réseau", picto: "terminal", chevron: true })
     readonly property var lExplorer: ({ cle: "explorer", genre: "explorer", objet: null, nom: "Explorer", etat: "Ouvrir la carte", picto: "lieu", chevron: true })
     readonly property var sections: {
@@ -88,7 +87,7 @@ Panneau {
         } else if (page === "applis") {
             var f = Applis.frequentes;
             // Les pages d'Igor d'abord, Explorer avec elles : on ne les cherche pas sous toutes les applications.
-            if (Fenetre.presente || Fenetre.carte || Poste.la) liste("Igor", (Fenetre.presente ? [lFenetre] : []).concat(Fenetre.carte ? [lExplorer] : [], Poste.la ? [lTerminal] : [], Fenetre.presente ? Fenetre.toutesPages.filter(p => p.nom !== "reglages").map(lPage) : []), "grille");
+            if (Fenetre.presente || Fenetre.carte) liste("Igor", (Fenetre.presente ? [lFenetre] : []).concat(Fenetre.carte ? [lExplorer] : [], Fenetre.presente ? [lTerminal] : [], Fenetre.presente ? Fenetre.toutesPages.filter(p => p.nom !== "reglages").map(lPage) : []), "grille");
             liste("Fréquentes", f.map(a => lAppli(a, "u:")), "grille");
             liste(f.length > 0 ? "Toutes" : "", Applis.toutes.map(a => lAppli(a, "a:")), "grille");
         } else if (page === "maison") {
@@ -172,7 +171,7 @@ Panneau {
         else if (l.genre === "reglage") Reglages.ouvrir(l.objet.id);
         else if (l.genre === "machine") { Bureau.fermer(); Machines.ouvrir(l.objet.id); }
         else if (l.genre === "fenetre") { Bureau.fermer(); Fenetre.ouvrir(0); }
-        else if (l.genre === "terminal") { Bureau.fermer(); Poste.montrer(); }
+        else if (l.genre === "terminal") { Bureau.fermer(); Fenetre.terminal(); }
         else if (l.genre === "explorer") { Bureau.fermer(); Fenetre.explorer(); }
         else if (l.genre === "page") { Bureau.fermer(); Fenetre.pages(l.objet.nom, null); }
         else if (l.genre === "maison" && arrivee.running) return;

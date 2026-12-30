@@ -1,5 +1,5 @@
 """D'où viennent les machines : la configuration NixOS (`igor.poste.machines`, fixe) et `~/.config/igor/poste/machines.json`,
-que seul le formulaire de la surcouche écrit : prise.py n'écoute qu'elle, et le service d'Igor ne voit pas ce dossier
+que seul le formulaire de la fenêtre Homelab écrit : prise.py n'écoute qu'elle, et le service d'Igor ne voit pas ce dossier
 (nixos/service.nix). À nom égal, NixOS l'emporte.
 
 Le fichier (0600, dossier 0700) est relu avec les mêmes règles qu'à l'écriture : une main étrangère qui y mettrait une option
@@ -11,14 +11,20 @@ import stat
 from . import machines
 from .machines import LOCAL, ListeFausse, Machine
 
-CHAMPS = {"nom", "adresse", "utilisateur", "port", "genre"}          # ce que le formulaire demande
+CHAMPS = {"nom", "titre", "adresse", "utilisateur", "port", "genre", "cle", "web", "igor"}          # ce que le formulaire demande
 TAILLE_MAX = 256 * 1024
+
+
+def dite(m: Machine) -> dict:
+    """La machine telle qu'elle s'écrit et se montre : ce qui n'est pas renseigné n'y est pas."""
+    plus = {"titre": m.titre or None, "cle": m.cle, "web": {"port": m.web[0], "https": m.web[1]} if m.web else None, "igor": m.igor}
+    return {"nom": m.nom, "adresse": m.adresse, "utilisateur": m.utilisateur, "port": m.port, "genre": m.genre, **{k: v for k, v in plus.items() if v is not None}}
 
 
 class Annuaire:
     def __init__(self, nixos: str | None, fichier: str):
         self._fichier = fichier
-        self.erreurs = []                       # "nixos", "fichier" : une liste illisible, dite dans la surcouche
+        self.erreurs = []                       # "nixos", "fichier" : une liste illisible, dite à l'écran
         self._fixes, self._ajoutees = {}, {}
         if nixos:
             try:
@@ -52,11 +58,14 @@ class Annuaire:
             raise ListeFausse("machine_fixe" if isinstance(nom, str) and nom in self._fixes else "machine_inconnue")
 
     def ecrire(self, saisie, ancien: str | None = None) -> Machine:
-        """Ajoute, ou remplace `ancien`. `ListeFausse` porte un code court."""
+        """Ajoute, ou remplace `ancien`. Sans `nom` : celui qu'elle avait, ou un nom fait de son titre. `ListeFausse` porte un code court."""
         if "fichier" in self.erreurs:
             raise ListeFausse("liste_illisible")
         if ancien is not None:
             self._modifiable(ancien)
+        if isinstance(saisie, dict) and saisie.get("nom") is None:
+            titre = saisie.get("titre")
+            saisie = {**saisie, "nom": ancien or machines.nom_de(titre if isinstance(titre, str) else "", self.toutes())}
         try:
             m = machines.une(saisie, CHAMPS, fixe=False)
         except ListeFausse:
@@ -77,7 +86,7 @@ class Annuaire:
         self._poser({n: a for n, a in self._ajoutees.items() if n != nom})
 
     def _poser(self, neuves: dict) -> None:
-        texte = json.dumps([{"nom": m.nom, "adresse": m.adresse, "utilisateur": m.utilisateur, "port": m.port, "genre": m.genre} for m in neuves.values()], ensure_ascii=False, indent=1) + "\n"
+        texte = json.dumps([dite(m) for m in neuves.values()], ensure_ascii=False, indent=1) + "\n"
         dossier = os.path.dirname(self._fichier)
         provisoire = os.path.join(dossier, f".machines-{os.urandom(6).hex()}")
         try:

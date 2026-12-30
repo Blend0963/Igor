@@ -20,7 +20,8 @@ from test_fenetre_pont import FauxService  # noqa: E402
 
 FIL = "11111111-1111-4111-8111-111111111111"
 DOSSIER = FENETRE / "page" / "pages"
-TABLE = table.lire(str(DOSSIER))
+DEUX = [table.lire(str(DOSSIER)), table.lire(str(DOSSIER), "homelab")]       # la fenêtre des pages, celle de Homelab
+TABLE = table.Table(DEUX[0].entrees, *({**DEUX[0][i], **DEUX[1][i]} for i in (1, 2, 3)))      # toutes les pages, quelle que soit leur fenêtre
 
 
 def test_la_table_est_fermee_et_c_est_celle_du_service():
@@ -28,9 +29,10 @@ def test_la_table_est_fermee_et_c_est_celle_du_service():
     pages = [p for p in brut if "document" in p]
     assert {p["nom"]: tuple(p["commandes"]) for p in pages} == PAGES
     for p in brut:
-        assert set(p) - {"fichiers"} in ({"nom", "libelle", "titre", "rang", "groupe", "document", "commandes"}, {"nom", "libelle", "titre", "rang", "groupe", "renvoi"})
+        assert set(p) - {"fichiers", "fenetre"} in ({"nom", "libelle", "titre", "rang", "groupe", "document", "commandes"}, {"nom", "libelle", "titre", "rang", "groupe", "renvoi"})
         assert re.fullmatch(r"[a-z]{3,12}", p["nom"]) and p["groupe"] in ("Maison", "Dehors", "Igor", "Vous", "Système")
     assert [p["nom"] for p in brut if "renvoi" in p] == ["maison", "explorer", "parler"]
+    assert {p["nom"]: p["fenetre"] for p in brut if "fenetre" in p} == {"homelab": "homelab"}
     # La colonne : l'ordre et les noms du croquis 226. « Parler » (rang 0) n'y est pas.
     assert [p["titre"] for p in sorted(brut, key=lambda p: p["rang"]) if p["rang"]] == ["Maison", "Explorer", "Téléphone", "Conversations", "Agenda", "Notes", "Rappels", "Bourse", "Actualités", "Mémoire", "Coûts", "Homelab", "Réglages"]
     assert [p["nom"] for p in brut if p["rang"] == 0] == ["parler"]
@@ -64,7 +66,7 @@ def test_une_page_sans_titre_ou_sans_rang_arrete_le_demarrage(tmp_path, champ, v
         table.lire(str(tmp_path))
 
 
-@pytest.mark.parametrize("pieces", ["homelab.css", ["../x.js"], ["fils-x.js"], ["homelab.js"], ["homelab-x.html"], ["homelab-blocs.js", "homelab-blocs.js"], ["homelab-A.js"], [3], ["homelab-ab.js"] * 13])
+@pytest.mark.parametrize("pieces", ["homelab.css", ["../x.js"], ["fils-x.js"], ["homelab.js"], ["homelab-x.html"], ["homelab-blocs.js", "homelab-blocs.js"], ["homelab-A.js"], [3], ["homelab-ab.js"] * 2, ["homelab-" + "abc" + c + ".js" for c in "abcdefghijklmnopqrstuvwxy"]])
 def test_un_morceau_de_page_ne_sert_que_les_fichiers_de_sa_page(tmp_path, pieces):
     brut = json.loads((DOSSIER / "pages.json").read_text(encoding="utf-8"))
     next(p for p in brut if p["nom"] == "homelab")["fichiers"] = pieces
@@ -82,7 +84,7 @@ def test_les_morceaux_de_homelab_sont_tous_la_et_tous_charges():
 
 
 def test_la_ligne_de_commande():
-    lire = lambda *a: arguments.lire_tout(list(a), TABLE.documents.values())  # noqa: E731
+    lire = lambda *a: arguments.lire_tout(list(a), DEUX[0].documents.values())  # noqa: E731
     assert lire("maison") == ("maison", None) and lire("maison", "--piece", "3") == ("maison", 3)
     assert lire("pages") == ("pages", None, None)
     assert lire("pages", "--page", "memoire") == ("pages", "memoire", None)
@@ -126,7 +128,7 @@ def test_le_pont_ne_relaie_que_les_commandes_du_document_charge(tmp_path):
     ("fils.html", {"commande": "fil_regler", "id": FIL, "epingle": "oui"}), ("notes.html", {"commande": "note_ecrire", "id": "n", "corps": "x", "base": "4"}),
     ("notes.html", {"commande": "note_regler", "id": "n", "igor": "ajout"}), ("rappels.html", {"commande": "rappel_creer", "texte": "x", "quand": "demain"}),
     ("couts.html", {"commande": "couts_alerte", "eur": "15"}), ("homelab.html", {"commande": "homelab_agir", "ref": "c_000000000000", "confirme": "x"}), ("homelab.html", {"commande": "homelab_agir", "ref": "c_000000000000", "sens": "oui"}),
-    ("homelab.html", {"commande": "terminal_ouvrir", "nom": "vm-a; ls"}), ("homelab.html", {"commande": "terminal_ouvrir", "nom": "vm-a\n"}), ("notes.html", {"commande": "terminal_ouvrir", "nom": "vm-a"}), ("homelab.html", {"commande": "homelab_maj", "ids": []}), ("homelab.html", {"commande": "homelab_pause", "minutes": 60}), ("reglages.html", {"commande": "reglages", "valeur": "x"}), ("telephone.html", {"commande": "telephone", "position": "oui"}),
+    ("homelab.html", {"commande": "homelab_aide", "quoi": "executer"}), ("homelab.html", {"commande": "terminal_ouvrir", "nom": "vm-a"}), ("notes.html", {"commande": "homelab_aide", "quoi": "procedures"}), ("homelab.html", {"commande": "homelab_maj", "ids": []}), ("homelab.html", {"commande": "homelab_pause", "minutes": 60}), ("reglages.html", {"commande": "reglages", "valeur": "x"}), ("telephone.html", {"commande": "telephone", "position": "oui"}),
     ("agenda.html", {"commande": "agenda_ajouter", "titre": "x", "debut": "2026-12-28", "repetition": {}}), ("bourse.html", {"commande": "bourse_suivre", "valeurs": "x"}),
 ])
 def test_des_arguments_hors_forme_sont_refuses_sans_toucher_la_prise(tmp_path, document, demande):
@@ -137,8 +139,10 @@ def test_des_arguments_hors_forme_sont_refuses_sans_toucher_la_prise(tmp_path, d
 def test_les_deux_gestes_confirmes_partent_nus_l_hote_n_y_ajoute_ni_accord_ni_mot(tmp_path):
     """La confirmation est tenue par le SERVICE (sa propre fenêtre, hors de la cloison) : l'hôte ne pose plus rien, et
     ne peut donc rien forger. Il laisse seulement à ces deux demandes le temps de la question (une minute)."""
-    assert set(DELAIS) == {"fil_supprimer", "memoire_effacer_confirmer", "fil_joindre", "dicter", "lire", "homelab_agir", "homelab_activer", "homelab_pause", "homelab_domaine", "homelab_maj"} and DELAI_QUESTION_S >= 60 + 20
+    assert set(DELAIS) == {"fil_supprimer", "memoire_effacer_confirmer", "fil_joindre", "dicter", "lire", "homelab_agir", "homelab_activer", "homelab_pause", "homelab_domaine", "homelab_maj", "homelab_aide"} and DELAI_QUESTION_S >= 60 + 20
     from igor_bureau.pages.homelab import MAJ_DELAI_S
+    from igor_bureau.terminal import AIDE_DELAI_S
+    assert DELAIS["homelab_aide"] > AIDE_DELAI_S
     assert DELAIS["homelab_maj"] >= DELAI_QUESTION_S + MAJ_DELAI_S and DELAIS["homelab_pause"] == DELAIS["homelab_domaine"] == DELAI_QUESTION_S
     assert DELAIS["homelab_agir"] == DELAIS["homelab_activer"] == DELAIS["fil_supprimer"] == DELAIS["memoire_effacer_confirmer"] == DELAI_QUESTION_S
     with pytest.raises(TypeError):

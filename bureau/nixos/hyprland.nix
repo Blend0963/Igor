@@ -23,7 +23,7 @@ let
     else map (m: builtins.elemAt m 0)
       (builtins.filter builtins.isList (builtins.split "function ([A-Za-z]+)\\(\\)" (builtins.readFile commandes)));
   # Ceux que la commande « igor-surcouche » laisse passer (voir outils.nix) ; « lancer » démarre la surcouche.
-  gestesPermis = [ "parler" "volet" "lanceur" "concentration" "telephone" "reglages" "aide" "ecran" "machines" "terminal" "fermer"
+  gestesPermis = [ "parler" "volet" "lanceur" "concentration" "telephone" "reglages" "aide" "ecran" "machines" "fermer"
                    "sonPlus" "sonMoins" "muet" "lumierePlus" "lumiereMoins" "voixDebut" "voixFin" "microAppui" "microRelache" "gesteHaut" "gesteBas" ];
   surcouche = geste:
     assert lib.assertMsg (geste == "lancer" || lib.elem geste gestesPermis)
@@ -308,17 +308,24 @@ let
       hl.window_rule({ name = "igor-explorer", match = { class = "^igor-explorer$" }, focus_on_activate = true })
     end)
     ''}
-    ${lib.optionalString config.igor.poste.enable ''
-    -- L'espace « Terminal » (nixos/poste.nix) : la surcouche dessine autour, le vrai terminal (foot) se pose dans le trou
-    -- qu'elle laisse. Les marges sont celles de surcouche/services/poste.js (« mesures »), la barre (44) en moins en haut.
-    sur("Super + Maj + Entrée (terminal des machines)", function()
-      hl.bind("SUPER + SHIFT + Return", lancer(${surcouche "terminal"}))
+    ${lib.optionalString (cfg.maison.commande != null) ''
+    -- La fenêtre « Homelab », sur son terminal (nixos/poste.nix) : une commande fixe, sans nom de machine, une seule
+    -- fenêtre. Un terminal prend toute la place : elle s'ouvre agrandie.
+    local homelab = ${q "${cfg.maison.commande}/bin/igor-fenetre homelab --terminal"}
+    local rouverte = false
+    sur("Super + Maj + Entrée ramène la fenêtre Homelab", function()
+      hl.bind("SUPER + SHIFT + Return", function()
+        pcall(function()
+          local deja = hl.get_window("class:^igor-homelab$")
+          if deja then hl.dispatch(hl.dsp.focus({ window = deja })) end
+        end)
+        hl.exec_cmd(homelab)
+      end)
+      rouverte = true
     end)
-    sur("l'espace Terminal", function()
-      hl.workspace_rule({ workspace = "name:Terminal", gaps_out = { top = 72, right = 334, bottom = 280, left = 240 }, no_rounding = true, no_shadow = true })
-    end)
-    sur("le terminal des machines", function()
-      hl.window_rule({ name = "igor-terminal", match = { class = "^igor-terminal$" }, workspace = "name:Terminal", no_dim = true, focus_on_activate = true })
+    if not rouverte then hl.bind("SUPER + SHIFT + Return", lancer(homelab)) end
+    sur("la fenêtre Homelab", function()
+      hl.window_rule({ name = "igor-homelab", match = { class = "^igor-homelab$" }, maximize = true, focus_on_activate = true })
     end)
     ''}
     sur("Super + ? (aide)", function()

@@ -127,33 +127,4 @@ Singleton {
         { nom: "eDP-1", titre: "Portable", interne: true, mode: "2880x1920@120.00", modeAuto: true, modes: ["2880x1920@120.00", "2880x1920@60.00"], echelle: "2.00", echelles: ["1", "1.5", "2"], place: "droite", recopie: false },
         { nom: "HDMI-A-1", titre: "Écran du bureau", interne: false, mode: "2560x1440@59.95", modeAuto: true, modes: ["2560x1440@143.97", "2560x1440@59.95", "1920x1080@60.00", "1680x1050@59.95", "1280x720@60.00"], echelle: "1.00", echelles: ["1", "1.25", "1.333333", "1.6"], place: "gauche", recopie: false }
     ]
-
-    // La vue « Terminal » (croquis 237) : terminal, terminal-igor, -procedures, -fichier, -formulaire, -empreinte, -cle, -confirmer, -inconnue, -proposition, -deux, -vide.
-    function poste(ouvrir) {
-        var quoi = ouvrir.replace(/^terminal-?/, "");
-        function o(nom, titre, champs) { return Object.assign({ nom: nom, titre: titre, genre: "linux", lien: "ouverte", motDePasse: false, cleAbsente: false, etat: "invite", dossier: "/opt/exemple", derniere: null, systeme: "", releve: null, conteneurs: [] }, champs || {}); }
-        var serveur = o("serveur-1", "Serveur 1", { dossier: "/opt/docker/exemple", derniere: { rang: 4, commande: "docker compose ps", code: 0 }, systeme: "Debian GNU/Linux 13", releve: { cpu: 12, memoire: 58, disque: 91 }, conteneurs: [{ nom: "site", marche: true }, { nom: "base", marche: true }, { nom: "file-d-attente", marche: false }] });
-        var etat = {
-            machines: [{ nom: "pare-feu", titre: "Pare-feu", genre: "freebsd", adresse: "pare-feu.exemple", utilisateur: "admin", port: 22, fixe: true }, { nom: "serveur-1", titre: "Serveur 1", genre: "linux", adresse: "serveur-1.exemple", utilisateur: "admin", port: 22, fixe: true },
-                       { nom: "vm-exemple", titre: "vm-exemple", genre: "linux", adresse: "vm.exemple", utilisateur: "admin", port: 22, fixe: false }, { nom: "vm-sauvegarde", titre: "Sauvegarde", genre: "linux", adresse: "sauvegarde.exemple", utilisateur: "admin", port: 22, fixe: true }],
-            erreurs: [], onglets: [o("local", "Local", { dossier: "/tmp" }), serveur, o("vm-exemple", "vm-exemple", { lien: "perdue", releve: null })], actif: "serveur-1", deux: null, ensemble: false, fenetre: true
-        };
-        var sortie = { ok: true, commande: "docker compose logs --tail 20 site", texte: "site-1  | connexion à la base refusée\nsite-1  | MOT_DE_PASSE=[masqué]\nsite-1  | nouvel essai dans 5 s", lignes: 20, masquees: 1, tronquee: false, confidentielle: false };
-        var r = { etat: etat, droite: "machine", fichiers: { nom: "serveur-1", chemin: "/opt/docker/exemple", chez: "/home/user", tronque: false,
-            gestes: [{ nom: "Conteneurs", commande: "docker compose ps" }, { nom: "Journal", commande: "docker compose logs --tail 50" }, { nom: "Redémarrer les conteneurs", commande: "docker compose restart" }, { nom: "État du dépôt", commande: "git status" }],
-            entrees: [["config", 1], ["donnees", 1], ["sauvegardes", 1], [".env", 0, 212], ["docker-compose.yml", 0, 1840], ["export-2026.tar.gz", 0, 1240000000], ["journal.log", 0, 48200], ["LISEZMOI.md", 0, 3100], ["mise-a-jour.sh", 0, 960], ["notes de version, avec un nom plutôt long.txt", 0, 5200], ["page.html", 0, 8800], ["reglages.json", 0, 700], ["test.py", 0, 420]].map(e => ({ nom: e[0], dossier: e[1] === 1, lien: false, taille: e[1] ? null : e[2], date: 1766000000, utilisable: true })) } };
-        if (quoi === "igor" || quoi === "joint") { r.droite = "igor"; r.conversations = { "serveur-1": [{ moi: true, texte: "Pourquoi le conteneur « site » redémarre ?", sortie: sortie, etapes: [] },
-            { moi: false, texte: "La base refuse la connexion. Le mot de passe du site ne correspond sans doute plus au sien.", etapes: [{ commande: "docker compose logs --tail 30 base", modifie: false }, { commande: "docker compose restart site", modifie: true }] }] }; if (quoi === "joint") r.sortie = sortie; }
-        if (quoi === "inconnue") { r.droite = "igor"; r.sortie = Object.assign({}, sortie, { commande: null, inconnue: true }); }
-        if (quoi === "proposition") r.proposition = "vm-exemple";
-        if (quoi === "procedures") { r.droite = quoi; r.procedures = [{ id: "a", nom: "Mettre à jour les conteneurs", etapes: [{ commande: "docker compose pull", modifie: true }, { commande: "docker compose up -d", modifie: true }, { commande: "docker compose ps", modifie: false }] }, { id: "b", nom: "Libérer de la place", etapes: [] }]; }
-        if (quoi === "fichier") { r.droite = quoi; r.choisi = { nom: "docker-compose.yml", machine: "serveur-1", chemin: "/opt/docker/exemple/docker-compose.yml", taille: 1840, date: 1766000000 }; r.apercu = { texte: "services:\n  site:\n    image: exemple/site:3\n    restart: unless-stopped\n    depends_on:\n      - base\n  base:\n    image: postgres:18\n", tronque: false }; r.transfert = { sens: "recevoir", nom: "export-2026.tar.gz", part: 0.42 }; }
-        if (quoi === "formulaire") { r.droite = quoi; r.formulaire = { nom: "vm-exemple-2", port: "22", genre: "linux" }; }
-        if (quoi === "confirmer") { r.droite = quoi; r.aConfirmer = { jeton: 1, cible: "serveur-1\n", nom: "serveur-1", texte: "docker compose down --volumes", retour: "igor" }; }
-        if (quoi === "empreinte") { serveur.lien = "cle_inconnue"; serveur.releve = null; serveur.conteneurs = []; r.fichiers = null; r.empreinte = { genre: "ED25519", empreinte: "SHA256:exemple0exemple1exemple2exemple3exemple4exe" }; }
-        if (quoi === "cle") { serveur.cleAbsente = true; r.avis = "Terminal non suivi : commande à taper soi-même"; r.aCopier = "ls"; }
-        if (quoi === "deux") { etat.deux = "local"; etat.ensemble = true; }
-        if (quoi === "vide") r = { etat: null };
-        return r;
-    }
 }

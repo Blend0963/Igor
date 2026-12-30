@@ -13,7 +13,8 @@ mkdirSync(SORTIE, { recursive: true });
 const TYPES = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8" };
 const POLITIQUE = /POLITIQUE = \(b"([^"]+)"\s+b"([^"]+)"\)/.exec(readFileSync(join(ici, "..", "igor_fenetre", "hote.py"), "utf8")), CSP = (POLITIQUE[1] + POLITIQUE[2]).replaceAll("igor://maison", "'self'");
 const TABLE = JSON.parse(readFileSync(join(PAGES, "pages.json"), "utf8"));
-const TABLE_JS = "window.IgorTable = " + JSON.stringify(TABLE.map((p) => ({ nom: p.nom, libelle: p.libelle, titre: p.titre, rang: p.rang, groupe: p.groupe, ...(p.document ? { document: p.document } : { renvoi: p.renvoi }) }))) + ";\n";
+// Chaque fenêtre a SA table (igor_fenetre/table.py) : une page d'une autre fenêtre n'y est qu'un renvoi, sans document.
+const TABLE_JS = (fenetre) => "window.IgorTable = " + JSON.stringify(TABLE.map((p) => ({ nom: p.nom, libelle: p.libelle, titre: p.titre, rang: p.rang, groupe: p.groupe, ...(p.document && (p.fenetre || "pages") === fenetre ? { document: p.document } : { renvoi: p.renvoi || "igor-fenetre" }) }))) + ";\n";
 const MIENS = ["poste", "terminal", "fichiers", "aide", "config"].map((n) => `<script src="homelab-${n}.js"></script>`).join("\n");
 // Tant que homelab.html ne charge pas ces fichiers, un cadre réduit tient lieu de page.
 let html = readFileSync(join(PAGES, "homelab.html"), "utf8"); const VRAIE = html.includes("homelab-terminal.js");
@@ -54,7 +55,7 @@ async function ouvrir(depart = {}, taille = { width: 1440, height: 900 }, avant 
     if (u.origin !== "http://pages.essai") { dehors.push(u.href); return route.abort(); }
     if (/^__polices\/[a-z0-9-]+\.woff2$/.test(nom)) return route.fulfill({ status: 200, contentType: "font/woff2", body: readFileSync(join(POLICES, nom.slice(10))) });
     if (nom === "homelab.html") return rend("html", html);
-    if (nom === "table.js") return rend("js", TABLE_JS);
+    if (nom === "table.js") return rend("js", TABLE_JS("homelab"));
     if (nom === "qwebchannel.js") return rend("js", "");
     if (nom === "cadre-avant.js") return rend("js", "window.IgorHomelab = { vues: {}, dom: {}, etat: { onglet: 'terminal', h: null, choix: null } };");
     if (nom === "cadre.js") return rend("js", CADRE);
@@ -98,6 +99,11 @@ const partie = (nom, f) => PARTIES.push([nom, f]);
 
 partie("onglet", async () => {
   const o = await ouvrir(), { page } = o; await o.pose("onglet, 1440"); await o.tient("onglet");
+  for (const [titre, nom] of [["Agenda", "agenda"], ["Maison", "maison"], ["Homelab", null]]) {
+    const avant = await o.nb(); await page.locator("#colonne .pg", { hasText: titre }).click(); await o.pause();
+    const partis = o.S.appels.filter((d) => d.commande === "ouvrir_page").map((d) => d.vers);
+    check("La colonne, « " + titre + " » : " + (nom ? "la fenêtre des pages est demandée" : "déjà là, aucune demande"), nom ? partis[partis.length - 1] === nom : partis.length === 2, partis);
+  }
   check("Le clavier est au terminal dès l'ouverture", await o.poste("window.__poste.focus") >= 1);
   await page.evaluate("window.__poste.saisie['vm-services'] = 'docker compose logs --tail 50'; window.__poste.dire()"); await o.capture("terminal");
   await page.locator(".fics button", { hasText: "compose.yaml" }).click(); await o.pause(250); await o.pose("aperçu ouvert"); await o.tient("aperçu"); await o.capture("terminal-apercu");

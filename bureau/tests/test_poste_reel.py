@@ -123,14 +123,10 @@ def test_les_noms_hostiles_et_les_transferts(banc):
     for n in ("a b", "l'autre", "$(touch pirate)", "-rf", "~", "!!", "a;b"):
         time.sleep(0.5)
         assert b.dire("cd", nom="serveur-1", chemin=f"{b.serveur}/{n}") == {"ok": True}
-        attendre(lambda: "cd " in b.ecran("serveur-1").rstrip().splitlines()[-1], quoi="cd")
-        b.taper("serveur-1", "Enter")
-        b.jusqua("serveur-1", dossier=f"{b.serveur}/{n}")
+        b.jusqua("serveur-1", dossier=f"{b.serveur}/{n}", etat="invite")           # sans toucher au clavier : « cd » part de lui-même
         time.sleep(0.5)
         assert b.dire("cd", nom="serveur-1", chemin=str(b.serveur)) == {"ok": True}
-        time.sleep(0.2)
-        b.taper("serveur-1", "Enter")
-        b.jusqua("serveur-1", dossier=str(b.serveur))
+        b.jusqua("serveur-1", dossier=str(b.serveur), etat="invite")
     assert not (b.serveur / "pirate").exists()
     # Recevoir : dans le dossier des téléchargements, jamais à la place d'un fichier.
     gros = os.urandom(3_000_000)
@@ -268,9 +264,7 @@ def test_csh_d_un_freebsd(banc):
     for n in ("l'autre !x", "a b"):
         time.sleep(0.5)
         assert b.dire("cd", nom="serveur-1", chemin=f"{b.serveur}/{n}") == {"ok": True}
-        time.sleep(0.3)
-        b.taper("serveur-1", "Enter")
-        b.jusqua("serveur-1", dossier=f"{b.serveur}/{n}")
+        b.jusqua("serveur-1", dossier=f"{b.serveur}/{n}", etat="invite")
         b.commande("serveur-1", "cd ..")
     b.commande("serveur-1", "echo bonjour")
     s = b.dire("sortie", nom="serveur-1")                     # csh ne dit pas la commande : la sortie attend un accord
@@ -426,12 +420,197 @@ def test_un_nom_de_fichier_n_est_pas_une_commande_risquee(banc):
     b = banc()
     connaitre(b)
     for n in ("reboot.log", "passwd", "nft", "halt"):
-        for geste in ("cd", "editer"):
-            time.sleep(0.4)
-            assert b.dire(geste, nom="serveur-1", chemin=str(b.serveur / n)) == {"ok": True}, (geste, n)
-            b.taper("serveur-1", "C-c")
+        time.sleep(0.4)
+        assert b.dire("editer", nom="serveur-1", chemin=str(b.serveur / n)) == {"ok": True}, n
+        b.taper("serveur-1", "C-c")
     # « rm » : la question, avec la ligne exacte ; puis elle s'écrit.
     time.sleep(0.4)
     assert b.dire("supprimer", nom="serveur-1", chemin=str(b.serveur / "passwd")) == {"ok": False, "erreur": "a_confirmer", "texte": "rm passwd"}
     assert b.dire("supprimer", nom="serveur-1", chemin=str(b.serveur / "passwd"), confirme=True) == {"ok": True}
     attendre(lambda: invite(b).endswith(" rm passwd"), quoi="rm")
+
+
+# ----- la fenêtre Homelab (0.131) -----
+
+def test_cd_part_seul_et_jamais_dans_le_doute(banc):
+    b = banc()
+    (b.serveur / "sites").mkdir()
+    connaitre(b)
+    la = str(b.serveur / "sites")
+    # Une proposition attend d'être relue : « cd » ne la remplace pas, et surtout ne l'envoie pas.
+    time.sleep(0.5)
+    assert b.dire("ecrire", nom="serveur-1", texte="touch pirate") == {"ok": True}
+    attendre(lambda: invite(b).endswith("touch pirate"), quoi="la proposition")
+    assert b.dire("cd", nom="serveur-1", chemin=la)["erreur"] == "ligne_occupee"
+    b.taper("serveur-1", "C-c")
+    time.sleep(0.5)
+    # Ce que tape la personne non plus, et rien ne part pendant qu'un programme tient le terminal.
+    b.taper("serveur-1", "-l", "touch pirate")
+    attendre(lambda: "touch pirate" in invite(b), quoi="la frappe")
+    time.sleep(0.2)
+    assert b.dire("cd", nom="serveur-1", chemin=la)["erreur"] == "ligne_occupee"
+    b.taper("serveur-1", "C-c")
+    time.sleep(0.4)
+    b.taper("serveur-1", "-l", "cat")
+    b.taper("serveur-1", "Enter")
+    b.jusqua("serveur-1", etat="occupe")
+    assert b.dire("cd", nom="serveur-1", chemin=la)["erreur"] == "occupe"
+    b.taper("serveur-1", "C-c")
+    b.jusqua("serveur-1", etat="invite")
+    time.sleep(0.5)
+    assert b.dire("cd", nom="serveur-1", chemin=la) == {"ok": True}
+    b.jusqua("serveur-1", dossier=la, etat="invite")
+    assert not (b.serveur / "pirate").exists()
+
+
+def essai(b, **qui):
+    with b.appel("essayer", **qui) as s, s.makefile("rb") as f:
+        lignes = [poste_reel.json.loads(l) for l in f]
+    fins = {}
+    for l in lignes[:-1]:
+        fins[l["etape"]] = {k: v for k, v in l.items() if k != "etape"}
+    return fins, lignes[-1]
+
+
+def codes(b, **qui):
+    fins, _ = essai(b, **qui)
+    return [(e, f.get("code")) for e, f in fins.items() if f["etat"] == "echec"]
+
+
+def test_essayer_dit_ou_cela_casse(banc):
+    b = banc()
+    neuve = {k: v for k, v in b.machine().items() if k != "nom"}
+    assert codes(b, machine={**neuve, "adresse": "nulle-part.invalid"}) == [("adresse", "adresse_inconnue")]
+    assert codes(b, machine={**neuve, "port": poste_reel.port_libre()}) == [("port", "port_ferme")]
+    with poste_reel.socket.socket() as muet:                        # écoute, et ne dit pas qu'il est ssh
+        muet.bind(("127.0.0.1", 0))
+        muet.listen(1)
+        debut = time.monotonic()
+        assert codes(b, machine={**neuve, "port": muet.getsockname()[1]}) == [("port", "pas_ssh")] and time.monotonic() - debut < 12
+    # L'empreinte inconnue est montrée, puis acceptée pour la machine du FORMULAIRE, sans qu'elle soit enregistrée.
+    fins, fin = essai(b, machine=neuve)
+    assert fins["empreinte"]["code"] == "empreinte_inconnue" and fins["cle"] == {"etat": "passee"} and fin == {"ok": True, "reussi": False}
+    assert b.dire("cle_accepter", machine=neuve, empreinte="SHA256:faux")["erreur"] == "expire"
+    assert b.dire("cle_accepter", machine=neuve, empreinte=fins["empreinte"]["empreinte"]) == {"ok": True}
+    fins, fin = essai(b, machine=neuve)
+    assert fin == {"ok": True, "reussi": True} and [f["etat"] for f in fins.values()] == ["ok"] * 5
+    assert fins["port"]["detail"].startswith("SSH-2.0-") and fins["suivi"]["detail"] == "bash"
+    assert essai(b, nom="serveur-1")[1]["reussi"] is True and len(b.etat()["onglets"]) == 1        # aucun onglet ouvert pour autant
+    # Une clé admise là-bas mais fermée par une phrase secrète ; une clé refusée ; aucune clé.
+    cle = str(b.pc / ".ssh/id_ed25519")
+    ouvrir = lambda avant, apres: poste_reel.subprocess.run(["ssh-keygen", "-q", "-p", "-P", avant, "-N", apres, "-f", cle], check=True, stdout=poste_reel.subprocess.DEVNULL)
+    ouvrir("", "phrase d'essai")
+    assert codes(b, machine=neuve) == [("cle", "cle_protegee")] and codes(b, machine={**neuve, "cle": "~/.ssh/id_ed25519"}) == [("cle", "cle_protegee")]
+    ouvrir("phrase d'essai", "")
+    b.cle_admise(False)
+    assert codes(b, machine=neuve) == [("cle", "cle_refusee")]
+    assert codes(b, machine={**neuve, "cle": "~/.ssh/absente"}) == [("cle", "cle_absente")]
+    # Une machine qui a changé de clé : l'essai le dit, et rien ici ne permet de l'accepter.
+    b.eteindre()
+    os.unlink(b.base / "hote")
+    poste_reel.subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(b.base / "hote")], check=True)
+    b.allumer()
+    assert codes(b, machine=neuve) == [("empreinte", "empreinte_changee")]
+    for mauvais in ({}, {"nom": "serveur-1", "machine": neuve}, {"nom": 3}, {"nom": "inconnue"}, {"machine": {**neuve, "adresse": "-oProxyCommand=x"}}, {"machine": "x"}):
+        assert b.dire("essayer", **mauvais)["erreur"] in ("requete_invalide", "machine_inconnue", "saisie_refusee"), mauvais
+
+
+def test_essayer_s_annule(banc):
+    b = banc()
+    with poste_reel.socket.socket() as muet:
+        muet.bind(("127.0.0.1", 0))
+        muet.listen(1)
+        s = b.appel("essayer", machine={"adresse": "127.0.0.1", "utilisateur": "x", "port": muet.getsockname()[1]})
+        c, _ = muet.accept()
+        s.close()
+        c.settimeout(3)
+        assert c.recv(10) == b""                                    # la connexion tombe aussitôt, sans attendre la fin du délai
+        c.close()
+
+
+@pytest.mark.skipif(not poste_reel.IPV6, reason="pas d'IPv6 ici")
+def test_une_adresse_ipv6_et_un_autre_port(banc):
+    b = banc()
+    six = {**b.machine("six"), "adresse": "::1"}
+    fins, _ = essai(b, machine=six)
+    assert fins["empreinte"]["code"] == "empreinte_inconnue"
+    assert b.dire("machine_ecrire", machine=six) == {"ok": True, "nom": "six"}
+    connaitre(b, "six")
+    assert b.dire("cle_installer", nom="six") == {"ok": True}
+
+
+def test_les_cles_se_lisent_par_leur_moitie_publique(banc):
+    b = banc()
+    assert b.dire("cles_ici") == {"ok": True, "cles": [{"nom": "id_ed25519", "chemin": "~/.ssh/id_ed25519", "genre": "ed25519", "agent": False}], "agent": False}
+
+
+def test_attacher_branche_le_terminal_de_la_fenetre(banc):
+    import fcntl
+    import select
+    import struct
+    import termios
+    b = banc()
+
+    def brancher():
+        maitre, esclave = os.openpty()
+        fcntl.ioctl(esclave, termios.TIOCSWINSZ, struct.pack("4H", 40, 133, 0, 0))
+        s = poste_reel.socket.socket(poste_reel.socket.AF_UNIX)
+        s.settimeout(10)
+        s.connect(str(b.prise))
+        poste_reel.socket.send_fds(s, [b'{"commande":"attacher"}\n'], [esclave])
+        f = s.makefile("rb")
+        assert poste_reel.json.loads(f.readline()) == {"attache": True}
+        return maitre, esclave, s, f
+
+    def lire(fd, voulu, delai=6):
+        recu, fin = b"", time.monotonic() + delai
+        while voulu not in recu and time.monotonic() < fin:
+            if select.select([fd], [], [], 0.1)[0]:
+                recu += os.read(fd, 65536)
+        assert voulu in recu, recu[-400:]
+    assert b.dire("attacher")["erreur"] == "requete_invalide"       # sans terminal joint
+    b.jusqua("local", etat="invite")
+    maitre, esclave, s, f = brancher()
+    attendre(lambda: b.etat()["fenetre"], quoi="la fenêtre")
+    attendre(lambda: b.tmux("display-message", "-p", "-t", "igor", "#{window_width}x#{window_height}").strip() == "133x40", quoi="la taille")
+    os.write(maitre, b"echo du-clavier\r")
+    lire(maitre, b"du-clavier\r\n")
+    # La taille change : c'est le noyau qui prévient tmux, parce que ce terminal est bien celui qui le contrôle.
+    fcntl.ioctl(maitre, termios.TIOCSWINSZ, struct.pack("4H", 30, 101, 0, 0))
+    attendre(lambda: b.tmux("display-message", "-p", "-t", "igor", "#{window_width}").strip() == "101", quoi="la nouvelle taille")
+    # Les couleurs vraies arrivent telles quelles.
+    os.write(maitre, b"printf '\\033[38;2;226;169;74mambre\\033[0m\\n'\r")
+    lire(maitre, b"38;2;226;169;74m")
+    # Un second rattachement prend la place du premier, qui l'apprend.
+    m2, e2, s2, f2 = brancher()
+    assert poste_reel.json.loads(f.readline()) == {"ok": True}
+    # Raccrocher détache ; les terminaux restent.
+    f2.close(); s2.shutdown(2); s2.close()
+    attendre(lambda: not b.etat()["fenetre"], quoi="le détachement")
+    assert b.onglet("local")["etat"] == "invite"
+    # Le même terminal se rebranche (l'écran déverrouillé).
+    s3 = poste_reel.socket.socket(poste_reel.socket.AF_UNIX)
+    s3.connect(str(b.prise))
+    poste_reel.socket.send_fds(s3, [b'{"commande":"attacher"}\n'], [e2])
+    attendre(lambda: b.etat()["fenetre"], quoi="le retour")
+    # Le service s'arrête : la fenêtre l'apprend.
+    b.service.terminate()
+    s3.settimeout(5)
+    while s3.recv(4096):
+        pass
+    for x in (maitre, esclave, m2, e2):
+        os.close(x)
+
+
+def test_les_champs_de_la_machine_vont_et_reviennent(banc):
+    b = banc()
+    m = {"titre": "Serveur d'été", "adresse": "localhost", "utilisateur": b.compte, "port": b.port, "genre": "linux", "web": {"port": 8006, "https": True}, "igor": "h_0123456789", "cle": "~/.ssh/id_ed25519"}
+    assert b.dire("machine_ecrire", machine=m) == {"ok": True, "nom": "serveur-d-ete"}
+    assert b.dire("machine_ecrire", machine={**m, "port": 23}) == {"ok": True, "nom": "serveur-d-ete-2"}
+    vue = next(x for x in b.etat()["machines"] if x["nom"] == "serveur-d-ete")
+    assert vue == {**m, "nom": "serveur-d-ete", "fixe": False}
+    # Un titre qui change ne coupe pas la connexion ; une adresse, si.
+    connaitre(b, "serveur-d-ete")
+    assert b.dire("machine_ecrire", machine={**m, "titre": "Autre"}, ancien="serveur-d-ete") == {"ok": True, "nom": "serveur-d-ete"}
+    assert (b.onglet("serveur-d-ete")["titre"], b.onglet("serveur-d-ete")["lien"]) == ("Autre", "ouverte")
+    assert b.dire("machine_ecrire", machine={**m, "adresse": "127.0.0.1"}, ancien="serveur-d-ete")["ok"] and b.onglet("serveur-d-ete") == {}

@@ -1,6 +1,6 @@
-"""Processeur, mémoire, disque : relevés par la connexion que le terminal a ouverte, sans rien installer sur la machine.
+"""Processeur, mémoire, disque, durée de marche : relevés par la connexion que le terminal a ouverte, sans rien installer sur la machine.
 
-Linux : deux lectures de fichiers (`/proc/stat`, `/proc/meminfo`) et une question sur le disque, par SFTP : aucune commande.
+Linux : trois lectures de fichiers (`/proc/stat`, `/proc/meminfo`, `/proc/uptime`) et une question sur le disque, par SFTP : aucune commande.
 FreeBSD (OPNsense) : une seule commande, constante (`SYSCTL`). Les conteneurs : `docker ps`, constante elle aussi.
 Une valeur que la machine ne donne pas est absente : ni zéro, ni estimation."""
 import os
@@ -12,8 +12,10 @@ import time
 from .commandes import CONTENEUR
 from .sftp import SftpErreur
 
-SYSCTL = ("sysctl", "-n", "kern.cp_time", "vm.stats.vm.v_page_count", "vm.stats.vm.v_active_count", "vm.stats.vm.v_wire_count")
-DOCKER = ("docker", "ps", "--all", "--no-trunc", "--format", '"{{.Names}}/{{.State}}"')
+SYSCTL = ("sysctl", "-n", "kern.cp_time", "vm.stats.vm.v_page_count", "vm.stats.vm.v_active_count", "vm.stats.vm.v_wire_count", "kern.boottime")
+DOCKER = ("docker", "ps", "--all", "--no-trunc", "--format", '"{{.Names}}/{{.State}}/{{.Ports}}"')
+PORT_PUBLIE = re.compile(r"(\S+):(\d{1,5})->\d{1,5}/tcp\Z")
+PORTS_MAX = 60
 SYSTEME = "/etc/os-release"
 CONTENEURS_MAX = 100
 SORTIE_MAX = 256 * 1024
@@ -41,7 +43,17 @@ def part(avant, apres):
     return max(0, min(100, round(100 * (apres[0] - avant[0]) / (apres[1] - avant[1]))))
 
 
+def demarree(texte: str, maintenant: float):
+    """Depuis combien de secondes la machine tourne : `/proc/uptime` (Linux), ou la ligne `kern.boottime` (FreeBSD)."""
+    m = re.match(r"(\d{1,12})\.\d+ ", texte)
+    if m:
+        return int(m.group(1))
+    m = re.search(r"^\{ sec = (\d{1,12}), usec", texte, re.M)
+    return int(maintenant) - int(m.group(1)) if m and int(m.group(1)) <= maintenant else None
+
+
 def freebsd(texte: str):
+    texte = re.sub(r"^\{ sec = .*$", "", texte, flags=re.M)
     lignes = [l.split() for l in texte.strip().splitlines()]
     if not lignes or len(lignes[0]) != 5 or not all(x.isdigit() for l in lignes for x in l):
         return None, None
@@ -56,11 +68,14 @@ def nom_du_systeme(texte: str):
 
 
 def conteneurs(texte: str) -> list:
+    """`[{nom, marche, ports}]`. `ports` : ceux que Docker publie en TCP, et qu'on peut joindre d'ailleurs que de la machine."""
     liste = []
     for l in texte.splitlines()[:CONTENEURS_MAX]:
-        nom, _, etat = l.strip().rpartition("/")
+        nom, _, reste = l.strip().partition("/")
+        etat, _, publies = reste.partition("/")
         if CONTENEUR.match(nom) and re.fullmatch(r"[a-z]{1,20}", etat):
-            liste.append({"nom": nom, "marche": etat == "running"})
+            vus = {int(m.group(2)) for p in publies.split(", ") if (m := PORT_PUBLIE.match(p)) and not m.group(1).startswith(("127.", "[::1]", "::1"))}
+            liste.append({"nom": nom, "marche": etat == "running", "ports": sorted(p for p in vus if 1 <= p <= 65535)})
     return sorted(liste, key=lambda c: c["nom"])
 
 
@@ -96,7 +111,7 @@ class Moniteur:
     def __init__(self, genre: str, lire, place, commande=None):
         self._genre, self._lire, self._place, self._commande = genre, lire, place, commande
         self._avant = None
-        self.systeme = None
+        self.systeme = self.depuis = None
 
     def _texte(self, chemin: str) -> str:
         try:
@@ -110,9 +125,12 @@ class Moniteur:
         if self.systeme is None:
             self.systeme = nom_du_systeme(self._texte(SYSTEME)) or ""
         if self._genre == "freebsd":
-            cpu, ram = freebsd((self._commande(*SYSCTL) if self._commande else None) or "")
+            dit = (self._commande(*SYSCTL) if self._commande else None) or ""
+            cpu, ram = freebsd(dit)
         else:
             cpu, ram = processeur(self._texte("/proc/stat")), memoire(self._texte("/proc/meminfo"))
+            dit = self._texte("/proc/uptime")
+        self.depuis = demarree(dit, time.time())
         charge, self._avant = part(self._avant, cpu), cpu
         try:
             disque = self._place()

@@ -1,5 +1,4 @@
-"""`igor-poste service` : le service de session (nixos/poste.nix). `igor-poste terminal` : la fenêtre (foot), attachée à la
-session tmux ; c'est la surcouche qui la demande, sans argument."""
+"""`igor-poste service` : le service de session (nixos/poste.nix). Sa fenêtre est `igor-fenetre homelab`."""
 import os
 import signal
 import sys
@@ -8,9 +7,6 @@ import threading
 from .annuaire import Annuaire
 from .poste import Poste
 from .prise import Prise, dossier_prive
-from .tmux import Tmux
-
-APPLICATION = "igor-terminal"
 
 
 def dossier() -> str:
@@ -28,9 +24,11 @@ def service() -> int:
     d = dossier()
     dossier_prive(d)
     dossier_prive(os.path.join(d, "ssh"))
+    fenetre = os.path.join(d, "fenetre")          # la cloison ne reçoit que ce dossier-là : la prise y est seule
+    dossier_prive(fenetre)
     poste = Poste(annuaire, d)
     poste.demarrer()
-    prise = Prise(os.path.join(d, "prise"), poste.commander, os.environ.get("IGOR_POSTE_SURCOUCHE"))
+    prise = Prise(os.path.join(fenetre, "prise"), poste.commander, os.environ.get("IGOR_POSTE_FENETRE"))
     prise.ouvrir()
     fin = threading.Event()
     for s in (signal.SIGTERM, signal.SIGINT):
@@ -41,19 +39,11 @@ def service() -> int:
     return 0
 
 
-def terminal() -> int:
-    tmux = Tmux(dossier())
-    if tmux.fenetres():
-        return 0                                  # déjà ouverte : une seule fenêtre
-    os.execvp("foot", ["foot", "--app-id=" + APPLICATION, "--title=Terminal", "--", *tmux.attacher()])
-
-
 def main() -> int:
-    ordres = {"service": service, "terminal": terminal}
-    if len(sys.argv) != 2 or sys.argv[1] not in ordres:
-        print("igor-poste service | terminal", file=sys.stderr)
+    if sys.argv[1:] != ["service"]:
+        print("igor-poste service", file=sys.stderr)
         return 2
-    return ordres[sys.argv[1]]()
+    return service()
 
 
 if __name__ == "__main__":

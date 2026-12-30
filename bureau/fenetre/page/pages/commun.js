@@ -259,10 +259,12 @@
   // ----- la colonne -----
   // Les pages de la table, dans l'ordre de leur rang (0 : hors de la colonne).
   function pages() { return (Array.isArray(window.IgorTable) ? window.IgorTable : []).filter(function (p) { return p && typeof p.nom === "string" && typeof p.titre === "string" && p.rang > 0; }).sort(function (a, b) { return a.rang - b.rang; }); }
-  function ouvrables() { return pages().filter(function (p) { return typeof p.document === "string" && /^[a-z]{3,12}\.html$/.test(p.document); }); }
+  // Une page sans document ici s'ouvre dans une autre fenêtre (Homelab a la sienne) : la demande passe par le service.
+  function ailleurs(p) { return p.nom === "maison" || p.nom === "explorer" || !(typeof p.document === "string" && /^[a-z]{3,12}\.html$/.test(p.document)); }
+  function ouvrables() { return pages().filter(function (p) { return p.nom !== "maison" && p.nom !== "explorer"; }); }
   function aller(p) {
-    if (p && (p.nom === "maison" || p.nom === "explorer")) return demander("ouvrir_page", { vers: p.nom }).then(function (r) { if (!r.ok) erreur(r); });
-    if (p && p.document && p.nom !== document.body.dataset.page) location.href = p.document;
+    if (p && ailleurs(p)) return demander("ouvrir_page", { vers: p.nom }).then(function (r) { if (!r.ok) erreur(r); });
+    if (p && p.nom !== document.body.dataset.page) location.href = p.document;
   }
   function colonne() {
     var nav = vider(document.getElementById("colonne")), ici = document.body.dataset.page, boite = recherche(dessiner), saisie = boite.champ, trouvees = el("div", "pages");
@@ -274,7 +276,7 @@
       vider(trouvees);
       pages().forEach(function (p) {
         if (q && (p.titre + " " + p.libelle).toLowerCase().indexOf(q) < 0) return;
-        // Maison vit dans une autre fenêtre : la colonne en demande l'ouverture au service.
+        // Maison, Explorer et Homelab ont leur fenêtre : la colonne en demande l'ouverture au service.
         var l = el("button", "pg" + (p.nom === ici ? " on" : "") + (p.nom === "reglages" ? " bas" : ""), null, [ic(p.nom), el("span", null, p.titre)]);
         l.title = p.titre;
         l.type = "button"; if (p.nom === ici) l.setAttribute("aria-current", "page");
