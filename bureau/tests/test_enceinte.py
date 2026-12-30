@@ -109,10 +109,13 @@ def test_suite_sans_morceau_en_main_part_comme_un_neuf(e):
 
 def test_reprise_le_coeur_a_oublie(e):
     e.ordre(o(t="jouer", id="a-1", auto=True))
-    e.ordre(reprise())
+    e.ordre(("reprise", (), True, 0.5, False))
     assert e.p.ids == ["a-1"]             # le morceau en cours finit, il n'est pas coupé
+    e.ordre(("reprise", (), True, 0.5, True))
+    assert e.p.ids == []                  # le cœur est relié à Music Assistant, et ne joue rien ici : il a raison
+    e.ordre(o(t="jouer", id="a-1", auto=True))
     e.p.finie = True
-    e.ordre(reprise())
+    e.ordre(("reprise", (), True, 0.5, False))
     assert e.p.ids == []
 
 

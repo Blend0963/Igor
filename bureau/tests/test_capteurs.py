@@ -131,6 +131,17 @@ def test_micro_en_service_selon_pactl():
     assert reels.micro_en_service(spectre + appel, sources) is True
 
 
+def test_micro_dont_la_source_reste_inconnue_compte_comme_utilise(tmp_path):
+    def lancer(cmd):
+        if "source-outputs" in cmd:
+            return "71\t52\t70\tPipeWire\tfloat32le 1ch 48000Hz\n"
+        raise OSError("pactl")
+    (tmp_path / "123" / "fd").mkdir(parents=True)
+    c = object.__new__(reels.CapteursReels)
+    c._proc, c._lancer = str(tmp_path), lancer
+    assert c.visio() is True
+
+
 def test_camera_en_service_selon_proc(tmp_path):
     (tmp_path / "123" / "fd").mkdir(parents=True)
     (tmp_path / "self").mkdir()

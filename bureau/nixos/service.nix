@@ -149,6 +149,9 @@ in
         # Aucune image mémoire en cas de plantage : la dernière vue de la maison n'est gardée qu'en mémoire.
         LimitCORE = 0;
         Nice = 5;
+        # mpv compris (la réserve d'un morceau : 48 Mo) : un emballement n'emporte pas le bureau.
+        MemoryHigh = "256M";
+        MemoryMax = "384M";
         # Le dossier de configuration est toujours ~/.config/igor, celui que l'unité d'avant a préparé et que
         # l'enfermement laisse voir, quel que soit le XDG_CONFIG_HOME de la session.
         # IGOR_QUESTION : le programme que le service lance pour confirmer, hors de la cloison de la fenêtre « Igor »,

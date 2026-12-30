@@ -5,6 +5,7 @@ L'écran verrouillé lit deux petits fichiers de `$XDG_RUNTIME_DIR/igor/musique`
 le titre, et la pochette. Rien d'autre n'y est écrit ; hyprlock n'interroge donc ni le service ni le site.
 """
 import os
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -58,7 +59,10 @@ class Partout:
         self._vu, self._a = None, None
         self._ancien_a = None
         self._verrou_a = None
-        self._montre = None                     # ce que l'écran verrouillé montre : (titre, pochette)
+        self._copies = Path(dossier).parent / "igor-verrou"
+        self._montre = False                    # ce que l'écran verrouillé montre ; False : inconnu, à effacer au premier tic
+        self._pose, self._tour, self._en_route = threading.Lock(), 0, False
+        self.a_part = lambda f: threading.Thread(target=f, daemon=True, name="igor-verrou").start()
         self.enceinte = None                    # EnceintePC, si ce PC sait jouer
 
     # --- lire ---
@@ -135,26 +139,46 @@ class Partout:
     # --- l'écran verrouillé ---
 
     def tic(self, verrouille: bool) -> None:
-        """Appelé par le tic du service. Écran ouvert : les fichiers s'effacent, aucune demande ne part."""
+        """Appelé par le tic du service, qui n'attend jamais le site : la lecture se fait à part. Écran ouvert : les fichiers
+        s'effacent, aucune demande ne part, et une lecture en route n'écrira plus rien."""
         if not verrouille:
-            self._verrou_a = None
-            self._poser(None)
+            with self._pose:
+                self._tour += 1
+                self._verrou_a = None
+                self._poser(None, None)
             return
         t = self._horloge()
-        if self._verrou_a is not None and 0 <= self._verrou_a - t:
+        if self._en_route or (self._verrou_a is not None and 0 <= self._verrou_a - t):
             return
         self._verrou_a = t + VERROU_CALME_S
-        try:
-            vue = self.lire()
-        except (SiteErreur, Silence):
-            self._poser(None)
-            return
-        e = self.qui_joue(vue)
-        if e and e["titre"]:
-            self._verrou_a = t + VERROU_JOUE_S
-        self._poser(e if e and e["titre"] else None)
+        self._en_route, tour = True, self._tour
+        self.a_part(lambda: self._montrer(t, tour))
 
-    def _poser(self, e) -> None:
+    def _montrer(self, t, tour) -> None:
+        try:
+            try:
+                e = self.qui_joue(self.lire())
+            except (SiteErreur, Silence):
+                e = None
+            e = e if e and e["titre"] else None
+            image = None
+            if tour == self._tour and e and e["lecteur"] and e["pochette"] and (self._montre or ())[3:] != (e["lecteur"], e["pochette"]):
+                try:
+                    image = self.pochette(e["lecteur"], e["pochette"])
+                except (SiteErreur, Silence, ValueError):
+                    pass
+            with self._pose:
+                if tour != self._tour:
+                    return
+                if e and self._verrou_a is not None:
+                    self._verrou_a = t + VERROU_JOUE_S
+                self._poser(e, image)
+        except Exception as x:  # noqa: BLE001 - un fil à part ne doit jamais tomber sans le dire
+            self._log(f"musique : écran verrouillé non mis à jour ({type(x).__name__})")
+        finally:
+            self._en_route = False
+
+    def _poser(self, e, image) -> None:
         voulu = (e["titre"], e["artiste"], e["etat"], e["lecteur"], e["pochette"]) if e else None
         if voulu == self._montre:
             return
@@ -163,23 +187,15 @@ class Partout:
                 self.effacer()
                 return
             self._dossier.mkdir(mode=0o700, exist_ok=True)
-            if self._montre is None or self._montre[3:] != voulu[3:]:
-                self._poser_pochette(e)
+            if not self._montre or self._montre[3:] != voulu[3:]:
+                for f in self._dossier.glob("pochette*"):
+                    f.unlink(missing_ok=True)
+                if image:
+                    self._ecrire(f"pochette-{e['pochette'][:16]}.{EXTENSIONS[genre_image(image)]}", image)
             self._ecrire("titre", "\n".join((une_ligne(e["titre"], TITRE_MAX), une_ligne(e["artiste"], TITRE_MAX), e["etat"])).encode())
             self._montre = voulu
         except OSError as x:
             self._log(f"musique : écran verrouillé non mis à jour ({type(x).__name__})")
-
-    def _poser_pochette(self, e) -> None:
-        for f in self._dossier.glob("pochette*"):
-            f.unlink(missing_ok=True)
-        if not (e["lecteur"] and e["pochette"]):
-            return
-        try:
-            octets = self.pochette(e["lecteur"], e["pochette"])
-        except (SiteErreur, Silence, ValueError):
-            return
-        self._ecrire(f"pochette-{e['pochette'][:16]}.{EXTENSIONS[genre_image(octets)]}", octets)
 
     def _ecrire(self, nom: str, octets: bytes) -> None:
         neuf = self._dossier / f".{nom}"
@@ -189,8 +205,8 @@ class Partout:
         os.replace(neuf, self._dossier / nom)
 
     def effacer(self) -> None:
+        """Les fichiers de l'écran verrouillé, et les copies de pochette que ses images en avaient tirées (nixos/musique/igor-musique-verrou.sh)."""
         self._montre = None
-        if self._dossier.is_dir() and not self._dossier.is_symlink():
-            for f in self._dossier.iterdir():
-                f.unlink(missing_ok=True)
-            self._dossier.rmdir()
+        for d in (self._dossier, self._copies):
+            if d.is_dir() and not d.is_symlink():
+                shutil.rmtree(d, ignore_errors=True)

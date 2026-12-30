@@ -53,7 +53,7 @@ let
     # hyprlock ne parle ni au service ni au réseau : il relit toutes les 4 secondes ce que « igor-musique-verrou » lui montre,
     # et un bouton n'est que la touche multimédia correspondante. Sans musique : images transparentes, textes vides, boutons
     # sans effet. Rien de tout cela ne touche au mot de passe, ni à l'empreinte.
-    bas = -238;
+    bas = -226;
     image = { quoi, repos, cote, x, y, rond ? 0, plan }: ''
       image {
         monitor =
@@ -200,7 +200,7 @@ let
       color = $terne
       font_size = ${n 11}
       font_family = Barlow
-      position = 0, ${n 48}
+      position = 0, ${n 24}
       halign = center
       valign = bottom
     }

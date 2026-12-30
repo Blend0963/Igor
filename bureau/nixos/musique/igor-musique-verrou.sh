@@ -10,6 +10,11 @@ ligne() { [ -r "$source/titre" ] && sed -n "$1p" "$source/titre" 2>/dev/null; }
 # Une ligne de texte : sans balise (hyprlock lit du Pango), coupée proprement.
 texte() { ligne "$1" | tr -d '<>&$\\' | awk -v n="$2" 'length($0) > n { print substr($0, 1, n - 1) "…"; next } { print }'; }
 
+# Plus de musique : aucune copie de pochette ne reste. (Le service les efface aussi, à l'ouverture de l'écran.)
+ranger() {
+  if [ -d "$prets" ] && [ ! -L "$prets" ]; then rm -rf "${prets:?}"/pochette-* "${prets:?}"/fond-* "${prets:?}"/refus-*; fi
+}
+
 preparer() { # $1 image reçue, $2 nom
   umask 077
   mkdir -p "$prets" && [ ! -L "$prets" ] || return
@@ -22,7 +27,8 @@ preparer() { # $1 image reçue, $2 nom
       "png:$prets/$2.encours/pochette" > /dev/null 2>&1 \
     && mv -f "$prets/$2.encours/fond" "$prets/fond-$2.jpg" && mv -f "$prets/$2.encours/pochette" "$prets/pochette-$2.png" \
     || : > "$prets/refus-$2"
-  rm -rf "$prets/$2.encours"
+  rm -rf "${prets:?}/$2.encours"
+  [ -r "$source/titre" ] || { ranger; return; } # la musique s'est arrêtée entre-temps
   for vieux in "$prets"/*; do case "$vieux" in *"-$2".*|*"-$2") ;; *) rm -rf "$vieux" ;; esac; done
 }
 
@@ -40,6 +46,8 @@ prete() { # $1 pochette | fond, $2 extension
   done
   return 1
 }
+
+[ -r "$source/titre" ] || ranger
 
 case "${1:-}" in
   titre) texte 1 30 ;;
