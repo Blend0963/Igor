@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { mix } from "./pages-musique-mix.mjs";
 import { bords } from "./pages-musique-bords.mjs";
 import { artistes } from "./pages-musique-artiste.mjs";
 const DEMO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "surcouche", "demo");
@@ -110,8 +111,8 @@ export async function musique({ ouvrir, fauxService, attendre, capture, deborde,
   check("Musique : arrêt annulé", S.dits("musique_arret").at(-1).annuler === true && await p.locator(".mu-arret .b").count() === 5);
   // La bibliothèque.
   await p.locator(".mu-sections [data-s=track]").click(); await calme();
-  await p.locator(".mu-pose.ligne").nth(2).hover(); await p.locator(".mu-pose.ligne").nth(2).locator("[title='Lire ensuite']").click(); await attendre(p, 100);
-  check("Musique : lire ensuite", S.dits("musique_agir").at(-1).mode === "next" && S.dits("musique_agir").at(-1).uri === "library://track/2");
+  await p.locator(".mu-pose.ligne").nth(2).hover(); await p.locator(".mu-pose.ligne").nth(2).locator("[title='Écouter après']").click(); await attendre(p, 100);
+  check("Musique : écouter après, dit tel quel", (await p.locator("#mot").innerText()).startsWith("Écouté après : ") && S.dits("musique_agir").at(-1).mode === "next" && S.dits("musique_agir").at(-1).uri === "library://track/2");
   await p.waitForTimeout(400); await capture(p, "musique-titres");
   await p.locator(".mu-sections [data-s=album]").click(); await calme(); await p.locator(".mu-c").first().click(); await calme();
   check("Musique : un album s'ouvre avec ses titres", (await texte(".mu-album h3")).join() === "Station-service" && await p.locator(".mu-liste .mu-lig").count() === 8);
@@ -127,6 +128,7 @@ export async function musique({ ouvrir, fauxService, attendre, capture, deborde,
   await o.contexte.close();
 
   await listes();
+  await mix({ service, element, ouvrir, attendre, capture, deborde, check });
   await bords({ service, element, ouvrir, attendre, check, capture });
   for (const taille of [undefined, { width: 1024, height: 700 }, { width: 480, height: 800 }]) await artistes({ service, ouvrir, attendre, capture, deborde, hostile, check, taille });
 
@@ -183,6 +185,7 @@ export async function musique({ ouvrir, fauxService, attendre, capture, deborde,
     check("Musique : l'épisode choisi se lit", L.dits("musique_agir").at(-1).uri === "library://podcast_episode/2" && L.dits("musique_agir").at(-1).type === "podcast_episode");
     await q.locator(".mu-album .mu-violet").click(); await attendre(q, 100);
     check("Musique : « Lire » vaut pour tout le podcast", L.dits("musique_agir").at(-1).type === "podcast" && L.dits("musique_agir").at(-1).uri === "library://podcast/1");
+    check("Musique : un épisode s'écoute après, sans mix", await q.locator(".mu-lig ~ [title='Écouter après']").count() === 4 && await q.locator(".mu-liste .mu-mix").count() === 0);
     // Un épisode illisible décale les rangs : le même revient dans la suite.
     const lot = (de, a) => Array.from({ length: a - de }, (_, i) => ({ ...episodes[0], uri: "library://podcast_episode/" + (de + i), nom: "Épisode " + (de + i) }));
     L.contrat = { musique_contenu: (d) => ({ ok: true, titre: "", total: 20, ...(!d.depuis ? { elements: lot(0, 6), suite: 6 } : d.depuis === 6 ? { elements: lot(5, 11), suite: 12 } : { elements: lot(9, 11), suite: 18 }) }) };

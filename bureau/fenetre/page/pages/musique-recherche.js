@@ -28,7 +28,7 @@ window.IgorRecherche = function (I, P, M, B) {
     lire.setAttribute("aria-label", "Lire : " + x.nom); lire.title = "Lire";
     var b = el("button", "mu-pre", null, [B.image(x, 244), el("b", null, x.nom), el("span", null, GENRES[x.type])]);
     b.type = "button"; b.title = x.nom; b.addEventListener("click", function () { B.montrer(x); });
-    return el("section", "mu-bloc mu-meilleur", null, [el("div", "mu-tit", null, [el("h3", null, "Meilleur résultat")]), el("div", "mu-premier" + (x.type === "artist" ? " artiste" : ""), null, [b, lire])]);
+    return el("section", "mu-bloc mu-meilleur", null, [el("div", "mu-tit", null, [el("h3", null, "Meilleur résultat")]), el("div", "mu-premier" + (x.type === "artist" ? " artiste" : ""), null, [b, lire, x.type === "track" ? el("div", "mu-gestes", null, B.gestes(x)) : null])]);
   }
 
   function lancer(q) {

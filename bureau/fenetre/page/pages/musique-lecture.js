@@ -6,6 +6,7 @@ window.IgorLecture = function (I, P, M) {
   var el = I.el, VUES = [["paroles", "Paroles", "paroles"], ["suite", "À suivre", "suite"], ["enceintes", "Enceintes", "enceinte"], ["arret", "Arrêt programmé", "lune"]];
   var vue = "paroles", titre = null, glisse = false, prise = null, ligneIci = -1, lignes = [], vues = {}, dessinee = "";
   var poc = el("div", "mu-poc"), nom = el("h1"), artiste = el("div", "mu-artiste"), coeur = nu("coeur", "Ajouter aux favoris", function () { M.agir("favori").then(function (r) { if (r.ok) { coeur.classList.add("on"); I.dire("Ajouté aux favoris"); } }); });
+  var mix = M.mix(enCours); mix.hidden = true;
   var barre = I.champ("range", "mu-barre"), ecoule = el("span"), duree = el("span"), corps = el("div", "mu-corps"), halo = el("div", "mu-halo", null, [el("i"), el("i")]);
   var alea = nu("aleatoire", "Lecture aléatoire", function () { M.etat.aleatoire = !M.etat.aleatoire; commandes(); M.agir("aleatoire", { valeur: M.etat.aleatoire }).then(M.relireFile); });
   var rep = nu("repeter", "Répéter", function () { M.etat.repetition = { off: "all", all: "one", one: "off" }[M.etat.repetition] || "all"; commandes(); M.agir("repetition", { valeur: M.etat.repetition }); });
@@ -15,7 +16,7 @@ window.IgorLecture = function (I, P, M) {
   barre.addEventListener("input", function () { glisse = true; poser(+barre.value); });
   barre.addEventListener("change", function () { glisse = false; M.aller(+barre.value); });
   var choix = el("div", "mu-vues", null, VUES.map(function (v) { var b = vues[v[0]] = nu(v[2], v[1], function () { vue = v[0]; dessinee = ""; montrer(); if (vue === "suite") M.relireFile(); }); return b; }));
-  var racine = el("aside", "mu-dro", null, [halo, poc, el("div", "mu-qui", null, [el("div", "g", null, [nom, artiste]), coeur]), el("div", "mu-av", null, [barre, el("div", "mu-temps", null, [ecoule, duree])]),
+  var racine = el("aside", "mu-dro", null, [halo, poc, el("div", "mu-qui", null, [el("div", "g", null, [nom, artiste]), mix, coeur]), el("div", "mu-av", null, [barre, el("div", "mu-temps", null, [ecoule, duree])]),
     el("div", "mu-cmd", null, [alea, prec, lire, suiv, rep]), corps, choix]);
 
   function nu(icone, dit, action) { var b = I.bouton("", "", action, icone); b.className = "mu-nu"; b.title = dit; b.setAttribute("aria-label", dit); return b; }
@@ -24,7 +25,10 @@ window.IgorLecture = function (I, P, M) {
   function poser(s) { var e = M.courant(), d = e && e.duree || 0; barre.style.setProperty("--p", (d ? Math.min(100, s / d * 100) : 0).toFixed(2) + "%"); ecoule.textContent = d ? mmss(s) : ""; }
   function icone(b, nomIcone, dit) { if (b.dataset.i === nomIcone) return; b.dataset.i = nomIcone; b.replaceChild(I.ic(nomIcone), b.firstChild); b.title = dit; b.setAttribute("aria-label", dit); }
 
+  // Le morceau qui joue, si la file le connaît et si c'est un titre : son mix part de lui.
+  function enCours() { var e = M.courant(), c = e && e.titre && M.file && M.file.courant; return c && c.type === "track" && c.uri ? c : null; }
   function commandes() {
+    var c = enCours(); mix.hidden = !c; if (c) mix.setAttribute("aria-label", "Mix : " + c.nom);
     var e = M.courant(), libre = !!(e && e.lecteur && e.titre && e.etat !== "indisponible");
     [alea, rep, prec, suiv, lire, coeur].forEach(function (b) { b.disabled = !libre; });
     alea.classList.toggle("on", M.etat.aleatoire); alea.setAttribute("aria-pressed", String(M.etat.aleatoire));

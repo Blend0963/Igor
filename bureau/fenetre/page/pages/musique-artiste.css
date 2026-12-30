@@ -28,6 +28,7 @@
 .b.mu-lire.rond { padding: 0; border-radius: 50%; display: grid; }
 .mu-premier > .b.mu-lire { position: absolute; right: 22px; bottom: 22px; width: 56px; height: 56px; }
 .mu-premier > .b.mu-lire .ic { width: 25px; height: 25px; }
+.mu-gestes { position: absolute; right: 16px; top: 18px; display: flex; gap: 4px; }
 .mu-duo .mu-lig { height: 54px; }
 
 .mu-bandeau { position: relative; isolation: isolate; height: 270px; border-radius: 26px; overflow: hidden; background: linear-gradient(90deg, var(--a, #38343d), var(--b, #4a4550)); }
@@ -53,4 +54,9 @@
   .mu-bandeau { height: 230px; }
   .mu .mu-nom h1 { font-size: 34px; }
   .mu-nom { left: 20px; right: 20px; bottom: 18px; }
+}
+/* Le nom d'un album ou d'une playlist passe sous sa pochette, au lieu de se couper lettre à lettre. */
+@container (max-width: 460px) {
+  .mu-album > .g { order: 1; flex: 1 0 100%; }
+  .mu-album > .mu-violet { margin-left: auto; }
 }

@@ -114,7 +114,7 @@ def _image_(p, requete, ecrire):
 
 def _agir(p, requete, ecrire):
     sans = {k: v for k, v in requete.items() if k not in ("commande", "page")}
-    if not set(sans) <= {"lecteur", "geste", "valeur", "uri", "type", "avec", "mode"}:
+    if not set(sans) <= {"lecteur", "geste", "valeur", "uri", "type", "avec", "mode", "mix"}:
         raise ValueError("argument inconnu")
     route, corps = salon.geste_musique(sans)
     try:

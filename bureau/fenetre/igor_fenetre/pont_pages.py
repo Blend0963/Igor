@@ -68,7 +68,7 @@ FORMES = {
     "bourse": {}, "bourse_serie": {"nom": _T, "periode": _T}, "bourse_chercher": {"q": _T}, "bourse_actus": {"nom": _T}, "bourse_portefeuille": {}, "bourse_suivre": {"valeurs": _L},
     "actualites": {},
     "musique": {}, "musique_etat": {"lecteur": _T}, "musique_image": {"image": _T, "lecteur": _T, "v": _T},
-    "musique_agir": {"lecteur": _T, "geste": _T, "valeur": lambda v: _B(v) or _N(v) or _T(v), "uri": _texte(300), "type": _T, "avec": _T, "mode": _T},
+    "musique_agir": {"lecteur": _T, "geste": _T, "valeur": lambda v: _B(v) or _N(v) or _T(v), "uri": _texte(300), "type": _T, "avec": _T, "mode": _T, "mix": _VRAI},
     "musique_deplacer": {"vers": _T, "de": _T, "lecture": _B}, "musique_file": {"lecteur": _T},
     "musique_ranger": {"lecteur": _T, "courant": _texte(300), "uri": _texte(300), "de": _N, "vers": _N}, "musique_paroles": {"lecteur": _T},
     "musique_arret": {"minutes": _N, "fin": _VRAI, "annuler": _VRAI}, "musique_suite": {"suite": _T}, "musique_selections": {}, "musique_selection": {"cle": _T, "vers": _T},
