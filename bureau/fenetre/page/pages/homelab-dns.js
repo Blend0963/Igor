@@ -1,60 +1,49 @@
-// Homelab, l'onglet « DNS » : AdGuard, ses réglages, qui demande quoi ; autoriser ou bloquer un domaine.
+// Homelab, l'onglet « DNS » : AdGuard, ses requêtes par heure, qui demande quoi ; autoriser ou bloquer un domaine.
 (function () {
   "use strict";
-  var I = window.Igor, H = window.IgorHomelab, el = I.el, etat = H.etat, dom = H.dom, CHERCHE_MS = 350;
+  var I = window.Igor, H = window.IgorHomelab, el = I.el, etat = H.etat;
   var DOMAINE = /^[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?(\.[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?)+$/;
+  function bloquees(n) { return H.fr(n, 0) + (n > 1 ? " bloquées" : " bloquée"); }
+  H.requetes = function (a) { return a.requetes === null ? "" : H.pluriel(a.requetes, "requête") + (a.part === null ? "" : ", " + H.fr(a.part, 0) + " % bloquées"); };
 
-  function double(x, maxi) {
-    var j = el("div", "jauge deux2", null, [["recu", x.total - x.bloquees], ["bloque", x.bloquees]].map(function (y) {
-      if (y[1] <= 0) return null;
-      var i = el("i", y[0]); i.style.width = 100 * y[1] / maxi + "%"; return i;
-    }));
-    var l = I.ligne({ nom: x.nom, sous: j, droite: el("span", "d chif", I.nombre(x.total, 0)), classe: "bi" });
-    l.title = x.nom + " : " + H.pluriel(x.total, "requête") + ", " + H.pluriel(x.bloquees, "bloquée");
-    return l;
+  // Les requêtes heure par heure, quand le cœur d'Igor les donne : { t, requetes, bloquees }.
+  function parHeure() { var s = etat.d && etat.d.resume, a = etat.h && etat.h.adguard; return H.liste(s && s.parHeure || a && a.parHeure).filter(function (x) { return H.num(x.requetes) !== null && H.num(x.bloquees) !== null; }).slice(-24); }
+  function histogramme() {
+    var l = parHeure();
+    if (l.length < 2) return null;
+    var maxi = Math.max.apply(null, l.map(function (x) { return x.requetes; })) || 1, a = H.adguard() || {}, somme = function (cle) { return l.reduce(function (s, x) { return s + x[cle]; }, 0); }, heure = function (t) { return new Date(t).getHours() + " h"; };
+    // Un axe rond : la plus haute barre n'en touche pas le bord.
+    var pas = Math.pow(10, Math.floor(Math.log(maxi) / Math.LN10)) / 2, M = Math.ceil(maxi * 1.02 / pas) * pas, n = H.un(a.requetes, somme("requetes")), b = H.un(a.bloquees, somme("bloquees"));
+    return H.cle(H.carte("hist", [H.tt("Requêtes par heure", H.legende([["recu", "Répondues", H.fr(n - b, 0)], ["rouge3", "Bloquées", H.fr(b, 0)]])),
+      el("div", "bars", null, l.map(function (x) { var u = el("i"), v = el("i"), d = el("div", null, null, [u, v]); u.style.height = 100 * x.bloquees / M + "%"; v.style.height = 100 * (x.requetes - x.bloquees) / M + "%"; d.dataset.t = heure(x.t) + " : " + H.fr(x.requetes - x.bloquees, 0) + " répondues, " + bloquees(x.bloquees); return H.cle(d, "h" + x.t); })),
+      el("div", "axe", null, [0, 0.25, 0.5, 0.75, 1].map(function (f) { return el("span", null, heure(l[Math.min(l.length - 1, Math.round(f * l.length))].t)); }))]), "hist");
   }
-  function classement(b, liste) { liste.slice(0, 20).forEach(function (x) { b.appendChild(double(x, liste[0].total || 1)); }); }
+  function appareil(x, maxi) {
+    var ok = el("i"), non = x.bloquees > 0 ? el("i") : null;
+    ok.style.width = 100 * (x.total - x.bloquees) / maxi + "%"; if (non) non.style.width = 100 * x.bloquees / maxi + "%";
+    var n = H.l(x.nom, el("div", "mb", null, [ok, non]), H.fr(x.total, 0));
+    n.dataset.t = x.nom + " : " + H.pluriel(x.total, "requête") + ", " + bloquees(x.bloquees);
+    return H.cle(n, "a:" + x.nom);
+  }
   function rang(x) {
     var fait = etat.domaines[x.domaine], bloquee = fait === undefined ? x.etat === "bloquee" : !fait, cle = "d" + x.domaine;
-    var b = etat.h && etat.h.dnsReglages && DOMAINE.test(x.domaine) ? H.bouton(bloquee ? "Autoriser" : "Bloquer", "court", cle, function () {
+    var b = etat.h && etat.h.dnsReglages && DOMAINE.test(x.domaine) ? H.b(bloquee ? "Autoriser" : "Bloquer", function () {
       H.envoyer("homelab_domaine", { domaine: x.domaine, autoriser: bloquee }, cle, x.domaine + (bloquee ? " : autorisé" : " : bloqué")).then(function (r) { if (r.ok) { etat.domaines[x.domaine] = bloquee; H.dessiner(); } });
-    }) : null;
-    var dit = bloquee ? el("span", "d rge", "Bloquée") : fait ? el("span", "d vert", "Autorisée") : x.etat === "reecrite" ? el("span", "d", "Réécrite") : x.cache ? el("span", "d", "En cache") : x.ms === null ? null : el("span", "d", I.nombre(x.ms, 0) + " ms");
-    var n = I.ligne({ nom: x.domaine, sous: [x.a ? I.heure(x.a) : "", x.client, x.type, x.etat === "bloquee" ? x.regle : x.reponse].filter(Boolean).join(" · "), droite: el("span", "fin", null, [dit, b]) });
-    n.title = x.domaine;
-    return n;
+    }, "pt", cle) : null;
+    var n = H.l(x.domaine, x.client || "", el("span", "v" + (bloquee ? " rge" : ""), bloquee ? "Bloquée" : ""));
+    if (b) n.appendChild(b);
+    n.dataset.t = [x.domaine, x.a ? H.heure(x.a) : "", x.type, x.etat === "bloquee" ? x.regle : x.reponse, H.ms(x.ms)].filter(Boolean).join(" · ");
+    return H.cle(n, "q:" + x.domaine);
   }
+  // Un domaine n'est montré qu'une fois : sa dernière requête.
+  function dernieres(l) { var vus = {}; return H.liste(l).filter(function (x) { var k = "$" + x.domaine, neuf = !vus[k]; vus[k] = true; return neuf; }); }
   H.vues.dns = {
-    construire: function (gauche) {
-      var t = null, c = I.recherche(function (q) { etat.qd = q; clearTimeout(t); t = setTimeout(H.charger, CHERCHE_MS); }); c.champ.value = etat.qd; c.champ.maxLength = 100;
-      dom.champ = c.champ;
-      var cote = el("div", "cote"), a = I.carte("Appareils", [H.legende([["bloque", "Bloquées"]])], "reste"), d = I.carte("Domaines bloqués", null, "reste");
-      a.appendChild(dom.clients = el("div", "defile")); d.appendChild(dom.bloques = el("div", "defile")); cote.appendChild(a); cote.appendChild(d);
-      var q = I.carte(I.segments([[false, "Toutes"], [true, "Bloquées"]], etat.bloquees, function (v) { etat.bloquees = v; dom.liste.scrollTop = 0; H.charger(); }), [c], "avec-outils");
-      q.appendChild(dom.liste = el("div", "defile"));
-      gauche.appendChild(el("div", "deux-cartes", null, [cote, q]));
-    },
     dessiner: function () {
-      var d = etat.d, s = d && d.resume, vide = d ? (d.etat === "injoignable" ? "Serveur DNS hors ligne" : "Aucune requête") : "Chargement";
-      H.remplir(dom.clients, function (b) { if (s) classement(b, s.clients); if (!b.firstChild) b.appendChild(I.rien(vide)); });
-      H.remplir(dom.bloques, function (b) { if (s) classement(b, s.domaines); if (!b.firstChild) b.appendChild(I.rien(d && d.etat === "ok" ? "Aucun domaine" : vide)); });
-      H.remplir(dom.liste, function (b) {
-        if (d) d.requetes.forEach(function (x) { b.appendChild(rang(x)); });
-        if (!b.firstChild) b.appendChild(I.rien(d && d.etat === "ok" && etat.qd ? "Aucun résultat" : vide));
-      });
-    },
-    // Sans choix, la colonne de droite est celle d'AdGuard.
-    accueil: function () {
-      var s = etat.d && etat.d.resume, g = etat.h && etat.h.dnsReglages, l = [], gestes = [], pause = g && g.pause, suspendu = pause && pause.jusqua && pause.jusqua > Date.now();
-      if (g && g.protection) l.push(H.bascule(g.protection.nom, g.protection));
-      if (g) g.reglages.forEach(function (a) { l.push(a.genre === "bascule" ? H.bascule(a.nom, a) : el("div", "gestes", null, [H.boutonAction(a)])); });
-      if (s && s.total) {
-        l.push(H.info("Requêtes bloquées", H.pct(100 * s.bloquees / s.total), "part")); l.push(H.info("Requêtes en cache", H.pct(100 * s.cache / s.total)));
-        if (s.depuis) l.push(H.info("Depuis", I.heure(s.depuis)));
-      }
-      function suspendre(m, mot) { return H.bouton(mot, "", "pause" + m, function () { H.envoyer("homelab_pause", { minutes: m }, "pause" + m, m ? "Protection suspendue " + m + " min" : "Protection rétablie"); }); }
-      if (suspendu) gestes = [suspendre(0, "Reprendre")]; else if (pause && pause.possible) gestes = [suspendre(5, "Suspendre 5 min"), suspendre(30, "Suspendre 30 min")];
-      return H.fiche("AdGuard", suspendu ? "Suspendu jusqu'à " + I.heure(pause.jusqua) : s ? H.pluriel(s.total, "requête") + ", " + H.pluriel(s.bloquees, "bloquée") : null, l, gestes);
+      var d = etat.d, s = d && d.resume, clients = s ? H.liste(s.clients) : [], l = d ? dernieres(d.requetes) : [], vide = !d ? "Chargement" : d.etat === "ok" ? "Aucune requête" : d.etat === "absent" ? "Aucun serveur DNS chez Igor" : "Serveur DNS hors ligne", efface = null;
+      if (etat.qd) { efface = H.cle(H.clic(el("button", "x", null, [H.ic("croix")]), function () { etat.qd = ""; H.dessiner(); H.charger(); }), "efface"); efface.setAttribute("aria-label", "Voir toutes les requêtes"); }
+      return [histogramme(), H.cle(el("div", "r2", null, [
+        H.cle(H.carte("", [H.tt("Appareils", clients.length ? H.legende([["rouge3", "Bloquées"]]) : null), H.cle(el("div", "lst", null, clients.length ? clients.slice(0, 40).map(function (x) { return appareil(x, clients[0].total || 1); }) : [el("p", "dx", vide)]), "lst")]), "appareils"),
+        H.cle(H.carte("", [H.tt(etat.qd ? "Requêtes : " + etat.qd : "Dernières requêtes", efface), H.cle(el("div", "lst", null, l.length ? l.map(rang) : [el("p", "dx", d && d.etat === "ok" && etat.qd ? "Aucun résultat" : vide)]), "lst2")]), "requetes")]), "r2")];
     },
   };
 })();

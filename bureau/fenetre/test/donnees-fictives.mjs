@@ -80,67 +80,108 @@ export function donnees() {
     parModele: [{ modele: "modele-inventé-grand", eur: 6.9, appels: 310, sansTarif: false, local: false }, { modele: "modele-inventé-petit", eur: 1.52, appels: 540, sansTarif: false, local: false }, { modele: "modele-local", eur: 0, appels: 434, sansTarif: false, local: true }],
     parJour: [], douzeMois: [{ mois: "2026-12", eur: 8.42 }, { mois: "2026-11", eur: 11.3 }, { mois: "2026-10", eur: 9.05 }, { mois: "2026-09", eur: 7.7 }] };
   D.tarifs = [{ modele: "modele-inventé-grand", entree: 2, sortie: 6, vous: false }, { modele: "modele-inventé-petit", entree: 0.2, sortie: 0.6, vous: true }];
-  const machine = (n, nom, type, plus) => ({ id: "h_" + String(n).padStart(10, "0"), nom, type, etat: "on", zone: "20", hote: null, cpu: null, memoire: null, lxc: false, adresse: "", mac: "", fabricant: "", wifi: null, vpn: null, infos: [], actions: [], dormantes: 0, ...plus });
-  const geste = (n, nom, coupe) => ({ ref: "c_" + String(n).padStart(12, "0"), nom, genre: "bouton", actif: null, coupe });
-  D.homelab = { sources: { reseau: "ok", proxmox: "ok", docker: "ok" }, bloques: 214,
-    aVoir: [{ id: "h_0000000002", titre: "vm-essai-un travaille beaucoup", detail: "processeur", valeur: "86 %" }, { id: null, titre: "stockage-essai est presque plein", detail: "stockage", valeur: "93 %" }],
-    zones: [{ id: "10", nom: "Bureau", numero: "10", passerelle: "192.0.2.1", distant: false }, { id: "20", nom: "Services", numero: "20", passerelle: "192.0.2.65", distant: false }, { id: "30", nom: "Objets", numero: "30", passerelle: "198.51.100.1", distant: false }],
-    elements: [
-      machine(1, "noeud-essai", "hote", { cpu: 34, memoire: 71, actions: [geste(1, "Redémarrer", true), geste(5, "Éteindre", true), geste(6, "Démarrer tout", false)], infos: [{ nom: "Température", valeur: "52 °C" }] }),
-      machine(2, "vm-essai-un", "vm", { etat: "alerte", hote: "h_0000000001", cpu: 86, memoire: 61, adresse: "192.0.2.70", mac: "02:00:00:00:00:46", dormantes: 2, actions: [geste(7, "Démarrer", false), geste(2, "Éteindre", true), geste(3, "Redémarrer", true)], infos: [{ nom: "Disque utilisé", valeur: "48 Go" }, { nom: "Dernier démarrage", valeur: new Date(MAINTENANT - 50 * H).toISOString() }] }),
-      machine(3, "vm-essai-deux", "vm", { hote: "h_0000000001", cpu: 7, memoire: 42, adresse: "192.0.2.71" }), machine(8, "vm-arretee", "vm", { etat: "off", hote: "h_0000000001" }),
-      machine(4, "conteneur-essai", "ct", { hote: "h_0000000002", cpu: 2, memoire: 11, actions: [{ ref: "c_000000000004", nom: "En marche", genre: "bascule", actif: true, coupe: false }, geste(9, "Redémarrer", true)] }),
-      machine(5, "commutateur-essai", "reseau", { zone: "10", adresse: "192.0.2.2", fabricant: "Marque inventée" }),
-      machine(6, "Ordinateur d'essai", "appareil", { zone: "10", adresse: "192.0.2.5" }), machine(7, "Lampe d'essai <b>x</b>", "appareil", { zone: "30", adresse: "198.51.100.9", wifi: { nom: "wifi-essai", signal: -54 } }),
-      ...Array.from({ length: 14 }, (_, i) => machine(20 + i, "Objet connecté " + (i + 1), "appareil", { zone: "30", etat: i % 5 ? "on" : "absent" }))],
-    tunnel: { ref: "c_00000000000a", nom: "Relancer le tunnel", encours: false, quand: MAINTENANT - 26 * H },
-    parefeu: [["Autoriser le bureau vers les services", "Règles", true], ["Bloquer les objets vers Internet", "Règles", true], ["Redirection web", "Redirections", false], ["Unbound", "Services", true]].map(([nom, groupe, actif], i) => ({ ref: "c_" + String(100 + i).padStart(12, "0"), nom, groupe, actif })) };
-  homelabComplet(D, geste);
-  D.homelabReseau = { etat: "ok", notes: [], bavards: [["Ordinateur d'essai", 8.4e9], ["vm-essai-un", 3.1e9], ["Lampe d'essai", 42000]].map(([nom, octets]) => ({ nom, octets, vers: ["Opérateur inventé"] })),
-    echanges: Array.from({ length: 24 }, (_, i) => ({ de: i % 3 ? "Ordinateur d'essai" : "vm-essai-un", vers: i % 2 ? "Opérateur inventé " + i : "vm-essai-deux", internet: !!(i % 2), octets: 6.2e9 / (i * i + 1), ports: i % 4 ? ["https"] : ["ssh", "https"] })),
-    refuses: [{ de: "Lampe d'essai", vers: "Opérateur inventé", fois: 180, ports: ["https"], regles: ["Bloquer les objets"] }, { de: "Ordinateur d'essai", vers: "OPNsense", fois: 34, ports: ["telnet"], regles: [] }],
-    regles: [{ nom: "Laisser passer le web", active: true, action: "pass", interface: "lan", de: "any", vers: "any", port: "443", protocole: "TCP" }, { nom: "Ancienne règle", active: false, action: "block", interface: "opt1", de: "any", vers: "any", port: "", protocole: "" }] };
-  D.homelabDns = { etat: "ok", requetes: Array.from({ length: 40 }, (_, i) => ({ a: MAINTENANT - i * 20000, client: i % 3 ? "Ordinateur d'essai" : "vm-essai-un", domaine: (i % 4 ? "service" : "pub") + i + ".exemple.test", type: "A", etat: i % 4 ? "permise" : "bloquee", regle: i % 4 ? "" : "||pub^", reponse: i % 4 ? "192.0.2.80" : "", cache: i % 5 === 1, ms: 12.4 })),
-    resume: { total: 400, bloquees: 100, cache: 80, depuis: MAINTENANT - 3 * H, clients: [{ nom: "Ordinateur d'essai", total: 260, bloquees: 70 }, { nom: "vm-essai-un", total: 140, bloquees: 30 }], domaines: [{ nom: "pub.exemple.test", total: 62, bloquees: 62 }, { nom: "mesure.exemple.test", total: 38, bloquees: 38 }] } };
   D.reglages = { familles: [{ nom: "Voix", valeurs: [{ cle: "voix_vitesse", libelle: "Vitesse de la voix", valeur: "1.1", redemarrage: false }, { cle: "voix_nom", libelle: "Nom de la voix", valeur: "voix-inventée", redemarrage: true }] },
     { nom: "Mémoire", valeurs: [{ cle: "apprentissage", libelle: "Igor apprend de lui-même", valeur: "non", redemarrage: false }, { cle: "jeton_interne", libelle: "Un réglage masqué", valeur: "(masqué)", redemarrage: false }] }],
     secrets: [{ cle: "fournisseur_ia", libelle: "Clé du fournisseur d'IA", present: true }, { cle: "meteo", libelle: "Clé de la météo", present: false }], redemarrageAttendu: false };
   D.cles = [{ nom: "Cartes", groupe: "Carte", present: true }, { nom: "Trafic", groupe: "Carte", present: false }];
+  Object.assign(D, homelab());
   return D;
 }
 
-// Ce que le cœur d'Igor ajoute au Homelab à partir de la 0.129.0 : le réseau en schéma, les conteneurs, les stockages, les réglages du DNS, la matrice des règles.
-function homelabComplet(D, geste) {
-  const h = D.homelab, mac = (n) => "h_" + String(n).padStart(10, "0"), bascule = (n, nom, actif, coupe) => ({ ref: "c_" + String(n).padStart(12, "0"), nom, genre: "bascule", actif, coupe });
-  h.elements.find((e) => e.id === mac(6)).actions = [bascule(200, "Accès au réseau", true, true)];
-  const debit = (recu, envoye) => ({ recu, envoye }), nbDe = (z) => h.elements.filter((e) => e.zone === z && e.type !== "ct").length;
-  h.schema = { internet: { fibre: { nom: "Fibre", etat: "on", active: true, debit: debit(42.4, 6.2), delai: 11, perte: 0 }, mobile: { nom: "4G", etat: "on", active: false, delai: 48, perte: 0.4 }, tunnel: { nom: "Tunnel", etat: "on", active: false, debit: debit(1.8, 0.9), delai: 23 } },
-    routeur: { nom: "OPNsense", debit: debit(42.4, 6.2), refus: 214, cpu: 12, memoire: 38 }, equipements: [{ id: mac(5), nom: "commutateur-essai", etat: "on" }], wifi: { n: 12 }, serveur: { id: mac(1), nom: "noeud-essai", etat: "on", cpu: 34, machines: 4, aVoir: 1 },
-    reseaux: [{ id: "10", nom: "Bureau", appareils: nbDe("10"), debit: debit(28.1, 3.4) }, { id: "20", nom: "Services", appareils: nbDe("20"), debit: debit(12, 2.1) }, { id: "30", nom: "Objets", appareils: nbDe("30"), debit: debit(0.3, 0.2) }],
-    echanges: [{ de: "Ordinateur d'essai", vers: "Opérateur inventé", sous: "https", internet: true, debit: 26.4 }, { de: "vm-essai-un", vers: "Opérateur inventé", internet: true, debit: 9.7 }, { de: "vm-essai-un", vers: "vm-essai-deux", sous: "smb", internet: false, debit: 3.2 }] };
-  const ct = (n, nom, hote, pile, etat, cpu, memoireMo, majDispo, redemarrages) => ({ id: "a_" + String(n).padStart(8, "0"), nom, hote: mac(hote), pile, etat, cpu, memoireMo, redemarrages: redemarrages || 0, image: "exemple/" + nom + ":1." + n, majDispo,
-    actions: etat === "off" ? [geste(300 + n * 4, "Démarrer", false)] : etat === "pause" ? [geste(301 + n * 4, "Reprendre", false)] : [geste(301 + n * 4, "Redémarrer", true), geste(302 + n * 4, "Suspendre", true), geste(303 + n * 4, "Arrêter", true)] });
-  h.conteneurs = [{ id: mac(4), nom: "conteneur-essai", hote: mac(2), pile: "exemple", etat: "on", cpu: 2, memoireMo: 180, redemarrages: 0, image: "exemple/conteneur:2.4", majDispo: true, actions: [geste(290, "Redémarrer", true), geste(291, "Suspendre", true), geste(292, "Arrêter", true)] },
-    ct(1, "base-essai", 2, "exemple", "on", 4, 420, false), ct(2, "cache-essai", 2, "exemple", "on", 1, 64, true), ct(3, "taches-essai", 2, null, "alerte", 61, 1240, false, 14), ct(4, "ancien-essai", 2, null, "off", null, null, false),
-    ct(5, "photos-essai", 3, "photos", "on", 12, 980, false), ct(6, "indexation-essai", 3, "photos", "pause", 0, 310, false), ct(7, "journal-essai", 3, null, "on", 0, 48, false), ct(8, "mesures-essai", 3, null, "on", 3, 256, true)];
-  h.docker = [{ hote: mac(2), imagesOctets: 18.4e9, volumesOctets: 42.1e9, nettoyer: geste(400, "Supprimer les images inutilisées", true) }, { hote: mac(3), imagesOctets: 9.2e9, volumesOctets: 61e9, nettoyer: null }];
-  h.piles = [{ nom: "exemple", hote: mac(2), actions: [bascule(700, "En marche", true, true), geste(701, "Mettre à jour la pile", true)] }];
-  h.proxmox = [{ hote: mac(1), stockages: [{ nom: "stockage-essai", utilise: 1.86e12, total: 2e12 }, { nom: "local", utilise: 31e9, total: 94e9 }, { nom: "sauvegardes", utilise: 2.4e12, total: 4e12 }], sauvegarde: { quand: MAINTENANT - 18 * H, ok: true } }];
-  h.dnsReglages = { protection: bascule(500, "Protection", true, true), reglages: [bascule(501, "Contrôle parental", false, false), bascule(502, "Navigation sécurisée", true, false), bascule(503, "Journal des requêtes", true, false)], pause: { possible: true, jusqua: null } };
-  h.coupures = [{ zone: "30", action: bascule(600, "Couper les objets", false, true) }];
-  h.elements.push({ ...h.elements.find((e) => e.id === mac(7)), id: mac(40), nom: "Appareil inconnu", adresse: "198.51.100.44", mac: "02:00:00:00:00:99", fabricant: "Marque inventée", wifi: { nom: "wifi-essai", signal: -71 } });
-  h.elements.push({ ...h.elements.find((e) => e.id === mac(3)), id: mac(41), nom: "vm-ajoutee", hote: mac(1), cpu: 3, memoire: 12, dormantes: 3, infos: [], actions: [] });
-  h.nouveaux = [mac(40), mac(41)];
-  h.aVoir = [{ ...h.aVoir[0], genre: "machine", ids: [] }, { id: mac(40), titre: "Appareil inconnu", detail: "Objets, vu il y a 12 min", valeur: "", genre: "appareil", ids: [mac(40)] }, { id: mac(41), titre: "Machine ajoutée", detail: "vm-ajoutee, sur noeud-essai", valeur: "", genre: "machine", ids: [mac(41)] },
-    { id: null, titre: "3 conteneurs à mettre à jour", detail: "conteneur-essai, cache-essai, mesures-essai", valeur: "", genre: "maj", ids: [mac(4), "a_00000002", "a_00000008"] }, { ...h.aVoir[1], genre: null, ids: [] }];
-  D.homelabTrafic = { etat: "ok", points: Array.from({ length: 96 }, (_, i) => ({ t: MAINTENANT - (95 - i) * 900000, recu: 6 + 30 * Math.max(0, Math.sin(i / 9)) + (i * 7919 % 13), envoye: 2 + 5 * Math.max(0, Math.cos(i / 11)) + (i * 31 % 4) })).filter((_, i) => i < 30 || i > 37) };
-  const zones = [["10", "Bureau"], ["20", "Services"], ["30", "Objets"], ["40", "Invités"], ["50", "Caméras"]].map(([id, nom]) => ({ id, nom })), etats = ["tout", "partie", "bloque", "bloque", "partie", "tout", "bloque", "inconnu"];
-  D.homelabRegles = { etat: "ok", zones, cases: zones.flatMap((a, i) => [...zones, { id: "internet" }].filter((b) => b.id !== a.id && !(a.id === "50" && b.id === "40")).map((b, j) => { const etat = etats[(i * 3 + j) % 8]; return { de: a.id, vers: b.id, etat, detail: etat === "inconnu" ? ["Une règle utilise un alias illisible"] : etat === "partie" ? ["Autorisé : https, ssh", "Le reste est bloqué"] : [], refus: a.id === "30" && b.id === "internet" ? 180 : a.id === "10" && b.id === "20" ? 34 : 0 }; })) };
+// ===== le Homelab : la maison inventée du croquis 237, dans la forme que rend le cœur d'Igor =====
+// Le même tirage que le croquis : les courbes de la page et les siennes se superposent.
+const alea = (g) => () => ((g = (g * 1664525 + 1013904223) >>> 0) / 4294967296);
+const ident = (genre, n) => genre + "_" + String(n).padStart(10, "0"), GO = 1024 ** 3, MIN = 60000;
+export const cid = (nom, geste) => "c_" + (nom + "-" + geste).replace(/[^a-z0-9]+/g, "-");
+export function homelab() {
+  const D = {};
+  // clé : nom, VLAN, reçu, envoyé, appareils
+  const Z = { gestion: ["Gestion", "", 0.2, 0.1, ["Commutateur", "Borne Wi-Fi"]], famille: ["Famille", 11, 11, 1.2, ["Bureau", "Portable", "Téléphone", "Télévision"]], visiteurs: ["Visiteurs", 22, 0, 0, []], capteurs: ["Capteurs", 33, 0.3, 0.1, ["Cadre photo", "Imprimante", "Lampe du hall", "Lampe de l'atelier", "Station météo", "Appareil inconnu"]], serveurs: ["Serveurs", 44, 24, 0.8, []], vitrine: ["Vitrine", 55, 1.9, 1.4, []], quai: ["Quai", 66, 0.4, 0.2, []], auto: ["Automatismes", 77, 0.6, 0.3, ["Domotique", "Répéteur", "vm-foyer"]], noms: ["Noms", 88, 0.1, 0.1, ["Serveur de noms"]], images: ["Images", 99, 0.1, 3.8, ["Caméra d'essai"]], essais: ["Essais", 110, 0, 0, []], nomades: ["Nomades", "WG", 0.3, 0.9, ["Téléphone distant"]] };
+  const cles = Object.keys(Z), N = 96, forme = {}, geste = (nom, g, coupe) => ({ ref: cid(nom, g), nom: g, genre: "bouton", actif: null, coupe: !!coupe }), bascule = (nom, g, actif) => ({ ref: cid(nom, g), nom: g, genre: "bascule", actif, coupe: false });
+  cles.forEach((k, n) => { const a = alea(n * 77 + 5); let v = 0.8; forme[k] = Array.from({ length: N }, (_, i) => { v += (a() - 0.5) * 0.35 + (0.9 - v) * 0.15; const h = (i / 4 + 20.5) % 24, nuit = h > 1 && h < 7 ? 0.2 : 1, pic = k === "famille" && h > 18 ? 2.6 : k === "serveurs" && h > 2.5 && h < 4 ? 6 : 1; return Math.max(0.05, v * (k === "images" ? 1 : nuit) * pic); }); const f = forme[k][N - 1]; forme[k] = forme[k].map((x) => x / f); });
+  const fin = MAINTENANT - 19 * MIN, total = (i, q) => cles.reduce((s, k) => s + Z[k][q] * forme[k][i], 0);
+  D.homelabTrafic = { etat: "ok", points: Array.from({ length: N }, (_, i) => ({ t: Math.round(fin - (N - 1 - i) * 24 * H / (N - 1)), recu: total(i, 2), envoye: total(i, 3) })) };
+
+  const element = (id, nom, type, plus) => ({ id, nom, type, etat: "on", zone: null, hote: null, cpu: null, memoire: null, lxc: false, adresse: "", mac: "", fabricant: "", wifi: null, vpn: null, infos: [], actions: [], dormantes: 0, ...plus });
+  const appareils = []; let r = 0;
+  cles.forEach((k) => Z[k][4].forEach((nom) => { r++; appareils.push(element(ident("r", r), nom, k === "gestion" ? "reseau" : "appareil", { zone: k, adresse: "192.0.2." + (100 + r), mac: "02:00:00:00:00:" + (16 + r).toString(16), fabricant: nom === "Appareil inconnu" ? "Fabricant d'essai" : "", ...(/^(Bureau|Appareil inconnu)$/.test(nom) ? { actions: [bascule(nom.toLowerCase(), "Accès au réseau", true)] } : {}) })); }));
+  const inconnu = appareils.find((e) => e.nom === "Appareil inconnu").id, pve = ident("h", 1);
+  const VM = [["vm-atelier", "serveurs", 34, 61, 12, 24.2, 0.8, 1], ["vm-jardin", null, 8, 42, 4, 0.3, 0.1, 1], ["vm-archives", null, 3, 55, 16, 0.1, 0, 1], ["vm-verger", null, 6, 31, 2, 0.8, 0.1, 1], ["vm-accueil", "vitrine", 4, 28, 2, 1.9, 1.4, 1], ["vm-filet", "quai", 5, 47, 2, 0.4, 0.2, 1], ["vm-essai", "essais", null, null, 8, null, null, 0], ["ct-noms", null, 2, 38, 0.5, 0.1, 0.1, 1]];
+  const vm = Object.fromEntries(VM.map(([nom], i) => [nom, ident("h", 10 + i)]));
+  const machines = VM.map(([nom, zone, cpu, memoire, go, recu, envoye, on], i) => element(vm[nom], nom, "vm", { zone, hote: pve, cpu, memoire, memoireTotale: go * GO, adresse: "192.0.2." + (20 + i), systeme: nom === "vm-essai" ? "NixOS" : "Debian 13", ...(on ? { debit: { recu, envoye }, depuis: MAINTENANT - 41 * J } : { etat: "off" }), lxc: nom === "ct-noms",
+    actions: on ? [geste(nom, "Redémarrer", true), geste(nom, "Éteindre", true), geste(nom, "Créer un instantané")] : [geste(nom, "Démarrer")] }));
+  D.homelabCourbes = { courbes: {}, passerelles: {} };
+  const courbe = (g, f, n = 40) => { const a = alea(g); return Array.from({ length: n }, (_, i) => ({ t: MAINTENANT - (n - 1 - i) * 1.5 * MIN, v: f(a()) })); };
+  VM.forEach(([nom, , cpu, , , , , on], q) => { if (on) D.homelabCourbes.courbes[vm[nom]] = courbe(q * 91 + 3, (a) => cpu * (0.6 + a * 0.8)); });
+
+  // machine, nom, pile, processeur, mémoire (Mo), redémarrages, état
+  const CT = [["vm-atelier", "biblio", "biblio", 6, 812, 0, "maj"], ["vm-atelier", "biblio-db", "biblio", 2, 344, 0, ""], ["vm-atelier", "biblio-cache", "biblio", 1, 38, 0, ""], ["vm-atelier", "galerie", "galerie", 1, 102, 0, "maj"], ["vm-atelier", "recettes", "recettes", 1, 74, 0, "maj"], ["vm-atelier", "graines", "graines", 4, 260, 0, ""], ["vm-atelier", "journal-web", "journal-web", 1, 61, 0, ""], ["vm-atelier", "comptes", "comptes", 1, 118, 0, ""], ["vm-atelier", "comptes-db", "comptes", 1, 95, 7, "boucle"], ["vm-atelier", "portainer", "portainer", 1, 88, 0, ""],
+    ["vm-jardin", "semis", "semis", 7, 640, 0, ""], ["vm-jardin", "arrosage", "semis", 1, 310, 0, ""], ["vm-archives", "rayonnages", "registres", 2, 6900, 0, ""], ["vm-archives", "numerisation", "registres", 1, 220, 0, "arret"], ["vm-verger", "pommes", "pommes", 5, 420, 0, ""]];
+  const conteneurs = CT.map(([m, nom, pile, cpu, mo, n, e], i) => ({ id: ident("a", i + 1), nom, hote: vm[m], pile, etat: e === "boucle" ? "alerte" : e === "arret" ? "off" : "on", raison: e === "boucle" ? "relances" : null, cpu: e === "arret" ? null : cpu, memoireMo: e === "arret" ? null : mo, redemarrages: n, image: "exemple/" + nom + ":1.3", majDispo: e === "maj", depuis: e === "boucle" ? MAINTENANT - 40000 : e === "arret" ? MAINTENANT - J : MAINTENANT - 12 * J,
+    actions: e === "arret" ? [geste(nom, "Démarrer")] : [geste(nom, "Redémarrer", true), geste(nom, "Suspendre", true), geste(nom, "Arrêter", true)] }));
+  const ct = Object.fromEntries(conteneurs.map((c) => [c.nom, c.id])), dockers = conteneurs.map((c) => element(c.id, c.nom, "ct", { hote: c.hote, etat: c.etat, cpu: c.cpu }));
+
+  const zones = cles.map((k) => ({ id: k, nom: Z[k][0], ...(typeof Z[k][1] === "number" ? { numero: Z[k][1] } : {}), ...(k === "nomades" ? { distant: true } : {}), appareils: Z[k][4].length + VM.filter((v) => v[1] === k).length, debit: { recu: Z[k][2], envoye: Z[k][3] }, ...(["gestion", "nomades"].includes(k) ? {} : { coupe: false, ref: cid(k, "internet") }) }));
+  const recu = +total(N - 1, 2).toFixed(1), envoye = +total(N - 1, 3).toFixed(1);
+  const sorties = [["fibre", "Fibre", 8, recu - 0.1, envoye - 3.8], ["mobile", "4G", 41, 0, 0], ["tunnel", "Tunnel", 19, 0.1, 3.8]].map(([genre, nom, delai, a, b], q) => { D.homelabCourbes.passerelles["g_" + genre] = { delai: courbe(q * 31 + 9, (x) => delai * (0.25 + x * (q === 1 ? 0.6 : 0.22)) / 0.36) }; return { id: "g_" + genre, nom, genre, etat: "on", delai, perte: 0, debit: { recu: +a.toFixed(1), envoye: +b.toFixed(1) }, ...(genre === "mobile" ? { secours: true } : {}) }; });
+  const internet = Object.fromEntries(sorties.map((s) => [s.genre, { nom: s.nom, etat: "on", active: !s.secours, debit: s.debit, delai: s.delai, perte: 0 }])), bloc = { id: pve, nom: "pve", etat: "on", cpu: 34, machines: 8, aVoir: 0 };
+  D.homelab = {
+    sources: { reseau: "ok", proxmox: "ok", docker: "ok" }, bloques: 312, resume: { bloques: 312 },
+    schema: { internet, routeur: { nom: "OPNsense", cpu: 18, memoire: 38, debit: { recu, envoye }, refus: 312 }, equipements: appareils.filter((e) => e.type === "reseau").map((e) => ({ id: e.id, nom: e.nom, etat: "on" })), wifi: { n: 1 }, serveurs: [bloc], serveur: bloc, reseaux: zones.filter((z) => !z.distant).map((z) => ({ id: z.id, nom: z.nom, appareils: z.appareils, debit: z.debit })), echanges: [{ de: "vm-atelier", vers: "cache.exemple.test", debit: 24, sous: "443" }] },
+    aVoir: [{ id: inconnu, ids: [inconnu], titre: "Appareil inconnu", detail: "Arrivé dans Capteurs à 14 h 12. Fabricant : inventé.", genre: "appareil" }, { titre: "OPNsense à mettre à jour", detail: "30.1.1 vers 30.1.2. Redémarrage : Internet coupé quelques minutes.", genre: "routeur" },
+      { id: ct["comptes-db"], titre: "comptes-db redémarre sans cesse", detail: "7 redémarrages en une heure sur vm-atelier.", genre: "conteneur" }, { ids: [ct.biblio, ct.galerie, ct.recettes], titre: "3 conteneurs à mettre à jour", detail: "biblio, galerie, recettes. Un instantané de vm-atelier est créé avant.", genre: "maj" }, { titre: "Certificat du site", detail: "Expire dans 12 jours.", genre: "machine" }],
+    zones, elements: [element(pve, "pve", "hote", { zone: "gestion", cpu: 34, memoire: 61, adresse: "192.0.2.2", infos: [{ nom: "Température", valeur: "52 °C" }, { nom: "Mises à jour", valeur: "12" }], actions: [geste("pve", "Redémarrer", true)] })].concat(appareils, machines, dockers),
+    serveurs: [{ id: pve, nom: "pve", cpu: 34, memoire: 61, memoireTotale: 64 * GO, disque: 22, depuis: MAINTENANT - 41 * J }],
+    stockage: { utilise: 736e9, total: 1.8e12, parts: [["Machines", 412], ["Sauvegardes", 286], ["Images ISO", 38]].map(([nom, go]) => ({ genre: "autre", nom, octets: go * 1e9 })) },
+    routeur: { nom: "OPNsense", version: "30.1.1", depuis: MAINTENANT - 23 * J, temperature: 52, cpu: 18, memoire: 38, connexions: 2155, avis: 0, debit: { recu, envoye }, mois: { recu: 1.2e12, envoye: 214e9 }, services: [["Unbound", true], ["Chrony", true], ["Collecteur", true], ["Serveur DHCP", false]].map(([nom, marche]) => ({ nom, marche, ...(marche ? { ref: cid(nom.toLowerCase(), "relance") } : {}) })) },
+    passerelles: sorties, adguard: { requetes: 17650, bloquees: 4410, part: 25, protection: true }, tunnel: { ref: cid("tunnel", "relance"), nom: "Relancer le tunnel", encours: false, quand: null },
+    conteneurs, docker: [{ hote: vm["vm-atelier"], imagesOctets: 14e9, volumesOctets: 38e9, nettoyer: geste("vm-atelier", "Supprimer les images inutilisées", true) }], piles: [{ nom: "comptes", hote: vm["vm-atelier"], actions: [geste("pile-comptes", "Redémarrer", true)] }],
+    proxmox: [{ hote: pve, stockages: [{ nom: "local", utilise: 324e9, total: 8e11 }, { nom: "disque", utilise: 412e9, total: 1e12 }], sauvegarde: { quand: Date.parse("2026-12-27T03:12:00+01:00"), ok: null, duree: 18 * MIN } }],
+    dnsReglages: { protection: bascule("adguard", "Protection", true), reglages: [["Filtrage", true], ["Navigation sûre", true], ["Contrôle parental", false], ["Journal des requêtes", true]].map(([nom, actif]) => bascule("adguard", nom, actif)), pause: { possible: true, jusqua: null } },
+    coupures: zones.filter((z) => z.ref).map((z) => ({ zone: z.id, action: { ref: z.ref, nom: "Couper " + z.nom, genre: "bascule", actif: false } })), nouveaux: [inconnu],
+    parefeu: [["Couper Visiteurs", "Règles", false], ["Redirection 443", "Redirections", true], ["Service Unbound", "Services", true]].map(([nom, groupe, actif]) => ({ ref: cid(nom.toLowerCase(), "pare-feu"), nom, groupe, actif })),
+  };
+  D.homelabReseau = { etat: "ok", notes: [], bavards: [{ nom: "vm-atelier", octets: 8.4e9, vers: ["cache.exemple.test"] }], echanges: [["vm-atelier", "cache.exemple.test", ["443"], 8.4e9], ["Télévision", "video.exemple.test", ["443"], 3.1e9], ["Caméra d'essai", "Tunnel", ["554"], 9e8]].map(([de, vers, ports, octets]) => ({ de, vers, ports, octets })),
+    refuses: [["Appareil inconnu", "Bureau", ["445"], ["Capteurs vers Famille"], 212], ["Caméra d'essai", "serveur.exemple.test", ["443"], ["Images vers Internet"], 84]].map(([de, vers, ports, regles, fois]) => ({ de, vers, ports, regles, fois })), regles: [{ nom: "Bloquer la nuit", action: "block", active: true, interface: "Capteurs", de: "Capteurs", vers: "Internet", protocole: "TCP", port: "443" }] };
+  const DJ = [["pub.exemple-regie.net", "Télévision", 0], ["mesures.exemple-tv.com", "Télévision", 0], ["api.exemple-ia.org", "vm-jardin", 1], ["nuage.exemple-imprimante.io", "Imprimante", 1], ["traceur.exemple-jeu.com", "Téléphone", 0], ["cache.exemple.org", "Bureau", 1], ["paquets.exemple.org", "vm-atelier", 1], ["pixel.exemple-social.net", "Portable", 0]];
+  D.homelabDns = { etat: "ok", requetes: DJ.map(([domaine, client, ok], i) => ({ a: MAINTENANT - i * 20000, client, domaine, type: "A", etat: ok ? "ok" : "bloquee", regle: ok ? null : "||" + domaine + "^", reponse: ok ? "192.0.2.200" : null, ms: ok ? 14 : null, cache: false })),
+    resume: { total: 13650, bloquees: 4410, cache: 900, depuis: MAINTENANT - J, clients: [["Télévision", 4210, 61], ["Téléphone", 3120, 34], ["Bureau", 2840, 12], ["Imprimante", 1630, 48], ["vm-atelier", 1210, 2], ["Cadre photo", 640, 0]].map(([nom, n, p]) => ({ nom, total: n, bloquees: Math.round(n * p / 100) })), domaines: [{ nom: "pub.exemple-regie.net", total: 900, bloquees: 900 }] } };
+  // Qui peut joindre qui : 1, tout ; un texte, l'exception ; sinon, non.
+  const R = { visiteurs: { noms: "DNS seulement", net: 1 }, capteurs: { noms: "DNS seulement", auto: "Cadre photo : port 5010", net: "Deux lampes bloquées" }, serveurs: { net: 1 }, vitrine: { serveurs: "Ports 5001 à 5004", auto: "Port 5010", quai: "Port 5020", net: 1 }, quai: { serveurs: "Port 5030", net: 1 }, auto: { capteurs: 1, visiteurs: "Port 5040", serveurs: "vm-atelier", noms: 1, images: 1, net: 1 }, noms: { quai: "Port 5050", net: 1 }, images: { net: "Port 443" }, essais: { noms: "DNS seulement", net: 1 } }, refus = { "capteurs>famille": 212, "images>net": 84, "visiteurs>famille": 9, "essais>auto": 7 };
+  D.homelabRegles = { etat: "ok", zones: zones.map((z) => ({ id: z.id, nom: z.nom })), cases: cles.flatMap((a) => [...cles, "net"].filter((b) => b !== a).map((b) => { const q = ["gestion", "famille", "nomades"].includes(a) ? 1 : (R[a] || {})[b]; return { de: a, vers: b === "net" ? "internet" : b, etat: q === 1 ? "tout" : q ? "partie" : "bloque", detail: typeof q === "string" ? [q] : [], refus: refus[a + ">" + b] || 0 }; })) };
+  return D;
 }
-// Un second serveur, avec ses machines et son stockage.
+// Les requêtes heure par heure : le cœur d'Igor ne les rend pas encore, et la page montre alors le reste.
+export function parHeure(D) {
+  const a = alea(44);
+  D.homelabDns.resume.parHeure = Array.from({ length: 24 }, (_, i) => { const h = (i + 21) % 24, v = (h > 0 && h < 7 ? 300 : 900) * (0.7 + a() * 0.6), ok = v * 0.75, non = v * (0.18 + a() * 0.14); return { t: Date.parse("2026-12-26T21:00:00+01:00") + i * H, requetes: ok + non, bloquees: non }; });
+}
+// Un second serveur Proxmox, avec ses machines, ses stockages, et une sauvegarde manquée.
 export function secondServeur(D) {
-  const h = D.homelab, m = (n, nom, type, plus) => ({ ...h.elements.find((e) => e.id === "h_0000000003"), id: "h_" + String(n).padStart(10, "0"), nom, type, ...plus });
-  h.elements.push(m(50, "noeud-second", "hote", { hote: null, cpu: 8, memoire: 22 }), m(51, "vm-second-un", "vm", { hote: "h_0000000050" }), m(52, "vm-second-deux", "vm", { hote: "h_0000000050" }));
-  h.schema.serveurs = [h.schema.serveur, { id: "h_0000000050", nom: "noeud-second", etat: "on", cpu: 8, machines: 2, aVoir: 0 }];
-  h.proxmox.push({ hote: "h_0000000050", stockages: [{ nom: "second-stockage", utilise: 2e11, total: 1e12 }], sauvegarde: { quand: MAINTENANT - 90 * H, ok: false } });
+  const h = D.homelab, m = (n, nom, type, plus) => ({ ...h.elements.find((e) => e.nom === "vm-jardin"), id: ident("h", n), nom, type, zone: null, actions: [], ...plus });
+  h.elements.push(m(50, "noeud-second", "hote", { hote: null, cpu: 8, memoire: 22 }), m(51, "vm-second-un", "vm", { hote: ident("h", 50) }), m(52, "vm-second-deux", "vm", { hote: ident("h", 50), etat: "alerte" }));
+  h.schema.serveurs = [h.schema.serveur, { id: ident("h", 50), nom: "noeud-second", etat: "on", cpu: 8, machines: 2, aVoir: 0 }];
+  h.proxmox.push({ hote: ident("h", 50), stockages: Array.from({ length: 8 }, (_, i) => ({ nom: "stockage-" + (i + 1), utilise: (9 - i) * 1e11, total: 1e12 })), sauvegarde: { quand: MAINTENANT - 90 * H, ok: false } });
+}
+// Une grande maison : 40 machines, des noms longs ou hostiles, 20 réseaux, 30 choses à voir.
+export function charge(D) {
+  const h = D.homelab, modele = h.elements.find((e) => e.nom === "vm-jardin"), long = "machine-au-nom-vraiment-tres-long-pour-une-colonne-";
+  for (let i = 0; i < 32; i++) h.elements.push({ ...modele, id: ident("h", 100 + i), nom: i ? long + i : "<img src=x onerror=alert(1)> vm <b>x</b>", etat: i % 5 ? "on" : "alerte", dormantes: 2 });
+  for (let i = 0; i < 8; i++) { const z = { id: "z" + i, nom: "Réseau au nom beaucoup trop long " + i, numero: 200 + i, appareils: 3, debit: { recu: 100 * i, envoye: 300 } }; h.zones.push(z); D.homelabRegles.zones.push({ id: z.id, nom: z.nom }); }
+  for (let i = 0; i < 25; i++) h.aVoir.push({ id: ident("h", 100 + i), titre: long + i + " à surveiller", detail: "Processeur à 97 %", genre: "machine" });
+  h.stockage.parts = Array.from({ length: 8 }, (_, i) => ({ genre: "autre", nom: "stockage-au-nom-long-" + i, octets: (9 - i) * 1e11 })); h.stockage.utilise = 4.4e12; h.stockage.total = 8e12;
+}
+// La réponse d'un cœur 0.128 : ni conteneurs détaillés, ni débits, ni serveurs, ni réglages du DNS.
+export function coeur0128(D) {
+  const h = D.homelab;
+  for (const k of ["serveurs", "stockage", "routeur", "passerelles", "adguard", "docker", "piles"]) delete h[k];
+  Object.assign(h, { conteneurs: null, proxmox: null, dnsReglages: null, coupures: [], nouveaux: [], tunnel: null });
+  h.zones = h.zones.map(({ id, nom, numero, distant }) => ({ id, nom, numero, distant }));
+  h.elements = h.elements.map(({ debit, systeme, memoireTotale, depuis, ...e }) => e);
+}
+// Domotique n'a ni Proxmox, ni Docker, ni OPNsense, ni AdGuard.
+export function vide(D) {
+  D.homelab = { sources: { reseau: "absente", proxmox: "absente", docker: "absente" }, bloques: 0, aVoir: [], zones: [], elements: [], conteneurs: [], docker: [], piles: [], proxmox: [], coupures: [], nouveaux: [], parefeu: [], tunnel: null, dnsReglages: null };
+  D.homelabTrafic = { etat: "absent", points: [] }; D.homelabRegles = { etat: "absent", zones: [], cases: [] }; D.homelabReseau = { etat: "absent", notes: [], bavards: [], echanges: [], refuses: [], regles: [] };
+  D.homelabDns = { etat: "absent", requetes: [], resume: null }; D.homelabCourbes = { courbes: {}, passerelles: {} };
 }
