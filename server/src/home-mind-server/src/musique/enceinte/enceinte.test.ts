@@ -231,7 +231,7 @@ describe("La porte", () => {
     e.branche("a", (o) => recus.push(o));
     const app = express();
     app.use((q, _r, n) => { Object.assign(q, { role, device: { id: "a", owner: "moi" } }); n(); });
-    mountEnceinte(app, { enceinte: e, proprietaire: () => "moi", encoreAdmis: () => true, log: () => {} });
+    mountEnceinte(app, { enceinte: () => e, proprietaire: () => "moi", encoreAdmis: () => true, log: () => {} });
     const s = app.listen(0);
     defaire.push(() => { s.closeAllConnections(); s.close(); });
     await jusqua(() => m.recu.length > 0);
@@ -243,13 +243,25 @@ describe("La porte", () => {
     for (let i = 0; i < 7; i++) { const r = await fetch(`http://127.0.0.1:${(s.address() as AddressInfo).port}/musique/enceinte/flux/${id}/0`); expect(r.status).toBe(200); flux.push(r); }
     await expect(flux[0].arrayBuffer()).rejects.toThrow();
   });
+  it("deux appareils du même genre ne s'arrachent pas l'enceinte ; les genres ne se croisent pas", async () => {
+    const tel = new Enceinte({ serveur: () => undefined, log: () => {}, nom: "Téléphone" }), auto = new Enceinte({ serveur: () => undefined, log: () => {} });
+    const app = express();
+    app.use((q, _r, n) => { const x = String(q.headers.x); Object.assign(q, { role: x === "auto" ? role : { device: true, phone: "tout", admin: true }, device: { id: x, owner: "moi" } }); n(); });
+    mountEnceinte(app, { enceinte: (g) => (g === "voiture" ? auto : tel), proprietaire: () => "moi", encoreAdmis: () => true, log: () => {} });
+    const s = app.listen(0);
+    defaire.push(() => { s.closeAllConnections(); s.close(); tel.coupe(); auto.coupe(); });
+    const o = (x: string, q = "") => fetch(`http://127.0.0.1:${(s.address() as AddressInfo).port}/musique/enceinte/ordres${q}`, { headers: { x } }).then((r) => r.status);
+    expect([await o("tel1"), await o("auto"), await o("tel2"), await o("tel1")]).toEqual([200, 200, 409, 200]);
+    expect([tel.tenuePar, auto.tenuePar]).toEqual(["tel1", "auto"]);
+    expect([await o("tel2", "?prendre=1"), tel.tenuePar, await o("tel1")]).toEqual([200, "tel2", 409]);
+  });
   it("sert les ordres et le son, repris à l'octet près, et refuse le reste", async () => {
     const m = await maison({ "/1": son(Buffer.from("0123456789")) }), e = m.e();
     let dedans = true;
     const app = express();
     app.use((q, _r, n) => { Object.assign(q, { role: q.headers.x === "1" ? role : { device: true }, device: { id: "a", owner: "moi" } }); n(); });
     app.use(express.raw({ type: () => true }));
-    mountEnceinte(app, { enceinte: e, proprietaire: () => "moi", encoreAdmis: () => dedans, log: () => {}, battementMs: 30 });
+    mountEnceinte(app, { enceinte: () => e, proprietaire: () => "moi", encoreAdmis: () => dedans, log: () => {}, battementMs: 30 });
     const s = app.listen(0);
     defaire.push(() => { s.closeAllConnections(); s.close(); });
     const base = `http://127.0.0.1:${(s.address() as AddressInfo).port}/musique/enceinte`, h = { x: "1" };

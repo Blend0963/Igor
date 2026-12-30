@@ -1,11 +1,11 @@
 /**
- * « Autoradio », une enceinte de Music Assistant (conception du 29 décembre 2026). Music Assistant commande un
- * Squeezelite ([Slim]) ; l'autoradio reçoit les ordres par le site et dit ce qu'il joue vraiment. Une seule voiture à
- * la fois. L'enceinte n'existe chez Music Assistant que tant qu'un autoradio écoute, plus [GRACE_MS] : un tunnel routier ne
- * vide pas la file.
+ * Une enceinte de Music Assistant tenue par un appareil du propriétaire : l'autoradio, le téléphone ou le PC (conception du
+ * 30 décembre 2026). Music Assistant commande un Squeezelite ([Slim]) ; l'appareil reçoit les ordres par le site et dit ce
+ * qu'il joue vraiment. Un seul appareil par genre à la fois. L'enceinte n'existe chez Music Assistant que tant que
+ * l'appareil écoute, plus [GRACE_MS] : un tunnel routier ne vide pas la file.
  */
 import { createHash } from "node:crypto";
-import { NOM_ENCEINTE } from "../lecteur.js";
+import { GENRES_ENCEINTE, NOMS_ENCEINTE, type GenreEnceinte } from "../lecteur.js";
 import { Morceau } from "./morceau.js";
 import { cheminDe, PORT_SLIM, Slim, type Mesure, type OrdreSlim } from "./slim.js";
 
@@ -16,7 +16,7 @@ export type OrdreEnceinte =
   | { t: "jouer"; id: string; auto: boolean; suite: boolean }
   | { t: "pause" } | { t: "lecture" } | { t: "stop" }
   | { t: "volume"; v: number }
-  /** À l'ouverture du flux : ce qui doit être en main. L'autoradio garde ce qu'il a déjà. */
+  /** À l'ouverture du flux : ce qui doit être en main. L'appareil garde ce qu'il a déjà. */
   | { t: "reprise"; ids: string[]; lecture: boolean; ms: number; volume: number; relie: boolean }
   | { t: "relie"; oui: boolean };
 
@@ -44,6 +44,8 @@ export function serveurSlim(reglage: string | undefined, haUrl: string | undefin
 export interface EnceinteDeps {
   serveur: () => { hote: string; port: number } | undefined;
   log: (l: string) => void;
+  /** Son nom chez Music Assistant. */
+  nom?: string;
   now?: () => number;
   graceMs?: number;
 }
@@ -66,11 +68,18 @@ export class Enceinte {
   private chutes = 0;
   private readonly now: () => number;
 
-  constructor(private readonly d: EnceinteDeps) { this.now = d.now ?? Date.now; }
+  constructor(private readonly d: EnceinteDeps) { this.now = d.now ?? Date.now; this.nom = d.nom ?? NOMS_ENCEINTE.voiture; }
 
+  readonly nom: string;
+  /** L'appareil qui la tient, même pendant une coupure de réseau. */
+  get tenuePar(): string | undefined { return this.appareil; }
+  /** Un appareil écoute en ce moment. */
+  get ecoutee(): boolean { return !!this.ecoute; }
+  /** Il écoute, et Music Assistant lui parle. */
+  get presente(): boolean { return !!this.ecoute && this.relie; }
   get mac(): string | undefined { return this.appareil ? macTexte(macDe(this.appareil)) : undefined; }
 
-  /** Un autoradio écoute les ordres ; rend de quoi arrêter. Un nouveau flux du même appareil remplace l'ancien. */
+  /** Un appareil écoute les ordres ; rend de quoi arrêter. Un nouveau flux du même appareil remplace l'ancien. */
   branche(appareil: string, ecoute: (o: OrdreEnceinte) => void): () => void {
     clearTimeout(this.grace);
     if (this.appareil !== appareil) { this.coupe(); this.appareil = appareil; }
@@ -89,7 +98,7 @@ export class Enceinte {
     return appareil === this.appareil ? this.morceaux.find((m) => m.id === id) : undefined;
   }
 
-  /** Ce que l'autoradio dit ; un morceau déjà remplacé ne compte plus. */
+  /** Ce que l'appareil dit ; un morceau déjà remplacé ne compte plus. */
   dit(appareil: string, id: string, quoi: Quoi, ms?: number): boolean {
     if (appareil !== this.appareil || !this.slim) return false;
     const i = this.morceaux.findIndex((m) => m.id === id);
@@ -99,7 +108,7 @@ export class Enceinte {
     switch (quoi) {
       case "pret": this.slim.dit("STMl"); break;
       case "joue": this.lecture = true; this.msA = this.now(); this.slim.dit("STMs"); break;
-      // Le morceau est entier dans l'autoradio : Music Assistant peut donner le suivant.
+      // Le morceau est entier dans l'appareil : Music Assistant peut donner le suivant.
       case "charge": if (!this.charges.has(id)) { this.charges.add(id); this.slim.dit("STMd"); } break;
       case "pause": this.fige(); this.slim.dit("STMp"); break;
       case "reprise": this.lecture = true; this.msA = this.now(); this.slim.dit("STMr"); break;
@@ -123,12 +132,12 @@ export class Enceinte {
   }
 
   private ouvre(): void {
-    // Une seule liaison : l'autoradio qui revient pendant l'attente d'une relance la remplace.
+    // Une seule liaison : l'appareil qui revient pendant l'attente d'une relance la remplace.
     clearTimeout(this.relance);
     if (this.slim) return;
     const s = this.d.serveur();
     if (!s || !this.appareil) { this.d.log("[enceinte] Music Assistant n'est pas réglé"); return; }
-    const slim: Slim = new Slim(s.hote, s.port, macDe(this.appareil), NOM_ENCEINTE, {
+    const slim: Slim = new Slim(s.hote, s.port, macDe(this.appareil), this.nom, {
       ordre: (o) => { if (this.slim === slim) this.ordre(o, s.hote); },
       mesure: () => this.mesure(),
       tombe: (raison) => {
@@ -152,7 +161,7 @@ export class Enceinte {
       this.envoie({ t: "relie", oui: true });
     }
     switch (o.t) {
-      // Dans la voiture, le son se règle au volant : une enceinte neuve de Music Assistant (20 %) jouerait à peine. Zéro reste le silence.
+      // Le son se règle sur l'appareil (au volant, aux touches) : une enceinte neuve de Music Assistant (20 %) jouerait à peine. Zéro reste le silence.
       case "volume": this.volume = o.v > 0 ? 1 : 0; return this.envoie({ t: "volume", v: this.volume });
       case "pause": this.fige(); return this.envoie({ t: "pause" });
       case "lecture": this.lecture = true; this.msA = this.now(); return this.envoie({ t: "lecture" });
@@ -189,4 +198,14 @@ export class Enceinte {
     this.msA = this.now();
   }
   private vide(): void { this.oublie(this.morceaux.length); }
+}
+
+/** Les trois enceintes, une par genre. */
+export class Enceintes {
+  private readonly toutes: Readonly<Record<GenreEnceinte, Enceinte>>;
+  constructor(d: Omit<EnceinteDeps, "nom">) {
+    this.toutes = Object.fromEntries(GENRES_ENCEINTE.map((g) => [g, new Enceinte({ ...d, nom: NOMS_ENCEINTE[g] })])) as Record<GenreEnceinte, Enceinte>;
+  }
+  pour(g: GenreEnceinte): Enceinte { return this.toutes[g]; }
+  coupe(): void { for (const g of GENRES_ENCEINTE) this.toutes[g].coupe(); }
 }

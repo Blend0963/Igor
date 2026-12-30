@@ -69,7 +69,7 @@ export function helo(mac: Buffer, nom: string): Buffer {
   d[0] = 4;
   mac.copy(d, 2, 0, 6);
   d.write("FR", 34, 2, "latin1");
-  return trame("HELO", Buffer.concat([d, Buffer.from(`Model=squeezebox2,AccuratePlayPoints=0,ModelName=${nom.replace(/[^A-Za-z0-9 ]/g, "")},MaxSampleRate=48000,mp3`, "latin1")]));
+  return trame("HELO", Buffer.concat([d, Buffer.from(`Model=squeezebox2,AccuratePlayPoints=0,ModelName=${nom.normalize("NFD").replace(/[^A-Za-z0-9 ]/g, "")},MaxSampleRate=48000,mp3`, "latin1")]));
 }
 
 export function stat(etat: Etat, m: Mesure, jiffies: number, horodatage = 0): Buffer {

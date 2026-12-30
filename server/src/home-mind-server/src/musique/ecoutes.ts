@@ -62,6 +62,13 @@ export class EcoutesStore {
     return this.db.prepare("DELETE FROM ecoutes WHERE a < ?").run(this.now() - ECOUTES_CONSERVATION_MS).changes;
   }
 
+  /** Les titres de Deezer les plus écoutés de la période, au moins [fois] fois ; [avant] : plus du tout depuis. */
+  preferes(o: { depuis?: number; avant?: number; fois?: number; n?: number } = {}): { deezer: string; titre: string; artiste: string | null; n: number }[] {
+    return this.db.prepare(`SELECT deezer, MAX(titre) AS titre, MAX(artiste) AS artiste, COUNT(*) AS n FROM ecoutes
+      WHERE deezer IS NOT NULL AND a >= ? GROUP BY deezer HAVING n >= ? AND MAX(a) < ? ORDER BY n DESC, MAX(a) DESC LIMIT ?`)
+      .all(o.depuis ?? 0, o.fois ?? 1, o.avant ?? Number.MAX_SAFE_INTEGER, Math.min(100, o.n ?? 30)) as { deezer: string; titre: string; artiste: string | null; n: number }[];
+  }
+
   /** Les habitudes des 30 derniers jours, en agrégats (400 caractères au plus) : jamais la liste des morceaux. */
   habitudes(): string {
     const depuis = this.now() - 30 * 86_400_000;

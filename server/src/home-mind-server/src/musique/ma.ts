@@ -346,6 +346,38 @@ export class MusicAssistant {
     }
   }
 
+  /** Déplace la file (et sa position) d'un lecteur à l'autre. */
+  async deplacer(vers: string, de: string, lecture = true): Promise<void> {
+    if (!LECTEUR.test(vers) || !LECTEUR.test(de)) throw new ErreurMusique("refuse", "lecteur invalide");
+    await this.appeler("music_assistant", "transfer_queue", [vers], { source_player: de, auto_play: lecture });
+  }
+
+  /** Plusieurs titres d'un coup : à la place de la file, ou de sa suite. */
+  async jouerListe(lecteur: string, uris: readonly string[], enqueue: "replace" | "replace_next"): Promise<void> {
+    if (!LECTEUR.test(lecteur) || !uris.length) throw new ErreurMusique("refuse", "liste invalide");
+    await this.appeler("music_assistant", "play_media", [lecteur], { media_id: [...uris], enqueue });
+  }
+
+  /** Ce qui joue et toute la suite, [max] titres au plus. `complet` faux : un Home Assistant qui ne donne que le suivant, ou trop de titres. */
+  async suite(lecteur: string, max = 200): Promise<{ courant?: ElementMusique; suivants: ElementMusique[]; reste: number; complet: boolean; aleatoire: boolean }> {
+    const brut = (r: unknown) => { const o = r && typeof r === "object" ? (r as Record<string, unknown>) : {}; return (o[lecteur] && typeof o[lecteur] === "object" ? o[lecteur] : o) as Record<string, unknown>; };
+    const tete = await this.appeler("music_assistant", "get_queue", [lecteur], {}, true);
+    const q = brut(tete), f = lireFile(tete, lecteur);
+    const base = { ...(f?.courant ? { courant: f.courant } : {}), aleatoire: f?.aleatoire ?? false };
+    const ici = typeof q.current_index === "number" ? q.current_index : -1;
+    const reste = typeof q.items === "number" ? Math.max(0, q.items - ici - 1) : f?.suivants.length ?? 0;
+    if (!reste) return { ...base, suivants: [], reste: 0, complet: true };
+    try {
+      const l = brut(await this.ha.call("music_assistant", "get_queue", [lecteur], { limit: Math.min(max, reste), offset: ici + 1 }, true)).queue_items;
+      if (!Array.isArray(l)) throw new Error("sans la suite");
+      const lus = l.map((x) => { const o = x && typeof x === "object" ? (x as Record<string, unknown>) : {}; return lireElement(o.media_item, "track"); });
+      const suivants = lus.filter((x): x is ElementMusique => !!x);
+      return { ...base, suivants, reste, complet: suivants.length === reste };
+    } catch {
+      return { ...base, suivants: f?.suivants ?? [], reste, complet: false };
+    }
+  }
+
   async service(domain: "media_player", service: string, lecteurs: string[], data: Record<string, unknown> = {}): Promise<void> {
     await this.appeler(domain, service, lecteurs, data);
   }

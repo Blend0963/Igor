@@ -112,6 +112,9 @@ const orderSchema = z.discriminatedUnion("kind", [
   // « Retrouver mon téléphone » (site/app-bureau.ts) : arrête la sonnerie. Un ordre à part : une ancienne
   // application l'ignore au lieu de sonner. Pas dans ORDER_KINDS : jamais par l'API externe.
   z.object({ kind: z.literal("silence"), value: none }).strict(),
+  // « Déplacer » la musique vers le téléphone (musique/partout.ts) : qu'il se tienne prêt à jouer. Ne part que par
+  // `enceinte()`, aux téléphones du propriétaire ; pas dans ORDER_KINDS.
+  z.object({ kind: z.literal("enceinte"), value: none }).strict(),
   // Le PC (rôle `bureau`) : verrouiller la session, le début et la fin de la concentration. Ne partent qu'aux
   // appareils `bureau` (`order()` les retient pour tout autre) ; pas dans ORDER_KINDS.
   z.object({ kind: z.literal("verrouiller"), value: none }).strict(),
@@ -146,7 +149,7 @@ const orderSchema = z.discriminatedUnion("kind", [
 export type Order = z.infer<typeof orderSchema>;
 export const ORDER_KINDS = ["ecran", "luminosite", "accueil", "sonner", "ouvrir", "lien", "texte", "obd", "rentrer", "deezer", "destination"] as const;
 /** Les ordres que seul le site envoie lui-même, à une personne précise : jamais par `order()` ni par l'API. */
-export const ORDRES_PERSONNELS: ReadonlySet<string> = new Set(["rentrer", "deezer", "destination"]);
+export const ORDRES_PERSONNELS: ReadonlySet<string> = new Set(["rentrer", "deezer", "destination", "enceinte"]);
 /** Les ordres du PC : seulement aux appareils dont le rôle a `bureau`. */
 export const ORDRES_BUREAU: ReadonlySet<string> = new Set(["verrouiller", "concentration"]);
 /** Le mode de sonnerie qu'un téléphone dit de lui (`POST /site/app/etat`, champ `ringer`). */
@@ -601,6 +604,14 @@ export class DeviceMessages {
     if (!checked || typeof owner !== "string" || !owner) return 0;
     const devices = this.active().filter((d) => !!d.owner && d.owner === owner && this.roleOf(d)?.phone === "tout");
     if (devices.length) this.enqueue(devices, "ordre", { kind: checked.kind, value: checked.value });
+    return devices.length;
+  }
+
+  /** La musique va venir : l'ordre `{kind: "enceinte"}` aux téléphones actifs de `owner` ; rend leur nombre. */
+  enceinte(owner: string): number {
+    if (!owner) return 0;
+    const devices = this.active().filter((d) => !!d.owner && d.owner === owner && this.roleOf(d)?.phone === "tout");
+    if (devices.length) this.enqueue(devices, "ordre", { kind: "enceinte", value: null });
     return devices.length;
   }
 

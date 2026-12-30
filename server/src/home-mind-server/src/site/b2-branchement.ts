@@ -13,7 +13,7 @@
  */
 import type { Resoudre } from "./lecture/fetch-sur.js";
 import path from "node:path";
-import { Router, type Request, type Response } from "express";
+import { Router, type Request, type RequestHandler, type Response } from "express";
 import type { Role } from "./roles.js";
 import type { Device, DeviceRegistry } from "./devices.js";
 import type { DeviceMessages } from "./device-messages.js";
@@ -40,8 +40,11 @@ import { mountPontMur, mountPontSite, Pont } from "./pont.js";
 import { setVieAcces } from "../pieces/resolveurs-vie.js";
 import { setAnnoncesMaison } from "./annonces-maison.js";
 import { droitSon } from "../son/routes.js";
-import { Enceinte, serveurSlim } from "../musique/enceinte/enceinte.js";
-import { appareilEnceinte, enceinteParmi, mountEnceinte } from "../musique/enceinte/routes.js";
+import { Enceintes, serveurSlim } from "../musique/enceinte/enceinte.js";
+import { appareilEnceinte, enceinteParmi, genreEnceinte, mountEnceinte } from "../musique/enceinte/routes.js";
+import { ArretProgramme } from "../musique/arret.js";
+import { ChercheurParoles } from "../musique/paroles.js";
+import { FILE_MUSIQUE_MAX, mountPartout } from "../musique/partout.js";
 import { corpsDe } from "./coeur-acces.js";
 import { RAISON_NIVEAU1 } from "./toile.js";
 import { versPieceIgor, type PlanToile } from "./toile-pieces.js";
@@ -109,7 +112,10 @@ export function brancherB2(o: {
     log(`[musique] écoutes indisponibles : ${e instanceof Error ? e.message : "?"}`);
   }
   const suivi = new SuiviEcoutes(() => ecoutes);
-  const enceinte = new Enceinte({ serveur: () => serveurSlim(process.env.MUSIQUE_SERVEUR, process.env.HA_URL), log });
+  const enceintes = new Enceintes({ serveur: () => serveurSlim(process.env.MUSIQUE_SERVEUR, process.env.HA_URL), log });
+  const enceinte = enceintes.pour("voiture");
+  const arret = new ArretProgramme({ ma, lecteur, log });
+  const paroles = new ChercheurParoles();
   const porteEnceinte = (req: Request) => { const r = req as Request & { role?: Role; device?: Device }; return appareilEnceinte(r.role, r.device, o.proprietaire()); };
 
   setVieAcces({ ...(o.agenda ? { agenda: o.agenda } : {}), ...(o.notes ? { notes: o.notes } : {}), proprietaire: o.proprietaire, fuseau: o.fuseau });
@@ -207,14 +213,22 @@ export function brancherB2(o: {
     // À la porte des appareils, la signature couvre le corps : il arrive en octets, lu ici après elle (`corpsDe`).
     monterApp: (router) => {
       mountEnceinte(router, {
-        enceinte, proprietaire: o.proprietaire, log,
-        encoreAdmis: (id) => { const d = o.devices?.list().find((x) => x.id === id); return d?.state === "active" && appareilEnceinte(o.roles.find((r) => r.name === d.role), d, o.proprietaire()); },
+        enceinte: (g) => enceintes.pour(g), proprietaire: o.proprietaire, log,
+        encoreAdmis: (id, g) => { const d = o.devices?.list().find((x) => x.id === id); return d?.state === "active" && genreEnceinte(o.roles.find((r) => r.name === d.role), d, o.proprietaire()) === g; },
       });
-      mountMusique(router, "/musique/lecteur", { ma, lecteur, images, stations, ha: o.ha, log, connusSeulement: true, seul: (req) => (porteEnceinte(req) ? enceinteParmi(enceinte) : undefined), corps: (req, res, next) => {
-        if (Buffer.isBuffer(req.body) && req.body.length > 4096) { res.status(413).json({ ok: false, error: "requete" }); return; }
+      const corps: RequestHandler = (req, res, next) => {
+        const max = req.path.endsWith("/partout/file") ? FILE_MUSIQUE_MAX : 4096;
+        if (Buffer.isBuffer(req.body) && req.body.length > max) { res.status(413).json({ ok: false, error: "requete" }); return; }
         req.body = corpsDe(req);
         next();
-      } }, (req, res) => {
+      };
+      mountPartout(router, {
+        ma, lecteur, images, enceintes, paroles, arret, ...(ecoutes ? { ecoutes } : {}), ...(o.dataDir ? { dataDir: o.dataDir } : {}), corps, log,
+        qui: (req) => { const r = req as Request & { role?: Role; device?: Device }; const genre = genreEnceinte(r.role, r.device, o.proprietaire()); return genre && { genre, id: r.device!.id }; },
+        // L'autoradio et le PC écoutent en permanence ; seul le téléphone s'endort.
+        reveiller: (g) => g === "telephone" && (o.messages?.enceinte(o.proprietaire() ?? "") ?? 0) > 0,
+      });
+      mountMusique(router, "/musique/lecteur", { ma, lecteur, images, stations, ha: o.ha, log, connusSeulement: true, seul: (req) => (porteEnceinte(req) ? enceinteParmi(enceinte) : undefined), corps }, (req, res) => {
         const r = req as Request & { role?: Role; device?: Device };
         if (porteEnceinte(req)) return `enceinte:${r.device!.id}`;
         // Un rôle d'enceinte sur l'appareil d'une autre personne ne se rabat pas sur les enceintes de la maison.
@@ -237,7 +251,8 @@ export function brancherB2(o: {
     arreter: () => {
       clearInterval(tic);
       clearInterval(purge);
-      enceinte.coupe();
+      arret.annule();
+      enceintes.coupe();
       try { ecoutes?.fermer(); } catch { /* déjà fermé */ }
     },
   };
