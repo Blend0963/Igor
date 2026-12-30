@@ -171,6 +171,38 @@ def test_la_pochette_est_refaite_a_part_puis_montree(banc):
     assert list((banc.run / "igor-verrou").iterdir()) == []
 
 
+FAUX_MAGICK = 'sleep ${LENT:-0}; for a; do :; done; echo faux > "${a#png:}"; for a; do case "$a" in jpeg:*/fond) echo faux > "${a#jpeg:}";; esac; done'
+
+
+def test_la_premiere_image_du_verrou_est_la_bonne(banc):
+    depart = lambda **e: banc.lance("igor-musique-verrou", "depart", "/relief.jpg", **e).stdout.split()      # noqa: E731
+    banc.faux("magick", FAUX_MAGICK)
+    assert depart() == ["/pieces/vide.png", "/pieces/vide.png", "/relief.jpg"] and banc.dits() == []
+    banc.titre("t", "a", "lecture")
+    (banc.run / "igor/musique/pochette-abc.jpg").write_bytes(b"x")
+    banc.lance("igor-musique-verrou", "preparer")
+    pret = banc.run / "igor-verrou"
+    assert (pret / "pochette-abc.png").exists() and (pret / "fond-abc.jpg").exists()          # prête dès le retour de la commande
+    banc.lance("igor-musique-verrou", "preparer")
+    assert depart() == ["/pieces/musique-lecture.png", str(pret / "pochette-abc.png"), str(pret / "fond-abc.jpg")] and len(banc.dits()) == 1
+
+
+def test_le_verrou_n_attend_pas_plus_d_une_seconde(banc):
+    banc.faux("magick", FAUX_MAGICK)
+    banc.titre("t", "a", "pause")
+    (banc.run / "igor/musique/pochette-abc.jpg").write_bytes(b"x")
+    avant = time.time()
+    r = banc.lance("igor-musique-verrou", "depart", "/relief.jpg", LENT="3").stdout.split()
+    assert time.time() - avant < 1.8 and r == ["/pieces/musique-pause.png", "/pieces/musique-sans.png", "/relief.jpg"]
+
+
+def test_verrouiller_ne_depend_jamais_de_la_musique():
+    v = (NIXOS / "verrou.nix").read_text()
+    script = v[v.index("verrouiller = "):v.index("hypridleConf = ")]
+    assert "timeout -k 0.2 1.8 ${musique} depart" in script and script.index("export IGOR_VERROU_FOND=") < script.index("${musique} depart") < script.index("exec ${hyprlock}")
+    assert "set -e" not in script and script.count("exit") == 1
+
+
 def test_une_image_illisible_n_est_essayee_qu_une_fois(banc):
     banc.titre("t", "a", "lecture")
     (banc.run / "igor/musique/pochette-abc.png").write_bytes(b"x")

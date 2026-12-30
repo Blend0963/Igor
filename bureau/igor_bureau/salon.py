@@ -13,7 +13,7 @@ ETATS_DETECTEUR = ("detecte", "calme", "indisponible")
 POSITIONS_MAX, DETECTEURS_MAX, JOURNAL_MAX = 6, 12, 30
 LECTEURS_MAX, ELEMENTS_MAX, TITRE_MAX = 20, 30, 120
 TYPES_MUSIQUE = ("playlist", "album", "radio")
-TYPES_MEDIA = TYPES_MUSIQUE + ("track", "artist", "podcast")
+TYPES_MEDIA = TYPES_MUSIQUE + ("track", "artist", "podcast", "podcast_episode")
 COMMANDES_MUSIQUE = ("lecture", "pause", "suivant", "precedent", "volume", "position", "aleatoire", "repetition")
 GESTES_BLUETOOTH = ("allumer", "eteindre", "connecter", "deconnecter")
 

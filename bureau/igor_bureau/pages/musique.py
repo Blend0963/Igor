@@ -5,7 +5,10 @@ identifiants, et les images reviennent en base 64.
 Ranger la file : la page dit quel titre va à quelle place ; le SERVICE relit la file et envoie l'ordre entier, seulement si
 elle n'a pas changé entre-temps. « Déplacer » vers ce PC est le seul geste qui prend l'enceinte à un autre PC.
 """
+from datetime import date
+
 from .. import salon
+from ..client import DELAI_LISTE_S
 from ..partout import ROUTE, SUITES
 from .commun import Refus, arguments, booleen, elements, entier, ligne, motif, naturel, nombre, objet, parmi, texte
 
@@ -15,7 +18,7 @@ FILE_OCTETS = 512 * 1024
 DELAI_DEPLACER_S = 65       # le site attend l'enceinte d'arrivée, et Music Assistant : une minute dans le pire cas
 REFUS_409 = ("absente", "vide", "change", "remplace", "encours")      # « remplace » : un geste plus récent l'emporte ; « encours » : la liste se prépare encore
 TYPES = salon.TYPES_MEDIA
-OUVRABLES = ("playlist", "album", "artist")
+OUVRABLES = ("playlist", "album", "artist", "podcast")
 _lecteur = motif(salon.re.compile(rf"\A{salon.LECTEUR.pattern}\Z"))
 _uri = motif(salon.re.compile(rf"\A(?:{salon.URI.pattern})\Z", salon.re.I))
 _image = motif(salon.re.compile(rf"\A{salon.IMAGE.pattern}\Z"))
@@ -40,13 +43,35 @@ def _geste(p, route: str, corps: dict, sinon: str, delai=None) -> dict:
         raise Refus(mot if isinstance(mot, str) and mot in REFUS_409 else sinon) from None
     finally:
         p.bureau.partout.perimer()
-    return {"ok": True, **({"encours": True} if isinstance(r, dict) and r.get("encours") is True else {})}
+    return {"ok": True, **_encours(r)}
+
+
+def _dit(f):
+    """Le site répond, Music Assistant non : ce n'est pas Igor qui est hors ligne."""
+    def g(p, requete, ecrire):
+        try:
+            return f(p, requete, ecrire)
+        except Refus as e:
+            mot = {502: {"injoignable": "ma_hors_ligne"}, 503: {"non_reglee": "non_regle"}}.get(e.statut, {}).get(e.corps.get("error") if isinstance(e.corps.get("error"), str) else None)
+            raise Refus(mot) if mot else e from None
+    return g
+
+
+def _encours(r) -> dict:
+    return {"encours": True} if isinstance(r, dict) and r.get("encours") is True else {}
 
 
 def _exige(a: dict, *cles) -> dict:
     if any(c not in a for c in cles):
         raise ValueError("argument absent")
     return a
+
+
+def _jour(v):
+    try:
+        return date.fromisoformat(v).isoformat() if isinstance(v, str) and len(v) == 10 else None
+    except ValueError:
+        return None
 
 
 def element(x):
@@ -56,7 +81,8 @@ def element(x):
     if not nom or not isinstance(x.get("type"), str) or x["type"] not in TYPES or salon._forme(salon.URI, x.get("uri")) is None:
         return None
     return {"uri": x["uri"], "type": x["type"], "nom": nom, "artiste": ligne(x.get("artiste"), 120), "album": ligne(x.get("album"), 120),
-            "duree": nombre(x.get("duree"), 0, 360_000), "image": salon._forme(salon.IMAGE, x.get("image")), "favori": x.get("favori") is True}
+            "duree": nombre(x.get("duree"), 0, 360_000), "image": salon._forme(salon.IMAGE, x.get("image")), "favori": x.get("favori") is True,
+            **({"date": _jour(x.get("date"))} if x["type"] == "podcast_episode" else {})}
 
 
 def _partout(p, requete, ecrire):
@@ -88,9 +114,15 @@ def _agir(p, requete, ecrire):
     if not set(sans) <= {"lecteur", "geste", "valeur", "uri", "type", "avec", "mode"}:
         raise ValueError("argument inconnu")
     route, corps = salon.geste_musique(sans)
-    p.appel(lambda: p.client.musique_agir(route, corps))
-    p.bureau.partout.perimer()
-    return {"ok": True}
+    try:
+        r = p.appel(lambda: p.client.musique_agir(route, corps))
+    except Refus as e:
+        if e.statut == 409 and e.corps.get("error") == "encours":
+            raise Refus("encours") from None
+        raise
+    finally:
+        p.bureau.partout.perimer()
+    return {"ok": True, **_encours(r)}
 
 
 def _vers_ce_pc(p, vers) -> bool:
@@ -194,9 +226,17 @@ def _chercher(p, requete, ecrire):
 
 
 def _contenu(p, requete, ecrire):
-    a = _exige(arguments(requete, uri=_uri, type=parmi(*OUVRABLES), lecteur=_lecteur), "uri", "type")
-    r = p.site("GET", "/site/app/musique/lecteur/contenu", question=a, maxi=FILE_OCTETS)
-    return {"ok": True, "titre": ligne(r.get("titre"), 120), "elements": elements(r.get("elements"), element, LISTE_MAX)}
+    """Les titres d'une liste, ou les épisodes d'un podcast, 200 au plus à la fois. `suite` : le rang à demander ensuite, s'il en
+    reste. `encours` : Music Assistant lit encore la liste ; la page redemande un peu plus tard."""
+    a = _exige(arguments(requete, uri=_uri, type=parmi(*OUVRABLES), lecteur=_lecteur, depuis=entier(0, 100_000)), "uri", "type")
+    try:
+        r = p.site("GET", "/site/app/musique/lecteur/contenu", question=a, maxi=FILE_OCTETS, delai=DELAI_LISTE_S)
+    except Refus as e:
+        raise Refus("sans_episodes") if e.corps.get("error") == "sans_episodes" else e from None
+    recus, total = r.get("elements"), naturel(r.get("total"), 100_000)
+    atteint = a.get("depuis", 0) + (len(recus) if isinstance(recus, list) else 0)
+    return {"ok": True, "titre": ligne(r.get("titre"), 120), "elements": elements(recus, element, LISTE_MAX), "total": total,
+            "suite": atteint if recus and atteint < total else None, **_encours(r)}
 
 
 def _stations(p, requete, ecrire):
@@ -216,5 +256,6 @@ COMMANDES = {"musique": _partout, "musique_etat": _etat, "musique_image": _image
              "musique_ranger": _ranger, "musique_paroles": _paroles, "musique_arret": _arret, "musique_suite": _suite, "musique_selections": _selections,
              "musique_selection": _selection, "musique_liste": _liste, "musique_chercher": _chercher, "musique_contenu": _contenu, "musique_stations": _stations,
              "musique_station": _station}
+COMMANDES = {commande: _dit(f) for commande, f in COMMANDES.items()}
 # Celles de la barre et de sa surface (prise de la surcouche) : la même musique, sans la bibliothèque.
 DE_LA_BARRE = ("musique", "musique_etat", "musique_image", "musique_agir", "musique_deplacer", "musique_file")

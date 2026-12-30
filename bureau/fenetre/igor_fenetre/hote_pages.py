@@ -39,7 +39,7 @@ POLITIQUE = hote.POLITIQUE.replace(b"igor://maison", b"igor://pages")
 VIDE = QUrl("igor://pages/vide.html")
 ARRETE = QUrl("igor://pages/vide.html#arrete")          # la même page vide, avec une phrase : le service ne répond plus
 ACCUEIL = "fils.html"
-EN_COURS_MAX = 6
+EN_COURS_MAX = 10           # quatre images à la fois, et les gestes gardent leur place
 GESTE_S = 2
 MESSAGE = re.compile(rb"^pages(?: ([a-z]{3,12}))?(?: ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?\n$")
 

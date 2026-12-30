@@ -43,6 +43,7 @@ VOIX_MAX = 2 * 1024 * 1024      # un enregistrement de la voix (≈ 60 s en 16 k
 DELAI_VOIX_S = 45               # l'envoi du son et sa transcription
 SON_MAX = 4 * 1024 * 1024       # une phrase dite, en MP3 (600 caractères au plus : moins d'une minute)
 DELAI_SON_S = 65                # le site laisse 60 s à la synthèse
+DELAI_LISTE_S = 35              # une longue liste, que Music Assistant lit avant de répondre ; sous les 40 s du pont de la fenêtre
 DELAI_CASQUE_S = 36         # connecter un casque ; sous les 40 s du pont de la fenêtre
 VUE_MAX = 512 * 1024            # toute la maison en une vue (30 pièces de 40 tuiles au plus)
 PLAN_MAX = 320 * 1024           # le plan (256 Kio au plus côté site) et son enveloppe
@@ -437,7 +438,7 @@ class Site:
         """`(route, corps)` viennent de `salon.geste_musique`."""
         if route not in ("commande", "jouer", "groupe", "favori"):
             raise ValueError("geste inconnu")
-        return self._appel("POST", f"/site/app/musique/lecteur/{route}", _corps(corps))
+        return self._appel("POST", f"/site/app/musique/lecteur/{route}", _corps(corps), DELAI_LISTE_S if route == "jouer" else DELAI_S)
 
     def son(self) -> dict:
         return self._appel("GET", "/site/app/son")

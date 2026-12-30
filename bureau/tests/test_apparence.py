@@ -68,12 +68,12 @@ def test_ni_feuille_n_a_de_contour_clair():
 
 
 def test_le_verrou_a_le_fond_du_bureau_et_un_champ_sans_contour():
-    assert "relief = ../surcouche/fond/relief.jpg;" in VERROU and "lib.optionalString (builtins.pathExists relief)" in VERROU
+    assert "relief = ../surcouche/fond/relief.jpg;" in VERROU and "avecFond = builtins.pathExists relief;" in VERROU and "fond = lib.optionalString avecFond" in VERROU
     champ = VERROU.split("input-field {", 1)[1].split("\n    }", 1)[0]
     assert "outer_color = rgba(00000000)" in champ and 'then "rgba(00000000)" else "rgb(272727)"' in champ      # (posé dans le champ en creux ; image absente : uni)
     assert "color = rgb(121212)" in VERROU.split("background {", 1)[1].split("}", 1)[0]      # l'image manque : uni
     # Rien de privé : l'heure, la date, la ligne d'Igor, et la musique qui joue (croquis 239). Ni copie de l'écran, ni image de l'utilisateur.
-    assert sorted(re.findall(r"^\s+text = (.*)$", VERROU, re.M)) == sorted(["$TIME", """cmd[update:60000] ${pkgs.coreutils}/bin/date +"%A %-d %B" | ${pkgs.gnused}/bin/sed 's/./\\U&/'""", "cmd[update:4000] ${musique} ${quoi}", "cmd[update:10000] ${ligne}"])
+    assert sorted(re.findall(r"^\s+text = (.*)$", VERROU, re.M)) == sorted(["$TIME", """cmd[update:60000] ${pkgs.coreutils}/bin/date +"%A %-d %B" | ${pkgs.gnused}/bin/sed 's/./\\U&/'""", "cmd[update:2000] ${musique} ${quoi}", "cmd[update:10000] ${ligne}"])
     assert "screenshot" not in VERROU and "$USER" not in VERROU
     # Le message vu à l'échec est français et sobre, pas « Ce n'est pas ça » : le croquis 223 veut du professionnel.
     assert ">Non reconnu<" in VERROU

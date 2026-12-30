@@ -75,6 +75,7 @@ body[data-page="musique"]:not(.colonne-ouverte) .pg span, body[data-page="musiqu
 .mu-album .mu-vig { width: 116px; height: 116px; border-radius: 22px; }
 .mu-album h3 { font-size: 24px; font-weight: 300; margin: 0 0 4px; overflow: hidden; text-overflow: ellipsis; }
 .mu-album .g span { color: var(--pale); }
+.mu-suite { display: flex; align-items: center; gap: 14px; padding: 2px 13px; }
 .b.mu-violet { background: var(--violet); color: var(--sur-violet); }
 
 /* à droite : la lecture */
