@@ -4,6 +4,7 @@ Rien de ce que demande une page n'atteint une ligne de commande sans être un NO
 reste (adresse, compte, port, clé) vient d'ici, vérifié à la lecture comme à l'écriture. Les options de `ssh` sont écrites ici aussi :
 en tête de ligne, elles passent avant le `~/.ssh/config` de la personne (ssh garde la première valeur donnée)."""
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -46,8 +47,19 @@ class Machine:
 
     @property
     def hote_connu(self) -> str:
-        """Le nom de la machine dans known_hosts."""
-        return self.adresse if self.port == 22 else f"[{self.adresse}]:{self.port}"
+        """Le nom de la machine dans known_hosts, tel que ssh le cherche : en minuscules."""
+        nom = self.adresse.lower()
+        return nom if self.port == 22 else f"[{nom}]:{self.port}"
+
+
+def _adresse(v: str) -> str:
+    """Une IPv6 a plusieurs écritures ; ssh n'en cherche qu'une dans known_hosts, la courte."""
+    if ":" not in v:
+        return v
+    try:
+        return str(ipaddress.IPv6Address(v))
+    except ValueError:
+        raise ListeFausse("machine : « adresse » mal formée") from None
 
 
 def _port(v) -> bool:
@@ -78,7 +90,7 @@ def une(x, champs=CHAMPS, fixe: bool = True) -> Machine:
         raise ListeFausse(f"machine {nom} : web")
     if igor is not None and (not isinstance(igor, str) or ELEMENT.match(igor) is None):
         raise ListeFausse(f"machine {nom} : igor")
-    return Machine(nom, forme("adresse", ADRESSE), forme("utilisateur", COMPTE), port, genre, titre, cle, suivi if suivi is not None else genre == "linux",
+    return Machine(nom, _adresse(forme("adresse", ADRESSE)), forme("utilisateur", COMPTE), port, genre, titre, cle, suivi if suivi is not None else genre == "linux",
                    forme("editeur", re.compile(r"\A[a-z][a-z0-9-]{0,19}\Z"), "nano" if genre == "linux" else "ee"), fixe,
                    (web["port"], web.get("https", True)) if web is not None else None, igor)
 

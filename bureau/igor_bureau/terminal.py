@@ -5,7 +5,8 @@
     {"commande":"homelab_aide","quoi":"procedures"}                      -> {"ok":true,"procedures":[{"id","nom","etapes":[…]}]}
     {"commande":"homelab_aide","quoi":"procedure_ajouter","nom","etapes":["…"]}   -> {"ok":true}
     {"commande":"homelab_aide","quoi":"procedure_retirer","id"}          -> {"ok":true}
-    {"commande":"homelab_aide","quoi":"instantane","machine"}            -> {"ok":true}  (« sans_instantane » : cette machine n'en propose pas)
+    {"commande":"homelab_aide","quoi":"instantane","machine","id"?}      -> {"ok":true,"serveur"?}  (« sans_instantane » : cette machine n'en propose pas ;
+        « nom_ambigu » : deux machines portent ce nom, `id`, l'identifiant de l'élément, dit laquelle)
 
 Ce service n'a AUCUN accès aux machines : ni clé, ni connexion, ni la prise du poste (igor_poste, un autre service, que
 son enfermement lui cache). Il porte au site le texte que la personne a vu et envoyé, et rend des commandes à relire.
@@ -23,6 +24,7 @@ ETAPES_MAX = 8
 PROCEDURE_ETAPES_MAX = 20
 INSTANTANE = "Créer un instantané"
 NOM = re.compile(r"\A[a-z0-9][a-z0-9-]{0,39}\Z")
+ELEMENT = re.compile(r"\A[A-Za-z0-9_.:-]{1,64}\Z")
 PROCEDURE = re.compile(r"\Ap_[0-9a-f]{12}\Z")
 _CACHES = re.compile("[\u00ad\u200b-\u200d\u2060-\u2064\ufeff\ufffd]")
 
@@ -100,18 +102,29 @@ def nom_de_terminal(nom) -> str:
 
 
 def _instantane(p, requete, ecrire):
-    """L'action « Créer un instantané » de l'élément du même nom, si Home Assistant la donne ; le site peut demander un accord."""
-    a = arguments(requete, machine=motif(NOM))
-    if not a:
+    """L'action « Créer un instantané » de l'élément de ce nom, si Home Assistant la donne ; le site peut demander un accord.
+    Deux machines du même nom sur deux serveurs : jamais la première venue. Sans `id`, c'est refusé."""
+    a = arguments(requete, machine=motif(NOM), id=motif(ELEMENT))
+    if "machine" not in a:
         raise ValueError("machine")
     lus = p.site("GET", BASE, maxi=4 * 1024 * 1024).get("elements")
-    for e in lus if isinstance(lus, list) else []:
-        if isinstance(e, dict) and nom_de_terminal(e.get("nom")) == a["machine"]:
-            for x in e.get("actions") if isinstance(e.get("actions"), list) else []:
-                if isinstance(x, dict) and x.get("nom") == INSTANTANE and isinstance(x.get("ref"), str) and REF.match(x["ref"]):
-                    p.site_confirme(BASE + "/action", {"ref": x["ref"]}, AIDE_DELAI_S)
-                    return {"ok": True}
-    raise Refus("sans_instantane")
+    lus = [e for e in lus if isinstance(e, dict)] if isinstance(lus, list) else []
+    # Un appareil ou un conteneur Docker du même nom n'est pas une autre machine ; une VM qui n'offre pas d'instantané, si.
+    vises = [(e, ref) for e in lus if nom_de_terminal(e.get("nom")) == a["machine"] and a.get("id") in (None, e.get("id"))
+             and ((ref := _ref_instantane(e)) or e.get("type") == "vm" or (e.get("type") == "ct" and e.get("lxc") is True))]
+    if len(vises) > 1:
+        raise Refus("nom_ambigu")
+    if not vises or not vises[0][1]:
+        raise Refus("sans_instantane")
+    e, ref = vises[0]
+    serveur = next((" ".join(texte_net(h["nom"], 60).split()) for h in lus if e.get("hote") and h.get("id") == e["hote"] and isinstance(h.get("nom"), str)), "")
+    p.site_confirme(BASE + "/action", {"ref": ref}, AIDE_DELAI_S, f"Serveur : {serveur}" if serveur else "")
+    return {"ok": True, **({"serveur": serveur} if serveur else {})}
+
+
+def _ref_instantane(e) -> str | None:
+    return next((x["ref"] for x in (e.get("actions") if isinstance(e.get("actions"), list) else [])
+                 if isinstance(x, dict) and x.get("nom") == INSTANTANE and isinstance(x.get("ref"), str) and REF.match(x["ref"])), None)
 
 
 PARTIES = {"aide": _aide, "procedures": _procedures, "procedure_ajouter": _ajouter, "procedure_retirer": _retirer, "instantane": _instantane}

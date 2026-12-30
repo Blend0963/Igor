@@ -39,6 +39,7 @@ function service() {
     if (d.quoi === "procedure_ajouter") { S.procedures.push({ id: "p" + (S.procedures.length + 1), nom: d.nom, etapes: d.etapes.map((x) => ({ commande: x, modifie: false })) }); return { ok: true }; }
     if (d.quoi === "procedure_retirer") { S.procedures = S.procedures.filter((p) => p.id !== d.id); return { ok: true }; }
     if (d.quoi === "instantane") { await new Promise((r) => setTimeout(r, S.lent || 0)); return S.instantane || { ok: true, nom: "igor-1" }; }
+    if (S.aideLent) await new Promise((r) => setTimeout(r, S.aideLent));
     if (S.aideErreur) return { ok: false, erreur: S.aideErreur };
     return { ok: true, texte: "Le dossier des données appartient à un autre compte. Trois étapes, à valider une par une.", etapes: [{ commande: "docker compose logs --tail 50", modifie: false }, { commande: "sudo chown -R 1000:1000 donnees", modifie: true }, { commande: "docker compose restart", modifie: true }] };
   };
@@ -139,7 +140,7 @@ partie("deux", async () => {
   n = await o.nb(); await o.b("Arrêter", ".ges").click(); await o.pause(250); check("Une commande risquée nomme les deux machines, sans instantané", (await page.locator("#q h3").innerText()) === "Écrire sur vm-services et Serveur un ?" && await o.b("Créer un instantané et écrire").count() === 0);
   await o.poste("window.__poste.etat.actif = 'local'; window.__poste.etat.deux = null; window.__poste.dire()"); await o.pause(200); check("L'onglet change : la question tombe", await page.locator("#q").count() === 0 && (await o.recus(n)).length === 1);
   await page.locator(".ongs button", { hasText: "vm-services" }).click(); await o.pause(200); n = await o.nb(); await o.b("Arrêter", ".ges").click(); await o.pause(200); await o.b("Créer un instantané et écrire").click(); await o.pause(250);
-  check("Un instantané, puis la commande écrite", o.S.dites().some((d) => d.quoi === "instantane" && d.machine === "vm-services") && memes((await o.recus(n)).at(-1), { commande: "ecrire", nom: "vm-services", confirme: true, texte: "docker compose down" }));
+  check("Un instantané, puis la commande écrite", o.S.dites().some((d) => d.quoi === "instantane" && d.machine === "vm-services" && typeof d.id === "string" && d.id !== "") && memes((await o.recus(n)).at(-1), { commande: "ecrire", nom: "vm-services", confirme: true, texte: "docker compose down" }));
   await page.evaluate("window.__poste.saisie = {}"); o.S.lent = 400; n = await o.nb(); await o.b("Arrêter", ".ges").click(); await o.pause(200); await o.b("Créer un instantané et écrire").click(); await page.keyboard.press("Escape"); await o.pause(700);
   check("Échap pendant l'instantané : la commande ne s'écrit pas, et la page le dit", (await o.recus(n)).length === 1 && (await page.locator(".ges").innerText()).includes("Instantané créé, commande non écrite"), [await o.recus(n), await page.locator(".ges").innerText()]);
   await o.fin("Deux");
@@ -254,6 +255,79 @@ partie("igor", async () => {
   await o.poste("window.__poste.sortie = { ok: true, commande: 'cat cle.pem', texte: '', lignes: 0, masquees: 0, tronquee: false, confidentielle: true, inconnue: false, rang: 9 }"); await page.locator(".join").first().click(); await o.pause(200); check("Une sortie confidentielle ne peut pas partir", (await page.locator(".envoi").innerText()).includes("ne part pas") && await o.b("Autoriser l'envoi à Igor").count() === 0);
   o.S.aideErreur = "igor_indisponible"; await page.locator(".ib input").fill("Encore"); await page.keyboard.press("Enter"); await o.pause(300); check("Igor hors ligne : dit, avec « Réessayer »", (await page.locator(".mi.rge").innerText()) === "Igor est hors ligne" && await o.b("Réessayer", ".fiche-t").count() === 1, await page.locator(".fiche-t").innerText());
   await o.poste("window.__pont.session(true)"); await o.pause(200); await o.poste("window.__pont.session(false); window.__pont.pret()"); await o.pause(300); check("L'écran fermé efface la conversation", await page.locator(".mu").count() === 0); await o.fin("Igor");
+});
+
+// Au repos, la page ne bouge plus : ni attribut réécrit, ni recherche de ce qui couvre le terminal.
+partie("repos", async () => {
+  for (const quoi of ["terminal visible", "terminal couvert"]) {
+    const o = await ouvrir(); await o.pause(600); if (quoi === "terminal couvert") await o.poste("window.IgorHomelab.term.recouvert(true)"); await o.pause(500);
+    const v = await o.poste(async () => { let mutations = 0, regards = 0; const vrai = document.elementFromPoint, m = new MutationObserver((l) => { mutations += l.length; }); document.elementFromPoint = function (...a) { regards++; return vrai.apply(document, a); }; m.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "hidden", "style"] }); await new Promise((r) => setTimeout(r, 2000)); m.disconnect(); document.elementFromPoint = vrai; return { mutations, regards }; });
+    check("Au repos, rien ne tourne (" + quoi + ")", v.mutations === 0 && v.regards === 0, v); await o.fin("Repos");
+  }
+});
+
+// Un essai ne vaut que pour ce qui a été essayé.
+partie("perime", async () => {
+  const o = await ouvrir({}, undefined, "config"), { page } = o, ligne = (x) => page.locator(".conf .li2", { hasText: x }), adresse = page.locator(".formu input").nth(1), dit = () => page.locator(".fiche-t").innerText(); await o.pause(300);
+  await ligne("ct-dns").click(); await o.pause(200); await o.b("Essayer", ".fiche-t").click(); await o.pause(300); check("Essai réussi : la machine est prête", (await ligne("ct-dns").innerText()).includes("Prête") && (await dit()).includes("Connexion possible"));
+  await adresse.fill("192.0.2.77"); await o.pause(); check("Adresse changée après l'essai : le résultat s'efface", !(await dit()).includes("Connexion possible"));
+  await o.b("Enregistrer", ".fiche-t").click(); await o.pause(400); check("… et la machine enregistrée reste à essayer", (await ligne("ct-dns").innerText()).includes("À essayer") && (await ligne("ct-dns").innerText()).includes("192.0.2.77"), await ligne("ct-dns").innerText());
+  await o.poste("window.__poste.pause = 80"); await o.b("Essayer", ".fiche-t").click(); await o.pause(120); let arrets = await o.poste("window.__poste.arrets.length"); await adresse.fill("192.0.2.78"); await o.pause(700);
+  check("Adresse changée pendant l'essai : il s'arrête et ne dit plus rien", (await o.poste("window.__poste.arrets.length")) === arrets + 1 && !(await dit()).includes("Connexion possible") && await page.locator(".etp").count() === 0 && await o.b("Essayer", ".fiche-t").count() === 1, await dit());
+  await o.b("Enregistrer", ".fiche-t").click(); await o.pause(400); check("… et rien n'est dit prêt", (await ligne("ct-dns").innerText()).includes("À essayer"), await ligne("ct-dns").innerText());
+  await o.b("Essayer", ".fiche-t").click(); await o.pause(700); await page.locator(".formu input").first().fill("Le DNS"); await o.pause(); check("Un nom changé n'efface pas l'essai", (await dit()).includes("Connexion possible")); await o.b("Enregistrer", ".fiche-t").click(); await o.pause(300); check("… qui reste acquis une fois enregistré", (await ligne("Le DNS").innerText()).includes("Prête"));
+  // le formulaire quitté : l'essai s'arrête avec lui
+  await o.b("Essayer", ".fiche-t").click(); await o.pause(120); arrets = await o.poste("window.__poste.arrets.length"); await ligne("vm-atelier").click(); await o.pause(700); check("Une autre machine choisie : l'essai en cours s'arrête", (await o.poste("window.__poste.arrets.length")) === arrets + 1 && (await ligne("Le DNS").innerText()).includes("À essayer"), await ligne("Le DNS").innerText());
+  await o.b("Essayer", ".fiche-t").click(); await o.pause(120); arrets = await o.poste("window.__poste.arrets.length"); await o.poste("window.IgorHomelab.ouvrir('machines')"); await o.pause(200); check("La page quittée : l'essai en cours s'arrête", (await o.poste("window.__poste.arrets.length")) === arrets + 1);
+  await o.poste("window.IgorHomelab.term.ouvrirPour('h_0000000010')"); await o.pause(300); await o.b("Essayer", "#q").click(); await o.pause(120); arrets = await o.poste("window.__poste.arrets.length"); await page.keyboard.press("Escape"); await o.pause(200); check("Le dialogue fermé par Échap : l'essai en cours s'arrête", await page.locator("#q").count() === 0 && (await o.poste("window.__poste.arrets.length")) === arrets + 1);
+  // « Tout essayer » n'appartient à aucun formulaire
+  await o.poste("window.IgorHomelab.ouvrir('config')"); await o.pause(300); await o.b("Tout essayer").click(); await o.pause(100); arrets = await o.poste("window.__poste.arrets.length"); await ligne("vm-services").click(); await o.pause(100); await ligne("vm-web").click(); await o.pause(2200); check("« Tout essayer » continue quand on passe d'une machine à l'autre", (await o.poste("window.__poste.arrets.length")) === arrets && await page.locator(".conf .li2", { hasText: /Prête|Connectée/ }).count() === 9 && (await dit()).includes("Connexion possible"), await page.locator(".conf").innerText());
+  // un double clic n'ajoute qu'une fois
+  await o.poste("window.__poste.pause = 5"); let n = await o.nb(); await page.locator(".aj", { hasText: "Serveur deux" }).locator(".b").evaluate((b) => { b.click(); b.click(); }); await o.pause(400); check("Double clic sur « Ajouter » : une seule machine, aucune erreur", (await o.recus(n)).filter((q) => q.commande === "machine_ecrire").length === 1, await o.recus(n));
+  await page.locator(".formu input").first().fill("Serveur bis"); n = await o.nb(); await o.b("Enregistrer", ".fiche-t").evaluate((b) => { b.click(); b.click(); }); await o.pause(400); check("Double clic sur « Enregistrer » : un seul envoi", (await o.recus(n)).filter((q) => q.commande === "machine_ecrire").length === 1);
+  await o.fin("Essai périmé");
+});
+
+// Depuis la Configuration, ce que la recherche ouvre se voit.
+partie("depuis-config", async () => {
+  for (const [sorte, vu] of [["vm-cartes", ".trou"], ["Local", ".trou"], ["Ajouter un disque", ".trou"]]) {
+    const o = await ouvrir(), { page } = o; await o.poste("window.IgorHomelab.term.igor = true; window.IgorHomelab.term.dessiner()"); await o.pause(200); await o.poste("window.IgorHomelab.term.igor = false; window.IgorHomelab.ouvrir('config')"); await o.pause(300);
+    await o.poste((x) => window.IgorHomelab.term.rechercher(x).filter((l) => l.nom === x)[0].action(), sorte); await o.pause(500);
+    check("Depuis la Configuration, « " + sorte + " » ouvre l'onglet Terminal", await o.poste("window.IgorHomelab.etat.onglet") === "terminal" && await page.locator(vu).count() === 1 && !!(await o.cadre()), await o.poste("window.IgorHomelab.etat.onglet"));
+    if (sorte === "Ajouter un disque") check("… avec la procédure", (await page.locator(".fiche-t").innerText()).includes("sudo mount /dev/sdb1 /mnt")); await o.fin(sorte);
+  }
+});
+
+// Ce qu'on demande à Igor ne se perd pas, et ce qui part se voit.
+partie("renvoi", async () => {
+  const o = await ouvrir(), { page } = o, aides = () => o.S.dites().filter((x) => x.quoi === "aide"); await o.b("Igor", ".ong").click(); await o.pause(300);
+  check("Ce qui part avec la question est écrit avant l'envoi", (await page.locator(".ib .avec").innerText()) === "Envoyé avec : vm-services, Debian 13");
+  o.S.aideErreur = "igor_indisponible"; await page.locator(".join").click(); await o.pause(200); await page.locator(".ib input").fill("Pourquoi ?"); await page.keyboard.press("Enter"); await o.pause(300);
+  check("Envoi raté : la question et sa sortie restent visibles", await page.locator(".mu").count() === 1 && (await page.locator(".fiche-t .mj").first().innerText()).includes("docker compose up -d") && await page.locator(".join").count() === 1);
+  o.S.aideErreur = null; await page.locator(".ib input").fill("Brouillon"); await o.b("Réessayer", ".fiche-t").click(); await o.pause(300); const l = aides(); check("« Réessayer » renvoie la même question avec sa sortie", l.length === 2 && memes(l[1], l[0]) && l[1].sorties.length === 1 && await page.locator(".mu").count() === 1, l);
+  check("… sans effacer ce qui s'écrivait ; la sortie partie ne se propose plus", (await page.locator(".ib input").inputValue()) === "Brouillon" && await page.locator(".join").count() === 0); check("Le titre et le système envoyés sont ceux qui sont écrits", (await page.locator(".ib .avec").innerText()) === "Envoyé avec : " + l[1].machine + ", " + l[1].systeme);
+  // une question pendant une réponse
+  await page.locator(".ib input").fill(""); o.S.aideLent = 700; await page.locator(".ib input").fill("Première"); await page.keyboard.press("Enter"); await o.pause(100); await o.poste("window.IgorHomelab.term.aider({ question: 'Deuxième', element: 'h_0000000002' })"); await o.pause(200);
+  check("Une question pendant une réponse : dans le champ, et c'est dit", (await page.locator(".ib input").inputValue()) === "Deuxième" && (await page.locator(".ges").innerText()).includes("Réponse d'Igor en cours") && aides().length === 3, [await page.locator(".ib input").inputValue(), await page.locator(".ges").innerText()]);
+  await o.pause(800); check("… elle y reste après la réponse", (await page.locator(".ib input").inputValue()) === "Deuxième" && !(await page.locator(".ges").innerText()).includes("Réponse d'Igor en cours")); await o.capture("terminal-igor-attente"); await page.locator(".ib input").focus(); o.S.aideLent = 0; await page.keyboard.press("Enter"); await o.pause(300); check("… et part ensuite", aides().at(-1).question === "Deuxième");
+  // une étape qui échoue n'est pas « Exécutée »
+  const etapes = page.locator(".ets").last().locator(".et"); await etapes.nth(0).locator(".b").click(); await o.pause(); await o.poste("window.__poste.entree(1)"); await o.pause(200);
+  check("Étape finie en erreur : « Échec », et elle peut se réécrire", (await etapes.nth(0).innerText()).includes("Échec") && !(await etapes.nth(0).innerText()).includes("Exécutée") && await etapes.nth(0).locator(".b").count() === 1, await etapes.nth(0).innerText()); await o.capture("terminal-igor-echec");
+  await etapes.nth(0).locator(".b").click(); await o.pause(); await o.poste("window.__poste.entree(130)"); await o.pause(200); check("… interrompue : dite telle", (await etapes.nth(0).innerText()).includes("Interrompue"));
+  await etapes.nth(0).locator(".b").click(); await o.pause(); await o.poste("window.__poste.entree(null)"); await o.pause(200); check("… sans résultat connu : dit tel", (await etapes.nth(0).innerText()).includes("Résultat inconnu"));
+  for (let i = 0; i < 3; i++) { await etapes.nth(i).locator(".b").click(); await o.pause(); await o.poste("window.__poste.entree()"); await o.pause(200); } check("… réussie : « Exécutée »", (await etapes.nth(0).innerText()).includes("Exécutée"));
+  await o.b("Enregistrer la procédure").evaluate((b) => { b.click(); b.click(); }); await o.pause(300); check("Double clic sur « Enregistrer la procédure » : une seule", o.S.dites().filter((x) => x.quoi === "procedure_ajouter").length === 1);
+  await o.poste("window.IgorHomelab.term.aider({ question: 'Et ici ?', element: 'h_0000000003' })"); await o.pause(500); const der = aides().at(-1); check("Partie avant que le système soit connu : la question dit ce qui est parti avec elle", (await page.locator(".mu + .avec").innerText()) === "Envoyé avec : " + der.machine + ", " + der.systeme && (await page.locator(".ib .avec").innerText()) === "Envoyé avec : vm-cartes, Debian 13", der);
+  await o.fin("Renvoi");
+});
+
+partie("tunnel", async () => {
+  const o = await ouvrir(), { page } = o; await o.r("Plein écran").click(); await o.pause(300);
+  for (const [etat, debit, mot] of [["off", null, "Arrêté"], ["lent", null, "Lente"], ["on", null, "En marche"], ["inconnu", null, ""]]) {
+    await o.poste(([e, d]) => { const h = window.IgorHomelab.etat.h, t = h.passerelles.find((p) => p.genre === "tunnel"); t.etat = e; t.debit = d; window.IgorHomelab.term.dessiner(); }, [etat, debit]); await o.pause(100);
+    const dit = await page.locator(".mais .carte").first().locator(".l .v").allInnerTexts(); check("Tunnel " + etat + " : « " + mot + " »", (dit[0] || "") === mot, dit);
+  }
+  await o.fin("Tunnel");
 });
 
 partie("hostile", async () => {

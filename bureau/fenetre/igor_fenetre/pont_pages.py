@@ -32,6 +32,7 @@ LONGUES = {"homelab_aide": 190 * 1024}      # une question à Igor peut porter t
 EN_FLUX = "fil_message"
 SUR_GESTE = ("dicter", "fil_joindre")
 SANS_GESTE = '{"ok":false,"erreur":"annule"}'
+QUESTION_GESTE_S = 60           # une question à Igor porte ce que la page veut : un vrai geste, il y a une minute au plus (ouvrir la machine, attendre son invite)
 COTE_MIN, COTE_MAX = 120, 8000     # le cadre de la carte (page « Téléphone »), en pixels
 PARTOUT = ("ouvrir_page",)      # la colonne, la même sur toutes les pages : ouvrir une autre fenêtre d'Igor (le service dit lesquelles)
 
@@ -163,6 +164,7 @@ class PontPages(Pont):
         super().__init__(prise, **kw)
         self._commandes = {d: tuple(c) for d, c in commandes.items()}
         self.geste = lambda: False      # vrai, une fois, si l'on vient de cliquer ou de taper dans la fenêtre (posé par l'hôte)
+        self.age = lambda: None         # les secondes depuis ce geste, sans le prendre (posé par l'hôte)
         self._lectures = 0
 
     def demander(self, texte, document=None, flux=None) -> str:
@@ -174,6 +176,10 @@ class PontPages(Pont):
             return REFUS
         if demande["commande"] in SUR_GESTE and self.geste() is not True:
             return SANS_GESTE           # une page ne rouvre pas seule le micro ni le choix d'un fichier
+        if demande["commande"] == "homelab_aide" and demande.get("quoi") == "aide":
+            age = self.age()
+            if age is None or not 0 <= age <= QUESTION_GESTE_S:
+                return '{"ok":false,"erreur":"geste"}'
         lecture = demande["commande"] == "lire"
         demande["page"] = document[:-len(".html")]
         ligne = (json.dumps(demande, ensure_ascii=False, separators=(",", ":")) + "\n").encode()

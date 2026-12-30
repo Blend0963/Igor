@@ -9,6 +9,8 @@ import subprocess
 import sys
 import threading
 
+from .journal import journal
+
 SESSION = "igor"
 CASE = re.compile(r"\A%[0-9]{1,9}\Z")
 _OCTAL = re.compile(rb"\\([0-7]{3})")
@@ -103,8 +105,8 @@ class Tmux:
         self.faire("set-option", "-p", "-t", case, "@igor-nom", nom, ";", "set-option", "-p", "-t", case, "@igor-jeton", jeton)
 
     def cases(self) -> list:
-        rendu = self.faire("list-panes", "-s", "-t", "=" + SESSION, "-F", "#{pane_id} #{pane_dead} #{?pane_dead_status,#{pane_dead_status},-} #{window_id} #{pane_active} #{window_active} #{@igor-nom} #{@igor-jeton}")
-        champs = ("case", "mort", "code", "fenetre", "active", "devant", "nom", "jeton")
+        rendu = self.faire("list-panes", "-s", "-t", "=" + SESSION, "-F", "#{pane_id} #{pane_dead} #{?pane_dead_status,#{pane_dead_status},-} #{window_id} #{pane_active} #{window_active} #{?bracket_paste_flag,1,0} #{@igor-nom} #{@igor-jeton}")
+        champs = ("case", "mort", "code", "fenetre", "active", "devant", "collage", "nom", "jeton")
         return [dict(zip(champs, l.split(" "))) for l in rendu.splitlines() if l.count(" ") == len(champs) - 1]
 
     def ecran(self, case: str) -> str:
@@ -127,15 +129,18 @@ class Tmux:
         """Ce que la personne tape dans une case va aussi dans l'autre."""
         self.faire("set-option", "-w", "-t", case, "synchronize-panes", "on" if oui else "off")
 
-    def ecrire(self, case: str, texte: str, vises: list, envoyer: bool = False) -> None:
+    def ecrire(self, case: str, texte: str, vises: list, envoyer: bool = False, seule: bool = False) -> None:
         """Pose `texte` à l'invite, tel quel et sans retour à la ligne (`send-keys -l`). `vises` : les cases qui le recevront.
-        `envoyer` : Entrée en plus ; seul `cd` le demande (poste.c_cd).
+        `envoyer` : Entrée en plus ; seul `cd` le demande (poste.c_cd). `seule` : « Écrire dans les deux » est allumé, et la ligne
+        ne vaut que pour cette case ; il s'éteint le temps de l'écrire.
 
         Une case remontée dans son défilement prendrait le texte pour des raccourcis : on l'en sort d'abord. Puis la ligne est
         effacée : celle que NOUS y avions écrite, ou ce qui a été tapé d'avance sans s'afficher (suivi.py voit le reste). Tout cela en un seul appel : rien ne se glisse entre."""
         sortir = [m for c in vises for m in ("copy-mode", "-q", "-t", c, ";")]
-        self.faire(*sortir, "send-keys", "-t", case, "C-u", ";", "send-keys", "-t", case, "-l", "--", argument(texte),
-                   *((";", "send-keys", "-t", case, "Enter") if envoyer else ()))
+        def ensemble(v):
+            return ("set-option", "-w", "-t", case, "synchronize-panes", v)
+        self.faire(*sortir, *((*ensemble("off"), ";") if seule else ()), "send-keys", "-t", case, "C-u", ";", "send-keys", "-t", case, "-l", "--", argument(texte),
+                   *((";", "send-keys", "-t", case, "Enter") if envoyer else ()), *((";", *ensemble("on")) if seule else ()))
 
     def fenetres(self) -> int:
         """Combien de vrais terminaux (la fenêtre Homelab) montrent la session."""
@@ -161,10 +166,11 @@ class Tmux:
 
 
 class Ecoute:
-    """Le mode de contrôle : `sortie(case, octets)`, `perdue(case)` (trop de sortie d'un coup), `change()` (une case est née, morte, active)."""
+    """Le mode de contrôle : `sortie(case, octets)`, `perdue(case)` (trop de sortie d'un coup), `change()` (une case est née, morte, active),
+    `chute()` (l'écoute est tombée : ce que les cases disent d'ici à la suivante est perdu)."""
 
-    def __init__(self, tmux: Tmux, sortie, perdue, change):
-        self._tmux, self._sortie, self._perdue, self._change = tmux, sortie, perdue, change
+    def __init__(self, tmux: Tmux, sortie, perdue, change, chute):
+        self._tmux, self._sortie, self._perdue, self._change, self._chute = tmux, sortie, perdue, change, chute
         self._p, self._verrou = None, threading.Lock()
         self.prete = threading.Event()          # la première case ne lance son shell qu'écoutée : sa première invite compte
 
@@ -172,8 +178,10 @@ class Ecoute:
         while not arret.is_set():
             try:
                 self._une_fois()
-            except (OSError, ValueError):
-                pass
+            except Exception as e:  # noqa: BLE001 - sans l'écoute, plus aucun onglet ne se suit : elle repart quoi qu'il arrive
+                journal("écoute de tmux", e)
+            self.prete.clear()
+            self._chute()
             if arret.wait(1):
                 break
 
@@ -191,7 +199,7 @@ class Ecoute:
         self._p = subprocess.Popen(self._tmux._args("-C", "attach-session", "-t", "=" + SESSION, "-f", "ignore-size,pause-after=3"),
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         try:
-            self._dire("refresh-client -B 'igor:%*:#{pane_dead},#{pane_dead_status},#{pane_active},#{window_active}'")
+            self._dire("refresh-client -B 'igor:%*:#{pane_dead},#{pane_dead_status},#{pane_active},#{window_active},#{bracket_paste_flag}'")
             self._change()
             for ligne in self._p.stdout:
                 self.prete.set()

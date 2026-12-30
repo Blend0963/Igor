@@ -18,7 +18,7 @@ let
     options = {
       nom = mkOption { type = types.strMatching "[a-z0-9][a-z0-9-]{0,39}"; example = "serveur-1"; description = "Le nom court, celui que la page Homelab emploie (minuscules, chiffres, tirets)."; };
       titre = mkOption { type = types.nullOr (types.strMatching "[^\n]{1,40}"); default = null; description = "Le nom montré à l'écran (sinon : `nom`)."; };
-      adresse = mkOption { type = types.strMatching "[A-Za-z0-9]([A-Za-z0-9.-]{0,252}[A-Za-z0-9])?|[0-9A-Fa-f:]{2,45}"; description = "L'adresse ou le nom d'hôte."; };
+      adresse = mkOption { type = types.strMatching "[A-Za-z0-9]([A-Za-z0-9.-]{0,252}[A-Za-z0-9])?|[0-9A-Fa-f:]{2,45}"; description = "L'adresse ou le nom d'hôte (une IPv6 sous sa forme courte, `2001:db8::7` : c'est celle que ssh cherche)."; };
       utilisateur = mkOption { type = types.strMatching "[A-Za-z_][A-Za-z0-9_.-]{0,31}"; description = "Le compte sur la machine."; };
       port = mkOption { type = types.port; default = 22; description = "Le port de ssh."; };
       genre = mkOption { type = types.enum [ "linux" "freebsd" ]; default = "linux"; description = "`freebsd` pour OPNsense."; };
@@ -48,6 +48,9 @@ let
     root = ../.;
     fileset = lib.fileset.unions [ (lib.fileset.fileFilter (f: f.hasExt "py") ../igor_poste) ../igor_bureau/__init__.py ../igor_bureau/texte.py ];
   };
+  # Les profils de NixOS : c'est là que xdg-open trouve votre navigateur (son programme, et sa fiche .desktop). Un service de
+  # session ne les a pas d'office. Après les outils ci-dessus, qui gardent la priorité.
+  profils = suite: lib.concatMapStringsSep ":" (p: p + suite) [ "/etc/profiles/per-user/${config.igor.bureau.utilisateur}" "/run/current-system/sw" ];
   agent =
     if config.programs.ssh.startAgent then "%t/ssh-agent"
     else if config.services.gnome.gcr-ssh-agent.enable then "%t/gcr/ssh"
@@ -74,7 +77,8 @@ in
       type = types.package;
       description = "igor-poste service, avec ses outils.";
       default = pkgs.writeShellScriptBin "igor-poste" ''
-        export PATH='${lib.makeBinPath [ pkgs.tmux pkgs.openssh pkgs.wl-clipboard pkgs.xdg-utils pkgs.zenity pkgs.coreutils pkgs.bashInteractive ]}'":$PATH"
+        export PATH='${lib.makeBinPath [ pkgs.tmux pkgs.openssh pkgs.wl-clipboard pkgs.xdg-utils pkgs.zenity pkgs.coreutils pkgs.bashInteractive ]}'":$PATH:${profils "/bin"}"
+        export XDG_DATA_DIRS="''${XDG_DATA_DIRS:+$XDG_DATA_DIRS:}${profils "/share"}"
         exec ${pkgs.python3}/bin/python3 -I -c 'import sys; sys.path.insert(0, "${code}"); from igor_poste.__main__ import main; sys.exit(main())' "$@"
       '';
     };
@@ -88,7 +92,7 @@ in
     ];
     programs.ssh.knownHosts = lib.listToAttrs (map
       (m: lib.nameValuePair "igor-${m.nom}" {
-        hostNames = [ (if m.port == 22 then m.adresse else "[${m.adresse}]:${toString m.port}") ];
+        hostNames = [ (lib.toLower (if m.port == 22 then m.adresse else "[${m.adresse}]:${toString m.port}")) ];
         publicKey = m.cleHote;
       })
       (lib.filter (m: m.cleHote != null) cfg.machines));
@@ -97,6 +101,9 @@ in
       description = "Igor sur le PC (terminal des machines : ssh, tmux, fichiers)";
       unitConfig.ConditionUser = config.igor.bureau.utilisateur;
       wantedBy = [ "graphical-session.target" ];
+      # La session graphique repart : lui aussi, sinon il garderait l'écran d'avant (le choix d'un fichier, le presse-papiers et
+      # le navigateur ne s'ouvriraient plus). Les terminaux n'en souffrent pas : voir KillMode.
+      partOf = [ "graphical-session.target" ];
       after = [ "graphical-session.target" "igor-bureau-preparer.service" ];
       wants = [ "igor-bureau-preparer.service" ];
       serviceConfig = {

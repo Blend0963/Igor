@@ -176,9 +176,9 @@ def test_les_courbes_du_processeur(tmp_path):
     b = Banc(tmp_path)
     p = [{"t": 2, "v": 7.5}, {"t": 1, "v": 3}]
     b.pose("GET", BASE + "/courbes", {"courbes": {VM: [*p, {"t": 3}, {"t": 4, "v": 900}, "x"], "sensor.x y": p, VM[:-1]: [p[0]]}})
-    assert b.c("homelab", "homelab_courbes") == {"ok": True, "courbes": {VM: [p[1], p[0]]}}
+    assert b.c("homelab", "homelab_courbes") == {"ok": True, "courbes": {VM: [p[1], p[0]]}, "passerelles": {}}
     b.pose("GET", BASE + "/courbes", {})
-    assert b.c("homelab", "homelab_courbes") == {"ok": True, "courbes": {}}
+    assert b.c("homelab", "homelab_courbes") == {"ok": True, "courbes": {}, "passerelles": {}}
     assert b.c("homelab", "homelab_courbes", heures=3) == {"ok": False, "erreur": "requete_invalide"}
 
 
@@ -201,7 +201,7 @@ def test_les_blocs_de_la_0131_et_rien_d_invente(tmp_path):
     assert {k: r["zones"][0][k] for k in ("coupe", "ref", "appareils", "debit")} == {"coupe": False, "ref": "c_0123456789ab", "appareils": 3, "debit": {"recu": 1, "envoye": 2}}
     assert not {"coupe", "ref", "debit"} & set(r["zones"][1])
     assert r["serveurs"] == [{"id": VM, "nom": "serveur-1", "cpu": 12, "memoire": 40, "memoireTotale": 64e9, "depuis": 5}]
-    assert r["stockage"] == {"utilise": 5, "total": 10, "parts": [{"genre": "iso", "octets": 1}, {"genre": "autre", "octets": 2}]}
+    assert r["stockage"] == {"utilise": 5, "total": 10, "parts": [{"genre": "autre", "octets": 2}, {"genre": "iso", "octets": 1}]}
     assert r["routeur"] == {"nom": "OPNsense", "version": "26.1", "temperature": 51, "cpu": 3, "connexions": 812, "services": [{"nom": "Unbound", "marche": True, "ref": "c_0123456789ab"}]}
     assert r["passerelles"] == [{"id": "wan", "nom": "Fibre", "genre": "fibre", "etat": "on", "delai": 4, "perte": 0, "secours": False}, {"id": "a", "nom": "B", "genre": "autre", "etat": "inconnu"}]
     assert r["adguard"] == {"requetes": 100, "bloquees": 20, "part": 20, "protection": True}

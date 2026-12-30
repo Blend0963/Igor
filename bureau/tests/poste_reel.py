@@ -28,7 +28,8 @@ def servir(c):
     try:
         brut, fds, _, _ = socket.recv_fds(c, 65536, 1)
         v = socket.socket(socket.AF_UNIX); v.connect(vers)
-        socket.send_fds(v, [brut], fds)
+        try: socket.send_fds(v, [brut], fds)
+        except OSError: pass            # refusé avant d'être lu : le refus reste à lire
         for fd in fds: os.close(fd)
         def monter():
             try:

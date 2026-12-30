@@ -102,8 +102,14 @@
     }).sort(function (a, b) { return b.porte - a.porte; });
   };
   H.serveur = function () { var l = H.serveurs(); return parId(l, etat.serveur) || l[0] || null; };
+  // Les machines dont le serveur n'est pas connu, et ce que Proxmox n'attribue à aucun : elles ont leur groupe, « Serveur inconnu ».
+  H.INCONNU = "?";
+  H.sansServeur = function () { var l = H.serveurs(); return l.length ? liste(etat.h.elements).filter(function (e) { return (e.type === "vm" || (e.type === "ct" && e.lxc)) && !parId(l, e.hote); }) : []; };
+  H.serveurDe = function (id) { var e = H.element(id); if (e) etat.serveur = parId(H.sansServeur(), id) ? H.INCONNU : e.type === "hote" ? e.id : e.hote || etat.serveur; };
+  H.proxmoxInconnu = function () { var l = H.serveurs(); return l.length > 1 ? H.trouver(etat.h.proxmox, function (x) { return !parId(l, x.hote); }) : null; };
   H.proxmox = function (s) { return s && H.trouver(etat.h.proxmox, function (x) { return x.hote === s.id; }) || (H.serveurs().length < 2 && H.trouver(etat.h.proxmox, function (x) { return !x.hote; })) || null; };
-  H.sauvegarde = function (s) { var p = H.proxmox(s), x = p && p.sauvegarde || etat.h.sauvegarde || null; return x && (num(x.quand) !== null || typeof x.ok === "boolean") ? x : null; };
+  H.sauvegardeDe = function (p) { var x = p && p.sauvegarde || null; return x && (num(x.quand) !== null || typeof x.ok === "boolean") ? x : null; };
+  H.sauvegarde = function (s) { return H.sauvegardeDe(H.proxmox(s)); };
 
   // Le réseau tel que le module des blocs le lit (homelab-blocs.js) : une valeur inconnue y est absente, pas nulle.
   function plein(x) { var r = {}; Object.keys(x).forEach(function (k) { if (x[k] !== null && x[k] !== "") r[k] = x[k]; }); return r; }
@@ -276,5 +282,5 @@
   H.choisir = function (id) { etat.choix = id && etat.choix === id ? null : id || null; H.dessiner(); };
   H.fermerFiche = function () { etat.choix = null; H.dessiner(); };
   // Montrer un élément là où il se lit : son onglet, puis sa fiche.
-  H.montrer = function (onglet, id) { etat.choix = id || null; H.ouvrir(onglet, true); };
+  H.montrer = function (onglet, id) { if (onglet === "machines" && id) H.serveurDe(id); etat.choix = id || null; H.ouvrir(onglet, true); };
 })();

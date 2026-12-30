@@ -71,6 +71,7 @@
   H.apres = function () { if (!enPlace()) return; if (dom.vue && dom.vue.apres && etat.h) dom.vue.apres(); H.bords(); };
 
   // ----- les lectures -----
+  // Une lecture qui échoue laisse la précédente ; sans précédente, elle est dite « nonlu », qui n'est pas « absent ».
   function lire(cle) {
     var args = cle === "d" && etat.onglet === "dns" && etat.qd ? { q: etat.qd } : {};
     return I.demander(COMMANDES[cle], args).then(function (r) {
@@ -87,7 +88,7 @@
       } else if (cle === "h") {
         if (r.erreur === "coeur_ancien") { etat.h = null; brut = {}; etat.attente = "ancien"; H.dessiner(); }
         else if (!etat.h && r.erreur !== "verrouille") { etat.attente = I.ERREURS[r.erreur] || "Service hors ligne"; H.dessiner(); }
-      } else if (!etat[cle]) { etat[cle] = { etat: "absent" }; delete brut[cle]; H.dessiner(); }
+      } else if (!etat[cle]) { etat[cle] = { etat: "nonlu" }; delete brut[cle]; H.dessiner(); }
     });
   }
   function suivante() { clearTimeout(minuterie); minuterie = setTimeout(function suite() { if (document.hidden) minuterie = setTimeout(suite, RELIT_MS); else H.charger(); }, RELIT_MS); }
@@ -98,7 +99,7 @@
     if (!etat.h && !muet && !etat.attente) muet = setTimeout(function () { muet = null; if (!etat.h) { etat.attente = "Le service met du temps à répondre."; H.dessiner(); } }, MUET_MS);
     var demandes = LECTURES[etat.onglet].filter(function (cle) {
       if (cle === "d" && etat.onglet !== "dns") return !!etat.h && !etat.h.adguard && a - (lu.d || 0) > LENT_MS;      // un cœur plus ancien : le résumé vient du journal
-      return !LENTES[cle] || !etat[cle] || a - (lu[cle] || 0) > LENTES[cle];
+      return !LENTES[cle] || !etat[cle] || etat[cle].etat === "nonlu" || a - (lu[cle] || 0) > LENTES[cle];
     }).map(lire);
     suivante();
     return Promise.all(demandes).then(function () { if (attente === n) suivante(); });

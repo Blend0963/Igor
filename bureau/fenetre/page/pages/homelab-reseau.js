@@ -134,7 +134,7 @@
   }
   function listeEchanges() {
     var r = etat.r, l = r ? H.liste(r.echanges) : [];
-    if (!l.length) return [el("p", "dx", !r ? "Chargement" : r.etat === "ok" ? "Aucun échange" : "OPNsense hors ligne")];
+    if (!l.length) return [el("p", "dx", !r ? "Chargement" : r.etat === "ok" ? "Aucun échange" : r.etat === "nonlu" ? "Dernière lecture en échec" : "OPNsense hors ligne")];
     return l.map(function (x) { return H.l(x.de + " vers " + x.vers, H.liste(x.ports).join(", "), H.octets(x.octets)); });
   }
   function allumer() {

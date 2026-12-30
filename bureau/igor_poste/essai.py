@@ -19,6 +19,7 @@ import threading
 import time
 
 from . import machines
+from .cles import CHANGEE, NON_VERIFIEE
 from .machines import Machine
 
 DELAI_S = 20
@@ -174,14 +175,19 @@ def essayer(m: Machine, cles, ecrire, parti, delai: float = DELAI_S, courir=cour
         passer(detail=propre(trouvees[0][4][0]))
         dit = banniere(trouvees, fin, parti)
         passer(detail=dit)
-        if not cles.connue(m):
+
+        def montrer_l_empreinte():
             vue = cles.relever(m, min(8, max(1, fin - time.monotonic())))
             if parti():
                 raise Raccroche
             raise Echec("empreinte_inconnue", **vue) if vue else Echec("pas_ssh")
+        if not cles.connue(m):
+            montrer_l_empreinte()
         code, sortie, erreurs = courir(machines.ssh_essai(m, SONDE), fin, parti)
-        if "REMOTE HOST IDENTIFICATION HAS CHANGED" in erreurs or "Host key verification failed" in erreurs:
+        if CHANGEE.search(erreurs):
             raise Echec("empreinte_changee")
+        if NON_VERIFIEE in erreurs:              # ssh ne la connaît pas (sous ce nom-là) : à comparer, sans crier à l'interception
+            montrer_l_empreinte()
         if not any(x in erreurs for x in ("Authentications that can continue", "Authenticated to ")):       # coupé avant de parler de clé
             en_cours = 1
             raise Echec("port_muet")

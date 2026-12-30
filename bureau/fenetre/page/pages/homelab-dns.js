@@ -19,10 +19,10 @@
       el("div", "axe", null, [0, 0.25, 0.5, 0.75, 1].map(function (f) { return el("span", null, heure(l[Math.min(l.length - 1, Math.round(f * l.length))].t)); }))]), "hist");
   }
   function appareil(x, maxi) {
-    var ok = el("i"), non = x.bloquees > 0 ? el("i") : null;
-    ok.style.width = 100 * (x.total - x.bloquees) / maxi + "%"; if (non) non.style.width = 100 * x.bloquees / maxi + "%";
+    var ok = el("i"), b = H.num(x.bloquees), non = b > 0 ? el("i") : null;
+    ok.style.width = 100 * (x.total - (b || 0)) / maxi + "%"; if (non) non.style.width = 100 * b / maxi + "%";
     var n = H.l(x.nom, el("div", "mb", null, [ok, non]), H.fr(x.total, 0));
-    n.dataset.t = x.nom + " : " + H.pluriel(x.total, "requête") + ", " + bloquees(x.bloquees);
+    n.dataset.t = x.nom + " : " + H.pluriel(x.total, "requête") + (b === null ? "" : ", " + bloquees(b));
     return H.cle(n, "a:" + x.nom);
   }
   function rang(x) {
@@ -37,13 +37,20 @@
   }
   // Un domaine n'est montré qu'une fois : sa dernière requête.
   function dernieres(l) { var vus = {}; return H.liste(l).filter(function (x) { var k = "$" + x.domaine, neuf = !vus[k]; vus[k] = true; return neuf; }); }
+  // Pourquoi la liste est vide. Une lecture manquée ne dit pas qu'il n'y a pas de serveur DNS.
+  function vide(d) {
+    if (!d) return "Chargement";
+    if (d.etat === "ok") return "Aucune requête";
+    if (d.etat === "nonlu") return "Requêtes non lues";
+    return etat.h && !etat.h.adguard && !etat.h.dnsReglages ? "Aucun serveur DNS chez Igor" : "Serveur DNS hors ligne";
+  }
   H.vues.dns = {
     dessiner: function () {
-      var d = etat.d, s = d && d.resume, clients = s ? H.liste(s.clients) : [], l = d ? dernieres(d.requetes) : [], vide = !d ? "Chargement" : d.etat === "ok" ? "Aucune requête" : d.etat === "absent" ? "Aucun serveur DNS chez Igor" : "Serveur DNS hors ligne", efface = null;
+      var d = etat.d, s = d && d.resume, clients = s ? H.liste(s.clients).filter(function (x) { return H.num(x.total) !== null; }).slice(0, 40) : [], maxi = Math.max.apply(null, [1].concat(clients.map(function (x) { return x.total; }))), l = d ? dernieres(d.requetes) : [], efface = null;
       if (etat.qd) { efface = H.cle(H.clic(el("button", "x", null, [H.ic("croix")]), function () { etat.qd = ""; H.dessiner(); H.charger(); }), "efface"); efface.setAttribute("aria-label", "Voir toutes les requêtes"); }
       return [histogramme(), H.cle(el("div", "r2", null, [
-        H.cle(H.carte("", [H.tt("Appareils", clients.length ? H.legende([["rouge3", "Bloquées"]]) : null), H.cle(el("div", "lst", null, clients.length ? clients.slice(0, 40).map(function (x) { return appareil(x, clients[0].total || 1); }) : [el("p", "dx", vide)]), "lst")]), "appareils"),
-        H.cle(H.carte("", [H.tt(etat.qd ? "Requêtes : " + etat.qd : "Dernières requêtes", efface), H.cle(el("div", "lst", null, l.length ? l.map(rang) : [el("p", "dx", d && d.etat === "ok" && etat.qd ? "Aucun résultat" : vide)]), "lst2")]), "requetes")]), "r2")];
+        H.cle(H.carte("", [H.tt("Appareils", clients.length ? H.legende([["rouge3", "Bloquées"]]) : null), H.cle(el("div", "lst", null, clients.length ? clients.map(function (x) { return appareil(x, maxi); }) : [el("p", "dx", vide(d))]), "lst")]), "appareils"),
+        H.cle(H.carte("", [H.tt(etat.qd ? "Requêtes : " + etat.qd : "Dernières requêtes", efface), H.cle(el("div", "lst", null, l.length ? l.map(rang) : [el("p", "dx", d && d.etat === "ok" && etat.qd ? "Aucun résultat" : vide(d))]), "lst2")]), "requetes")]), "r2")];
     },
   };
 })();

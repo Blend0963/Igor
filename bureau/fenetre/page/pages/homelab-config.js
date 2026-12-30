@@ -5,21 +5,25 @@
 (function () {
   "use strict";
   var I = window.Igor, H = window.IgorHomelab, P = H.poste, K = H.pt, T = H.term, el = K.el, b = K.b;
-  var C = H.config = {}, essais = {}, cles = null, agent = false, clesLues = false, choix = "", coches = {}, V = {}, form = null, tous = false;
+  var C = H.config = {}, essais = {}, cles = null, agent = false, clesLues = false, choix = "", coches = {}, enAjout = {}, V = {}, form = null, tous = false;
 
   C.cles = function () { if (P.etat && !clesLues) lireCles(); return cles; };
   function lireCles() {
     clesLues = true;
     return P.appel("cles_ici").then(function (r) { cles = r.ok && Array.isArray(r.cles) ? r.cles : null; agent = r.agent === true; if (!r.ok) setTimeout(function () { clesLues = false; }, 5000); redessiner(); return r; });
   }
-  C.essaiDe = function (nom) { return essais[nom] || null; };
+  // Un essai ne vaut que pour ce qui a été essayé : une machine modifiée depuis est à essayer de nouveau.
+  function essaye(m) { return JSON.stringify([m.adresse, m.utilisateur, +m.port || 22, m.genre || "linux", m.cle || ""]); }
+  C.essaiDe = function (nom) { var x = essais[nom], m = x && P.machine(nom); return m && x.pour === essaye(m) ? x : null; };
+  // Le formulaire se quitte : l'essai qu'il a lancé s'arrête avec lui.
+  function lacher() { var f = form; form = null; if (f) f.abandonner(true); }
   function redessiner() { if (V.gauche) dessiner(); if (T.enVue()) T.dessiner(); if (form) form.redire(); }
 
   // ----- l'essai d'une connexion, étape par étape -----
   var ETAPES = [["adresse", "Adresse"], ["port", "Port SSH"], ["empreinte", "Empreinte"], ["cle", "Clé"], ["suivi", "Suivi du dossier"]];
   // `vise` : { nom } pour une machine enregistrée, { machine } avant d'enregistrer.
   function essayer(vise, surLigne) {
-    var x = { encours: true, etapes: {}, code: "", reussi: false };
+    var x = { encours: true, etapes: {}, code: "", reussi: false, pour: essaye(vise.machine || P.machine(vise.nom) || {}) };
     if (vise.nom) essais[vise.nom] = x;
     var p = P.appel("essayer", vise, function (l) {
       if (typeof l.etape !== "string") return;
@@ -27,16 +31,16 @@
       if (surLigne) surLigne(x);
     });
     x.annuler = p.annuler;
-    return p.then(function (r) {
+    x.fini = p.then(function (r) {
       x.encours = false; x.reussi = r.ok === true && r.reussi === true; x.faute = r.ok ? "" : P.phrase(r.erreur); x.quand = Date.now();
       if (surLigne) surLigne(x);
-      return x;
     });
+    return x;
   }
   // Trois à la fois : la liste entière est vérifiée sans occuper toutes les machines d'un coup.
   function toutEssayer(noms) {
     var l = noms.slice(); tous = true; redessiner();
-    function suite() { var n = l.shift(); return n ? essayer({ nom: n }, redessiner).then(suite) : Promise.resolve(); }
+    function suite() { var n = l.shift(); return n ? essayer({ nom: n }, redessiner).fini.then(suite) : Promise.resolve(); }
     return Promise.all([suite(), suite(), suite()]).then(function () { tous = false; redessiner(); });
   }
   var MARCHE = {
@@ -74,11 +78,11 @@
   }
   // o : { depart, ancien?, fixe?, enregistree(nom), fermer? }
   function formulaire(o) {
-    var d = o.depart, F = { ancien: o.ancien || "", essai: o.ancien ? essais[o.ancien] || null : null, marche: d.sorte || (d.genre === "freebsd" ? "opnsense" : "debian") }, champs = {}, noeud = el("div", "formu"), faute = el("p", "rge"), etapes = el("div", "essai"), pied = el("div", "gst");
+    var d = o.depart, F = { ancien: o.ancien || "", essai: o.ancien ? C.essaiDe(o.ancien) : null, lance: null, quitte: false, marche: d.sorte || (d.genre === "freebsd" ? "opnsense" : "debian") }, champs = {}, noeud = el("div", "formu"), faute = el("p", "rge"), etapes = el("div", "essai"), pied = el("div", "gst");
     faute.setAttribute("role", "alert");
     function champ(cle, nom, valeur, exemple, classe) {
       var c = champs[cle] = el("input"); c.value = valeur === undefined || valeur === null ? "" : String(valeur); c.placeholder = exemple || ""; c.spellcheck = false; c.autocomplete = "off"; c.disabled = !!o.fixe; K.cle(c, "champ:" + cle);
-      c.addEventListener("input", function () { c.classList.remove("faux"); faute.textContent = ""; if (F.essai && !F.essai.encours) { F.essai = null; suite(); } });
+      c.addEventListener("input", function () { c.classList.remove("faux"); faute.textContent = ""; perime(); });
       c.addEventListener("keydown", function (ev) { if (ev.key === "Enter") lancer(); });
       return el("label", classe || "", null, [el("span", null, nom), c]);
     }
@@ -98,11 +102,11 @@
       if (v && !l.some(function (x) { return x.chemin === v; })) option(v, v);
       cle.value = v;
     }
-    cle.addEventListener("change", function () { d.cle = cle.value; F.essai = null; suite(); });
+    cle.addEventListener("change", function () { d.cle = cle.value; perime(); suite(); });
     var web = champ("web", "Page web, port", d.web ? d.web.port : "", "Aucune");
     [champ("titre", "Nom affiché", d.titre || d.nom, "serveur-1"), champ("adresse", "Adresse", d.adresse, "192.0.2.10"),
       el("div", "paire", null, [champ("utilisateur", "Compte", d.utilisateur, "admin"), champ("port", "Port SSH", d.port || 22, "22")]),
-      bascule("Système", [["linux", "Linux"], ["freebsd", "FreeBSD"]], F.genre, function (v) { F.genre = v; F.essai = null; suite(); }), ligneCle,
+      bascule("Système", [["linux", "Linux"], ["freebsd", "FreeBSD"]], F.genre, function (v) { F.genre = v; perime(); suite(); }), ligneCle,
       el("div", "paire", null, [web, bascule("Adresse web", [[true, "https"], [false, "http"]], F.https, function (v) { F.https = v; })])].forEach(function (x) { noeud.appendChild(x); });
     noeud.insertBefore(faute, noeud.firstChild); noeud.insertBefore(etapes, noeud.firstChild);      // l'essai en tête : il se lit sans défiler
     clesDites();
@@ -115,21 +119,32 @@
     }
     function change() { var m = P.machine(F.ancien); return !m || champs.titre.value.trim() !== (m.titre || m.nom) || champs.adresse.value.trim() !== m.adresse || champs.utilisateur.value.trim() !== m.utilisateur || +champs.port.value !== m.port || F.genre !== m.genre || (cle.value || "") !== (m.cle || "") || champs.web.value.trim() !== (m.web ? String(m.web.port) : "") || (m.web && F.https !== (m.web.https !== false)); }
     function vise() { if (F.ancien && !change()) return { nom: F.ancien }; var m = valeurs(); return m && { machine: m }; }
+    // Une valeur essayée a changé : l'essai en cours s'arrête, un résultat s'efface, et ce qui arrive encore de lui est ignoré.
+    function perime() {
+      if (F.essai && F.essai.pour !== essaye({ adresse: champs.adresse.value.trim(), utilisateur: champs.utilisateur.value.trim(), port: champs.port.value.trim(), genre: F.genre, cle: cle.value })) F.abandonner(false);
+    }
+    F.abandonner = function (quitte) {
+      var x = F.lance; F.lance = F.essai = null; F.quitte = F.quitte || quitte;
+      if (!x || !x.encours) return;
+      Object.keys(essais).forEach(function (k) { if (essais[k] === x) delete essais[k]; });
+      x.annuler();
+    };
     function lancer() {
-      var v = vise(); if (!v || (F.essai && F.essai.encours)) return;
-      F.essai = { encours: true, etapes: {} }; suite();
-      essayer(v, function (x) { F.essai = x; suite(); if (V.gauche) dessiner(); });
+      if (F.quitte || (F.essai && F.essai.encours)) return;
+      var v = vise(); if (!v) return;
+      F.essai = F.lance = essayer(v, function (x) { if (F.essai === x) suite(); if (V.gauche) dessiner(); });
+      suite(); if (V.gauche) dessiner();
     }
     F.lancer = lancer;
-    function enregistrer(ensuite) {
+    var enregistrer = I.unique(function (ensuite) {
       if (F.ancien && !change()) return ensuite(F.ancien);
       var m = valeurs(); if (!m) return;
-      P.appel("machine_ecrire", F.ancien ? { machine: m, ancien: F.ancien } : { machine: m }).then(function (r) {
+      return P.appel("machine_ecrire", F.ancien ? { machine: m, ancien: F.ancien } : { machine: m }).then(function (r) {
         if (!r.ok) { faute.textContent = P.phrase(r.erreur); if (r.erreur === "nom_pris") { champs.titre.classList.add("faux"); champs.titre.focus(); } return; }
-        if (F.essai) essais[r.nom] = F.essai;
+        if (F.essai && !F.essai.encours) essais[r.nom] = F.essai;
         ensuite(r.nom);
       });
-    }
+    });
     function accepter(x) {
       var v = vise(); if (!v) return;
       P.appel("cle_accepter", Object.assign({}, v, { empreinte: x.empreinte })).then(function (r) { if (r.ok) lancer(); else { faute.textContent = P.phrase(r.erreur); } });
@@ -188,7 +203,7 @@
     }
     noeud.addEventListener("input", suite);
     F.noeud = noeud; F.pied = pied; F.champs = champs;
-    F.redire = function () { if (cles && cle.options.length - 1 < cles.length) clesDites(); };
+    F.redire = function () { if (cles && cle.options.length - 1 < cles.length) clesDites(); if (F.ancien && !(F.lance && F.lance.encours) && !change()) F.essai = C.essaiDe(F.ancien); suite(); };
     F.premier = function () { var k = ["titre", "adresse", "utilisateur"].filter(function (x) { return !champs[x].value; })[0]; if (k && !o.fixe) champs[k].focus(); };
     if (!clesLues && P.etat) lireCles();
     suite();
@@ -206,23 +221,25 @@
   C.ajouter = function (e, commande) {
     if (!P.etat) return T.montrer();
     if (H.etat.onglet === "config") return choisir(e.id ? "a:" + e.id : "neuf");
-    var f = formulaire({ depart: prerempli(e), fermer: function () { form = null; H.fermerDialogue(); }, enregistree: function (nom) { form = null; H.fermerDialogue(); T.ouvrir(nom, commande); } });
-    form = f; f.pied.classList.add("pied-d");
-    K.dialogue(e.nom ? "Ajouter " + e.nom : "Ajouter une machine", [el("p", null, "Le terminal s'ouvre une fois la machine enregistrée."), K.defile("form", [f.noeud]), f.pied], null, true); f.premier();
+    var f = formulaire({ depart: prerempli(e), fermer: H.fermerDialogue, enregistree: function (nom) { H.fermerDialogue(); T.ouvrir(nom, commande); } });
+    lacher(); f.pied.classList.add("pied-d");
+    var boite = K.dialogue(e.nom ? "Ajouter " + e.nom : "Ajouter une machine", [el("p", null, "Le terminal s'ouvre une fois la machine enregistrée."), K.defile("form", [f.noeud]), f.pied], null, true);
+    form = f; if (boite.parentElement && boite.parentElement.options) boite.parentElement.options.ferme = lacher;      // Échap ou un clic à côté ferment aussi
+    f.premier();
   };
-  C.montrer = function (nom, essai) { choix = "n:" + nom; form = null; V.vuD = ""; if (H.etat.onglet !== "config") H.ouvrir("config"); else dessiner(); if (essai && form) form.lancer(); };
+  C.montrer = function (nom, essai) { choix = "n:" + nom; lacher(); V.vuD = ""; if (H.etat.onglet !== "config") H.ouvrir("config"); else dessiner(); if (essai && form) form.lancer(); };
 
   // ----- la page : à gauche, les listes -----
-  function choisir(c) { choix = c; form = null; V.vuD = ""; dessiner(); if (form) form.premier(); }
+  function choisir(c) { if (c && c === choix && form) return form.premier(); choix = c; lacher(); V.vuD = ""; dessiner(); if (form) form.premier(); }
   function enregistrees(h) {
     var l = P.etat.machines;
-    K.poser(h, [l, choix, tous, l.map(function (m) { var x = essais[m.nom], o = P.onglet(m.nom); return [x && dire(x), x && x.encours, o && o.lien]; }), P.etat.erreurs], function () {
+    K.poser(h, [l, choix, tous, l.map(function (m) { var x = C.essaiDe(m.nom), o = P.onglet(m.nom); return [x && dire(x), x && x.encours, o && o.lien]; }), P.etat.erreurs], function () {
       h.appendChild(el("div", "tt", null, [el("h3", null, "Machines enregistrées"), el("div", "ra", null, [l.length ? Object.assign(b(tous ? "Essai en cours" : "Tout essayer", function () { toutEssayer(l.map(function (m) { return m.nom; })); }, "pt"), { disabled: tous }) : null, b("Ajouter une machine", function () { choisir("neuf"); }, "pt cl2")])]));
       if ((P.etat.erreurs || []).length) h.appendChild(el("p", "rge", "Liste des machines illisible : " + P.etat.erreurs.map(function (x) { return x === "nixos" ? "configuration NixOS" : "fichier de l'ordinateur"; }).join(", ")));
       if (!l.length) return void h.appendChild(el("div", "seul", null, [el("b", null, "Aucune machine enregistrée"), el("p", null, P.aAjouter().length ? "Celles qu'Igor connaît sont dessous, prêtes à ajouter." : "Une adresse et un compte suffisent."), b("Ajouter une machine", function () { choisir("neuf"); }, "cl2")]));
       h.appendChild(el("div", "tr en", null, ["Machine", "Adresse", "Clé", "État"].map(function (t) { return el("span", null, t); })));
       h.appendChild(listeDe("machines", l.map(function (m) {
-        var o = P.onglet(m.nom), x = essais[m.nom], d = o && o.lien === "ouverte" ? ["Connectée", "vert"] : x ? dire(x) : o && /^(perdue|refusee|cle_changee)$/.test(o.lien) ? [{ perdue: "Connexion perdue", refusee: "Connexion impossible", cle_changee: "Empreinte modifiée" }[o.lien], "rge"] : ["À essayer", ""];
+        var o = P.onglet(m.nom), x = C.essaiDe(m.nom), d = o && o.lien === "ouverte" ? ["Connectée", "vert"] : x ? dire(x) : o && /^(perdue|refusee|cle_changee)$/.test(o.lien) ? [{ perdue: "Connexion perdue", refusee: "Connexion impossible", cle_changee: "Empreinte modifiée" }[o.lien], "rge"] : ["À essayer", ""];
         var nomCle = m.cle ? m.cle.split("/").pop() : "Automatique";
         return K.cle(K.clic(el("button", "tr li2" + (choix === "n:" + m.nom ? " on" : ""), null, [
           el("span", "nm", null, [el("i", d[1] === "dx" ? "amb" : d[1]), el("span", null, null, [el("b", null, m.titre || m.nom), el("small", null, m.fixe ? "Configuration NixOS" : m.genre === "freebsd" ? "FreeBSD" : "Linux")])]),
@@ -247,8 +264,10 @@
   // En un clic quand rien ne manque ; sinon le formulaire s'ouvre sur ce qui manque.
   function ajouterVite(e) {
     var d = prerempli(e);
+    if (enAjout[e.id]) return;
     if (!d.adresse || !d.utilisateur) return choisir("a:" + e.id);
-    ecrire(d).then(function (r) { if (!r.ok) { choisir("a:" + e.id); I.dire(P.phrase(r.erreur), "ko"); return; } delete coches[e.id]; C.montrer(r.nom, true); });
+    enAjout[e.id] = true;
+    ecrire(d).then(function (r) { delete enAjout[e.id]; if (!r.ok) { choisir("a:" + e.id); I.dire(P.phrase(r.erreur), "ko"); return; } delete coches[e.id]; C.montrer(r.nom, true); });
   }
   function ecrire(d) { var m = { titre: d.titre, adresse: d.adresse, utilisateur: d.utilisateur, port: d.port, genre: d.genre }; if (d.cle) m.cle = d.cle; if (d.web) m.web = d.web; if (d.igor) m.igor = d.igor; return P.appel("machine_ecrire", { machine: m }); }
 
@@ -280,18 +299,18 @@
     if (cles && !l.length) corps = [el("div", "remede", null, [el("p", null, "Aucune clé sur l'ordinateur. Une clé remplace les mots de passe : une seule suffit pour toutes les machines."), el("code", "lisible", "ssh-keygen -t ed25519"), K.gst([b("Créer une clé SSH dans Local", function () { H.ouvrir("terminal"); T.dansLocal("ssh-keygen -t ed25519"); }, "pt cl2"), b("Vérifier de nouveau", lireCles, "pt")])])];
     else if (!cles) corps = [el("p", "dx", clesLues ? "Lecture des clés" : "Clés non lues"), clesLues ? null : b("Réessayer", lireCles, "pt")];
     else corps.push(K.st("Agent de clés"), K.l(agent ? "Actif" : "Arrêté", agent ? "Une phrase secrète n'est demandée qu'une fois" : "Chaque clé protégée demande sa phrase secrète"));
-    var o = P.etat.machines, n = o.filter(function (m) { var x = essais[m.nom], u = P.onglet(m.nom); return (x && x.reussi) || (u && u.lien === "ouverte"); }).length;
+    var o = P.etat.machines, n = o.filter(function (m) { var x = C.essaiDe(m.nom), u = P.onglet(m.nom); return (x && x.reussi) || (u && u.lien === "ouverte"); }).length;
     if (o.length) corps.push(K.st("Machines"), K.l("Prêtes", "connectées, ou essai réussi", n + " sur " + o.length));
     h.appendChild(K.defile("accueil", corps));
   }
   function droite(d) {
     V.droite = d;
-    if (!P.etat) { V.vuD = ""; form = null; K.vider(d); var z = K.feuille(d, "absent"); z.appendChild(el("div", "tt", null, [el("h3", null, "Configuration")])); z.appendChild(el("p", "sous", "Service du terminal nécessaire")); return; }
+    if (!P.etat) { V.vuD = ""; lacher(); K.vider(d); var z = K.feuille(d, "absent"); z.appendChild(el("div", "tt", null, [el("h3", null, "Configuration")])); z.appendChild(el("p", "sous", "Service du terminal nécessaire")); return; }
     var m = choix.slice(0, 2) === "n:" ? P.machine(choix.slice(2)) : null, a = choix.slice(0, 2) === "a:" ? P.aAjouter().filter(function (e) { return e.id === choix.slice(2); })[0] : null;
-    if ((choix.slice(0, 2) === "n:" && !m) || (choix.slice(0, 2) === "a:" && !a)) { choix = ""; form = null; }
+    if ((choix.slice(0, 2) === "n:" && !m) || (choix.slice(0, 2) === "a:" && !a)) { choix = ""; lacher(); }
     if (choix === "plusieurs" && P.aAjouter().filter(function (e) { return coches[e.id]; }).length < 2) choix = "";
     // Une saisie en cours n'est jamais effacée par un nouvel état.
-    var cle = choix || JSON.stringify([cles, agent, clesLues, Object.keys(essais).map(function (k) { return essais[k].reussi; }), P.etat.machines.length, P.etat.onglets.map(function (o) { return o.lien; })]);
+    var cle = choix || JSON.stringify([cles, agent, clesLues, P.etat.machines.map(function (m) { return (C.essaiDe(m.nom) || {}).reussi; }), P.etat.machines.length, P.etat.onglets.map(function (o) { return o.lien; })]);
     if (choix === "plusieurs") cle += JSON.stringify(coches);
     if (V.vuD === cle && d.firstChild && d.firstChild.dite === "config") return;
     V.vuD = cle; K.vider(d); var c = K.feuille(d, "config");
@@ -313,7 +332,7 @@
     if (V.droite || H.dom.droite) droite(H.dom.droite || V.droite);
   }
   H.vues.config = {
-    construire: function (g) { V = { gauche: g, vuD: "" }; form = null; g.appendChild(V.absence = el("section", "carte plein-c hT")); g.appendChild(V.liste = el("section", "carte tab conf hT")); g.appendChild(V.ajouts = el("section", "carte ajouts hT")); dessiner(); },
-    dessiner: dessiner, quitter: function () { V = {}; form = null; }, fiche: droite,
+    construire: function (g) { lacher(); V = { gauche: g, vuD: "" }; g.appendChild(V.absence = el("section", "carte plein-c hT")); g.appendChild(V.liste = el("section", "carte tab conf hT")); g.appendChild(V.ajouts = el("section", "carte ajouts hT")); dessiner(); },
+    dessiner: dessiner, quitter: function () { V = {}; lacher(); }, fiche: droite,
   };
 })();

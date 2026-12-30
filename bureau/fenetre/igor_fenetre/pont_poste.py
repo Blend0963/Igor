@@ -7,9 +7,16 @@ tout de nouveau (les noms, les chemins, l'invite). Deux commandes ne sont QU'à 
 
 LES GESTES : ce qui change quelque chose, ou change où tombe ce que vous tapez, demande un vrai clic ou une vraie touche
 de moins de `GESTES[commande]` secondes, vu par Qt et non dit par la page. Un clic peut entraîner une suite (enregistrer une
-machine, puis poser sa clé ; ouvrir une machine, attendre son invite, y écrire) : de là les délais plus longs. Ce que cela
-vaut : une page prise n'agit pas seule quand personne n'est là. Ce que cela ne vaut pas : elle peut profiter d'un clic donné
-pour autre chose. Et qui prendrait TOUT ce programme (pas seulement la page) taperait dans vos terminaux : rien ici ne
+machine, puis poser sa clé ; ouvrir une machine, attendre son invite, y écrire) : de là les délais plus longs. Un même geste ne pose que `PAR_GESTE` lignes (ou empreintes). Ce que cela
+vaut : une page prise n'agit pas seule quand personne n'est là. Ce que cela NE vaut PAS : elle peut profiter d'un clic donné
+pour autre chose, et mentir sur ce qu'il fait ; il lui reste une ou deux lignes, posées à l'invite sans être envoyées.
+
+ENTRÉE : la touche qui envoie est la vôtre, tapée dans le terminal. L'hôte (terminal_natif.py) la retient `ENTREE_S` après que
+la page a écrit une ligne ou pris le clavier pour le terminal, sauf si vous y cliquez ; et le terminal n'a ni place ni clavier
+sous `LARGEUR_MIN` x `HAUTEUR_MIN`. Une ligne ne part donc pas d'une touche déjà en route, et elle est à l'écran avant. La vraie
+limite : qui tape Entrée sans relire envoie ce que la page a écrit.
+
+Et qui prendrait TOUT ce programme (pas seulement la page) taperait dans vos terminaux : rien ici ne
 l'empêcherait. C'est pourquoi cette fenêtre est à part, sans réseau, et n'affiche que des données échappées.
 """
 import json
@@ -23,7 +30,14 @@ REPONSE_MAX = 4 * 1024 * 1024
 RETENTE_S = 2
 DELAI_S = 40
 ESSAI_S = 45                    # 20 s au plus côté igor-poste ; le reste est une marge
-MUET_S = 120                    # un transfert parle à chaque morceau ; le choix d'un fichier attend une personne
+MUET_S = 120                    # un transfert parle à chaque morceau, le choix d'un fichier toutes les 20 s
+SUIVI_MUET_S = 30               # igor-poste redit l'état toutes les 10 s
+LARGEUR_MIN, HAUTEUR_MIN = 400, 120      # en dessous, on ne lit pas ce qu'on enverrait
+ENTREE_S = 0.7
+RETROUVE_S = 5.0        # l'hôte lit la session toutes les 2 secondes
+PAR_GESTE = 2
+COMPTEES = ("ecrire", "supprimer", "cle_accepter")
+A_L_INVITE = ("ecrire", "supprimer", "editer", "cle_installer")      # posent une ligne qu'Entrée enverrait
 ABSENT = '{"ok":false,"erreur":"poste_absent"}'
 REFUS = '{"ok":false,"erreur":"requete_invalide"}'
 SANS_GESTE = '{"ok":false,"erreur":"geste"}'
@@ -105,7 +119,7 @@ def cadre_terminal(texte):
     if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not -8000 <= v <= 8000 for v in d.values()):
         return None
     x, y, l, h = (round(d[c]) for c in "xylh")
-    return (x, y, l, h) if l >= 60 and h >= 24 else None
+    return (x, y, l, h) if l >= LARGEUR_MIN and h >= HAUTEUR_MIN else None
 
 
 def sens_propre(texte) -> int | None:
@@ -131,6 +145,12 @@ class Ligne:
 
     def dire(self, objet: dict, fd: int | None = None) -> None:
         brut = (json.dumps(objet, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8", "replace")
+        try:
+            self._envoyer(brut, fd)
+        except (BrokenPipeError, ConnectionResetError):
+            pass                                # refusés avant d'être lus : la raison est peut-être déjà là, `lignes` la rend
+
+    def _envoyer(self, brut: bytes, fd) -> None:
         if fd is not None:                      # le descripteur voyage avec le premier octet
             socket.send_fds(self._s, [brut[:1]], [fd])
             brut = brut[1:]
@@ -171,9 +191,11 @@ def absence(prise: str) -> str:
 
 
 class PontPoste:
-    def __init__(self, prise: str, age_geste=lambda: None):
-        """`age_geste()` : les secondes depuis le dernier vrai clic ou la dernière vraie touche dans la page, ou None."""
-        self._prise, self._age = prise, age_geste
+    def __init__(self, prise: str, age_geste=lambda: None, numero_geste=lambda: 0, retenir_entree=lambda secondes: None):
+        """`age_geste()` : les secondes depuis le dernier vrai clic ou la dernière vraie touche dans la page, ou None ;
+        `numero_geste()` : lequel. `retenir_entree(s)` : qu'Entrée n'envoie rien pendant ces secondes."""
+        self._prise, self._age, self._numero, self._retenir = prise, age_geste, numero_geste, retenir_entree
+        self._geste, self._servi = None, 0
         self._verrou, self._ouvertes = threading.Lock(), {}
 
     def demander(self, n: int, texte, flux=None) -> str:
@@ -186,6 +208,24 @@ class PontPoste:
             age = self._age()
             if age is None or not 0 <= age <= exige:
                 return SANS_GESTE
+        commande = demande["commande"]
+        if commande in COMPTEES and not self._compter():
+            return SANS_GESTE
+        if commande not in A_L_INVITE:
+            return self._relayer(n, demande, flux)
+        self._retenir(DELAI_S)
+        try:
+            return self._relayer(n, demande, flux)
+        finally:
+            self._retenir(ENTREE_S)
+
+    def _compter(self) -> bool:
+        with self._verrou:
+            n = self._numero()
+            self._geste, self._servi = n, self._servi + 1 if n == self._geste else 1
+            return self._servi <= PAR_GESTE
+
+    def _relayer(self, n: int, demande: dict, flux) -> str:
         commande = demande["commande"]
         try:
             ligne = Ligne(self._prise, MUET_S if commande in ("recevoir", "envoyer") else ESSAI_S if commande in ("essayer", "cle", "cle_accepter") else DELAI_S)
@@ -219,9 +259,19 @@ class PontPoste:
                     ligne.raccrocher()
 
 
+def terminal_a_retrouver(en_place: bool, retire_a: float | None, maintenant: float) -> bool:
+    """L'écran se verrouille : au retour, faut-il rouvrir sur le terminal ? Oui s'il était montré, ou l'était à l'instant : une
+    page dont une demande reçoit « verrouillé » le retire AVANT que l'hôte ne lise la session."""
+    return en_place or (retire_a is not None and 0 <= maintenant - retire_a <= RETROUVE_S)
+
+
 class _Tenue:
     """Une connexion qui dure, refaite toutes les 2 secondes tant qu'on ne l'arrête pas. `_tenir(ligne)` la lit."""
     DEMANDE = ""
+
+    def _delai(self) -> float | None:
+        """Au bout de combien de silence l'autre bout est tenu pour bloqué. None : jamais."""
+        return None
 
     def __init__(self, prise: str):
         self._prise, self._verrou, self._ligne, self._fin, self._essai = prise, threading.Lock(), None, None, None
@@ -261,7 +311,7 @@ class _Tenue:
         while not fin.is_set():
             ligne = None
             try:
-                ligne = Ligne(self._prise)
+                ligne = Ligne(self._prise, self._delai())
                 with self._verrou:
                     if fin.is_set():
                         return
@@ -289,9 +339,29 @@ class Suivi(_Tenue):
 
     def __init__(self, prise: str, dire):
         super().__init__(prise)
-        self._dire, self.dernier = dire, None
+        self._dire, self.dernier, self._etat = dire, None, None
+
+    def _delai(self) -> float:
+        return SUIVI_MUET_S
+
+    def ouvert(self) -> bool | None:
+        """L'écran n'est pas verrouillé, d'après igor-poste ; None : il ne le dit pas."""
+        v = (self._etat or {}).get("verrouille")
+        return not v if isinstance(v, bool) else None
+
+    def collage_sur(self) -> bool:
+        """Le programme en vue reçoit-il un collage comme un bloc (« collage encadré »), sans en lancer les lignes ?"""
+        e = self._etat or {}
+        vises = {e.get("actif")} | ({e.get("deux")} if e.get("ensemble") is True else set())
+        surs = {o.get("nom") for o in e.get("onglets") or [] if isinstance(o, dict) and o.get("collageEncadre") is True}
+        return vises <= surs
+
+    def arreter(self) -> None:
+        super().arreter()
+        self.dernier = self._etat = None
 
     def _poser(self, objet: dict) -> None:
+        self._etat = objet.get("etat")
         texte = json.dumps(objet, ensure_ascii=False, separators=(",", ":"))
         if texte != self.dernier:
             self.dernier = texte

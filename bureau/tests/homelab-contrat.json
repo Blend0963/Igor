@@ -1,0 +1,764 @@
+{
+ "GET /bureau/homelab": {
+  "schema": {
+   "internet": {
+    "fibre": {
+     "nom": "Internet",
+     "etat": "on",
+     "active": true,
+     "debit": {
+      "recu": 39,
+      "envoye": 8.9
+     },
+     "delai": 8.1,
+     "perte": 0
+    },
+    "mobile": {
+     "nom": "4G",
+     "etat": "on",
+     "active": false,
+     "debit": {
+      "recu": 0,
+      "envoye": 0
+     }
+    },
+    "tunnel": {
+     "nom": "Tunnel VPN",
+     "etat": "lent",
+     "active": false,
+     "debit": {
+      "recu": 1,
+      "envoye": 2
+     },
+     "delai": 19,
+     "perte": 1.5
+    }
+   },
+   "routeur": {
+    "nom": "OPNsense",
+    "debit": {
+     "recu": 39,
+     "envoye": 8.9
+    },
+    "refus": 0,
+    "cpu": 18,
+    "memoire": 38
+   },
+   "equipements": [
+    {
+     "id": "r_000000000001",
+     "nom": "Commutateur",
+     "etat": "on"
+    }
+   ],
+   "serveurs": [
+    {
+     "id": "h_c5717caf5b20",
+     "nom": "serveur-1",
+     "etat": "on",
+     "cpu": 34,
+     "machines": 3,
+     "aVoir": 0
+    }
+   ],
+   "serveur": {
+    "id": "h_c5717caf5b20",
+    "nom": "serveur-1",
+    "etat": "on",
+    "cpu": 34,
+    "machines": 3,
+    "aVoir": 0
+   },
+   "reseaux": [
+    {
+     "id": "d_16da6e398fc7",
+     "nom": "Visiteurs",
+     "appareils": 0
+    },
+    {
+     "id": "d_3484bfe5e712",
+     "nom": "Famille",
+     "appareils": 1,
+     "debit": {
+      "recu": 11,
+      "envoye": 1
+     }
+    }
+   ],
+   "echanges": [
+    {
+     "de": "Poste d'essai",
+     "vers": "exemple.test",
+     "sous": "443",
+     "internet": true,
+     "debit": 2.5
+    }
+   ],
+   "wifi": {
+    "n": 1
+   }
+  },
+  "sources": {
+   "reseau": "ok",
+   "proxmox": "ok",
+   "docker": "ok"
+  },
+  "resume": {
+   "serveur": {
+    "id": "h_c5717caf5b20",
+    "cpu": 34.24
+   },
+   "bloques": 0
+  },
+  "aVoir": [
+   {
+    "titre": "Mise à jour du routeur disponible",
+    "detail": "OPNsense",
+    "genre": "routeur"
+   },
+   {
+    "id": "h_2596534191db",
+    "ids": [
+     "h_2596534191db"
+    ],
+    "titre": "recettes redémarre sans cesse",
+    "detail": "sur vm-atelier",
+    "valeur": "90 %",
+    "genre": "conteneur"
+   }
+  ],
+  "zones": [
+   {
+    "id": "d_16da6e398fc7",
+    "nom": "Visiteurs",
+    "passerelle": "192.0.2.65",
+    "appareils": 0,
+    "coupe": true,
+    "ref": "c_62a6ff269c8e",
+    "numero": "22"
+   },
+   {
+    "id": "d_3484bfe5e712",
+    "nom": "Famille",
+    "passerelle": "192.0.2.1",
+    "appareils": 1,
+    "debit": {
+     "recu": 11,
+     "envoye": 1
+    }
+   },
+   {
+    "id": "d_000000000003",
+    "nom": "Nomades",
+    "distant": true,
+    "appareils": 1
+   }
+  ],
+  "serveurs": [
+   {
+    "id": "h_c5717caf5b20",
+    "nom": "serveur-1",
+    "cpu": 34.2,
+    "memoire": 61,
+    "memoireTotale": 34359738368,
+    "disque": 22,
+    "depuis": 1995926400000
+   }
+  ],
+  "stockage": {
+   "utilise": 736000000000,
+   "total": 1800000000000,
+   "parts": [
+    {
+     "genre": "autre",
+     "octets": 412000000000,
+     "nom": "local"
+    },
+    {
+     "genre": "autre",
+     "octets": 324000000000,
+     "nom": "disque"
+    }
+   ]
+  },
+  "routeur": {
+   "nom": "OPNsense",
+   "version": "30.1.1",
+   "depuis": 1998000000000,
+   "temperature": 52,
+   "cpu": 18,
+   "memoire": 38,
+   "connexions": 2155,
+   "avis": 2,
+   "debit": {
+    "recu": 39,
+    "envoye": 8.9
+   },
+   "mois": {
+    "recu": 1200000000000,
+    "envoye": 214000000000,
+    "depuis": 1999000000000
+   },
+   "services": [
+    {
+     "nom": "Kea",
+     "marche": false
+    },
+    {
+     "nom": "Unbound",
+     "marche": true,
+     "ref": "c_06ee1b03ae6b"
+    }
+   ]
+  },
+  "passerelles": [
+   {
+    "id": "g_82940477a83f",
+    "nom": "Fibre",
+    "genre": "fibre",
+    "etat": "on",
+    "delai": 8.1,
+    "perte": 0,
+    "debit": {
+     "recu": 39,
+     "envoye": 8.9
+    }
+   },
+   {
+    "id": "g_60113e149085",
+    "nom": "4G",
+    "genre": "mobile",
+    "etat": "on",
+    "delai": 41.2,
+    "perte": 0,
+    "debit": {
+     "recu": 0,
+     "envoye": 0
+    },
+    "secours": true
+   },
+   {
+    "id": "g_000000000003",
+    "nom": "Tunnel VPN",
+    "genre": "tunnel",
+    "etat": "lent",
+    "delai": 19,
+    "perte": 1.5,
+    "debit": {
+     "recu": 1,
+     "envoye": 2
+    }
+   }
+  ],
+  "adguard": {
+   "requetes": 40000,
+   "bloquees": 10120,
+   "part": 25.3,
+   "protection": true
+  },
+  "elements": [
+   {
+    "id": "h_0470df48b09b",
+    "nom": "ct-noms",
+    "type": "vm",
+    "zone": null,
+    "etat": "on",
+    "hote": "h_c5717caf5b20",
+    "cpu": 2,
+    "lxc": true,
+    "adresse": "192.0.2.53",
+    "memoireTotale": 500000000,
+    "depuis": 1998518400000,
+    "infos": [
+     {
+      "nom": "Processeur",
+      "valeur": "2"
+     },
+     {
+      "nom": "Démarré",
+      "valeur": "2033-05-01T00:00:00.000Z"
+     }
+    ],
+    "actions": []
+   },
+   {
+    "id": "h_b9466231efc6",
+    "nom": "vm-atelier",
+    "type": "vm",
+    "zone": "d_3484bfe5e712",
+    "etat": "on",
+    "hote": "h_c5717caf5b20",
+    "cpu": 34,
+    "systeme": "Debian 13",
+    "memoireTotale": 12884901888,
+    "debit": {
+     "recu": 25,
+     "envoye": 1
+    },
+    "infos": [
+     {
+      "nom": "Processeur",
+      "valeur": "34 %"
+     }
+    ],
+    "actions": [
+     {
+      "ref": "c_aaaaaaaaaaa1",
+      "nom": "Redémarrer",
+      "genre": "bouton",
+      "coupe": true
+     }
+    ],
+    "memoire": 61,
+    "depuis": 1998000000000,
+    "dormantes": 2
+   },
+   {
+    "id": "h_174eb6fff2af",
+    "nom": "vm-jardin",
+    "type": "vm",
+    "zone": null,
+    "etat": "off",
+    "hote": "h_c5717caf5b20",
+    "infos": [
+     {
+      "nom": "Processeur",
+      "valeur": "0 %"
+     },
+     {
+      "nom": "État",
+      "valeur": "off"
+     },
+     {
+      "nom": "Démarré",
+      "valeur": "2033-05-01T00:00:00.000Z"
+     }
+    ],
+    "actions": []
+   },
+   {
+    "id": "h_2596534191db",
+    "nom": "recettes",
+    "type": "ct",
+    "zone": null,
+    "etat": "on",
+    "hote": "h_b9466231efc6",
+    "cpu": 1,
+    "depuis": 1998604800000,
+    "infos": [
+     {
+      "nom": "Processeur",
+      "valeur": "1 %"
+     },
+     {
+      "nom": "État",
+      "valeur": "running"
+     },
+     {
+      "nom": "Démarré",
+      "valeur": "2033-05-02T00:00:00.000Z"
+     }
+    ],
+    "actions": []
+   },
+   {
+    "id": "h_c5717caf5b20",
+    "nom": "serveur-1",
+    "type": "hote",
+    "zone": null,
+    "etat": "on",
+    "cpu": 34.24,
+    "memoire": 61,
+    "memoireTotale": 34359738368,
+    "depuis": 1995926400000,
+    "infos": [
+     {
+      "nom": "Processeur",
+      "valeur": "34,2 %"
+     },
+     {
+      "nom": "Mémoire",
+      "valeur": "61 %"
+     }
+    ],
+    "actions": []
+   },
+   {
+    "id": "r_9b40cf2cb769",
+    "nom": "Poste d'essai",
+    "type": "appareil",
+    "zone": "d_3484bfe5e712",
+    "etat": "on",
+    "adresse": "192.0.2.5",
+    "mac": "02:00:00:00:00:05",
+    "infos": [],
+    "actions": [
+     {
+      "ref": "c_aaaaaaaaaaa2",
+      "nom": "Accès au réseau",
+      "genre": "bascule",
+      "actif": true
+     }
+    ],
+    "fabricant": "Fabricant d'essai",
+    "wifi": {
+     "nom": "reseau-essai",
+     "signal": -61
+    }
+   },
+   {
+    "id": "r_000000000002",
+    "nom": "Téléphone d'essai",
+    "type": "appareil",
+    "zone": "d_000000000003",
+    "etat": "on",
+    "vpn": {
+     "enLigne": true
+    },
+    "infos": [],
+    "actions": []
+   }
+  ],
+  "tunnel": {
+   "ref": "c_aaaaaaaaaaa6",
+   "nom": "Relancer le tunnel",
+   "encours": true,
+   "quand": 1999990000000
+  },
+  "conteneurs": [
+   {
+    "id": "h_2596534191db",
+    "nom": "recettes",
+    "hote": "h_b9466231efc6",
+    "pile": "cuisine",
+    "etat": "alerte",
+    "raison": "relances",
+    "cpu": 1,
+    "memoireMo": 95.5,
+    "redemarrages": 7,
+    "image": "exemple/recettes:1.3",
+    "majDispo": true,
+    "actions": [
+     {
+      "ref": "c_aaaaaaaaaaa3",
+      "nom": "Redémarrer",
+      "genre": "bouton",
+      "coupe": true
+     }
+    ]
+   }
+  ],
+  "docker": [
+   {
+    "hote": "h_b9466231efc6",
+    "imagesOctets": 14000000000.0,
+    "volumesOctets": 38000000000.0,
+    "nettoyer": {
+     "ref": "c_aaaaaaaaaaa4",
+     "nom": "Supprimer les images inutilisées",
+     "genre": "bouton",
+     "coupe": true
+    }
+   }
+  ],
+  "piles": [
+   {
+    "nom": "cuisine",
+    "hote": "h_b9466231efc6",
+    "actions": [
+     {
+      "ref": "c_aaaaaaaaaaa5",
+      "nom": "Redémarrer",
+      "genre": "bouton",
+      "coupe": true
+     }
+    ]
+   }
+  ],
+  "proxmox": [
+   {
+    "hote": "h_c5717caf5b20",
+    "stockages": [
+     {
+      "nom": "disque",
+      "utilise": 324000000000,
+      "total": 800000000000,
+      "partage": true
+     },
+     {
+      "nom": "local",
+      "utilise": 412000000000,
+      "total": 1000000000000
+     }
+    ],
+    "sauvegarde": {
+     "quand": 1999998720000,
+     "ok": true,
+     "duree": 1080000
+    }
+   }
+  ],
+  "dnsReglages": {
+   "protection": {
+    "ref": "c_59129c67d2c6",
+    "nom": "Protection",
+    "genre": "bascule",
+    "actif": true
+   },
+   "reglages": [
+    {
+     "ref": "c_aaaaaaaaaaa7",
+     "nom": "Filtrage",
+     "genre": "bascule",
+     "actif": false
+    }
+   ],
+   "pause": {
+    "possible": true,
+    "jusqua": 2000000300000
+   }
+  },
+  "coupures": [
+   {
+    "zone": "d_16da6e398fc7",
+    "action": {
+     "ref": "c_62a6ff269c8e",
+     "nom": "Firewall: Visiteurs: IGOR couper VISITEURS",
+     "genre": "bascule",
+     "actif": true
+    }
+   }
+  ],
+  "nouveaux": [
+   "r_000000000002"
+  ],
+  "parefeu": [
+   {
+    "ref": "c_62a6ff269c8e",
+    "nom": "Firewall: Visiteurs: IGOR couper VISITEURS",
+    "groupe": "Règles",
+    "actif": true
+   },
+   {
+    "ref": "c_8cf472a62203",
+    "nom": "Service Kea status",
+    "groupe": "Services",
+    "actif": false
+   },
+   {
+    "ref": "c_540b5da0dab1",
+    "nom": "Service Unbound status",
+    "groupe": "Services",
+    "actif": true
+   }
+  ]
+ },
+ "GET /bureau/homelab/courbes": {
+  "courbes": {
+   "h_b9466231efc6": [
+    {
+     "t": 1999996560000,
+     "v": 10
+    },
+    {
+     "t": 1999996680000,
+     "v": 10
+    },
+    {
+     "t": 1999996800000,
+     "v": 10
+    }
+   ]
+  },
+  "passerelles": {
+   "g_82940477a83f": {
+    "debit": [
+     {
+      "t": 1999996560000,
+      "v": 38
+     },
+     {
+      "t": 1999996680000,
+      "v": 38
+     },
+     {
+      "t": 1999996800000,
+      "v": 38
+     }
+    ]
+   },
+   "g_60113e149085": {
+    "delai": [
+     {
+      "t": 1999996560000,
+      "v": 40
+     },
+     {
+      "t": 1999996680000,
+      "v": 40
+     },
+     {
+      "t": 1999996800000,
+      "v": 40
+     }
+    ],
+    "debit": [
+     {
+      "t": 1999996560000,
+      "v": 0.4
+     },
+     {
+      "t": 1999996680000,
+      "v": 0.4
+     },
+     {
+      "t": 1999996800000,
+      "v": 0.4
+     }
+    ]
+   }
+  }
+ },
+ "GET /bureau/homelab/trafic": {
+  "etat": "ok",
+  "points": [
+   {
+    "t": 1999996400000,
+    "recu": 30,
+    "envoye": 8.5
+   },
+   {
+    "t": 1999997300000,
+    "recu": 31,
+    "envoye": 8.5
+   },
+   {
+    "t": 1999998200000,
+    "recu": 32,
+    "envoye": 8.5
+   }
+  ]
+ },
+ "GET /bureau/homelab/regles": {
+  "etat": "ok",
+  "zones": [
+   {
+    "id": "d_16da6e398fc7",
+    "nom": "Visiteurs"
+   },
+   {
+    "id": "d_3484bfe5e712",
+    "nom": "Famille"
+   },
+   {
+    "id": "d_000000000003",
+    "nom": "Nomades"
+   }
+  ],
+  "cases": [
+   {
+    "de": "d_16da6e398fc7",
+    "vers": "d_3484bfe5e712",
+    "etat": "partie",
+    "detail": [
+     "DNS seulement"
+    ],
+    "refus": 9
+   },
+   {
+    "de": "d_3484bfe5e712",
+    "vers": "internet",
+    "etat": "tout",
+    "detail": [],
+    "refus": 0
+   }
+  ]
+ },
+ "GET /bureau/homelab/reseau": {
+  "etat": "ok",
+  "bavards": [
+   {
+    "nom": "vm-atelier",
+    "octets": 8400000000,
+    "vers": [
+     "exemple.test"
+    ]
+   }
+  ],
+  "echanges": [
+   {
+    "de": "vm-atelier",
+    "vers": "exemple.test",
+    "internet": true,
+    "octets": 8400000000,
+    "ports": [
+     "443"
+    ]
+   }
+  ],
+  "refuses": [
+   {
+    "de": "Poste d'essai",
+    "vers": "vm-atelier",
+    "fois": 3,
+    "ports": [
+     "445"
+    ],
+    "regles": [
+     "Visiteurs vers Famille"
+    ]
+   }
+  ],
+  "regles": [
+   {
+    "nom": "Bloquer la nuit",
+    "action": "block",
+    "interface": "Visiteurs",
+    "de": "Visiteurs",
+    "vers": "Internet",
+    "port": "443",
+    "protocole": "TCP",
+    "active": true
+   }
+  ],
+  "notes": [
+   "Une note"
+  ]
+ },
+ "GET /bureau/homelab/dns": {
+  "etat": "ok",
+  "requetes": [
+   {
+    "a": 2000000000000,
+    "client": "Poste d'essai",
+    "domaine": "pub.exemple.test",
+    "type": "A",
+    "etat": "bloquee",
+    "regle": "||pub.exemple.test^",
+    "reponse": "192.0.2.200",
+    "cache": true,
+    "ms": 14
+   }
+  ],
+  "resume": {
+   "total": 3,
+   "bloquees": 1,
+   "cache": 1,
+   "depuis": 1999990000000,
+   "clients": [
+    {
+     "nom": "Poste d'essai",
+     "total": 3,
+     "bloquees": 1
+    }
+   ],
+   "domaines": [
+    {
+     "nom": "pub.exemple.test",
+     "total": 1,
+     "bloquees": 1
+    }
+   ]
+  }
+ }
+}

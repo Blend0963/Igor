@@ -11,6 +11,7 @@ joint d'un clic. Le terminal est un composant de Qt, au-dessus de la page (termi
 import os
 import sys
 import threading
+import time
 
 from PySide6.QtCore import QEvent, Qt, Signal, Slot
 from PySide6.QtGui import QGuiApplication
@@ -18,7 +19,7 @@ from PySide6.QtWidgets import QApplication
 
 from . import elan, hote, terminal_natif
 from .hote_pages import FenetrePages, PasserellePages
-from .pont_poste import ABSENT, REFUS, PontPoste, Suivi, cadre_terminal, sens_propre
+from .pont_poste import ABSENT, REFUS, PontPoste, Suivi, cadre_terminal, sens_propre, terminal_a_retrouver
 
 EN_COURS_MAX = 10
 INSTANCE, PRISE = "igor-fenetre-homelab", "homelab.sock"
@@ -96,12 +97,13 @@ class FenetreHomelab(FenetrePages):
 
     def __init__(self, dossier: str, prise: str, prise_poste: str, dossier_terminal: str = "", au_terminal: bool = False):
         self._prise_poste, self._terminal, self._au_terminal, self._poste = prise_poste, None, au_terminal, None
+        self._retire_a = None           # quand la page a retiré le terminal
         super().__init__(dossier, prise)
         biblio = terminal_natif.charger(dossier_terminal)
         if biblio is None:
             print("igor-fenetre : le terminal n'est pas installé avec cette fenêtre", file=sys.stderr)
         else:
-            self._terminal = terminal_natif.Terminal(biblio, dossier_terminal, self.vue, prise_poste)
+            self._terminal = terminal_natif.Terminal(biblio, dossier_terminal, self.vue, prise_poste, lambda: self._suivi.collage_sur())
             self._terminal.raccourci.connect(self._raccourci)
         self._suivi = Suivi(prise_poste, self._etat_lu.emit)
         self._etat_lu.connect(self._dire_l_etat, Qt.ConnectionType.QueuedConnection)
@@ -111,7 +113,7 @@ class FenetreHomelab(FenetrePages):
         self._reprendre()
 
     def _faire_passerelle(self) -> PasserelleHomelab:
-        self._poste = PontPoste(self._prise_poste, self.gestes.age)
+        self._poste = PontPoste(self._prise_poste, self.gestes.age, self.gestes.numero, self._retenir_entree)
         return PasserelleHomelab(self, self._poste, self._pont, self._affiche, self._a_montrer, self._placer_carte, self)
 
     # ----- les gestes : ceux faits DANS la page -----
@@ -136,11 +138,19 @@ class FenetreHomelab(FenetrePages):
 
     def placer_terminal(self, cadre) -> None:
         if self._terminal is not None:
+            avant = self._terminal.place()
             self._terminal.placer(cadre if self._affiche() == self.ACCUEIL else None)
+            if avant and not self._terminal.place():
+                self._retire_a = time.monotonic()
 
     def clavier_au_terminal(self) -> None:
         if self._terminal is not None and self._affiche() == self.ACCUEIL:
             self._terminal.prendre_le_clavier()
+
+    def _retenir_entree(self, secondes: float) -> None:
+        """D'un autre fil que celui de Qt : une seule valeur, posée d'un coup."""
+        if self._terminal is not None:
+            self._terminal.retenir_entree(secondes)
 
     def taille_du_terminal(self, sens) -> None:
         if self._terminal is not None and sens is not None:
@@ -182,7 +192,12 @@ class FenetreHomelab(FenetrePages):
 
     @Slot(object)
     def _appliquer_session(self, verrouillee):
-        avant, montre = self._verrouillee, self._terminal is not None and self._terminal.place()
+        # Le service d'Igor se tait : ce n'est pas un écran verrouillé. igor-poste regarde aussi l'écran ; tant qu'il le dit
+        # ouvert, les terminaux restent (la page dit elle-même ce qui manque d'Igor). Verrouillé, seul le service d'Igor rouvre.
+        if verrouillee is None and not self._verrouillee:
+            ouvert = self._suivi.ouvert()
+            verrouillee = None if ouvert is None else not ouvert
+        avant, montre = self._verrouillee, self._terminal is not None and terminal_a_retrouver(self._terminal.place(), self._retire_a, time.monotonic())
         super()._appliquer_session(verrouillee)
         if self._verrouillee == avant:
             return
@@ -191,7 +206,6 @@ class FenetreHomelab(FenetrePages):
         self._au_terminal = self._au_terminal or montre         # déverrouillé, on le retrouve
         self._poste.arreter()
         self._suivi.arreter()
-        self._suivi.dernier = None
         if self._terminal is not None:
             self._terminal.arreter()
 

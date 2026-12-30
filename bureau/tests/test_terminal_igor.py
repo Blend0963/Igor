@@ -59,6 +59,22 @@ def test_l_instantane_de_la_machine_du_meme_nom(tmp_path):
     assert nom_de_terminal("  Été — Serveur 1 ") == "ete-serveur-1"
 
 
+def test_deux_machines_du_meme_nom_ne_se_confondent_pas(tmp_path):
+    b = banc(tmp_path)
+    vm = lambda i, hote, **plus: {"id": f"vm:{i}", "type": "vm", "nom": "vidéo", "hote": hote, "actions": [{"nom": "Créer un instantané", "ref": f"c_00000000000{i}"}], **plus}  # noqa: E731
+    tout = [{"id": "h:1", "type": "hote", "nom": "Serveur 1"}, {"id": "h:2", "type": "hote", "nom": "Serveur 2"}, vm(1, "h:1"), vm(2, "h:2")]
+    b.pose("GET", BASE, {"elements": tout})
+    b.pose("POST", BASE + "/action", {"ok": True})
+    assert b.t("instantane", machine="video") == {"ok": False, "erreur": "nom_ambigu"} and all(d[0] == "GET" for d in b.parti())
+    assert b.t("instantane", machine="video", id="vm:2") == {"ok": True, "serveur": "Serveur 2"} and b.parti()[-1][2] == {"ref": "c_000000000002"}
+    assert b.t("instantane", machine="autre", id="vm:2") == {"ok": False, "erreur": "sans_instantane"}      # l'identifiant ne dément pas le nom
+    # L'autre n'en propose pas : le nom reste ambigu. Un conteneur Docker ou un appareil du même nom, lui, n'est pas une autre machine.
+    b.pose("GET", BASE, {"elements": [*tout[:3], vm(2, "h:2", actions=[])]})
+    assert b.t("instantane", machine="video") == {"ok": False, "erreur": "nom_ambigu"}
+    b.pose("GET", BASE, {"elements": [*tout[:3], {"id": "ct:1", "type": "ct", "nom": "video", "hote": "vm:1"}, {"id": "a:1", "type": "appareil", "nom": "video"}]})
+    assert b.t("instantane", machine="video") == {"ok": True, "serveur": "Serveur 1"}
+
+
 def test_les_gardes(tmp_path):
     assert banc(tmp_path, session="verrouille").t("procedures")["erreur"] == "verrouille"
     assert banc(tmp_path, admin=False).t("procedures")["erreur"] == "pas_le_droit"

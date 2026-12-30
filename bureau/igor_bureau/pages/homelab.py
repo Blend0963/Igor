@@ -14,11 +14,13 @@ from .commun import Refus, arguments, booleen, dans, elements, entier, ligne, li
 BASE = "/site/app/bureau/homelab"
 REF = re.compile(r"\Ac_[0-9a-f]{12}\Z")
 ELEMENT = re.compile(r"\A[hra]_[a-z0-9]{6,16}\Z")
+SORTIE = re.compile(r"\Ag_[a-z0-9]{6,16}\Z")
 TYPES = ("vm", "ct", "hote", "reseau", "appareil")
 ETATS = ("on", "off", "alerte", "absent", "inconnu")
 SOURCES = ("ok", "injoignable", "absente")
 MAXI = 1024 * 1024
 DOMAINE = re.compile(r"\A(?=.{3,253}\Z)[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?(\.[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?)+\Z")
+PARTS_MAX = 40                      # les parts du stockage ; au-delà, « Autres »
 MAJ_MAX, MAJ_DELAI_S = 60, 540      # un instantané, puis chaque conteneur : le site répond quand tout est fait
 
 
@@ -169,7 +171,7 @@ def _stockage(x):
     if not isinstance(x, dict) or not ligne(x.get("nom"), 40):
         return None
     utilise, total = nombre(x.get("utilise"), 0, 1e18), nombre(x.get("total"), 1, 1e18)
-    return {"nom": ligne(x["nom"], 40), "utilise": utilise, "total": total} if utilise is not None and total is not None else None
+    return _sans_vide(nom=ligne(x["nom"], 40), utilise=utilise, total=total, partage=True if x.get("partage") is True else None) if utilise is not None and total is not None else None
 
 
 def _proxmox(x):
@@ -197,8 +199,13 @@ def _place(x):
 
     def morceau(y):
         n = _octets(y.get("octets")) if isinstance(y, dict) else None
-        return {"genre": dans(y.get("genre"), ("machines", "sauvegardes", "iso", "autre"), "autre"), "octets": n} if n is not None else None
-    return {"utilise": utilise, "total": total, "parts": elements(x.get("parts"), morceau, 8)} if None not in (utilise, total) else None
+        return _sans_vide(genre=dans(y.get("genre"), ("machines", "sauvegardes", "iso", "autre"), "autre"), nom=ligne(y.get("nom"), 40) or None, octets=n) if n is not None else None
+    parts = sorted(elements(x.get("parts"), morceau, 400), key=lambda y: -y["octets"])
+    # Ce qui dépasse n'est pas jeté : la somme des parts reste la place prise.
+    if len(parts) > PARTS_MAX:
+        reste = parts[PARTS_MAX - 1:]
+        parts = parts[:PARTS_MAX - 1] + [{"genre": "autre", "nom": "Autres", "octets": sum(y["octets"] for y in reste)}]
+    return {"utilise": utilise, "total": total, "parts": parts} if None not in (utilise, total) else None
 
 
 def _service(x):
@@ -214,8 +221,8 @@ def _routeur(x):
     recu, envoye = _octets(mois.get("recu")), _octets(mois.get("envoye"))
     avis = nombre(x.get("avis"), 0, 1e6)
     return _sans_vide(nom=ligne(x.get("nom"), 40) or "OPNsense", version=ligne(x.get("version"), 60) or None, depuis=moment(x.get("depuis")), temperature=nombre(x.get("temperature"), -50, 200), cpu=_pct(x.get("cpu")), memoire=_pct(x.get("memoire")),
-                      connexions=nombre(x.get("connexions"), 0, 1e9), avis=avis if avis is not None else ligne(x.get("avis"), 160) or None, mois={"recu": recu, "envoye": envoye} if None not in (recu, envoye) else None,
-                      services=_liste_ou_rien(x.get("services"), _service, 60))
+                      connexions=nombre(x.get("connexions"), 0, 1e9), avis=avis if avis is not None else ligne(x.get("avis"), 160) or None, mois=_sans_vide(recu=recu, envoye=envoye, depuis=moment(mois.get("depuis"))) if None not in (recu, envoye) else None,
+                      debit=_debit(x.get("debit")), services=_liste_ou_rien(x.get("services"), _service, 60))
 
 
 def _passerelle(x):
@@ -414,20 +421,22 @@ def _enregistrer(p, requete, ecrire):
     return {"ok": True}
 
 
-def _point_de_courbe(x):
-    t, v = (moment(x.get("t")), _pct(x.get("v"))) if isinstance(x, dict) else (None, None)
-    return {"t": t, "v": v} if None not in (t, v) else None
+def _courbe(v, maxi):
+    """Une courbe `[{t, v}]` dans l'ordre du temps ; vide sans deux points au moins. Un point hors bornes est un trou."""
+    def point(x):
+        t, y = (moment(x.get("t")), nombre(x.get("v"), 0, maxi)) if isinstance(x, dict) else (None, None)
+        return {"t": t, "v": y} if None not in (t, y) else None
+    points = sorted(elements(v, point, 120), key=lambda x: x["t"])
+    return points if len(points) > 1 else None
 
 
 def _courbes(p, requete, ecrire):
-    """Le processeur de chaque élément, une heure : `{"<id>": [{t, v}]}`. Sans deux points, pas de courbe."""
+    """Une heure : le processeur de chaque élément (`courbes`), le délai (ms) et le débit (Mbit/s) de chaque sortie (`passerelles`)."""
     arguments(requete)
-    lues, courbes = objet(_relever(p, "/courbes").get("courbes")), {}
-    for ident, points in list(lues.items())[:800]:
-        propres = sorted(elements(points, _point_de_courbe, 120), key=lambda x: x["t"]) if _id(ident) else []
-        if len(propres) > 1 and len(courbes) < 400:
-            courbes[ident] = propres
-    return {"ok": True, "courbes": courbes}
+    r = _relever(p, "/courbes")
+    lues = {i: _courbe(v, 100) for i, v in list(objet(r.get("courbes")).items())[:800] if _id(i)}
+    sorties = {i: _sans_vide(delai=_courbe(v.get("delai"), 1e5), debit=_courbe(v.get("debit"), 1e6)) for i, v in list(objet(r.get("passerelles")).items())[:24] if _id(i, SORTIE) and isinstance(v, dict)}
+    return {"ok": True, "courbes": dict([(i, c) for i, c in lues.items() if c][:400]), "passerelles": {i: x for i, x in sorties.items() if x}}
 
 
 def _aide(p, requete, ecrire):

@@ -18,9 +18,10 @@ sys.path.insert(0, str(BUREAU / "fenetre"))
 from igor_fenetre import arguments, table  # noqa: E402
 from igor_fenetre.pont import REFUS  # noqa: E402
 from igor_fenetre.pont_pages import FORMES as DU_SERVICE, PontPages  # noqa: E402
-from igor_fenetre.pont_poste import (ABSENT, ANNULE, FORMES, GESTES, SANS_GESTE, Attache, PontPoste, Suivi, absence, cadre_terminal, demande_propre, geste_exige,  # noqa: E402
+from igor_fenetre.pont_poste import (ABSENT, ANNULE, FORMES, GESTES, DELAI_S, ENTREE_S, HAUTEUR_MIN, LARGEUR_MIN, SANS_GESTE, SUIVI_MUET_S, Attache, Ligne, PontPoste, Suivi, absence, cadre_terminal, demande_propre, geste_exige,  # noqa: E402
                                      sens_propre)
 from igor_poste import machines  # noqa: E402
+from igor_poste import poste as poste_du_service  # noqa: E402
 from igor_poste.poste import Poste  # noqa: E402
 
 DOSSIER = str(BUREAU / "fenetre/page/pages")
@@ -119,6 +120,7 @@ def test_une_question_avec_trois_sorties_passe_et_rien_de_plus(tmp_path):
     recu = []
     FauxPoste(tmp_path / "s", lambda d, dire, c, fds: (recu.append(d), dire({"ok": True, "texte": "x"})))
     p = PontPages(str(tmp_path / "s"), table.lire(DOSSIER, "homelab").commandes)
+    p.age = lambda: 0
     grande = {"commande": "homelab_aide", "quoi": "aide", "question": "é" * 1000, "machine": "Serveur 1", "systeme": "Debian", "sorties": [{"commande": "x", "texte": "é" * 8000}] * 3, "fil": [{"de": "moi", "texte": "é" * 2000}] * 12}
     assert json.loads(p.demander(json.dumps(grande, ensure_ascii=False), "homelab.html"))["ok"] is True and recu == [{**grande, "page": "homelab"}]
     for mauvais in ({**grande, "sorties": [{"commande": "x", "texte": "a" * 8001}]}, {**grande, "adresse": "x"}, {**grande, "quoi": "executer"}, {"commande": "homelab_corriger", "id": "x" * 20000}):
@@ -154,8 +156,8 @@ def test_les_autres_sont_refusees_sans_toucher_la_prise(tmp_path, d):
 
 
 def test_ce_qui_change_quelque_chose_demande_un_vrai_geste(tmp_path):
-    poste, age = FauxPoste(tmp_path / "p", lambda d, dire, c, fds: dire({"ok": True})), [None]
-    p = PontPoste(str(tmp_path / "p"), lambda: age[0])
+    poste, age, geste = FauxPoste(tmp_path / "p", lambda d, dire, c, fds: dire({"ok": True})), [None], iter(range(1000))
+    p = PontPoste(str(tmp_path / "p"), lambda: age[0], lambda: next(geste))
     libres = [d for d in BONNES if geste_exige(d) is None]
     assert {d["commande"] for d in libres} == {"fichiers", "cle", "cles_ici", "essayer"} and all("machine" not in d for d in libres)
     for d in BONNES:
@@ -168,6 +170,83 @@ def test_ce_qui_change_quelque_chose_demande_un_vrai_geste(tmp_path):
             assert p.demander(1, json.dumps(d)) == '{"ok":true}'
     assert poste.recues == [x for d in BONNES for x in [d]]
     assert set(GESTES) < set(FORMES) and max(GESTES.values()) <= 180
+
+
+def test_un_geste_n_ecrit_pas_sans_fin(tmp_path):
+    """« Écrire », puis « Écrire quand même » : deux gestes. Un instantané, puis la commande : un seul, et une seule écriture."""
+    poste, geste, retenues = FauxPoste(tmp_path / "p", lambda d, dire, c, fds: dire({"ok": True})), [1], []
+    p = PontPoste(str(tmp_path / "p"), lambda: 1, lambda: geste[0], retenues.append)
+    ecrire, supprimer = {"commande": "ecrire", "nom": "local", "texte": "ls"}, {"commande": "supprimer", "nom": "local", "chemin": "/x"}
+    accepter = {"commande": "cle_accepter", "nom": "serveur-1", "empreinte": EMPREINTE}
+    dire = lambda d: p.demander(1, json.dumps(d))  # noqa: E731
+    assert dire(ecrire) == dire(supprimer) == '{"ok":true}' and dire(accepter) == dire(ecrire) == SANS_GESTE
+    assert dire({"commande": "sortie", "nom": "local"}) == '{"ok":true}'        # le reste n'est pas compté
+    geste[0] = 2
+    assert dire(accepter) == dire(ecrire) == '{"ok":true}' and dire(ecrire) == SANS_GESTE and len(poste.recues) == 5
+    # Entrée est retenue dès la demande, puis un instant après que la ligne est posée ; jamais pour une lecture.
+    assert len(retenues) == 6 and all(a >= DELAI_S and b == ENTREE_S for a, b in zip(retenues[::2], retenues[1::2])) and 0.5 <= ENTREE_S <= 1
+
+
+def test_un_refus_dit_avant_la_demande_se_lit(tmp_path):
+    """igor-poste refuse sans lire : il a pu raccrocher avant que la demande ne parte."""
+    class L(Ligne):
+        def _envoyer(self, *a): raise BrokenPipeError
+    a, b = socket.socketpair()
+    l = L.__new__(L)
+    l._s, l._reste, l.raccroche = a, b"", False
+    b.sendall(b'{"ok":false,"erreur":"refuse"}\n')
+    b.close()
+    l.dire({"commande": "suivre"})
+    assert list(l.lignes()) == [{"ok": False, "erreur": "refuse"}]
+    a.close()
+
+
+def test_un_suivi_muet_se_refait(tmp_path, monkeypatch):
+    monkeypatch.setattr("igor_fenetre.pont_poste.RETENTE_S", 0.05)
+    monkeypatch.setattr("igor_fenetre.pont_poste.SUIVI_MUET_S", 0.3)
+    assert 2 * poste_du_service.BATTEMENT_S < SUIVI_MUET_S <= 60
+    dits = []
+
+    def repondre(d, dire, c, fds):
+        dire({"etat": {"verrouille": False, "n": 1}})
+        c.recv(1)                               # puis plus rien, sans fermer
+    poste = FauxPoste(tmp_path / "p", repondre)
+    s = Suivi(str(tmp_path / "p"), dits.append)
+    assert s.ouvert() is None
+    s.lancer()
+    assert attendre(lambda: s.ouvert() is True) and attendre(lambda: '{"absent":"arrete"}' in dits) and attendre(lambda: len(poste.recues) >= 2)
+    s.arreter()
+
+
+def test_ce_que_le_poste_dit_de_l_ecran_et_du_collage(tmp_path):
+    s = Suivi(str(tmp_path / "p"), lambda t: None)
+    o = lambda nom, sur: {"nom": nom, "collageEncadre": sur}  # noqa: E731
+    for etat, ouvert, sur in (({"verrouille": True, "actif": "a", "deux": None, "ensemble": False, "onglets": [o("a", True)]}, False, True), ({"verrouille": False, "actif": "a", "deux": "b", "ensemble": False, "onglets": [o("a", True), o("b", False)]}, True, True),
+                              ({"verrouille": False, "actif": "a", "deux": "b", "ensemble": True, "onglets": [o("a", True), o("b", False)]}, True, False), ({"actif": "a", "onglets": [o("a", False)]}, None, False), ({"actif": "z", "onglets": []}, None, False)):
+        s._poser({"etat": etat})
+        assert (s.ouvert(), s.collage_sur()) == (ouvert, sur), etat
+    s._poser({"absent": "arrete"})
+    assert s.ouvert() is None and s.collage_sur() is False
+
+
+def test_une_question_a_igor_demande_un_geste(tmp_path):
+    poste, age = FauxPoste(tmp_path / "s", lambda d, dire, c, fds: dire({"ok": True})), [None]
+    p = PontPages(str(tmp_path / "s"), table.lire(DOSSIER, "homelab").commandes)
+    aide = json.dumps({"commande": "homelab_aide", "quoi": "aide", "question": "x", "machine": "m"})
+    assert json.loads(p.demander(aide, "homelab.html")) == {"ok": False, "erreur": "geste"}
+    p.age = lambda: age[0]
+    for a, passe in ((None, False), (61, False), (50, True), (50, True)):       # ouvrir une machine, attendre son invite, puis la question
+        age[0] = a
+        assert json.loads(p.demander(aide, "homelab.html"))["ok"] is passe
+    age[0] = None
+    assert json.loads(p.demander('{"commande":"homelab_aide","quoi":"procedures"}', "homelab.html"))["ok"] and len(poste.recues) == 3
+
+
+def test_l_hote_branche_les_gardes():
+    h, n = (BUREAU / "fenetre/igor_fenetre/hote_homelab.py").read_text(), (BUREAU / "fenetre/igor_fenetre/terminal_natif.py").read_text()
+    assert "PontPoste(self._prise_poste, self.gestes.age, self.gestes.numero, self._retenir_entree)" in h
+    assert "self._pont.age = self.gestes.age" in (BUREAU / "fenetre/igor_fenetre/hote_pages.py").read_text()
+    assert "r.width() < LARGEUR_MIN or r.height() < HAUTEUR_MIN" in n and '"pasteClipboard"}' not in n
 
 
 def test_les_lignes_d_un_essai_puis_la_reponse_et_raccrocher(tmp_path):
@@ -260,7 +339,8 @@ def test_le_terminal_part_avec_son_descripteur_et_se_rebranche(tmp_path, monkeyp
 
 def test_le_cadre_et_la_taille():
     assert cadre_terminal('{"x":10.4,"y":-3,"l":800,"h":400}') == (10, -3, 800, 400)
-    for mauvais in ("null", None, "", "[]", '{"x":1}', '{"x":0,"y":0,"l":10,"h":400}', '{"x":0,"y":0,"l":1e9,"h":400}', '{"x":0,"y":0,"l":NaN,"h":400}', '{"x":true,"y":0,"l":100,"h":400}', '{"x":0,"y":0,"l":100,"h":400,"z":1}'):
+    assert (LARGEUR_MIN, HAUTEUR_MIN) == (400, 120) and cadre_terminal('{"x":0,"y":0,"l":400,"h":120}')
+    for mauvais in ("null", None, "", "[]", '{"x":1}', '{"x":0,"y":0,"l":399,"h":400}', '{"x":0,"y":0,"l":400,"h":119}', '{"x":0,"y":0,"l":60,"h":24}', '{"x":0,"y":0,"l":10,"h":400}', '{"x":0,"y":0,"l":1e9,"h":400}', '{"x":0,"y":0,"l":NaN,"h":400}', '{"x":true,"y":0,"l":100,"h":400}', '{"x":0,"y":0,"l":100,"h":400,"z":1}'):
         assert cadre_terminal(mauvais) is None
     assert [sens_propre('{"sens":%s}' % s) for s in ("1", "-1", "0", "2", "true", '"1"')] == [1, -1, 0, None, None, None]
 
@@ -341,3 +421,11 @@ def test_le_service_des_terminaux_est_a_part_de_celui_d_igor():
     for f in (BUREAU / "igor_poste").glob("*.py"):
         t = f.read_text()
         assert not re.search(r"^\s*(import|from) (http|urllib(?!\.parse)|ssl|igor_bureau(?!\.texte))", t, re.M), f.name
+
+
+def test_deverrouille_on_retrouve_le_terminal_meme_si_la_page_l_a_retire_la_premiere():
+    from igor_fenetre.pont_poste import terminal_a_retrouver
+    assert terminal_a_retrouver(True, None, 100.0)
+    assert terminal_a_retrouver(False, 98.7, 100.0)          # la page a su le verrouillage avant l'hôte
+    assert not terminal_a_retrouver(False, 60.0, 100.0)      # la personne était passée à un autre onglet
+    assert not terminal_a_retrouver(False, None, 100.0)

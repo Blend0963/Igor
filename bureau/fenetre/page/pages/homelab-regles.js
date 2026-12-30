@@ -31,7 +31,7 @@
   function opnsense() { var e = H.routeurElement(); return e ? H.boutonWeb(e, "OPNsense") : null; }
   H.ficheRefus = function () {
     var r = etat.r, l = r ? H.liste(r.refuses) : [];
-    return H.tete("Connexions refusées").concat(H.corps(l.length ? l.map(function (x) { return H.l(x.de + " vers " + x.vers, H.liste(x.ports).concat(H.liste(x.regles)).join(", "), H.fr(x.fois, 0), "amb"); }) : [el("p", "dx", !r ? "Chargement" : r.etat === "ok" ? "Aucune connexion refusée" : "OPNsense hors ligne")], [opnsense(), H.b("Voir les règles", function () { H.choisir("regles"); }, "", "regles")]));
+    return H.tete("Connexions refusées").concat(H.corps(l.length ? l.map(function (x) { return H.l(x.de + " vers " + x.vers, H.liste(x.ports).concat(H.liste(x.regles)).join(", "), H.fr(x.fois, 0), "amb"); }) : [el("p", "dx", !r ? "Chargement" : r.etat === "ok" ? "Aucune connexion refusée" : r.etat === "nonlu" ? "Connexions non lues" : "OPNsense hors ligne")], [opnsense(), H.b("Voir les règles", function () { H.choisir("regles"); }, "", "regles")]));
   };
   H.ficheRegles = function () {
     var l = [], r = etat.r ? H.liste(etat.r.regles) : [];
@@ -47,7 +47,7 @@
     dessiner: function () {
       var m = matrice();
       if (m) return [H.cle(H.carte("mat", [H.tt("Règles entre réseaux")].concat(tableau(m))), "mat")];
-      return [H.cle(H.carte("attente", !etat.matrice ? [el("div", null, "Chargement")] : [el("h3", null, "Règles non lues"), el("div", null, "OPNsense ne donne pas encore ses règles à Igor."), H.gst([H.b("Voir les règles", function () { H.choisir("regles"); }, "", "vr"), H.b("Voir les connexions refusées", function () { H.choisir("refus"); }, "", "vx")])]), "sans")];
+      return [H.cle(H.carte("attente", !etat.matrice ? [el("div", null, "Chargement")] : [el("h3", null, "Règles non lues"), el("div", null, etat.matrice.etat === "nonlu" ? "La dernière lecture a échoué." : "OPNsense ne donne pas encore ses règles à Igor."), H.gst([H.b("Voir les règles", function () { H.choisir("regles"); }, "", "vr"), H.b("Voir les connexions refusées", function () { H.choisir("refus"); }, "", "vx")])]), "sans")];
     },
     fiche: function (id) {
       if (!matrice()) return null;

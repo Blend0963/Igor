@@ -14,16 +14,17 @@ from .sftp import SftpErreur
 
 SYSCTL = ("sysctl", "-n", "kern.cp_time", "vm.stats.vm.v_page_count", "vm.stats.vm.v_active_count", "vm.stats.vm.v_wire_count", "kern.boottime")
 DOCKER = ("docker", "ps", "--all", "--no-trunc", "--format", '"{{.Names}}/{{.State}}/{{.Ports}}"')
-PORT_PUBLIE = re.compile(r"(\S+):(\d{1,5})->\d{1,5}/tcp\Z")
+PORT_PUBLIE = re.compile(r"(\S+):([0-9]{1,5})->[0-9]{1,5}/tcp\Z")
 PORTS_MAX = 60
 SYSTEME = "/etc/os-release"
 CONTENEURS_MAX = 100
 SORTIE_MAX = 256 * 1024
+NOMBRE = re.compile(r"\A[0-9]{1,18}\Z")        # ce que dit une machine est borné avant d'être un nombre : Python refuse d'en lire un de 5000 chiffres
 
 
 def processeur(texte: str):
     """(occupé, total) depuis le démarrage, en battements ; `/proc/stat`."""
-    m = re.match(r"cpu\s+((?:\d+\s+){3,}\d+)", texte)
+    m = re.match(r"cpu +((?:[0-9]{1,18} +){3,12}[0-9]{1,18})(?![0-9])", texte)
     if not m:
         return None
     n = [int(x) for x in m.group(1).split()[:8]]
@@ -32,7 +33,7 @@ def processeur(texte: str):
 
 
 def memoire(texte: str):
-    v = {k: int(n) for k, n in re.findall(r"^(MemTotal|MemAvailable):\s+(\d+) kB", texte, re.M)}
+    v = {k: int(n) for k, n in re.findall(r"^(MemTotal|MemAvailable): +([0-9]{1,18}) kB", texte, re.M)}
     return round(100 * (1 - v["MemAvailable"] / v["MemTotal"])) if v.get("MemTotal") and "MemAvailable" in v else None
 
 
@@ -45,17 +46,17 @@ def part(avant, apres):
 
 def demarree(texte: str, maintenant: float):
     """Depuis combien de secondes la machine tourne : `/proc/uptime` (Linux), ou la ligne `kern.boottime` (FreeBSD)."""
-    m = re.match(r"(\d{1,12})\.\d+ ", texte)
+    m = re.match(r"([0-9]{1,12})\.[0-9]+ ", texte)
     if m:
         return int(m.group(1))
-    m = re.search(r"^\{ sec = (\d{1,12}), usec", texte, re.M)
+    m = re.search(r"^\{ sec = ([0-9]{1,12}), usec", texte, re.M)
     return int(maintenant) - int(m.group(1)) if m and int(m.group(1)) <= maintenant else None
 
 
 def freebsd(texte: str):
     texte = re.sub(r"^\{ sec = .*$", "", texte, flags=re.M)
     lignes = [l.split() for l in texte.strip().splitlines()]
-    if not lignes or len(lignes[0]) != 5 or not all(x.isdigit() for l in lignes for x in l):
+    if not lignes or len(lignes[0]) != 5 or not all(NOMBRE.match(x) for l in lignes for x in l):
         return None, None
     cp = [int(x) for x in lignes[0]]
     pages = [int(l[0]) for l in lignes[1:4]]

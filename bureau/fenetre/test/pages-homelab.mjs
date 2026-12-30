@@ -13,6 +13,7 @@ export async function homelab({ ouvrir, fauxService, attendre, capture, deborde,
     S.repondre = (n, doc, texte) => {
       const c = JSON.parse(texte).commande;
       if (S.muet === c) return new Promise(() => {});
+      if (S.panne === c) return { ok: false, erreur: "igor_indisponible" };
       if (c === "homelab_courbes" && !S.homelabAncien) { S.appels.push({ ...JSON.parse(texte), page: doc }); return S.sansCourbes ? { ok: false, erreur: "coeur_ancien" } : { ok: true, ...S.D.homelabCourbes }; }
       return avant(n, doc, texte);
     };
@@ -23,7 +24,7 @@ export async function homelab({ ouvrir, fauxService, attendre, capture, deborde,
   const finir = async (o, nom) => { check("Homelab, " + nom + " : aucune erreur, aucune requête sortie", o.erreurs.length === 0 && o.dehors.length === 0, { erreurs: o.erreurs, dehors: o.dehors }); await o.contexte.close(); };
   const photo = async (p, nom) => { await p.waitForTimeout(420); await capture(p, nom); };      // l'entrée de l'onglet est finie
 
-  const S = service(parHeure), o = await ouvrir(S, "homelab.html"), page = o.page, H = S.D.homelab;
+  const S = service(), o = await ouvrir(S, "homelab.html"), page = o.page, H = S.D.homelab;
   await pret(page);
   if (o.erreurs.length) console.log(o.erreurs);
   if (process.env.IGOR_VUES) {
@@ -107,6 +108,8 @@ export async function homelab({ ouvrir, fauxService, attendre, capture, deborde,
   n = S.appels.length; await page.locator("#fiche .sw").click(); await attendre(page); check("Homelab : un interrupteur envoie son sens", memes(envois(n), [{ commande: "homelab_agir", ref: cid("bureau", "Accès au réseau"), sens: "off" }]));
   await page.locator("#fiche [aria-label='Modifier']").click(); await attendre(page); await page.locator("#q input").fill("Poste"); await page.clock.runFor(25000); await attendre(page);
   check("Homelab : une relecture n'efface pas une saisie", (await page.locator("#q input").inputValue()) === "Poste"); await sain("Modifier"); await photo(page, "homelab-modifier");
+  const retirer = page.locator("#q .b.bord"); await retirer.click(); check("Homelab : « Retirer » armé ne montre que « Confirmer »", (await retirer.innerText()) === "Confirmer", await retirer.innerText());
+  await attendre(page, 4500); check("Homelab : sans réponse, « Retirer » revient", (await retirer.innerText()) === "Retirer", await retirer.innerText());
   check("Homelab : corriger n'envoie que ce qui change", memes(await presser("#q", "Enregistrer"), [{ commande: "homelab_corriger", nom: "Poste", id: H.elements.find((e) => e.nom === "Poste" || e.nom === "Bureau").id }]) && (await titre()) === "Poste", await titre());
 
   // ----- Conteneurs -----
@@ -125,8 +128,8 @@ export async function homelab({ ouvrir, fauxService, attendre, capture, deborde,
 
   // ----- DNS -----
   await aller(page, "DNS");
-  check("Homelab : AdGuard d'office à droite, ses requêtes, ses appareils", (await fiche()).startsWith("AdGuard 17 650 requêtes, 25 % bloquées") && await page.locator("#fiche .sw").count() === 5 && await page.locator(".bars > div").count() === 24 && await page.locator(".r2 .mb").count() === 6 && await page.locator(".r2 .b.pt").count() === 8, await fiche());
-  await sain("DNS"); await photo(page, "homelab-dns");
+  check("Homelab : AdGuard d'office à droite, ses requêtes, ses appareils", (await fiche()).startsWith("AdGuard 17 650 requêtes, 25 % bloquées") && await page.locator("#fiche .sw").count() === 5 && await page.locator(".hist").count() === 0 && await page.locator(".r2 .mb").count() === 6 && await page.locator(".r2 .b.pt").count() === 8, await fiche());
+  await sain("DNS"); await attendre(page, 9000); await photo(page, "homelab-dns");
   check("Homelab : la protection se suspend, puis se reprend", memes(await presser("#fiche", "Suspendre 5 min"), [{ commande: "homelab_pause", minutes: 5 }]) && (await attendre(page, 2000), (await fiche()).includes("Suspendu pendant ")) && memes(await presser("#fiche", "Reprendre"), [{ commande: "homelab_pause", minutes: 0 }]), await fiche());
   check("Homelab : un domaine bloqué s'autorise", memes(await presser(".r2", "Autoriser"), [{ commande: "homelab_domaine", domaine: "pub.exemple-regie.net", autoriser: true }]) && blancs(await page.locator(".r2 .carte").nth(1).locator(".l").first().innerText()) === "pub.exemple-regie.net Télévision Bloquer");
 
@@ -161,14 +164,40 @@ export async function homelab({ ouvrir, fauxService, attendre, capture, deborde,
   });
   await cas("grande maison", charge, async (p) => { await vues(p, "grande maison", "homelab-charge"); check("Homelab : un nom reste du texte", await hostile(p) === 0); await aller(p, "Réseau"); check("Homelab, vingt réseaux : la colonne défile", await p.locator(".cl.ga.plein.bas").count() === 1); });
   await cas("deux serveurs", secondServeur, async (p) => { await aller(p, "Machines"); await p.locator(".tab .fl button", { hasText: "noeud-second" }).click(); await attendre(p); const t = await p.locator(".gauche").innerText(); check("Homelab, deux serveurs : ses machines, ses stockages, sa sauvegarde", await p.locator(".tab .li2").count() === 2 && t.includes("stockage-1") && t.includes("Échouée") && (await deborde(p)).length === 0, [t, await deborde(p)]); await photo(p, "homelab-deux-serveurs"); });
+  await cas("requêtes par heure", parHeure, async (p) => { await aller(p, "DNS"); check("Homelab : si le cœur donne les heures, l'histogramme vient", await p.locator(".bars > div").count() === 24 && (await deborde(p)).length === 0); });
+  // Une machine dont Home Assistant ne dit pas le serveur ; une sauvegarde sans serveur ; un seul serveur, puis deux.
+  const seule = (D) => { D.homelab.elements.push({ ...D.homelab.elements.find((e) => e.nom === "vm-jardin"), id: "h_0000000099", nom: "vm-orpheline", hote: null }); };
+  await cas("machine sans serveur", (D) => { secondServeur(D); seule(D); D.homelab.elements.find((e) => e.nom === "vm-second-un").hote = "h_00000000zz"; D.homelab.proxmox.push({ hote: null, stockages: [{ nom: "depot", utilise: 3e11, total: 1e12 }], sauvegarde: { quand: null, ok: false } }); D.homelab.sauvegarde = { quand: 1, ok: false }; D.homelab.proxmox[0].sauvegarde = null; }, async (p) => {
+    await aller(p, "Machines"); check("Homelab, deux serveurs : la sauvegarde d'un autre ne passe pas pour la sienne", !(await p.locator(".r4").innerText()).includes("sauvegarde"), await p.locator(".r4").innerText());
+    check("Homelab : les machines sans serveur connu ont leur groupe", (await p.locator(".tab .fl button").allInnerTexts()).join() === "pve,noeud-second,Serveur inconnu", await p.locator(".tab .fl button").allInnerTexts());
+    await p.locator(".tab .fl button").last().click(); await attendre(p); const t = blancs(await p.locator(".gauche").innerText());
+    check("Homelab : ce groupe les montre toutes, avec ce que Proxmox n'attribue pas", await p.locator(".tab .li2").count() === 2 && t.includes("vm-orpheline") && t.includes("vm-second-un") && t.includes("depot 300 Go") && t.includes("Échouée") && (await deborde(p)).length === 0, t);
+    await aller(p, "Réseau"); await p.keyboard.press("Control+k"); await p.keyboard.type("vm-second-deux"); await attendre(p); await p.keyboard.press("Enter"); await attendre(p); check("Homelab : une machine trouvée est montrée dans la liste de son serveur", await p.locator(".tab .li2.on", { hasText: "vm-second-deux" }).count() === 1);
+  });
+  await cas("un serveur, une machine sans serveur", seule, async (p) => { await aller(p, "Machines"); check("Homelab, un serveur : la machine sans serveur a aussi son groupe", (await p.locator(".tab .fl button").allInnerTexts()).join() === "pve,Serveur inconnu" && await p.locator(".tab .li2").count() === 8); });
+  await cas("mois incomplet", (D) => { D.homelab.routeur.mois.depuis = Date.parse("2026-12-12T00:00:00+01:00"); }, async (p) => { await p.locator("[data-b=opn]").click(); await attendre(p); const t = blancs(await p.locator("#fiche").innerText()); check("Homelab : un mois incomplet dit depuis quand", t.includes("Ce mois-ci depuis le 12 décembre 1,2 To / 214 Go"), t); });
+  await cas("courbes des sorties", null, async (p) => {
+    const n = await p.locator("[data-b='s:fibre'] .puls path").getAttribute("d"); check("Homelab : le délai d'une sortie a sa courbe d'une heure dès l'ouverture", (n.match(/L/g) || []).length === 39, n);
+  });
+  await cas("service DNS en panne", (D, T) => { T.panne = "homelab_dns"; }, async (p, T) => {
+    await aller(p, "DNS"); const t = blancs(await p.locator(".r2").innerText()); check("Homelab, DNS non lu : la page ne dit pas qu'il n'y en a pas", !/Aucun serveur|hors ligne/.test(t) && t.includes("Requêtes non lues"), t);
+    T.panne = null; await p.clock.runFor(21000); await attendre(p); check("Homelab, DNS : relu dès que le service répond", await p.locator(".r2 .mb").count() === 6);
+  });
+  await cas("matrice en panne", (D, T) => { T.panne = "homelab_regles"; }, async (p, T) => {
+    await aller(p, "Règles"); const t = await p.locator(".gauche").innerText(); check("Homelab, règles non lues : OPNsense n'est pas dit hors ligne", !t.includes("hors ligne") && t.includes("non lues"), t);
+    T.panne = null; await p.clock.runFor(21000); await attendre(p); check("Homelab, règles : une lecture lente qui a échoué n'attend pas cinq minutes", await p.locator(".mat tbody tr").count() === 12);
+  });
+  await cas("compteurs DNS absents", (D) => { const r = D.homelabDns.resume; delete D.homelab.adguard.requetes; delete D.homelab.adguard.bloquees; delete D.homelab.adguard.part; delete r.total; delete r.bloquees; delete r.clients[0].bloquees; delete r.clients[1].total; r.clients.push({ nom: "Sans rien" }); }, async (p) => {
+    await aller(p, "DNS"); const t = blancs(await p.locator("#page").innerText()); check("Homelab, DNS sans tous ses compteurs : la page tient et n'invente rien", !/undefined|NaN|null/.test(t) && await p.locator(".r2 .carte").count() === 2 && t.includes("Télévision 4 210") && !t.includes("Sans rien"), t.slice(0, 700));
+  });
   await cas("sans WebGL", null, async (p) => { await p.addInitScript(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t) { return /webgl/.test(t) ? null : g.apply(this, arguments); }; }); await p.aller("homelab.html"); await attendre(p); await p.locator(".vue-blocs").click(); await attendre(p); await attendre(p); check("Homelab, sans WebGL : les échanges en liste", await p.locator(".flux .l").count() === 3 && await p.locator(".scene").count() === 0); });
 
-  await cas("largeurs", parHeure, async (p) => {
+  await cas("largeurs", null, async (p) => {
     const mal = [];
     for (let w = 700; w <= 1500; w += 40) { await p.setViewportSize({ width: w, height: 850 }); await attendre(p); if (await p.evaluate(() => { const f = document.querySelector(".flux").getBoundingClientRect(); return [...document.querySelectorAll(".flux .bloc")].some((b) => b.getBoundingClientRect().right > f.right - 8); })) mal.push(w); }
     await p.setViewportSize({ width: 950, height: 850 }); await aller(p, "Terminal"); const h = await p.locator(".gauche").evaluate((n) => n.firstElementChild ? n.firstElementChild.offsetHeight : 0); check("Homelab : à 950, le terminal a sa place", h > 300 && (await deborde(p)).length === 0, [h, await deborde(p)]);
     check("Homelab : de 700 à 1500, le flux reste dans sa carte", mal.length === 0, mal);
   });
   await autresTailles(service(), "homelab.html", "homelab");
-  for (const taille of [{ width: 1920, height: 1080 }, { width: 1280, height: 800 }, { width: 1100, height: 760 }, { width: 720, height: 900 }, { width: 480, height: 800 }]) await cas(taille.width + "×" + taille.height, parHeure, (p) => vues(p, String(taille.width), "homelab-" + taille.width), taille);
+  for (const taille of [{ width: 1920, height: 1080 }, { width: 1280, height: 800 }, { width: 1100, height: 760 }, { width: 720, height: 900 }, { width: 480, height: 800 }]) await cas(taille.width + "×" + taille.height, null, (p) => vues(p, String(taille.width), "homelab-" + taille.width), taille);
 }

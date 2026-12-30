@@ -92,6 +92,7 @@ import socket
 import stat
 import struct
 import threading
+import time
 
 from .config import preparer_dossier
 
@@ -136,12 +137,19 @@ class Prise:
             try:
                 c, _ = self._serveur.accept()
             except OSError:
-                return
+                if self._ferme:
+                    return
+                time.sleep(0.2)         # plus un descripteur de libre, un client déjà reparti : la prise, elle, reste
+                continue
             if not self._places.acquire(blocking=False):
                 self._repondre(c, {"ok": False, "erreur": "occupe"})
                 c.close()
                 continue
-            threading.Thread(target=self._servir, args=(c,), daemon=True).start()
+            try:
+                threading.Thread(target=self._servir, args=(c,), daemon=True).start()
+            except RuntimeError:        # plus de fil disponible : ce client-là s'en va, la prise reste
+                self._places.release()
+                c.close()
 
     @staticmethod
     def _meme_utilisateur(c: socket.socket) -> bool:
@@ -207,6 +215,10 @@ class Prise:
     def fermer(self) -> None:
         self._ferme = True
         if self._serveur:
+            try:
+                self._serveur.shutdown(socket.SHUT_RDWR)        # réveille `accept`
+            except OSError:
+                pass
             try:
                 self._serveur.close()
             except OSError:

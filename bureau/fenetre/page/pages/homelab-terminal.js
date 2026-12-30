@@ -46,11 +46,12 @@
     if (r.width < 60 || r.height < 24) return cacher();
     if (manuel || couvert(t, r)) { couvertAvant = true; return cacher(); }
     var x = Math.round(r.left), y = Math.round(r.top);
-    document.body.classList.add("terminal-la");
+    if (!document.body.classList.contains("terminal-la")) document.body.classList.add("terminal-la");
     P.placer({ x: x, y: y, l: Math.round(r.right) - x, h: Math.round(r.bottom) - y });
     if (couvertAvant || S.aPrendre) { couvertAvant = false; S.aPrendre = false; P.prendre(); }      // le clavier revient au terminal
   }
-  function cacher() { document.body.classList.remove("terminal-la"); P.placer(null); }
+  // `classList` réécrit l'attribut même sans rien changer, et l'observateur d'en dessous le verrait : on ne touche qu'à ce qui change.
+  function cacher() { if (document.body.classList.contains("terminal-la")) document.body.classList.remove("terminal-la"); P.placer(null); }
   function planifier() { if (!prevu) prevu = requestAnimationFrame(placer); }
   T.placer = planifier;
   T.recouvert = function (oui) { manuel = oui === true; if (manuel) { couvertAvant = !!V.trou; cacher(); } else planifier(); };
@@ -63,8 +64,9 @@
   var taille = window.ResizeObserver ? new ResizeObserver(planifier) : null;
 
   // ----- aller à une machine -----
-  // Montrer le terminal là où l'on est : l'onglet Terminal, ou le volet au bas de la page.
+  // Montrer le terminal là où l'on est : l'onglet Terminal, ou le volet au bas de la page (la Configuration n'en a pas).
   function montrer() {
+    if (H.etat.onglet === "config") return H.ouvrir("terminal");
     if (H.etat.onglet === "terminal") return dessiner();
     if (!T.voletOuvert) { T.voletOuvert = true; T.volet(S.conteneur); }
     dessiner();
@@ -130,30 +132,33 @@
       else erreur(r, d.texte);
     });
   }
+  // Deux machines peuvent porter le même nom : la question dit sur quel serveur est celle de l'instantané.
+  function surServeur(n) { var e = P.elementDe(P.machine(n)), h = e && e.hote ? H.liste(H.etat.h && H.etat.h.elements).filter(function (x) { return x.id === e.hote; })[0] : null; return h ? "(serveur " + h.nom + ") " : ""; }
   function demander(d) {
-    var boite = null, q = S.demande = { cible: cible(), d: d }, noms = q.cible.split("\n").filter(Boolean), seul = noms.length === 1 && d.nom !== "local";
+    var boite = null, q = S.demande = { cible: cible(), d: d }, noms = d.chemin ? [d.nom] : q.cible.split("\n").filter(Boolean), seul = noms.length === 1 && d.nom !== "local";
     var valide = function () { return S.demande === q && q.cible === cible() && !!boite && document.contains(boite); };
     var partir = function () { if (!valide()) { S.demande = null; H.fermerDialogue(); return T.dire("Commande non écrite : autre onglet en vue"); } S.demande = null; H.fermerDialogue(); poser(d, true); };
     var instantane = b("Créer un instantané et écrire", function () {
       instantane.disabled = ecrit.disabled = true; instantane.textContent = "Instantané en cours";
       var m = P.machine(d.nom), e = P.elementDe(m);
-      I.demander("homelab_aide", { quoi: "instantane", machine: e ? P.nomDe(e.nom) : d.nom }).then(function (r) {
+      I.demander("homelab_aide", Object.assign({ quoi: "instantane", machine: e ? P.nomDe(e.nom) : d.nom }, e ? { id: e.id } : {})).then(function (r) {
         if (r.ok) { if (valide()) partir(); else T.dire("Instantané créé, commande non écrite"); return; }
         if (!valide()) return T.dire(P.phrase(r.erreur));
         instantane.disabled = ecrit.disabled = false; instantane.textContent = "Créer un instantané et écrire"; note.textContent = P.phrase(r.erreur); note.hidden = false;
       });
     }, "cl2"), ecrit = b("Écrire", partir, seul ? "" : "cl2"), note = el("p", "rge"), annuler = b("Annuler", function () { S.demande = null; H.fermerDialogue(); });
     note.hidden = true; annuler.dataset.premier = "1";
-    boite = K.dialogue("Écrire sur " + noms.map(titre).join(" et ") + " ?", [el("p", null, null, [el("code", null, d.texte)]), el("p", null, "La commande ne part qu'avec la touche Entrée." + (seul ? " Un instantané permet de revenir en arrière." : "")), note], [annuler, ecrit, seul ? instantane : null], true);
+    boite = K.dialogue("Écrire sur " + noms.map(titre).join(" et ") + " ?", [el("p", null, null, [el("code", null, d.texte)]), el("p", null, "La commande ne part qu'avec la touche Entrée." + (seul ? " Un instantané " + surServeur(d.nom) + "permet de revenir en arrière." : "")), note], [annuler, ecrit, seul ? instantane : null], true);
   }
-  // Une étape d'Igor est « Exécutée » quand la dernière commande finie est la sienne, après qu'on l'a écrite.
-  T.faite = function (commande) { var r = S.ecrites[nom() + "\n" + commande]; return r === "faite" ; };
+  // Une étape d'Igor est finie quand la dernière commande finie est la sienne, après qu'on l'a écrite. Comment elle a fini :
+  // « faite » (code 0 seulement), « echec », « interrompue » (Ctrl+C) ou « inconnue » ; "" tant qu'elle ne l'est pas.
+  T.finie = function (commande) { var r = S.ecrites[nom() + "\n" + commande]; return typeof r === "string" ? r : ""; };
   function suivreEtapes() {
     P.etat.onglets.forEach(function (o) {
       var d = o.derniere;
       if (!d) return;
       var cle = o.nom + "\n" + d.commande, l = S.recentes[o.nom] = S.recentes[o.nom] || { rang: null, l: [] };
-      if (typeof S.ecrites[cle] === "number" && d.rang > S.ecrites[cle]) S.ecrites[cle] = "faite";
+      if (typeof S.ecrites[cle] === "number" && d.rang > S.ecrites[cle]) S.ecrites[cle] = d.code === 0 ? "faite" : d.code === 130 ? "interrompue" : typeof d.code === "number" ? "echec" : "inconnue";
       if (l.rang !== d.rang) { l.rang = d.rang; if (d.commande && d.commande.length <= 500) l.l = [d.commande].concat(l.l.filter(function (c) { return c !== d.commande; })).slice(0, 5); }
     });
   }
@@ -370,9 +375,9 @@
   // À gauche du plein écran : la ligne Internet et les machines, d'un coup d'œil.
   function maison(h) {
     var x = H.etat.h, l = P.etat && x ? (x.elements || []).filter(function (e) { return "hote" === e.type || "vm" === e.type || ("ct" === e.type && e.lxc); }) : [], voies = x ? x.passerelles || Object.values((x.schema || {}).internet || {}) : [];
-    var debit = voies.reduce(function (t, v) { return t + (v.genre !== "tunnel" && v.nom !== "Tunnel" && v.debit ? v.debit.recu || 0 : 0); }, 0), tunnel = voies.filter(function (v) { return v.genre === "tunnel" || /tunnel|vpn/i.test(v.nom); })[0], points = H.etat.trafic && H.etat.trafic.points ? H.etat.trafic.points.slice(-40).map(function (p) { return p.recu; }) : [];
-    K.poser(h, [Math.round(debit), tunnel && tunnel.etat, points, l.map(function (e) { return [e.id, e.nom, e.cpu, e.etat]; })], function () {
-      if (voies.length) h.appendChild(el("div", "carte", null, [el("div", "tt", null, [el("h3", null, "Internet"), el("small", "chif", I.nombre(debit, debit < 10 ? 1 : 0) + " Mbit/s")]), trait(points), tunnel ? K.l(tunnel.nom, "", tunnel.etat === "on" ? "Connecté" : "Arrêté", tunnel.etat === "on" ? "vert" : "rge") : null]));
+    var debit = voies.reduce(function (t, v) { return t + (v.genre !== "tunnel" && v.nom !== "Tunnel" && v.debit ? v.debit.recu || 0 : 0); }, 0), tunnel = x ? H.sorties().filter(function (v) { return v.genre === "tunnel"; })[0] : null, dit = tunnel ? H.etatSortie(tunnel) : null, points = H.etat.trafic && H.etat.trafic.points ? H.etat.trafic.points.slice(-40).map(function (p) { return p.recu; }) : [];
+    K.poser(h, [Math.round(debit), dit, points, l.map(function (e) { return [e.id, e.nom, e.cpu, e.etat]; })], function () {
+      if (voies.length) h.appendChild(el("div", "carte", null, [el("div", "tt", null, [el("h3", null, "Internet"), el("small", "chif", I.nombre(debit, debit < 10 ? 1 : 0) + " Mbit/s")]), trait(points), tunnel ? K.l(H.nomSortie(tunnel), "", dit[0], dit[1]) : null]));
       var d = K.defile("mais", l.map(function (e) {
         var i = el("i"); i.style.width = Math.max(0, Math.min(100, e.cpu || 0)) + "%";
         return K.cle(K.clic(el("button", "l", null, [el("div", null, null, [el("b", null, e.nom), el("div", "mb", null, [i])]), el("span", "v", e.etat === "off" ? "Arrêtée" : typeof e.cpu === "number" ? Math.round(e.cpu) + " %" : "")]), function () { T.ouvrirPour(e); }), "e:" + e.id);

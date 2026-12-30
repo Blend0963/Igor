@@ -19,6 +19,9 @@ import socket
 import stat
 import struct
 import threading
+import time
+
+from .journal import journal
 
 MODULE = (b"-m", b"igor_fenetre", b"homelab")           # ce que lance la cloison, après les options de Python
 OPTIONS = {b"-P", b"-I", b"-s", b"-E", b"-B"}
@@ -70,7 +73,7 @@ class Prise:
         self.chemin, self._commander = chemin, commander
         self._programme = os.path.realpath(programme) if programme and programme.startswith("/") else None
         self._places = threading.BoundedSemaphore(CLIENTS_MAX)
-        self._s = None
+        self._s, self._ferme = None, False
 
     def ouvrir(self) -> None:
         try:
@@ -93,11 +96,17 @@ class Prise:
             try:
                 c, _ = self._s.accept()
             except OSError:
-                return
+                if self._ferme:
+                    return
+                time.sleep(0.2)                   # plus un descripteur de libre, un client déjà reparti : la prise, elle, reste
+                continue
             if self._places.acquire(blocking=False):
-                threading.Thread(target=self._servir, args=(c,), daemon=True).start()
-            else:
-                c.close()
+                try:
+                    threading.Thread(target=self._servir, args=(c,), daemon=True).start()
+                    continue
+                except RuntimeError:              # plus de fil disponible : ce client-là s'en va, la prise reste
+                    self._places.release()
+            c.close()
 
     def _admis(self, pid: int, uid: int) -> bool:
         if uid != os.getuid() or self._programme is None:
@@ -111,12 +120,16 @@ class Prise:
 
     @staticmethod
     def _lire(c) -> tuple:
-        """`(ligne, fds)` : la demande, et les descripteurs qui l'accompagnent."""
+        """`(ligne, fds)` : la demande, et le premier descripteur qui l'accompagne ; les autres sont fermés aussitôt."""
         brut, fds = b"", []
         try:
             while b"\n" not in brut and len(brut) <= LIGNE_MAX:
                 bloc, recus, _, _ = socket.recv_fds(c, 4096, 1, socket.MSG_CMSG_CLOEXEC)
-                fds += recus
+                for fd in recus:
+                    if fds:
+                        os.close(fd)
+                    else:
+                        fds.append(fd)
                 if not bloc:
                     break
                 brut += bloc
@@ -136,11 +149,10 @@ class Prise:
         try:
             pid, uid, _ = struct.unpack("3i", c.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
             c.settimeout(5)
-            admis = self._admis(pid, uid)
-            brut, fds = self._lire(c)
-            if not admis:                         # la demande est jetée sans être lue ; seul le refus se dit
+            if not self._admis(pid, uid):         # rien n'est lu ; seul le refus se dit
                 self._dire(c, {"ok": False, "erreur": "refuse"})
                 return
+            brut, fds = self._lire(c)
             try:
                 requete = json.loads(brut) if len(brut) <= LIGNE_MAX and brut.endswith(b"\n") else None
             except ValueError:
@@ -148,8 +160,18 @@ class Prise:
             if not isinstance(requete, dict):
                 self._dire(c, {"ok": False, "erreur": "requete_invalide"})
                 return
+            if requete.get("commande") != "attacher":        # la seule qui ait l'usage d'un descripteur
+                while fds:
+                    os.close(fds.pop())
             c.settimeout(20)                      # un client qui ne lit plus ne retient pas une place
-            self._dire(c, self._commander(requete, _Client(c, fds[0] if fds else None)))
+            try:
+                reponse = self._commander(requete, _Client(c, fds[0] if fds else None))
+            except OSError:
+                raise
+            except Exception as e:  # noqa: BLE001 - la fenêtre reçoit toujours une réponse
+                journal("commande", e)
+                reponse = {"ok": False, "erreur": "erreur"}
+            self._dire(c, reponse)
         except OSError:
             pass                                  # la fenêtre est partie : un transfert ou un suivi s'arrête ici
         finally:
@@ -163,7 +185,12 @@ class Prise:
             c.close()
 
     def fermer(self) -> None:
+        self._ferme = True
         if self._s:
+            try:
+                self._s.shutdown(socket.SHUT_RDWR)            # réveille `accept`
+            except OSError:
+                pass
             self._s.close()
             try:
                 os.unlink(self.chemin)

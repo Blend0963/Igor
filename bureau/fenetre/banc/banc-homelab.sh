@@ -93,7 +93,7 @@ unset HYPRLAND_INSTANCE_SIGNATURE QTWEBENGINE_CHROMIUM_FLAGS QTWEBENGINE_DISABLE
 printf 'output HEADLESS-1 resolution 1440x900\noutput * bg #141416 solid_color\ndefault_border none\n' > "$travail/sway.conf"
 sway -c "$travail/sway.conf" > "$travail/sway.log" 2>&1 & LANCES="$LANCES $!"
 echo normal > "$travail/journal.etat"; : > "$travail/journal"
-"$PY" "$ici/faux_service_pages.py" "$XDG_RUNTIME_DIR/igor/homelab/prise" "$travail/donnees.json" "$fenetre/page/pages/pages.json" "$travail/journal" & LANCES="$LANCES $!"
+"$PY" "$ici/faux_service_pages.py" "$XDG_RUNTIME_DIR/igor/homelab/prise" "$travail/donnees.json" "$fenetre/page/pages/pages.json" "$travail/journal" & FAUX=$!; LANCES="$LANCES $FAUX"
 jusqua 15 sh -c 'ls "$XDG_RUNTIME_DIR" | grep -q "^wayland-[0-9]*$"' || { echo "sway n'a pas démarré :" >&2; cat "$travail/sway.log" >&2; exit 1; }
 sleep 1
 export WAYLAND_DISPLAY="$(ls "$XDG_RUNTIME_DIR" | grep -m1 '^wayland-[0-9]*$')" SWAYSOCK="$(ls "$XDG_RUNTIME_DIR"/sway-ipc.*.sock | head -1)"
@@ -106,6 +106,9 @@ dit() { mux capture-pane -p -t "$1" | grep -qF -- "$2"; }
 case_de() { mux list-panes -a -F '#{@igor-nom} #{pane_id}' | sed -n "s/^$1 //p" | head -1; }
 # Le terminal est-il peint au milieu de l'écran ? Son fond est uni ; l'encre de l'invite en haut à gauche ne l'est pas.
 ouvrir() { "$1" homelab $2 2>> "$travail/hote.log" & H=$!; LANCES="$LANCES $H"; }
+
+echo "0. Le composant du terminal, seul"
+PYTHONPATH="$fenetre" PYTHONDONTWRITEBYTECODE=1 "$PY" "$ici/essai-terminal.py" "$TERMINAL" 2>> "$travail/hote.log" || rate=$((rate + 1))
 
 echo "1. La fenêtre et son terminal, dans la cloison"
 jusqua 15 test -S "$P/fenetre/prise"; dire $? "igor-poste a posé sa prise ($(stat -c %a "$P/fenetre") pour le dossier, $(stat -c %a "$P/fenetre/prise") pour la prise)"
@@ -131,6 +134,17 @@ E="$(case_de essai)"; jusqua 20 dit "$E" 'essai:'; dire $? "l'invite de la machi
 sleep 2; clic 700 500; taper -d 12 'echo $SSH_CONNECTION | wc -w' -k Return; jusqua 8 sh -c "tmux -S '$P/tmux' capture-pane -p -t '$E' | grep -qx '4'"; dire $? "la frappe part dans la session ssh"
 capture ssh
 
+echo "2 bis. Le collage"
+if command -v wl-copy >/dev/null; then
+    taper 'cat > colle' -k Return; sleep 2.5                       # `cat` n'a pas le collage encadré : chaque ligne partirait
+    printf 'un\ndeux\n' | wl-copy; taper -M ctrl -M shift -k v -m shift -m ctrl; sleep 1.5; capture collage
+    ! dit "$E" deux; dire $? "coller deux lignes dans « cat » : rien ne part avant la réponse"
+    taper -k Escape; sleep 1; ! dit "$E" deux; dire $? "« Annuler » (Échap) : rien n'est collé"
+    taper -M ctrl -k c -m ctrl; sleep 2.5
+    taper -M ctrl -M shift -k v -m shift -m ctrl; jusqua 6 dit "$E" deux; dire $? "à l'invite de bash, qui a le collage encadré, il se colle sans question"
+    taper -M ctrl -k c -m ctrl; sleep 1
+fi
+
 echo "3. igor-poste redémarre ; la session, elle, continue"
 kill "$POSTE"; wait "$POSTE" 2>/dev/null; sleep 4; capture poste-arrete
 mux has-session 2>/dev/null; dire $? "tmux vit sans igor-poste"
@@ -147,6 +161,17 @@ i = QImage(sys.argv[1]); print(len({i.pixel(x, y) for x in range(0, i.width(), 8
 echo normal > "$travail/journal.etat"; jusqua 25 branchee 1; dire $? "déverrouillé, le terminal revient"
 sleep 5; capture revenu
 clic 700 500; taper 'echo encore' -k Return; jusqua 8 dit "$E" 'echo encore'; dire $? "et on y tape de nouveau"
+
+echo "4 bis. Le service d'Igor s'arrête, l'écran n'est pas verrouillé"
+kill -STOP "$FAUX"; sleep 14; branchee 1; dire $? "les terminaux restent : igor-poste voit l'écran ouvert"
+capture igor-muet
+kill "$POSTE"; wait "$POSTE" 2>/dev/null; sleep 40; capture arrete
+n="$("$PY" -c 'import sys
+from PySide6.QtGui import QImage
+i = QImage(sys.argv[1]); print(len({i.pixel(x, y) for x in range(0, i.width(), 1) for y in range(430, 470)}))' "$travail/homelab-arrete.png")"
+[ "${n:-0}" -gt 2 ]; dire $? "les deux services muets : la page est vide, et elle dit pourquoi (${n:-?} couleurs)"
+kill -CONT "$FAUX"; poste; jusqua 25 branchee 1; dire $? "tout revient"
+sleep 4
 
 echo "5. Une seule fenêtre"
 "$travail/igor-fenetre" homelab --terminal; sleep 2; [ "$(fenetres)" = 1 ]; dire $? "un second lancement ramène la première ($(fenetres) fenêtre)"

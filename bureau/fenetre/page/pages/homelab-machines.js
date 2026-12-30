@@ -4,7 +4,9 @@
   var I = window.Igor, H = window.IgorHomelab, el = I.el, etat = H.etat;
   var GENRES = { machines: "Machines", sauvegardes: "Sauvegardes", iso: "Images ISO", autre: "Autre" }, TEINTES = ["recu", "envoye", "violet", "vert3", "bleu2", "or2", "violet2", "gris3"];
 
-  H.choixServeur = function () { var l = H.serveurs(); return l.length > 1 ? H.segments(l.map(function (s) { return [s.id, s.nom]; }), H.serveur().id, function (id) { etat.serveur = id; etat.choix = null; H.dessiner(); }, "fl") : null; };
+  function aInconnu() { return H.sansServeur().length > 0 || !!H.proxmoxInconnu(); }
+  // `tous` : avec le groupe des machines dont le serveur n'est pas connu, s'il y en a.
+  H.choixServeur = function (tous) { var l = H.serveurs().map(function (s) { return [s.id, s.nom]; }), inconnu = tous && aInconnu(); if (inconnu) l.push([H.INCONNU, "Serveur inconnu"]); return l.length > 1 ? H.segments(l, inconnu && etat.serveur === H.INCONNU ? H.INCONNU : H.serveur().id, function (id) { etat.serveur = id; etat.choix = null; H.dessiner(); }, "fl") : null; };
 
   // Une barre partagée : chaque part a sa bulle, et sa légende. `total` : ce que la barre entière vaut, s'il est connu.
   H.partagee = function (parts, total) {
@@ -17,8 +19,8 @@
       return H.cle(b, "p:" + p.nom);
     }).concat(entier > somme ? [el("span", "lib")] : [])) };
   };
-  function stockage(p) {
-    var g = H.serveurs().length < 2 ? etat.h.stockage : null, l = p ? H.liste(p.stockages) : [], parts, utilise, total;
+  function stockage(p, inconnu) {
+    var g = !inconnu && H.serveurs().length < 2 ? etat.h.stockage : null, l = p ? H.liste(p.stockages) : [], parts, utilise, total;
     if (g && (H.num(g.utilise) !== null || H.liste(g.parts).length)) {
       parts = H.liste(g.parts).map(function (x) { return { nom: x.nom || GENRES[x.genre] || GENRES.autre, octets: H.num(x.octets) }; });
       total = H.num(g.total); utilise = H.num(g.utilise);
@@ -36,8 +38,8 @@
     var b = H.partagee(parts, total);
     return H.cle(H.carte("", [H.tt("Stockage", el("small", "chif", H.octets(utilise) + (total ? " sur " + H.octets(total) : ""))), b.barre, H.legende(b.parts.map(function (x) { return [x.teinte, x.nom, H.octets(x.octets)]; }))]), "stockage");
   }
-  function sauvegarde(s) {
-    var x = H.sauvegarde(s), t = x ? H.num(x.quand) : null, d = x ? H.num(x.duree) : null;
+  function sauvegarde(p) {
+    var x = H.sauvegardeDe(p), t = x ? H.num(x.quand) : null, d = x ? H.num(x.duree) : null;
     if (!x) return null;
     var rate = x.ok === false;
     return H.cle(H.carte("", [H.tt("Dernière sauvegarde"), el("div", "gd" + (rate ? " rge" : ""), rate ? "Échouée" : t === null ? "Réussie" : H.nuit(t)), t === null ? null : el("small", "dx", (rate ? H.nuit(t) + " à " : "") + H.heure(t) + (d ? ", en " + H.duree(d) : ""))]), "sauvegarde");
@@ -68,11 +70,11 @@
   }
   H.vues.machines = {
     dessiner: function () {
-      var s = H.serveur(), l = s ? H.machines(s.id) : H.liste(etat.h.elements).filter(function (e) { return e.type === "vm" || (e.type === "ct" && e.lxc); });
+      var inconnu = etat.serveur === H.INCONNU && aInconnu(), s = inconnu ? null : H.serveur(), p = inconnu ? H.proxmoxInconnu() : H.proxmox(s), l = inconnu ? H.sansServeur() : s ? H.machines(s.id) : H.liste(etat.h.elements).filter(function (e) { return e.type === "vm" || (e.type === "ct" && e.lxc); });
       l = l.filter(function (e) { return e.type !== "hote"; });
-      var cartes = [s ? carteServeur(s) : null, stockage(H.proxmox(s)), sauvegarde(s)].filter(Boolean), courbes = l.some(function (e) { return H.courbe(e.id).length > 1; }), debits = l.some(function (e) { return H.debit(e.debit).total !== null; });
-      return [cartes.length ? H.cle(el("div", "r4", null, cartes), "r4") : null, H.cle(H.carte("tab", [H.choixServeur(), el("div", "tr en", null, ["Machine", courbes ? "Processeur, une heure" : "Processeur", "Mémoire", debits ? "Réseau" : "", ""].map(function (t) { return el("span", null, t); })),
-        H.cle(el("div", "lst", null, l.length ? l.map(rang) : [el("p", "dx", s ? "Aucune machine sur " + s.nom : "Aucune machine : Proxmox n'est pas dans Home Assistant")]), "lst")]), "tab")];
+      var cartes = [s ? carteServeur(s) : null, stockage(p, inconnu), sauvegarde(p)].filter(Boolean), courbes = l.some(function (e) { return H.courbe(e.id).length > 1; }), debits = l.some(function (e) { return H.debit(e.debit).total !== null; });
+      return [cartes.length ? H.cle(el("div", "r4", null, cartes), "r4") : null, H.cle(H.carte("tab", [H.choixServeur(true), el("div", "tr en", null, ["Machine", courbes ? "Processeur, une heure" : "Processeur", "Mémoire", debits ? "Réseau" : "", ""].map(function (t) { return el("span", null, t); })),
+        H.cle(el("div", "lst", null, l.length ? l.map(rang) : [el("p", "dx", s ? "Aucune machine sur " + s.nom : inconnu ? "Aucune machine sans serveur" : "Aucune machine : Proxmox n'est pas dans Home Assistant")]), "lst")]), "tab")];
     },
   };
 })();

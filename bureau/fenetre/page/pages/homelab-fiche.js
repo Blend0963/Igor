@@ -162,7 +162,9 @@
       return corriger(a).then(function (r) { if (neuf && r.ok) return H.enregistrer([e.id], "n" + e.id); });
     });
     nom.onkeydown = function (ev) { if (ev.key === "Enter") enregistrer(); };
-    var ok = H.b("Enregistrer", null, "cl2"), retirer = I.deuxTemps(H.b("Retirer", null, "bord"), "Confirmer", function () { corriger({ retire: true }); });
+    var ok = H.b("Enregistrer", null, "cl2"), bord = H.b(null, null, "bord"), retirer;
+    bord.appendChild(el("span", null, "Retirer"));      // le mot que deuxTemps remplace
+    retirer = I.deuxTemps(bord, "Confirmer", function () { corriger({ retire: true }); });
     ok.addEventListener("click", enregistrer);
     H.dialogue(el("div", null, null, [el("h3", null, "Modifier " + e.nom), el("div", "form", null, [I.etiquette("Nom", [nom]), I.etiquette("Type", [type]), I.etiquette("Réseau", [reseau])]), el("div", "gst", null, [retirer, H.b("Annuler", H.fermerDialogue), ok])]), { nom: "Modifier " + e.nom, focus: nom });
   };

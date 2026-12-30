@@ -37,6 +37,7 @@ from .pont_pages import PontPages, Servi, cadre_propre
 HOTE = "pages"
 POLITIQUE = hote.POLITIQUE.replace(b"igor://maison", b"igor://pages")
 VIDE = QUrl("igor://pages/vide.html")
+ARRETE = QUrl("igor://pages/vide.html#arrete")          # la même page vide, avec une phrase : le service ne répond plus
 ACCUEIL = "fils.html"
 EN_COURS_MAX = 6
 GESTE_S = 2
@@ -103,7 +104,7 @@ class Gestes(QObject):
 
     def __init__(self, parent=None, compte=lambda e: True):
         super().__init__(parent)
-        self._verrou, self._a, self._compte = threading.Lock(), None, compte
+        self._verrou, self._a, self._n, self._compte = threading.Lock(), None, 0, compte
 
     def eventFilter(self, objet, e):
         if e.type() in self.GENRES and e.spontaneous() and self._compte(e):
@@ -112,7 +113,12 @@ class Gestes(QObject):
 
     def noter(self) -> None:
         with self._verrou:
-            self._a = time.monotonic()
+            self._a, self._n = time.monotonic(), self._n + 1
+
+    def numero(self) -> int:
+        """Lequel : deux demandes sous le même numéro viennent du même geste."""
+        with self._verrou:
+            return self._n
 
     def age(self) -> float | None:
         """Les secondes depuis le dernier geste (sans le prendre), ou None."""
@@ -142,7 +148,7 @@ class FenetrePages(QMainWindow):
         self.setWindowTitle(self.TITRE)
         self.resize(1280, 820)
         self._table = table.lire(dossier, self.FENETRE)
-        self._verrouillee = False
+        self._verrouillee = self._muet = False
         self._ferme = False
         self._lecture = threading.Lock()
         self._veille = Veille()
@@ -151,7 +157,7 @@ class FenetrePages(QMainWindow):
         self._courant = self._document_de(page) or self.ACCUEIL
 
         class Page(hote.Page):
-            permises = tuple(adresse(d) for d in self._table.documents) + (VIDE,)
+            permises = tuple(adresse(d) for d in self._table.documents) + (VIDE, ARRETE)
 
         fabriques = {"/table.js": table.script(dossier, self.FENETRE).encode()}
         fichiers = hote.Fichiers(hote.lire_fichiers(dossier, self._table.fichiers, fabriques), self, HOTE, self._table.fichiers, POLITIQUE, self._servi)
@@ -159,6 +165,7 @@ class FenetrePages(QMainWindow):
         self._pont = self._faire_pont(prise)
         self.gestes = Gestes(self, self._geste_compte)
         self._pont.geste = self.gestes.prendre
+        self._pont.age = self.gestes.age
         self.passerelle = self._faire_passerelle()
         self.passerelle.destroyed.connect(self._pont_detruit)
         self.canal = QWebChannel(self)
@@ -229,9 +236,13 @@ class FenetrePages(QMainWindow):
     @Slot(object)
     def _appliquer_session(self, verrouillee):
         # Le service se tait (arrêté, en redémarrage) : après trois silences de suite, la page est vidée quand même.
-        verrouillee = self._veille.lue(verrouillee)
+        verrouillee, muet = self._veille.lue(verrouillee), self._veille.muet
+        if verrouillee and self._verrouillee and muet != self._muet:
+            self._muet = muet
+            self.page.load(ARRETE if muet else VIDE)        # déjà vide : seule la raison change
         if verrouillee is None or verrouillee == self._verrouillee:
             return
+        self._muet = muet
         if verrouillee:
             # La page où revenir : celle que l'hôte a servie, pas l'adresse que la page affiche.
             servi = self._servi.document()
@@ -243,7 +254,7 @@ class FenetrePages(QMainWindow):
         # D'abord la page est REMPLACÉE (plus rien d'un fil, d'une note, d'un compte dans le moteur) ; ensuite seulement
         # la page est prévenue (cela peut échouer : pont détruit). La question du service, s'il y en a une d'ouverte,
         # c'est le service qui la referme (question.py).
-        self.page.load(VIDE if verrouillee else adresse(self._courant))
+        self.page.load(adresse(self._courant) if not verrouillee else ARRETE if muet else VIDE)
         try:
             self.passerelle.session.emit(verrouillee)
         except RuntimeError:

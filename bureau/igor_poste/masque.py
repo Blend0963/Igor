@@ -65,4 +65,4 @@ def confidentielle(commande) -> bool:
 
 
 def fichier_confidentiel(chemin: str) -> bool:
-    return confidentielle("cat " + chemin)
+    return confidentielle("cat " + chemin) or re.fullmatch(r"/proc/.+/environ", chemin) is not None

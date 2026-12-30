@@ -78,6 +78,7 @@
     saisie_refusee: "Adresse ou compte non valide", nom_pris: "Nom déjà utilisé", machine_fixe: "Machine de la configuration NixOS", liste_illisible: "Liste des machines illisible",
     trop_de_machines: "60 machines au plus", ecriture_impossible: "Enregistrement impossible", terminal_absent: "Terminal arrêté", poste_absent: "Service du terminal arrêté",
     trop_long: "Réponse trop longue de la machine", dossier_inaccessible: "Dossier de téléchargement non accessible", geste: "Action à refaire d'un clic",
+    confidentiel: "Fichier confidentiel : aperçu masqué", choix_impossible: "Choix du fichier impossible : aucune fenêtre ne s'est ouverte", nom_ambigu: "Plusieurs machines portent ce nom",
     sans_web: "Aucune page web enregistrée", navigateur_absent: "Navigateur introuvable",
     sans_instantane: "Aucun instantané possible pour cette VM", hors_ligne: "Igor est hors ligne", igor_indisponible: "Igor est hors ligne", pas_le_droit: "Action non autorisée",
   };

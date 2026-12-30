@@ -2,6 +2,7 @@
 import os
 import shutil
 import stat
+import subprocess
 import time
 
 import pytest
@@ -181,6 +182,20 @@ def test_cote_a_cote_et_ecrire_dans_les_deux(banc):
     assert b.dire("ecrire", nom="serveur-2", texte="echo deux") == {"ok": True}
     for n in ("serveur-1", "serveur-2"):
         attendre(lambda: "echo deux" in b.ecran(n), quoi=n)
+    # « cd » et les lignes qui portent un chemin : la machine nommée, elle seule ; puis les deux se retapent ensemble.
+    for n in ("serveur-1", "serveur-2"):
+        b.taper(n, "C-c") if n == "serveur-2" else None
+    b.jusqua("serveur-1", etat="invite"), b.jusqua("serveur-2", etat="invite")
+    (b.serveur / "ici").mkdir()
+    time.sleep(0.8)
+    r1 = b.onglet("serveur-1")["derniere"]
+    assert b.dire("cd", nom="serveur-2", chemin=str(b.serveur / "ici")) == {"ok": True}
+    b.jusqua("serveur-2", dossier=str(b.serveur / "ici"), etat="invite")
+    time.sleep(0.8)
+    assert b.onglet("serveur-1")["dossier"] == str(b.serveur) and b.onglet("serveur-1")["derniere"] == r1
+    assert b.dire("editer", nom="serveur-2", chemin=str(b.serveur / "ici/note")) == {"ok": True}
+    attendre(lambda: "nano note" in b.ecran("serveur-2"), quoi="nano")
+    assert "nano note" not in b.ecran("serveur-1") and b.tmux("show-options", "-w", "-v", "-t", b.case("serveur-2"), "synchronize-panes").strip() == "on"
     # Une seule des deux occupée, et rien ne s'écrit nulle part.
     b.taper("serveur-1", "C-c")
     assert b.dire("diviser", nom=None) == {"ok": True}
@@ -614,3 +629,60 @@ def test_les_champs_de_la_machine_vont_et_reviennent(banc):
     assert b.dire("machine_ecrire", machine={**m, "titre": "Autre"}, ancien="serveur-d-ete") == {"ok": True, "nom": "serveur-d-ete"}
     assert (b.onglet("serveur-d-ete")["titre"], b.onglet("serveur-d-ete")["lien"]) == ("Autre", "ouverte")
     assert b.dire("machine_ecrire", machine={**m, "adresse": "127.0.0.1"}, ancien="serveur-d-ete")["ok"] and b.onglet("serveur-d-ete") == {}
+
+
+def test_un_fichier_piege_ne_fait_pas_taper_dans_un_programme(banc):
+    """La séquence qui levait une erreur dans l'écoute de TOUS les onglets : un autre onglet restait « à l'invite », et « cd » tapait dans `cat`."""
+    b = banc()
+    connaitre(b)
+    b.jusqua("local", etat="invite")
+    (b.serveur / "piege").write_bytes(b"\x1b]7;file://[x\x07\x1b]133;D;\xc2\xb2;x\x07\n")
+    ecoute = b.tmux("list-clients", "-F", "#{client_pid}")
+    b.commande("serveur-1", "cat piege")
+    assert b.tmux("list-clients", "-F", "#{client_pid}") == ecoute and b.onglet("local")["etat"] == "invite"
+    # Et si l'écoute tombe quand même : plus aucun onglet n'est tenu pour libre, jusqu'à sa prochaine invite.
+    os.kill(int(ecoute.split()[0]), 9)
+    b.taper("local", "-l", "cat > recu")
+    b.taper("local", "Enter")
+    attendre(lambda: b.tmux("list-clients", "-F", "#{client_pid}") not in ("", ecoute), quoi="l'écoute revenue")
+    time.sleep(0.5)
+    assert b.onglet("local")["etat"] == "inconnu" and b.dire("cd", nom="local", chemin="/tmp")["erreur"] == "invite_inconnue"
+    b.taper("local", "C-c")
+    b.jusqua("local", etat="invite")
+    assert (b.pc / "recu").read_text() == ""
+
+
+def test_tmux_tue_les_onglets_se_remettent(banc):
+    b = banc()
+    connaitre(b)
+    b.tmux("kill-server")
+    attendre(lambda: (e := b.etat()) and [o["nom"] for o in e["onglets"]] == ["local"] and e["actif"] == "local" and e["onglets"][0]["etat"] == "invite", delai=25, quoi="un terminal local neuf")
+    assert b.commande("local", "true")["derniere"]["code"] == 0
+    assert b.dire("ouvrir", nom="serveur-1") == {"ok": True}
+    b.jusqua("serveur-1", lien="ouverte", etat="invite")
+
+
+def test_une_machine_retiree_de_la_liste_ne_reste_pas_cachee(banc):
+    b = banc()
+    connaitre(b)
+    b.service.terminate()
+    b.service.wait()
+    b.lancer([b.machine("serveur-2")])
+    assert (b.etat()["actif"], [o["nom"] for o in b.etat()["onglets"]]) == ("local", ["local"])
+    assert [l.split()[1] for l in b.tmux("list-panes", "-s", "-t", "igor", "-F", "#{window_active} #{@igor-nom}").splitlines() if l.startswith("1 ")] == ["local"]
+    assert "serveur-1" not in b.tmux("list-panes", "-s", "-t", "igor", "-F", "#{@igor-nom}")
+
+
+def test_une_cle_d_un_autre_genre_est_une_cle_changee(banc):
+    """C'est ssh qui le dit ; rien ici ne permet de l'accepter. Et une adresse écrite en capitales reste la même machine."""
+    b = banc()
+    autre, connus = b.base / "autre", b.pc / ".ssh/known_hosts"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ecdsa", "-N", "", "-f", str(autre)], check=True)
+    connus.write_text(f"[localhost]:{b.port} " + " ".join(autre.with_suffix(".pub").read_text().split()[:2]) + "\n")
+    b.dire("ouvrir", nom="serveur-1")
+    b.jusqua("serveur-1", lien="cle_changee")
+    assert b.dire("cle", nom="serveur-1")["erreur"] == "requete_invalide"
+    connus.unlink()
+    assert b.dire("machine_ecrire", machine={**b.machine("capitales"), "adresse": "LocalHost"})["ok"]
+    connaitre(b, "capitales")
+    assert connus.read_text().startswith("[localhost]:")

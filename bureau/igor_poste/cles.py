@@ -25,6 +25,11 @@ GENRES = ("ssh-ed25519", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sh
 LIGNE = re.compile(r"\A(\S+) (" + "|".join(GENRES) + r") ([A-Za-z0-9+/]{40,4000}={0,2})\Z")
 
 
+# Ce que dit ssh. Seule la première est une alerte ; l'autre, seule, veut dire que ssh ne connaît pas encore cette machine.
+CHANGEE = re.compile("REMOTE HOST IDENTIFICATION HAS CHANGED|REVOKED HOST KEY DETECTED")
+NON_VERIFIEE = "Host key verification failed"
+
+
 def empreinte(cle: str) -> str:
     """L'empreinte telle que l'écrit `ssh-keygen -lf` : « SHA256:… »."""
     return "SHA256:" + base64.b64encode(hashlib.sha256(base64.b64decode(cle, validate=True)).digest()).decode().rstrip("=")
