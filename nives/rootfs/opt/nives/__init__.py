@@ -3480,6 +3480,8 @@ def _async_register_net_map(hass: HomeAssistant) -> None:
         poser_debits(out["edges"], lu_a - avant[0] if avant else 0.0)
         out["error"] = ""
         out["notes"] = list(inv["notes"])
+        # How many connections the firewall holds: OPNsense's own count, not the rows it gave.
+        out["states_total"] = rules_total(states_body)
         # What the firewall refused (its log) and its rules, when the key may read them.
         out["blocked"], out["rules"] = [], []
         try:

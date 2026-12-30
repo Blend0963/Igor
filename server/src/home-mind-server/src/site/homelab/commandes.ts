@@ -45,7 +45,9 @@ export function gesteDe(quoi: string): Geste | undefined {
   return undefined;
 }
 
-export interface Commande { ref: string; entite: string; nom: string; genre: "bouton" | "bascule"; actif?: boolean; question: Partial<Record<"on" | "off" | "press", string>> }
+export interface Commande { ref: string; entite: string; nom: string; genre: "bouton" | "bascule"; actif?: boolean; question: Partial<Record<"on" | "off" | "press", string>>;
+  /** Relancer un service du routeur : `opnsense.restart_service` avec ces données, au lieu d'appuyer sur l'entité. */
+  relance?: { service_id: string } | { service_name: string } }
 /** Ce que la page en reçoit : ni entité, ni service. */
 export const montrer = (c: Commande): { ref: string; nom: string; genre: string; actif?: boolean; coupe?: true } => ({ ref: c.ref, nom: c.nom, genre: c.genre, ...(c.actif !== undefined ? { actif: c.actif } : {}), ...(c.question.press ? { coupe: true as const } : {}) });
 export const domaineDe = (id: string): string => id.slice(0, id.indexOf("."));

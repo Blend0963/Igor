@@ -6,6 +6,7 @@
  * inventé : un débit, une charge ou un état que personne ne donne est absent. Les débits sont en Mbit/s et se lisent du
  * côté de la maison : `recu` entre chez l'appareil, `envoye` en sort. Ce fichier est pur.
  */
+import { debitsHa, entitesOpnsense, type LigneTrafic } from "../homelab/interfaces.js";
 import { nomNu, type ElementModele, type EtatElement, type Modele, type Sources } from "./machines-modele.js";
 
 export interface Debit { recu: number; envoye: number }
@@ -39,17 +40,44 @@ const CPU = /^sensor\..*_(cpu_usage|cpu_used|cpu_utilise|utilisation_du_processe
 const MEMOIRE = /^sensor\..*_(memory_used_percentage|memoire_utilisee_en_pourcentage|pourcentage_de_memoire_utilisee)$/;
 const ETATS: Record<string, Sortie["etat"]> = { ok: "on", lente: "lent", coupee: "off" };
 
+/** Le trafic de chaque interface : `net_map`, et à défaut les capteurs de débit de l'intégration OPNsense. */
+export function traficInterfaces(carte: Record<string, unknown> | undefined, s: Pick<Sources, "registres" | "etat">, lisible: (id: string) => boolean): Map<string, LigneTrafic> {
+  const trafic = new Map<string, LigneTrafic>();
+  const lire = (l: Record<string, unknown>[]): void => {
+    for (const t of l.slice(0, 80)) {
+      const dedans = positif(t.in), dehors = positif(t.out), cle = texte(t.key, 40);
+      if (cle && dedans !== undefined && dehors !== undefined) trafic.set(cle, { key: cle, name: texte(t.name), in: dedans, out: dehors });
+    }
+  };
+  lire(liste(carte?.traffic));
+  if (!trafic.size) lire(debitsHa(entitesOpnsense(s, lisible)) as unknown as Record<string, unknown>[]);
+  return trafic;
+}
+
+/** L'interface de chaque réseau : par sa passerelle (un réseau se renomme sur la page), sinon par son nom. */
+export function interfacesDesZones(m: Modele, carte: Record<string, unknown> | undefined, trafic: ReadonlyMap<string, LigneTrafic>, sorties: ReadonlySet<string>): Map<string, LigneTrafic> {
+  const parZone = new Map<string, LigneTrafic>(), sansVpn = (x: string): string => nomNu(x.replace(/^VPN · /, ""));
+  const passerelleDe = new Map(liste(carte?.vlans).map((v) => [nomNu(texte(v.name)), texte(v.gateway, 45)]));
+  for (const [cle, t] of trafic) {
+    if (sorties.has(cle)) continue;
+    const g = passerelleDe.get(nomNu(t.name));
+    const z = (g ? m.zones.find((x) => x.passerelle === g) : undefined) ?? m.zones.find((x) => (x.distant ? sansVpn(x.nom) : nomNu(x.nom)) === nomNu(t.name));
+    if (z && !parZone.has(z.id)) parZone.set(z.id, t);
+  }
+  return parZone;
+}
+/** Vers Internet, ce que l'interface reçoit entre dans la maison ; sur un réseau, c'est l'inverse. */
+export const debitSortie = (t: LigneTrafic): Debit => ({ recu: rond(t.in), envoye: rond(t.out) });
+export const debitReseau = (t: LigneTrafic): Debit => ({ recu: rond(t.out), envoye: rond(t.in) });
+/** Les appareils d'un réseau qui répondent en ce moment. */
+export const appareilsVivants = (m: Modele, zone: string): number => m.elements.filter((e) => e.zone === zone && e.type !== "ct" && vivant(e)).length;
+
 export function schemaReseau(m: Modele, s: Pick<Sources, "carte" | "registres" | "etat">, lisible: (id: string) => boolean): SchemaReseau | undefined {
   const carte = m.sources.reseau === "ok" && objet(s.carte) ? s.carte : undefined;
   const serveurs = blocsServeur(m), serveur = serveurs[0];
   if (!carte && !serveur) return undefined;
-  const trafic = new Map<string, { nom: string; dedans: number; dehors: number }>();
-  for (const t of liste(carte?.traffic).slice(0, 80)) {
-    const dedans = positif(t.in), dehors = positif(t.out), cle = texte(t.key, 40);
-    if (cle && dedans !== undefined && dehors !== undefined) trafic.set(cle, { nom: texte(t.name), dedans, dehors });
-  }
-  // Vers Internet, ce que l'interface reçoit entre dans la maison ; sur un réseau, c'est l'inverse.
-  const dehors = (cle: string): Debit | undefined => { const t = trafic.get(cle); return t && { recu: rond(t.dedans), envoye: rond(t.dehors) }; };
+  const trafic = traficInterfaces(carte, s, lisible);
+  const dehors = (cle: string): Debit | undefined => { const t = trafic.get(cle); return t && debitSortie(t); };
 
   const internet: SchemaReseau["internet"] = {}, sorties = new Set<string>();
   const passerelles = liste(carte?.gateways).sort((a, b) => Number(b.active === true) - Number(a.active === true));
@@ -64,20 +92,12 @@ export function schemaReseau(m: Modele, s: Pick<Sources, "carte" | "registres" |
     };
   }
   // Sans le droit de lire les passerelles : l'interface nommée WAN suffit à dire le débit, pas l'état.
-  if (!internet.fibre) for (const [cle, t] of trafic) if (/^wan/i.test(cle) || /^wan/i.test(t.nom)) { internet.fibre = { nom: "Internet", etat: "inconnu", active: true, debit: dehors(cle)! }; sorties.add(cle); break; }
+  if (!internet.fibre) for (const [cle, t] of trafic) if (/^wan/i.test(cle) || /^wan/i.test(t.name)) { internet.fibre = { nom: "Internet", etat: "inconnu", active: true, debit: dehors(cle)! }; sorties.add(cle); break; }
 
-  // Une interface est celle d'un réseau par sa passerelle (un réseau se renomme sur la page), sinon par son nom.
-  const parZone = new Map<string, string>();
-  const passerelleDe = new Map(liste(carte?.vlans).map((v) => [nomNu(texte(v.name)), texte(v.gateway, 45)]));
-  for (const [cle, t] of trafic) {
-    if (sorties.has(cle)) continue;
-    const g = passerelleDe.get(nomNu(t.nom));
-    const z = (g ? m.zones.find((x) => x.passerelle === g) : undefined) ?? m.zones.find((x) => nomNu(x.nom) === nomNu(t.nom));
-    if (z && !parZone.has(z.id)) parZone.set(z.id, cle);
-  }
+  const parZone = interfacesDesZones(m, carte, trafic, sorties);
   const reseaux: SchemaReseau["reseaux"] = m.zones.filter((z) => !z.distant).slice(0, RESEAUX_MAX).map((z) => {
-    const t = trafic.get(parZone.get(z.id) ?? "");
-    return { id: z.id, nom: z.nom, appareils: m.elements.filter((e) => e.zone === z.id && e.type !== "ct" && vivant(e)).length, ...(t ? { debit: { recu: rond(t.dehors), envoye: rond(t.dedans) } } : {}) };
+    const t = parZone.get(z.id);
+    return { id: z.id, nom: z.nom, appareils: appareilsVivants(m, z.id), ...(t ? { debit: debitReseau(t) } : {}) };
   });
 
   const jauge = (regle: RegExp): number | undefined => {
