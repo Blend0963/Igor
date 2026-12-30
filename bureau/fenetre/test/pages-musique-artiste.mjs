@@ -110,6 +110,19 @@ export async function artistes({ service, ouvrir, attendre, capture, deborde, ho
   check("Artiste : un échec garde le nom et propose de relancer", (await textes(".mu-bandeau h1")).join() === "Camille Untel" && await p.locator(".mu-vue > :not(.mu-bandeau) .b, .mu-vue > .b").count() === 1); await photo("musique-artiste-echec");
   S.contrat.musique_artiste = va; await p.locator(".mu-vue > :not(.mu-bandeau) .b, .mu-vue > .b").click(); await calme(); await p.locator(".mu-ret").click(); await calme();
   check("Artiste : relancer n'ajoute pas de page au retour", await p.locator(".mu-pre").count() === 1);
+  // Un artiste que Music Assistant lit encore : ce qui est là se voit, le reste arrive, et ce qu'on lisait ne bouge pas.
+  const vides = { image: null, meilleurs: [], singles: [], apparitions: [], proches: [], albums: [] }, passer = async (ms) => { await calme(ms); };
+  let rang = 0; S.contrat.musique_artiste = () => { rang++; return rang < 3 ? { ok: true, encours: true, artiste: { ...PAGE, singles: [], apparitions: [], proches: [] } } : { ok: true, artiste: PAGE }; };
+  await p.locator(".mu-pre").click(); await calme(); await p.locator(".mu-tout").first().click(); await haut(300);
+  check("Artiste : en cours de lecture, ce qui est là se voit déjà", rang === 1 && await groupes() === "Meilleurs titres|Albums|À propos" && await p.locator(".mu-vue > .rien:visible").innerText() === "Chargement", [rang, await groupes()]);
+  await passer(1800); await passer(2000); await passer(5000);
+  check("Artiste : le reste arrive de lui-même, sans bouger la page ni refermer une liste", rang === 3 && await groupes() === "Meilleurs titres|Albums|Singles et EP|Apparitions|À propos|Artistes proches" && await haut() === 300 && await p.locator(".mu-lig").count() === 7 && await p.locator(".mu-vue > .rien:visible").count() === 0, [rang, await groupes(), await haut()]);
+  await haut(0); await p.locator(".mu-ret").click(); await calme();
+  rang = 0; S.contrat.musique_artiste = () => { rang++; return { ok: true, encours: true, artiste: { ...PAGE, ...vides } }; }; const nue = S.contrat.musique_apropos; S.contrat.musique_apropos = () => ({ ok: true, texte: "", source: "" });
+  await p.locator(".mu-pre").click(); for (let i = 0; i < 60; i++) await attendre(p, 2000);
+  check("Artiste : quatre-vingt-dix secondes au plus, puis l'attente se dit", rang >= 40 && rang <= 46 && await p.locator(".mu-vue > :not(.mu-bandeau) .b:visible, .mu-vue > .b:visible").count() === 1, rang);
+  await p.locator(".mu-ret").click(); await calme(); const reste = rang; await passer(6000); check("Artiste : page quittée, plus aucune demande", rang === reste);
+  S.contrat.musique_artiste = va; S.contrat.musique_apropos = nue;
   check("Artiste : aucune requête sortie, aucune erreur, aucun refus", o.dehors.length === 0 && o.erreurs.length === 0 && S.refuses.length === 0, { d: o.dehors, e: o.erreurs, r: S.refuses });
   await o.contexte.close();
 }

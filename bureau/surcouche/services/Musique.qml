@@ -25,8 +25,10 @@ Singleton {
     // ----- la pochette -----
     property string pochette: ""
     readonly property string _version: present && enceinte.lecteur && enceinte.pochette ? enceinte.lecteur + " " + enceinte.pochette : ""
-    on_VersionChanged: {
-        if (Theme.demo) return;
+    on_VersionChanged: if (!Theme.demo) _peindre()
+    // Une pochette que le site n'a pas rendue est redemandée, sans insister.
+    Timer { interval: 20000; repeat: true; running: !Theme.demo && musique._pas > 0 && musique._version !== "" && musique.pochette === ""; onTriggered: musique._peindre() }
+    function _peindre() {
         var v = _version;
         if (v === "") { pochette = ""; return; }
         image({ lecteur: enceinte.lecteur, v: enceinte.pochette }, function (source) { if (v === musique._version) musique.pochette = source; });
@@ -42,7 +44,11 @@ Singleton {
     readonly property int _pas: Theme.demo ? 0 : Regles.pas({ verrouille: _verrouille, relie: _relie, ouverte: ouverte, joue: joue, present: present })
     on_PasChanged: if (_pas > 0) relire()
     on_VerrouilleChanged: if (_verrouille) { vue = null; suite = []; }
-    Component.onCompleted: if (_pas > 0) relire()
+    Component.onCompleted: {
+        if (_pas > 0) relire();
+        // Le bureau animé d'avant la 0.135 colorait la bordure des fenêtres : s'il l'a laissée ainsi, elle est rendue, une fois. Sans lui, rien ne se passe.
+        if (!Theme.demo) Quickshell.execDetached(["hyprctl", "eval", Regles.RENDRE_BORDURE]);
+    }
     Timer { interval: Math.max(3000, musique._pas); repeat: true; running: musique._pas > 0; onTriggered: musique.relire() }
     readonly property int _oubli: Regles.oubli({ relie: _relie, la: Igor.present, sonIci: sonIci })
     Timer { interval: Math.max(1000, musique._oubli); running: !Theme.demo && musique.vue !== null && musique._oubli > 0; onTriggered: { musique.vue = null; musique.suite = []; } }

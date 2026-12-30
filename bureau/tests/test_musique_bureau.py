@@ -196,6 +196,19 @@ def test_le_verrou_n_attend_pas_plus_d_une_seconde(banc):
     assert time.time() - avant < 1.8 and r == ["/pieces/musique-pause.png", "/pieces/musique-sans.png", "/relief.jpg"]
 
 
+def test_un_calcul_arrete_net_est_repris(banc):
+    banc.faux("magick", FAUX_MAGICK)
+    banc.titre("t", "a", "lecture")
+    (banc.run / "igor/musique/pochette-abc.jpg").write_bytes(b"x")
+    reste = banc.run / "igor-verrou/abc.encours"
+    reste.mkdir(parents=True)
+    banc.lance("igor-musique-verrou", "preparer")
+    assert banc.dits() == []                                  # un calcul en route : on ne le double pas
+    os.utime(reste, (time.time() - 20,) * 2)
+    banc.lance("igor-musique-verrou", "preparer")
+    assert (banc.run / "igor-verrou/pochette-abc.png").exists() and not reste.exists()
+
+
 def test_verrouiller_ne_depend_jamais_de_la_musique():
     v = (NIXOS / "verrou.nix").read_text()
     script = v[v.index("verrouiller = "):v.index("hypridleConf = ")]

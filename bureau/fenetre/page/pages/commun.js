@@ -367,5 +367,18 @@
       return b;
     },
   };
+  // Les fondus de ce qui défile, mesurés : en haut dès qu'on a défilé, en bas tant qu'il reste une suite. Le défilement lié d'une
+  // animation CSS (la fenêtre Maison) restait parfois sur un état périmé quand une vue en remplaçait une autre.
+  var ZONES = ".defile, .msgs, div.note-corps, .g-titres, #menu, #colonne", FONDU = 34, prevu = false;
+  function border(d) {
+    var reste = d.scrollHeight - d.clientHeight - d.scrollTop, y = d.scrollTop, bas = parseFloat(getComputedStyle(d).getPropertyValue("--fondu-bas")) || FONDU;
+    [["--bord-haut", Math.min(FONDU, y)], ["--bord-bas", reste < 1 ? 0 : Math.min(bas, reste)]].forEach(function (x) { var v = Math.max(0, Math.round(x[1])) + "px"; if (d.style.getPropertyValue(x[0]) !== v) d.style.setProperty(x[0], v); });
+  }
+  function toutBorder() { prevu = false; document.querySelectorAll(ZONES).forEach(border); }
+  function prevoir() { if (!prevu) { prevu = true; requestAnimationFrame(toutBorder); } }
+  document.documentElement.classList.add("bords-mesures");
+  document.addEventListener("scroll", function (ev) { if (ev.target.matches && ev.target.matches(ZONES)) border(ev.target); }, { capture: true, passive: true });
+  window.addEventListener("resize", prevoir);
+  new MutationObserver(prevoir).observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class", "hidden"] });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", demarrer); else setTimeout(demarrer, 0);
 })();

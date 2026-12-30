@@ -106,7 +106,7 @@
   function construire() {
     var page = I.vider(document.getElementById("page"));
     suivi = ""; vue = null; pile = []; colonne = window.IgorLecture(I, P, M);
-    var B = { neuve: neuve, revenir: revenir, section: function () { return section; }, image: image, grille: grille, enListe: enListe, jouer: jouer, montrer: ouvrirElement, panne: panne };
+    var B = { neuve: neuve, revenir: revenir, section: function () { return section; }, image: image, grille: grille, enListe: enListe, jouer: jouer, montrer: ouvrirElement, panne: panne, dormir: dormir };
     recherche = window.IgorRecherche(I, P, M, B); artiste = window.IgorArtiste(I, P, M, B, recherche);
     var boite = I.recherche(function (q) { clearTimeout(frappe); frappe = setTimeout(function () { chercher(q.slice(0, 100)); }, 450); });
     champ = boite.champ; champ.placeholder = "Titre, artiste, album, podcast"; champ.maxLength = 100; champ.setAttribute("aria-label", "Rechercher de la musique");
@@ -251,18 +251,18 @@
   }
   // Une longue liste : le site dit « encours » tant que Music Assistant la lit ; elle est redemandée, 90 s au plus, sans jamais
   // annoncer une panne (`dire` reçoit le mot à montrer). La fenêtre cachée ne demande plus : elle attend d'être revue.
+  function dormir(moi) { return new Promise(function (ok) { setTimeout(ok, ENCORE_MS); }).then(function () { return !moi.morte && !visible() ? dormir(moi) : null; }); }
   function lireContenu(moi, d, dire) {
     var fois = ENCORE_MAX;
-    function dormir() { return new Promise(function (ok) { setTimeout(ok, ENCORE_MS); }).then(function () { return !moi.morte && !visible() ? dormir() : null; }); }
     return I.demander("musique_contenu", d).then(function suite(r) {
       if (moi.morte || !r.ok || !r.encours) return r;
       if (--fois <= 0) return { ok: false, erreur: "encours" };
       dire("Longue liste en chargement");
-      return dormir().then(function () { return !moi.morte ? I.demander("musique_contenu", d).then(suite) : r; });
+      return dormir(moi).then(function () { return !moi.morte ? I.demander("musique_contenu", d).then(suite) : r; });
     });
   }
   function contenu(x, place) {
-    var moi = neuve(section, place || "dessus"), e = M.courant(), episodes = x.type === "podcast", n = 0;
+    var moi = neuve(section, place || "dessus"), e = M.courant(), episodes = x.type === "podcast", n = 0, vus = {};
     moi.appendChild(el("div", "mu-album", null, [revenir(), image(x, 240), el("div", "g", null, [el("h3", null, x.nom), el("span", null, x.artiste)]), I.bouton("Lire", "mu-violet", function () { jouer(x); }, "lire")]));
     var liste = moi.appendChild(el("section", "mu-bloc", null, [el("h3", null, episodes ? "Épisodes" : "Titres"), I.rien("Chargement")]));
     P.peindre(moi);
@@ -272,8 +272,10 @@
       if (moi.morte) return;
       if (!r.ok) remplacer(r.erreur === "sans_episodes" ? I.rien(phrase(r)) : panne(r, function () { contenu(x, "ici"); }));
       else if (!r.elements.length) remplacer(I.rien(episodes ? "Aucun épisode" : "Aucun élément"));
-      else { n = r.elements.length; remplacer(enListe(r.elements)); laSuite(r); }
+      else { remplacer(enListe(neufs(r.elements))); laSuite(r); }
     });
+    // Un épisode illisible décale les rangs du site : le même peut revenir dans la suite. (Une playlist, elle, peut répéter un titre.)
+    function neufs(l) { if (episodes) l = l.filter(function (y) { var deja = vus["_" + y.uri]; vus["_" + y.uri] = true; return !deja; }); n += l.length; return l; }
     // Le reste de la liste, 200 à la fois, à la demande.
     function laSuite(r) {
       if (r.suite === null || r.suite === undefined) return;
@@ -282,8 +284,10 @@
         return lire(r.suite, function (mot) { dit.textContent = mot; }).then(function (s) {
           if (moi.morte) return;
           if (!s.ok) { erreur(s); dit.textContent = compte; return; }
-          bas.remove(); n += s.elements.length;
-          var plus = enListe(s.elements); while (plus.firstChild) liste.lastChild.appendChild(plus.firstChild);
+          bas.remove();
+          var l = neufs(s.elements), plus = enListe(l);
+          if (!l.length) return;
+          while (plus.firstChild) liste.lastChild.appendChild(plus.firstChild);
           P.peindre(liste); laSuite(s);
         });
       })), dit]));
