@@ -102,7 +102,7 @@ describe("the phone's routes", () => {
       const stream = await car("GET", "/evenements");
       const reading = listen(stream, 250);
       await wait(30);
-      // Not announced: kept, given to nobody.
+      // Not announced: kept; the owner's head unit only learns that the phone is there.
       expect((await phone("POST", "/telephone", body)).status).toBe(200);
       expect((await phone("POST", "/telephone", body)).status).toBe(429);
       r.advance(1500);
@@ -111,7 +111,7 @@ describe("the phone's routes", () => {
       r.advance(1500);
       expect((await phone("POST", "/telephone", { appel: { etat: "joue" } })).status).toBe(400);
       const got = events(await reading).filter((e) => e.event === "telephone");
-      expect(got.map((e) => e.data)).toEqual([{ appel: { etat: "en_cours" }, media: { titre: "Titre", lecture: true } }]);
+      expect(got.map((e) => e.data)).toEqual([{ appel: { etat: "aucun" }, media: { lecture: false } }, { appel: { etat: "en_cours" }, media: { titre: "Titre", lecture: true } }]);
       // At the opening: the last one.
       const again = listen(await car("GET", "/evenements"), 120);
       expect(events(await again).filter((e) => e.event === "telephone")).toHaveLength(1);

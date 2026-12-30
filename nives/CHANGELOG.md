@@ -1,3 +1,14 @@
+## 0.133.0 — Musique dans la voiture : pochettes, podcasts et stations favorites
+
+Seul le cœur d'Igor change ; à compléter par la mise à jour de l'application sur le téléphone et l'autoradio.
+
+- **Les pochettes des recherches** : Igor retrouve l'adresse publique d'une image que Music Assistant enrobe dans la sienne, prend une image de secours quand la première manque, et redemande au bout de deux secondes et demie une image perdue par une coupure (deux minutes auparavant). Si une pochette manque encore, le journal dit de quel site elle venait et pourquoi.
+- **Les podcasts** se trouvent dans la recherche et dans la bibliothèque. Un podcast s'écoute en entier ; ses épisodes ne se choisissent pas encore un à un, l'intégration de Home Assistant ne les donnant pas.
+- **Des stations de radio favorites**, gardées par Igor : cent au plus, trouvées sur Radio Browser ou sur Deezer. Les deux sources doivent être ajoutées dans Music Assistant.
+- **L'autoradio joue à plein volume** et le son se règle au volant. Le curseur de l'enceinte « Autoradio » n'a donc plus d'effet ailleurs, sauf à zéro ; l'autoradio montre alors « Rétablir le son ».
+- **« Téléphone non connecté » affiché à tort** : l'autoradio apprend maintenant que votre téléphone est dans la voiture même si « Télécommande de l'autoradio » est éteint. Il ne reçoit alors ni appel, ni musique, ni message, et seul l'autoradio de la même personne le sait.
+- **Ce qui est essayé, et ce qui ne l'est pas** : la recherche, les images, les stations et la présence, face à un Music Assistant et un téléphone simulés. Pas encore : vos vrais appareils. La cause exacte des pochettes absentes chez vous n'est pas prouvée.
+
 ## 0.132.0 — Mettre à jour le serveur d'Igor depuis le PC
 
 Seul le bureau du PC change : mettez le PC à jour, puis fermez et rouvrez votre session.

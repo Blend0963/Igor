@@ -182,6 +182,22 @@ describe("le relais des messages à l'autoradio", () => {
     expect(k.bridge.postPhoneState(tel, { ...MEDIA, socle: "oui" })).toBe("bad request");
   });
 
+  it("sans « télécommande », l'autoradio du propriétaire apprend seulement que le téléphone est là, puis parti", () => {
+    const k = make();
+    const tel = k.pair("telephone");
+    const got = k.open(k.pair("autoradio"));
+    const autre = k.open(k.pair("autoradio", "quelqu-un-d-autre"));
+    k.bridge.postPhoneState(tel, { appel: { etat: "sonne", nom: "Personne d'essai" }, ...MEDIA, messages: MESSAGES, socle: true });
+    expect(telephones(got)).toEqual([{ appel: { etat: "aucun" }, media: { lecture: false }, socle: true }]);
+    // Un autoradio qui s'ouvre ensuite l'apprend aussi.
+    expect(telephones(k.messages.pending(k.pair("autoradio")))).toHaveLength(1);
+    k.advance(2_000);
+    k.bridge.postPhoneState(tel, {});
+    expect(telephones(got)).toHaveLength(2);
+    expect(telephones(got)[1]).toEqual({});
+    expect(telephones(autre)).toEqual([]);
+  });
+
   it("rien des messages n'est journalisé", () => {
     const k = make();
     const tel = k.phone();

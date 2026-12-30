@@ -12,7 +12,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { lireSur, type Resoudre, type Transport } from "./fetch-sur.js";
+import { lireSur, type Raison, type Resoudre, type Transport } from "./fetch-sur.js";
 
 export const IDS_MAX = 3000;
 /** En mémoire : autant d'images qu'il en tient dans ce poids. */
@@ -21,6 +21,10 @@ export const CACHE_MS = 24 * 3600_000;
 /** Une image de Home Assistant sans version dans son adresse peut changer. */
 export const CACHE_HA_MS = 10 * 60_000;
 export const ECHEC_MS = 120_000;
+/** Une coupure, une lenteur : l'image est là, elle se redemande presque aussitôt. */
+export const PASSAGER_MS = 2_500;
+const PASSAGERS: readonly Raison[] = ["dns", "delai", "injoignable"];
+const JOURNAL_MS = 3600_000;
 /** Pochettes sur le disque (≈ 50 Ko chacune). */
 export const DISQUE_MAX = 3000;
 /** Pochettes préparées en même temps. */
@@ -55,11 +59,14 @@ export class RelaisImages {
   private octets = 0;
   private readonly durables = new Set<string>();
   private readonly enCours = new Map<string, Promise<Image | undefined>>();
+  /** Jusqu'à quand une image qui a manqué n'est pas redemandée. */
   private readonly echecs = new Map<string, number>();
+  private readonly secours = new Map<string, string>();
+  private readonly dits = new Map<string, number>();
   private readonly aPreparer: string[] = [];
   private prepares = 0;
   private surDisque?: number;
-  constructor(private readonly o: { picture?: (path: string) => Promise<{ type: string; body: Buffer }>; resoudre?: Resoudre; transport?: Transport; now?: () => number; dossier?: string; disqueMax?: number } = {}) {}
+  constructor(private readonly o: { picture?: (path: string) => Promise<{ type: string; body: Buffer }>; resoudre?: Resoudre; transport?: Transport; now?: () => number; dossier?: string; disqueMax?: number; log?: (l: string) => void } = {}) {}
 
   /** L'identifiant d'une adresse (le même pour la même adresse), ou undefined si elle n'est ni une image de Home Assistant ni https. */
   garder(adresse: string | undefined): string | undefined {
@@ -70,15 +77,18 @@ export class RelaisImages {
     this.ids.set(id, adresse);
     while (this.ids.size > IDS_MAX) {
       const vieux = this.ids.keys().next().value as string;
-      this.ids.delete(vieux); this.durables.delete(vieux);
+      this.ids.delete(vieux); this.durables.delete(vieux); this.secours.delete(vieux);
     }
     return id;
   }
 
-  /** Comme `garder`, pour une pochette de la musique : elle reste aussi sur le disque. */
-  garderPochette(adresse: string | undefined): string | undefined {
-    const id = this.garder(adresse);
-    if (id && !adresse!.startsWith("/api/")) this.durables.add(id);
+  /** Comme `garder`, pour une pochette de la musique : elle reste aussi sur le disque. [secours] : l'adresse prise si la première manque. */
+  garderPochette(adresse: string | undefined, secours?: string): string | undefined {
+    const premier = this.garder(adresse);
+    const id = premier ?? this.garder(secours);
+    if (!id) return undefined;
+    if (premier && secours && secours !== adresse) this.secours.set(id, secours);
+    if (!this.ids.get(id)!.startsWith("/api/")) this.durables.add(id);
     return id;
   }
 
@@ -93,6 +103,12 @@ export class RelaisImages {
 
   connu(id: string): boolean { return this.ids.has(id); }
 
+  /** L'adresse publique d'une image déjà donnée, pour la garder ; jamais une adresse de Home Assistant (elle porte un jeton). */
+  publique(id: string): string | undefined {
+    const a = this.ids.get(id);
+    return a && !a.startsWith("/api/") ? a : undefined;
+  }
+
   async servir(id: string): Promise<Image | undefined> {
     if (!ID_IMAGE.test(id)) return undefined;
     const now = (this.o.now ?? Date.now)();
@@ -106,10 +122,10 @@ export class RelaisImages {
     if (deja) return deja;
     const image = this.duDisque(id);
     if (image) { this.retenir(id, image, now); return image; }
-    if (!adresse || now - (this.echecs.get(id) ?? -Infinity) < ECHEC_MS) return undefined;
-    const p = this.chercher(adresse).then((i) => {
-      if (!i) {
-        this.echecs.set(id, now);
+    if (!adresse || now < (this.echecs.get(id) ?? -Infinity)) return undefined;
+    const p = this.chercher(adresse, this.secours.get(id), this.durables.has(id)).then((i) => {
+      if (typeof i === "string") {
+        this.echecs.set(id, (this.o.now ?? Date.now)() + (PASSAGERS.includes(i) ? PASSAGER_MS : ECHEC_MS));
         while (this.echecs.size > IDS_MAX) this.echecs.delete(this.echecs.keys().next().value as string);
         return undefined;
       }
@@ -122,20 +138,36 @@ export class RelaisImages {
     return p;
   }
 
-  private async chercher(adresse: string): Promise<Image | undefined> {
+  /** L'image, ou pourquoi elle manque (la raison de la première adresse, sauf si une autre n'a échoué que pour un instant). */
+  private async chercher(adresse: string, secours?: string, pochette = false): Promise<Image | Raison> {
     if (adresse.startsWith("/api/")) {
-      if (!this.o.picture) return undefined;
+      if (!this.o.picture) return "adresse";
       try {
         const p = await this.o.picture(adresse);
         const type = p.type.split(";")[0].trim();
-        return /^image\/(jpeg|png|webp|gif|avif)$/.test(type) && p.body.length <= 1024 * 1024 ? { type, corps: p.body } : undefined;
-      } catch { return undefined; }
+        return /^image\/(jpeg|png|webp|gif|avif)$/.test(type) && p.body.length <= 1024 * 1024 ? { type, corps: p.body } : "type";
+      } catch { return "statut"; }
     }
-    for (const a of new Set([adresseReduite(adresse), adresse])) {
+    let raison: Raison | undefined;
+    for (const a of new Set([adresseReduite(adresse), adresse, ...(secours ? [secours] : [])])) {
       const r = await lireSur(a, { genre: "image", resoudre: this.o.resoudre, transport: this.o.transport });
       if (r.ok) return { type: r.type, corps: r.corps };
+      if (pochette) this.dit(a, r.raison);
+      if (!raison || PASSAGERS.includes(r.raison)) raison = r.raison;
     }
-    return undefined;
+    return raison!;
+  }
+
+  /** De quoi comprendre une image absente : son hôte et la raison, pour les pochettes seulement, une fois par heure ; jamais l'adresse. */
+  private dit(adresse: string, raison: Raison): void {
+    if (!this.o.log) return;
+    let hote = "?";
+    try { hote = new URL(adresse).hostname; } catch { /* l'hôte reste inconnu */ }
+    const cle = `${hote} : ${raison}`, now = (this.o.now ?? Date.now)();
+    if (now - (this.dits.get(cle) ?? -Infinity) < JOURNAL_MS) return;
+    if (this.dits.size >= 200) this.dits.clear();
+    this.dits.set(cle, now);
+    this.o.log(`[images] ${cle}`);
   }
 
   private retenir(id: string, image: Image, a: number): void {

@@ -17,7 +17,7 @@ describe("le contenu d'une playlist", () => {
 
   it("les albums d'un artiste ; un enfant sans adresse ni genre connu est laissé ; jamais plus de la limite", () => {
     const album = enfant({ title: "Miles Davis - Kind of Blue", media_class: "album", media_content_id: "deezer://album/9" });
-    expect(lireContenu({ title: "Miles Davis", children: [album, null, "x", enfant({ media_content_id: "sans adresse" }), enfant({ media_content_id: "library://podcast/3" })] }, "media_player.salon")?.elements).toEqual([{ uri: "deezer://album/9", type: "album", nom: "Kind of Blue", artiste: "Miles Davis", image: "https://images.exemple/1.jpg" }]);
+    expect(lireContenu({ title: "Miles Davis", children: [album, null, "x", enfant({ media_content_id: "sans adresse" }), enfant({ media_content_id: "library://audiobook/3" })] }, "media_player.salon")?.elements).toEqual([{ uri: "deezer://album/9", type: "album", nom: "Kind of Blue", artiste: "Miles Davis", image: "https://images.exemple/1.jpg", secours: "https://api.deezer.com/album/9/image?size=big" }]);
     expect(lireContenu({ title: "Longue", children: Array.from({ length: 700 }, () => enfant()) }, "media_player.salon")?.elements).toHaveLength(CONTENU_MAX);
   });
 

@@ -12,13 +12,15 @@
  *   GET  ""                    ?lecteur= → {lecteur, etat, file?, lecteurs: [{lecteur, nom, etat}]}
  *   GET  /pochette             ?lecteur=&v= → l'image de ce qui joue (relayée : jamais son adresse)
  *   GET  /image/:id            une image de la bibliothèque ou d'une recherche (identifiant du relais)
- *   GET  /chercher             ?q= → {titres, albums, artistes, playlists, radios} (images en identifiants)
- *   GET  /bibliotheque         ?type=playlist|album|artist|track|radio&favori=1&recents=1&q= → {elements}
+ *   GET  /chercher             ?q=&type= → {titres, albums, artistes, playlists, radios, podcasts} (images en identifiants) ; un seul genre : 20 au plus
+ *   GET  /bibliotheque         ?type=playlist|album|artist|track|radio|podcast&favori=1&recents=1&q= → {elements}
  *   GET  /contenu              ?lecteur=&uri=&type=playlist|album|artist → {titre, elements} (titres, ou albums d'un artiste)
  *   POST /commande             {lecteur?, commande, valeur?} → {etat}
  *   POST /jouer                {lecteur?, uri? | recherche?, type?, mode?: play|next|add|replace, radio?} → {ok}
  *   POST /groupe               {lecteur, avec: [lecteurs], action: joindre|quitter} → {ok}
  *   POST /favori               {lecteur?} → {ok} | 409 « favori impossible » (seulement ce qui joue, à vérifier)
+ *   GET  /stations             → {stations} : les stations de radio favorites de la maison
+ *   POST /stations             {uri, nom, image?} pour ajouter, {uri, retirer: true} pour retirer → {ok} | 409 `pleine`
  *   GET  /reconnues            (mur, clé présente) → {reconnues: ≤ 20}
  *   POST /reconnues/:id/jouer  (mur) {lecteur?, mode?} → {ok}
  *
@@ -33,6 +35,7 @@ import { COMMANDES, adressePochette, etatDuLecteur, sansDoublons, versionPochett
 import type { RelaisImages } from "../site/lecture/images.js";
 import type { EtatHa } from "../pieces/resolveurs.js";
 import type { ReconnuesStore } from "./reconnues.js";
+import type { StationsStore } from "./stations.js";
 
 export const MUSIQUE_PAR_MINUTE = 60;
 /** Les images (pochettes, bibliothèque) ont leur propre compte : une page de playlists en demande trente d'un coup. */
@@ -45,6 +48,7 @@ export interface MusiqueDeps {
   ma: MusicAssistant;
   lecteur: Lecteur;
   images: RelaisImages;
+  stations?: StationsStore;
   ha: PorteHaMusique;
   /** Le mur seulement : les reconnues de la personne du mur (son propriétaire). */
   reconnues?: (req: Request, res: Response) => { store: ReconnuesStore; personne: string } | undefined;
@@ -79,9 +83,9 @@ function echec(res: Response, e: unknown): void {
 }
 
 /** Un élément pour l'écran : l'image devient un identifiant du relais. */
-export function pourEcran(e: ElementMusique, images: RelaisImages): Omit<ElementMusique, "image"> & { image?: string } {
-  const { image, ...reste } = e;
-  const id = images.garderPochette(image);
+export function pourEcran(e: ElementMusique, images: RelaisImages): Omit<ElementMusique, "image" | "secours"> & { image?: string } {
+  const { image, secours, ...reste } = e;
+  const id = images.garderPochette(image, secours);
   return { ...reste, ...(id ? { image: id } : {}) };
 }
 
@@ -91,6 +95,7 @@ const recherchePourEcran = (r: ResultatsRecherche, images: RelaisImages) => ({
   artistes: r.artistes.map((e) => pourEcran(e, images)),
   playlists: r.playlists.map((e) => pourEcran(e, images)),
   radios: r.radios.map((e) => pourEcran(e, images)),
+  podcasts: r.podcasts.map((e) => pourEcran(e, images)),
 });
 
 /**
@@ -119,6 +124,11 @@ const jouerSchema = z.object({
 }).strict().refine((b) => !!b.uri !== !!b.recherche);
 const groupeSchema = z.object({ lecteur: z.string().regex(LECTEUR), avec: z.array(z.string().regex(LECTEUR)).max(12), action: z.enum(["joindre", "quitter"]) }).strict();
 const favoriSchema = z.object({ lecteur: lecteurOpt }).strict();
+const uriRadio = z.string().min(3).max(300).refine((u) => uriMusique(u) && /^[^:]+:\/\/radio\//i.test(u));
+const stationSchema = z.union([
+  z.object({ uri: uriRadio, nom: z.string().trim().min(1).max(200), image: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/).optional() }).strict(),
+  z.object({ uri: uriRadio, retirer: z.literal(true) }).strict(),
+]);
 const reconnueJouerSchema = z.object({ lecteur: lecteurOpt, mode: z.enum(["play", "next", "add"]).optional() }).strict();
 
 /** Le bouton « favori » de ce qui joue, que l'intégration Music Assistant crée par lecteur (nom à vérifier à la maison). */
@@ -211,8 +221,10 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
     if (!passer(req, res, false)) return;
     const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
     if (!q || q.length > 100) return erreur(res, 400, "requete");
+    const type = TYPES_MEDIA.find((t) => t === req.query.type);
+    if (req.query.type !== undefined && !type) return erreur(res, 400, "requete");
     try {
-      const r = recherchePourEcran(await deps.ma.chercher(q, { limite: 8 }), deps.images);
+      const r = recherchePourEcran(await deps.ma.chercher(q, type ? { types: [type], limite: type === "radio" ? 25 : 20 } : { limite: 8 }), deps.images);
       deps.images.preparer(Object.values(r).flat().map((e) => e.image));
       res.json(r);
     } catch (e) { echec(res, e); }
@@ -310,6 +322,34 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
       res.json({ ok: true });
     } catch (e) { echec(res, e); }
   });
+
+  const stations = deps.stations;
+  if (stations) {
+    router.get(`${prefixe}/stations`, (req, res) => {
+      if (!passer(req, res, false)) return;
+      try {
+        const vues = stations.lister().map((e) => pourEcran(e, deps.images));
+        deps.images.preparer(vues.map((e) => e.image));
+        res.json({ stations: vues });
+      } catch { log("[musique] stations.json illisible"); erreur(res, 500, "illisible"); }
+    });
+
+    router.post(`${prefixe}/stations`, corps, (req, res) => {
+      const qui = passer(req, res, true);
+      if (!qui) return;
+      const b = stationSchema.safeParse(req.body);
+      if (!b.success) return erreur(res, 400, "requete");
+      try {
+        if ("retirer" in b.data) stations.retirer(b.data.uri);
+        else {
+          const image = b.data.image && deps.images.publique(b.data.image);
+          if (!stations.ajouter({ uri: b.data.uri, nom: b.data.nom, ...(image ? { image } : {}) })) return erreur(res, 409, "pleine");
+        }
+        log(`[musique] ${qui} : station ${"retirer" in b.data ? "retirée" : "ajoutée"}`);
+        res.json({ ok: true });
+      } catch { log("[musique] stations.json illisible ou non écrit"); erreur(res, 500, "illisible"); }
+    });
+  }
 
   if (!deps.reconnues) return;
   router.get(`${prefixe}/reconnues`, (req, res) => {

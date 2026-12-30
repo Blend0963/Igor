@@ -333,8 +333,9 @@ export class PhoneBridge implements PhoneAccess {
     // `{}` : l'application dit qu'elle n'a plus rien à montrer (sortie de la voiture, ou la fin d'un appel hors de
     // la voiture déjà dite) ; un appel encore suivi finit.
     else if (!parsed.data.media && !parsed.data.messages && this.appelDe(deviceId)?.etat !== undefined && this.appelDe(deviceId)?.etat !== "aucun") this.suivreAppel(deviceId, { etat: "aucun" }, now);
-    if (this.capacites(deviceId).includes("telecommande")) {
-      for (const d of this.active()) if (d.id !== deviceId && this.roleOf(d)?.phone === "telecommande") this.options.messages.push(d.id, { event: "telephone", data: this.stateFor(deviceId, data, d) });
+    for (const d of this.active()) if (d.id !== deviceId && this.roleOf(d)?.phone === "telecommande") {
+      const vu = this.stateFor(deviceId, data, d);
+      if (vu) this.options.messages.push(d.id, { event: "telephone", data: vu });
     }
     return "ok";
   }
@@ -342,11 +343,18 @@ export class PhoneBridge implements PhoneAccess {
   /**
    * L'état du téléphone tel qu'un autoradio le reçoit : ses messages seulement si l'autoradio a le
    * même propriétaire (renseigné) que le téléphone, et que le téléphone est dans la voiture.
+   *
+   * Sans la capacité « télécommande », l'autoradio du même propriétaire apprend seulement que le téléphone est là (ou parti) :
+   * ni appel, ni musique, ni messages. Un autre autoradio, rien (undefined).
    */
-  private stateFor(phoneId: string, data: Record<string, unknown>, car: Device): Record<string, unknown> {
-    if (!("messages" in data)) return data;
+  private stateFor(phoneId: string, data: Record<string, unknown>, car: Device): Record<string, unknown> | undefined {
     const phone = this.active().find((x) => x.id === phoneId);
     const sameOwner = !!phone?.owner && !!car.owner && phone.owner === car.owner;
+    if (!this.capacites(phoneId).includes("telecommande")) {
+      if (!sameOwner) return undefined;
+      return data.media ? { appel: { etat: "aucun" }, media: { lecture: false }, ...("socle" in data ? { socle: data.socle } : {}) } : {};
+    }
+    if (!("messages" in data)) return data;
     if (sameOwner && this.triggers(phoneId).voiture?.actif === true) {
       // Le téléphone peut en envoyer 30 (pour le mur) : l'autoradio n'en reçoit que les premiers.
       const m = data.messages as { nonLus: number; liste: unknown[] };
@@ -414,11 +422,12 @@ export class PhoneBridge implements PhoneAccess {
   private atOpening(device: Device): Outgoing[] {
     if (this.roleOf(device)?.phone !== "telecommande") return [];
     const now = this.now();
-    let best: { id: string; data: Record<string, unknown>; receivedAt: number } | undefined;
+    let best: { vu: Record<string, unknown>; receivedAt: number } | undefined;
     for (const [id, s] of this.phoneStates) {
-      if (now - s.receivedAt >= PHONE_STATE_FRESH || !this.capacites(id).includes("telecommande")) continue;
-      if (!best || s.receivedAt > best.receivedAt) best = { id, ...s };
+      if (now - s.receivedAt >= PHONE_STATE_FRESH || !this.deviceWith(id, "tout")) continue;
+      const vu = this.stateFor(id, s.data, device);
+      if (vu && (!best || s.receivedAt > best.receivedAt)) best = { vu, receivedAt: s.receivedAt };
     }
-    return best ? [{ event: "telephone", data: this.stateFor(best.id, best.data, device) }] : [];
+    return best ? [{ event: "telephone", data: best.vu }] : [];
   }
 }

@@ -1,4 +1,7 @@
 /** La musique à la porte des appareils : un rôle qui a `son`, les routes du mur, un corps lu après la signature. Home Assistant et Music Assistant simulés. */
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { bench, type Bench } from "./app-test-kit.js";
 import { parseRoles } from "./roles.js";
@@ -13,7 +16,7 @@ const ROLES = parseRoles({ roles: [
 ] });
 
 describe("la musique par un appareil signé", () => {
-  let b: Bench, ha: ReturnType<typeof haSimule>;
+  let b: Bench, ha: ReturnType<typeof haSimule>, dossier: string;
   const avant = { ...process.env };
   beforeEach(async () => {
     process.env.MUSIQUE_ENTREE = "01ABCDEFGH"; process.env.MUSIQUE_LECTEUR = "media_player.salon";
@@ -21,10 +24,11 @@ describe("la musique par un appareil signé", () => {
       { title: "Miles Davis - So What", media_content_type: "music", media_content_id: "deezer://track/1", thumbnail: "https://e-cdns-images.dzcdn.net/images/cover/a/264x264-000000-80-0-0.jpg" },
       { title: "Radio", media_content_type: "music", media_content_id: "builtin://radio/http://192.0.2.7/flux" },
     ] } } } });
-    const b2 = brancherB2({ ha, readState: () => undefined, devices: { list: () => [] } as never, roles: ROLES, messages: {} as never, proprietaire: () => "alice", fuseau: () => "Europe/Paris" } as never);
+    dossier = mkdtempSync(path.join(os.tmpdir(), "igor-musique-"));
+    const b2 = brancherB2({ ha, dataDir: dossier, readState: () => undefined, devices: { list: () => [] } as never, roles: ROLES, messages: {} as never, proprietaire: () => "alice", fuseau: () => "Europe/Paris" } as never);
     b = await bench(ROLES, { coeur: (router) => b2!.monterApp(router) });
   });
-  afterEach(() => { b.close(); process.env = { ...avant }; });
+  afterEach(() => { b.close(); rmSync(dossier, { recursive: true, force: true }); process.env = { ...avant }; });
 
   it("le PC qui a `son` lit et commande ; sans `son`, rien ne passe et rien n'est commandé", async () => {
     const pc = await b.device("pc", "PC", "alice"), sans = await b.device("tablette_sans_son", "Tablette", "alice");
@@ -77,5 +81,42 @@ describe("la musique par un appareil signé", () => {
     expect((await pc("GET", "/musique/lecteur/pochette?lecteur=media_player.salon")).status).toBe(429);
     for (let i = 0; i < MUSIQUE_PAR_MINUTE; i++) expect((await pc("GET", "/musique/lecteur")).status).toBe(200);
     expect((await pc("GET", "/musique/lecteur")).status).toBe(429);
+  });
+
+  it("les stations favorites : ajoutées une fois, gardées sur le disque, retirées ; jamais l'adresse de l'image à l'écran", async () => {
+    const pc = await b.device("pc", "PC", "alice"), sans = await b.device("tablette_sans_son", "Tablette", "alice");
+    const s = { uri: "radiobrowser://radio/9617a958-0601-11e8-ae97-52543be04c81", nom: "Radio inventée" };
+    expect((await pc("POST", "/musique/lecteur/stations", s)).status).toBe(200);
+    expect((await pc("POST", "/musique/lecteur/stations", { ...s, nom: "Radio renommée" })).status).toBe(200);
+    expect(await (await pc("GET", "/musique/lecteur/stations")).json()).toEqual({ stations: [{ uri: s.uri, nom: "Radio renommée", type: "radio" }] });
+    expect(statSync(path.join(dossier, "stations.json")).mode & 0o777).toBe(0o600);
+    expect(JSON.parse(readFileSync(path.join(dossier, "stations.json"), "utf8"))).toHaveLength(1);
+    for (const faux of [{ ...s, uri: "deezer://track/1" }, { ...s, uri: "builtin://radio/http://192.0.2.7/x" }, { ...s, nom: " " }, { ...s, image: "https://x.exemple/i.png" }, { uri: s.uri }])
+      expect((await pc("POST", "/musique/lecteur/stations", faux)).status).toBe(400);
+    expect((await sans("GET", "/musique/lecteur/stations")).status).toBe(403);
+    expect((await sans("POST", "/musique/lecteur/stations", { uri: s.uri, retirer: true })).status).toBe(403);
+    expect((await pc("POST", "/musique/lecteur/stations", { uri: s.uri, retirer: true })).status).toBe(200);
+    expect(await (await pc("GET", "/musique/lecteur/stations")).json()).toEqual({ stations: [] });
+  });
+
+  it("une station trouvée garde son image, donnée en numéro", async () => {
+    ha.reponses["music_assistant.search"] = { radio: [{ uri: "deezer--x1://radio/31061", name: "Radio inventée", media_type: "radio", image: "https://images.exemple/r.png" }] };
+    const pc = await b.device("pc", "PC", "alice");
+    const r = await (await pc("GET", "/musique/lecteur/chercher?q=radio&type=radio")).json() as { radios: { uri: string; nom: string; image: string }[] };
+    expect(ha.appels.find((a) => a.service === "search")?.data).toMatchObject({ media_type: ["radio"], limit: 25 });
+    const { uri, nom, image } = r.radios[0];
+    expect((await pc("POST", "/musique/lecteur/stations", { uri, nom, image })).status).toBe(200);
+    const l = await (await pc("GET", "/musique/lecteur/stations")).json() as { stations: unknown[] };
+    expect(l.stations).toEqual([{ uri, nom, type: "radio", image }]);
+    expect(readFileSync(path.join(dossier, "stations.json"), "utf8")).toContain("https://images.exemple/r.png");
+    expect((await pc("GET", "/musique/lecteur/chercher?q=radio&type=video")).status).toBe(400);
+  });
+
+  it("une liste illisible n'est jamais écrasée", async () => {
+    const pc = await b.device("pc", "PC", "alice");
+    writeFileSync(path.join(dossier, "stations.json"), "{abîmé");
+    expect((await pc("GET", "/musique/lecteur/stations")).status).toBe(500);
+    expect((await pc("POST", "/musique/lecteur/stations", { uri: "radiobrowser://radio/a1", nom: "X" })).status).toBe(500);
+    expect(readFileSync(path.join(dossier, "stations.json"), "utf8")).toBe("{abîmé");
   });
 });
