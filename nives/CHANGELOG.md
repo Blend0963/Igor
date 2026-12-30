@@ -4,6 +4,8 @@ Le cœur d'Igor et le bureau du PC changent ; à compléter par la mise à jour 
 
 - **Une seule recherche, groupée**, quel que soit l'onglet : le meilleur résultat en haut, puis les titres, les artistes, les albums, les playlists, les radios et les podcasts.
 - **La page d'un artiste** : ses cinq meilleurs titres, ses albums, ses singles, ses apparitions, sa présentation et les artistes proches. Les listes viennent de Deezer, qui ne reçoit que le numéro de l'artiste ; la présentation vient de Wikipédia, qui ne reçoit que son nom.
+- **Mix** : à partir d'un titre, des titres proches à la suite, sans fin. Le mix commence par le titre choisi ; s'il joue déjà, il n'est pas coupé. Les titres proches viennent de votre service de musique, par Music Assistant.
+- **« Écouter après »** : un bouton sur chaque titre et chaque épisode, pour le placer juste après le morceau en cours.
 - **À savoir** : les apparitions sont tirées des titres les plus écoutés de l'artiste, la liste n'est donc pas complète. Sans certitude sur la bonne page de Wikipédia, la présentation n'apparaît pas.
 - **Les vignettes des albums, des playlists et des titres s'affichent.** Igor refusait ses propres images aux appareils, à cause de majuscules dans leur numéro ; seule la pochette du morceau en cours passait.
 - **Une longue playlist ne donne plus d'erreur.** Igor la laisse se préparer et l'écran attend ; au-delà de deux cents titres, la suite s'affiche à la demande.

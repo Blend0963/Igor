@@ -330,7 +330,7 @@ export function mountPartout(router: Router, d: PartoutDeps): void {
     if (!s) throw new Refus(404, "introuvable");
     const v = await vues(qui);
     const lecteur = await pret(qui, b.vers ? trouve(v, b.vers) : ouEst(v) ?? v.l.find((e) => e.ici) ?? trouve(v, "maison"));
-    const r = await liste(lecteur, () => (s.radio ? d.ma.jouer(lecteur, { media: s.uris[0], type: "track", enqueue: "replace", radio: true }) : d.ma.jouerListe(lecteur, s.uris, "replace")));
+    const r = await liste(lecteur, () => (s.radio ? d.ma.mix(lecteur, s.uris[0], "track") : d.ma.jouerListe(lecteur, s.uris, "replace")));
     d.log(`[musique] ${qui.genre} : sélection jouée`);
     res.json({ ok: true, ...r });
   });

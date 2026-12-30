@@ -93,6 +93,14 @@ describe("la musique par un appareil signé", () => {
     for (const x of ["artiste", "apropos"]) for (const q of ["", "?uri=tidal://album/2&nom=x", "?uri=http://192.0.2.1/artist/2&nom=x", "?uri=tidal://artist/2&nom=http://x.exemple"]) expect((await pc("GET", `/musique/lecteur/${x}${q}`)).status, x + q).toBe(400);
   });
 
+  it("un mix part d'une adresse, sans mode ni recherche", async () => {
+    const pc = await b.device("pc", "PC", "alice");
+    expect((await pc("POST", "/musique/lecteur/jouer", { uri: "deezer://track/1", type: "track", mix: true })).status).toBe(200);
+    expect(ha.appels.filter((a) => a.service === "play_media").at(-1)?.data).toMatchObject({ media_id: "deezer://track/1", enqueue: "replace_next", radio_mode: true });
+    for (const c of [{ uri: "deezer://track/1", mix: true, mode: "next" }, { recherche: "jazz", mix: true }, { uri: "deezer://radio/1", mix: true }, { uri: "deezer://track/1", type: "radio", mix: true }, { uri: "deezer://track/1", mix: false }, { uri: "deezer://track/1", radio: true }])
+      expect((await pc("POST", "/musique/lecteur/jouer", c)).status, JSON.stringify(c)).toBe(400);
+  });
+
   it("un épisode se joue par son numéro", async () => {
     const pc = await b.device("pc", "PC", "alice");
     expect((await pc("POST", "/musique/lecteur/jouer", { uri: "deezer--x1://podcast_episode/42", type: "podcast_episode", mode: "replace" })).status).toBe(200);

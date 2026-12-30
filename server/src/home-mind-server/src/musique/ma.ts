@@ -365,7 +365,7 @@ export class MusicAssistant {
   }
 
   /** Joue (ou met dans la file) : une adresse de Music Assistant (`deezer://track/1`…) ou une recherche (« jazz »). */
-  async jouer(lecteur: string, o: { media: string; type?: TypeMedia; enqueue?: "play" | "next" | "add" | "replace"; radio?: boolean }): Promise<void> {
+  async jouer(lecteur: string, o: { media: string; type?: TypeMedia; enqueue?: "play" | "next" | "add" | "replace" | "replace_next"; radio?: boolean }): Promise<void> {
     if (!LECTEUR.test(lecteur)) throw new ErreurMusique("refuse", "lecteur invalide");
     const media = texte(o.media, 300);
     if (!media) throw new ErreurMusique("refuse", "rien à jouer");
@@ -377,10 +377,21 @@ export class MusicAssistant {
     }, false, LONG_MS);
   }
 
+  /**
+   * Un mix : des titres proches, sans fin, que Music Assistant demande au service de musique. D'un titre, il commence par
+   * lui (le mix seul le mêlerait aux autres) ; s'il joue déjà, il continue et seule la suite change.
+   */
+  async mix(lecteur: string, media: string, type?: TypeMedia): Promise<void> {
+    if ((type ?? /^[^:]+:\/\/([a-z_]+)\//i.exec(media)?.[1]?.toLowerCase()) !== "track") return this.jouer(lecteur, { media, type, enqueue: "replace", radio: true });
+    const joue = (await this.etat(lecteur))?.state === "playing" && (await this.file(lecteur).catch(() => undefined))?.courant?.uri === media;
+    if (!joue) await this.jouer(lecteur, { media, type: "track", enqueue: "replace" });
+    await this.jouer(lecteur, { media, type: "track", enqueue: "replace_next", radio: true });
+  }
+
   /** Jouer sans attendre la fin d'une longue liste : `encours` quand Music Assistant la prépare encore, un échec tardif au journal. */
-  async lancer(lecteur: string, o: Parameters<MusicAssistant["jouer"]>[1], log: (l: string) => void = () => {}, patienceMs?: number): Promise<{ encours?: true }> {
-    const seule = LISTES.includes(o.type ?? (/^[^:]+:\/\/([a-z_]+)\//i.exec(o.media)?.[1]?.toLowerCase() as TypeMedia | undefined));
-    const fait = seule ? this.preparer(lecteur, () => this.jouer(lecteur, o)) : this.libre(lecteur, () => this.jouer(lecteur, o));
+  async lancer(lecteur: string, o: Parameters<MusicAssistant["jouer"]>[1] & { mix?: boolean }, log: (l: string) => void = () => {}, patienceMs?: number): Promise<{ encours?: true }> {
+    const seule = o.mix || LISTES.includes(o.type ?? (/^[^:]+:\/\/([a-z_]+)\//i.exec(o.media)?.[1]?.toLowerCase() as TypeMedia | undefined));
+    const fait = seule ? this.preparer(lecteur, () => (o.mix ? this.mix(lecteur, o.media, o.type) : this.jouer(lecteur, o))) : this.libre(lecteur, () => this.jouer(lecteur, o));
     let tard = false;
     fait.catch((e: unknown) => { if (tard) log(`[musique] liste refusée par Music Assistant (${e instanceof Error ? e.message : "?"})`); });
     tard = (await patienter(fait, patienceMs)) === ENCOURS;

@@ -20,7 +20,8 @@
  *   GET  /contenu              ?lecteur=&uri=&type=playlist|album|artist|podcast&depuis= → {titre, elements, total} (titres, albums d'un
  *                              artiste, épisodes) ; {encours: true} : la liste se lit encore ; 404 `sans_episodes`
  *   POST /commande             {lecteur?, commande, valeur?} → {etat}
- *   POST /jouer                {lecteur?, uri? | recherche?, type?, mode?: play|next|add|replace, radio?} → {ok, encours?}
+ *   POST /jouer                {lecteur?, uri? | recherche?, type?, mode?: play|next|add|replace, mix?} → {ok, encours?}
+ *            `mix` : des titres proches de ce titre (artiste, album, playlist), sans fin ; `uri` seulement, sans `mode`
  *   POST /groupe               {lecteur, avec: [lecteurs], action: joindre|quitter} → {ok}
  *   POST /favori               {lecteur?} → {ok} | 409 « favori impossible » (seulement ce qui joue, à vérifier)
  *   GET  /stations             → {stations} : les stations de radio favorites de la maison
@@ -125,8 +126,8 @@ const jouerSchema = z.object({
   recherche: z.string().min(1).max(100).refine(rechercheMusique).optional(),
   type: z.enum(TYPES_JOUABLES).optional(),
   mode: z.enum(["play", "next", "add", "replace"]).optional(),
-  radio: z.boolean().optional(),
-}).strict().refine((b) => !!b.uri !== !!b.recherche);
+  mix: z.literal(true).optional(),
+}).strict().refine((b) => !!b.uri !== !!b.recherche && (!b.mix || (!!b.uri && !b.mode && /^[^:]+:\/\/(track|artist|album|playlist)\//i.test(b.uri) && (!b.type || b.uri.toLowerCase().includes(`://${b.type}/`)))));
 const groupeSchema = z.object({ lecteur: z.string().regex(LECTEUR), avec: z.array(z.string().regex(LECTEUR)).max(12), action: z.enum(["joindre", "quitter"]) }).strict();
 const favoriSchema = z.object({ lecteur: lecteurOpt }).strict();
 const uriRadio = z.string().min(3).max(300).refine((u) => uriMusique(u) && /^[^:]+:\/\/radio\//i.test(u));
@@ -330,8 +331,8 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
     try {
       const lecteur = await leLecteur(req, b.data.lecteur);
       if (!lecteur) return erreur(res, 503, "non_reglee");
-      const r = await deps.ma.lancer(lecteur, { media: (b.data.uri ?? b.data.recherche)!, ...(b.data.type ? { type: b.data.type } : {}), enqueue: b.data.mode ?? "play", ...(b.data.radio ? { radio: true } : {}) }, log);
-      log(`[musique] ${qui} : jouer (${b.data.mode ?? "play"})`);
+      const r = await deps.ma.lancer(lecteur, { media: (b.data.uri ?? b.data.recherche)!, ...(b.data.type ? { type: b.data.type } : {}), enqueue: b.data.mode ?? "play", ...(b.data.mix ? { mix: true } : {}) }, log);
+      log(`[musique] ${qui} : jouer (${b.data.mix ? "mix" : b.data.mode ?? "play"})`);
       res.json({ ok: true, ...r });
     } catch (e) { echec(res, e); }
   });

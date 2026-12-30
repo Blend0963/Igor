@@ -61,6 +61,27 @@ describe("une seule liste à la fois", () => {
   });
 });
 
+describe("un mix", () => {
+  const T = "deezer://track/1", file = (uri: string) => ({ "music_assistant.get_queue": { [L]: { current_index: 0, items: 1, current_item: { media_item: { uri, name: "X", media_type: "track" } } } } });
+  const joues = async (etat: string, uri: string, media = T) => {
+    const ha = haSimule({ etats: [salon({}, etat)], reponses: file(uri) });
+    await new MusicAssistant(ha, env).lancer(L, { media, mix: true });
+    return ha.appels.filter((a) => a.service === "play_media").map((a) => [a.data.media_id, a.data.media_type, a.data.enqueue, a.data.radio_mode === true]);
+  };
+  it("commence par le titre choisi, puis les titres proches", async () => {
+    for (const [etat, uri] of [["playing", "deezer://track/9"], ["paused", T], ["idle", T]]) expect(await joues(etat, uri)).toEqual([[T, "track", "replace", false], [T, "track", "replace_next", true]]);
+  });
+  it("le titre qui joue déjà n'est pas coupé", async () => expect(await joues("playing", T)).toEqual([[T, "track", "replace_next", true]]));
+  it("d'un artiste : le mix seul", async () => expect(await joues("playing", T, "deezer://artist/2")).toEqual([["deezer://artist/2", undefined, "replace", true]]));
+  it("le second départ échoue : l'échec se dit, le lecteur redevient libre", async () => {
+    const ha = haSimule({ etats: [salon()] }), call = ha.call;
+    ha.call = async (d, s, i, x, r) => { if (x.radio_mode) throw new Error("aucun titre proche"); return call(d, s, i, x, r); };
+    const ma = new MusicAssistant(ha, env);
+    await expect(ma.lancer(L, { media: T, mix: true })).rejects.toMatchObject({ code: "injoignable" });
+    expect(await ma.lancer(L, { media: T, type: "track" })).toEqual({});
+  });
+});
+
 describe("les épisodes d'un podcast", () => {
   it("la réponse de Deezer : date, durée, image ; un numéro étrange est laissé", () => {
     expect(lireEpisodes(reponse, "deezer--x1")).toEqual({ total: 312, lus: 4, elements: [
