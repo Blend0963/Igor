@@ -16,11 +16,13 @@ def test_aucun_interpreteur_de_commandes():
         assert not re.search(r"shell\s*=\s*True|os\.system|os\.popen|\bpopen\(|\beval\(|\bexec\(|pty\.spawn|[\"'](?:ba|z|da)?sh[\"']\s*,\s*[\"']-c", code), nom
 
 
-def test_les_commandes_du_systeme_ne_partent_que_de_cinq_modules():
+def test_les_commandes_du_systeme_ne_partent_que_de_six_modules():
     avec = {nom for nom, texte in SOURCES.items() if re.search(r"^\s*(import subprocess|from subprocess)", texte, re.M)}
-    assert avec <= {"actions.py", "capteurs_reels.py", "question.py", "parole.py", "joints.py"}
+    assert avec <= {"actions.py", "capteurs_reels.py", "question.py", "parole.py", "joints.py", "enceinte_mpv.py"}
     # parole.py ne lance que le lecteur de son, par des arguments fixes ; le son passe en mémoire.
     assert SOURCES["parole.py"].count("lancer(") == 1 and 'lancer([LECTEUR, "--media-role", "Communication", "--", f"/proc/self/fd/{fd}"]' in SOURCES["parole.py"]
+    # enceinte_mpv.py ne lance que mpv, par des arguments fixes (test_enceinte_mpv.py) : ni titre, ni adresse, ni clé.
+    assert SOURCES["enceinte_mpv.py"].count("Popen(") == 1 and "subprocess.Popen(commande_mpv(" in SOURCES["enceinte_mpv.py"]
     # joints.py ne lance que le choix de fichier du système, sans argument venu d'ailleurs, et hors du service.
     assert SOURCES["joints.py"].count("lancer(") == 1 and "lancer(CHOIX, " in SOURCES["joints.py"] and "choisir" not in SOURCES["service.py"]
     # question.py ne lance qu'UN programme, toujours le même (celui du service), avec la sorte pour seul argument.

@@ -25,6 +25,8 @@ from .ordres import Ordres
 from .plan import PlanFaux, appliquer, changements_propres, plan_propre, rev_propre
 from .texte import texte_net
 from .parole import Parole
+from .partout import Partout
+from .pages import musique as pages_musique
 from . import salon
 from .gestes import Gestes
 from .photos import PhotoImpossible
@@ -127,6 +129,7 @@ class Bureau:
         self._ouvrir, self._ouvrir_a = None, None  # la fenêtre demandée par l'autre : dite à la surcouche par le fichier d'état
         self._noms_pages = tuple(PAGES)
         self._pages = Pages(site, self, code_erreur, horloge, question)   # `question` : la fenêtre native du service (question.py)
+        self.partout = Partout(site, getattr(fichier, "chemin", None) and fichier.chemin.parent or "/nonexistent", horloge, log=self._log)   # la musique, partout dans la maison
         self.gestes = Gestes(self._ecrire_fichier, self._ecran_verrouille)      # le micro, le choix d'un fichier : faits par la surcouche
         self.joints = Joints(getattr(fichier, "chemin", None) and fichier.chemin.parent or "/nonexistent")
         self.ordres = Ordres(site, actions, self._poser_concentration, log=self._log)
@@ -169,6 +172,10 @@ class Bureau:
                 self._sonder_si_besoin()
             except Exception as e:  # noqa: BLE001
                 self._log(f"service : relecture en erreur ({type(e).__name__})")
+        try:
+            self.partout.tic(self._releve.presence in ("verrouille", "veille"))
+        except Exception as e:  # noqa: BLE001
+            self._log(f"service : musique de l'écran verrouillé ({type(e).__name__})")
         try:
             self.ordres.tic()
         except Exception as e:  # noqa: BLE001
@@ -335,6 +342,7 @@ class Bureau:
     def fermer(self) -> None:
         self._parole.taire()
         self.joints.vider()
+        self.partout.effacer()
         self._fichier.effacer()
         if self._enregistrement is not None:
             self._enregistrement.effacer()      # aucun enregistrement ne survit au service
@@ -357,7 +365,8 @@ class Bureau:
                      "maison_appareils": self._c_maison_appareils, "maison_placer": self._c_maison_placer,
                      **{nom: lambda r, e, faire=faire: self._salon(r, faire) for nom, faire in GESTES_SALON.items()},
                      "ouvrir_page": lambda r, e: self._c_ouvrir_page(r, e, ("explorer", *self._noms_pages)), "heure": self._c_heure, "igor_maj": self._c_igor_maj,
-                     "conversation": self._c_conversation, "piece_agir": self._c_piece_agir}.get(commande if isinstance(commande, str) else "")
+                     "conversation": self._c_conversation, "piece_agir": self._c_piece_agir,
+                     **{nom: lambda r, e, faire=pages_musique.COMMANDES[nom]: self._pages.garder(faire, r, e) for nom in pages_musique.DE_LA_BARRE}, "musique_touche": self._c_musique_touche}.get(commande if isinstance(commande, str) else "")
             if faire is None:
                 return {"ok": False, "erreur": "commande_inconnue"}
             return faire(requete, ecrire)
@@ -767,6 +776,13 @@ class Bureau:
         if self._ecran_verrouille():
             raise PhotoImpossible()
         self._photos.poser(octets)
+
+    def _c_musique_touche(self, requete, ecrire) -> dict:
+        """Une touche multimédia (ou un bouton de l'écran verrouillé) : la seule commande de musique admise écran verrouillé,
+        comme les touches du clavier l'ont toujours été. Elle ne rend aucun titre."""
+        if set(requete) - {"commande", "geste"}:
+            return {"ok": False, "erreur": "requete_invalide"}
+        return {"ok": True} if self.partout.toucher(requete.get("geste")) else {"ok": False, "erreur": "sans_musique"}
 
     def _salon(self, requete, faire) -> dict:
         """Une commande des onglets « Sécurité » et « Son » (GESTES_SALON) : refusée écran verrouillé, avant de partir et

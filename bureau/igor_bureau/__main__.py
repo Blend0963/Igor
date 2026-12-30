@@ -124,6 +124,7 @@ def appairer(args, creer_site, dormir, sortie, monotone, saisir, env, saisir_cod
 
 
 def service(creer_site, sortie, env) -> int:
+    from .enceinte_mpv import EnceintePC
     from .capteurs_reels import CapteursReels
     sans_image_memoire()
     try:
@@ -159,9 +160,14 @@ def service(creer_site, sortie, env) -> int:
     threading.Thread(target=bureau.boucle_etat, args=(arret,), daemon=True, name="igor-etat").start()
     # Le flux attend le site dans son propre fil : l'arrêt (SIGTERM) n'a pas à attendre la fin d'une lecture.
     threading.Thread(target=bureau.boucle_flux, args=(arret,), daemon=True, name="igor-flux").start()
+    # Ce PC, enceinte de la maison : ses propres fils, avec la même clé, qui ne quitte pas ce service.
+    enceinte = EnceintePC(site, execution, log=_journal)
+    if enceinte.lancer():
+        bureau.partout.enceinte = enceinte
     try:
         arret.wait()
     finally:
+        enceinte.fermer()
         for prise in les_prises:
             prise.fermer()
         bureau.fermer()

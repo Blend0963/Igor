@@ -417,6 +417,9 @@ class Site:
     def musique_pochette(self, lecteur: str, version: str) -> bytes:
         return self._image(f"/site/app/musique/lecteur/pochette?lecteur={lecteur_valide(lecteur)}&v={urllib.parse.quote(version, safe='')}")
 
+    def partout_pochette(self, lecteur: str, version: str) -> bytes:
+        return self._image(f"/site/app/musique/partout/pochette?de={lecteur_valide(lecteur)}&v={urllib.parse.quote(version, safe='')}")
+
     def musique_image(self, identifiant: str) -> bytes:
         if not IMAGE.fullmatch(identifiant):
             raise ValueError("image inconnue")
