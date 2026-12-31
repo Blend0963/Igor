@@ -409,6 +409,14 @@ export const HOME_EXTRA_TOOLS: ToolDefinition[] = [
     },
   },
   {
+    name: "car_note_symptom",
+    description:
+      "Note what the driver notices about the car itself, with the time (« la voiture vibre en accélérant », « note un bruit à l'avant »): " +
+      "the measurements of that moment are kept with it, for the garage. Not for a fault code, a place or a reminder. Then say in a few " +
+      "words that it is noted; no diagnosis, no advice on whether to keep driving.",
+    parameters: { type: "object", properties: { text: { type: "string", description: "What was noticed, in the driver's words, short, in French, without « la voiture »: « vibre en accélérant »." } }, required: ["text"] },
+  },
+  {
     name: "car_add_stop",
     description:
       "Add a stop on the car's way: either a place car_find_nearby proposed and the driver accepted (pass its choice, 1 = the " +

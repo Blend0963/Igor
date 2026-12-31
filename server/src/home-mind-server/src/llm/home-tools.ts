@@ -9,6 +9,7 @@ import { findContact } from "./contacts.js";
 import { getMediaStore, mediaLink } from "./media-store.js";
 import { readConfigFile } from "../ha/config-files.js";
 import { noteARappeler } from "./notes-outils.js";
+import { executerMoment } from "./voiture-moment.js";
 import { executerVoiture, voitureParTelephone } from "./voiture-outils.js";
 import {
   describeSchedule,
@@ -27,6 +28,7 @@ export const HOME_TOOL_NAMES = new Set([
   "car_trip_status",
   "car_find_nearby",
   "car_add_stop",
+  "car_note_symptom",
   "find_contact",
   "look_at_camera",
   "get_statistics",
@@ -326,6 +328,10 @@ export async function handleHomeTool(
 
     case "read_config_file":
       return readConfigFile(configDir, str("path"));
+
+    // Ce que le conducteur signale, rangé avec l'heure (croquis 245, llm/voiture-moment.ts).
+    case "car_note_symptom":
+      return executerMoment(ctx.voiturePour, input);
 
     // The car's GPS: Igor's integration does the work (nives.car_go, car_nearby, car_stop).
     case "car_trip_status":

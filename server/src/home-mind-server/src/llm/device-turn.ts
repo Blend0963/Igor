@@ -40,7 +40,7 @@ export interface DeviceReach {
 const DEVICE_TOOLS = new Set([
   // Les outils de la voiture (croquis 157) : seulement pour un autoradio ou le téléphone de la personne (TurnPolicy.voiture,
   // llm/tool-policy.ts) ; ils passent alors par le téléphone du même propriétaire (llm/voiture-outils.ts).
-  "car_navigate", "car_trip_status", "car_find_nearby", "car_add_stop",
+  "car_navigate", "car_trip_status", "car_find_nearby", "car_add_stop", "car_note_symptom",
   "call_service", "get_state", "get_entities", "search_entities", "get_history", "get_statistics", "web_search",
   // Les sources publiques d'Igor (sources/outils.ts) : titres, cours, texte d'un article rendu par l'une d'elles ; rien dans la maison.
   "actualites", "bourse", "lire_article",

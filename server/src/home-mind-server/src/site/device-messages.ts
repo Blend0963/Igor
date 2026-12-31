@@ -48,6 +48,8 @@ export const ORDRES_MAX = 20;
 /** Les ordres dont on attend l'accusé en même temps (au-delà, `ordreSuivi` ne fait rien). */
 export const ACCUSES_MAX = 100;
 export const TITLE_MAX = 80;
+/** Un moment noté en voiture. */
+const MOMENT_MAX = 160;
 export const TEXT_MAX = 1000;
 const DAY = 86_400_000;
 const DEVICE_ID = /^[0-9a-f]{24}$/;
@@ -127,6 +129,9 @@ const orderSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("fermer_page"), value: none }).strict(),
   // La voiture (l'autoradio) : effacer ou relire les défauts. Ne part qu'aux rôles `vehicle`.
   z.object({ kind: z.literal("obd"), value: z.enum(["effacer", "relire"]) }).strict(),
+  // Un moment noté à la voix en voiture (croquis 245), montré par l'autoradio. Ne part que par `moment()`, aux
+  // autoradios du propriétaire ; pas dans ORDER_KINDS.
+  z.object({ kind: z.literal("moment"), value: z.string().refine((v) => Array.from(v).length <= MOMENT_MAX * 4).transform((v) => cleanText(v, MOMENT_MAX, false)).refine((v) => v.length > 0) }).strict(),
   z.object({ kind: z.literal("texte"), value: z.string().refine((v) => Array.from(v).length <= TEXT_MAX).transform((v) => cleanText(v, TEXT_MAX, true)).refine((v) => v.length > 0) }).strict(),
   // « Rentrer » (la montre) : le téléphone calcule le chemin de la maison et l'envoie à la montre.
   // Ne part que par `rentrer()`, aux téléphones `phone: "tout"` du propriétaire ; jamais par `order()`.
@@ -149,7 +154,7 @@ const orderSchema = z.discriminatedUnion("kind", [
 export type Order = z.infer<typeof orderSchema>;
 export const ORDER_KINDS = ["ecran", "luminosite", "accueil", "sonner", "ouvrir", "lien", "texte", "obd", "rentrer", "deezer", "destination"] as const;
 /** Les ordres que seul le site envoie lui-même, à une personne précise : jamais par `order()` ni par l'API. */
-export const ORDRES_PERSONNELS: ReadonlySet<string> = new Set(["rentrer", "deezer", "destination", "enceinte"]);
+export const ORDRES_PERSONNELS: ReadonlySet<string> = new Set(["rentrer", "deezer", "destination", "enceinte", "moment"]);
 /** Les ordres du PC : seulement aux appareils dont le rôle a `bureau`. */
 export const ORDRES_BUREAU: ReadonlySet<string> = new Set(["verrouiller", "concentration"]);
 /** Le mode de sonnerie qu'un téléphone dit de lui (`POST /site/app/etat`, champ `ringer`). */
@@ -625,6 +630,15 @@ export class DeviceMessages {
     if (!checked || checked.kind !== "deezer" || typeof owner !== "string" || !owner) return 0;
     const devices = this.active().filter((d) => !!d.owner && d.owner === owner && !!this.roleOf(d)?.vehicle && !!this.roleOf(d)?.device);
     if (devices.length) this.enqueue(devices, "ordre", { kind: "deezer", value: checked.value, ...(checked.texte ? { texte: checked.texte } : {}) });
+    return devices.length;
+  }
+
+  /** Un moment noté (llm/voiture-moment.ts), aux autoradios de cette personne ; leur nombre. */
+  moment(owner: string, texte: string): number {
+    const checked = parseOrder({ kind: "moment", value: texte });
+    if (!checked || checked.kind !== "moment" || !owner) return 0;
+    const devices = this.active().filter((d) => d.owner === owner && !!this.roleOf(d)?.vehicle && !!this.roleOf(d)?.device);
+    if (devices.length) this.enqueue(devices, "ordre", { kind: "moment", value: checked.value });
     return devices.length;
   }
 

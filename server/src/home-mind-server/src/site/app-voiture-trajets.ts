@@ -29,12 +29,15 @@ import { FileVue } from "./voiture-relais.js";
 import type { VoitureReglages } from "./app-voiture.js";
 import { faitPlein, pleinSchema, PLEIN_PAR_JOUR, PLEIN_PAR_MINUTE, type Plein } from "./voiture-plein.js";
 import { montantSchema, Pompe } from "./voiture-pompe.js";
-import { kilometres, litresEstimes, pleinsConnus, prixDuLitre } from "./voiture-carnet.js";
+import { correctionPleins, kilometres, litresEstimes, pleinsConnus, prixDuLitre } from "./voiture-carnet.js";
 import { CoutEnCours, coutSchema, paiementSchema } from "./voiture-peages.js";
-import { lireTrajetTelephone, TRAJETS_PAR_HEURE, type PrixLitre, type TrajetsVoiture } from "./voiture-trajets.js";
+import type { RelevesVoiture } from "./voiture-releves.js";
+import { lireTrajetTelephone, TRAJETS_PAR_HEURE, type PrixLitre, type TrajetsVoiture, remplace } from "./voiture-trajets.js";
 
 export interface TrajetsDeps {
   trajets?: TrajetsVoiture;
+  /** La correction de la consommation, et le relevé effacé avec son trajet. */
+  releves?: Pick<RelevesVoiture, "correction" | "effacer">;
   ha: Pick<HaGate, "call" | "states">;
   /** Le plein en cours, partagé entre le téléphone et l'autoradio. */
   pompe?: Pompe;
@@ -93,13 +96,15 @@ export function appVoitureTrajetsRoutes(router: Router, deps: TrajetsDeps): void
     return ok;
   };
 
-  /** Le prix du litre selon les pleins de la maison ; sans la maison, aucun (les péages restent). */
-  const prixLitre = async (): Promise<PrixLitre> => {
+  /** Le prix du litre et la correction des litres, selon la maison ; sans elle, aucun prix (les péages restent), et la dernière correction connue. */
+  const calcul = async (owner: string): Promise<[PrixLitre, number]> => {
+    const k = (pleins: number | null | undefined) => deps.releves?.correction(owner, pleins).valeur ?? 1;
     try {
       const r = deps.reglages?.();
-      const pleins = r?.carnet?.pleins ? pleinsConnus(await deps.ha.states(), r) : [];
-      return (a) => prixDuLitre(pleins, a);
-    } catch { return () => null; }
+      if (!r?.carnet) return [() => null, k(undefined)];
+      const states = await deps.ha.states(), pleins = r.carnet.pleins ? pleinsConnus(states, r) : [];
+      return [(a) => prixDuLitre(pleins, a), k(correctionPleins(states, r))];
+    } catch { return [() => null, k(undefined)]; }
   };
 
   const cout = deps.cout ?? new CoutEnCours(now);
@@ -120,7 +125,7 @@ export function appVoitureTrajetsRoutes(router: Router, deps: TrajetsDeps): void
     if (!deps.trajets) { refus(res, 503, "non réglé"); return; }
     if (!compte(`trajets-lire:${d.id}`, [[60, 60_000]])) { refus(res, 429, "too soon"); return; }
     res.setHeader("Cache-Control", "no-store");
-    res.json({ ok: true, mois: deps.trajets.depenses(d.owner, await prixLitre()) });
+    res.json({ ok: true, mois: deps.trajets.depenses(d.owner, ...(await calcul(d.owner))) });
   });
   router.post("/voiture/cout", (req: Signe, res: Response) => {
     const d = telephone(req, res);
@@ -135,7 +140,7 @@ export function appVoitureTrajetsRoutes(router: Router, deps: TrajetsDeps): void
     const d = lecteur(req, res);
     if (!d) return;
     if (!compte(`cout-lire:${d.id}`, [[20, 60_000]])) { refus(res, 429, "too soon"); return; }
-    const prix = await prixLitre();
+    const [prix] = await calcul(d.owner);
     res.setHeader("Cache-Control", "no-store");
     res.json({ ok: true, at: now(), trajet: cout.vue(d.owner), prixLitre: prix(now()) });
   });
@@ -160,7 +165,7 @@ export function appVoitureTrajetsRoutes(router: Router, deps: TrajetsDeps): void
     if (!q.success) { refus(res, 400, "requête refusée"); return; }
     if (!compte(`trajets-lire:${d.id}`, [[60, 60_000]])) { refus(res, 429, "too soon"); return; }
     res.setHeader("Cache-Control", "no-store");
-    res.json(deps.trajets.liste(d.owner, q.data.avant, q.data.n ?? 20, await prixLitre()));
+    res.json(deps.trajets.liste(d.owner, q.data.avant, q.data.n ?? 20, ...(await calcul(d.owner))));
   });
 
   router.get("/voiture/trajets/:id", async (req: Signe, res: Response) => {
@@ -168,7 +173,7 @@ export function appVoitureTrajetsRoutes(router: Router, deps: TrajetsDeps): void
     if (!d) return;
     if (!deps.trajets) { refus(res, 503, "non réglé"); return; }
     if (!compte(`trajets-lire:${d.id}`, [[60, 60_000]])) { refus(res, 429, "too soon"); return; }
-    const t = deps.trajets.detail(d.owner, String(req.params.id), await prixLitre());
+    const t = deps.trajets.detail(d.owner, String(req.params.id), ...(await calcul(d.owner)));
     if (!t) { refus(res, 404, "inconnu"); return; }
     res.setHeader("Cache-Control", "no-store");
     res.json({ trajet: t });
@@ -179,7 +184,10 @@ export function appVoitureTrajetsRoutes(router: Router, deps: TrajetsDeps): void
     if (!d) return;
     if (!deps.trajets) { refus(res, 503, "non réglé"); return; }
     if (!compte(`trajets-geste:${d.id}`, [[20, 60_000]])) { refus(res, 429, "too soon"); return; }
-    if (!deps.trajets.effacer(d.owner, String(req.params.id), req.query.paiements === "1")) { refus(res, 404, "inconnu"); return; }
+    const id = String(req.params.id), v = remplace(id) ? undefined : deps.trajets.voiture(d.owner, id);
+    if (!deps.trajets.effacer(d.owner, id, req.query.paiements === "1")) { refus(res, 404, "inconnu"); return; }
+    // Un trajet que le téléphone remplace laisse ses relevés à la part qui vient.
+    if (v) deps.releves?.effacer(d.owner, v.ids, v.debut, v.fin);
     log(`[voiture] ${d.id} : trajet effacé`);
     res.json({ ok: true });
   });

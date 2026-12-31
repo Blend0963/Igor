@@ -1,3 +1,15 @@
+## 0.139.0 — La voiture dans chaque trajet, sa santé, le dossier pour le garage
+
+À compléter par la mise à jour de l'application sur le téléphone et l'autoradio.
+
+- **Chaque trajet dit ce que la voiture a mesuré** : température d'eau, batterie au démarrage et en charge, turbo, ralenti, et les courbes seconde par seconde. Igor garde ces relevés deux ans, sans position ; effacer un trajet efface le sien.
+- **La santé de la voiture** : les mêmes mesures comparées d'un trajet à l'autre. Seule une vraie dérive est signalée ; avant dix trajets, rien n'est affirmé.
+- **Un code défaut est daté**, avec les mesures du moment quand il apparaît en roulant.
+- **« Igor, la voiture vibre en accélérant »** : le moment est noté, avec ses mesures, pour le garagiste.
+- **La consommation est corrigée partout** : la correction apprise de vos pleins ne servait que dans Home Assistant. Elle vaut maintenant pour les trajets, les dépenses, le résumé et l'autoradio. Elle demande `correction_conso` dans `voiture.json`, au bloc `carnet`.
+- **Étalonner sans attendre un plein** : la moyenne lue sur la voiture à la fin d'un trajet suffit, jusqu'à ce qu'un plein donne mieux.
+- **Correction** : un trajet repris après une pause ne reste plus en double dans la liste, avec ses péages comptés deux fois ; il retrouve ses litres et sa note de conduite. Un trajet effacé ne revient plus quand l'autoradio redémarre.
+
 ## 0.138.0 — Péages et carburant comptés dans chaque trajet
 
 À compléter par la mise à jour de l'application sur le téléphone et l'autoradio.
