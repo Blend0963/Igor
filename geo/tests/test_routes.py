@@ -360,3 +360,54 @@ def test_here_check_is_for_full_rights(data_dir):
         finally:
             await c.close()
     run(go())
+
+
+def _toll_body(length):
+    return {"routes": [{"sections": [{"summary": {"length": length}, "tolls": [
+        {"tollSystem": "X", "fares": [{"price": {"type": "value", "currency": "EUR", "value": 6.3}}],
+         "tollCollectionLocations": [{"name": "Belle-Rive", "location": {"lat": 46.2, "lng": 2.0}}]}]}]}]}
+
+
+# 111 km plein nord, un point tous les 1,1 km.
+DRIVEN = [[46.0 + i / 100, 2.0] for i in range(101)]
+
+
+def test_toll_trace_prices_the_road_really_driven(data_dir):
+    http = FakeHttp([("router.hereapi.com", (200, _toll_body(112_000)))])
+    g = geo_with(data_dir, http, here_key="HK")
+
+    async def go():
+        c = await client_for(g)
+        try:
+            st, b = await call(c, "toll_trace", {"points": DRIVEN})
+            assert st == 200
+            assert b == {"enabled": True, "ok": True, "eur": 6.3, "gares": [{"eur": 6.3, "lat": 46.2, "lon": 2.0, "nom": "Belle-Rive"}]}
+            asked = http.asked("router.hereapi.com")[0]
+            params = next(x for x in asked if isinstance(x, (list, tuple)) and x and isinstance(x[0], (list, tuple)))
+            vias = [v for k, v in params if k == "via"]
+            assert len(vias) >= 10 and all(v.endswith(";course=0!passThrough=true") for v in vias)
+            # trop court pour un péage : aucune requête
+            st, b = await call(c, "toll_trace", {"points": [[46.0, 2.0], [46.001, 2.0]]})
+            assert b["eur"] == 0 and len(http.asked("router.hereapi.com")) == 1
+            for bad in ([[46.0, 2.0]], [[96.0, 2.0], [46.0, 2.0]], [[46.0, 2.0]] * 401):
+                assert (await call(c, "toll_trace", {"points": bad}))[0] == 400
+        finally:
+            await c.close()
+    run(go())
+
+
+def test_toll_trace_never_gives_the_price_of_another_road(data_dir):
+    for http, env, want in (
+        (FakeHttp([("router.hereapi.com", (200, _toll_body(150_000)))]), {"here_key": "HK"}, {"enabled": True, "ok": False, "error": "chemin différent"}),
+        (FakeHttp([("router.hereapi.com", (400, {}))]), {"here_key": "HK"}, {"enabled": True, "ok": False, "error": "prix indisponible"}),
+        (FakeHttp(), {}, {"enabled": False, "ok": False}),
+    ):
+        g = geo_with(data_dir, http, **env)
+
+        async def go():
+            c = await client_for(g)
+            try:
+                assert (await call(c, "toll_trace", {"points": DRIVEN}))[1] == want
+            finally:
+                await c.close()
+        run(go())

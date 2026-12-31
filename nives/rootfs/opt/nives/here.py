@@ -159,6 +159,37 @@ def shape_points(coords: list[list[float]], most: int = 20, skip_m: float = 2000
     return out
 
 
+def driven_params(key: str, coords: list[list[float]], course: bool = True) -> list[tuple[str, str]]:
+    """The query for the tolls of a line really driven ([[lon, lat], …]): each
+    « pass through » point says which way the car was going (`course`), else a
+    GPS point nearer the other carriageway would send HERE's route round."""
+    via = shape_points(coords)
+    params = route_params(key, (coords[0][1], coords[0][0]), (coords[-1][1], coords[-1][0]), via)
+    if not course:
+        return params
+    at = {(c[1], c[0]): i for i, c in enumerate(coords)}
+    out, k = [], 0
+    for name, value in params:
+        if name == "via":
+            i = at[via[k]]
+            k += 1
+            here, ahead = coords[i], next((c for c in coords[i + 1:] if _dist(coords[i], c) >= 30), None)
+            if ahead:
+                kx = math.cos(math.radians(here[1]))
+                deg = round(math.degrees(math.atan2((ahead[0] - here[0]) * kx, ahead[1] - here[1]))) % 360
+                value = value.replace("!", f";course={deg}!", 1)
+        out.append((name, value))
+    return out
+
+
+def route_length(body: Any) -> float | None:
+    """The length (m) of HERE's first route, None if it cannot be read."""
+    try:
+        return float(sum(s["summary"]["length"] for s in body["routes"][0]["sections"]))
+    except (KeyError, IndexError, TypeError, ValueError):
+        return None
+
+
 def _price(fare: dict) -> float | None:
     p = (fare or {}).get("price") or {}
     try:

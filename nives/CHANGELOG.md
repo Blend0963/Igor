@@ -1,3 +1,12 @@
+## 0.138.0 — Péages et carburant comptés dans chaque trajet
+
+À compléter par la mise à jour de l'application sur le téléphone et l'autoradio.
+
+- **Chaque trajet a son prix** : les péages passés, un par un, et le carburant au prix de votre dernier plein. Rien à saisir ni à exporter.
+- **Avec ou sans guidage** : Igor demande à HERE les péages de la route réellement prise. Si HERE propose un autre chemin que le vôtre, aucun prix n'est affiché plutôt qu'un faux.
+- **Le montant payé remplace l'estimation** quand l'application de votre badge l'annonce par une notification sur le téléphone. Un même péage ne compte jamais deux fois.
+- **Les dépenses par mois**, péages et carburant, sont prêtes pour la page « Dépenses de route » du téléphone.
+
 ## 0.137.0 — Le plein proposé à la station
 
 À compléter par la mise à jour de l'application sur le téléphone et l'autoradio.

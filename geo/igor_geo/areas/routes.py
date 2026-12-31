@@ -55,6 +55,16 @@ ROUTE_SCHEMA = vol.Schema(
     }
 )
 
+# Le chemin réellement roulé ([lat, lon], du départ à maintenant) : ses péages (croquis 244).
+TOLL_TRACE_SCHEMA = vol.Schema({
+    vol.Required("points"): vol.All(cv.ensure_list, vol.Length(min=2, max=400),
+                                    [vol.ExactSequence([vol.All(vol.Coerce(float), vol.Range(min=-85, max=85)),
+                                                        vol.All(vol.Coerce(float), vol.Range(min=-180, max=180))])]),
+})
+# Plus long que le chemin roulé de tant : HERE a fait un détour, ses péages ne sont pas ceux du trajet.
+TOLL_TRACE_DETOUR = 1.12
+TOLL_TRACE_MARGE_M = 3000
+
 HERE_POINT_SCHEMA = vol.Schema(
     {
         vol.Required("latitude"): vol.All(vol.Coerce(float), vol.Range(min=-90, max=90)),
@@ -372,6 +382,29 @@ async def here_check(geo, data):
         else:
             out[name] = {"status": status, "ok": status == 200 and body is not None}
     return {"enabled": True, "services": out, "today": geo.here_count()}
+
+
+@REGISTRY.call("toll_trace", TOLL_TRACE_SCHEMA)
+async def toll_trace(geo, data):
+    """Les péages passés sur un chemin roulé, avec ou sans guidage : {"enabled", "ok", "eur", "gares"}. Une requête HERE
+    (deux si le sens de marche est refusé), comptée dans le plafond ; rien n'est gardé ni écrit au journal."""
+    hk = key(geo, "here_key")
+    if not hk:
+        return {"enabled": False, "ok": False}
+    coords = [[float(p[1]), float(p[0])] for p in data["points"]]
+    long_m = sum(HE._dist(a, b) for a, b in zip(coords, coords[1:]))
+    if long_m < 1000:
+        return {"enabled": True, "ok": True, "eur": 0.0, "gares": []}
+    status, body = await geo.here_get("tolls", HE.ROUTES_URL, HE.driven_params(hk, coords))
+    if status == 400:
+        status, body = await geo.here_get("tolls", HE.ROUTES_URL, HE.driven_params(hk, coords, course=False))
+    t = HE.toll_cost(body) if status == 200 else None
+    if t is None:
+        return {"enabled": True, "ok": False, "error": "prix indisponible"}
+    m = HE.route_length(body)
+    if m is None or m > long_m * TOLL_TRACE_DETOUR + TOLL_TRACE_MARGE_M:
+        return {"enabled": True, "ok": False, "error": "chemin différent"}
+    return {"enabled": True, "ok": True, "eur": t["eur"], "gares": HE.toll_gares(body)}
 
 
 @REGISTRY.call("route_weather", ROUTE_WEATHER_SCHEMA)

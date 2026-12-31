@@ -109,6 +109,23 @@ function trajet(value: unknown): DernierTrajet | null {
   return Object.values(t).some((v) => v !== null) ? t : null;
 }
 
+/** Les pleins que la maison connaît (tous ceux qu'elle garde). */
+export function pleinsConnus(states: SiteState[], r: VoitureReglages): Plein[] {
+  const l = lire(new Map(states.map((s) => [s.entity_id, s])), r.carnet?.pleins, "pleins");
+  return Array.isArray(l) ? l.flatMap((p) => plein(p) ?? []) : [];
+}
+
+/** Le prix du litre au dernier plein d'avant cette heure, sinon au plus ancien connu ; null : aucun prix plausible. */
+export function prixDuLitre(pleins: Plein[], a: number): number | null {
+  const l = pleins.flatMap((p) => {
+    const prix = p.eur !== null && p.litres ? p.eur / p.litres : NaN;
+    return p.date && prix >= 0.5 && prix <= 4 ? [{ date: p.date, prix }] : [];
+  }).sort((x, y) => (x.date < y.date ? -1 : 1));
+  const jour = new Date(a).toISOString().slice(0, 10);
+  const p = l.filter((x) => x.date <= jour).pop() ?? l[0];
+  return p ? Math.round(p.prix * 1000) / 1000 : null;
+}
+
 /** Les litres qu'il faudrait pour remplir : brûlés depuis le dernier plein, corrigés ; 0 juste après un plein ; null : inconnu ou invraisemblable. */
 export function litresEstimes(states: SiteState[], r: VoitureReglages): number | null {
   const c = r.carnet;

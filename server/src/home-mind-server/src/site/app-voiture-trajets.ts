@@ -6,6 +6,10 @@
  *   GET    /voiture/trajets?avant=&n=   → {trajets, suite}       (téléphone ou autoradio de la personne)
  *   GET    /voiture/trajets/:id   → {trajet: {…, points ≤ 300}}  (idem ; 404 inconnu ou d'un autre)
  *   DELETE /voiture/trajets/:id   → {ok: true}                    (téléphone seulement)
+ *   GET    /voiture/depenses      → {mois: [{mois, peagesEur, carburantEur}]}  (téléphone ou autoradio ; croquis 244)
+ *   POST   /voiture/peages        {v: 1, id: 32 hex, eur, a, nom?} : un péage payé au badge → {ok, deja} (téléphone seulement)
+ *   POST   /voiture/cout          {v: 1, debut, peages} : les péages du trajet en cours (téléphone seulement)
+ *   GET    /voiture/cout          → {trajet: {debut, peages} | null, prixLitre}  (téléphone ou autoradio)
  *   GET    /voiture/pompe         → {plein, km, litres, montant, note}  (idem ; croquis 242)
  *   POST   /voiture/pompe         {v: 1, eur} : le montant payé, pour l'autoradio (téléphone seulement)
  *   POST   /voiture/plein         {v: 1, id: 32 hex, litres, prix_litre?, km} → {ok, deja} (téléphone seulement)
@@ -25,14 +29,17 @@ import { FileVue } from "./voiture-relais.js";
 import type { VoitureReglages } from "./app-voiture.js";
 import { faitPlein, pleinSchema, PLEIN_PAR_JOUR, PLEIN_PAR_MINUTE, type Plein } from "./voiture-plein.js";
 import { montantSchema, Pompe } from "./voiture-pompe.js";
-import { kilometres, litresEstimes } from "./voiture-carnet.js";
-import { lireTrajetTelephone, TRAJETS_PAR_HEURE, type TrajetsVoiture } from "./voiture-trajets.js";
+import { kilometres, litresEstimes, pleinsConnus, prixDuLitre } from "./voiture-carnet.js";
+import { CoutEnCours, coutSchema, paiementSchema } from "./voiture-peages.js";
+import { lireTrajetTelephone, TRAJETS_PAR_HEURE, type PrixLitre, type TrajetsVoiture } from "./voiture-trajets.js";
 
 export interface TrajetsDeps {
   trajets?: TrajetsVoiture;
   ha: Pick<HaGate, "call" | "states">;
   /** Le plein en cours, partagé entre le téléphone et l'autoradio. */
   pompe?: Pompe;
+  /** Les péages du trajet en cours. */
+  cout?: CoutEnCours;
   reglages?: () => VoitureReglages | undefined;
   dossier?: string;
   now?: () => number;
@@ -86,6 +93,53 @@ export function appVoitureTrajetsRoutes(router: Router, deps: TrajetsDeps): void
     return ok;
   };
 
+  /** Le prix du litre selon les pleins de la maison ; sans la maison, aucun (les péages restent). */
+  const prixLitre = async (): Promise<PrixLitre> => {
+    try {
+      const r = deps.reglages?.();
+      const pleins = r?.carnet?.pleins ? pleinsConnus(await deps.ha.states(), r) : [];
+      return (a) => prixDuLitre(pleins, a);
+    } catch { return () => null; }
+  };
+
+  const cout = deps.cout ?? new CoutEnCours(now);
+  router.post("/voiture/peages", (req: Signe, res: Response) => {
+    const d = telephone(req, res);
+    if (!d) return;
+    if (!deps.trajets) { refus(res, 503, "non réglé"); return; }
+    const p = paiementSchema.safeParse(deps.bodyOf(req));
+    if (!p.success) { refus(res, 400, "requête refusée"); return; }
+    if (!compte(`peages:${d.id}`, [[TRAJETS_PAR_HEURE, 3_600_000]])) { refus(res, 429, "too soon"); return; }
+    const r = deps.trajets.ajouterPaiement(d.owner, p.data);
+    if (r === "ok") log(`[voiture] ${d.id} : péage payé rangé`);
+    res.json({ ok: true, deja: r === "deja" });
+  });
+  router.get("/voiture/depenses", async (req: Signe, res: Response) => {
+    const d = lecteur(req, res);
+    if (!d) return;
+    if (!deps.trajets) { refus(res, 503, "non réglé"); return; }
+    if (!compte(`trajets-lire:${d.id}`, [[60, 60_000]])) { refus(res, 429, "too soon"); return; }
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ ok: true, mois: deps.trajets.depenses(d.owner, await prixLitre()) });
+  });
+  router.post("/voiture/cout", (req: Signe, res: Response) => {
+    const d = telephone(req, res);
+    if (!d) return;
+    const c = coutSchema.safeParse(deps.bodyOf(req));
+    if (!c.success) { refus(res, 400, "requête refusée"); return; }
+    if (!compte(`cout:${d.id}`, [[20, 60_000]])) { refus(res, 429, "too soon"); return; }
+    cout.recoit(d.owner, c.data);
+    res.json({ ok: true });
+  });
+  router.get("/voiture/cout", async (req: Signe, res: Response) => {
+    const d = lecteur(req, res);
+    if (!d) return;
+    if (!compte(`cout-lire:${d.id}`, [[20, 60_000]])) { refus(res, 429, "too soon"); return; }
+    const prix = await prixLitre();
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ ok: true, at: now(), trajet: cout.vue(d.owner), prixLitre: prix(now()) });
+  });
+
   router.post("/voiture/trajets", (req: Signe, res: Response) => {
     const d = telephone(req, res);
     if (!d) return;
@@ -98,7 +152,7 @@ export function appVoitureTrajetsRoutes(router: Router, deps: TrajetsDeps): void
     res.json({ ok: true, deja: r === "deja" });
   });
 
-  router.get("/voiture/trajets", (req: Signe, res: Response) => {
+  router.get("/voiture/trajets", async (req: Signe, res: Response) => {
     const d = lecteur(req, res);
     if (!d) return;
     if (!deps.trajets) { refus(res, 503, "non réglé"); return; }
@@ -106,15 +160,15 @@ export function appVoitureTrajetsRoutes(router: Router, deps: TrajetsDeps): void
     if (!q.success) { refus(res, 400, "requête refusée"); return; }
     if (!compte(`trajets-lire:${d.id}`, [[60, 60_000]])) { refus(res, 429, "too soon"); return; }
     res.setHeader("Cache-Control", "no-store");
-    res.json(deps.trajets.liste(d.owner, q.data.avant, q.data.n ?? 20));
+    res.json(deps.trajets.liste(d.owner, q.data.avant, q.data.n ?? 20, await prixLitre()));
   });
 
-  router.get("/voiture/trajets/:id", (req: Signe, res: Response) => {
+  router.get("/voiture/trajets/:id", async (req: Signe, res: Response) => {
     const d = lecteur(req, res);
     if (!d) return;
     if (!deps.trajets) { refus(res, 503, "non réglé"); return; }
     if (!compte(`trajets-lire:${d.id}`, [[60, 60_000]])) { refus(res, 429, "too soon"); return; }
-    const t = deps.trajets.detail(d.owner, String(req.params.id));
+    const t = deps.trajets.detail(d.owner, String(req.params.id), await prixLitre());
     if (!t) { refus(res, 404, "inconnu"); return; }
     res.setHeader("Cache-Control", "no-store");
     res.json({ trajet: t });
