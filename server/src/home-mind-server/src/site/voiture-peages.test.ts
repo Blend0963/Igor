@@ -34,6 +34,22 @@ describe("reunis", () => {
   });
 });
 
+describe("une notification tardive et un autre prix", () => {
+  const trajet = { debut: T0, fin: T0 + 2 * H, estimes: [g(12.4, T0 + 30 * MIN)] };
+  it("après 45 min, un écart de prix ne fait pas deux péages", () => {
+    const r = reunis([trajet], [p(13, T0 + 5 * H)]);
+    expect(r.seuls).toEqual([]);
+    expect(r.peages[0]).toEqual([{ nom: "Val-Songe", eur: 13, a: T0 + 30 * MIN, paye: true }]);
+  });
+  it("le prix exact passe avant le prix voisin", () => {
+    const r = reunis([{ ...trajet, estimes: [g(12.4, T0 + 30 * MIN), g(13, T0 + 10 * MIN, "Belle-Rive")] }], [p(13, T0 + 5 * H)]);
+    expect(r.peages[0].map((x) => x.paye)).toEqual([false, true]);
+  });
+  it("dit à quel trajet va chaque paiement", () => {
+    expect(reunis([trajet], [p(12.4, T0 + 31 * MIN, "x"), p(2.3, T0 + 60 * MIN, "y"), p(4.8, T0 + 90 * H, "z")]).places).toEqual([["x", "y"]]);
+  });
+});
+
 describe("le prix du litre", () => {
   it("celui du dernier plein d'avant le trajet, sinon le plus ancien connu", () => {
     const pl = [{ date: "2026-11-20", litres: 40, eur: 68 }, { date: "2026-11-02", litres: 50, eur: 80 }, { date: null, litres: 1, eur: 9 }];
@@ -78,6 +94,20 @@ describe("les routes", () => {
     expect(d.mois).toEqual([{ mois: "2026-11", peagesEur: 21, carburantEur: 16 }]);
     expect(await (await autre("GET", "/voiture/depenses")).json()).toEqual({ ok: true, mois: [] });
     expect(lines.join("\n")).not.toMatch(/6[.,]3|12[.,]4|Belle-Rive/);
+  });
+  it("effacer pour de bon emporte ses sommes payées ; reprendre un trajet les laisse", async () => {
+    const { tel } = await banc();
+    const peages = [{ eur: 12.4, a: T0 + 30 * MIN }];
+    const mois = async () => ((await (await tel("GET", "/voiture/depenses")).json()) as { mois: Array<{ peagesEur: number }> }).mois.map((m) => m.peagesEur);
+    await tel("POST", "/voiture/trajets", part(1, T0, { peagesEur: 12.4, peages }));
+    await tel("POST", "/voiture/peages", { v: 1, id: "a".repeat(32), eur: 12.4, a: T0 + 31 * MIN });
+    await tel("POST", "/voiture/peages", { v: 1, id: "b".repeat(32), eur: 3, a: T0 + 10 * 24 * H });
+    await tel("DELETE", `/voiture/trajets/t-${uuid(1)}`);
+    expect(await mois()).toEqual([15.4]);
+    await tel("POST", "/voiture/trajets", part(2, T0, { peagesEur: 12.4, peages }));
+    expect(await mois()).toEqual([15.4]);
+    expect((await tel("DELETE", `/voiture/trajets/t-${uuid(2)}?paiements=1`)).status).toBe(200);
+    expect(await mois()).toEqual([3]);
   });
   it("une ancienne part sans détail garde son total", async () => {
     const { tel } = await banc();

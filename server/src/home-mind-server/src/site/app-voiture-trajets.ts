@@ -5,7 +5,7 @@
  *   POST   /voiture/trajets       la part du téléphone (rôle `phone: "tout"`, avec propriétaire) → {ok, deja}
  *   GET    /voiture/trajets?avant=&n=   → {trajets, suite}       (téléphone ou autoradio de la personne)
  *   GET    /voiture/trajets/:id   → {trajet: {…, points ≤ 300}}  (idem ; 404 inconnu ou d'un autre)
- *   DELETE /voiture/trajets/:id   → {ok: true}                    (téléphone seulement)
+ *   DELETE /voiture/trajets/:id   → {ok: true}                    (téléphone seulement ; ?paiements=1 : ses péages payés aussi)
  *   GET    /voiture/depenses      → {mois: [{mois, peagesEur, carburantEur}]}  (téléphone ou autoradio ; croquis 244)
  *   POST   /voiture/peages        {v: 1, id: 32 hex, eur, a, nom?} : un péage payé au badge → {ok, deja} (téléphone seulement)
  *   POST   /voiture/cout          {v: 1, debut, peages} : les péages du trajet en cours (téléphone seulement)
@@ -179,7 +179,7 @@ export function appVoitureTrajetsRoutes(router: Router, deps: TrajetsDeps): void
     if (!d) return;
     if (!deps.trajets) { refus(res, 503, "non réglé"); return; }
     if (!compte(`trajets-geste:${d.id}`, [[20, 60_000]])) { refus(res, 429, "too soon"); return; }
-    if (!deps.trajets.effacer(d.owner, String(req.params.id))) { refus(res, 404, "inconnu"); return; }
+    if (!deps.trajets.effacer(d.owner, String(req.params.id), req.query.paiements === "1")) { refus(res, 404, "inconnu"); return; }
     log(`[voiture] ${d.id} : trajet effacé`);
     res.json({ ok: true });
   });

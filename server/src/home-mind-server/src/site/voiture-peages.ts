@@ -33,31 +33,36 @@ const centimes = (x: number) => Math.round(x * 100) / 100;
 /**
  * Les péages de chaque trajet, une fois les paiements placés, et les paiements d'aucun trajet. Un paiement sert une
  * fois : d'abord à la gare la plus proche dans le temps au prix voisin, puis (notification tardive) à la gare du même
- * prix, enfin au trajet pendant lequel il tombe, comme une gare que l'estimation n'avait pas vue.
+ * prix, à défaut d'un prix voisin (HERE donne le tarif le moins cher), enfin au trajet pendant lequel il tombe, comme une gare que l'estimation n'avait pas vue.
  */
-export function reunis(trajets: TrajetAPayer[], paiements: Paiement[]): { peages: Peage[][]; seuls: Paiement[] } {
+export function reunis(trajets: TrajetAPayer[], paiements: Paiement[]): { peages: Peage[][]; seuls: Paiement[]; places: string[][] } {
+  const places: string[][] = trajets.map(() => []);
   const peages = trajets.map((t) => t.estimes.map((p) => ({ ...p })));
   let reste = [...paiements].sort((a, b) => a.a - b.a);
   const passe = (convient: (p: Paiement, g: Peage) => boolean) => {
     reste = reste.filter((p) => {
-      let mieux: Peage | undefined;
-      for (const l of peages) for (const g of l) if (!g.paye && convient(p, g) && (!mieux || Math.abs(p.a - g.a) < Math.abs(p.a - mieux.a))) mieux = g;
+      let mieux: Peage | undefined, ou = -1;
+      peages.forEach((l, i) => { for (const g of l) if (!g.paye && convient(p, g) && (!mieux || Math.abs(p.a - g.a) < Math.abs(p.a - mieux.a))) { mieux = g; ou = i; } });
       if (!mieux) return true;
       Object.assign(mieux, { eur: p.eur, paye: true, nom: mieux.nom ?? p.nom });
+      places[ou].push(p.id);
       return false;
     });
   };
   const retard = (p: Paiement, g: Peage) => p.a - g.a;
-  passe((p, g) => retard(p, g) >= -AVANCE_MS && retard(p, g) <= PROCHE_MS && Math.abs(p.eur - g.eur) <= Math.max(1, g.eur * 0.4));
+  const voisin = (p: Paiement, g: Peage) => Math.abs(p.eur - g.eur) <= Math.max(1, g.eur * 0.4);
+  passe((p, g) => retard(p, g) >= -AVANCE_MS && retard(p, g) <= PROCHE_MS && voisin(p, g));
   passe((p, g) => retard(p, g) >= -AVANCE_MS && retard(p, g) <= TARD_MS && Math.abs(p.eur - g.eur) <= Math.max(0.05, g.eur * 0.03));
+  passe((p, g) => retard(p, g) >= -AVANCE_MS && retard(p, g) <= TARD_MS && voisin(p, g));
   reste = reste.filter((p) => {
     const i = trajets.findIndex((t) => p.a >= t.debut - AVANCE_MS && p.a <= t.fin + AVANCE_MS);
     if (i < 0) return true;
     peages[i].push({ nom: p.nom, eur: p.eur, a: p.a, paye: true });
     peages[i].sort((a, b) => a.a - b.a);
+    places[i].push(p.id);
     return false;
   });
-  return { peages, seuls: reste };
+  return { peages, seuls: reste, places };
 }
 
 export const total = (l: Array<{ eur: number }>): number => centimes(l.reduce((s, p) => s + p.eur, 0));

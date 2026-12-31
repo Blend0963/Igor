@@ -4,7 +4,8 @@
 
 - **Chaque trajet a son prix** : les péages passés, un par un, et le carburant au prix de votre dernier plein. Rien à saisir ni à exporter.
 - **Avec ou sans guidage** : Igor demande à HERE les péages de la route réellement prise. Si HERE propose un autre chemin que le vôtre, aucun prix n'est affiché plutôt qu'un faux.
-- **Le montant payé remplace l'estimation** quand l'application de votre badge l'annonce par une notification sur le téléphone. Un même péage ne compte jamais deux fois.
+- **Vie privée** : pour connaître ces prix, le chemin roulé sur voie rapide part à HERE, sans le premier kilomètre ni l'arrivée. Aucun nom ni appareil n'y est joint.
+- **Le montant payé remplace l'estimation** quand l'application de votre badge l'annonce par une notification sur le téléphone. Une annonce tardive retrouve son péage, sans le compter deux fois. Effacer un trajet efface aussi ses péages.
 - **Les dépenses par mois**, péages et carburant, sont prêtes pour la page « Dépenses de route » du téléphone.
 
 ## 0.137.0 — Le plein proposé à la station

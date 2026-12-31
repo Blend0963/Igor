@@ -200,14 +200,14 @@ export class TrajetsVoiture {
   }
 
   /** Tous les trajets de la personne, du plus récent, paiements placés, et les paiements d'aucun trajet. */
-  private tous(owner: string, prix?: PrixLitre): { trajets: TrajetListe[]; seuls: Paiement[] } {
+  private tous(owner: string, prix?: PrixLitre): { trajets: TrajetListe[]; seuls: Paiement[]; places: string[][] } {
     const lignes = this.db.prepare("SELECT owner, source, id, debut, fin, donnees, lien FROM parts WHERE owner = ? ORDER BY debut DESC").all(owner) as Ligne[];
     const liees = new Map<string, Ligne[]>();
     for (const l of lignes) if (l.lien !== null) liees.set(l.lien, [l, ...(liees.get(l.lien) ?? [])]);
     const trajets = lignes.filter((l) => l.source === "tel" || l.lien === null).map((l) => this.vers(l, l.source === "tel" ? liees.get(l.id) ?? [] : []));
     const paiements = this.db.prepare("SELECT id, eur, a, nom FROM paiements WHERE owner = ?").all(owner) as Paiement[];
-    const { peages, seuls } = reunis(trajets.map((t) => ({ debut: t.debut, fin: t.fin, estimes: t.peages })), paiements);
-    return { seuls, trajets: trajets.map((t, i) => avecPrix(t, peages[i], prix)) };
+    const { peages, seuls, places } = reunis(trajets.map((t) => ({ debut: t.debut, fin: t.fin, estimes: t.peages })), paiements);
+    return { seuls, places, trajets: trajets.map((t, i) => avecPrix(t, peages[i], prix)) };
   }
 
   /** Les trajets de la personne, du plus récent, commencés avant `avant` ; `suite` pour la page suivante. */
@@ -250,10 +250,19 @@ export class TrajetsVoiture {
     return { ...t, points: echantillon(points, TRACE_RENDUE) };
   }
 
-  /** Efface un trajet (et les parts de l'autoradio qui lui sont rattachées). */
-  effacer(owner: string, id: string): boolean {
+  /**
+   * Efface un trajet (et les parts de l'autoradio qui lui sont rattachées). `paiements` : ses sommes payées aussi (effacé
+   * par la personne) ; sans lui, elles restent, pour la part qui le remplace (un trajet repris).
+   */
+  effacer(owner: string, id: string, paiements = false): boolean {
     const l = this.ligne(owner, id);
     if (!l) return false;
+    if (paiements) {
+      const { trajets, places } = this.tous(owner);
+      const i = trajets.findIndex((t) => t.id === `${l.source === "tel" ? "t" : "v"}-${l.id}`);
+      const ote = this.db.prepare("DELETE FROM paiements WHERE owner = ? AND id = ?");
+      for (const p of places[i] ?? []) ote.run(owner, p);
+    }
     this.db.prepare("DELETE FROM parts WHERE owner = ? AND source = ? AND id = ?").run(owner, l.source, l.id);
     if (l.source === "tel") this.db.prepare("DELETE FROM parts WHERE owner = ? AND source = 'auto' AND lien = ?").run(owner, l.id);
     return true;
