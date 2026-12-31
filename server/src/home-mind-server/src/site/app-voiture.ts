@@ -45,6 +45,7 @@ import { TrajetsVoiture } from "./voiture-trajets.js";
 import type { Role } from "./roles.js";
 import { EVENEMENT_VOITURE, FileVue, lecteurReglages, relaisEvenement, relaisWebhook, WEBHOOK_ID } from "./voiture-relais.js";
 import { lireCarnet } from "./voiture-carnet.js";
+import type { Pompe } from "./voiture-pompe.js";
 import { PLEIN_PAR_JOUR, PLEIN_PAR_MINUTE, faitPlein, pleinSchema, type Plein } from "./voiture-plein.js";
 import { KILOMETRAGE_PAR_JOUR, KILOMETRAGE_PAR_MINUTE, kilometrageSchema, recaleKilometrage } from "./voiture-kilometrage.js";
 import { meteoVoiture, type MeteoVoiture } from "./voiture-meteo.js";
@@ -77,6 +78,9 @@ export interface VoitureReglages {
     echeances: Array<{ nom: string; reste_km: string | null; reste_jours: string | null }>;
     carburant_mois?: string;
     pleins?: string;
+    /** Les litres brûlés depuis le dernier plein, et leur correction apprise : l'estimation du plein suivant (croquis 242). */
+    litres_depuis_plein?: string;
+    correction_conso?: string;
     dernier_trajet?: string;
   };
   vehicule?: VoitureVehicule;
@@ -90,6 +94,8 @@ export interface VoitureDeps {
   webhook?: (body: unknown) => Promise<boolean>;
   /** Pourquoi le dernier envoi au webhook a échoué (« HTTP 404 », « injoignable », « délai dépassé »), pour le journal. */
   webhookPanne?: () => string | undefined;
+  /** Le plein en cours, partagé avec le téléphone (site/voiture-pompe.ts). */
+  pompe?: Pick<Pompe, "noter" | "dejaDuTelephone">;
   /** voiture.json, relu s'il change. */
   reglages?: () => VoitureReglages | undefined;
   /** Où garder les identifiants déjà traités (voiture-file.json). */
@@ -370,6 +376,12 @@ export function appVoitureRoutes(router: Router, deps: VoitureDeps): void {
         return;
       }
       if (kind === "plein") {
+        if (deps.pompe?.dejaDuTelephone(d.owner, forme.data as Plein)) {
+          vue.note(id);
+          log(`[voiture] ${d.id} : plein déjà enregistré depuis le téléphone`);
+          res.json({ ok: true, deja: true });
+          return;
+        }
         const r = await faitPlein(deps.ha, deps.reglages?.(), forme.data as Plein);
         if (!r.ok) {
           panne(`plein:${r.status}:${r.cause}`, d, `file (plein) ${r.status} « ${r.error} » : ${r.cause}`);
@@ -378,6 +390,7 @@ export function appVoitureRoutes(router: Router, deps: VoitureDeps): void {
         }
         vue.note(id);
         note(`plein-jour:${d.id}`);
+        deps.pompe?.noter(d.owner, forme.data as Plein, false);
         log(`[voiture] ${d.id} : plein enregistré`);
         res.json({ ok: true, deja: false });
         return;
