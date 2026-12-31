@@ -92,6 +92,7 @@ check("pause : le bouton change tout de suite, un seul ordre", JSON.stringify(mA
 n = S.appels.length;
 for (const nom of ["Précédent", "Suivant", "Ajouter aux favoris"]) { await page.locator('.cmd .b[aria-label="' + nom + '"]').click(); await page.waitForTimeout(150); }
 check("précédent, suivant, favori", mAgir(n).map((d) => d.geste).join() === "precedent,suivant,favori", mAgir(n));
+check("favori ajouté : le cœur est plein, et ne se touche plus", await page.locator('.cmd .b.aime[aria-label="Dans les favoris"]').isDisabled() && await page.locator(".cmd .aime .ic").evaluate((e) => getComputedStyle(e).fill !== "none" && getComputedStyle(e.parentNode).opacity === "1"));
 n = S.appels.length;
 const viser = async (nom, part) => { const b = await page.locator('.vol .cur[aria-label="' + nom + '"]').boundingBox(); await page.mouse.click(b.x + b.width * part, b.y + b.height / 2); await page.waitForTimeout(250); };
 await viser("Musique", .5); await viser("Télé", .25); await viser("Igor", .75);

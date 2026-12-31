@@ -25,7 +25,7 @@
 #           rapide-tunnel : la question avant de couper le tunnel ; rapide-hors-tunnel : les réglages pendant la pause ;
 #           rapide-whonix : le détail de la passerelle ; barre-whonix-attente, -recale, -bloquee, -arret : son témoin.
 #           rapide-ecrans, rapide-ecrans-trois, rapide-ecrans-essai (la question), rapide-son : ces pages des réglages.
-#           barre-son-fort, barre-son-zero : le volume dans la barre ; barre-cable, rapide-cable : le câble relié ; rapide-eveil : la tasse.
+#           barre-son-fort, barre-son-zero : le volume dans la barre ; barre-cable, rapide-cable : le câble relié ; rapide-wifi-long, rapide-bluetooth-long : un nom de 32 caractères ; rapide-eveil : la tasse.
 #           barre-musique, barre-musique-longue : la pastille de la musique ; musique : la surface qui en naît.
 #           autorisation-doigt, -doigt-rate, -passe, -passe-rate, -usb, -commande : l'encart « empreinte ou mot de passe ».
 # IGOR_BANC_FOND=ffffff change la couleur derrière la surcouche (une page blanche : tout doit rester lisible).
@@ -35,7 +35,7 @@ ici="$(cd "$(dirname "$0")" && pwd)"
 surcouche="$(dirname "$ici")"
 
 if [ "${1:-}" = "tout" ]; then
-    for p in barre barre-son-fort barre-son-zero barre-cable rapide-cable rapide-eveil barre-pile-80 barre-pile-15 barre-pile-7 barre-pile-45c barre-tunnel-essai notifs-tunnel barre-hors-tunnel volet volet-petit conversation volet-fil volet-fils rapide rapide-wifi rapide-wifi-cle rapide-bluetooth rapide-tunnel rapide-hors-tunnel rapide-whonix rapide-ecrans rapide-ecrans-essai rapide-ecrans-trois rapide-son barre-whonix-attente barre-whonix-recale barre-whonix-bloquee barre-whonix-arret indicateur lanceur lanceur-accueil lanceur-applis lanceur-maison machines lanceur-reglages lanceur-fichiers lanceur-conversations notifs aide heure voix reglage volet-compose volet-compose-haut volet-maj volet-maj-pause volet-parle notif-maj barre-musique barre-musique-longue musique autorisation-doigt autorisation-doigt-rate autorisation-passe autorisation-passe-rate autorisation-usb autorisation-commande; do
+    for p in barre barre-son-fort barre-son-zero barre-cable rapide-cable rapide-eveil barre-pile-80 barre-pile-15 barre-pile-7 barre-pile-45c barre-tunnel-essai notifs-tunnel barre-hors-tunnel volet volet-petit conversation volet-fil volet-fils rapide rapide-wifi rapide-wifi-cle rapide-wifi-long rapide-bluetooth rapide-bluetooth-long rapide-tunnel rapide-hors-tunnel rapide-whonix rapide-ecrans rapide-ecrans-essai rapide-ecrans-trois rapide-son barre-whonix-attente barre-whonix-recale barre-whonix-bloquee barre-whonix-arret indicateur lanceur lanceur-accueil lanceur-applis lanceur-maison machines lanceur-reglages lanceur-fichiers lanceur-conversations notifs aide heure voix reglage volet-compose volet-compose-haut volet-maj volet-maj-pause volet-parle notif-maj barre-musique barre-musique-longue musique autorisation-doigt autorisation-doigt-rate autorisation-passe autorisation-passe-rate autorisation-usb autorisation-commande; do
         bash "$0" "$p" "$ici/captures/$p.png" || exit 1
     done
     exit 0
@@ -51,6 +51,7 @@ case "$panneau" in barre-whonix-*) export IGOR_DEMO_WHONIX="${panneau#barre-whon
 [ "$panneau" = rapide-eveil ] && { export IGOR_DEMO_EVEIL=1; ouvrir="rapide"; }
 case "$panneau" in barre-son-*) export IGOR_DEMO_SON="${panneau#barre-son-}"; ouvrir="" ;; esac
 case "$panneau" in barre-cable|rapide-cable) export IGOR_DEMO_CABLE=1; ouvrir="${panneau%-cable}"; [ "$ouvrir" = barre ] && ouvrir="" ;; esac
+case "$panneau" in rapide-wifi-long|rapide-bluetooth-long) export IGOR_DEMO_NOM_LONG=1; ouvrir="${panneau%-long}" ;; esac
 case "$panneau" in barre-musique) export IGOR_DEMO_MUSIQUE=phares; ouvrir="" ;; barre-musique-longue) export IGOR_DEMO_MUSIQUE=arcs; ouvrir="" ;; esac
 case "$panneau" in barre-pile-*) export IGOR_DEMO_BATTERIE="${panneau#barre-pile-}"; ouvrir="" ;; esac
 case "$ecran" in *[!0-9x]*|"") echo "IGOR_BANC_ECRAN : une taille comme 1280x720" >&2; exit 2 ;; esac

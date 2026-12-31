@@ -1,0 +1,28 @@
+/* Le menu à trois points d'un titre, et les cœurs : pleins et violets pour un favori (0.136.0). */
+.mu-trois.ouvert { color: var(--texte); }
+.mu-menu { position: fixed; z-index: 8; width: 268px; max-width: calc(100vw - 20px); padding: 8px; border-radius: 24px; background: #353534; box-shadow: var(--flotte); transform-origin: top right; animation: mu-vient .16s cubic-bezier(.2, .7, .2, 1); }
+.mu-menu.part { opacity: 0; pointer-events: none; transition: opacity .14s; }
+@keyframes mu-vient { from { opacity: 0; transform: translateY(-5px) scale(.98); } }
+.mu-volet { display: flex; flex-direction: column; animation: mu-parait .16s; }
+@keyframes mu-parait { from { opacity: 0; } }
+.mu-choix { display: flex; align-items: center; gap: 13px; width: 100%; height: 42px; padding: 0 13px; border-radius: 16px; color: var(--texte); font-size: 15px; text-align: left; flex: none; }
+.mu-choix > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mu-choix > .ic { width: 19px; height: 19px; color: var(--pale); }
+.mu-choix > .ic:last-child { width: 16px; height: 16px; }
+.mu-choix:not(:disabled):is(:hover, :focus-visible) { background: rgba(255, 255, 255, .07); }
+.mu-retour { font-weight: 500; }
+/* Six playlists et demie : la suivante s'estompe, on voit que la liste continue. */
+.mu-choisir { max-height: min(273px, calc(100vh - 150px)); gap: 0; margin: 4px 0 0; padding: 0; }
+.mu-choisir[hidden] { display: none; }
+.mu-choisir .rien { padding: 10px 13px; margin: 0; }
+.mu-neuve { display: flex; flex-direction: column; gap: 10px; padding: 5px; }
+.mu-neuve .mu-saisie { width: 100%; min-width: 0; height: 40px; }
+.mu-fin { display: flex; gap: 8px; }
+.mu-fin .b { flex: 1; height: 40px; padding: 0 12px; }
+.mu-choix.arme { background: rgba(219, 71, 71, .2); }
+
+.mu-coeur.on, .mu-coeur.on > .ic { color: var(--violet-clair); }
+.mu-coeur.on > .ic { fill: currentColor; }
+.mu-coeur.on:disabled { opacity: 1; }
+/* Étroite : le nom de la playlist passe sous l'image, le bouton qui la supprime après lui. */
+@container (max-width: 620px) { .mu-album > .mu-sup { order: 3; } }

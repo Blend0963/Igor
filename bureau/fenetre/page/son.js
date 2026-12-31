@@ -53,7 +53,7 @@ window.IgorSon = function (A) {
     }
     var joue = e.etat === "lecture";
     inf.appendChild(el("div", "cmd", null, rond("precedent", "Précédent", "", function () { jouer("precedent"); }, libre), rond(joue ? "pause" : "jouer", joue ? "Pause" : "Lire", " or gros", basculer, libre),
-      rond("suivant", "Suivant", "", function () { jouer("suivant"); }, libre), rond("coeur", "Ajouter aux favoris", "", function () { jouer("favori").then(function (r) { if (r.ok) A.dire("Ajouté aux favoris"); }); }, libre && !!e.titre)));
+      rond("suivant", "Suivant", "", function () { jouer("suivant"); }, libre), rond("coeur", M.favori ? "Dans les favoris" : "Ajouter aux favoris", M.favori ? " aime" : "", function () { jouer("favori").then(function (r) { if (r.ok) { if (etat() && etat().titre === e.titre) M.favori = true; A.rendre(); A.dire("Ajouté aux favoris"); } }); }, libre && !!e.titre && !M.favori)));
     c.appendChild(el("div", "joue", null, p, inf));
 
     c.appendChild(el("div", "rang", null, A.bouton("Ouvrir Musique", "musique", "", function () { A.ouvrirPage("musique"); })));

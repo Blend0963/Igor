@@ -21,6 +21,7 @@ Singleton {
     readonly property bool cable: Theme.demo ? demoCable && demoCableRelie : (reel.item ? reel.item.cable : false)
     readonly property bool cableEnCours: Theme.demo ? false : (reel.item ? reel.item.cableEnCours : false)
     function basculerCable() { if (Theme.demo) demoCableRelie = !demoCableRelie; else if (reel.item) reel.item.basculerCable(); }
+    readonly property string demoNomLong: Quickshell.env("IGOR_DEMO_NOM_LONG") === "1" ? "Un nom de trente-deux caractères" : ""      // la longueur la plus grande d'un réseau Wi-Fi
     readonly property bool demoCable: Quickshell.env("IGOR_DEMO_CABLE") === "1"
     property bool demoCableRelie: true
     property bool demoWifi: !demoCable
@@ -55,14 +56,14 @@ Singleton {
     function btOublier(adresse) { if (!Theme.demo && reel.item) reel.item.btOublier(adresse); }
     function btChercher(oui) { if (!Theme.demo && reel.item) reel.item.btChercher(oui); }
     readonly property var demoReseaux: [
-        { nom: "maison", force: 4, ferme: true, relie: true, connu: true, enCours: false },
+        { nom: demoNomLong || "maison", force: 4, ferme: true, relie: true, connu: true, enCours: false },
         { nom: "Reseau-4F2A", force: 3, ferme: true, relie: false, connu: false, enCours: false },
         { nom: "Gare · Wi-Fi gratuit", force: 2, ferme: false, relie: false, connu: false, enCours: false },
         { nom: "Reseau-91C0", force: 1, ferme: true, relie: false, connu: false, enCours: false },
         { nom: "bureau", force: 0, ferme: true, relie: false, connu: true, enCours: false }
     ]
     readonly property var demoAppareils: [
-        { adresse: "00:00:00:00:00:01", nom: "Casque", icone: "casque", relie: true, appaire: true, pile: 80, enCours: false },
+        { adresse: "00:00:00:00:00:01", nom: demoNomLong || "Casque", icone: "casque", relie: true, appaire: true, pile: 80, enCours: false },
         { adresse: "00:00:00:00:00:02", nom: "Souris", icone: "souris", relie: false, appaire: true, pile: -1, enCours: false },
         { adresse: "00:00:00:00:00:03", nom: "Téléphone", icone: "mobile", relie: false, appaire: true, pile: -1, enCours: false },
         { adresse: "00:00:00:00:00:04", nom: "Enceinte", icone: "enceinte", relie: false, appaire: true, pile: -1, enCours: false },

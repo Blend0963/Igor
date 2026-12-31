@@ -10,6 +10,8 @@ import type { ElementMusique } from "./ma.js";
 
 export const PLAYLISTS_MAX = 50;
 export const TITRES_MAX = 500;
+/** En tout : le fichier reste loin de sa taille permise. */
+export const TOTAL_MAX = 10_000;
 const titreSchema = z.object({
   uri: z.string().min(3).max(300), nom: z.string().min(1).max(200), artiste: z.string().max(200).optional(), duree: z.number().int().positive().optional(), image: z.string().max(2000).optional(),
 }).strict();
@@ -51,10 +53,10 @@ export class PlaylistsStore {
 
   /** `deja` : ce titre y était. */
   ajouter(id: string, t: TitrePlaylist): "ok" | "deja" | "pleine" | "absente" {
-    const p = this.lues().find((x) => x.id === id);
+    const l = this.lues(), p = l.find((x) => x.id === id);
     if (!p) return "absente";
     if (p.titres.some((x) => x.uri === t.uri)) return "deja";
-    if (p.titres.length >= TITRES_MAX) return "pleine";
+    if (p.titres.length >= TITRES_MAX || l.reduce((n, x) => n + x.titres.length, 0) >= TOTAL_MAX) return "pleine";
     this.change(id, (x) => ({ ...x, titres: [...x.titres, t] }));
     return "ok";
   }

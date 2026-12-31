@@ -297,6 +297,8 @@ body.estompe #pieces .pi { pointer-events: none; }
 .tps .rgl { margin-top: 6px; font: 400 13px var(--chiffres); }
 .cmd { display: flex; gap: 14px; align-items: center; }
 .b.rond.gros { width: 60px; height: 60px; border-radius: 30px; }
+.b.rond.aime .ic { fill: currentColor; color: #c4a8ee; }      /* déjà dans les favoris : le cœur plein, au violet de la musique */
+.b.rond.aime:disabled { opacity: 1; }
 .vols { display: grid; gap: 14px; }
 .vols .rgl { margin-bottom: 8px; }
 .vols .cur { height: 34px; }

@@ -17,6 +17,7 @@ LISTE_MAX, PAROLES_MAX = 200, 400
 FILE_OCTETS = 512 * 1024
 DELAI_DEPLACER_S = 65       # le site attend l'enceinte d'arrivée, et Music Assistant : une minute dans le pire cas
 REFUS_409 = ("absente", "vide", "change", "remplace", "encours")      # « remplace » : un geste plus récent l'emporte ; « encours » : la liste se prépare encore
+GARDER_409 = ("deja", "pleine")      # déjà dans cette playlist ; la liste est pleine
 TYPES = salon.TYPES_MEDIA
 ANNEE = salon.re.compile(r"\A[12][0-9]{3}\Z")
 APROPOS_MAX = 4000
@@ -26,6 +27,7 @@ _uri = motif(salon.re.compile(rf"\A(?:{salon.URI.pattern})\Z", salon.re.I))
 _image = motif(salon.re.compile(rf"\A{salon.IMAGE.pattern}\Z"))
 _version = motif(salon.re.compile(r"\A[A-Za-z0-9_-]{1,64}\Z"))
 _cle = motif(salon.re.compile(r"\A[a-z0-9-]{1,40}\Z"))
+_igor = motif(salon.re.compile(r"\Aigor://playlist/[a-z0-9]{12}\Z"))      # une playlist gardée par Igor : la seule qui se change
 _vrai = lambda v: booleen(v) or (_ for _ in ()).throw(ValueError("vrai"))      # noqa: E731
 
 
@@ -85,6 +87,7 @@ def element(x):
     return {"uri": x["uri"], "type": x["type"], "nom": nom, "artiste": ligne(x.get("artiste"), 120), "album": ligne(x.get("album"), 120),
             "duree": nombre(x.get("duree"), 0, 360_000), "image": salon._forme(salon.IMAGE, x.get("image")), "favori": x.get("favori") is True,
             **({"date": _jour(x.get("date"))} if x["type"] == "podcast_episode" else {}),
+            **({"propose": x.get("propose") is True} if x["type"] == "podcast" else {}),      # proposé, pas encore suivi
             **({"annee": x["annee"] if isinstance(x.get("annee"), str) and ANNEE.match(x["annee"]) else None} if x["type"] == "album" else {})}
 
 
@@ -96,11 +99,13 @@ def _partout(p, requete, ecrire):
 
 
 def _etat(p, requete, ecrire):
-    """Ce que la vue d'ensemble ne dit pas du lecteur : aléatoire et répétition."""
+    """Ce que la vue d'ensemble ne dit pas du lecteur : aléatoire, répétition, et si le morceau est déjà dans les favoris."""
     a = _exige(arguments(requete, lecteur=_lecteur), "lecteur")
-    e = objet(p.site("GET", "/site/app/musique/lecteur", question={"lecteur": a["lecteur"]}, maxi=FILE_OCTETS).get("etat"))
+    lu = p.site("GET", "/site/app/musique/lecteur", question={"lecteur": a["lecteur"]}, maxi=FILE_OCTETS)
+    e = objet(lu.get("etat"))
     r = e.get("repetition")
-    return {"ok": True, "aleatoire": e.get("aleatoire") is True, "repetition": r if isinstance(r, str) and r in ("one", "all") else "off"}
+    return {"ok": True, "aleatoire": e.get("aleatoire") is True, "repetition": r if isinstance(r, str) and r in ("one", "all") else "off",
+            "favori": objet(objet(lu.get("file")).get("courant")).get("favori") is True}
 
 
 def _image_(p, requete, ecrire):
@@ -219,7 +224,7 @@ def _liste(p, requete, ecrire):
     a = _exige(arguments(requete, type=parmi(*TYPES), favori=_vrai, recents=_vrai, q=texte(100)), "type")
     r = p.site("GET", "/site/app/musique/lecteur/bibliotheque", question={k: "1" if v is True else v for k, v in a.items()}, maxi=FILE_OCTETS)
     # `recents` : dit que le site a bien trié ainsi ; sans cela, la page ne parle pas d'écoutes récentes.
-    return {"ok": True, "elements": elements(r.get("elements"), element, 30), "recents": r.get("recents") is True}
+    return {"ok": True, "elements": elements(r.get("elements"), element, LISTE_MAX), "recents": r.get("recents") is True}
 
 
 def _chercher(p, requete, ecrire):
@@ -263,23 +268,62 @@ def _contenu(p, requete, ecrire):
             "suite": atteint if recus and atteint < total else None, **_encours(r)}
 
 
-def _stations(p, requete, ecrire):
-    arguments(requete)
-    return {"ok": True, "stations": elements(p.site("GET", "/site/app/musique/lecteur/stations", maxi=FILE_OCTETS).get("stations"), element, 100)}
+def _garder(p, liste: str, corps: dict) -> dict:
+    """Ce qu'Igor garde lui-même : stations, podcasts suivis, playlists. Un refus (409) est dit par son mot s'il est connu."""
+    try:
+        return p.site("POST", f"/site/app/musique/lecteur/{liste}", corps)
+    except Refus as e:
+        mot = e.corps.get("error") if e.statut == 409 else None
+        raise Refus(mot) if isinstance(mot, str) and mot in GARDER_409 else e from None
 
 
-def _station(p, requete, ecrire):
-    a = _exige(arguments(requete, uri=_uri, nom=texte(200), image=_image, retirer=_vrai), "uri")
-    if "radio/" not in a["uri"].lower() or ("retirer" in a) == ("nom" in a) or ("retirer" in a and "image" in a):
-        raise ValueError("station")
-    p.site("POST", "/site/app/musique/lecteur/stations", a)
-    return {"ok": True}
+def _gardes(liste: str):
+    def f(p, requete, ecrire):
+        arguments(requete)
+        return {"ok": True, liste: elements(p.site("GET", f"/site/app/musique/lecteur/{liste}", maxi=FILE_OCTETS).get(liste), element, 100)}
+    return f
+
+
+def _suivre(liste: str, genre: str):
+    """Ajouter (`nom`, `image`) ou retirer (`retirer`) une station, un podcast."""
+    def f(p, requete, ecrire):
+        a = _exige(arguments(requete, uri=_uri, nom=texte(200), image=_image, retirer=_vrai), "uri")
+        if a["uri"].lower().split("://")[1].split("/")[0] != genre or ("retirer" in a) == ("nom" in a) or ("retirer" in a and "image" in a):
+            raise ValueError(genre)
+        _garder(p, liste, a)
+        return {"ok": True}
+    return f
+
+
+def _piste(v):
+    if _uri(v).lower().split("://")[1].split("/")[0] != "track":
+        raise ValueError("titre")
+    return v
+
+
+def _titre(v):
+    if not isinstance(v, dict):
+        raise ValueError("titre")
+    return _exige(arguments(v, uri=_piste, nom=texte(200), artiste=texte(200), duree=entier(1, 86_400), image=_image), "uri", "nom")
+
+
+def _playlist(p, requete, ecrire):
+    """Une playlist d'Igor : la créer (`nom`, et un premier `titre`), y ajouter un titre, en retirer un, la supprimer."""
+    a = arguments(requete, nom=texte(100), uri=_igor, titre=_titre, retirer=_piste, supprimer=_vrai)
+    if set(a) not in ({"nom"}, {"nom", "titre"}, {"uri", "titre"}, {"uri", "retirer"}, {"uri", "supprimer"}) or set("<>") & set(a.get("nom", "")):
+        raise ValueError("playlist")
+    r = _garder(p, "playlists", a)
+    try:
+        return {"ok": True, **({"uri": _igor(r.get("uri"))} if "nom" in a else {})}
+    except ValueError:
+        return {"ok": True}
 
 
 COMMANDES = {"musique": _partout, "musique_etat": _etat, "musique_image": _image_, "musique_agir": _agir, "musique_deplacer": _deplacer, "musique_file": _file,
              "musique_ranger": _ranger, "musique_paroles": _paroles, "musique_arret": _arret, "musique_suite": _suite, "musique_selections": _selections,
-             "musique_selection": _selection, "musique_liste": _liste, "musique_chercher": _chercher, "musique_contenu": _contenu, "musique_stations": _stations,
-             "musique_station": _station, "musique_artiste": _artiste, "musique_apropos": _apropos}
+             "musique_selection": _selection, "musique_liste": _liste, "musique_chercher": _chercher, "musique_contenu": _contenu, "musique_stations": _gardes("stations"),
+             "musique_station": _suivre("stations", "radio"), "musique_artiste": _artiste, "musique_apropos": _apropos, "musique_podcasts": _gardes("podcasts"),
+             "musique_podcast": _suivre("podcasts", "podcast"), "musique_playlist": _playlist}
 COMMANDES = {commande: _dit(f) for commande, f in COMMANDES.items()}
 # Celles de la barre et de sa surface (prise de la surcouche) : la même musique, sans la bibliothèque.
 DE_LA_BARRE = ("musique", "musique_etat", "musique_image", "musique_agir", "musique_deplacer", "musique_file")

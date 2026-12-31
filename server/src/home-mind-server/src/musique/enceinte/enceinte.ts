@@ -128,7 +128,9 @@ export class Enceinte {
 
   /** En groupe, l'heure est tenue ici : ce que dit l'appareil sert à le recaler, et seuls ses gestes remontent. */
   private ditEnsemble(m: Morceau, quoi: Quoi, ms?: number): boolean {
-    if (quoi === "erreur" || quoi === "fin") this.slim?.dit("STMn");
+    // Tout a été joué : une fin, pas une panne.
+    if (quoi === "fin" && m.fini && !m.echec) { this.fige(); this.slim?.dit("STMu"); }
+    else if (quoi === "erreur" || quoi === "fin") this.slim?.dit("STMn");
     else if (quoi === "pause") { this.fige(); this.slim?.dit("STMp"); }
     else if (quoi === "reprise") { this.lecture = true; this.slim?.dit("STMr"); }
     if (ms === undefined || (quoi !== "joue" && quoi !== "position" && quoi !== "reprise")) return true;

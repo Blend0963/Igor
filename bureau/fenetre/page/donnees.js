@@ -111,7 +111,7 @@
       duree: nombre(e.duree, 0, 360000), position: nombre(e.position, 0, 360000), volume: nombre(e.volume, 0, 100), pochette: typeof e.pochette === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(e.pochette) ? e.pochette : null,
       groupe: liste(e.groupe, 20).filter(function (x) { return typeof x === "string" && LECTEUR.test(x); }) };
   }
-  function musique(m) { m = objet(m); return { etat: enceinte(m.etat), lecteurs: liste(m.lecteurs, 20).map(enceinte).filter(Boolean) }; }
+  function musique(m) { m = objet(m); return { etat: enceinte(m.etat), lecteurs: liste(m.lecteurs, 20).map(enceinte).filter(Boolean), favori: m.favori === true }; }
   function elements(l) {
     return liste(l, 30).map(objet).filter(function (x) { return texte(x.nom, 120) && typeof x.uri === "string" && x.uri.length <= 300 && ["playlist", "album", "radio", "track", "artist"].indexOf(x.type) >= 0; })
       .map(function (x) { return { uri: x.uri, type: x.type, nom: texte(x.nom, 120), artiste: texte(x.artiste, 120), image: typeof x.image === "string" && /^[A-Za-z0-9_-]{16}$/.test(x.image) ? x.image : null }; });

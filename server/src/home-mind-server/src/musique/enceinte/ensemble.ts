@@ -17,6 +17,14 @@ const ECART_MS = 40;
 const PERDU_MS = 5_000;
 const FONDU_IMAGES = 256;
 const MESURES = 4;
+/** Ce que l'appareil peut dire jouer au-delà de ce qui lui a été donné ; plus loin, il se trompe. */
+const MARGE_MS = 2_000;
+/** Le plus long silence posé d'un coup. */
+const SILENCE_MS = 30_000;
+/** Le son gardé avant d'être converti ; au-delà, Music Assistant attend. */
+const PLEIN_MS = 10_000;
+/** Le son converti d'une traite (environ un dixième de seconde de calcul), avant de laisser passer le reste d'Igor. */
+const TRANCHE_MS = 2_000;
 
 export interface FormatBrut { images: number; bits: 16 | 24; voies: 1 | 2 }
 
@@ -49,8 +57,21 @@ export class Ensemble {
   private reprend = false;
   private fini = false;
   private battement?: ReturnType<typeof setInterval>;
+  /** Ce qui reste à convertir, dans l'ordre ; un silence n'est que sa longueur. */
+  private file: { n: number; g?: Int16Array; d?: Int16Array }[] = [];
+  private enFile = 0;
+  private octetsAttente = 0;
+  private suite?: ReturnType<typeof setImmediate>;
+  /** Il y a de nouveau de la place ([plein] n'est plus vrai). */
+  libre?: () => void;
 
   constructor(private readonly sort: (mp3: Buffer) => void, private readonly now: () => number = Date.now) {}
+
+  /** Assez de son en réserve : la source doit attendre. */
+  get plein(): boolean {
+    const f = this.f;
+    return !!f && !this.fini && this.octetsAttente / (f.voies * (f.bits / 8)) + this.enFile > this.images(PLEIN_MS);
+  }
 
   /** Le son commence : [type] est celui de Music Assistant. Faux : pas du son brut lisible. */
   ouvre(type: string): boolean {
@@ -66,7 +87,7 @@ export class Ensemble {
   recoit(d: Buffer): void {
     if (!this.f || this.fini) return;
     this.recus += d.length;
-    if (this.depart === undefined) this.attente.push(d);
+    if (this.depart === undefined) { this.attente.push(d); this.octetsAttente += d.length; }
     else this.passe(d);
   }
 
@@ -77,12 +98,16 @@ export class Ensemble {
     clearInterval(this.battement);
     // L'appareil n'a encore rien dit : on suppose qu'il part tout de suite, ses mots corrigeront.
     this.cale(this.debut ?? this.now() + AVANCE_MS / 4, true);
+    this.octetsAttente = 0;
+    // Tout ce qui attendait passe par tranches, pas d'un bloc.
+    if (this.attente.length) this.suite ??= setImmediate(() => this.convertit(this.images(TRANCHE_MS)));
     for (const d of this.attente.splice(0)) this.passe(d);
   }
 
   /** L'appareil dit jouer [ms] de ce morceau. Faux : trop loin pour être rattrapé, tout est à recommencer. */
   entend(ms: number): boolean {
     if (!this.f || this.fini) return true;
+    if (ms > (this.ecrites / this.f.images) * 1000 + MARGE_MS) return true;
     this.debuts.push(this.now() - ms - TRAJET_MS + ENCODEUR_MS);
     if (this.debuts.length > MESURES) this.debuts.shift();
     if (this.depart === undefined) return true;
@@ -100,11 +125,16 @@ export class Ensemble {
     return Math.max(0, Math.min(this.now() - this.depart, recues));
   }
 
-  ferme(): Buffer {
+  /** La fin du son : ce qui reste est converti, puis rendu. [jette] : plus personne n'écoute. */
+  ferme(jette = false): Buffer {
     if (this.fini) return Buffer.alloc(0);
-    this.fini = true;
     clearInterval(this.battement);
+    clearImmediate(this.suite);
+    if (!jette) this.convertit(Infinity);
+    this.fini = true;
     this.attente = [];
+    this.file = [];
+    if (jette) return Buffer.alloc(0);
     return this.mp3 ? Buffer.from(this.mp3.flush()) : Buffer.alloc(0);
   }
 
@@ -116,7 +146,7 @@ export class Ensemble {
   private cale(debut: number, premiere: boolean): void {
     // Au départ, l'image 0 se poserait à la suite du silence déjà donné.
     if (premiere) this.place = this.ecrites;
-    const e = this.ecart(debut);
+    const e = Math.min(this.ecart(debut), this.images(SILENCE_MS));
     if (e > 0) this.silence(e);
     else this.aPasser += -e;
     this.place += e;
@@ -128,10 +158,10 @@ export class Ensemble {
     const d = this.debut;
     if (d === undefined) return;
     const manque = this.images(this.now() - d + AVANCE_MS) - this.ecrites;
-    if (manque > 0) this.silence(manque);
+    if (manque > 0) this.silence(Math.min(manque, this.images(SILENCE_MS)));
   }
 
-  private silence(images: number): void { this.encode(new Int16Array(images), this.f!.voies === 2 ? new Int16Array(images) : undefined); }
+  private silence(images: number): void { this.encode({ n: images }); }
 
   private passe(d: Buffer): void {
     const f = this.f!, o = f.bits / 8, pas = o * f.voies;
@@ -146,14 +176,29 @@ export class Ensemble {
     // Après une correction, la musique revient en douceur.
     if (this.reprend) for (const v of dr ? [g, dr] : [g]) for (let i = 0; i < Math.min(FONDU_IMAGES, n); i++) v[i] = (v[i] * i) / FONDU_IMAGES;
     this.reprend = false;
-    this.encode(g, dr);
+    this.encode({ n, g, d: dr });
   }
 
-  private encode(g: Int16Array, d?: Int16Array): void {
-    this.ecrites += g.length;
-    for (let i = 0; i < g.length; i += 1152) {
-      const b = this.mp3!.encodeBuffer(g.subarray(i, i + 1152), d?.subarray(i, i + 1152));
+  private encode(x: { n: number; g?: Int16Array; d?: Int16Array }): void {
+    this.ecrites += x.n;
+    this.enFile += x.n;
+    this.file.push(x);
+    if (!this.suite) this.convertit(this.images(TRANCHE_MS));
+  }
+
+  /** Convertit au plus [images], puis reprend dès que le cœur a fait le reste. */
+  private convertit(images: number): void {
+    this.suite = undefined;
+    const etait = this.plein, rien = new Int16Array(1152);
+    for (let faites = 0; this.file.length && faites < images; ) {
+      const x = this.file[0], n = Math.min(1152, x.n);
+      const b = this.mp3!.encodeBuffer((x.g ?? rien).subarray(0, n), this.f!.voies === 2 ? (x.g ? x.d! : rien).subarray(0, n) : undefined);
+      if (x.n > n) { x.n -= n; x.g = x.g?.subarray(n); x.d = x.d?.subarray(n); } else this.file.shift();
+      faites += n;
+      this.enFile -= n;
       if (b.length) this.sort(Buffer.from(b));
     }
+    if (this.file.length) this.suite = setImmediate(() => this.convertit(images));
+    if (etait && !this.plein) this.libre?.();
   }
 }

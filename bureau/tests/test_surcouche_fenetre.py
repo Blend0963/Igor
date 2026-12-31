@@ -211,3 +211,11 @@ def test_explorer_une_commande_fixe_sans_argument():
 @pytest.mark.parametrize("texte, attendu", [("exp", True), ("Explorer", True), ("car", True), ("Carte ", True), ("ex", False), ("cartes", False), ("", False), (None, False), (3, False)])
 def test_le_lanceur_propose_explorer(texte, attendu):
     assert js("fenetre.js", "repondExplorer", texte) is attendu
+
+
+def test_un_bouton_qui_porte_un_nom_a_une_largeur_bornee():
+    """« Supprimer « nom » » sortait du cadre avec un nom de réseau de 32 caractères."""
+    panneaux = SURCOUCHE / "panneaux"
+    for nom in ("ListeWifi.qml", "ListeBluetooth.qml"):
+        ligne = next(x for x in (panneaux / nom).read_text(encoding="utf-8").splitlines() if 'texte: "Supprimer"; nom: ' in x)
+        assert "largeurMax: colonne.width - " in ligne, nom

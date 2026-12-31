@@ -21,7 +21,7 @@ window.IgorRecherche = function (I, P, M, B) {
     }));
   }
   function sous(x) { return x.type === "radio" || x.type === "podcast" ? x.artiste || GENRES[x.type] : x.artiste || x.album; }
-  function corps(genre, l) { return genre === "titres" ? B.enListe(l) : genre === "artistes" ? ronds(l) : B.grille(l, false, sous); }
+  function corps(genre, l) { return genre === "titres" ? B.enListe(l) : genre === "artistes" ? ronds(l) : B.grille(l, sous); }
 
   function premier(x) {
     var lire = I.bouton("", "mu-lire rond", function () { B.jouer(x); }, "lire");
@@ -50,7 +50,7 @@ window.IgorRecherche = function (I, P, M, B) {
         (g[0] === "titres" && duo || v).appendChild(b);
       });
       if (!v.firstChild) v.appendChild(I.rien("Aucun résultat"));
-      P.peindre(v);
+      P.peindre(v); if (v.querySelector(".mu-sur")) B.accorder(v, true);
     });
   }
 

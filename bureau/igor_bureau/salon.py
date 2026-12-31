@@ -115,7 +115,9 @@ def _etat(e):
 def musique_propre(r) -> dict:
     r = r if isinstance(r, dict) else {}
     lecteurs = [{k: x[k] for k in ("lecteur", "nom", "etat", "groupe")} for x in (_etat(x) for x in _objets(r.get("lecteurs"), LECTEURS_MAX)) if x][:LECTEURS_MAX]
-    return {"etat": _etat(r.get("etat")), "lecteurs": lecteurs}
+    file = r.get("file") if isinstance(r.get("file"), dict) else {}
+    # `favori` : ce qui joue est déjà dans les favoris.
+    return {"etat": _etat(r.get("etat")), "lecteurs": lecteurs, "favori": isinstance(file.get("courant"), dict) and file["courant"].get("favori") is True}
 
 
 def elements_propres(liste) -> list:

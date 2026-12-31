@@ -63,8 +63,8 @@ FocusScope {
             visible: Reseau.bluetooth
             topPadding: 8; leftPadding: 4
             spacing: 8
-            Bouton { texte: Reseau.btCherche ? "Arrêter la recherche" : "Rechercher"; onActive: Reseau.btChercher(!Reseau.btCherche) }
-            Bouton { visible: liste.relies.length > 0; texte: "Supprimer « " + (liste.relies.length > 0 ? liste.relies[0].nom : "") + " »"; onActive: Reseau.btOublier(liste.relies[0].adresse) }
+            Bouton { id: chercher; texte: Reseau.btCherche ? "Arrêter la recherche" : "Rechercher"; onActive: Reseau.btChercher(!Reseau.btCherche) }
+            Bouton { visible: liste.relies.length > 0; largeurMax: colonne.width - 8 - chercher.width - 8; texte: "Supprimer"; nom: (liste.relies.length > 0 ? liste.relies[0].nom : ""); onActive: Reseau.btOublier(liste.relies[0].adresse) }
         }
     }
 }

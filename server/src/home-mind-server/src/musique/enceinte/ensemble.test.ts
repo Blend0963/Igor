@@ -43,6 +43,7 @@ describe("Tenir l'heure", () => {
     e.ouvre(TYPE); e.recoit(seconde());
     vi.advanceTimersByTime(500); e.entend(0);          // l'appareil joue depuis 485 ms (trajet et encodeur compris)
     e.part(Date.now() + 500);
+    vi.advanceTimersByTime(1);                         // le son en attente se convertit au tour d'après
     // L'image 0 s'entendra 515 ms après le début : la fin de cette seconde est à 1,515 s, et non à 1,2 + 1.
     expect(secondes()).toBeCloseTo(1.515, 1);
     e.recoit(seconde());
@@ -87,5 +88,30 @@ describe("Tenir l'heure", () => {
     e.recoit(seconde()); e.part(Date.now()); vi.advanceTimersByTime(1_000);
     expect(secondes()).toBe(s);
     expect(e.ferme()).toHaveLength(0);
+  });
+
+  it("ne croit pas un appareil qui dit jouer plus loin que ce qu'il a reçu", () => {
+    vi.useFakeTimers();
+    let octets = 0; const e = new Ensemble((b) => (octets += b.length));
+    e.ouvre(TYPE); vi.advanceTimersByTime(300); const avant = octets;
+    e.entend(3_600_000); e.entend(86_400_000); vi.advanceTimersByTime(1_000);
+    expect(octets - avant).toBeLessThan(24_000 * 3); e.ferme(true);
+  });
+
+  it("fait attendre la source, puis convertit par tranches", () => {
+    vi.useFakeTimers();
+    let octets = 0, libres = 0; const e = new Ensemble((b) => (octets += b.length)); e.libre = () => libres++;
+    e.ouvre(TYPE); for (let i = 0; i < 9; i++) e.recoit(seconde());
+    expect(e.plein).toBe(false); for (let i = 0; i < 4; i++) e.recoit(seconde()); expect(e.plein).toBe(true);
+    const avant = octets; e.part(Date.now() + 200);
+    // D'une traite, deux secondes environ ; le reste vient ensuite.
+    expect(octets - avant).toBeLessThan(24_000 * 2.5);
+    vi.advanceTimersByTime(50); expect(octets - avant).toBeGreaterThan(24_000 * 11); expect(e.plein).toBe(false); expect(libres).toBe(1); e.ferme(true);
+  });
+
+  it("rend tout ce qui reste quand le son finit", () => {
+    let octets = 0; const e = new Ensemble((b) => (octets += b.length));
+    e.ouvre(TYPE); for (let i = 0; i < 5; i++) e.recoit(seconde());
+    e.part(Date.now() + 200); const fin = e.ferme().length; octets += fin; expect(octets).toBeGreaterThan(24_000 * 4.5);
   });
 });

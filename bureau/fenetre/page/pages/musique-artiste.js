@@ -15,7 +15,7 @@ window.IgorArtiste = function (I, P, M, B, R) {
     }
     poser(); return b;
   }
-  function albums(sous) { return function (l) { return B.grille(l, false, sous); }; }
+  function albums(sous) { return function (l) { return B.grille(l, sous); }; }
 
   function lire(x, hasard) {
     return B.jouer(x).then(function (r) {
@@ -42,7 +42,7 @@ window.IgorArtiste = function (I, P, M, B, R) {
   function ouvrir(x, place) {
     var v = B.neuve(B.section(), place || "dessus"), e = M.courant(), haut = v.appendChild(bandeau(x)), corps = v.appendChild(el("div", "mu-vue")), attente = v.appendChild(I.rien("Chargement"));
     var d = { uri: x.uri, nom: x.nom, lecteur: !M.vue.ancien && e && e.lecteur || undefined }, propos = el("section", "mu-bloc"), ouvertes = {}, lu = "", fin = Date.now() + ATTENTE_MS;
-    v.classList.add("mu-cinq"); corps.hidden = propos.hidden = true;
+    v.artiste = x.nom; v.classList.add("mu-cinq"); corps.hidden = propos.hidden = true;
     I.demander("musique_artiste", d).then(function suite(r) {
       if (v.morte) return null;
       var premiere = !lu, encore = r.ok && r.encours && Date.now() < fin;
