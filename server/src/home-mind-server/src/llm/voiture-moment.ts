@@ -12,6 +12,9 @@ export function brancherMoments(d: MomentsDeps | undefined): void { deps = d; }
 
 const MAX = 160;
 
+/** Son texte ne va ni au journal, ni dans les faits appris. */
+export const estMoment = (outil: string): boolean => outil === "car_note_symptom";
+
 export function executerMoment(owner: string | undefined, input: Record<string, unknown>): { noted: true } | { error: string } {
   if (!deps || !owner) return { error: "This can only be noted from the car or the person's own phone: nothing was noted." };
   const texte = typeof input.text === "string" ? Array.from(input.text.replace(/[\u0000-\u001F\u007F-\u009F]+/g, " ").trim()).slice(0, MAX).join("").trim() : "";

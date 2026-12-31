@@ -82,6 +82,8 @@ export type TrajetDetail = TrajetListe & { points: Array<[number, number]> };
 
 export interface PartsVoiture {
   debut: number; fin: number; ids: number[]; km: number | null; litres: number | null;
+  /** Faux : un morceau est sans litres, la moyenne n'est pas celle de tout le trajet. */
+  complet: boolean;
   eco: number | null; freinages: number | null; ralentiMin: number | null; creux: number | null;
 }
 
@@ -121,6 +123,12 @@ function avecPrix(brut: TrajetListe, peages: Peage[], prix?: PrixLitre, k = 1): 
   return { ...t, peages, peagesEur: somme, peagesEstime: peages.some((x) => !x.paye), carburantEur };
 }
 
+/**
+ * L'identifiant nu, tel que le téléphone l'a créé : il remplace sa part par une autre (un trajet repris), il ne l'efface
+ * pas. Avec `t-` ou `v-`, c'est la personne qui efface un trajet de la liste.
+ */
+export const remplace = (id: string): boolean => !/^[tv]-/.test(id);
+
 export class TrajetsVoiture {
   private readonly db: Database.Database;
   private readonly now: () => number;
@@ -136,7 +144,8 @@ export class TrajetsVoiture {
       owner TEXT NOT NULL, source TEXT NOT NULL, id TEXT NOT NULL, debut INTEGER NOT NULL, fin INTEGER NOT NULL,
       donnees TEXT NOT NULL, trace BLOB, lien TEXT, recu INTEGER NOT NULL, PRIMARY KEY (owner, source, id));
       CREATE INDEX IF NOT EXISTS parts_debut ON parts (owner, debut);
-      CREATE TABLE IF NOT EXISTS paiements (owner TEXT NOT NULL, id TEXT NOT NULL, eur REAL NOT NULL, a INTEGER NOT NULL, nom TEXT, PRIMARY KEY (owner, id));`);
+      CREATE TABLE IF NOT EXISTS paiements (owner TEXT NOT NULL, id TEXT NOT NULL, eur REAL NOT NULL, a INTEGER NOT NULL, nom TEXT, PRIMARY KEY (owner, id));
+      CREATE TABLE IF NOT EXISTS effaces (owner TEXT NOT NULL, debut INTEGER NOT NULL, fin INTEGER NOT NULL, PRIMARY KEY (owner, debut, fin));`);
   }
 
   /** Range la part du téléphone ; "deja" si cet identifiant l'est déjà. */
@@ -157,6 +166,7 @@ export class TrajetsVoiture {
   ajouterVoiture(owner: string, trip: Record<string, unknown>): void {
     const debut = nombre(trip, "start"), fin = nombre(trip, "end");
     if (debut === null || fin === null || fin < debut || fin - debut > DUREE_MAX_MS) return;
+    if (this.estEfface(owner, debut, fin)) return;
     const donnees = { km: nombre(trip, "distance_km"), litres: nombre(trip, "fuel_l"), eco: nombre(trip, "eco_score"), freinages: nombre(trip, "harsh_brake"), ralentiMin: nombre(trip, "idle_min"), creux: nombre(trip, "crank_v") };
     const id = String(Math.round(debut));
     const lien = this.telephoneQuiRecouvre(owner, debut, fin) ?? null;
@@ -171,6 +181,12 @@ export class TrajetsVoiture {
     if (!r.changes) return "deja";
     this.db.prepare("DELETE FROM paiements WHERE owner = ? AND id IN (SELECT id FROM paiements WHERE owner = ? ORDER BY a DESC LIMIT -1 OFFSET ?)").run(owner, owner, TRAJETS_MAX);
     return "ok";
+  }
+
+  /** La personne a effacé un trajet à ces heures : ce que l'autoradio envoie plus tard (il s'éteint avec le contact) ne le fait pas revenir. */
+  estEfface(owner: string, debut: number, fin: number): boolean {
+    const l = this.db.prepare("SELECT debut, fin FROM effaces WHERE owner = ? AND fin >= ? AND debut <= ?").all(owner, debut, fin) as Array<{ debut: number; fin: number }>;
+    return l.some((e) => recouvre(e.debut, e.fin, debut, fin));
   }
 
   private telephoneQuiRecouvre(owner: string, debut: number, fin: number): string | undefined {
@@ -238,7 +254,7 @@ export class TrajetsVoiture {
   }
 
   private ligne(owner: string, id: string): Ligne | undefined {
-    const m = /^(t|v)-([0-9a-f-]{1,40})$/.exec(id);
+    const m = /^(t|v)-([0-9a-f-]{1,40})$/.exec(remplace(id) ? `t-${id}` : id);
     if (!m) return undefined;
     return this.db.prepare("SELECT * FROM parts WHERE owner = ? AND source = ? AND id = ?").get(owner, m[1] === "t" ? "tel" : "auto", m[2]) as Ligne | undefined;
   }
@@ -263,9 +279,12 @@ export class TrajetsVoiture {
     const autos = l.source === "auto" ? [l]
       : this.db.prepare("SELECT * FROM parts WHERE owner = ? AND source = 'auto' AND lien = ? ORDER BY debut").all(owner, l.id) as Ligne[];
     const d = autos.map((x) => JSON.parse(x.donnees) as Record<string, unknown>);
-    const somme = (k: string) => d.reduce<number | null>((s, x) => { const v = nombre(x, k); return v === null ? s : (s ?? 0) + v; }, null);
+    const total = (parts: typeof d, k: string) => parts.reduce<number | null>((s, x) => { const v = nombre(x, k); return v === null ? s : (s ?? 0) + v; }, null);
+    const somme = (k: string) => total(d, k);
+    // La moyenne ne compte que les morceaux dont on a les kilomètres et les litres.
+    const mesures = d.filter((x) => nombre(x, "km") !== null && nombre(x, "litres") !== null);
     return {
-      debut: l.debut, fin: l.fin, ids: autos.map((x) => Number(x.id)), km: somme("km"), litres: somme("litres"),
+      debut: l.debut, fin: l.fin, ids: autos.map((x) => Number(x.id)), km: total(mesures, "km"), litres: total(mesures, "litres"), complet: mesures.length === d.length,
       eco: d.length ? nombre(d[d.length - 1], "eco") : null, freinages: somme("freinages"), ralentiMin: somme("ralentiMin"), creux: d.length ? nombre(d[0], "creux") : null,
     };
   }
@@ -283,8 +302,8 @@ export class TrajetsVoiture {
   }
 
   /**
-   * Efface un trajet. `paiements` : ses sommes payées et les parts de l'autoradio aussi (effacé par la personne) ; sans
-   * lui, elles restent, pour la part qui le remplace (un trajet repris).
+   * Efface un trajet et les parts de l'autoradio qui lui sont rattachées ; `paiements` : ses sommes payées aussi. Avec un
+   * identifiant nu (`remplace`), tout cela reste, pour la part qui vient.
    */
   effacer(owner: string, id: string, paiements = false): boolean {
     const l = this.ligne(owner, id);
@@ -296,8 +315,12 @@ export class TrajetsVoiture {
       for (const p of places[i] ?? []) ote.run(owner, p);
     }
     this.db.prepare("DELETE FROM parts WHERE owner = ? AND source = ? AND id = ?").run(owner, l.source, l.id);
-    // Remplacée (un trajet repris), la part du téléphone libère celles de l'autoradio : la nouvelle les reprendra.
-    if (l.source === "tel") this.db.prepare(paiements ? "DELETE FROM parts WHERE owner = ? AND source = 'auto' AND lien = ?" : "UPDATE parts SET lien = NULL WHERE owner = ? AND source = 'auto' AND lien = ?").run(owner, l.id);
+    if (remplace(id)) {
+      this.db.prepare("UPDATE parts SET lien = NULL WHERE owner = ? AND source = 'auto' AND lien = ?").run(owner, l.id);
+      return true;
+    }
+    this.db.prepare("INSERT OR IGNORE INTO effaces (owner, debut, fin) VALUES (?, ?, ?)").run(owner, l.debut, l.fin);
+    if (l.source === "tel") this.db.prepare("DELETE FROM parts WHERE owner = ? AND source = 'auto' AND lien = ?").run(owner, l.id);
     return true;
   }
 
@@ -311,6 +334,7 @@ export class TrajetsVoiture {
   /** Oublie ce qui a plus de 2 ans. */
   purger(): void {
     this.db.prepare("DELETE FROM parts WHERE debut < ?").run(this.now() - TRAJETS_GARDE_MS);
+    this.db.prepare("DELETE FROM effaces WHERE debut < ?").run(this.now() - TRAJETS_GARDE_MS);
     this.db.prepare("DELETE FROM paiements WHERE a < ?").run(this.now() - TRAJETS_GARDE_MS);
   }
 

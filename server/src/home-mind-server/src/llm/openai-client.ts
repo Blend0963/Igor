@@ -1,3 +1,4 @@
+import { estMoment } from "./voiture-moment.js";
 import { sectionMaison, sectionMaisonParole } from "./maison-adresse.js";
 import { demandeDeSilence } from "./silence.js";
 import { demandeAvecTheme, exemplesDuTour, GardeParole, RAPPEL_PERSONNALITE, REPLI_PERSONNALITE } from "./personnalite.js";
@@ -1237,7 +1238,7 @@ export class OpenAIChatEngine implements IChatEngine {
     // A device's turn writes no memory: what a stolen phone says must not steer a later turn. Sauf un tour dit du
     // propriétaire dans la mémoire commune (C7, llm/device-ask.ts) ; jamais un tour d'invité.
     // Nor a turn that used the phone: what was read there is never learned (llm/phone-tools.ts).
-    if (!interrupted && !localDown && scope.facts && (!request.fromDevice || request.memoireCommune === true) && request.invite !== true && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact" || isSanteOutil(t) || isNotesOutil(t) || isAgendaOutil(t) || isMontreRentrer(t) || isOutilPc(t) || isAutoradioDeezer(t) || isMusiquesReconnues(t))) {
+    if (!interrupted && !localDown && scope.facts && (!request.fromDevice || request.memoireCommune === true) && request.invite !== true && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact" || isSanteOutil(t) || isNotesOutil(t) || isAgendaOutil(t) || isMontreRentrer(t) || isOutilPc(t) || isAutoradioDeezer(t) || isMusiquesReconnues(t) || estMoment(t))) {
       extractAndStoreFacts(
         this.memory,
         local?.extractor ?? this.extractor,

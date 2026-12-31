@@ -27,6 +27,8 @@ export const RELEVE_CORPS_MAX = 512 * 1024;
 /** Au redémarrage, l'autoradio peut en avoir une vingtaine à envoyer. */
 const RELEVES_PAR_HEURE = 60;
 const ETALON_KM_MIN = 10;
+/** Une horloge d'autoradio en avance au-delà : le relevé est refusé, il fausserait les tendances pour des années. */
+const AVANCE_MAX_MS = 86_400_000;
 
 export interface SanteDeps {
   trajets?: TrajetsVoiture;
@@ -100,7 +102,10 @@ export function appVoitureSanteRoutes(router: Router, deps: SanteDeps): void {
     if (!compte(`releves:${g.d.id}`, RELEVES_PAR_HEURE, 3_600_000)) { refus(res, 429, "too soon"); return; }
     const p = releveSchema.safeParse(deps.bodyOf(req));
     const r = p.success ? lireReleve(p.data.id, p.data.gz) : undefined;
-    if (!p.success || !r) { refus(res, 400, "requête refusée"); return; }
+    const loin = now() + AVANCE_MAX_MS;
+    if (!p.success || !r || r.id > loin || r.debut > loin || r.codes.some((c) => c.a > loin)) { refus(res, 400, "requête refusée"); return; }
+    // Effacé par la personne avant que l'autoradio ne l'envoie : reçu, pas rangé.
+    if (g.trajets.estEfface(g.d.owner, r.debut, r.debut + r.n * 1000)) { res.json({ ok: true, deja: true }); return; }
     const fait = g.releves.ajouter(g.d.owner, r, p.data.gz);
     if (fait === "ok") deps.log(`[voiture] ${g.d.id} : relevé d'un trajet rangé`);
     res.json({ ok: true, deja: fait === "deja" });
@@ -132,7 +137,7 @@ export function appVoitureSanteRoutes(router: Router, deps: SanteDeps): void {
     const owner = g.d.owner, m = await maison(), carnet = m ? lireCarnet(m.states, m.r) : null;
     const l = g.releves.resumes(owner), e = g.releves.etat(owner);
     const points = (k: "charge" | "montee" | "turboMax" | "airMax"): Point[] => l.flatMap(({ id, resume }) => { const v = resume[k]; return v === null ? [] : [{ a: id, v }]; });
-    const series: Array<[CleTendance, Point[]]> = [["demarrage", g.trajets.creux(owner)], ["charge", points("charge")], ["montee", points("montee")], ["turbo", points("turboMax")], ["air", points("airMax")]];
+    const series: Array<[CleTendance, Point[]]> = [["demarrage", g.trajets.creux(owner).filter((p) => p.a <= now() + AVANCE_MAX_MS)], ["charge", points("charge")], ["montee", points("montee")], ["turbo", points("turboMax")], ["air", points("airMax")]];
     res.json({
       ok: true, a: now(), trajets: l.length, depuis: l[0]?.id ?? null, km: carnet?.km ?? null, vehicule: carnet?.vehicule ?? deps.reglages?.()?.vehicule ?? null, serie: e.serie,
       tendances: series.map(([c, p]) => tendance(c, p)), diag: e.diag, efface: e.efface,
@@ -158,7 +163,7 @@ export function appVoitureSanteRoutes(router: Router, deps: SanteDeps): void {
     if (!p.success) { refus(res, 400, "requête refusée"); return; }
     const owner = g.d.owner, v = g.trajets.voiture(owner, p.data.trajet);
     if (!v) { refus(res, 404, "inconnu"); return; }
-    if (!v.km || !v.litres || v.km < ETALON_KM_MIN) { refus(res, 400, "trajet trop court"); return; }
+    if (!v.km || !v.litres || v.km < ETALON_KM_MIN || !v.complet) { refus(res, 400, "trajet trop court"); return; }
     const m = await maison();
     if (!g.releves.etalonner(owner, p.data.l100 / ((v.litres / v.km) * 100), m ? correctionPleins(m.states, m.r) : undefined)) { refus(res, 400, "requête refusée"); return; }
     deps.log(`[voiture] ${g.d.id} : consommation étalonnée`);

@@ -56,7 +56,7 @@ describe("TrajetsVoiture : téléphone et autoradio réunis", () => {
     expect(p1.trajets.map((t) => t.debut)).toEqual([T0 + 240 * MIN, T0 + 180 * MIN]);
     expect(s.liste("ana", p1.suite!, 10).trajets).toHaveLength(3);
     s.ajouterVoiture("ana", trip(T0 + 1 * MIN, T0 + 9 * MIN));
-    expect(s.effacer("ana", `t-${uuid(1)}`, true)).toBe(true);
+    expect(s.effacer("ana", `t-${uuid(1)}`)).toBe(true);
     expect(s.liste("ana", undefined, 10).trajets).toHaveLength(4);
     expect(s.effacer("ana", `t-${uuid(1)}`)).toBe(false);
     now = T0 + 3 * 365 * 86_400_000;

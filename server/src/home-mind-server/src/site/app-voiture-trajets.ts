@@ -32,7 +32,7 @@ import { montantSchema, Pompe } from "./voiture-pompe.js";
 import { correctionPleins, kilometres, litresEstimes, pleinsConnus, prixDuLitre } from "./voiture-carnet.js";
 import { CoutEnCours, coutSchema, paiementSchema } from "./voiture-peages.js";
 import type { RelevesVoiture } from "./voiture-releves.js";
-import { lireTrajetTelephone, TRAJETS_PAR_HEURE, type PrixLitre, type TrajetsVoiture } from "./voiture-trajets.js";
+import { lireTrajetTelephone, TRAJETS_PAR_HEURE, type PrixLitre, type TrajetsVoiture, remplace } from "./voiture-trajets.js";
 
 export interface TrajetsDeps {
   trajets?: TrajetsVoiture;
@@ -101,7 +101,7 @@ export function appVoitureTrajetsRoutes(router: Router, deps: TrajetsDeps): void
     const k = (pleins: number | null | undefined) => deps.releves?.correction(owner, pleins).valeur ?? 1;
     try {
       const r = deps.reglages?.();
-      if (!r?.carnet) return [() => null, k(null)];
+      if (!r?.carnet) return [() => null, k(undefined)];
       const states = await deps.ha.states(), pleins = r.carnet.pleins ? pleinsConnus(states, r) : [];
       return [(a) => prixDuLitre(pleins, a), k(correctionPleins(states, r))];
     } catch { return [() => null, k(undefined)]; }
@@ -184,10 +184,10 @@ export function appVoitureTrajetsRoutes(router: Router, deps: TrajetsDeps): void
     if (!d) return;
     if (!deps.trajets) { refus(res, 503, "non réglé"); return; }
     if (!compte(`trajets-geste:${d.id}`, [[20, 60_000]])) { refus(res, 429, "too soon"); return; }
-    const v = deps.releves && deps.trajets.voiture(d.owner, String(req.params.id));
-    if (!deps.trajets.effacer(d.owner, String(req.params.id), req.query.paiements === "1")) { refus(res, 404, "inconnu"); return; }
-    // Un trajet que le téléphone remplace (sans ?paiements=1) laisse ses relevés à la part qui vient.
-    if (v && (req.query.paiements === "1" || String(req.params.id).startsWith("v-"))) deps.releves!.effacer(d.owner, v.ids, v.debut, v.fin);
+    const id = String(req.params.id), v = remplace(id) ? undefined : deps.trajets.voiture(d.owner, id);
+    if (!deps.trajets.effacer(d.owner, id, req.query.paiements === "1")) { refus(res, 404, "inconnu"); return; }
+    // Un trajet que le téléphone remplace laisse ses relevés à la part qui vient.
+    if (v) deps.releves?.effacer(d.owner, v.ids, v.debut, v.fin);
     log(`[voiture] ${d.id} : trajet effacé`);
     res.json({ ok: true });
   });

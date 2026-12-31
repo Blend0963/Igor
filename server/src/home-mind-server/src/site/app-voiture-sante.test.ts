@@ -67,13 +67,37 @@ describe("le relevé d'un trajet", () => {
     expect(v.parts).toHaveLength(2);
     expect(v).toMatchObject({ freinages: 2, creux: 10.4, resume: { eauMax: 88, fap: 28, montee: 6 }, conso: { km: 40, brute: 5 } });
     // Repris : la part du téléphone est remplacée, celles de l'autoradio attendent la suivante.
-    await x.tel("DELETE", `/voiture/trajets/t-${id}`);
+    // L'application envoie l'identifiant nu.
+    expect((await x.tel("DELETE", `/voiture/trajets/${id}`)).status).toBe(200);
     expect(x.releves.gz("alice", D)).not.toBeNull();
     await x.tel("POST", "/voiture/trajets", { v: 1, id: id.replace(/1$/, "2"), debut: D, fin: D + 62 * MIN, distanceM: 41_000, trace: [[45.7, 4.8], [45.8, 4.8]] });
     expect((await lis(await x.tel("GET", `/voiture/releves/t-${id.replace(/1$/, "2")}`))).c.parts).toHaveLength(2);
-    await x.tel("DELETE", `/voiture/trajets/t-${id.replace(/1$/, "2")}?paiements=1`);
+    await x.tel("DELETE", `/voiture/trajets/t-${id.replace(/1$/, "2")}`);
     expect(x.releves.gz("alice", D)).toBeNull();
+    expect((await lis(await x.tel("GET", "/voiture/trajets"))).c.trajets).toEqual([]);
     expect((await x.tel("GET", `/voiture/releves/t-${id}`)).status).toBe(404);
+  });
+  it("effacé avant que l'autoradio ne l'envoie : ni le trajet ni son relevé ne reviennent", async () => {
+    const x = await banc();
+    await x.car("POST", "/voiture/file", element(1, "trajet", { trip: trip(D) }));
+    expect((await x.tel("DELETE", `/voiture/trajets/v-${D}`)).status).toBe(200);
+    expect((await lis(await x.car("POST", "/voiture/releves", envoi(D)))).c).toEqual({ ok: true, deja: true });
+    expect(x.releves.gz("alice", D)).toBeNull();
+    await x.car("POST", "/voiture/file", element(2, "trajet", { trip: trip(D) }));
+    expect((await lis(await x.tel("GET", "/voiture/trajets"))).c.trajets).toEqual([]);
+    await x.car("POST", "/voiture/file", element(3, "trajet", { trip: trip(D + 60 * MIN) }));
+    expect((await lis(await x.tel("GET", "/voiture/trajets"))).c.trajets).toHaveLength(1);
+  });
+  it("une horloge d'autoradio en avance : relevé refusé, codes non répétés", async () => {
+    const x = await banc(), futur = NOW + 900 * J;
+    expect((await x.car("POST", "/voiture/releves", envoi(futur, releve({ id: futur })))).status).toBe(400);
+    let t = NOW;
+    const r = new RelevesVoiture({ now: () => t });
+    for (let i = 0; i < 30; i++, t += 11 * MIN) r.diag("alice", { mil: true, codes: [P0299], pending: [], monitors: [], ts: futur, last_clear: { success: true, ts: futur - J } });
+    expect(r.codes("alice")).toHaveLength(1);
+    expect(r.etat("alice")).toMatchObject({ efface: null, diag: { a: t - 11 * MIN } });
+    r.diag("alice", { mil: false, codes: [], pending: [], monitors: [], ts: t });
+    expect(r.etat("alice").diag?.codes).toEqual([]);
   });
   it("un trajet d'avant les relevés : ce qu'on sait, rien de plus", async () => {
     const x = await banc();
@@ -149,11 +173,24 @@ describe("la consommation corrigée", () => {
     expect((await lis(await x.tel("GET", `/voiture/releves/v-${D}?courbes=0`))).c.conso).toEqual({ km: 20, brute: 5, corrigee: 7 });
     x.m.panne = true;
     expect((await litres()).litres).toBe(1.4);
-    x.m.panne = false; x.m.k = "1.3";
+    x.m.panne = false; x.m.k = "unavailable";
+    expect((await litres()).litres).toBe(1.4);
+    await e(7);
+    x.m.k = "1.2";
+    expect((await litres()).litres).toBe(1.4);
+    x.m.k = "1.3";
     expect((await litres()).litres).toBe(1.3);
     expect((await e(29)).status).toBe(400);
     expect((await e(7, "v-1")).status).toBe(404);
     expect((await x.car("POST", "/voiture/etalonnage", { v: 1, trajet: `v-${D}`, l100: 7 })).status).toBe(403);
+  });
+  it("un morceau sans litres : la moyenne du reste, pas d'étalonnage", async () => {
+    const x = await banc(), id = "00000000-0000-4000-8000-000000000003";
+    await x.car("POST", "/voiture/file", element(1, "trajet", { trip: trip(D) }));
+    await x.car("POST", "/voiture/file", element(2, "trajet", { trip: trip(D + 40 * MIN, { fuel_l: null }) }));
+    await x.tel("POST", "/voiture/trajets", { v: 1, id, debut: D, fin: D + 60 * MIN, distanceM: 40_000, trace: [[45.7, 4.8], [45.8, 4.8]] });
+    expect((await lis(await x.tel("GET", `/voiture/releves/t-${id}`))).c.conso).toEqual({ km: 20, brute: 5, corrigee: 5 });
+    expect((await x.tel("POST", "/voiture/etalonnage", { v: 1, trajet: `t-${id}`, l100: 7 })).status).toBe(400);
   });
   it("sans correction : null au carnet ; un trajet trop court n'étalonne rien", async () => {
     const x = await banc();

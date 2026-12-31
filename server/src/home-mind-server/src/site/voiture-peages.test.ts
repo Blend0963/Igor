@@ -102,7 +102,7 @@ describe("les routes", () => {
     await tel("POST", "/voiture/trajets", part(1, T0, { peagesEur: 12.4, peages }));
     await tel("POST", "/voiture/peages", { v: 1, id: "a".repeat(32), eur: 12.4, a: T0 + 31 * MIN });
     await tel("POST", "/voiture/peages", { v: 1, id: "b".repeat(32), eur: 3, a: T0 + 10 * 24 * H });
-    await tel("DELETE", `/voiture/trajets/t-${uuid(1)}`);
+    await tel("DELETE", `/voiture/trajets/${uuid(1)}`);
     expect(await mois()).toEqual([15.4]);
     await tel("POST", "/voiture/trajets", part(2, T0, { peagesEur: 12.4, peages }));
     expect(await mois()).toEqual([15.4]);

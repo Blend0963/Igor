@@ -50,7 +50,7 @@ const DEMANDES_EN_LIGNE: RegExp[] = [
   /\bstation[- ]service|\bcarburant\b|\bessence\b|\bgazole\b|\bborne de recharge|\bparking\b|\bsur la route\b|\bpres d'ici\b|\bautour de moi\b|\ba proximite\b/,
   /\bhistorique\b|\bstatistiques?\b|\bcette nuit\b|\bcette semaine\b|\bce mois\b|\bla semaine (derniere|passee)\b|\bhier\b|\bconsommation\b|\bconsomme\b|\bkwh\b|\bcombien d'(electricite|energie)\b/,
   // Un moment noté en voiture (croquis 245) : « la voiture vibre », « note un bruit à l'avant ».
-  /\b(voiture|moteur|volant|freins?|boite|embrayage|pedale)\b.*\b(vibre|tremble|broute|fume|siffle|claque|grince|couine|cale|tire|tousse|ratatouille|a-?coups?|bruits?|perte de puissance|odeur)\b|\bnote\b.*\b(bruit|vibration|odeur|a-?coups?)\b/,
+  /\b(voiture|moteur|volant|freins?|boite|embrayage|pedale)\b.{0,80}\b(vibre|tremble|broute|fume|siffle|claque|grince|couine|cale|tire|tousse|ratatouille|a-?coups?|bruits?|perte de puissance|odeur)\b|\bnote\b.{0,80}\b(bruit|vibration|odeur|a-?coups?)\b/,
   /\boublie\b|\boublier\b/,
   /\b(previens|dis|alerte|avertis)[- ]moi (quand|des que|si)\b/,
   // 0.96.1 : trajets, distances et horaires (outils `trajet` et `horaires`), tant que la parole n'y est pas entraînée.

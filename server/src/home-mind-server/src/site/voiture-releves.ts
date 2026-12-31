@@ -10,6 +10,8 @@ import { TRAJETS_GARDE_MS } from "./voiture-trajets.js";
 import { resumeReleve, type CodeVu, type Releve, type ResumeReleve } from "./voiture-releve.js";
 
 const RELEVES_MAX = 3_000, CODES_MAX = 200, MOMENTS_MAX = 200, MEME_CODE_MS = 10 * 60_000;
+/** Par personne ; un trajet d'une heure pèse environ 40 Ko. */
+const OCTETS_MAX = 300 * 1024 * 1024;
 export const MOMENT_MAX = 160;
 
 export interface Moment { id: string; a: number; texte: string }
@@ -57,12 +59,16 @@ export class RelevesVoiture {
 
   /** Range un relevé ; plus long, il remplace celui du même trajet ; « deja » sinon. */
   ajouter(owner: string, r: Releve, gz: string): "ok" | "deja" {
+    return this.db.transaction(() => this.range(owner, r, gz))();
+  }
+  private range(owner: string, r: Releve, gz: string): "ok" | "deja" {
     const avant = this.db.prepare("SELECT n FROM releves WHERE owner = ? AND id = ?").get(owner, r.id) as { n: number } | undefined;
     if (avant && avant.n >= r.n) return "deja";
     this.db.prepare("INSERT OR REPLACE INTO releves (owner, id, n, resume, gz) VALUES (?, ?, ?, ?, ?)").run(owner, r.id, r.n, JSON.stringify(resumeReleve(r)), Buffer.from(gz, "base64"));
     for (const c of r.codes) this.code(owner, c, r.id);
     if (r.serie) this.note(owner, "serie", r.serie);
     this.db.prepare("DELETE FROM releves WHERE owner = ? AND id IN (SELECT id FROM releves WHERE owner = ? ORDER BY id DESC LIMIT -1 OFFSET ?)").run(owner, owner, RELEVES_MAX);
+    this.db.prepare("DELETE FROM releves WHERE owner = ? AND id IN (SELECT id FROM (SELECT id, SUM(length(gz)) OVER (ORDER BY id DESC) AS s FROM releves WHERE owner = ?) WHERE s > ?)").run(owner, owner, OCTETS_MAX);
     return "ok";
   }
 
@@ -78,12 +84,14 @@ export class RelevesVoiture {
 
   /** L'état du diagnostic, reçu en direct ou par la file : gardé quand il change, ou toutes les dix minutes. */
   diag(owner: string, d: DiagRecu): void {
+    // L'horloge de l'autoradio peut être en avance : jamais plus tard que maintenant, et un effacement futur ne compte pas.
+    const t = this.now();
     const e: EtatDiag = {
-      a: d.ts, voyant: d.mil,
+      a: Math.min(d.ts, t), voyant: d.mil,
       codes: [...d.codes.map((c) => ({ ...c, attente: false })), ...d.pending.filter((p) => !d.codes.some((c) => c.code === p.code)).map((c) => ({ ...c, attente: true }))],
       controles: d.monitors.map((m) => ({ nom: m.name, pret: m.complete })),
     };
-    const efface = d.last_clear?.success ? d.last_clear.ts : null;
+    const efface = d.last_clear?.success && d.last_clear.ts <= t + MEME_CODE_MS ? Math.min(d.last_clear.ts, e.a) : null;
     const empreinte = JSON.stringify([e.voyant, e.codes, e.controles, efface, Math.floor(e.a / MEME_CODE_MS)]);
     if (this.vus.get(owner) === empreinte) return;
     this.vus.set(owner, empreinte);

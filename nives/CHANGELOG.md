@@ -8,7 +8,7 @@
 - **« Igor, la voiture vibre en accélérant »** : le moment est noté, avec ses mesures, pour le garagiste.
 - **La consommation est corrigée partout** : la correction apprise de vos pleins ne servait que dans Home Assistant. Elle vaut maintenant pour les trajets, les dépenses, le résumé et l'autoradio. Elle demande `correction_conso` dans `voiture.json`, au bloc `carnet`.
 - **Étalonner sans attendre un plein** : la moyenne lue sur la voiture à la fin d'un trajet suffit, jusqu'à ce qu'un plein donne mieux.
-- **Correction** : un trajet repris après une pause ne perd plus ses litres ni sa note de conduite.
+- **Correction** : un trajet repris après une pause ne reste plus en double dans la liste, avec ses péages comptés deux fois ; il retrouve ses litres et sa note de conduite. Un trajet effacé ne revient plus quand l'autoradio redémarre.
 
 ## 0.138.0 — Péages et carburant comptés dans chaque trajet
 

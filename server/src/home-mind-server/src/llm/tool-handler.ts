@@ -1,3 +1,4 @@
+import { estMoment } from "./voiture-moment.js";
 import { addChips, chipsFromServiceCall, chipsFromTool, type ActionChip } from "./action-chips.js";
 
 /**
@@ -313,7 +314,7 @@ async function runToolCall(
     return { error: PHONE_READ_REFUSAL };
   }
   // A note's or an event's words never reach the journal either: the tool's name only.
-  console.log(phoneCall ? `[tool] ${phoneTraceDetail(toolName, input)} called` : isNotesOutil(toolName) || isAgendaOutil(toolName) || isMontreRentrer(toolName) || isOutilPc(toolName) || isAutoradioDeezer(toolName) || isMusiquesReconnues(toolName) ? `[tool] ${toolName} called` : `[tool] ${toolName} called with: ${JSON.stringify(input)}`);
+  console.log(phoneCall ? `[tool] ${phoneTraceDetail(toolName, input)} called` : isNotesOutil(toolName) || isAgendaOutil(toolName) || isMontreRentrer(toolName) || isOutilPc(toolName) || isAutoradioDeezer(toolName) || isMusiquesReconnues(toolName) || estMoment(toolName) ? `[tool] ${toolName} called` : `[tool] ${toolName} called with: ${JSON.stringify(input)}`);
 
   try {
     let result: unknown;

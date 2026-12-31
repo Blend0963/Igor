@@ -162,7 +162,7 @@ export function toolRefusal(name: string, turn: TurnPolicy = {}): string | undef
   if (turn.codeMode === false && CODE_ONLY_TOOLS.has(name)) {
     return "This is a classic Igor thread (mode Igor): code and sandbox tools are only available in mode Code.";
   }
-  if (CAR_TOOLS.has(name) && turn.fromDevice && !turn.voiture) {
+  if (CAR_TOOLS.has(name) && (turn.fromDevice || name === "car_note_symptom") && !turn.voiture) {
     return "The car's guidance is only for a head unit or the driver's own phone: not available from this device.";
   }
   if (name === "ecouter_musique" && !turn.ecouteMusique) {
