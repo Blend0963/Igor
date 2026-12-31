@@ -80,6 +80,11 @@ export interface MoisDepenses { mois: string; peagesEur: number; carburantEur: n
 export type PrixLitre = (a: number) => number | null;
 export type TrajetDetail = TrajetListe & { points: Array<[number, number]> };
 
+export interface PartsVoiture {
+  debut: number; fin: number; ids: number[]; km: number | null; litres: number | null;
+  eco: number | null; freinages: number | null; ralentiMin: number | null; creux: number | null;
+}
+
 interface Ligne { owner: string; source: "tel" | "auto"; id: string; debut: number; fin: number; donnees: string; trace: Buffer | null; lien: string | null }
 
 const recouvre = (a0: number, a1: number, b0: number, b1: number): boolean => {
@@ -105,8 +110,9 @@ const MOIS = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris", year: 
 const estimes = (x: unknown): Peage[] =>
   (Array.isArray(x) ? (x as Array<{ eur: number; a: number; nom?: string }>) : []).map((p) => ({ nom: p.nom || null, eur: p.eur, a: p.a, paye: false }));
 
-/** Le trajet, ses péages placés et son carburant au prix du dernier plein. */
-function avecPrix(t: TrajetListe, peages: Peage[], prix?: PrixLitre): TrajetListe {
+/** Le trajet, ses péages placés, ses litres corrigés (`k`, voiture-releves.ts) et son carburant au prix du dernier plein. */
+function avecPrix(brut: TrajetListe, peages: Peage[], prix?: PrixLitre, k = 1): TrajetListe {
+  const t = brut.litres === null ? brut : { ...brut, litres: arrondi(brut.litres * k, 2) };
   const p = t.litres === null ? null : prix?.(t.debut) ?? null;
   const carburantEur = p === null ? t.carburantEur : arrondi((t.litres ?? 0) * p, 2);
   const somme = total(peages);
@@ -151,7 +157,7 @@ export class TrajetsVoiture {
   ajouterVoiture(owner: string, trip: Record<string, unknown>): void {
     const debut = nombre(trip, "start"), fin = nombre(trip, "end");
     if (debut === null || fin === null || fin < debut || fin - debut > DUREE_MAX_MS) return;
-    const donnees = { km: nombre(trip, "distance_km"), litres: nombre(trip, "fuel_l"), eco: nombre(trip, "eco_score") };
+    const donnees = { km: nombre(trip, "distance_km"), litres: nombre(trip, "fuel_l"), eco: nombre(trip, "eco_score"), freinages: nombre(trip, "harsh_brake"), ralentiMin: nombre(trip, "idle_min"), creux: nombre(trip, "crank_v") };
     const id = String(Math.round(debut));
     const lien = this.telephoneQuiRecouvre(owner, debut, fin) ?? null;
     const r = this.db.prepare("INSERT OR IGNORE INTO parts (owner, source, id, debut, fin, donnees, trace, lien, recu) VALUES (?, 'auto', ?, ?, ?, ?, NULL, ?, ?)")
@@ -200,32 +206,32 @@ export class TrajetsVoiture {
   }
 
   /** Tous les trajets de la personne, du plus récent, paiements placés, et les paiements d'aucun trajet. */
-  private tous(owner: string, prix?: PrixLitre): { trajets: TrajetListe[]; seuls: Paiement[]; places: string[][] } {
+  private tous(owner: string, prix?: PrixLitre, k = 1): { trajets: TrajetListe[]; seuls: Paiement[]; places: string[][] } {
     const lignes = this.db.prepare("SELECT owner, source, id, debut, fin, donnees, lien FROM parts WHERE owner = ? ORDER BY debut DESC").all(owner) as Ligne[];
     const liees = new Map<string, Ligne[]>();
     for (const l of lignes) if (l.lien !== null) liees.set(l.lien, [l, ...(liees.get(l.lien) ?? [])]);
     const trajets = lignes.filter((l) => l.source === "tel" || l.lien === null).map((l) => this.vers(l, l.source === "tel" ? liees.get(l.id) ?? [] : []));
     const paiements = this.db.prepare("SELECT id, eur, a, nom FROM paiements WHERE owner = ?").all(owner) as Paiement[];
     const { peages, seuls, places } = reunis(trajets.map((t) => ({ debut: t.debut, fin: t.fin, estimes: t.peages })), paiements);
-    return { seuls, places, trajets: trajets.map((t, i) => avecPrix(t, peages[i], prix)) };
+    return { seuls, places, trajets: trajets.map((t, i) => avecPrix(t, peages[i], prix, k)) };
   }
 
   /** Les trajets de la personne, du plus récent, commencés avant `avant` ; `suite` pour la page suivante. */
-  liste(owner: string, avant: number | undefined, n: number, prix?: PrixLitre): { trajets: TrajetListe[]; suite: number | null } {
-    const l = this.tous(owner, prix).trajets.filter((t) => t.debut < (avant ?? Number.MAX_SAFE_INTEGER));
+  liste(owner: string, avant: number | undefined, n: number, prix?: PrixLitre, k = 1): { trajets: TrajetListe[]; suite: number | null } {
+    const l = this.tous(owner, prix, k).trajets.filter((t) => t.debut < (avant ?? Number.MAX_SAFE_INTEGER));
     const page = l.slice(0, n);
     return { trajets: page, suite: l.length > n && page.length ? page[page.length - 1].debut : null };
   }
 
   /** Péages et carburant par mois (heure de Paris), du plus récent ; un péage hors de tout trajet compte aussi. */
-  depenses(owner: string, prix?: PrixLitre): MoisDepenses[] {
+  depenses(owner: string, prix?: PrixLitre, k = 1): MoisDepenses[] {
     const m = new Map<string, MoisDepenses>();
     const ajoute = (a: number, peages: number, carburant: number) => {
       const mois = MOIS.format(a).slice(0, 7);
       const v = m.get(mois) ?? { mois, peagesEur: 0, carburantEur: 0 };
       m.set(mois, { mois, peagesEur: arrondi(v.peagesEur + peages, 2), carburantEur: arrondi(v.carburantEur + carburant, 2) });
     };
-    const { trajets, seuls } = this.tous(owner, prix);
+    const { trajets, seuls } = this.tous(owner, prix, k);
     for (const t of trajets) ajoute(t.debut, t.peagesEur ?? 0, t.carburantEur ?? 0);
     for (const p of seuls) ajoute(p.a, p.eur, 0);
     return [...m.values()].sort((a, b) => (a.mois < b.mois ? 1 : -1)).slice(0, 12);
@@ -238,7 +244,7 @@ export class TrajetsVoiture {
   }
 
   /** Un trajet avec son tracé (300 points au plus) ; undefined s'il n'est pas à cette personne. */
-  detail(owner: string, id: string, prix?: PrixLitre): TrajetDetail | undefined {
+  detail(owner: string, id: string, prix?: PrixLitre, k = 1): TrajetDetail | undefined {
     const l = this.ligne(owner, id);
     if (!l) return undefined;
     let points: Array<[number, number]> = [];
@@ -246,13 +252,39 @@ export class TrajetsVoiture {
       try { points = JSON.parse(gunzipSync(l.trace).toString("utf8")) as Array<[number, number]>; } catch { points = []; }
     }
     const cle = `${l.source === "tel" ? "t" : "v"}-${l.id}`;
-    const t = this.tous(owner, prix).trajets.find((x) => x.id === cle) ?? this.vers(l, []);
+    const t = this.tous(owner, prix, k).trajets.find((x) => x.id === cle) ?? this.vers(l, []);
     return { ...t, points: echantillon(points, TRACE_RENDUE) };
   }
 
+  /** Ce que l'autoradio a dit d'un trajet : ses parts (un trajet repris en a plusieurs), brutes ; undefined : trajet inconnu. */
+  voiture(owner: string, id: string): PartsVoiture | undefined {
+    const l = this.ligne(owner, id);
+    if (!l) return undefined;
+    const autos = l.source === "auto" ? [l]
+      : this.db.prepare("SELECT * FROM parts WHERE owner = ? AND source = 'auto' AND lien = ? ORDER BY debut").all(owner, l.id) as Ligne[];
+    const d = autos.map((x) => JSON.parse(x.donnees) as Record<string, unknown>);
+    const somme = (k: string) => d.reduce<number | null>((s, x) => { const v = nombre(x, k); return v === null ? s : (s ?? 0) + v; }, null);
+    return {
+      debut: l.debut, fin: l.fin, ids: autos.map((x) => Number(x.id)), km: somme("km"), litres: somme("litres"),
+      eco: d.length ? nombre(d[d.length - 1], "eco") : null, freinages: somme("freinages"), ralentiMin: somme("ralentiMin"), creux: d.length ? nombre(d[0], "creux") : null,
+    };
+  }
+
+  /** La tension au démarrage de chaque trajet, quand elle a été vue. */
+  creux(owner: string): Array<{ a: number; v: number }> {
+    return (this.db.prepare("SELECT debut, donnees FROM parts WHERE owner = ? AND source = 'auto' ORDER BY debut").all(owner) as Array<{ debut: number; donnees: string }>)
+      .flatMap((l) => { const v = nombre(JSON.parse(l.donnees) as Record<string, unknown>, "creux"); return v ? [{ a: l.debut, v }] : []; });
+  }
+
+  /** Le trajet en cours à cet instant ; null : aucun. */
+  trajetA(owner: string, a: number): string | null {
+    const l = this.db.prepare("SELECT source, id, lien FROM parts WHERE owner = ? AND debut <= ? AND fin >= ? ORDER BY source DESC LIMIT 1").get(owner, a, a) as Pick<Ligne, "source" | "id" | "lien"> | undefined;
+    return !l ? null : l.source === "tel" ? `t-${l.id}` : l.lien ? `t-${l.lien}` : `v-${l.id}`;
+  }
+
   /**
-   * Efface un trajet (et les parts de l'autoradio qui lui sont rattachées). `paiements` : ses sommes payées aussi (effacé
-   * par la personne) ; sans lui, elles restent, pour la part qui le remplace (un trajet repris).
+   * Efface un trajet. `paiements` : ses sommes payées et les parts de l'autoradio aussi (effacé par la personne) ; sans
+   * lui, elles restent, pour la part qui le remplace (un trajet repris).
    */
   effacer(owner: string, id: string, paiements = false): boolean {
     const l = this.ligne(owner, id);
@@ -264,7 +296,8 @@ export class TrajetsVoiture {
       for (const p of places[i] ?? []) ote.run(owner, p);
     }
     this.db.prepare("DELETE FROM parts WHERE owner = ? AND source = ? AND id = ?").run(owner, l.source, l.id);
-    if (l.source === "tel") this.db.prepare("DELETE FROM parts WHERE owner = ? AND source = 'auto' AND lien = ?").run(owner, l.id);
+    // Remplacée (un trajet repris), la part du téléphone libère celles de l'autoradio : la nouvelle les reprendra.
+    if (l.source === "tel") this.db.prepare(paiements ? "DELETE FROM parts WHERE owner = ? AND source = 'auto' AND lien = ?" : "UPDATE parts SET lien = NULL WHERE owner = ? AND source = 'auto' AND lien = ?").run(owner, l.id);
     return true;
   }
 

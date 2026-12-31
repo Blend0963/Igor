@@ -7,7 +7,7 @@
  * `RESUME_DELAI_MS` (5 min). Si le moteur repart entre-temps (« reprendre le trajet »), le résumé
  * attend ; le morceau suivant s'ajoute au premier, et un seul résumé des deux part quand la voiture
  * reste enfin arrêtée. Le carburant est l'estimation de l'autoradio (sans la correction que Home
- * Assistant apprend des pleins) : d'où « environ ».
+ * Assistant apprend des pleins, appliquée ici par `correction`) : d'où « environ ».
  *
  * En mémoire seulement ; le journal dit « résumé de trajet envoyé », jamais une valeur.
  */
@@ -28,6 +28,8 @@ export interface ResumeTrajetOptions {
   enMarche(owner: string): boolean;
   /** Le téléphone a-t-il déjà dit ce trajet (sa propre fin de trajet, croquis 147) ? Alors rien n'est envoyé. */
   dejaDit?: (owner: string, debut: number, fin: number) => boolean;
+  /** La correction de la consommation (site/voiture-releves.ts) ; 1 sans elle. */
+  correction?: (owner: string) => number;
   log?: (ligne: string) => void;
   now?: () => number;
 }
@@ -47,13 +49,13 @@ function duree(min: number): string {
 }
 
 /** Le texte du résumé de ces morceaux ; vide si le trajet ne vaut pas d'être dit. */
-export function texteResume(morceaux: Trajet[]): string {
+export function texteResume(morceaux: Trajet[], correction = 1): string {
   let km = 0, min = 0, litres = 0, carburant = true;
   for (const t of morceaux) {
     km += nombre(t, "distance_km") ?? 0;
     min += nombre(t, "duration_min") ?? nombre(t, "driving_min") ?? 0;
     const l = nombre(t, "fuel_l");
-    if (l === null) carburant = false; else litres += l;
+    if (l === null) carburant = false; else litres += l * correction;
   }
   if (km < DISTANCE_MIN_KM) return "";
   let texte = `${virgule(km, 1)} km en ${duree(min)}`;
@@ -98,7 +100,7 @@ export class ResumeTrajet {
       this.o.log?.("[voiture] résumé de trajet non envoyé : le téléphone l'a déjà dit");
       return;
     }
-    const texte = texteResume(morceaux);
+    const texte = texteResume(morceaux, this.o.correction?.(owner) ?? 1);
     if (!texte) return;
     let n = 0;
     for (const id of this.o.telephones(owner)) n += this.o.notify(id, "Trajet terminé", texte) ?? 0;

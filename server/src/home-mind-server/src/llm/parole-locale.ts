@@ -36,7 +36,7 @@ export const PAROLE_OUTILS_BREF: ReadonlySet<string> = new Set(["web_search", "a
  */
 export const PAROLE_OUTILS_RETIRES: ReadonlySet<string> = new Set([
   "create_automation", "update_automation", "delete_automation", "list_automations", "get_automation_traces",
-  "car_navigate", "car_add_stop", "car_find_nearby", "car_trip_status",
+  "car_navigate", "car_add_stop", "car_find_nearby", "car_trip_status", "car_note_symptom",
   "get_history", "get_statistics", "forget_memory", "notify_when", "list_services",
 ]);
 
@@ -49,6 +49,8 @@ const DEMANDES_EN_LIGNE: RegExp[] = [
   /\b(emmene|amene|guide|conduis)[- ]?moi\b|\bitineraire|\bnavigation\b|\bnavigue|\bpour aller\b|\bcomment aller\b|\by aller\b|\btrajet\b|\betape\b/,
   /\bstation[- ]service|\bcarburant\b|\bessence\b|\bgazole\b|\bborne de recharge|\bparking\b|\bsur la route\b|\bpres d'ici\b|\bautour de moi\b|\ba proximite\b/,
   /\bhistorique\b|\bstatistiques?\b|\bcette nuit\b|\bcette semaine\b|\bce mois\b|\bla semaine (derniere|passee)\b|\bhier\b|\bconsommation\b|\bconsomme\b|\bkwh\b|\bcombien d'(electricite|energie)\b/,
+  // Un moment noté en voiture (croquis 245) : « la voiture vibre », « note un bruit à l'avant ».
+  /\b(voiture|moteur|volant|freins?|boite|embrayage|pedale)\b.*\b(vibre|tremble|broute|fume|siffle|claque|grince|couine|cale|tire|tousse|ratatouille|a-?coups?|bruits?|perte de puissance|odeur)\b|\bnote\b.*\b(bruit|vibration|odeur|a-?coups?)\b/,
   /\boublie\b|\boublier\b/,
   /\b(previens|dis|alerte|avertis)[- ]moi (quand|des que|si)\b/,
   // 0.96.1 : trajets, distances et horaires (outils `trajet` et `horaires`), tant que la parole n'y est pas entraînée.

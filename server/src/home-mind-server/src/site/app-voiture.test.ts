@@ -430,7 +430,7 @@ describe("GET /voiture/carnet", () => {
     expect(res.status).toBe(200);
     const texte = await res.text();
     expect(JSON.parse(texte)).toEqual({
-      ok: true, at: T0, km: 123456,
+      ok: true, at: T0, km: 123456, correction: null,
       echeances: [{ nom: "Vidange", reste_km: null, reste_jours: null, etat: "ok" }],
       carburant: { mois_eur: null, mois: [], pleins: [] }, dernier_trajet: null, gestes: ["plein"],
       vehicule: null, recalage: false, plein: false, meteo: null,
@@ -575,7 +575,7 @@ describe("le journal des pannes de la voiture (`docker logs igor | grep '[voitur
     expect((await car("GET", "/voiture/carnet")).status).toBe(502);
     expect(lignes(x, "carnet")).toEqual([`[voiture] ${car.id} : carnet 502 « maison injoignable » : les états de Home Assistant n'ont pas été lus`]);
     // Rien du contenu : ni mesure, ni défaut, ni entité, ni nom de voiture.
-    expect(x.lines.join("\n")).not.toMatch(/850|P1351|Voiture d'essai|input_button|sensor\.|essai_/);
+    expect(x.lines.join("\n")).not.toMatch(/\b850\b|P1351|Voiture d'essai|input_button|sensor\.|essai_/);
   });
 
   it("le carnet sans bloc « carnet », et le carnet rendu sans météo", async () => {

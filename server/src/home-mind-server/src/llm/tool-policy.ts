@@ -133,7 +133,7 @@ export function inviteLit(entityId: unknown): boolean {
 }
 
 /** The car's tools (llm/home-tools.ts, llm/voiture-outils.ts). */
-const CAR_TOOLS = new Set(["car_navigate", "car_trip_status", "car_find_nearby", "car_add_stop"]);
+const CAR_TOOLS = new Set(["car_navigate", "car_trip_status", "car_find_nearby", "car_add_stop", "car_note_symptom"]);
 
 /** The notes (llm/notes-outils.ts): only for the person asking, in their own conversation. */
 const NOTES_TOOLS = new Set(["notes_chercher", "notes_lire", "notes_creer", "notes_ajouter", "liste_ajouter", "liste_cocher"]);

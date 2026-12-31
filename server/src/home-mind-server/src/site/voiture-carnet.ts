@@ -137,6 +137,12 @@ export function litresEstimes(states: SiteState[], r: VoitureReglages): number |
   return l >= 0 && l <= 100 ? Math.round(l * 10) / 10 : null;
 }
 
+/** La correction de la consommation que la maison a apprise des pleins ; null : aucune, ou invraisemblable. */
+export function correctionPleins(states: SiteState[], r: VoitureReglages): number | null {
+  const k = nombre(lire(new Map(states.map((s) => [s.entity_id, s])), r.carnet?.correction_conso));
+  return k !== null && k > 0.3 && k < 3 ? k : null;
+}
+
 /** Le compteur, tel que le carnet le montre. */
 export const kilometres = (states: SiteState[], r: VoitureReglages): number | null =>
   nombre(lire(new Map(states.map((s) => [s.entity_id, s])), r.carnet?.km));

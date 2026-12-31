@@ -42,9 +42,10 @@ import type { DeviceMessages } from "./device-messages.js";
 import type { SiteContexte } from "./contexte.js";
 import type { Device } from "./devices.js";
 import { TrajetsVoiture } from "./voiture-trajets.js";
+import { RelevesVoiture } from "./voiture-releves.js";
 import type { Role } from "./roles.js";
 import { EVENEMENT_VOITURE, FileVue, lecteurReglages, relaisEvenement, relaisWebhook, WEBHOOK_ID } from "./voiture-relais.js";
-import { lireCarnet } from "./voiture-carnet.js";
+import { correctionPleins, lireCarnet } from "./voiture-carnet.js";
 import type { Pompe } from "./voiture-pompe.js";
 import { PLEIN_PAR_JOUR, PLEIN_PAR_MINUTE, faitPlein, pleinSchema, type Plein } from "./voiture-plein.js";
 import { KILOMETRAGE_PAR_JOUR, KILOMETRAGE_PAR_MINUTE, kilometrageSchema, recaleKilometrage } from "./voiture-kilometrage.js";
@@ -106,6 +107,8 @@ export interface VoitureDeps {
   resume?: Pick<ResumeTrajet, "trajet">;
   /** Le carnet des trajets (site/voiture-trajets.ts) : la part de l'autoradio y est rangée. */
   trajets?: Pick<TrajetsVoiture, "ajouterVoiture">;
+  /** Le diagnostic et la correction de la consommation (site/voiture-releves.ts). */
+  releves?: Pick<RelevesVoiture, "diag" | "correction">;
   /** La météo là où est la voiture (igor-geo) ; null si elle manque. Ne doit pas faire attendre. */
   meteo?: () => Promise<MeteoVoiture | null>;
   now?: () => number;
@@ -114,7 +117,7 @@ export interface VoitureDeps {
 }
 
 /** Ce que `voitureDeps` prépare ; le reste (ha, events, messages, now, log, bodyOf) vient de la porte. */
-export type VoitureOptions = Pick<VoitureDeps, "webhook" | "webhookPanne" | "reglages" | "dossier" | "meteo"> & { trajets?: TrajetsVoiture };
+export type VoitureOptions = Pick<VoitureDeps, "webhook" | "webhookPanne" | "reglages" | "dossier" | "meteo"> & { trajets?: TrajetsVoiture; releves?: RelevesVoiture };
 
 /**
  * Les dépendances de la voiture, tirées du site tel qu'il s'assemble (index.ts) : le relais si
@@ -148,6 +151,16 @@ export function voitureDeps(site: SiteContexte): VoitureOptions {
       out.trajets = trajets;
     } catch {
       site.log("[voiture] trajets.db illisible : le carnet des trajets est éteint");
+    }
+  }
+  if (site.dataDir) {
+    try {
+      const releves = new RelevesVoiture({ chemin: join(site.dataDir, "releves.db") });
+      releves.purger();
+      setInterval(() => { try { releves.purger(); } catch { /* le prochain tour */ } }, 86_400_000).unref?.();
+      out.releves = releves;
+    } catch {
+      site.log("[voiture] releves.db illisible : la santé de la voiture est éteinte");
     }
   }
   if (site.geo?.enabled) out.meteo = meteoVoiture(site.geo);
@@ -314,6 +327,9 @@ export function appVoitureRoutes(router: Router, deps: VoitureDeps): void {
     relit();
   };
 
+  /** Le diagnostic, pour la santé de la voiture ; une panne de disque ne retient pas l'envoi. */
+  const garde = (d: Device, x: z.infer<typeof diag>) => { if (d.owner) try { deps.releves?.diag(d.owner, x); } catch { panne("diag", d, "diagnostic non rangé"); } };
+
   router.post("/voiture/mesures", async (req: Signe, res: Response) => {
     const d = voiture(req, res);
     if (!d) return;
@@ -323,6 +339,7 @@ export function appVoitureRoutes(router: Router, deps: VoitureDeps): void {
     ecoute();
     const m = parsed.data;
     deps.marche?.mesure(d, m.pids);
+    if (m.diag) garde(d, m.diag);
     // Le format exact d'avant : sans `v`, avec `ts`.
     const body = { available: m.available, ts: m.at, device: m.device, pids: m.pids, ...(m.diag ? { diag: m.diag } : {}), ...(m.trip ? { trip: m.trip } : {}) };
     const relaye = deps.webhook ? await deps.webhook(body).catch(() => false) : false;
@@ -357,6 +374,7 @@ export function appVoitureRoutes(router: Router, deps: VoitureDeps): void {
     if (kind === "trajet") {
       if (d.owner) try { deps.trajets?.ajouterVoiture(d.owner, (forme.data as { trip: Record<string, unknown> }).trip); } catch { log(`[voiture] ${d.id} : trajet non rangé dans le carnet`); }
     }
+    if ((kind === "defauts" || kind === "effacement") && (forme.data as { diag?: z.infer<typeof diag> | null }).diag) garde(d, (forme.data as { diag: z.infer<typeof diag> }).diag);
     // Le même élément envoyé deux fois en même temps : le second attend son tour chez l'application.
     if (enCours.has(id)) { refus(res, 429, "too soon"); return; }
     enCours.add(id);
@@ -467,6 +485,8 @@ export function appVoitureRoutes(router: Router, deps: VoitureDeps): void {
     }
     const m = await meteo;
     if (!m) panne("carnet:meteo", d, `carnet rendu sans météo : ${deps.meteo ? "igor-geo n'a pas donné de météo (voir son diagnostic)" : "igor-geo n'est pas réglé"}`);
-    res.json({ ok: true, at: now(), ...lireCarnet(states, reglages), meteo: m });
+    const c = d.owner ? deps.releves?.correction(d.owner, correctionPleins(states, reglages)) : undefined;
+    const correction = c && c.source !== "aucune" ? c.valeur : null;
+    res.json({ ok: true, at: now(), ...lireCarnet(states, reglages), correction, meteo: m });
   });
 }

@@ -94,6 +94,8 @@ import { appVoitureRoutes, type VoitureOptions } from "./app-voiture.js";
 import { Pompe } from "./voiture-pompe.js";
 import { VoitureMarche } from "./voiture-marche.js";
 import { appVoitureTrajetsRoutes } from "./app-voiture-trajets.js";
+import { appVoitureSanteRoutes, RELEVE_CORPS_MAX } from "./app-voiture-sante.js";
+import { brancherMoments } from "../llm/voiture-moment.js";
 import { TRAJETS_CORPS_MAX } from "./voiture-trajets.js";
 import { ResumeTrajet } from "./trajet-resume.js";
 import { AutoradioEnLigne } from "./autoradio-en-ligne.js";
@@ -407,6 +409,8 @@ export function createAppRouter(options: AppOptions): Router {
   router.use("/igor/musique", raw({ type: () => true, limit: MUSIQUE_CORPS_MAX }));
   // Le carnet des trajets : un tracé de 2 000 points, au-dessus de la limite commune.
   router.use("/voiture/trajets", raw({ type: () => true, limit: TRAJETS_CORPS_MAX }));
+  // Le relevé d'un trajet (croquis 245) : une ligne par seconde, compressé.
+  router.use("/voiture/releves", raw({ type: () => true, limit: RELEVE_CORPS_MAX }));
   // La route du téléphone (400 points) d'abord : la trame, elle, reste à 8 Ko.
   router.use("/guidage/trace", raw({ type: () => true, limit: TRACE_MAX_OCTETS }));
   router.use("/guidage", raw({ type: () => true, limit: GUIDAGE_MAX_OCTETS }));
@@ -1206,12 +1210,16 @@ export function createAppRouter(options: AppOptions): Router {
     notify: (to, title, text) => messagesTrajet.notify(to, title, text),
     enMarche: (owner) => marche?.etat(owner)?.marche === true,
     dejaDit: (owner, debut, fin) => options.voiture?.trajets?.recouvreTelephone(owner, debut, fin) ?? false,
+    correction: (owner) => options.voiture?.releves?.correction(owner, undefined).valeur ?? 1,
     log,
     now,
   }) : undefined;
   const pompe = new Pompe(now);
   appVoitureRoutes(router, { ...options.voiture, pompe, ha: options.ha, events: options.events, messages: options.messages, marche, resume, now, log, bodyOf: (req) => object(req) });
-  appVoitureTrajetsRoutes(router, { trajets: options.voiture?.trajets, pompe, ha: options.ha, reglages: options.voiture?.reglages, dossier: options.voiture?.dossier, now, log, bodyOf: (req) => object(req) });
+  appVoitureTrajetsRoutes(router, { trajets: options.voiture?.trajets, releves: options.voiture?.releves, pompe, ha: options.ha, reglages: options.voiture?.reglages, dossier: options.voiture?.dossier, now, log, bodyOf: (req) => object(req) });
+  const releves = options.voiture?.releves;
+  appVoitureSanteRoutes(router, { trajets: options.voiture?.trajets, releves, ha: options.ha, reglages: options.voiture?.reglages, now, log, bodyOf: (req) => object(req) });
+  if (releves) brancherMoments({ noter: (owner, texte) => { releves.noter(owner, texte); options.messages?.moment(owner, texte); } });
   appMajRoutes(router, { ...options.maj, messages: options.messages, tell, now, log, bodyOf: (req) => object(req) });
   appLieuRoutes(router, { lieu: options.lieu, log, bodyOf: (req) => object(req) });
   appMusiqueRoutes(router, { musique: options.musique, log, bodyOf: (req) => object(req) });
