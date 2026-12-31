@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mix } from "./pages-musique-mix.mjs";
+import { menu } from "./pages-musique-menu.mjs";
 import { bords } from "./pages-musique-bords.mjs";
 import { artistes } from "./pages-musique-artiste.mjs";
 const DEMO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "surcouche", "demo");
@@ -33,7 +34,7 @@ export async function musique({ ouvrir, fauxService, attendre, capture, deborde,
       if (S.panne && S.panne[c]) return { ok: false, erreur: S.panne[c] };
       const M = S.m, ici = M.enceintes[M.joue];
       if (c === "musique") return { ok: true, musique: structuredClone(M), son_ici: true };
-      if (c === "musique_etat") return { ok: true, aleatoire: false, repetition: "off" };
+      if (c === "musique_etat") return { ok: true, aleatoire: false, repetition: "off", favori: S.favori === true };
       if (c === "musique_image") {
         S.enMemeTemps = (S.enMemeTemps || 0) + 1; S.auPlus = Math.max(S.auPlus || 0, S.enMemeTemps); await new Promise((f) => setTimeout(f, 5)); S.enMemeTemps--;
         const k = d.image || d.v; return S.absente && S.absente(k, S.appels.filter((y) => y.commande === c && (y.image || y.v) === k).length) ? { ok: false, erreur: "introuvable" } : poc(k);
@@ -46,6 +47,7 @@ export async function musique({ ouvrir, fauxService, attendre, capture, deborde,
       if (c === "musique_selections") return { ok: true, selections: [{ cle: "route", titre: "Route du soir", sous: "", n: 24 }, { cle: "matin", titre: "Dimanche matin", sous: "Doux", n: 18 }, { cle: "pluie", titre: "Pluie et vitres", sous: "", n: 21 }] };
       if (c === "musique_liste") return { ok: true, recents: !!d.recents, elements: d.type === "track" ? TITRES.map((_, i) => element(i)) : d.favori && d.type === "playlist" ? [] : TITRES.slice(0, 7).map((_, i) => element(i, d.type)) };
       if (c === "musique_contenu") return { ok: true, titre: "", elements: TITRES.slice(0, 8).map((_, i) => element(i)), total: 8, suite: null };
+      if (c === "musique_podcasts") return { ok: true, podcasts: S.suivis || [] };
       if (c === "musique_stations") return { ok: true, stations: [element(5, "radio")] };
       if (c === "musique_chercher") return { ok: true, trouve: { premier: null, meilleurs: [], titres: [element(1)], albums: [element(1, "album")], artistes: [], playlists: [], radios: [], podcasts: [] } };
       return { ok: true };
@@ -129,6 +131,7 @@ export async function musique({ ouvrir, fauxService, attendre, capture, deborde,
 
   await listes();
   await mix({ service, element, ouvrir, attendre, capture, deborde, check });
+  await menu({ service, element, ouvrir, attendre, capture, deborde, check });
   await bords({ service, element, ouvrir, attendre, check, capture });
   for (const taille of [undefined, { width: 1024, height: 700 }, { width: 480, height: 800 }]) await artistes({ service, ouvrir, attendre, capture, deborde, hostile, check, taille });
 
@@ -185,7 +188,7 @@ export async function musique({ ouvrir, fauxService, attendre, capture, deborde,
     check("Musique : l'épisode choisi se lit", L.dits("musique_agir").at(-1).uri === "library://podcast_episode/2" && L.dits("musique_agir").at(-1).type === "podcast_episode");
     await q.locator(".mu-album .mu-violet").click(); await attendre(q, 100);
     check("Musique : « Lire » vaut pour tout le podcast", L.dits("musique_agir").at(-1).type === "podcast" && L.dits("musique_agir").at(-1).uri === "library://podcast/1");
-    check("Musique : un épisode s'écoute après, sans mix", await q.locator(".mu-lig ~ [title='Écouter après']").count() === 4 && await q.locator(".mu-liste .mu-mix").count() === 0);
+    check("Musique : un épisode s'écoute après, sans mix", await q.locator(".mu-lig ~ [title='Écouter après']").count() === 4 && await q.locator(".mu-liste .mu-trois").count() === 0);
     // Un épisode illisible décale les rangs : le même revient dans la suite.
     const lot = (de, a) => Array.from({ length: a - de }, (_, i) => ({ ...episodes[0], uri: "library://podcast_episode/" + (de + i), nom: "Épisode " + (de + i) }));
     L.contrat = { musique_contenu: (d) => ({ ok: true, titre: "", total: 20, ...(!d.depuis ? { elements: lot(0, 6), suite: 6 } : d.depuis === 6 ? { elements: lot(5, 11), suite: 12 } : { elements: lot(9, 11), suite: 18 }) }) };

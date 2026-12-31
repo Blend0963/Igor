@@ -133,6 +133,45 @@ describe("la musique par un appareil signé", () => {
     expect((await pc("GET", "/musique/lecteur")).status).toBe(429);
   });
 
+  it("les playlists d'Igor : créées, complétées, montrées avec les autres, ouvertes et jouées ; un fichier abîmé ne cache pas la bibliothèque", async () => {
+    const pc = await b.device("pc", "PC", "alice"), sans = await b.device("tablette_sans_son", "Tablette", "alice");
+    const t = (n: number) => ({ uri: `deezer://track/${n}`, nom: `Titre ${n}`, artiste: "X", duree: 60 }), P = "/musique/lecteur/playlists";
+    const cree = await (await pc("POST", P, { nom: "Route", titre: t(1) })).json() as { uri: string };
+    expect(cree.uri).toMatch(/^igor:\/\/playlist\/[0-9a-f]{12}$/);
+    expect((await pc("POST", P, { uri: cree.uri, titre: t(2) })).status).toBe(200);
+    const deux = await pc("POST", P, { uri: cree.uri, titre: t(2) }); expect(deux.status).toBe(409); expect(await deux.json()).toMatchObject({ error: "deja" });
+    expect((await pc("POST", P, { uri: "igor://playlist/000000000000", titre: t(1) })).status).toBe(404);
+    for (const faux of [{ nom: "" }, { nom: "<x>" }, { uri: "library://playlist/1", titre: t(1) }, { uri: cree.uri, titre: { ...t(1), uri: "http://track/1" } }, { uri: cree.uri, titre: { ...t(1), uri: "deezer://album/1" } }]) expect((await pc("POST", P, faux)).status).toBe(400);
+    expect((await sans("POST", P, { nom: "Non" })).status).toBe(403);
+    expect(statSync(path.join(dossier, "playlists.json")).mode & 0o777).toBe(0o600);
+    const l = await (await pc("GET", "/musique/lecteur/bibliotheque?type=playlist")).json() as { elements: unknown[] };
+    expect(l.elements[0]).toEqual({ uri: cree.uri, type: "playlist", nom: "Route" });
+    const o = await (await pc("GET", `/musique/lecteur/contenu?type=playlist&uri=${encodeURIComponent(cree.uri)}`)).json();
+    expect(o).toEqual({ titre: "Route", total: 2, elements: [{ ...t(1), type: "track" }, { ...t(2), type: "track" }] });
+    ha.appels.length = 0;
+    expect((await pc("POST", "/musique/lecteur/jouer", { uri: cree.uri, type: "playlist" })).status).toBe(200);
+    expect(ha.appels.find((a) => a.service === "play_media")?.data).toMatchObject({ media_id: ["deezer://track/1", "deezer://track/2"], enqueue: "replace" });
+    expect((await pc("POST", P, { uri: cree.uri, retirer: "deezer://track/1" })).status).toBe(200);
+    ha.appels.length = 0;
+    expect((await pc("POST", "/musique/lecteur/jouer", { uri: cree.uri, mix: true })).status).toBe(200);
+    expect(ha.appels.filter((a) => a.service === "play_media").every((a) => a.data.media_id === "deezer://track/2")).toBe(true);
+    expect((await pc("POST", P, { uri: cree.uri, supprimer: true })).status).toBe(200);
+    expect((await pc("POST", "/musique/lecteur/jouer", { uri: cree.uri })).status).toBe(404);
+    writeFileSync(path.join(dossier, "playlists.json"), "{abîmé");
+    expect((await pc("GET", "/musique/lecteur/bibliotheque?type=playlist")).status).toBe(200);
+    expect((await pc("POST", P, { nom: "X" })).status).toBe(500);
+  });
+
+  it("un titre aimé le reste à l'écran", async () => {
+    const pc = await b.device("pc", "PC", "alice");
+    ha.etats.push({ entity_id: "button.salon_favorite_now_playing", state: "unknown", attributes: {} } as never);
+    ha.reponses["music_assistant.get_queue"] = { "media_player.salon": { current_index: 0, items: 1, current_item: { media_item: { uri: "deezer://track/1", name: "So What", media_type: "track" } } } };
+    const lit = async () => (await (await pc("GET", "/musique/lecteur")).json() as { file: { courant: { favori?: boolean } } }).file.courant.favori;
+    expect(await lit()).toBeUndefined();
+    expect((await pc("POST", "/musique/lecteur/favori", {})).status).toBe(200);
+    expect(await lit()).toBe(true);
+  });
+
   it("les stations favorites : ajoutées une fois, gardées sur le disque, retirées ; jamais l'adresse de l'image à l'écran", async () => {
     const pc = await b.device("pc", "PC", "alice"), sans = await b.device("tablette_sans_son", "Tablette", "alice");
     const s = { uri: "radiobrowser://radio/9617a958-0601-11e8-ae97-52543be04c81", nom: "Radio inventée" };

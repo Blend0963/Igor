@@ -4,9 +4,12 @@
  * loin derrière l'autoradio est oublié, et la lecture chez le serveur attend quand la réserve est pleine.
  */
 import { get, type ClientRequest, type IncomingMessage } from "node:http";
+import type { Ensemble } from "./ensemble.js";
 
 /** D'avance sur l'autoradio, au plus. */
 export const RESERVE_OCTETS = 48 * 1024 * 1024;
+/** De même en groupe, en MP3 à 192 kbit/s : une minute et demie. */
+const RESERVE_GROUPE = 2 * 1024 * 1024;
 /** Gardé derrière lui, pour une reprise. */
 const DERRIERE_OCTETS = 4 * 1024 * 1024;
 /** Pour commencer à répondre ; ensuite, une radio peut rester calme. */
@@ -25,7 +28,8 @@ export class Morceau {
   private readonly demande: ClientRequest;
   private attentes = new Set<() => void>();
 
-  constructor(readonly id: string, hote: string, port: number, chemin: string, readonly auto: boolean, private readonly entete: (texte: string) => void, private readonly reserve = RESERVE_OCTETS) {
+  /** [ensemble] : le son arrive brut et ressort en MP3, tenu à l'heure du groupe. */
+  constructor(readonly id: string, hote: string, port: number, chemin: string, readonly auto: boolean, private readonly entete: (texte: string) => void, private reserve = RESERVE_OCTETS, readonly ensemble?: { avec: Ensemble; recu: () => void }) {
     this.demande = get({ host: hote, port, path: chemin, headers: { "user-agent": "Igor", accept: "*/*" } }, (r) => {
       clearTimeout(muet);
       this.reponse = r;
@@ -35,6 +39,16 @@ export class Morceau {
       // Une redirection : la bibliothèque du serveur redonne aussitôt un ordre avec la bonne adresse.
       if (r.statusCode !== 200 && r.statusCode !== 206) { r.resume(); return this.termine(true); }
       const t = String(r.headers["content-type"] ?? "");
+      if (ensemble) {
+        if (!ensemble.avec.ouvre(t)) { r.resume(); return this.termine(true); }
+        this.type = "audio/mpeg";
+        this.reserve = Math.min(this.reserve, RESERVE_GROUPE);
+        ensemble.avec.libre = () => this.regle();
+        r.on("data", (d: Buffer) => { ensemble.avec.recoit(d); this.regle(); ensemble.recu(); });
+        r.on("end", () => { this.recoit(ensemble.avec.ferme()); this.termine(!r.complete); });
+        r.on("error", () => this.termine(true));
+        return;
+      }
       if (/^audio\/[a-z0-9.+-]{1,40}/i.test(t)) this.type = /^audio\/[a-z0-9.+-]{1,40}/i.exec(t)![0];
       r.on("data", (d: Buffer) => this.recoit(d));
       r.on("end", () => this.termine(!r.complete));
@@ -60,7 +74,7 @@ export class Morceau {
   /** L'autoradio a tout reçu jusqu'à [octet]. */
   avance(octet: number): void {
     this.lu = Math.max(this.lu, octet);
-    if (this.total - this.lu < this.reserve && this.reponse?.isPaused()) this.reponse.resume();
+    this.regle();
     // Un morceau ordinaire reste entier (l'autoradio peut le relire du début) ; seul un très long flux est rogné.
     while (this.total - this.base > this.reserve && this.blocs.length > 1 && this.base + this.blocs[0].length < this.lu - DERRIERE_OCTETS) this.base += this.blocs.shift()!.length;
   }
@@ -75,6 +89,9 @@ export class Morceau {
     });
   }
 
+  /** Du MP3 préparé ici. */
+  ajoute(d: Buffer): void { this.recoit(d); }
+
   libere(): void {
     this.demande.destroy();
     this.termine(true);
@@ -86,14 +103,23 @@ export class Morceau {
     if (this.fini) return;
     this.blocs.push(d);
     this.total += d.length;
-    if (this.total - this.lu >= this.reserve) this.reponse?.pause();
+    this.regle();
     this.reveille();
+  }
+
+  /** La source attend quand la réserve est pleine, et reprend dès qu'il y a de la place. */
+  private regle(): void {
+    if (!this.reponse || this.fini) return;
+    const plein = this.total - this.lu >= this.reserve || this.ensemble?.avec.plein === true;
+    if (plein) this.reponse.pause();
+    else if (this.reponse.isPaused()) this.reponse.resume();
   }
 
   private termine(echec: boolean): void {
     if (this.fini) return;
     this.fini = true;
     this.echec = echec;
+    this.ensemble?.avec.ferme(true);
     this.reveille();
   }
 

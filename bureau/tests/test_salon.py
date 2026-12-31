@@ -51,8 +51,9 @@ def test_une_securite_abimee_est_vide(faux):
 
 def test_la_musique_est_reduite():
     r = salon.musique_propre({"lecteur": "x", "etat": {**ETAT, "source": "http://a", "deezer": "1"}, "lecteurs": [{**ETAT, "token": "x"}, {"lecteur": "light.a", "nom": "x"}], "file": {"x": 1}})
-    assert r == {"etat": ETAT, "lecteurs": [{"lecteur": "media_player.essai", "nom": "Salon", "etat": "lecture", "groupe": []}]}
-    assert salon.musique_propre(None) == {"etat": None, "lecteurs": []}
+    assert r == {"etat": ETAT, "lecteurs": [{"lecteur": "media_player.essai", "nom": "Salon", "etat": "lecture", "groupe": []}], "favori": False}
+    assert salon.musique_propre(None) == {"etat": None, "lecteurs": [], "favori": False}
+    assert [salon.musique_propre({"file": f})["favori"] for f in ({"courant": {"favori": True}}, {"courant": {"favori": "oui"}}, {"courant": 1}, 3)] == [True, False, False, False]
     bon = {"uri": "library://playlist/1", "type": "playlist", "nom": "Une liste", "artiste": "", "image": "a" * 16}
     assert salon.elements_propres([bon, {**bon, "uri": "http://x/y"}, {**bon, "image": "https://x"}, {**bon, "type": "exe"}, {**bon, "nom": ""}]) == [bon, {**bon, "image": None}]
 
@@ -135,7 +136,7 @@ def test_les_reponses_du_service(tmp_path):
     b.site.reponses["musique_pochette"] = b"<svg>"
     assert b.c(commande="maison_musique_image", lecteur="media_player.a", v="abc") == {"ok": False, "erreur": "requete_invalide"}
     b.site.reponses["musique"] = {"etat": ETAT, "lecteurs": []}
-    assert b.c(commande="maison_musique", lecteur="media_player.essai") == {"ok": True, "musique": {"etat": ETAT, "lecteurs": []}} and b.site.appels[-1] == ("musique", "media_player.essai")
+    assert b.c(commande="maison_musique", lecteur="media_player.essai") == {"ok": True, "musique": {"etat": ETAT, "lecteurs": [], "favori": False}} and b.site.appels[-1] == ("musique", "media_player.essai")
     b.site.reponses["musique_liste"] = {"elements": [{"uri": "library://album/1", "type": "album", "nom": "Un album"}]}
     assert b.c(commande="maison_musique_liste", type="album")["elements"][0]["nom"] == "Un album"
     assert set(b.c(commande="maison_musique_liste", q="jazz")["trouve"]) == {"titres", "albums", "artistes", "playlists", "radios"}

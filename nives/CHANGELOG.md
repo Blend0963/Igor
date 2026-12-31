@@ -1,3 +1,14 @@
+## 0.136.0 — Musique : trois points, playlists, podcasts, « Écouter ensemble »
+
+Le cœur d'Igor et le bureau du PC changent ; à compléter par la mise à jour de l'application sur le téléphone et l'autoradio.
+
+- **« Écouter ensemble » fonctionne** : le téléphone, l'autoradio et le PC jouent le même morceau au même moment. Music Assistant envoyait au groupe un son que ces appareils ne savaient pas lire ; Igor le convertit et les met d'accord.
+- **Trois points à la place du signe infini**, sur chaque titre : Écouter après, Lancer un mix, Ajouter à une playlist, Voir l'artiste, et Ajouter aux favoris pour le morceau en cours.
+- **Des playlists tenues par Igor** : en créer une, y ajouter ou en retirer un titre, la supprimer. Elles sont en tête des playlists, sur tous les appareils. Elles n'apparaissent pas dans l'application Deezer, et vos playlists Deezer ne se modifient pas depuis Igor.
+- **Podcasts** : la liste n'est plus vide. Elle montre les podcasts suivis, puis les plus écoutés en ce moment, et la recherche en trouve d'autres. La liste publique vient de Deezer, qui ne reçoit aucune information sur vous.
+- **Le cœur est plein** quand le titre est dans les favoris. Retirer un titre des favoris se fait encore dans Deezer.
+- **PC, Wi-Fi** : un nom de réseau très long ne fait plus dépasser le bouton de suppression du cadre.
+
 ## 0.135.1 — Des onglets qui glissent partout, une seule fenêtre à la fois
 
 - **PC, changement de page** : la page demandée dans la colonne remplace toujours celle qu'on regardait. Certaines pages (Maison, Explorer, Homelab) ouvraient une deuxième fenêtre par-dessus la première. L'ancienne reste ouverte seulement si un texte ou une modification n'est pas enregistré, si un transfert de fichier est en cours ou si une conversation avec Igor est commencée dans Homelab. Les raccourcis du clavier ouvrent toujours leur propre fenêtre.

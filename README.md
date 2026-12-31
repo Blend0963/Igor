@@ -47,4 +47,6 @@ Memory, conversations and files stay on your Home Assistant machine. Only the cu
 
 Igor is free software under the **GNU AGPL-3.0**, see [LICENSE](LICENSE). It started as a fork of Home Mind / Nives; the original copyright notice is kept in the license file, as the AGPL requires.
 
+MP3 encoding for synchronized listening uses [`@breezystack/lamejs`](https://www.npmjs.com/package/@breezystack/lamejs), a JavaScript port of LAME, under the GNU LGPL-3.0; its license ships with the package in the image.
+
 The panel's wordmark font, Caladea, is © The Caladea Project Authors and bundled under the SIL Open Font License 1.1 (`server/src/home-mind-server/public/fonts/Caladea-OFL.txt`).

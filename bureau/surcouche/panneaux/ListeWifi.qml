@@ -97,8 +97,8 @@ FocusScope {
             visible: liste.relie.length > 0
             topPadding: 8; leftPadding: 4
             spacing: 8
-            Bouton { texte: "Déconnecter"; onActive: Reseau.wifiCouper(liste.relie[0].nom) }
-            Bouton { texte: "Supprimer « " + (liste.relie.length > 0 ? liste.relie[0].nom : "") + " »"; onActive: Reseau.wifiOublier(liste.relie[0].nom) }
+            Bouton { id: couper; texte: "Déconnecter"; onActive: Reseau.wifiCouper(liste.relie[0].nom) }
+            Bouton { largeurMax: colonne.width - 8 - couper.width - 8; texte: "Supprimer"; nom: (liste.relie.length > 0 ? liste.relie[0].nom : ""); onActive: Reseau.wifiOublier(liste.relie[0].nom) }
         }
     }
 }

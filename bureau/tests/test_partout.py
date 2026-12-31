@@ -164,7 +164,7 @@ def test_gestes(b, commande, args, part):
     ("musique_selection", {"cle": "../x"}), ("musique_file", {}), ("musique_file", {"lecteur": "media_player.a&b=1"}), ("musique_image", {"image": "x"}), ("musique_image", {"lecteur": SALON}),
     ("musique_agir", {"lecteur": SALON, "geste": "exploser"}), ("musique_agir", {"lecteur": SALON, "geste": "jouer", "uri": "http://x/a", "type": "track"}),
     ("musique_agir", {"lecteur": SALON, "geste": "jouer", "uri": "library://track/1", "type": "track", "mode": "x"}), ("musique_agir", {"lecteur": SALON, "geste": "pause", "x": 1}),
-    ("musique_contenu", {"uri": "library://radio/1", "type": "radio"}), ("musique_station", {"uri": "library://track/1", "nom": "x"}), ("musique_station", {"uri": "library://radio/1"}),
+    ("musique_contenu", {"uri": "library://radio/1", "type": "radio"}), ("musique_station", {"uri": "library://track/1", "nom": "x"}), ("musique_station", {"uri": "library://radio/1"}), ("musique_podcast", {"uri": "library://radio/1", "nom": "x"}), ("musique_podcast", {"uri": "library://podcast/1", "nom": "x", "retirer": True}), ("musique_podcasts", {"x": 1}),
     ("musique_liste", {}), ("musique_liste", {"type": "exe"}), ("musique_chercher", {"q": ""}), ("musique_ranger", {"lecteur": SALON, "courant": "library://track/1", "uri": "library://track/1", "de": -1}),
 ])
 def test_hors_contrat(b, commande, args):
@@ -174,9 +174,9 @@ def test_hors_contrat(b, commande, args):
 
 def test_bibliotheque_recherche_et_stations(b):
     r = "/site/app/musique/lecteur"
-    b.pose("GET", r + "/bibliotheque", {"elements": titres(40), "recents": True})
+    b.pose("GET", r + "/bibliotheque", {"elements": titres(240), "recents": True})
     x = b.c("musique", "musique_liste", type="album", recents=True)
-    assert len(x["elements"]) == 30 and x["recents"] is True and b.parti()[-1][1] == r + "/bibliotheque?type=album&recents=1"
+    assert len(x["elements"]) == 200 and x["recents"] is True and b.parti()[-1][1] == r + "/bibliotheque?type=album&recents=1"
     b.pose("GET", r + "/chercher", {"titres": titres(2), "podcasts": [{"uri": "library://podcast/1", "type": "podcast", "nom": "Le grand large"}]})
     x = b.c("musique", "musique_chercher", q="mer & vent")["trouve"]
     assert len(x["titres"]) == 2 and x["podcasts"][0]["type"] == "podcast" and x["radios"] == [] and b.parti()[-1][1] == r + "/chercher?q=mer+%26+vent"
@@ -184,6 +184,52 @@ def test_bibliotheque_recherche_et_stations(b):
     assert b.c("musique", "musique_stations")["stations"][0]["nom"] == "Onde claire"
     b.pose("POST", r + "/stations", {"ok": True})
     assert b.c("musique", "musique_station", uri="radiobrowser://radio/1", retirer=True)["ok"] and b.c("musique", "musique_station", uri="radiobrowser://radio/1", nom="Onde claire")["ok"]
+
+
+PLAYLIST, SITE = "igor://playlist/0123456789ab", "/site/app/musique/lecteur"
+PISTE = {"uri": "library://track/3", "nom": "Marée basse", "artiste": "Les Phares Lointains", "duree": 178, "image": "a" * 16}
+
+
+def test_les_podcasts_suivis_et_proposes(b):
+    b.pose("GET", SITE + "/bibliotheque", {"elements": [{"uri": "deezer://podcast/1", "type": "podcast", "nom": "Le grand large", "favori": True}, {"uri": "deezer://podcast/2", "type": "podcast", "nom": "La lande", "propose": True}, {**TITRE, "propose": True}]})
+    x = b.c("musique", "musique_liste", type="podcast")["elements"]
+    assert [(e["favori"], e["propose"]) for e in x[:2]] == [(True, False), (False, True)] and "propose" not in x[2]
+    b.pose("GET", SITE + "/podcasts", {"podcasts": [{"uri": "deezer://podcast/1", "type": "podcast", "nom": "Le grand large " + HOSTILE}]})
+    assert len(b.c("musique", "musique_podcasts")["podcasts"]) == 1
+    b.pose("POST", SITE + "/podcasts", {"ok": True})
+    for corps in ({"uri": "deezer://podcast/1", "nom": "Le grand large", "image": "a" * 16}, {"uri": "deezer://podcast/1", "retirer": True}):
+        assert b.c("musique", "musique_podcast", **corps) == {"ok": True} and b.parti()[-1] == ("POST", SITE + "/podcasts", corps)
+    for liste, commande, genre in (("podcasts", "musique_podcast", "podcast"), ("stations", "musique_station", "radio")):
+        b.pose("POST", f"{SITE}/{liste}", SiteErreur(409, {"error": "pleine"}))
+        assert b.c("musique", commande, uri=f"x1://{genre}/1", nom="x") == {"ok": False, "erreur": "pleine"}
+
+
+def test_les_playlists_d_igor(b):
+    b.pose("POST", SITE + "/playlists", {"ok": True, "uri": PLAYLIST})
+    for corps in ({"nom": "Route"}, {"nom": "Route", "titre": PISTE}):
+        assert b.c("musique", "musique_playlist", **corps) == {"ok": True, "uri": PLAYLIST} and b.parti()[-1] == ("POST", SITE + "/playlists", corps)
+    for corps in ({"uri": PLAYLIST, "titre": {"uri": PISTE["uri"], "nom": "x"}}, {"uri": PLAYLIST, "retirer": PISTE["uri"]}, {"uri": PLAYLIST, "supprimer": True}):
+        assert b.c("musique", "musique_playlist", **corps) == {"ok": True} and b.parti()[-1] == ("POST", SITE + "/playlists", corps)
+    for statut, mot, dit in ((409, "deja", "deja"), (409, "pleine", "pleine"), (409, "autre", "conflit"), (404, "introuvable", "introuvable")):
+        b.pose("POST", SITE + "/playlists", SiteErreur(statut, {"error": mot}))
+        assert b.c("musique", "musique_playlist", uri=PLAYLIST, titre=PISTE) == {"ok": False, "erreur": dit}
+    b.pose("GET", SITE + "/contenu", {"titre": "Route", "elements": titres(2), "total": 2})
+    assert len(b.c("musique", "musique_contenu", uri=PLAYLIST, type="playlist")["elements"]) == 2
+
+
+@pytest.mark.parametrize("args", [
+    {}, {"nom": ""}, {"nom": "x" * 101}, {"nom": "<b>"}, {"nom": "x", "uri": PLAYLIST}, {"uri": PLAYLIST}, {"uri": "library://playlist/1", "supprimer": True}, {"uri": PLAYLIST + "0", "supprimer": True},
+    {"uri": PLAYLIST, "supprimer": False}, {"uri": PLAYLIST, "retirer": "library://album/1"}, {"uri": PLAYLIST, "retirer": "http://x/track/1"}, {"uri": PLAYLIST, "titre": PISTE, "supprimer": True},
+    {"uri": PLAYLIST, "titre": {**PISTE, "uri": "library://radio/1"}}, {"uri": PLAYLIST, "titre": {**PISTE, "duree": 1.5}}, {"uri": PLAYLIST, "titre": {**PISTE, "image": "https://x"}}, {"uri": PLAYLIST, "titre": {**PISTE, "x": 1}}, {"uri": PLAYLIST, "titre": {"uri": PISTE["uri"]}}, {"uri": PLAYLIST, "titre": "x"},
+])
+def test_playlist_hors_contrat(b, args):
+    assert b.c("musique", "musique_playlist", **args) == {"ok": False, "erreur": "requete_invalide"} and b.parti() == []
+
+
+def test_le_morceau_en_cours_dit_s_il_est_dans_les_favoris(b):
+    for file, dit in (({"courant": {**TITRE, "favori": True}}, True), ({"courant": TITRE}, False), ({"courant": {"favori": 1}}, False), (None, False)):
+        b.pose("GET", SITE, {"etat": {}, "file": file})
+        assert b.c("musique", "musique_etat", lecteur=SALON)["favori"] is dit
 
 
 def test_une_longue_liste_se_lit_par_morceaux(b):

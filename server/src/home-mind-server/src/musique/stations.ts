@@ -1,7 +1,7 @@
 /**
  * Les stations de radio favorites de la maison : une liste gardée par Igor (`stations.json`, mode 600), parce que
  * l'intégration de Home Assistant ne sait pas ajouter une station quelconque aux favoris de Music Assistant.
- * Une station : son adresse dans Music Assistant (`radiobrowser://radio/…`, `deezer…://radio/…`), son nom, l'adresse
+ * Les podcasts suivis se gardent de même (`podcasts.json`). Une station : son adresse dans Music Assistant (`radiobrowser://radio/…`, `deezer…://radio/…`), son nom, l'adresse
  * publique de son image (jamais donnée à un écran).
  */
 import { z } from "zod";
@@ -15,15 +15,15 @@ type Station = z.infer<typeof stationSchema>;
 
 export class StationsStore {
   private readonly f: Fichier<Station[]>;
-  constructor(dataDir: string | undefined) { this.f = fichier(dataDir, "stations.json", listeSchema); }
+  constructor(dataDir: string | undefined, private readonly nom = "stations.json", private readonly type: "radio" | "podcast" = "radio") { this.f = fichier(dataDir, nom, listeSchema); }
 
   private lues(): Station[] {
     const l = this.f.lire();
-    if (l === "abime") throw new Error("stations.json illisible");
+    if (l === "abime") throw new Error(`${this.nom} illisible`);
     return l ?? [];
   }
 
-  lister(): ElementMusique[] { return this.lues().map((s) => ({ ...s, type: "radio" as const })); }
+  lister(): ElementMusique[] { return this.lues().map((s) => ({ ...s, type: this.type })); }
 
   /** La dernière ajoutée d'abord ; déjà là : son nom et son image à jour, à sa place. Faux : la liste est pleine. */
   ajouter(s: Station): boolean {

@@ -47,6 +47,7 @@ _NN = lambda v: v is None or _N(v)                                              
 _L = lambda v: isinstance(v, list) and len(v) <= 20 and all(isinstance(x, (str, int)) and not isinstance(x, bool) for x in v)   # noqa: E731
 _O = lambda v: isinstance(v, dict) and len(v) <= 4                                                 # noqa: E731
 _IDS = lambda v: isinstance(v, list) and 1 <= len(v) <= 100 and all(isinstance(x, str) and len(x) <= 24 for x in v)   # noqa: E731
+_TITRE = lambda v: isinstance(v, dict) and all(k in ("uri", "nom", "artiste", "duree", "image") and (_N(x) or _texte(300)(x)) for k, x in v.items())      # noqa: E731
 _ON = lambda v: v is None or _O(v)                                                                 # noqa: E731
 _VRAI = lambda v: v is True                                                                        # noqa: E731
 _EVENEMENT = {"titre": _texte(400), "debut": _T, "fin": _T, "lieu": _texte(400), "notes": _texte(4000)}
@@ -74,6 +75,8 @@ FORMES = {
     "musique_arret": {"minutes": _N, "fin": _VRAI, "annuler": _VRAI}, "musique_suite": {"suite": _T}, "musique_selections": {}, "musique_selection": {"cle": _T, "vers": _T},
     "musique_liste": {"type": _T, "favori": _VRAI, "recents": _VRAI, "q": _texte(100)}, "musique_chercher": {"q": _texte(100), "type": _T},
     "musique_contenu": {"uri": _texte(300), "type": _T, "lecteur": _T, "depuis": _N}, "musique_stations": {}, "musique_artiste": {"uri": _texte(300), "nom": _texte(200), "lecteur": _T}, "musique_apropos": {"uri": _texte(300), "nom": _texte(200)}, "musique_station": {"uri": _texte(300), "nom": _texte(200), "image": _T, "retirer": _VRAI},
+    "musique_podcasts": {}, "musique_podcast": {"uri": _texte(300), "nom": _texte(200), "image": _T, "retirer": _VRAI},
+    "musique_playlist": {"nom": _texte(100), "uri": _texte(300), "titre": _TITRE, "retirer": _texte(300), "supprimer": _VRAI},
     "telephone": {"position": _VRAI}, "telephone_fond": {}, "sonner": {}, "silence": {}, "attente": {"active": _B},
     "couts": {"mois": _T}, "couts_tarifs": {}, "couts_alerte": {"eur": _NN},
     "homelab": {}, "homelab_reseau": {}, "homelab_dns": {"q": _texte(100), "bloquees": _B}, "homelab_agir": {"ref": _T, "sens": lambda v: v in ("on", "off")}, "homelab_activer": {"id": _T},

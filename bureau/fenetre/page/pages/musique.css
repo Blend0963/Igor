@@ -109,7 +109,7 @@ body[data-page="musique"]:not(.colonne-ouverte) .pg span, body[data-page="musiqu
 .mu-cmd { display: flex; align-items: center; justify-content: space-between; flex: none; }
 .mu-nu { position: relative; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--pale); flex: none; transition: color .2s, opacity .2s; }
 .mu-nu .ic { width: 19px; height: 19px; }
-.mu-mix .ic { width: 22px; height: 22px; }
+.mu-trois .ic { width: 22px; height: 22px; }
 .mu-nu:not(:disabled):hover { color: var(--texte); }
 .mu-nu.on { color: var(--violet-clair); }
 .mu-nu:disabled { opacity: .45; }
