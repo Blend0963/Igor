@@ -16,7 +16,7 @@ const ROLES = parseRoles({ roles: [
 ] });
 
 describe("la musique par un appareil signé", () => {
-  let b: Bench, ha: ReturnType<typeof haSimule>, dossier: string;
+  let b: Bench, ha: ReturnType<typeof haSimule>, dossier: string, web: Record<string, unknown>;
   const avant = { ...process.env };
   beforeEach(async () => {
     process.env.MUSIQUE_ENTREE = "01ABCDEFGH"; process.env.MUSIQUE_LECTEUR = "media_player.salon";
@@ -25,7 +25,10 @@ describe("la musique par un appareil signé", () => {
       { title: "Radio", media_content_type: "music", media_content_id: "builtin://radio/http://192.0.2.7/flux" },
     ] } } } });
     dossier = mkdtempSync(path.join(os.tmpdir(), "igor-musique-"));
-    const b2 = brancherB2({ ha, dataDir: dossier, readState: () => undefined, devices: { list: () => [] } as never, roles: ROLES, messages: {} as never, proprietaire: () => "alice", fuseau: () => "Europe/Paris" } as never);
+    web = {};
+    // Le vrai Deezer changerait le résultat selon l'endroit où l'essai tourne.
+    const lireJson = async (u: string) => { const o = Object.entries(web).find(([k]) => u.includes(k))?.[1]; return o ? { ok: true as const, url: u, type: "application/json", corps: Buffer.from(JSON.stringify(o)) } : { ok: false as const, raison: "injoignable" as const }; };
+    const b2 = brancherB2({ ha, lireJson, dataDir: dossier, readState: () => undefined, devices: { list: () => [] } as never, roles: ROLES, messages: {} as never, proprietaire: () => "alice", fuseau: () => "Europe/Paris" } as never);
     b = await bench(ROLES, { coeur: (router) => b2!.monterApp(router) });
   });
   afterEach(() => { b.close(); rmSync(dossier, { recursive: true, force: true }); process.env = { ...avant }; });
@@ -83,6 +86,22 @@ describe("la musique par un appareil signé", () => {
     ha.reponses["music_assistant.search"] = { tracks: [{ uri: "tidal://track/1", name: "Nationale 12", media_type: "track" }], artists: [{ uri: "tidal://artist/2", name: "Camille Untel", media_type: "artist" }] };
     expect(await (await pc("GET", "/musique/lecteur/chercher?q=camille")).json()).toMatchObject({ premier: { type: "artist", nom: "Camille Untel" }, titres: [{ nom: "Nationale 12" }] });
     expect(await (await pc("GET", "/musique/lecteur/chercher?q=camille&type=track")).json()).not.toHaveProperty("premier");
+  });
+
+  it("un podcast public du nom de l'artiste se propose, sans devenir le meilleur résultat", async () => {
+    const pc = await b.device("pc", "PC", "alice");
+    web = { "/search/podcast": { data: [{ id: 7, title: "Camille" }] } };
+    ha.reponses["music_assistant.search"] = { artists: [{ uri: "tidal://artist/2", name: "Camille Untel", media_type: "artist" }] };
+    expect(await (await pc("GET", "/musique/lecteur/chercher?q=camille")).json()).toMatchObject({ premier: { type: "artist", nom: "Camille Untel" }, podcasts: [{ uri: "deezer://podcast/7", nom: "Camille" }] });
+  });
+
+  it("un podcast suivi dans la bibliothèque, absent de la recherche de Music Assistant : ses épisodes viennent de la liste publique", async () => {
+    const pc = await b.device("pc", "PC", "alice");
+    ha.reponses["music_assistant.get_library"] = { items: [{ uri: "library://podcast/3", name: "Le Viseur", media_type: "podcast" }] };
+    ha.reponses["music_assistant.search"] = { podcasts: [] };
+    web = { "/search/podcast": { data: [{ id: 41, title: "Le Viseur et ses amis" }, { id: 42, title: "Le Viseur" }] }, "/podcast/42/episodes": { data: [{ id: 5, title: "Un épisode", release_date: "2026-12-29 06:30:00", duration: 3788 }], total: 1 } };
+    const r = await pc("GET", "/musique/lecteur/contenu?type=podcast&uri=library://podcast/3");
+    expect([r.status, await r.json()]).toMatchObject([200, { total: 1, elements: [{ uri: "deezer://podcast_episode/5", nom: "Un épisode", date: "2026-12-29", duree: 3788 }] }]);
   });
 
   it("la page d'un artiste hors de Deezer : ses albums ; une adresse qui n'en est pas une : refusée", async () => {

@@ -1,3 +1,12 @@
+## 0.136.1
+
+La 0.136.0 n'avait pas pu être publiée : un essai échouait chez GitHub. Cette version apporte tout ce qu'elle annonçait, avec ces corrections.
+
+- **Podcasts** : les épisodes d'un podcast suivi s'affichent, même quand Music Assistant ne le retrouve pas chez Deezer. Igor les lit alors dans la liste publique de Deezer.
+- **Lecteurs** : une musique en pause reste affichée et se reprend. Music Assistant libère l'enceinte après trente secondes de pause, et Igor disait alors « Aucune musique ».
+- **Recherche** : un podcast qui porte le nom d'un artiste ne prend plus la place de l'artiste comme meilleur résultat.
+- **Mise à jour du portable** : elle ne dépend plus du quota de GitHub, vite épuisé derrière un VPN. Quand GitHub ne répond pas, elle le dit, au lieu d'annoncer que tout est déjà à jour.
+
 ## 0.136.0 — Musique : trois points, playlists, podcasts, « Écouter ensemble »
 
 Le cœur d'Igor et le bureau du PC changent ; à compléter par la mise à jour de l'application sur le téléphone et l'autoradio.

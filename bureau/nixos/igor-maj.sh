@@ -254,6 +254,33 @@ meme_noyau() {
     return 0
 }
 
+# La révision de chaque dépôt GitHub du verrou, demandée au dépôt lui-même (git) et donnée à Nix. Sans cela, Nix la
+# demande à api.github.com, limitée à soixante questions par heure et par adresse : derrière un VPN partagé, elle refuse
+# souvent, et Nix garde alors l'ancien état comme si rien n'avait avancé. Le verrou écrit est le même.
+# Remplit EPINGLES ; échec : une branche n'a pas pu être lue.
+EPINGLES=()
+epingler() {
+    local liste nom proprio depot branche sous distante
+    EPINGLES=()
+    liste="$(jq -r '
+        .nodes as $n | ($n[.root].inputs // {}) | to_entries[]
+        | select((.value | type) == "string") | {key: .key, o: ($n[.value].original // {})}
+        | select(.o.type == "github" and (.o.rev // null) == null and (.o.host // null) == null)
+        | [.key, (.o.owner // "-"), (.o.repo // "-"), (.o.ref // "-"), (.o.dir // "-")]
+        | map(tostring | if . == "" then "-" elif test("[[:space:]]") then "!" else . end) | @tsv' "$VERROU")" || return 1
+    while IFS=$'\t' read -r nom proprio depot branche sous; do
+        # Une forme inattendue est laissée à Nix, comme avant.
+        simple "$nom" && simple "$proprio" && printf '%s' "$depot" | grep -Eqx '[A-Za-z0-9_][A-Za-z0-9._-]{0,99}' || continue
+        [ "$branche" = - ] || printf '%s' "$branche" | grep -Eqx '[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}' || continue
+        [ "$sous" = - ] || printf '%s' "$sous" | grep -Eqx '[A-Za-z0-9_][A-Za-z0-9._/-]{0,99}' || continue
+        distante="$(revision_distante "https://github.com/$proprio/$depot" "$branche")"
+        printf '%s' "$distante" | grep -Eqx '[0-9a-f]{40}' || return 1
+        [ "$sous" = - ] && sous="" || sous="?dir=$sous"
+        EPINGLES+=(--override-input "$nom" "github:$proprio/$depot/$distante$sous")
+    done <<< "$liste"
+    return 0
+}
+
 SUDO_DEMANDE=""
 TOUR=1 # les branches peuvent avancer pendant la préparation : on recommence, trois fois au plus
 mettre_a_jour() {
@@ -289,7 +316,8 @@ mettre_a_jour() {
     mkdir "$copie" && cp -R "$DOSSIER/." "$copie/" || { erreur "« $DOSSIER » n'a pas pu être copié pour la préparation. Rien n'est changé."; return 1; }
 
     dire "1. Ce qui avance (les branches suivies par $VERROU) :"
-    nix flake update --flake "$copie" || { erreur "Le dernier état des branches n'a pas pu être pris (réseau ?). Rien n'est changé."; return 1; }
+    epingler || { erreur "Le dernier état des branches n'a pas pu être lu chez GitHub (réseau ?). Rien n'est changé."; return 1; }
+    nix flake update --flake "$copie" "${EPINGLES[@]}" || { erreur "Le dernier état des branches n'a pas pu être pris (réseau ?). Rien n'est changé."; return 1; }
     liste="$(avancees "$VERROU" "$copie/flake.lock")" || { erreur "Le nouveau verrou est illisible. Rien n'est changé."; return 1; }
     if [ -n "$liste" ]; then
         dire "$liste"
@@ -336,14 +364,15 @@ mettre_a_jour() {
     avant="$(version)"
     ancien="$(cat "$VERROU")" # à remettre si les branches ont encore avancé
     SUDO_DEMANDE=oui
-    dire "\$ cd $DOSSIER && sudo -H nix flake update"
-    (cd "$DOSSIER" && sudo -H nix flake update) || {
+    # Les révisions montrées, telles quelles : une fusion faite entre-temps attendra la prochaine mise à jour.
+    dire "\$ cd $DOSSIER && sudo -H nix flake update ${EPINGLES[*]}"
+    (cd "$DOSSIER" && sudo -H nix flake update "${EPINGLES[@]}") || {
         erreur ""
         erreur "Le verrou n'a pas pu être mis à jour (l'erreur est au-dessus). Le système n'est pas changé : version $(version) en service."
         return 1
     }
     if ! cmp -s "$VERROU" "$copie/flake.lock"; then
-        # Une branche a avancé entre-temps (une fusion, par exemple). C'est root, et lui seul, qui demande l'état des
+        # Une entrée que git n'a pas fixée (une archive, une autre forge) a avancé entre-temps. C'est root, et lui seul, qui demande l'état des
         # branches : on n'installe donc pas le verrou de la copie, qu'un programme de la session pourrait modifier.
         dire ""
         if ! printf '%s\n' "$ancien" | sudo -H tee "$VERROU" > /dev/null || [ "$(cat "$VERROU")" != "$ancien" ]; then

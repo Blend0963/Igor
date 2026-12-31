@@ -257,13 +257,15 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
     if (req.query.type !== undefined && !type) return erreur(res, 400, "requete");
     try {
       const brut = await deps.ma.chercher(q, type ? { types: [type], limite: type === "radio" ? 25 : 20 } : { limite: 8 });
+      // Le meilleur résultat est de Music Assistant : un podcast public au nom d'un artiste ne passe pas devant lui.
+      const premier = type ? undefined : premierDe(q, brut);
       // Music Assistant sans podcast à ce nom : la liste publique de Deezer.
       if (!brut.podcasts.length && (!type || type === "podcast")) {
         const p = await patienter(contenus.publics.chercher(q, type ? 20 : 8), MEILLEURS_MS);
         if (p !== ENCOURS) brut.podcasts = p;
       }
       contenus.montres(brut.podcasts);
-      const r = recherchePourEcran(brut, deps.images), premier = type ? undefined : premierDe(q, brut);
+      const r = recherchePourEcran(brut, deps.images);
       // Les résultats n'attendent pas Deezer longtemps : sans ses meilleurs titres, les titres trouvés les remplacent.
       const lus = premier?.type === "artist" ? await patienter(artistes.meilleurs(premier.uri, premier.nom).catch(() => []), MEILLEURS_MS) : [];
       const meilleurs = (lus === ENCOURS ? [] : lus).map((e) => pourEcran(e, deps.images));

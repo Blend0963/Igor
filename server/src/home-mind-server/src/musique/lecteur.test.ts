@@ -107,6 +107,19 @@ describe("le lecteur", () => {
     expect(ha.appels.some((a) => a.service === "media_stop")).toBe(true);
   });
 
+  it("après une longue pause, Music Assistant met le lecteur au repos : le morceau reste montré, en pause, et se reprend", async () => {
+    const t = Date.parse("2026-12-31T12:00:00Z"), il = (h: number) => new Date(t - h * 3_600_000).toISOString();
+    const au = (h: number, a = {}, change = h) => etatDuLecteur({ ...salon({ media_position_updated_at: il(h), ...a }, "idle"), last_changed: il(change) }, "media_player.salon", t);
+    expect(au(1)).toMatchObject({ etat: "pause", repos: true, titre: "So What" });
+    expect(au(1).position).toBe(etatDuLecteur(salon({}, "paused"), "media_player.salon", t).position);
+    // Hier soir, même si Home Assistant vient de redémarrer ; une file vide, ou jouée jusqu'au bout : rien à reprendre.
+    for (const x of [au(20), au(20, {}, 0), au(1, { media_title: undefined }), au(1, { media_position: 0 }), au(1, { media_position: 199, media_duration: 200 })]) { expect(x.etat).toBe("arret"); expect(x.titre).toBeUndefined(); }
+    const ha = haSimule({ etats: [{ ...salon({}, "idle"), last_changed: new Date().toISOString() }] });
+    const r = await new Lecteur(new MusicAssistant(ha, env)).commande("media_player.salon", "lecture");
+    expect(r).toMatchObject({ etat: "lecture", titre: "So What" }); expect(r.repos).toBeUndefined();
+    expect(ha.appels.map((a) => a.service)).toEqual(["media_play"]);
+  });
+
   it("Bonne nuit sans musique : rien", async () => {
     const ha = haSimule({ etats: [salon({}, "idle")] });
     expect(await new Lecteur(new MusicAssistant(ha, env)).bonneNuit()).toEqual([]);

@@ -489,8 +489,8 @@ def test_affichage_puis_refus_rien_n_est_change(banc):
     assert "sudo" not in journal and "nixos-rebuild" not in journal
     assert banc.verrou() == avant and "etc-nixos," not in journal
     # La préparation s'est faite dans une copie, effacée ensuite.
-    assert re.search(r"nix flake update --flake \S+/nixos \[", journal) and str(banc.nixos) not in journal
-    assert re.search(rf"--flake {re.escape(str(banc.t / 'run'))}/igor-maj\.\w+/nixos \[", journal)      # dans le dossier de la session
+    assert re.search(r"nix flake update --flake \S+/nixos --override-input", journal) and str(banc.nixos) not in journal
+    assert re.search(rf"--flake {re.escape(str(banc.t / 'run'))}/igor-maj\.\w+/nixos --override-input", journal)      # dans le dossier de la session
     assert not [p for p in banc.t.rglob("*") if p.name.startswith(("tmp.", "igor-maj."))]
     # Entrée seule, ou autre chose que « o » : c'est non.
     for clavier in ("\n", "y\n", "non\n", "ok\n"):
@@ -522,9 +522,12 @@ def test_succes_les_commandes_du_guide_puis_version_en_service(banc):
     lignes = [l for l in banc.journal().splitlines() if l.startswith(("sudo", "nixos-rebuild", "nix flake"))]
     # Exactement les commandes du guide, dans l'ordre, avec sudo, dans /etc/nixos.
     # (« -H » : root avec son propre dossier personnel ; « sudo -k » à la fin : l'autorisation est rendue.)
+    # Les révisions sont celles lues par git : Nix n'a pas à les demander à api.github.com.
+    fixe = f"--override-input igor github:Exemple/Igor/{A}?dir=bureau --override-input nixpkgs github:NixOS/nixpkgs/{B}"
+    assert f"{fixe} [" in lignes[0]
     assert lignes[1:] == [
-        "sudo -H nix flake update",
-        f"nix flake update [dans {banc.nixos}, compte root]",
+        f"sudo -H nix flake update {fixe}",
+        f"nix flake update {fixe} [dans {banc.nixos}, compte root]",
         f"sudo -H nixos-rebuild switch --flake {banc.nixos}#portable",
         f"nixos-rebuild switch --flake {banc.nixos}#portable [compte root]",
         "sudo -k",
@@ -609,6 +612,16 @@ def test_une_entree_qu_on_ne_sait_pas_suivre_empeche_de_dire_a_jour(banc):
     # La surcouche ne dit « Système à jour » que sans entrée non vérifiée.
     qml = SURCOUCHE["surcouche/services/Systeme.qml"]
     assert 'majVerifiee && majNonSuivies === 0 && !majEnPause ? "À jour"' in qml and qml.count('"À jour"') == 1
+
+
+@sans_outils
+def test_une_branche_illisible_ne_passe_pas_pour_a_jour(banc):
+    # Vu le 31 décembre 2026 : quota de GitHub épuisé derrière le VPN, « le verrou est déjà au dernier état » était faux.
+    avant = banc.verrou()
+    banc.distant(None)
+    code, sortie = banc.lancer(clavier="o\n")
+    assert code == 1 and "n'a pas pu être lu" in sortie and "déjà au dernier état" not in sortie
+    assert "nix" not in [l.split()[0] for l in banc.journal().splitlines()] and banc.verrou() == avant
 
 
 @sans_outils
