@@ -22,6 +22,7 @@ import type { OneShot } from "../llm/one-shot.js";
 import type { NotesStore } from "../notes/store.js";
 import type { Agenda } from "../agenda/agenda.js";
 import type { ReconnuesStore } from "../musique/reconnues.js";
+import { PlaylistsStore } from "../musique/playlists.js";
 import { StationsStore } from "../musique/stations.js";
 import { MusicAssistant, type PorteHaMusique } from "../musique/ma.js";
 import { DetecteurEntreeMusique } from "../musique/entree-auto.js";
@@ -99,7 +100,7 @@ export function brancherB2(o: {
   const ma = new MusicAssistant(o.ha, process.env, detecteur ? () => detecteur.entree() : undefined);
   const lecteur = new Lecteur(ma);
   const images = new RelaisImages({ log, ...(o.dataDir ? { dossier: path.join(o.dataDir, "pochettes") } : {}), ...(o.ha.picture ? { picture: (p: string) => o.ha.picture!(p) } : {}) });
-  const stations = new StationsStore(o.dataDir);
+  const stations = new StationsStore(o.dataDir), podcasts = new StationsStore(o.dataDir, "podcasts.json", "podcast"), playlists = new PlaylistsStore(o.dataDir);
   const contenus = new Contenus(ma), artistes = new Artistes(ma, contenus);
   const pagesOuvertes = new PageOuverte();
   const fermerPage = (appareil: string): number => o.messages?.order(appareil, { kind: "fermer_page", value: null }) ?? 0;
@@ -193,7 +194,7 @@ export function brancherB2(o: {
     routeurMur: (plafond) => {
       const r = Router();
       mountMusique(r, "/toile/musique", {
-        ma, lecteur, images, stations, contenus, artistes, ha: o.ha, log,
+        ma, lecteur, images, stations, podcasts, playlists, contenus, artistes, ha: o.ha, log,
         ...(o.reconnues ? { reconnues: (req: Request, res: Response) => { const p = personneDuMur(req, res); return p ? { store: o.reconnues!, personne: p } : undefined; } } : {}),
       }, (req, res, geste) => {
         const role = mur(req, res);
@@ -210,7 +211,7 @@ export function brancherB2(o: {
     pagesOuvertes,
     fermerPage,
     monterSite: (router) => {
-      mountMusique(router, "/musique/lecteur", { ma, lecteur, images, stations, contenus, artistes, ha: o.ha, log }, (req, res) => droitSon(req, res, "site", o.proprietaire(), log)?.cle);
+      mountMusique(router, "/musique/lecteur", { ma, lecteur, images, stations, podcasts, playlists, contenus, artistes, ha: o.ha, log }, (req, res) => droitSon(req, res, "site", o.proprietaire(), log)?.cle);
       mountPontSite(router, pont, log);
     },
     // À la porte des appareils, la signature couvre le corps : il arrive en octets, lu ici après elle (`corpsDe`).
@@ -231,7 +232,7 @@ export function brancherB2(o: {
         // L'autoradio et le PC écoutent en permanence ; seul le téléphone s'endort.
         reveiller: (g) => g === "telephone" && (o.messages?.enceinte(o.proprietaire() ?? "") ?? 0) > 0,
       });
-      mountMusique(router, "/musique/lecteur", { ma, lecteur, images, stations, contenus, artistes, ha: o.ha, log, connusSeulement: true, seul: (req) => (porteEnceinte(req) ? enceinteParmi(enceinte) : undefined), corps }, (req, res) => {
+      mountMusique(router, "/musique/lecteur", { ma, lecteur, images, stations, podcasts, playlists, contenus, artistes, ha: o.ha, log, connusSeulement: true, seul: (req) => (porteEnceinte(req) ? enceinteParmi(enceinte) : undefined), corps }, (req, res) => {
         const r = req as Request & { role?: Role; device?: Device };
         if (porteEnceinte(req)) return `enceinte:${r.device!.id}`;
         // Un rôle d'enceinte sur l'appareil d'une autre personne ne se rabat pas sur les enceintes de la maison.

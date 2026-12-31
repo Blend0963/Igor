@@ -4,6 +4,7 @@
  * loin derrière l'autoradio est oublié, et la lecture chez le serveur attend quand la réserve est pleine.
  */
 import { get, type ClientRequest, type IncomingMessage } from "node:http";
+import type { Ensemble } from "./ensemble.js";
 
 /** D'avance sur l'autoradio, au plus. */
 export const RESERVE_OCTETS = 48 * 1024 * 1024;
@@ -25,7 +26,8 @@ export class Morceau {
   private readonly demande: ClientRequest;
   private attentes = new Set<() => void>();
 
-  constructor(readonly id: string, hote: string, port: number, chemin: string, readonly auto: boolean, private readonly entete: (texte: string) => void, private readonly reserve = RESERVE_OCTETS) {
+  /** [ensemble] : le son arrive brut et ressort en MP3, tenu à l'heure du groupe. */
+  constructor(readonly id: string, hote: string, port: number, chemin: string, readonly auto: boolean, private readonly entete: (texte: string) => void, private readonly reserve = RESERVE_OCTETS, readonly ensemble?: { avec: Ensemble; recu: () => void }) {
     this.demande = get({ host: hote, port, path: chemin, headers: { "user-agent": "Igor", accept: "*/*" } }, (r) => {
       clearTimeout(muet);
       this.reponse = r;
@@ -35,6 +37,14 @@ export class Morceau {
       // Une redirection : la bibliothèque du serveur redonne aussitôt un ordre avec la bonne adresse.
       if (r.statusCode !== 200 && r.statusCode !== 206) { r.resume(); return this.termine(true); }
       const t = String(r.headers["content-type"] ?? "");
+      if (ensemble) {
+        if (!ensemble.avec.ouvre(t)) { r.resume(); return this.termine(true); }
+        this.type = "audio/mpeg";
+        r.on("data", (d: Buffer) => { ensemble.avec.recoit(d); ensemble.recu(); });
+        r.on("end", () => { this.recoit(ensemble.avec.ferme()); this.termine(!r.complete); });
+        r.on("error", () => this.termine(true));
+        return;
+      }
       if (/^audio\/[a-z0-9.+-]{1,40}/i.test(t)) this.type = /^audio\/[a-z0-9.+-]{1,40}/i.exec(t)![0];
       r.on("data", (d: Buffer) => this.recoit(d));
       r.on("end", () => this.termine(!r.complete));
@@ -75,7 +85,11 @@ export class Morceau {
     });
   }
 
+  /** Du MP3 préparé ici. */
+  ajoute(d: Buffer): void { this.recoit(d); }
+
   libere(): void {
+    this.ensemble?.avec.ferme();
     this.demande.destroy();
     this.termine(true);
     this.blocs = [];

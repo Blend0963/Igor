@@ -65,6 +65,8 @@ export interface ElementMusique {
   /** L'année d'un album (page d'un artiste). */
   annee?: string;
   favori?: boolean;
+  /** Un podcast proposé, pas encore suivi. */
+  propose?: boolean;
 }
 
 const texte = (v: unknown, n: number): string => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, n) : "");
@@ -398,6 +400,15 @@ export class MusicAssistant {
     return tard ? { encours: true } : {};
   }
 
+  /** De même, pour des titres donnés un par un. */
+  async lancerListe(lecteur: string, uris: readonly string[], enqueue: "next" | "add" | "replace", log: (l: string) => void = () => {}, patienceMs?: number): Promise<{ encours?: true }> {
+    const fait = this.preparer(lecteur, () => this.jouerListe(lecteur, uris, enqueue));
+    let tard = false;
+    fait.catch(() => { if (tard) log("[musique] liste refusée par Music Assistant"); });
+    tard = (await patienter(fait, patienceMs)) === ENCOURS;
+    return tard ? { encours: true } : {};
+  }
+
   /** Une seule liste à la fois par lecteur : la plus lente finirait par remplacer la dernière demandée. */
   async preparer<T>(lecteur: string, f: () => Promise<T>): Promise<T> {
     return this.libre(lecteur, async () => {
@@ -410,6 +421,11 @@ export class MusicAssistant {
     if (this.preparent.has(lecteur)) throw new ErreurMusique("encours", "Music Assistant prépare déjà une liste");
     return f();
   }
+
+  /** Les titres aimés depuis Igor : la file de Music Assistant ne le redit pas toujours tout de suite. */
+  private readonly aimes = new Set<string>();
+  aime(uri: string): void { this.aimes.add(uri); if (this.aimes.size > 500) this.aimes.delete(this.aimes.values().next().value as string); }
+  estAime(e: ElementMusique): boolean { return e.favori === true || this.aimes.has(e.uri); }
 
   async file(lecteur: string): Promise<FileMusique | undefined> {
     try {
@@ -426,7 +442,7 @@ export class MusicAssistant {
   }
 
   /** Plusieurs titres d'un coup : à la place de la file, ou de sa suite. */
-  async jouerListe(lecteur: string, uris: readonly string[], enqueue: "replace" | "replace_next"): Promise<void> {
+  async jouerListe(lecteur: string, uris: readonly string[], enqueue: "play" | "next" | "add" | "replace" | "replace_next"): Promise<void> {
     if (!LECTEUR.test(lecteur) || !uris.length) throw new ErreurMusique("refuse", "liste invalide");
     await this.appeler("music_assistant", "play_media", [lecteur], { media_id: [...uris], enqueue }, false, LONG_MS);
   }

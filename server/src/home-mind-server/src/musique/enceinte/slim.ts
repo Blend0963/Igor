@@ -18,8 +18,9 @@ const ADIEU_MS = 2_000;
 
 export type OrdreSlim =
   /** Un morceau à prendre chez le serveur ; [auto] : il part seul dès qu'il est prêt. */
-  | { t: "morceau"; port: number; requete: string; auto: boolean }
-  | { t: "pause" } | { t: "lecture" } | { t: "stop" } | { t: "vide" }
+  | { t: "morceau"; port: number; requete: string; auto: boolean; brut: boolean }
+  /** [a] : l'heure de départ, sur l'horloge annoncée à Music Assistant (« Écouter ensemble »). */
+  | { t: "pause" } | { t: "lecture"; a?: number } | { t: "stop" } | { t: "vide" }
   | { t: "volume"; v: number };
 
 export type Etat = "STMc" | "STMd" | "STMf" | "STMl" | "STMn" | "STMp" | "STMr" | "STMs" | "STMt" | "STMu";
@@ -39,12 +40,12 @@ export function lireOrdre(nom: string, d: Buffer): OrdreSlim | { t: "battement";
   if (nom !== "strm" || d.length < 24) return undefined;
   switch (String.fromCharCode(d[0])) {
     case "t": return { t: "battement", horodatage: d.readUInt32BE(14) };
-    // Une pause d'une durée donnée sert à caler un groupe d'enceintes : l'autoradio n'en fait pas partie.
+    // Une pause d'une durée donnée est l'ancienne façon de caler un groupe : ici, le départ a son heure.
     case "p": return d.readUInt32BE(14) ? undefined : { t: "pause" };
-    case "u": return { t: "lecture" };
+    case "u": return d.readUInt32BE(14) ? { t: "lecture", a: d.readUInt32BE(14) } : { t: "lecture" };
     case "q": return { t: "stop" };
     case "f": return { t: "vide" };
-    case "s": return { t: "morceau", port: d.readUInt16BE(18), requete: d.subarray(24).toString("latin1"), auto: d[1] === 0x31 || d[1] === 0x33 };
+    case "s": return { t: "morceau", port: d.readUInt16BE(18), requete: d.subarray(24).toString("latin1"), auto: d[1] === 0x31 || d[1] === 0x33, brut: d[2] === 0x70 };
     default: return undefined;
   }
 }
@@ -109,6 +110,9 @@ export class Slim {
     this.prise.on("error", (e) => this.ferme((e as NodeJS.ErrnoException).code ?? "erreur"));
     this.prise.on("close", () => this.ferme("fermée"));
   }
+
+  /** L'heure d'ici d'un instant de l'horloge annoncée. */
+  heure(a: number): number { return this.depart + a; }
 
   dit(etat: Etat, horodatage = 0): void {
     if (!this.finie) this.prise.write(stat(etat, this.l.mesure(), Date.now() - this.depart, horodatage));

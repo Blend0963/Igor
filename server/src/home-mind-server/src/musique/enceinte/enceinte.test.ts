@@ -50,6 +50,35 @@ async function maison(sons: Record<string, (r: ServerResponse) => void> = {}) {
 const son = (octets: Buffer) => (r: ServerResponse) => { r.setHeader("Content-Type", "audio/mpeg"); r.end(octets); };
 const GET = (c: string) => `GET ${c} HTTP/1.0\r\nHost: x\r\n\r\n`;
 
+describe("Écouter ensemble", () => {
+  it("reçoit du son brut, donne du MP3, part à l'heure dite et ne laisse passer que les gestes", async () => {
+    const seconde = Buffer.alloc(44_100 * 4);
+    const m = await maison({ "/slimproto/bridge": (r) => { r.setHeader("Content-Type", "audio/pcm;rate=44100;bitrate=16;channels=2"); r.write(seconde); } });
+    const e = m.e(); const ordres: OrdreEnceinte[] = [];
+    e.branche("tel", (o) => ordres.push(o));
+    await jusqua(() => m.recu.some((x) => x.nom === "HELO"));
+    m.strm("s", "0p", GET("/slimproto/bridge"));
+    await jusqua(() => ordres.some((o) => o.t === "jouer"));
+    const j = ordres.find((o) => o.t === "jouer") as Extract<OrdreEnceinte, { t: "jouer" }>;
+    expect(j).toMatchObject({ auto: true, suite: false });
+    const morceau = e.morceau("tel", j.id)!;
+    await jusqua(() => morceau.total > 20_000);
+    expect(morceau.type).toBe("audio/mpeg");
+    expect(morceau.depuis(0)!.readUInt16BE(0) & 0xffe0).toBe(0xffe0);
+    e.dit("tel", j.id, "pret"); e.dit("tel", j.id, "charge");
+    expect(m.stats()).not.toContain("STMd");
+    e.dit("tel", j.id, "joue", 0);
+    await jusqua(() => m.stats().includes("STMl"));
+    expect(m.stats()).not.toContain("STMs");
+    m.strm("u", "0", "", 1);
+    await jusqua(() => m.stats().includes("STMs"));
+    // Le départ est tenu ici : aucun ordre de plus à l'appareil.
+    expect(ordres.some((o) => o.t === "lecture")).toBe(false);
+    e.dit("tel", j.id, "pause", 900);
+    await jusqua(() => m.stats().at(-1) === "STMp");
+  });
+});
+
 describe("Le protocole", () => {
   it("lit les ordres, et laisse la pause de calage des groupes", () => {
     const d = Buffer.alloc(24); d.write("p", 0);
@@ -59,6 +88,14 @@ describe("Le protocole", () => {
     expect(lireOrdre("strm", Buffer.alloc(3))).toBeUndefined();
     const g = Buffer.alloc(18); g.writeUInt32BE(32768, 10);
     expect(lireOrdre("audg", g)).toEqual({ t: "volume", v: 0.88 });
+  });
+  it("lit l'heure de départ et le son brut d'un groupe", () => {
+    const u = Buffer.alloc(24); u.write("u", 0);
+    expect(lireOrdre("strm", u)).toEqual({ t: "lecture" });
+    u.writeUInt32BE(5_000, 14);
+    expect(lireOrdre("strm", u)).toEqual({ t: "lecture", a: 5_000 });
+    const p = Buffer.alloc(24); p.write("s0p", 0);
+    expect(lireOrdre("strm", p)).toMatchObject({ t: "morceau", auto: false, brut: true });
   });
   it("ne prend qu'un GET d'un chemin", () => {
     expect(cheminDe(GET("/flow/a.mp3?x=1"))).toBe("/flow/a.mp3?x=1");

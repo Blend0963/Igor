@@ -26,6 +26,10 @@
  *   POST /favori               {lecteur?} → {ok} | 409 « favori impossible » (seulement ce qui joue, à vérifier)
  *   GET  /stations             → {stations} : les stations de radio favorites de la maison
  *   POST /stations             {uri, nom, image?} pour ajouter, {uri, retirer: true} pour retirer → {ok} | 409 `pleine`
+ *   GET  /podcasts, POST /podcasts   de même, les podcasts suivis. Dans /bibliotheque?type=podcast : ceux-ci (`favori`), ceux de Music
+ *                              Assistant, puis les plus écoutés chez Deezer (`propose`)
+ *   POST /playlists            {nom, titre?} pour créer, {uri, titre} pour ajouter, {uri, retirer}, {uri, supprimer: true} → {ok, uri?} |
+ *                              404 | 409 `deja`, `pleine`. Ce sont celles d'Igor (`igor://playlist/…`), montrées avec les autres.
  *   GET  /reconnues            (mur, clé présente) → {reconnues: ≤ 20}
  *   POST /reconnues/:id/jouer  (mur) {lecteur?, mode?} → {ok}
  *
@@ -41,7 +45,9 @@ import type { RelaisImages } from "../site/lecture/images.js";
 import type { EtatHa } from "../pieces/resolveurs.js";
 import type { ReconnuesStore } from "./reconnues.js";
 import type { StationsStore } from "./stations.js";
-import { Contenus, SansEpisodes } from "./contenus.js";
+import { numeroPlaylist, type PlaylistsStore, type TitrePlaylist } from "./playlists.js";
+import { memePodcast } from "./podcasts.js";
+import { Contenus, PAGE_CONTENU, SansEpisodes, type PageContenu } from "./contenus.js";
 import { Artistes } from "./artiste.js";
 import { ENCOURS, patienter } from "./patience.js";
 import { premierDe } from "./premier.js";
@@ -61,6 +67,8 @@ export interface MusiqueDeps {
   lecteur: Lecteur;
   images: RelaisImages;
   stations?: StationsStore;
+  podcasts?: StationsStore;
+  playlists?: PlaylistsStore;
   /** Le contenu des listes, partagé entre les portes. */
   contenus?: Contenus;
   /** Les pages d'artiste, partagées de même. */
@@ -130,10 +138,20 @@ const jouerSchema = z.object({
 }).strict().refine((b) => !!b.uri !== !!b.recherche && (!b.mix || (!!b.uri && !b.mode && /^[^:]+:\/\/(track|artist|album|playlist)\//i.test(b.uri) && (!b.type || b.uri.toLowerCase().includes(`://${b.type}/`)))));
 const groupeSchema = z.object({ lecteur: z.string().regex(LECTEUR), avec: z.array(z.string().regex(LECTEUR)).max(12), action: z.enum(["joindre", "quitter"]) }).strict();
 const favoriSchema = z.object({ lecteur: lecteurOpt }).strict();
-const uriRadio = z.string().min(3).max(300).refine((u) => uriMusique(u) && /^[^:]+:\/\/radio\//i.test(u));
-const stationSchema = z.union([
-  z.object({ uri: uriRadio, nom: z.string().trim().min(1).max(200), image: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/).optional() }).strict(),
-  z.object({ uri: uriRadio, retirer: z.literal(true) }).strict(),
+const uriDe = (type: string) => z.string().min(3).max(300).refine((u) => uriMusique(u) && u.split("://")[1].split("/")[0].toLowerCase() === type);
+const imageOpt = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/).optional();
+const gardeSchema = (type: string) => z.union([
+  z.object({ uri: uriDe(type), nom: z.string().trim().min(1).max(200), image: imageOpt }).strict(),
+  z.object({ uri: uriDe(type), retirer: z.literal(true) }).strict(),
+]);
+const nomPlaylist = z.string().trim().min(1).max(100).refine((n) => !/[\u0000-\u001f\u007f<>]/.test(n));
+const titreSchema = z.object({ uri: uriDe("track"), nom: z.string().trim().min(1).max(200), artiste: z.string().trim().max(200).optional(), duree: z.number().int().positive().max(86_400).optional(), image: imageOpt }).strict();
+const uriIgor = z.string().refine((u) => !!numeroPlaylist(u));
+const playlistSchema = z.union([
+  z.object({ nom: nomPlaylist, titre: titreSchema.optional() }).strict(),
+  z.object({ uri: uriIgor, titre: titreSchema }).strict(),
+  z.object({ uri: uriIgor, retirer: uriDe("track") }).strict(),
+  z.object({ uri: uriIgor, supprimer: z.literal(true) }).strict(),
 ]);
 const reconnueJouerSchema = z.object({ lecteur: lecteurOpt, mode: z.enum(["play", "next", "add"]).optional() }).strict();
 
@@ -200,8 +218,9 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
       const lecteur = await leLecteur(req, req.query.lecteur);
       if (!lecteur) return erreur(res, 503, "non_reglee");
       const [lecture, tous] = await Promise.all([deps.lecteur.lire(lecteur), deps.ma.lecteurs()]);
+      const courant = lecture.file?.courant;
       const file = lecture.file
-        ? { ...lecture.file, courant: lecture.file.courant ? pourEcran(lecture.file.courant, deps.images) : undefined, suivants: lecture.file.suivants.map((e) => pourEcran(e, deps.images)) }
+        ? { ...lecture.file, courant: courant ? { ...pourEcran(courant, deps.images), ...(deps.ma.estAime(courant) ? { favori: true } : {}) } : undefined, suivants: lecture.file.suivants.map((e) => pourEcran(e, deps.images)) }
         : undefined;
       deps.images.preparer([file?.courant?.image, ...(file?.suivants ?? []).slice(0, 8).map((e) => e.image)]);
       res.json({
@@ -238,6 +257,12 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
     if (req.query.type !== undefined && !type) return erreur(res, 400, "requete");
     try {
       const brut = await deps.ma.chercher(q, type ? { types: [type], limite: type === "radio" ? 25 : 20 } : { limite: 8 });
+      // Music Assistant sans podcast à ce nom : la liste publique de Deezer.
+      if (!brut.podcasts.length && (!type || type === "podcast")) {
+        const p = await patienter(contenus.publics.chercher(q, type ? 20 : 8), MEILLEURS_MS);
+        if (p !== ENCOURS) brut.podcasts = p;
+      }
+      contenus.montres(brut.podcasts);
       const r = recherchePourEcran(brut, deps.images), premier = type ? undefined : premierDe(q, brut);
       // Les résultats n'attendent pas Deezer longtemps : sans ses meilleurs titres, les titres trouvés les remplacent.
       const lus = premier?.type === "artist" ? await patienter(artistes.meilleurs(premier.uri, premier.nom).catch(() => []), MEILLEURS_MS) : [];
@@ -282,7 +307,20 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
     const type = typeof req.query.type === "string" && (TYPES_MEDIA as readonly string[]).includes(req.query.type) ? (req.query.type as (typeof TYPES_MEDIA)[number]) : "playlist";
     const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
     try {
-      const elements = await deps.ma.bibliotheque(type, { favori: req.query.favori === "1", ...(q ? { recherche: q } : {}), ...(req.query.recents === "1" ? { ordre: "last_played_desc" } : {}), limite: 30 });
+      const favori = req.query.favori === "1", cle = q.toLowerCase();
+      const lus = deps.ma.bibliotheque(type, { favori, ...(q ? { recherche: q } : {}), ...(req.query.recents === "1" ? { ordre: "last_played_desc" } : {}), limite: 30 });
+      // Ce qu'Igor garde passe devant ; un de ses fichiers abîmé ne cache pas la bibliothèque.
+      const siens = (l?: { lister: () => ElementMusique[] }) => { try { return (l?.lister() ?? []).filter((e) => !cle || e.nom.toLowerCase().includes(cle)); } catch { log(`[musique] ${type} : fichier illisible`); return []; } };
+      let elements: ElementMusique[];
+      if (type === "playlist" && !favori && req.query.recents !== "1") elements = [...siens(deps.playlists), ...(await lus)];
+      else if (type === "podcast" && req.query.recents !== "1") {
+        const suivis = siens(deps.podcasts).map((e) => ({ ...e, favori: true })), manque = suivis.length ? lus.catch(() => []) : lus;
+        // Un podcast suivi chez Deezer l'est déjà ici.
+        const connus = [...suivis, ...(await manque).map((e) => ({ ...e, favori: true }))].filter((e, i, l) => l.findIndex((x) => x.uri === e.uri || x.nom === e.nom) === i);
+        const autres = favori ? [] : await patienter(cle ? contenus.publics.chercher(q, 20) : contenus.publics.populaires(), MEILLEURS_MS);
+        elements = [...connus, ...(autres === ENCOURS ? [] : autres).filter((e) => !connus.some((x) => x.uri === e.uri || memePodcast(x.nom, e.nom))).map((e) => ({ ...e, propose: true }))];
+        contenus.montres(elements);
+      } else elements = await lus;
       const vus = elements.map((e) => pourEcran(e, deps.images));
       deps.images.preparer(vus.map((e) => e.image));
       // Dit que le tri a bien eu lieu : une application ne montre « Écoutés récemment » qu'à cette condition.
@@ -299,7 +337,9 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
     try {
       const lecteur = await leLecteur(req, req.query.lecteur);
       if (!lecteur) return erreur(res, 503, "non_reglee");
-      const c = await contenus.lire(lecteur, uri, type, depuis);
+      const sienne = numeroPlaylist(uri), p = sienne ? deps.playlists?.lire(sienne) : undefined;
+      if (sienne && !p) return erreur(res, 404, "introuvable");
+      const c = p ? { titre: p.nom, elements: p.titres.slice(depuis, depuis + PAGE_CONTENU), total: p.titres.length } as PageContenu : await contenus.lire(lecteur, uri, type, depuis);
       const vus = c.elements.map((e) => pourEcran(e, deps.images));
       deps.images.preparer(vus.slice(0, 30).map((e) => e.image));
       res.json({ titre: c.titre, elements: vus, total: c.total, ...(c.encours ? { encours: true } : {}) });
@@ -331,6 +371,15 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
     try {
       const lecteur = await leLecteur(req, b.data.lecteur);
       if (!lecteur) return erreur(res, 503, "non_reglee");
+      const sienne = b.data.uri && numeroPlaylist(b.data.uri), titres = sienne ? deps.playlists?.lire(sienne)?.titres.map((t) => t.uri) : undefined;
+      if (sienne && !titres?.length) return erreur(res, 404, "introuvable");
+      if (titres && !b.data.mix) {
+        const r = await deps.ma.lancerListe(lecteur, titres, b.data.mode === "next" || b.data.mode === "add" ? b.data.mode : "replace", log);
+        log(`[musique] ${qui} : jouer (playlist d'Igor)`);
+        return void res.json({ ok: true, ...r });
+      }
+      // Le mix d'une playlist d'Igor part de l'un de ses titres.
+      if (titres) b.data = { ...b.data, uri: titres[Math.floor(Math.random() * titres.length)], type: "track" };
       const r = await deps.ma.lancer(lecteur, { media: (b.data.uri ?? b.data.recherche)!, ...(b.data.type ? { type: b.data.type } : {}), enqueue: b.data.mode ?? "play", ...(b.data.mix ? { mix: true } : {}) }, log);
       log(`[musique] ${qui} : jouer (${b.data.mix ? "mix" : b.data.mode ?? "play"})`);
       res.json({ ok: true, ...r });
@@ -363,39 +412,71 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
       if (!lecteur) return erreur(res, 503, "non_reglee");
       const bouton = boutonFavori(await deps.ha.states(), lecteur);
       if (!bouton) return erreur(res, 409, "favori impossible");
+      const aime = (await deps.ma.file(lecteur).catch(() => undefined))?.courant?.uri;
       await deps.ha.call("button", "press", [bouton], {});
+      if (aime) deps.ma.aime(aime);
       log(`[musique] ${qui} : favori`);
       res.json({ ok: true });
     } catch (e) { echec(res, e); }
   });
 
-  const stations = deps.stations;
-  if (stations) {
-    router.get(`${prefixe}/stations`, (req, res) => {
+  /** Une liste gardée par Igor : les stations de la maison, les podcasts suivis. */
+  const gardees = (chemin: "stations" | "podcasts", type: "radio" | "podcast", store: StationsStore | undefined) => {
+    if (!store) return;
+    const schema = gardeSchema(type), nom = type === "radio" ? "station" : "podcast", fin = type === "radio" ? "e" : "";
+    router.get(`${prefixe}/${chemin}`, (req, res) => {
       if (!passer(req, res, false)) return;
       try {
-        const vues = stations.lister().map((e) => pourEcran(e, deps.images));
+        const vues = store.lister().map((e) => pourEcran(e, deps.images));
         deps.images.preparer(vues.map((e) => e.image));
-        res.json({ stations: vues });
-      } catch { log("[musique] stations.json illisible"); erreur(res, 500, "illisible"); }
+        res.json({ [chemin]: vues });
+      } catch { log(`[musique] ${chemin}.json illisible`); erreur(res, 500, "illisible"); }
     });
 
-    router.post(`${prefixe}/stations`, corps, (req, res) => {
+    router.post(`${prefixe}/${chemin}`, corps, (req, res) => {
       const qui = passer(req, res, true);
       if (!qui) return;
-      const b = stationSchema.safeParse(req.body);
+      const b = schema.safeParse(req.body);
       if (!b.success) return erreur(res, 400, "requete");
       try {
-        if ("retirer" in b.data) stations.retirer(b.data.uri);
+        if ("retirer" in b.data) store.retirer(b.data.uri);
         else {
           const image = b.data.image && deps.images.publique(b.data.image);
-          if (!stations.ajouter({ uri: b.data.uri, nom: b.data.nom, ...(image ? { image } : {}) })) return erreur(res, 409, "pleine");
+          if (!store.ajouter({ uri: b.data.uri, nom: b.data.nom, ...(image ? { image } : {}) })) return erreur(res, 409, "pleine");
         }
-        log(`[musique] ${qui} : station ${"retirer" in b.data ? "retirée" : "ajoutée"}`);
+        log(`[musique] ${qui} : ${nom} ${"retirer" in b.data ? `retiré${fin}` : `ajouté${fin}`}`);
         res.json({ ok: true });
-      } catch { log("[musique] stations.json illisible ou non écrit"); erreur(res, 500, "illisible"); }
+      } catch { log(`[musique] ${chemin}.json illisible ou non écrit`); erreur(res, 500, "illisible"); }
     });
-  }
+  };
+  gardees("stations", "radio", deps.stations);
+  gardees("podcasts", "podcast", deps.podcasts);
+
+  const playlists = deps.playlists;
+  if (playlists) router.post(`${prefixe}/playlists`, corps, (req, res) => {
+    const qui = passer(req, res, true);
+    if (!qui) return;
+    const b = playlistSchema.safeParse(req.body);
+    if (!b.success) return erreur(res, 400, "requete");
+    const d = b.data;
+    const garde = ({ image, ...t }: z.infer<typeof titreSchema>): TitrePlaylist => { const vraie = image && deps.images.publique(image); return { ...t, ...(vraie ? { image: vraie } : {}) }; };
+    try {
+      let uri: string | undefined;
+      if ("nom" in d) {
+        uri = playlists.creer(d.nom, d.titre && garde(d.titre));
+        if (!uri) return erreur(res, 409, "pleine");
+      } else {
+        const id = numeroPlaylist(d.uri)!;
+        if ("titre" in d) {
+          const r = playlists.ajouter(id, garde(d.titre));
+          if (r !== "ok") return erreur(res, r === "absente" ? 404 : 409, r === "absente" ? "introuvable" : r);
+        } else if ("retirer" in d) playlists.retirer(id, d.retirer);
+        else playlists.supprimer(id);
+      }
+      log(`[musique] ${qui} : playlist changée`);
+      res.json({ ok: true, ...(uri ? { uri } : {}) });
+    } catch { log("[musique] playlists.json illisible ou non écrit"); erreur(res, 500, "illisible"); }
+  });
 
   if (!deps.reconnues) return;
   router.get(`${prefixe}/reconnues`, (req, res) => {

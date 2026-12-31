@@ -6,10 +6,13 @@
  */
 import { createHash } from "node:crypto";
 import { GENRES_ENCEINTE, NOMS_ENCEINTE, type GenreEnceinte } from "../lecteur.js";
+import { Ensemble } from "./ensemble.js";
 import { Morceau } from "./morceau.js";
 import { cheminDe, PORT_SLIM, Slim, type Mesure, type OrdreSlim } from "./slim.js";
 
 export const GRACE_MS = 180_000;
+/** Ce que Music Assistant laisse au plus à une enceinte d'un groupe pour se dire prête. */
+const PRET_ENSEMBLE_MS = 700;
 const RELANCE_MS = [2_000, 5_000, 15_000, 60_000];
 
 export type OrdreEnceinte =
@@ -63,6 +66,8 @@ export class Enceinte {
   private ms = 0;
   private msA = 0;
   private charges = new Set<string>();
+  /** Les morceaux de groupe annoncés prêts. */
+  private prets = new Set<string>();
   private grace?: ReturnType<typeof setTimeout>;
   private relance?: ReturnType<typeof setTimeout>;
   private chutes = 0;
@@ -103,6 +108,8 @@ export class Enceinte {
     if (appareil !== this.appareil || !this.slim) return false;
     const i = this.morceaux.findIndex((m) => m.id === id);
     if (i < 0) return false;
+    const m = this.morceaux[i];
+    if (m.ensemble) return this.ditEnsemble(m, quoi, ms);
     if (quoi === "joue" && i > 0) this.oublie(i);
     if (ms !== undefined && (i === 0 || quoi === "joue")) { this.ms = ms; this.msA = this.now(); }
     switch (quoi) {
@@ -117,6 +124,24 @@ export class Enceinte {
       case "position": break;
     }
     return true;
+  }
+
+  /** En groupe, l'heure est tenue ici : ce que dit l'appareil sert à le recaler, et seuls ses gestes remontent. */
+  private ditEnsemble(m: Morceau, quoi: Quoi, ms?: number): boolean {
+    if (quoi === "erreur" || quoi === "fin") this.slim?.dit("STMn");
+    else if (quoi === "pause") { this.fige(); this.slim?.dit("STMp"); }
+    else if (quoi === "reprise") { this.lecture = true; this.slim?.dit("STMr"); }
+    if (ms === undefined || (quoi !== "joue" && quoi !== "position" && quoi !== "reprise")) return true;
+    this.pretEnsemble(m);
+    // Trop loin des autres (l'application a redémarré, une longue coupure) : Music Assistant redonne le morceau.
+    if (!m.ensemble!.avec.entend(ms)) this.slim?.dit("STMn");
+    return true;
+  }
+
+  private pretEnsemble(m: Morceau): void {
+    if (this.prets.has(m.id) || this.morceaux[0] !== m) return;
+    this.prets.add(m.id);
+    this.slim?.dit("STMl");
   }
 
   coupe(): void {
@@ -164,7 +189,16 @@ export class Enceinte {
       // Le son se règle sur l'appareil (au volant, aux touches) : une enceinte neuve de Music Assistant (20 %) jouerait à peine. Zéro reste le silence.
       case "volume": this.volume = o.v > 0 ? 1 : 0; return this.envoie({ t: "volume", v: this.volume });
       case "pause": this.fige(); return this.envoie({ t: "pause" });
-      case "lecture": this.lecture = true; this.msA = this.now(); return this.envoie({ t: "lecture" });
+      case "lecture": {
+        this.lecture = true;
+        this.msA = this.now();
+        const m = this.morceaux[0];
+        if (o.a === undefined || !m?.ensemble || !this.slim) return this.envoie({ t: "lecture" });
+        const heure = this.slim.heure(o.a), slim = this.slim;
+        m.ensemble.avec.part(heure);
+        setTimeout(() => { if (this.slim === slim && this.morceaux[0] === m) slim.dit("STMs"); }, Math.max(0, heure - this.now())).unref?.();
+        return;
+      }
       case "vide": case "stop":
         this.vide();
         this.lecture = false;
@@ -177,11 +211,14 @@ export class Enceinte {
         if (!chemin) { this.slim?.dit("STMn"); return; }
         // Toujours chez Music Assistant, à la machine à qui l'on parle : l'adresse écrite dans l'ordre n'est pas suivie.
         const slim = this.slim;
-        const m = new Morceau(`${this.now().toString(36)}-${++this.numero}`, hote, o.port, chemin, o.auto, (texte) => { if (this.slim === slim) slim?.entete(texte); });
+        const ensemble = o.brut ? { avec: new Ensemble((d) => m.ajoute(d), this.now), recu: () => { setTimeout(() => this.pretEnsemble(m), PRET_ENSEMBLE_MS).unref?.(); ensemble!.recu = () => {}; } } : undefined;
+        const m: Morceau = new Morceau(`${this.now().toString(36)}-${++this.numero}`, hote, o.port, chemin, o.auto, (texte) => { if (this.slim === slim) slim?.entete(texte); }, undefined, ensemble);
+        if (ensemble) this.vide();
         while (this.morceaux.length > 1) this.morceaux.pop()!.libere();
         this.morceaux.push(m);
         this.lecture ||= o.auto;
-        return this.envoie({ t: "jouer", id: m.id, auto: o.auto, suite: this.morceaux.length > 1 });
+        // En groupe, l'appareil part tout de suite, sur du silence : la musique s'y pose à l'heure dite.
+        return this.envoie({ t: "jouer", id: m.id, auto: o.auto || !!ensemble, suite: this.morceaux.length > 1 });
       }
     }
   }
@@ -189,11 +226,14 @@ export class Enceinte {
   private envoie(o: OrdreEnceinte): void { this.ecoute?.(o); }
 
   private position(): number { return this.lecture && this.morceaux.length ? this.ms + (this.now() - this.msA) : this.ms; }
-  private mesure(): Mesure { return { octets: this.morceaux[0]?.total ?? 0, ms: this.position() }; }
+  private mesure(): Mesure {
+    const e = this.morceaux[0]?.ensemble?.avec;
+    return e ? { octets: e.recus, ms: e.ms } : { octets: this.morceaux[0]?.total ?? 0, ms: this.position() };
+  }
   private fige(): void { this.ms = this.position(); this.lecture = false; }
 
   private oublie(n: number): void {
-    for (const m of this.morceaux.splice(0, n)) { m.libere(); this.charges.delete(m.id); }
+    for (const m of this.morceaux.splice(0, n)) { m.libere(); this.charges.delete(m.id); this.prets.delete(m.id); }
     this.ms = 0;
     this.msA = this.now();
   }

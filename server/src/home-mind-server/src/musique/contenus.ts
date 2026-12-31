@@ -5,10 +5,12 @@
  * lecture continue ici, l'écran reçoit `encours` et redemande. Le résultat sert ensuite dix minutes.
  *
  * Les épisodes d'un podcast : l'intégration de Home Assistant ne les donne pas. Pour un podcast de Deezer, la liste publique
- * (api.deezer.com, sans compte ni clé) la remplace ; seul le numéro du podcast part. Un autre podcast se joue en entier.
+ * (api.deezer.com, sans compte ni clé) la remplace ; seul le numéro du podcast part. Un autre podcast
+ * (bibliothèque, iTunes…) est cherché chez Deezer par son nom ; introuvable, il se joue en entier.
  */
 import { lireSur, type Resultat } from "../site/lecture/fetch-sur.js";
 import { imageDuWeb, uriMusique, type ElementMusique, type MusicAssistant, type TypeOuvrable } from "./ma.js";
+import { memePodcast, PodcastsPublics } from "./podcasts.js";
 import { ENCOURS, patienter, PATIENCE_MS } from "./patience.js";
 
 export const PAGE_CONTENU = 200;
@@ -49,7 +51,15 @@ interface Garde { a: number; fait: Promise<PageContenu>; echec?: number }
 export class Contenus {
   private readonly gardes = new Map<string, Garde>();
   private readonly numeros = new Map<string, { a: number; vrai: string }>();
-  constructor(private readonly ma: MusicAssistant, private readonly o: { lireJson?: LireJson; now?: () => number; patienceMs?: number } = {}) {}
+  /** Le nom des podcasts montrés : leur adresse ne le dit pas. */
+  private readonly noms = new Map<string, string>();
+  readonly publics: PodcastsPublics;
+  constructor(private readonly ma: MusicAssistant, private readonly o: { lireJson?: LireJson; now?: () => number; patienceMs?: number } = {}) { this.publics = new PodcastsPublics(o); }
+
+  montres(l: readonly ElementMusique[]): void {
+    for (const e of l) { this.noms.delete(e.uri); this.noms.set(e.uri, e.nom); }
+    while (this.noms.size > 500) this.noms.delete(this.noms.keys().next().value as string);
+  }
 
   async lire(lecteur: string, uri: string, type: TypeOuvrable | "podcast", depuis = 0): Promise<PageContenu> {
     // Une page de podcast est une demande à part ; une playlist est lue d'un coup, puis découpée.
@@ -77,7 +87,7 @@ export class Contenus {
   }
 
   private async episodes(uri: string, depuis: number, now: number): Promise<PageContenu> {
-    const m = PODCAST_DEEZER.exec(uri.startsWith("library://") ? await this.connu(uri, now) : uri);
+    const m = PODCAST_DEEZER.exec(uri) ?? PODCAST_DEEZER.exec(await this.connu(uri, now));
     if (!m) throw new SansEpisodes();
     const lire = this.o.lireJson ?? ((url: string) => lireSur(url, { genre: "json" }));
     const r = await lire(`https://api.deezer.com/podcast/${m[2]}/episodes?limit=${PAGE_EPISODES}&index=${depuis}`);
@@ -97,10 +107,12 @@ export class Contenus {
     return vrai;
   }
 
-  /** Un podcast de la bibliothèque ne dit pas son numéro chez Deezer : celui du même nom, trouvé par la recherche. */
+  /** Un podcast de la bibliothèque ou d'une autre source ne dit pas son numéro chez Deezer : celui du même nom, trouvé par la recherche. */
   private async chezDeezer(uri: string): Promise<string> {
-    const nom = (await this.ma.bibliotheque("podcast", { limite: 50 })).find((e) => e.uri === uri)?.nom;
+    const nom = this.noms.get(uri) ?? (uri.startsWith("library://") ? (await this.ma.bibliotheque("podcast", { limite: 50 })).find((e) => e.uri === uri)?.nom : undefined);
     if (!nom) return "";
-    return (await this.ma.chercher(nom, { types: ["podcast"], limite: 10 })).podcasts.find((e) => e.nom === nom && PODCAST_DEEZER.test(e.uri))?.uri ?? "";
+    const parmi = (l: ElementMusique[]) => { const d = l.filter((e) => PODCAST_DEEZER.test(e.uri)); return (d.find((e) => e.nom === nom) ?? d.find((e) => memePodcast(e.nom, nom)))?.uri; };
+    // Celui de Music Assistant d'abord : son adresse dit le bon compte. Une panne là ne cache pas la liste publique.
+    return parmi((await this.ma.chercher(nom, { types: ["podcast"], limite: 10 }).catch(() => ({ podcasts: [] as ElementMusique[] }))).podcasts) ?? parmi(await this.publics.chercher(nom)) ?? "";
   }
 }

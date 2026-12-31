@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.131.0",
+    "@breezystack/lamejs": "1.2.7",
     "@mdi/js": "^7.4.47",
     "better-sqlite3": "^13.0.3",
     "cors": "^2.8.6",
