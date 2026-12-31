@@ -238,7 +238,11 @@ maj() {
 
   titre "3. Mise à jour d'Igor et construction"
   if [ -n "${IGOR_SANS_CONSTRUIRE:-}" ]; then dire "(essai : pas de mise à jour)"; else
-    NIX_CONFIG="experimental-features = nix-command flakes" nix flake update igor --flake "$dossier" || annuler "Igor n'a pas pu être téléchargé (réseau ?)."
+    # La révision demandée au dépôt lui-même : Nix la demanderait à api.github.com, qui refuse souvent derrière un VPN partagé.
+    local fixe=() revision=""
+    revision="$(GIT_TERMINAL_PROMPT=0 timeout 40 git ls-remote "https://github.com/$depot" "refs/heads/$branche" 2>/dev/null | cut -f1)" || revision=""
+    if printf '%s' "$revision" | grep -Eqx '[0-9a-f]{40}'; then fixe=(--override-input igor "github:$depot/$revision?dir=bureau"); fi
+    NIX_CONFIG="experimental-features = nix-command flakes" nix flake update igor --flake "$dossier" "${fixe[@]}" || annuler "Igor n'a pas pu être téléchargé (réseau ?)."
   fi
   construire switch || annuler "La construction a échoué : les dernières lignes ci-dessus disent pourquoi."
 

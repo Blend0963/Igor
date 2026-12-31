@@ -42,6 +42,7 @@ def poste(tmp_path):
     b.mkdir()
     fausses = {
         "id": 'echo 0', "nixos-rebuild": f'echo "$@" >> {tmp_path}/appels; exit ${{RATE:-0}}', "nix": f'echo "nix $@" >> {tmp_path}/appels; exit ${{RATE_NIX:-0}}',
+        "git": f'printf "%s\\trefs/heads/master\\n" {"a" * 40}',
         "passwd": f'echo "passwd $@" >> {tmp_path}/appels', "getent": f'echo "camille:x:1000:100::{tmp_path}/maison:/bin/sh"',
         "runuser": f'case "$4" in rm) shift 3; exec "$@" ;; esac; echo "runuser $@" >> {tmp_path}/appels', "lsblk": 'echo "$LSBLK"', "systemctl": "exit 0", "fprintd-list": "exit 0",
         "fprintd-enroll": f'echo "enroll $@" >> {tmp_path}/appels', "fprintd-verify": "exit 0", "fwupdmgr": "exit 0",
@@ -419,6 +420,14 @@ def test_maj_corrige_le_clavier_et_suit_la_version_publiee(poste):
     assert (poste / "nixos/igor.nix").read_text() == igor_nix()
     assert 'igor.url = "github:Blend0963/Igor?dir=bureau";' in (poste / "nixos/flake.nix").read_text()
     assert "nix flake update igor" in appels(poste) and "switch --flake" in appels(poste)
+    assert f"--override-input igor github:Blend0963/Igor/{'a' * 40}?dir=bureau" in appels(poste)
+
+
+def test_maj_sans_reponse_de_git_laisse_nix_demander(poste):
+    ancien(poste)
+    (poste / "bin/git").write_text("#!/bin/sh\nexit 128\n")
+    code, vu = lancer(poste, INSTALLER, "maj")
+    assert code == 0 and "nix flake update igor" in appels(poste) and "--override-input" not in appels(poste), vu
 
 
 @pytest.mark.parametrize("rate", [{"RATE": "1"}, {"RATE_NIX": "1"}])

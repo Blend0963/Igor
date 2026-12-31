@@ -88,6 +88,10 @@ describe("Où est la musique", () => {
     expect(await pause(5 * 60_000, 60_000)).toBeUndefined();
     expect(await pause(60_000, 5 * 60_000)).toBe(0);
   });
+  it("une pause de plus de trente minutes, lecteur au repos : encore montrée, plus proposée ailleurs", async () => {
+    const [, r] = await monte([e("telephone", "Téléphone", "idle", { media_title: "Un titre", media_position: 12 }, 45 * 60_000), e("autoradio", "Autoradio")]).lis();
+    expect([r.joue, r.proposer, r.enceintes[0].etat, r.enceintes[0].titre]).toEqual([0, undefined, "pause", "Un titre"]);
+  });
   it("un second téléphone ne se croit pas l'enceinte tenue par le premier", async () => {
     const [, r] = await monte(maison()).lis("", "tel2");
     expect(r.enceintes[0].ici).toBe(false);
@@ -246,6 +250,17 @@ describe("L'arrêt, le réglage et les sélections", () => {
     a.deplace("media_player.salon");
     await new Promise((r) => setTimeout(r, 200));
     expect([a.etat, etats[1].state]).toEqual([{ fin: true }, "playing"]);
+  });
+  it("la fin du titre passée, un lecteur au repos ne retient pas l'arrêt", async () => {
+    let t = T;
+    const etats = [e("telephone", "Téléphone", "playing", { media_position: 199.5 })];
+    const ha = haSimule({ etats }), ma = new MusicAssistant(ha, {}), l = new Lecteur(ma, async () => {}, () => t);
+    const a = new ArretProgramme({ ma, lecteur: l, log: () => {}, now: () => t });
+    defaire.push(() => a.annule());
+    a.finDuTitre((await l.lire("media_player.telephone", false)).etat);
+    Object.assign(etats[0], e("telephone", "Téléphone", "idle", { media_title: "Un titre", media_position: 150 })); t += 60_000;
+    await new Promise((r) => setTimeout(r, 300));
+    expect(a.etat).toBeUndefined();
   });
   it("Home Assistant muet : l'arrêt est retenté, puis abandonné", async () => {
     let n = 0;

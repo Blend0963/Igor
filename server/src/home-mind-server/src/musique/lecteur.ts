@@ -26,6 +26,8 @@ export interface EtatLecteur {
   muet?: boolean;
   aleatoire?: boolean;
   repetition?: "off" | "one" | "all";
+  /** En pause depuis assez longtemps pour que Music Assistant ait rendu l'enceinte ; « Lire » reprend où l'on était. */
+  repos?: true;
   /** La version de la pochette (rien quand il n'y en a pas) : jamais l'adresse. */
   pochette?: string;
   /** Le numéro Deezer du morceau, quand l'adresse du média le dit. */
@@ -84,13 +86,32 @@ export function sansDoublons<T extends { lecteur: string; nom?: string; etat?: s
   return lecteurs.filter((x) => gardes.has(x));
 }
 
+/**
+ * Après une demi-minute de pause, Music Assistant passe le lecteur « idle » et garde son morceau et sa place : il est
+ * montré en pause ce temps-là.
+ */
+export const REPOS_MS = 12 * 3_600_000;
+
+/** Une file jouée jusqu'au bout garde aussi son dernier titre, mais à zéro ou à son terme : elle est finie, pas en pause. */
+function enPlace(a: Record<string, unknown>): boolean {
+  const pos = nombre(a.media_position) ?? 0, duree = nombre(a.media_duration);
+  return pos > 0 && !(duree && pos >= duree - 2);
+}
+
+/** Depuis quand ce lecteur ne joue plus : la plus ancienne des deux dates (un redémarrage de Home Assistant rajeunit la seconde). */
+export function depuisQuand(e: EtatHa | undefined): number | undefined {
+  const l = [e?.attributes?.media_position_updated_at, e?.last_changed].map((x) => (typeof x === "string" ? Date.parse(x) : NaN)).filter(Number.isFinite);
+  return l.length ? Math.min(...l) : undefined;
+}
+
 /** L'état d'un lecteur, lu dans son entité (la position extrapolée à `now`). */
 export function etatDuLecteur(e: EtatHa | undefined, lecteur: string, now = Date.now()): EtatLecteur {
   const a = e?.attributes ?? {};
   const nom = txt(a.friendly_name, 60) ?? lecteur.slice("media_player.".length);
   const s = e?.state;
-  const etat = s === "playing" ? "lecture" : s === "paused" ? "pause" : !e || s === "unavailable" || s === "unknown" ? "indisponible" : "arret";
-  const out: EtatLecteur = { lecteur, nom, etat };
+  const depuis = s === "idle" && txt(a.media_title, 120) && enPlace(a) ? depuisQuand(e) : undefined, repos = depuis !== undefined && now - depuis < REPOS_MS;
+  const etat = s === "playing" ? "lecture" : s === "paused" || repos ? "pause" : !e || s === "unavailable" || s === "unknown" ? "indisponible" : "arret";
+  const out: EtatLecteur = { lecteur, nom, etat, ...(repos ? { repos } : {}) };
   if (etat === "indisponible" || etat === "arret") {
     const vol = nombre(a.volume_level);
     if (vol !== undefined) out.volume = Math.round(vol * 100);
@@ -153,9 +174,9 @@ export function serviceDeCommande(c: Commande, etat: EtatLecteur, valeur?: unkno
 /** L'état que la commande doit produire (le titre, la pochette, la position restent ceux d'avant). */
 export function attendu(e: EtatLecteur, c: Commande, data: Record<string, unknown>): EtatLecteur {
   switch (c) {
-    case "lecture": return { ...e, etat: "lecture" };
+    case "lecture": return { ...e, etat: "lecture", repos: undefined };
     case "pause": case "arreter": return { ...e, etat: c === "pause" ? "pause" : "arret" };
-    case "basculer": return e.etat === "indisponible" || e.etat === "arret" ? e : { ...e, etat: e.etat === "lecture" ? "pause" : "lecture" };
+    case "basculer": return e.etat === "indisponible" || e.etat === "arret" ? e : { ...e, etat: e.etat === "lecture" ? "pause" : "lecture", repos: undefined };
     case "plus": case "moins": case "volume": return typeof data.volume_level === "number" ? { ...e, volume: Math.round(data.volume_level * 100) } : e;
     case "position": return typeof data.seek_position === "number" ? { ...e, position: data.seek_position } : e;
     case "muet": return { ...e, muet: !e.muet };

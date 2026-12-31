@@ -21,7 +21,7 @@ import type { ArretProgramme } from "./arret.js";
 import type { EcoutesStore } from "./ecoutes.js";
 import type { Enceintes } from "./enceinte/enceinte.js";
 import { enceinteParmi } from "./enceinte/routes.js";
-import { etatDuLecteur, GENRES_ENCEINTE, nomAffiche, NOMS_ENCEINTE, sansDoublons, type EtatLecteur, type GenreEnceinte, type Lecteur } from "./lecteur.js";
+import { depuisQuand, etatDuLecteur, GENRES_ENCEINTE, nomAffiche, NOMS_ENCEINTE, sansDoublons, type EtatLecteur, type GenreEnceinte, type Lecteur } from "./lecteur.js";
 import { LECTEUR, uriMusique, type MusicAssistant } from "./ma.js";
 import { ENCOURS, patienter } from "./patience.js";
 import type { ChercheurParoles } from "./paroles.js";
@@ -133,7 +133,7 @@ export function mountPartout(router: Router, d: PartoutDeps): void {
     const vue = (genre: Lieu, nom: string, e: EtatHa | undefined, present: boolean, ici: boolean): EnceinteVue => {
       if (!e) return { genre, nom, etat: "indisponible", ici, present };
       const s = etatDuLecteur(e, e.entity_id, t);
-      if (s.etat === "pause") pauses.set(s.lecteur, Date.parse(e.last_changed ?? "") || t);
+      if (s.etat === "pause") pauses.set(s.lecteur, (s.repos ? depuisQuand(e) : Date.parse(e.last_changed ?? "")) || t);
       return {
         genre, nom, lecteur: s.lecteur, etat: s.etat, ici, present,
         ...(s.titre ? { titre: s.titre } : {}), ...(s.artiste ? { artiste: s.artiste } : {}), ...(s.album ? { album: s.album } : {}),
@@ -154,12 +154,12 @@ export function mountPartout(router: Router, d: PartoutDeps): void {
     return { l, pauses, ...(defaut ? { defaut } : {}) };
   };
 
-  /** Là où est la musique : ce qui joue (ici d'abord), sinon la pause la plus récente de moins de trente minutes. */
-  const ouEst = ({ l, pauses }: Vues, sauf?: EnceinteVue): EnceinteVue | undefined => {
+  /** Là où est la musique : ce qui joue (ici d'abord), sinon la pause la plus récente, de moins de trente minutes si elle se propose. */
+  const ouEst = ({ l, pauses }: Vues, sauf?: EnceinteVue, max = PROPOSER_MS): EnceinteVue | undefined => {
     const autres = l.filter((e) => e !== sauf && e.lecteur);
     const joue = autres.filter((e) => e.etat === "lecture");
     if (joue.length) return joue.find((e) => e.ici) ?? joue[0];
-    return autres.filter((e) => e.etat === "pause" && now() - pauses.get(e.lecteur!)! < PROPOSER_MS).sort((a, b) => pauses.get(b.lecteur!)! - pauses.get(a.lecteur!)!)[0];
+    return autres.filter((e) => e.etat === "pause" && now() - pauses.get(e.lecteur!)! < max).sort((a, b) => pauses.get(b.lecteur!)! - pauses.get(a.lecteur!)!)[0];
   };
 
   const trouve = ({ l, defaut }: Pick<Vues, "l" | "defaut">, x: string): EnceinteVue => {
@@ -207,7 +207,8 @@ export function mountPartout(router: Router, d: PartoutDeps): void {
   };
 
   route("get", "", {}, async (_req, res, qui) => {
-    const v = await vues(qui), ou = ouEst(v), ici = v.l.find((e) => e.ici);
+    // Ce qui est montré reste, si vieille que soit la pause ; seule la proposition de continuer ici s'efface.
+    const v = await vues(qui), ou = ouEst(v, undefined, Infinity), ici = v.l.find((e) => e.ici);
     const ailleurs = ici && ici.etat !== "lecture" ? ouEst(v, ici) : undefined;
     // En pause des deux côtés : ici l'emporte s'il a été écouté en dernier.
     const mienne = ici?.etat === "pause" && ailleurs?.etat === "pause" && v.pauses.get(ici.lecteur!)! >= v.pauses.get(ailleurs.lecteur!)!;

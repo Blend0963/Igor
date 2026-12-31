@@ -42,7 +42,7 @@ import { setVieAcces } from "../pieces/resolveurs-vie.js";
 import { setAnnoncesMaison } from "./annonces-maison.js";
 import { droitSon } from "../son/routes.js";
 import { Artistes } from "../musique/artiste.js";
-import { Contenus } from "../musique/contenus.js";
+import { Contenus, type LireJson } from "../musique/contenus.js";
 import { Enceintes, serveurSlim } from "../musique/enceinte/enceinte.js";
 import { appareilEnceinte, enceinteParmi, genreEnceinte, mountEnceinte } from "../musique/enceinte/routes.js";
 import { ArretProgramme } from "../musique/arret.js";
@@ -92,6 +92,8 @@ export function brancherB2(o: {
   log?: (l: string) => void;
   /** La résolution des noms du relais de lecture (les essais ; sinon le DNS de la machine). */
   resoudre?: Resoudre;
+  /** La lecture des listes publiques de Deezer (les essais ; sinon le vrai site). */
+  lireJson?: LireJson;
   /** Une commande du websocket de Home Assistant : pour trouver Music Assistant quand `musique_entree` est vide. */
   demanderHa?: (commande: { type: string; domain: string }) => Promise<unknown>;
 }): B2 {
@@ -101,7 +103,7 @@ export function brancherB2(o: {
   const lecteur = new Lecteur(ma);
   const images = new RelaisImages({ log, ...(o.dataDir ? { dossier: path.join(o.dataDir, "pochettes") } : {}), ...(o.ha.picture ? { picture: (p: string) => o.ha.picture!(p) } : {}) });
   const stations = new StationsStore(o.dataDir), podcasts = new StationsStore(o.dataDir, "podcasts.json", "podcast"), playlists = new PlaylistsStore(o.dataDir);
-  const contenus = new Contenus(ma), artistes = new Artistes(ma, contenus);
+  const web = o.lireJson ? { lireJson: o.lireJson } : {}, contenus = new Contenus(ma, web), artistes = new Artistes(ma, contenus, web);
   const pagesOuvertes = new PageOuverte();
   const fermerPage = (appareil: string): number => o.messages?.order(appareil, { kind: "fermer_page", value: null }) ?? 0;
   const pages = new PagesMur(o.dataDir ? path.join(o.dataDir, "mur-pages.json") : undefined);

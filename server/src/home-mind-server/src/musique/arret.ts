@@ -69,7 +69,8 @@ export class ArretProgramme {
       if (ailleurs) { ici = ailleurs; t.lecteur = ailleurs.lecteur; }
     }
     if (this.vu !== marque) return;
-    const encore = ici.titre === t.nom && (ici.etat === "pause" || (ici.etat === "lecture" && (!ici.duree || ici.duree - (ici.position ?? 0) > 1)));
+    // Au repos, le titre est fini ou laissé là : rien à attendre, sinon la musique de ce soir s'arrêterait à son premier titre.
+    const encore = ici.titre === t.nom && ((ici.etat === "pause" && !ici.repos) || (ici.etat === "lecture" && (!ici.duree || ici.duree - (ici.position ?? 0) > 1)));
     if (encore) return this.arme(ici.etat === "pause" ? REGARD_MS : this.reste(ici), () => this.regarde());
     if (this.now() < t.depart) return this.arme(2_000, () => this.regarde());
     await this.eteint(false);
