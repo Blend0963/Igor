@@ -91,6 +91,7 @@ import { appSettingsRoutes, KEYS_MAX_BODY } from "./settings-keys.js";
 import type { HaAsk } from "./ha-ws.js";
 import { answerPhrase, PhraseQuota, type Phrase } from "../llm/phrase.js";
 import { appVoitureRoutes, type VoitureOptions } from "./app-voiture.js";
+import { Pompe } from "./voiture-pompe.js";
 import { VoitureMarche } from "./voiture-marche.js";
 import { appVoitureTrajetsRoutes } from "./app-voiture-trajets.js";
 import { TRAJETS_CORPS_MAX } from "./voiture-trajets.js";
@@ -1208,8 +1209,9 @@ export function createAppRouter(options: AppOptions): Router {
     log,
     now,
   }) : undefined;
-  appVoitureRoutes(router, { ...options.voiture, ha: options.ha, events: options.events, messages: options.messages, marche, resume, now, log, bodyOf: (req) => object(req) });
-  appVoitureTrajetsRoutes(router, { trajets: options.voiture?.trajets, ha: options.ha, reglages: options.voiture?.reglages, dossier: options.voiture?.dossier, now, log, bodyOf: (req) => object(req) });
+  const pompe = new Pompe(now);
+  appVoitureRoutes(router, { ...options.voiture, pompe, ha: options.ha, events: options.events, messages: options.messages, marche, resume, now, log, bodyOf: (req) => object(req) });
+  appVoitureTrajetsRoutes(router, { trajets: options.voiture?.trajets, pompe, ha: options.ha, reglages: options.voiture?.reglages, dossier: options.voiture?.dossier, now, log, bodyOf: (req) => object(req) });
   appMajRoutes(router, { ...options.maj, messages: options.messages, tell, now, log, bodyOf: (req) => object(req) });
   appLieuRoutes(router, { lieu: options.lieu, log, bodyOf: (req) => object(req) });
   appMusiqueRoutes(router, { musique: options.musique, log, bodyOf: (req) => object(req) });

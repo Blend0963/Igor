@@ -1,3 +1,11 @@
+## 0.137.0 — Le plein proposé à la station
+
+À compléter par la mise à jour de l'application sur le téléphone et l'autoradio.
+
+- **Le plein se note presque seul** : après un arrêt dans une station, le téléphone et l'autoradio proposent le plein avec la station, le prix, le compteur et les litres estimés d'après la consommation depuis le dernier plein. Aucun plein n'est noté sans votre validation.
+- **Le montant payé suit** : saisi sur le téléphone, il est proposé par l'autoradio au redémarrage. Igor le retient trois heures, en mémoire seulement.
+- L'estimation des litres demande deux réglages de plus dans `voiture.json`, au bloc `carnet` : `litres_depuis_plein` et `correction_conso`. Sans eux, les litres se saisissent avec − et +.
+
 ## 0.136.1
 
 La 0.136.0 n'avait pas pu être publiée : un essai échouait chez GitHub. Cette version apporte tout ce qu'elle annonçait, avec ces corrections.

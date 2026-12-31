@@ -109,6 +109,21 @@ function trajet(value: unknown): DernierTrajet | null {
   return Object.values(t).some((v) => v !== null) ? t : null;
 }
 
+/** Les litres qu'il faudrait pour remplir : brûlés depuis le dernier plein, corrigés ; 0 juste après un plein ; null : inconnu ou invraisemblable. */
+export function litresEstimes(states: SiteState[], r: VoitureReglages): number | null {
+  const c = r.carnet;
+  if (!c?.litres_depuis_plein) return null;
+  const par = new Map(states.map((s) => [s.entity_id, s]));
+  const brut = nombre(lire(par, c.litres_depuis_plein));
+  const k = nombre(lire(par, c.correction_conso)) ?? 1;
+  const l = brut === null ? NaN : brut * (k > 0.3 && k < 3 ? k : 1);
+  return l >= 0 && l <= 100 ? Math.round(l * 10) / 10 : null;
+}
+
+/** Le compteur, tel que le carnet le montre. */
+export const kilometres = (states: SiteState[], r: VoitureReglages): number | null =>
+  nombre(lire(new Map(states.map((s) => [s.entity_id, s])), r.carnet?.km));
+
 /** Le carnet tel que Home Assistant le donne maintenant ; tout champ illisible vaut null. */
 export function lireCarnet(states: SiteState[], r: VoitureReglages): Carnet {
   const par = new Map(states.map((s) => [s.entity_id, s]));

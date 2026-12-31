@@ -6,6 +6,8 @@
  *   GET    /voiture/trajets?avant=&n=   → {trajets, suite}       (téléphone ou autoradio de la personne)
  *   GET    /voiture/trajets/:id   → {trajet: {…, points ≤ 300}}  (idem ; 404 inconnu ou d'un autre)
  *   DELETE /voiture/trajets/:id   → {ok: true}                    (téléphone seulement)
+ *   GET    /voiture/pompe         → {plein, km, litres, montant, note}  (idem ; croquis 242)
+ *   POST   /voiture/pompe         {v: 1, eur} : le montant payé, pour l'autoradio (téléphone seulement)
  *   POST   /voiture/plein         {v: 1, id: 32 hex, litres, prix_litre?, km} → {ok, deja} (téléphone seulement)
  *
  * Erreurs `{ok: false, error}` : 400 `requête refusée` | `non réglé`, 403 `not allowed`, 404 `inconnu`,
@@ -22,11 +24,15 @@ import { roleRecoitCle } from "./cle-degradee.js";
 import { FileVue } from "./voiture-relais.js";
 import type { VoitureReglages } from "./app-voiture.js";
 import { faitPlein, pleinSchema, PLEIN_PAR_JOUR, PLEIN_PAR_MINUTE, type Plein } from "./voiture-plein.js";
+import { montantSchema, Pompe } from "./voiture-pompe.js";
+import { kilometres, litresEstimes } from "./voiture-carnet.js";
 import { lireTrajetTelephone, TRAJETS_PAR_HEURE, type TrajetsVoiture } from "./voiture-trajets.js";
 
 export interface TrajetsDeps {
   trajets?: TrajetsVoiture;
-  ha: Pick<HaGate, "call">;
+  ha: Pick<HaGate, "call" | "states">;
+  /** Le plein en cours, partagé entre le téléphone et l'autoradio. */
+  pompe?: Pompe;
   reglages?: () => VoitureReglages | undefined;
   dossier?: string;
   now?: () => number;
@@ -124,6 +130,32 @@ export function appVoitureTrajetsRoutes(router: Router, deps: TrajetsDeps): void
     res.json({ ok: true });
   });
 
+  const pompe = deps.pompe ?? new Pompe(now);
+  // À la pompe (croquis 242) : de quoi préremplir le plein, pour le téléphone comme pour l'autoradio.
+  router.get("/voiture/pompe", async (req: Signe, res: Response) => {
+    const d = lecteur(req, res);
+    if (!d) return;
+    if (!compte(`pompe-lire:${d.id}`, [[20, 60_000]])) { refus(res, 429, "too soon"); return; }
+    const reglages = deps.reglages?.();
+    let km: number | null = null, litres: number | null = null;
+    // Sans la maison, le montant lu et le plein noté valent quand même.
+    try {
+      const states = reglages?.carnet ? await deps.ha.states() : [];
+      if (reglages) { km = kilometres(states, reglages); litres = litresEstimes(states, reglages); }
+    } catch { /* null */ }
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ ok: true, at: now(), plein: !!reglages?.plein_script, km: km !== null && km >= 0 && km <= 999_999 ? Math.round(km) : null, litres, ...pompe.vue(d.owner) });
+  });
+  router.post("/voiture/pompe", (req: Signe, res: Response) => {
+    const d = telephone(req, res);
+    if (!d) return;
+    const m = montantSchema.safeParse(deps.bodyOf(req));
+    if (!m.success) { refus(res, 400, "requête refusée"); return; }
+    if (!compte(`pompe:${d.id}`, [[10, 60_000]])) { refus(res, 429, "too soon"); return; }
+    pompe.montant(d.owner, m.data.eur);
+    res.json({ ok: true });
+  });
+
   const enCours = new Set<string>();
   router.post("/voiture/plein", async (req: Signe, res: Response) => {
     const d = telephone(req, res);
@@ -143,6 +175,7 @@ export function appVoitureTrajetsRoutes(router: Router, deps: TrajetsDeps): void
         return;
       }
       vue.note(id);
+      pompe.noter(d.owner, plein as Plein, true);
       fenetres.set(`plein-jour:${d.id}`, [...(fenetres.get(`plein-jour:${d.id}`) ?? []), now()]);
       log(`[voiture] ${d.id} : plein enregistré depuis le téléphone`);
       res.json({ ok: true, deja: false });

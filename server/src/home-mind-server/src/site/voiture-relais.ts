@@ -53,6 +53,8 @@ const reglagesSchema = z.object({
     }).strict()).max(12).default([]),
     carburant_mois: reference.optional(),
     pleins: reference.optional(),
+    litres_depuis_plein: reference.optional(),
+    correction_conso: reference.optional(),
     dernier_trajet: reference.optional(),
   }).strict().optional(),
   vehicule: vehicule.optional(),
