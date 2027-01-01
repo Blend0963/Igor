@@ -221,6 +221,7 @@ export class GeoRelay {
       const v = response.headers[name];
       if (typeof v === "string") res.setHeader(name, v);
     }
+    res.setHeader("X-Content-Type-Options", "nosniff");
     response.on("error", () => res.destroy());
     response.pipe(res);
   }

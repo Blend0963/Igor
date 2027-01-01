@@ -19,3 +19,10 @@ describe("is the person's message a yes?", () => {
     }
   });
 });
+
+describe("les oui de la maison (relecture de sécurité)", () => {
+  it("« Igor, oui », « fais-le », et la réponse à une question du mur", () => {
+    for (const oui of ["Igor, oui", "fais-le", "affirmatif", "je veux bien", "oui (ma réponse à votre question « Déverrouiller la porte ? »)"]) expect(isAffirmative(oui), oui).toBe(true);
+    for (const non of ["Igor, non", "non (ma réponse à votre question « Déverrouiller la porte ? »)", "et la météo ?"]) expect(isAffirmative(non), non).toBe(false);
+  });
+});

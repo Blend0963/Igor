@@ -10,6 +10,7 @@
  * which is capped per file.
  */
 
+import { finDernier, remplacerBlocs, trouverBlocs } from "../utils/blocs.js";
 import { readZip, type ZipEntry } from "./zip.js";
 import { readPdfText } from "./pdf.js";
 
@@ -41,7 +42,13 @@ function decodeXml(text: string): string {
 }
 
 function tidy(text: string): string {
-  return text.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  // Ligne par ligne : /[ \t]+\n/ sur un long blanc sans fin de ligne coûtait le carré de sa taille.
+  const sansFin = (l: string): string => {
+    let n = l.length;
+    while (n > 0 && (l.charCodeAt(n - 1) === 32 || l.charCodeAt(n - 1) === 9)) n--;
+    return n === l.length ? l : l.slice(0, n);
+  };
+  return text.split("\n").map(sansFin).join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 /** Word: paragraphs, headings marked with #, tables as | rows. */
@@ -49,9 +56,10 @@ export function docxText(entries: ZipEntry[]): string {
   const doc = entries.find((e) => e.name === "word/document.xml");
   if (!doc) return "";
   const xml = doc.data.toString("utf8");
-  let out = "";
+  // Par morceaux : réécrire tout le texte à chaque cellule coûterait le carré de sa taille.
+  const out: string[] = [];
   let heading = 0;
-  const token = /<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:tab\/>|<w:br[^>]*\/>|<w:pStyle w:val="([^"]+)"|<\/w:p>|<\/w:tc>|<\/w:tr>/g;
+  const token = /<w:t(?:\s[^<>]*)?>([^<]*)<\/w:t>|<w:tab\/>|<w:br[^<>]*\/>|<w:pStyle w:val="([^"]+)"|<\/w:p>|<\/w:tc>|<\/w:tr>/g;
   let m: RegExpExecArray | null;
   let line = "";
   while ((m = token.exec(xml))) {
@@ -63,17 +71,19 @@ export function docxText(entries: ZipEntry[]): string {
       const level = /(?:heading|titre|title)\s*(\d)?/i.exec(m[2]);
       heading = level ? Number(level[1] ?? 1) : 0;
     } else if (t === "</w:p>") {
-      out += (heading && line.trim() ? `${"#".repeat(Math.min(heading, 4))} ` : "") + line;
+      out.push((heading && line.trim() ? `${"#".repeat(Math.min(heading, 4))} ` : "") + line + "\n");
       line = "";
       heading = 0;
-      out += "\n";
     } else if (t === "</w:tc>") {
-      out = out.replace(/\n$/, "") + " | ";
+      const n = out.length - 1;
+      if (n >= 0 && out[n].endsWith("\n")) out[n] = out[n].slice(0, -1);
+      out.push(" | ");
     } else if (t === "</w:tr>") {
-      out = out.replace(/ \| $/, "") + "\n";
+      if (out.length && out[out.length - 1] === " | ") out.pop();
+      out.push("\n");
     }
   }
-  return tidy(out + line);
+  return tidy(out.join("") + line);
 }
 
 /** Excel's last column is XFD; a crafted reference beyond it would pad a row until memory runs out. */
@@ -90,20 +100,37 @@ function csvCell(value: string): string {
   return /[",\n;]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 
+/** Les cellules d'une ligne, en temps linéaire : « <c … /> » ou « <c …> … </c> ». */
+function cellules(row: string): string[] {
+  const fin = Math.max(0, finDernier(row, /<\/c>/g));
+  return [...(row.slice(0, fin).match(/<c\b[^<>]*\/>|<c\b[\s\S]*?<\/c>/g) ?? []), ...(row.slice(fin).match(/<c\b[^<>]*\/>/g) ?? [])];
+}
+
 /** Excel: every sheet as CSV under its name. */
 export function xlsxText(entries: ZipEntry[], budget = MAX_FILE_CHARS): string {
   const get = (n: string) => entries.find((e) => e.name === n)?.data.toString("utf8");
   const shared: string[] = [];
   const sst = get("xl/sharedStrings.xml");
   if (sst) {
-    for (const si of sst.match(/<si>[\s\S]*?<\/si>/g) ?? []) {
-      shared.push(decodeXml((si.match(/<t(?:\s[^>]*)?>([^<]*)<\/t>/g) ?? []).map((t) => t.replace(/<[^>]+>/g, "")).join("")));
+    for (const [si] of trouverBlocs(sst, /<si>[\s\S]*?<\/si>/g, /<\/si>/g)) {
+      shared.push(decodeXml((si.match(/<t(?:\s[^<>]*)?>([^<]*)<\/t>/g) ?? []).map((t) => t.replace(/<[^<>]+>/g, "")).join("")));
     }
   }
   const workbook = get("xl/workbook.xml") ?? "";
-  const names = [...workbook.matchAll(/<sheet\b[^>]*\bname="([^"]*)"[^>]*\br:id="([^"]*)"/g)].map((m) => ({ name: decodeXml(m[1]), rid: m[2] }));
+  // Chaque balise isolée d'abord, puis ses deux attributs lus dedans (dans cet ordre, comme avant) : linéaire.
+  const deux = (balise: string, a: string, b: string): [string, string] | undefined => {
+    const i = balise.search(new RegExp(`\\b${a}="`));
+    const x = i < 0 ? null : /="([^"]*)"/.exec(balise.slice(i));
+    if (i < 0 || !x) return undefined;
+    const reste = balise.slice(i + x.index + x[0].length);
+    const j = reste.search(new RegExp(`\\b${b}="`));
+    const y = j < 0 ? null : /="([^"]*)"/.exec(reste.slice(j));
+    return y ? [x[1], y[1]] : undefined;
+  };
+  const balises = (xml: string, nom: string) => xml.match(new RegExp(`<${nom}\\b[^<>]*>`, "g")) ?? [];
+  const names = balises(workbook, "sheet").map((t) => deux(t, "name", "r:id")).filter((m): m is [string, string] => !!m).map((m) => ({ name: decodeXml(m[0]), rid: m[1] }));
   const rels = get("xl/_rels/workbook.xml.rels") ?? "";
-  const targets = new Map([...rels.matchAll(/<Relationship\b[^>]*\bId="([^"]*)"[^>]*\bTarget="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+  const targets = new Map(balises(rels, "Relationship").map((t) => deux(t, "Id", "Target")).filter((m): m is [string, string] => !!m));
   let sheets = names.map((s) => {
     const target = (targets.get(s.rid) ?? "").replace(/^\/?(xl\/)?/, "");
     return { name: s.name, path: target ? `xl/${target}` : "" };
@@ -119,15 +146,15 @@ export function xlsxText(entries: ZipEntry[], budget = MAX_FILE_CHARS): string {
     const xml = get(sheet.path);
     if (!xml) continue;
     const lines: string[] = [];
-    for (const row of xml.match(/<row\b[\s\S]*?<\/row>/g) ?? []) {
+    for (const [row] of trouverBlocs(xml, /<row\b[\s\S]*?<\/row>/g, /<\/row>/g)) {
       const cells: string[] = [];
-      for (const c of row.match(/<c\b[^>]*\/>|<c\b[\s\S]*?<\/c>/g) ?? []) {
+      for (const c of cellules(row)) {
         const ref = /\br="([A-Z]+)\d+"/.exec(c)?.[1] ?? "";
         const type = /\bt="([^"]+)"/.exec(c)?.[1];
         const v = /<v>([^<]*)<\/v>/.exec(c)?.[1];
         let value = "";
         if (type === "s" && v !== undefined) value = shared[Number(v)] ?? "";
-        else if (type === "inlineStr") value = decodeXml((c.match(/<t(?:\s[^>]*)?>([^<]*)<\/t>/g) ?? []).map((t) => t.replace(/<[^>]+>/g, "")).join(""));
+        else if (type === "inlineStr") value = decodeXml((c.match(/<t(?:\s[^<>]*)?>([^<]*)<\/t>/g) ?? []).map((t) => t.replace(/<[^<>]+>/g, "")).join(""));
         else if (type === "b") value = v === "1" ? "TRUE" : "FALSE";
         else if (v !== undefined) value = decodeXml(v);
         else {
@@ -176,7 +203,7 @@ export function odfText(entries: ZipEntry[]): string {
     .replace(/<\/text:(p|h)>/g, "\n")
     .replace(/<\/table:table-cell>/g, " | ")
     .replace(/<\/table:table-row>/g, "\n")
-    .replace(/<[^>]+>/g, "");
+    .replace(/<[^<>]+>/g, "");
   return tidy(decodeXml(xml).replace(/ \| \n/g, "\n"));
 }
 
@@ -184,9 +211,9 @@ function htmlText(html: string): string {
   return tidy(
     decodeXml(
       html
-        .replace(/<(script|style)[\s\S]*?<\/\1>/gi, "")
+        .replace(/^[\s\S]*$/, (tout) => remplacerBlocs(remplacerBlocs(tout, /<script[\s\S]*?<\/script>/gi, /<\/script>/gi, ""), /<style[\s\S]*?<\/style>/gi, /<\/style>/gi, ""))
         .replace(/<\/(p|div|h\d|li|tr|br)>|<br\s*\/?>/gi, "\n")
-        .replace(/<[^>]+>/g, "")
+        .replace(/<[^<>]+>/g, "")
     )
   );
 }

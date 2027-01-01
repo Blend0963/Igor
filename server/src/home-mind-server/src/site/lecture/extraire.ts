@@ -7,6 +7,8 @@
  * Sans dépendance : un découpage borné des balises, après avoir retiré les scripts, les styles, les cadres, les
  * formulaires, les menus et les pieds de page. Bornes : 300 blocs, 60 000 caractères, 30 images, 200 liens.
  */
+import { premierBloc, remplacerBlocs } from "../../utils/blocs.js";
+
 export const BLOCS_MAX = 300;
 export const TEXTE_MAX = 60_000;
 export const IMAGES_MAX = 30;
@@ -65,20 +67,27 @@ const SAUTES = ["script", "style", "noscript", "template", "svg", "iframe", "obj
 
 export function extraire(html: string, adresse: string): PageLue {
   const base = new URL(adresse);
-  let h = html.slice(0, 2 * 1024 * 1024).replace(/<!--[\s\S]*?-->/g, " ");
+  // Toutes les recherches de cette fonction sont linéaires (utils/blocs.ts) :
+  // une page hostile de 2 Mo ne doit pas occuper le cœur pendant des minutes.
+  let h = remplacerBlocs(html.slice(0, 2 * 1024 * 1024), /<!--[\s\S]*?-->/g, /-->/g, " ");
   const meta = (nom: string) => {
-    const re = new RegExp(`<meta[^>]+(?:property|name)\\s*=\\s*["']${nom}["'][^>]*>`, "i");
+    const re = new RegExp(`<meta[^<>]+(?:property|name)\\s*=\\s*["']${nom}["'][^<>]*>`, "i");
     const m = re.exec(h);
     return m ? attribut(m[0], "content") : undefined;
   };
   const ogType = (meta("og:type") ?? "").toLowerCase();
-  const titreBrut = meta("og:title") ?? (/<title[^>]*>([\s\S]*?)<\/title>/i.exec(h)?.[1] ?? "");
+  const titreBrut = meta("og:title") ?? (premierBloc(h, /<title[^<>]*>([\s\S]*?)<\/title>/i, /<\/title>/gi)?.[1] ?? "");
   const titre = net(titreBrut).trim().slice(0, 200) || base.hostname;
-  const langue = /<html[^>]*\slang\s*=\s*["']?([a-zA-Z-]{2,10})/i.exec(h)?.[1]?.toLowerCase();
-  const compte = /<input[^>]+type\s*=\s*["']?password/i.test(h);
-  for (const t of SAUTES) h = h.replace(new RegExp(`<${t}\\b[\\s\\S]*?<\\/${t}\\s*>`, "gi"), " ");
-  h = h.replace(/<header\b[\s\S]*?<\/header\s*>/gi, (m) => (/<h1/i.test(m) ? m : " "));
-  const corps = /<article\b[^>]*>([\s\S]*)<\/article>/i.exec(h)?.[1] ?? /<main\b[^>]*>([\s\S]*)<\/main>/i.exec(h)?.[1] ?? /<body\b[^>]*>([\s\S]*)<\/body>/i.exec(h)?.[1] ?? h;
+  const langue = /<html[^<>]*\slang\s*=\s*["']?([a-zA-Z-]{2,10})/i.exec(h)?.[1]?.toLowerCase();
+  const compte = /<input[^<>]+type\s*=\s*["']?password/i.test(h);
+  for (const t of SAUTES) h = remplacerBlocs(h, new RegExp(`<${t}\\b[\\s\\S]*?<\\/${t}\\s*>`, "gi"), new RegExp(`<\\/${t}\\s*>`, "gi"), " ");
+  h = remplacerBlocs(h, /<header\b[\s\S]*?<\/header\s*>/gi, /<\/header\s*>/gi, (m) => (/<h1/i.test(m) ? m : " "));
+  const dedans = (nom: string) => premierBloc(h, new RegExp(`<${nom}\\b[^<>]*>([\\s\\S]*)<\\/${nom}>`, "i"), new RegExp(`<\\/${nom}>`, "gi"))?.[1];
+  // La boucle des balises garde « [^>]* » (un attribut peut contenir « < ») : elle reste linéaire parce que chaque « < »
+  // de ce texte a un « > » après lui ; ce qui suit le dernier « > » n'est que du texte.
+  const brut = dedans("article") ?? dedans("main") ?? dedans("body") ?? h;
+  const dernier = brut.lastIndexOf(">") + 1;
+  const corps = brut.slice(0, dernier) + brut.slice(dernier).replace(/</g, " ");
 
   const blocs: Bloc[] = [];
   let total = 0, images = 0, liens = 0;

@@ -95,6 +95,10 @@ jobs:
         id: version
         run: |
           VERSION=$(grep '^version:' nives/config.yaml | awk '{print $2}' | tr -d '"')
+          # La version finit dans des commandes et des étiquettes : des chiffres et des points, rien d'autre.
+          if ! printf '%s' "$VERSION" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "::error::version inattendue dans nives/config.yaml"; exit 1
+          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Set up QEMU
@@ -117,10 +121,13 @@ jobs:
       - name: Check whether this version is already published
         id: published
         if: github.event_name != 'pull_request'
+        env:
+          ARCH: ${{ matrix.arch }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          if docker buildx imagetools inspect "ghcr.io/blend0963/mado-${{ matrix.arch }}:${{ steps.version.outputs.version }}" >/dev/null 2>&1; then
+          if docker buildx imagetools inspect "ghcr.io/blend0963/mado-${ARCH}:${VERSION}" >/dev/null 2>&1; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::mado-${{ matrix.arch }}:${{ steps.version.outputs.version }} is already published; not overwriting it."
+            echo "::notice::mado-${ARCH}:${VERSION} is already published; not overwriting it."
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi

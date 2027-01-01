@@ -159,8 +159,13 @@ export function toolRefusal(name: string, turn: TurnPolicy = {}): string | undef
   if (turn.noMemory && name === "forget_memory") {
     return "This chat thread has no long-term memory: memories are kept and forgotten by voice (Assist).";
   }
+  // Les commandes sur la machine de code : seulement un fil en mode Code (codeMode === true). Une porte qui
+  // ne dit rien (Assist, l'ancienne API, une tâche) ne les reçoit pas, même si le modèle les nomme.
   if (turn.codeMode === false && CODE_ONLY_TOOLS.has(name)) {
     return "This is a classic Igor thread (mode Igor): code and sandbox tools are only available in mode Code.";
+  }
+  if (name === "run_on_sandbox" && turn.codeMode !== true) {
+    return "Commands on the code machine are only available in a thread in mode Code.";
   }
   if (CAR_TOOLS.has(name) && (turn.fromDevice || name === "car_note_symptom") && !turn.voiture) {
     return "The car's guidance is only for a head unit or the driver's own phone: not available from this device.";

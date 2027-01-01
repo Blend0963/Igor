@@ -196,11 +196,12 @@
       if (this.isConnected && this.sent[0].at) markSent(this.sent[0].at);
       this.sent.forEach((e) => {
         var b = this.row("", whenText(e.at), e.title, e.message, el("span", "chip", null, channelName(e)));
-        if (e.latitude != null && e.longitude != null) {
+        if (e.latitude != null && e.longitude != null && isFinite(Number(e.latitude)) && isFinite(Number(e.longitude))) {
           var a = el("a", "map", b);
           icon(a, "mdi:map-marker-outline");
           a.appendChild(document.createTextNode("voir sur la carte"));
-          a.href = "https://www.google.com/maps/search/?api=1&query=" + e.latitude + "," + e.longitude;
+          // Pas de Google Maps : OpenStreetMap, avec un repère.
+          a.href = "https://www.openstreetmap.org/?mlat=" + Number(e.latitude) + "&mlon=" + Number(e.longitude) + "#map=17/" + Number(e.latitude) + "/" + Number(e.longitude);
           a.target = "_blank"; a.rel = "noopener noreferrer";
         }
       });

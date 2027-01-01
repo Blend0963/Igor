@@ -194,10 +194,10 @@ ARG AIOMQTT_URL="https://files.pythonhosted.org/packages/01/9e/5089fa596220bf0dc
 ARG AIOMQTT_SHA256="fd58c3593160e4d475d90ce911cdfc4239cd64de96b0ba22edf6c86bd7afa278"
 ARG PAHO_URL="https://files.pythonhosted.org/packages/bf/af/fea4b0ee14cee6149f18d180430a14be0963b9a4fbc7875421a7de75f831/paho_mqtt-2.2.0-py3-none-any.whl"
 ARG PAHO_SHA256="3243630f7c2b05f71d1de8c6f59865eb04d3a59ae8c866e92377faed6753db4d"
-ARG CRYPTO_URL_X86_64="https://files.pythonhosted.org/packages/96/b8/bca71059e79a0bb2f8e4ec61d9c205fbe97876318566cde3b5092529faa9/cryptography-45.0.7-cp311-abi3-manylinux_2_28_x86_64.whl"
-ARG CRYPTO_SHA256_X86_64="16ede8a4f7929b4b7ff3642eba2bf79aa1d71f24ab6ee443935c0d269b6bc513"
-ARG CRYPTO_URL_AARCH64="https://files.pythonhosted.org/packages/62/62/24203e7cbcc9bd7c94739428cd30680b18ae6b18377ae66075c8e4771b1b/cryptography-45.0.7-cp311-abi3-manylinux_2_28_aarch64.whl"
-ARG CRYPTO_SHA256_AARCH64="4bd3e5c4b9682bc112d634f2c6ccc6736ed3635fc3319ac2bb11d768cc5a00d8"
+ARG CRYPTO_URL_X86_64="https://files.pythonhosted.org/packages/80/8f/a699c0a3342b6768ea37952b741634fc60bf541ded9da81ab92daba1f41a/cryptography-51.0.1-cp311-abi3-manylinux_2_28_x86_64.whl"
+ARG CRYPTO_SHA256_X86_64="da039a0be9bf0d9f45d9993dc73335791f254049fb0acedf83b8af86d6dd99d4"
+ARG CRYPTO_URL_AARCH64="https://files.pythonhosted.org/packages/31/5f/e52f9ec2a834bf8ce6e33e186bed4fcfce784a62d2cdca8d6e7c297d71c9/cryptography-51.0.1-cp311-abi3-manylinux_2_28_aarch64.whl"
+ARG CRYPTO_SHA256_AARCH64="ebbced27e4707c8871ba65533b3375a2686592f14a5e928d8006ecce8d548c95"
 COPY interphone/igor_interphone /opt/igor-interphone/igor_interphone
 RUN verify() { got=$(sha256sum "$1" | cut -d' ' -f1); echo "sha256 $(basename "$1") $got"; [ -n "$2" ] && [ "$got" = "$2" ] || { echo "CHECKSUM MISMATCH for $1 (expected '$2')"; exit 1; }; } \
     && ARCH=$(uname -m) \

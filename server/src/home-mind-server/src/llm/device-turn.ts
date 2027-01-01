@@ -109,7 +109,7 @@ export function deviceCallRefusal(input: Record<string, unknown>, reach: DeviceR
   if (input.data !== undefined && input.data !== null && (typeof input.data !== "object" || Array.isArray(input.data))) return NOT_HERE;
   const data = (input.data ?? {}) as Record<string, unknown>;
   // Everything named must be at the one place the role is asked about: nothing aimed through the data.
-  if ("entity_id" in data || "target" in data || WIDE_TARGETS.some((k) => k in data)) return NOT_HERE;
+  if ("entity_id" in data || "target" in data || "entities" in data || "snapshot_entities" in data || WIDE_TARGETS.some((k) => k in data)) return NOT_HERE;
   // Les mises à jour ont leur seul chemin (site/app-maj.ts) : jamais par un tour d'Igor.
   if (domain === "update") return NOT_HERE;
   const named = ids(input.entity_id);

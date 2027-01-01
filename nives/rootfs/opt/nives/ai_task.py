@@ -83,6 +83,12 @@ class IgorAITaskEntity(ai_task.AITaskEntity):
         chat_log: conversation.ChatLog,
     ) -> ai_task.GenDataTaskResult:
         """Generate data (text or structured) for an AI Task."""
+        # Maison verrouillée (clé absente) : Igor ne fait rien, ici non plus.
+        from .const import CONF_KEY_ENTITY
+        from .security import is_locked, settings
+
+        if is_locked(self.hass, settings(self.hass).get(CONF_KEY_ENTITY)):
+            raise HomeAssistantError("Igor est verrouillé : la clé n'est pas là.")
         message = task.instructions
 
         # When a structured output is requested, describe the JSON schema in the

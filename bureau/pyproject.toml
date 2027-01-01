@@ -7,7 +7,7 @@ name = "igor-bureau"
 version = "0.1.0"
 description = "Igor sur le PC : le service de session, la commande igor et l'appairage"
 requires-python = ">=3.11"
-dependencies = ["cryptography>=41"]
+dependencies = ["cryptography>=49"]
 
 [project.optional-dependencies]
 essais = ["pytest>=7"]

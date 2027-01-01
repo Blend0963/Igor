@@ -12,6 +12,7 @@
  * Validation d'un flux : https seulement, port 443, hôte public écrit en clair (le nom est revérifié, avec toutes
  * ses adresses, à chaque lecture par `lireSur`) ; 10 flux au plus.
  */
+import { finDernier, premierBloc, remplacerBlocs, trouverBlocs } from "../utils/blocs.js";
 import { adresseAcceptable, lireSur, type Resultat } from "../site/lecture/fetch-sur.js";
 import { decoder } from "../site/lecture/extraire.js";
 import { autoriser, DELAI_LECTURE_MS, type Lire } from "./lecture.js";
@@ -35,7 +36,9 @@ export interface Titre extends Item { source: string; theme: string }
 export interface Flux { theme: string; url: string }
 
 // ----- l'analyse -----
-const net = (s: string): string => decoder(s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/<[^>]*>/g, " ")).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim();
+/** `s.replace(/<[^>]*>/g, " ")`, en temps linéaire : après le dernier « > », plus aucune balise. */
+const sansBalises = (s: string): string => { const f = s.lastIndexOf(">") + 1; return s.slice(0, f).replace(/<[^>]*>/g, " ") + s.slice(f); };
+const net = (s: string): string => decoder(sansBalises(remplacerBlocs(s, /<!\[CDATA\[([\s\S]*?)\]\]>/g, /\]\]>/g, (m) => m.slice(9, -3)))).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim();
 
 function quand(brut: string): string | null {
   const t = Date.parse(brut.trim());
@@ -45,7 +48,7 @@ function quand(brut: string): string | null {
 /** Le contenu du premier élément de ce nom (préfixe d'espace de noms permis), nettoyé ; "" sinon. */
 function champ(xml: string, noms: string[]): string {
   for (const nom of noms) {
-    const m = new RegExp(`<(?:[A-Za-z0-9]+:)?${nom}\\b[^>]*>([\\s\\S]*?)</(?:[A-Za-z0-9]+:)?${nom}\\s*>`, "i").exec(xml);
+    const m = premierBloc(xml, new RegExp(`<(?:[A-Za-z0-9]+:)?${nom}\\b[^<>]*>([\\s\\S]*?)</(?:[A-Za-z0-9]+:)?${nom}\\s*>`, "i"), new RegExp(`</(?:[A-Za-z0-9]+:)?${nom}\\s*>`, "gi"));
     if (m) return net(m[1]);
   }
   return "";
@@ -54,7 +57,13 @@ function champ(xml: string, noms: string[]): string {
 /** Le lien d'un élément : l'attribut `href` d'un Atom (« alternate » de préférence), sinon le texte d'un RSS. */
 function lienDe(xml: string): string {
   let repli = "";
-  for (const m of xml.matchAll(/<(?:[A-Za-z0-9]+:)?link\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:[A-Za-z0-9]+:)?link\s*>)/gi)) {
+  // Linéaire (utils/blocs.ts) : les liens avec fermeture dans la partie qui en a une, puis les liens « <link … /> » du reste.
+  const fin = Math.max(0, finDernier(xml, /<\/(?:[A-Za-z0-9]+:)?link\s*>/gi));
+  const liens = [
+    ...xml.slice(0, fin).matchAll(/<(?:[A-Za-z0-9]+:)?link\b([^<>]*?)(?:\/>|>([\s\S]*?)<\/(?:[A-Za-z0-9]+:)?link\s*>)/gi),
+    ...xml.slice(fin).matchAll(/<(?:[A-Za-z0-9]+:)?link\b([^<>]*?)\/>/gi),
+  ];
+  for (const m of liens) {
     const attrs = m[1] ?? "";
     const href = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
     const rel = /\brel\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
@@ -74,7 +83,10 @@ export function analyserFlux(xml: string): { source: string; items: Item[] } {
   const debut = xml.slice(0, 4000).toUpperCase();
   if (debut.includes("<!DOCTYPE") || xml.toUpperCase().includes("<!ENTITY")) throw new Error("flux avec une DTD");
   if (!/<(?:[A-Za-z0-9]+:)?(?:rss|feed|RDF)\b/i.test(xml)) throw new Error("ce n'est pas un flux");
-  const blocs = [...xml.matchAll(/<(item|entry)\b[\s\S]*?<\/\1\s*>/gi)];
+  const blocs = [
+    ...trouverBlocs(xml, /<(item)\b[\s\S]*?<\/item\s*>/gi, /<\/item\s*>/gi),
+    ...trouverBlocs(xml, /<(entry)\b[\s\S]*?<\/entry\s*>/gi, /<\/entry\s*>/gi),
+  ].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
   const premier = blocs.length ? blocs[0].index ?? xml.length : xml.length;
   const source = champ(xml.slice(0, premier), ["title"]).slice(0, 120);
   const items: Item[] = [];

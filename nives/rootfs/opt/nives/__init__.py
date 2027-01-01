@@ -670,6 +670,14 @@ def _async_register_journal(hass: HomeAssistant) -> None:
         return
 
     async def _journal(call: ServiceCall) -> ServiceResponse:
+        from .const import CONF_KEY_ENTITY
+        from .security import is_locked, settings, user_allowed
+
+        # Maison verrouillée (clé absente) : les échanges parlés ne se lisent plus,
+        # sauf pour les comptes à qui Igor répond encore.
+        sec = settings(hass)
+        if is_locked(hass, sec.get(CONF_KEY_ENTITY)) and not await user_allowed(hass, call.context.user_id, sec.get("allowed_users") or []):
+            return {"entries": [], "locked": True}
         for entry in hass.config_entries.async_entries(DOMAIN):
             data = getattr(entry, "runtime_data", None)
             if data is None:
@@ -952,8 +960,10 @@ def _car_users(hass: HomeAssistant) -> set[str]:
     return out
 
 
-def _async_register_car_service(hass: HomeAssistant, name: str, handler, schema) -> None:
-    """Like an administrators' service, but also for the car's users."""
+def _async_register_car_service(hass: HomeAssistant, name: str, handler, schema, admin_seul=None) -> None:
+    """Like an administrators' service, but also for the car's users.
+    `admin_seul(data)` : les appels qu'un compte de la voiture n'a pas (lourds
+    ou destructeurs), réservés aux administrateurs."""
     from homeassistant.exceptions import Unauthorized, UnknownUser
 
     async def _checked(call: ServiceCall) -> ServiceResponse:
@@ -963,6 +973,8 @@ def _async_register_car_service(hass: HomeAssistant, name: str, handler, schema)
             if user is None:
                 raise UnknownUser(context=call.context, permission="admin", user_id=uid)
             if not user.is_admin and user.id not in _car_users(hass):
+                raise Unauthorized(context=call.context, permission="admin")
+            if not user.is_admin and admin_seul is not None and admin_seul(call.data):
                 raise Unauthorized(context=call.context, permission="admin")
         return await handler(call)
 
@@ -2174,7 +2186,9 @@ def _async_register_car(hass: HomeAssistant) -> None:
         (SERVICE_ROUTE_ALONG, _route_along, ROUTE_ALONG_SCHEMA),
         (SERVICE_CAR_FIX_DUPLICATES, _fix_duplicates, CAR_FIX_DUPLICATES_SCHEMA),
     ):
-        _async_register_car_service(hass, name, handler, schema)
+        # Réparer les doublons renomme et supprime des entités : administrateur seulement.
+        _async_register_car_service(hass, name, handler, schema,
+                                    admin_seul=(lambda d: True) if name == SERVICE_CAR_FIX_DUPLICATES else None)
     _async_register_offline_services(hass)
 
 
@@ -2581,8 +2595,13 @@ def _async_register_map_ask(hass: HomeAssistant) -> None:
         requires_auth = True
 
         async def post(self, request: web.Request) -> web.Response:
-            from .const import API_STT_ENDPOINT
+            from .const import API_STT_ENDPOINT, CONF_KEY_ENTITY
+            from .security import is_locked, settings, user_allowed
 
+            user = request.get("hass_user")
+            sec = settings(hass)
+            if is_locked(hass, sec.get(CONF_KEY_ENTITY)) and not await user_allowed(hass, user.id if user else None, sec.get("allowed_users") or []):
+                return self.json({"ok": False, "error": "Igor est verrouillé"}, status_code=403)
             audio = await request.read()
             if not audio or len(audio) > 4_000_000:
                 return self.json({"ok": False, "error": "enregistrement vide ou trop long"}, status_code=400)
@@ -2808,14 +2827,12 @@ def _async_register_offline_maps(hass: HomeAssistant) -> None:
             size = path.stat().st_size
             rng = request.headers.get("Range")
             if rng:
-                try:
-                    unit, spec = rng.split("=")
-                    start_s, _, end_s = spec.partition("-")
-                    start = int(start_s)
-                    end = int(end_s) if end_s else size - 1
-                    end = min(end, size - 1)
-                except ValueError:
-                    return web.Response(status=416)
+                from .garde import plage
+
+                borne = plage(rng, size)
+                if borne is None:
+                    return web.Response(status=416, headers={"Content-Range": f"bytes */{size}"})
+                start, end = borne
                 resp = web.StreamResponse(status=206, headers={
                     "Content-Range": f"bytes {start}-{end}/{size}",
                     "Accept-Ranges": "bytes",
@@ -2997,7 +3014,9 @@ def _async_register_offline_services(hass: HomeAssistant) -> None:
             vol.Required("id"): vol.All(vol.Coerce(int), vol.Range(min=1)),
         })),
     ):
-        _async_register_car_service(hass, name, handler, schema)
+        # Forcer un nouveau téléchargement (plusieurs Go) : administrateur seulement.
+        _async_register_car_service(hass, name, handler, schema,
+                                    admin_seul=(lambda d: bool(d.get("force"))) if name == SERVICE_CAR_MAP_UPDATE else None)
 
 
 NEWS_SCHEMA = vol.Schema(
@@ -3019,6 +3038,39 @@ def _async_register_news(hass: HomeAssistant) -> None:
 
     cache = FeedCache()
 
+    async def _lis(url: str) -> bytes:
+        """Le flux, lu seulement sur Internet : chaque adresse (celle demandée et
+        celle de chaque redirection) doit mener à des adresses publiques, jamais
+        à une machine de la maison."""
+        import socket
+        from urllib.parse import urljoin
+
+        from .garde import hote_de, toutes_publiques
+
+        for _saut in range(5):
+            hote = hote_de(url)
+            if hote is None:
+                raise ValueError("not a feed")
+            try:
+                infos = await hass.loop.getaddrinfo(hote[0], hote[1], type=socket.SOCK_STREAM)
+            except OSError as err:
+                raise aiohttp.ClientError(str(err)) from None
+            if not toutes_publiques(i[4][0] for i in infos):
+                raise ValueError("not a feed")
+            async with async_get_clientsession(hass).get(
+                url, timeout=aiohttp.ClientTimeout(total=15), allow_redirects=False,
+                headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Igor/Home Assistant",
+                         "Accept": "text/html,application/rss+xml,application/xml;q=0.9,*/*;q=0.8",
+                         "Accept-Language": "fr-FR,fr;q=0.9"},
+            ) as response:
+                if response.status in (301, 302, 303, 307, 308) and response.headers.get("Location"):
+                    url = urljoin(url, response.headers["Location"])
+                    continue
+                if response.status != 200:
+                    raise ValueError(f"HTTP {response.status}")
+                return await _read_capped(response, MAX_BYTES + 1)
+        raise ValueError("not a feed")
+
     async def _news(call: ServiceCall) -> ServiceResponse:
         url, limit = call.data["url"], call.data["limit"]
         feed = cache.get(url)
@@ -3027,15 +3079,7 @@ def _async_register_news(hass: HomeAssistant) -> None:
             # Twice: a site sometimes answers a busy or consent page once.
             for attempt in range(2):
                 try:
-                    async with async_get_clientsession(hass).get(
-                        url, timeout=aiohttp.ClientTimeout(total=15),
-                        headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Igor/Home Assistant",
-                                 "Accept": "text/html,application/rss+xml,application/xml;q=0.9,*/*;q=0.8",
-                                 "Accept-Language": "fr-FR,fr;q=0.9"},
-                    ) as response:
-                        if response.status != 200:
-                            raise ValueError(f"HTTP {response.status}")
-                        data = await _read_capped(response, MAX_BYTES + 1)
+                    data = await _lis(url)
                     if len(data) > MAX_BYTES:
                         raise ValueError("feed too large")
                     parse = parse_mediapart if is_mediapart_wire(url) else parse_feed
@@ -3987,6 +4031,16 @@ def _register_map_extras(hass: HomeAssistant) -> None:
             ent = str(b.get("entity") or "device_tracker.igor_telephone")
             if not re.fullmatch(r"device_tracker\.[a-z0-9_]{1,60}", ent) or not (-90 <= lat <= 90 and -180 <= lon <= 180):
                 return self.json({"ok": False, "error": "entité ou position invalide"}, status_code=400)
+            # Jamais le traceur d'une autre intégration (le téléphone de quelqu'un,
+            # une personne) : seulement ceux qu'Igor a créés lui-même.
+            from homeassistant.helpers import entity_registry as er
+
+            from .garde import entite_position_permise
+
+            actuel = hass.states.get(ent)
+            if not entite_position_permise(ent, er.async_get(hass).async_get(ent) is not None,
+                                           actuel.attributes.get("source") if actuel else None, actuel is not None):
+                return self.json({"ok": False, "error": "entité réservée"}, status_code=403)
             zone = async_active_zone(hass, lat, lon, acc)
             state = "home" if zone and zone.entity_id == "zone.home" else (zone.name if zone else "not_home")
             user = request.get("hass_user")

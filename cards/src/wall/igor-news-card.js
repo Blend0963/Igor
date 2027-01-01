@@ -66,7 +66,7 @@
         var row = el("div", "n" + (same ? "" : " old"), this.list);
         el("span", "h", row, !d || isNaN(d) ? "" : same ? hhmm(d) : pad(d.getDate()) + "/" + pad(d.getMonth() + 1));
         el("span", "", row, it.title || "");
-        if (it.link && !kiosk) {
+        if (it.link && !kiosk && /^https?:\/\//i.test(String(it.link))) {
           row.classList.add("link");
           row.addEventListener("click", function () { window.open(it.link, "_blank", "noopener"); });
         }

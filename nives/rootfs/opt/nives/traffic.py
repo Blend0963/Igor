@@ -520,7 +520,11 @@ def with_key(path_query: str, key: str) -> str:
 
 
 def relay_ok(path: str) -> bool:
-    return path.startswith(RELAY_PREFIXES) and ".." not in path
+    # « .. » refusé même écrit en %2e (une ou deux fois encodé) : le relais ne sort pas de maps/.
+    from urllib.parse import unquote
+
+    clair = unquote(unquote(path.split("?", 1)[0]))
+    return path.startswith(RELAY_PREFIXES) and ".." not in clair and "\\" not in clair and "%" not in clair
 
 
 def rewrite_json(text: str, base: str) -> str:

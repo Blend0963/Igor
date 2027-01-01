@@ -11,11 +11,11 @@
  */
 import { enregistrerResolveur, type ContexteResolution, type Resolution } from "../pieces/resolveurs.js";
 import { enregistrerActionPiece } from "../pieces/agir.js";
-import { LECTEUR, TYPES_MEDIA, type MusicAssistant, type TypeMedia } from "./ma.js";
+import { LECTEUR, TYPES_MEDIA, uriMusique, type MusicAssistant, type TypeMedia } from "./ma.js";
 import { COMMANDES, etatDuLecteur, type Commande, type Lecteur } from "./lecteur.js";
 import type { RelaisImages } from "../site/lecture/images.js";
 import type { ReconnuesStore } from "./reconnues.js";
-import { pourEcran } from "./routes.js";
+import { pourEcran, rechercheMusique } from "./routes.js";
 
 export interface AccesMusique {
   ma: MusicAssistant;
@@ -143,7 +143,8 @@ export function enregistrerPiecesMusique(): void {
   enregistrerResolveur("enceintes", resoudreEnceintes);
   enregistrerResolveur("morceau", resoudreMorceau);
   enregistrerActionPiece("musique_jouer", {
-    permis: (a, d) => d.son && typeof a.media === "string" && a.media.length > 0 && a.media.length <= 300
+    // Seulement une adresse de Music Assistant ou des mots à chercher, comme la route du lecteur : jamais http://, file://…
+    permis: (a, d) => d.son && typeof a.media === "string" && a.media.length > 0 && a.media.length <= 300 && (uriMusique(a.media) || rechercheMusique(a.media))
       && (a.lecteur === undefined || (typeof a.lecteur === "string" && LECTEUR.test(a.lecteur)))
       && (a.type === undefined || (TYPES_MEDIA as readonly unknown[]).includes(a.type)) && (a.mode === undefined || (MODES as readonly unknown[]).includes(a.mode)),
     executer: async (a) => {

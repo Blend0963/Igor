@@ -245,6 +245,13 @@ async function executer(
     return refus(403, "not allowed");
   }
 
+  // Désarmer, par la centrale ou par l'intégration (nives.disarm, nives.unlock_screen), et nives.dns_rule : d'un appareil, seulement par
+  // /alarme/desarmer, avec le code et ses trois essais comptés. La même règle que NO_DISARM de site/app-router.ts.
+  if (cible && t.acteur.porte === "app" && /^(nives\.(disarm|unlock_screen|dns_rule)|alarm_control_panel\.alarm_disarm)$/.test(cible.service)) {
+    deps.log(`[pieces] ${t.qui} : ${quoi} : refusé (le désarmement demande son code)`);
+    return refus(403, "not allowed");
+  }
+
   // L'alarme qui n'est qu'un interrupteur : d'un appareil, elle ne s'éteint qu'avec son code (/alarme/desarmer).
   if (cible && t.acteur.porte === "app" && await desarmerait({ service: cible.service, ids: cible.entites, data: args.data }, async () => {
     if (!deps.ha.states) throw new Error("états illisibles");

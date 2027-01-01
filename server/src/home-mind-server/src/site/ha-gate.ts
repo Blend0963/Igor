@@ -48,6 +48,8 @@ export function createHaGate(haUrl: string, token: string, fetcher: typeof fetch
       return res.json();
     },
     async picture(path) {
+      // Le chemin vient d'un attribut d'entité : jamais une remontée ni un encodage qui en cacherait une.
+      if (!path.startsWith("/") || path.startsWith("//") || /\.\.|[%\\\s]/.test(path.split("?")[0])) throw new Error("chemin d'image refusé");
       const res = await fetcher(base + path, { headers: { Authorization: headers.Authorization }, signal: AbortSignal.timeout(10000) });
       if (!res.ok) throw new Error(`Home Assistant answered ${res.status}`);
       return { type: res.headers.get("content-type") ?? "application/octet-stream", body: Buffer.from(await res.arrayBuffer()) };

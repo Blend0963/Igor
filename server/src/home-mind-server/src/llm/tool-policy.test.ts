@@ -84,9 +84,11 @@ describe("code mode (Igor vs Igor Code)", () => {
     expect(toolRefusal("write_config_file", { codeMode: false })).toBeTruthy();
     expect(toolRefusal("get_state", { codeMode: false })).toBeUndefined();
   });
-  it("a code thread (codeMode true) and non-panel turns keep them", () => {
+  it("a code thread (codeMode true) keeps them; a door that says nothing never commands the code machine", () => {
     expect(toolRefusal("run_on_sandbox", { codeMode: true })).toBeUndefined();
-    expect(toolRefusal("run_on_sandbox", {})).toBeUndefined();
+    // Relecture de sécurité : Assist, l'ancienne API ou une tâche (codeMode absent) n'ont pas la machine de code.
+    expect(toolRefusal("run_on_sandbox", {})).toMatch(/mode Code/);
+    expect(filterTools([{ name: "run_on_sandbox" }, { name: "get_state" }], {}).map((t) => t.name)).toEqual(["get_state"]);
   });
   it("filterTools drops them from the offered list in classic mode", () => {
     const tools = [{ name: "run_on_sandbox" }, { name: "get_state" }];

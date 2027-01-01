@@ -4693,7 +4693,7 @@
         var row = el("div", "n" + (same ? "" : " old"), this.list);
         el("span", "h", row, !d || isNaN(d) ? "" : same ? hhmm(d) : pad(d.getDate()) + "/" + pad(d.getMonth() + 1));
         el("span", "", row, it.title || "");
-        if (it.link && !kiosk) {
+        if (it.link && !kiosk && /^https?:\/\//i.test(String(it.link))) {
           row.classList.add("link");
           row.addEventListener("click", function () { window.open(it.link, "_blank", "noopener"); });
         }
@@ -6817,7 +6817,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.109.0";
+  var GPS_CARD_VERSION = "0.109.1";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -12382,8 +12382,10 @@
       if (poi.opening_hours) rows.push(["Horaires", poi.opening_hours]);
       if (poi.phone) rows.push(["Tél.", poi.phone]);
       if (poi.website) rows.push(["Site", poi.website]);
+      // Tout ce qui vient d'OpenStreetMap, de Wikipédia ou du serveur est du texte : échappé en entier.
+      var esc = (x) => String(x == null ? "" : x).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
       var html = "<table class='ps-table'>" + rows.map((r) =>
-        "<tr><th>" + r[0] + "</th><td>" + String(r[1]).replace(/</g, "&lt;") + "</td></tr>").join("") + "</table>";
+        "<tr><th>" + r[0] + "</th><td>" + esc(r[1]) + "</td></tr>").join("") + "</table>";
       // Wikipédia: the OSM tag (fr:Page or a Qid) → the REST summary.
       var wikiUrl = null, summary = null, wikiName = "Wikipédia";
       // En français d'abord (igor-geo choisit l'article) ; sans cette route, l'étiquette telle quelle, comme avant.
@@ -12392,7 +12394,7 @@
       else if (poi.wikipedia) {
         var m = String(poi.wikipedia).match(/^([a-z-]+):(.+)$/i);
         wikiUrl = m ? "https://" + m[1] + ".wikipedia.org/wiki/" + encodeURIComponent(m[2].replace(/ /g, "_")) : null;
-      } else if (poi.wikidata) {
+      } else if (/^Q[1-9][0-9]{0,11}$/.test(String(poi.wikidata || ""))) {
         wikiUrl = "https://www.wikidata.org/wiki/" + poi.wikidata;
       }
       if (!(wk && wk.ok) && wikiUrl && /^https:\/\/([a-z-]+)\.wikipedia\.org\//.test(wikiUrl)) {
@@ -12407,8 +12409,9 @@
           }
         } catch (e) { /* no internet: the link still works later */ }
       }
-      if (summary) html += '<div class="ps-wiki"><b>' + wikiName + '</b><p>' + String(summary).replace(/</g, "&lt;") + "</p></div>";
-      if (wikiUrl) html += '<a class="ps-link" target="_blank" rel="noopener" href="' + wikiUrl + '"><ha-icon icon="mdi:open-in-new"></ha-icon>Ouvrir ' + wikiName + '</a>';
+      if (!/^https:\/\/[a-z0-9.-]+\//i.test(String(wikiUrl || ""))) wikiUrl = null;
+      if (summary) html += '<div class="ps-wiki"><b>' + esc(wikiName) + '</b><p>' + esc(summary) + "</p></div>";
+      if (wikiUrl) html += '<a class="ps-link" target="_blank" rel="noopener" href="' + esc(wikiUrl) + '"><ha-icon icon="mdi:open-in-new"></ha-icon>Ouvrir ' + esc(wikiName) + '</a>';
       sheet.querySelector(".mp-name").textContent = poi.name || poi.brand || fallbackName || "Lieu";
       sheet.querySelector(".ps-body").innerHTML = html || '<div class="ps-loading">Rien de plus.</div>';
     },
@@ -15521,7 +15524,7 @@
       var moreP = this.placeMore(at, name, kind);
       var linksEl = el.querySelector(".pv-l"), rateEl = el.querySelector(".pv-r"), webEl = el.querySelector(".pv-w"), depEl = el.querySelector(".pv-dep");
       var links = {}, addLink = (k, icon, label, url) => {
-        if (!url || links[k]) return; links[k] = 1;
+        if (!url || links[k] || !/^https?:\/\//i.test(String(url))) return; links[k] = 1;
         var a = document.createElement("a"); a.href = url; a.target = "_blank"; a.rel = "noopener";
         a.style.order = { site: 1, resa: 2, fsq: 3, insta: 4, uber: 6, cm: 7 }[k] || 5;
         a.innerHTML = '<ha-icon icon="' + icon + '"></ha-icon><span>' + label + '</span>';
@@ -15535,7 +15538,7 @@
         var fq = mo.fsq;
         if (fq) {
           var bits = [];
-          if (fq.rating) bits.push('<b class="pv-star">★ ' + String(fq.rating).replace(".", ",") + '</b><small>/10</small>');
+          if (Number(fq.rating) > 0) bits.push('<b class="pv-star">★ ' + String(Number(fq.rating)).replace(".", ",") + '</b><small>/10</small>');
           if (fq.price) bits.push("<span>" + esc(fq.price) + "</span>");
           if (fq.open_now != null) bits.push('<span class="' + (fq.open_now ? "pv-open" : "pv-shut") + '">' + (fq.open_now ? "Ouvert" : "Fermé") + "</span>");
           if (fq.category) bits.push("<span>" + esc(fq.category) + "</span>");
@@ -15582,10 +15585,12 @@
           hold();
           depEl.hidden = false;
           var deps = (r.departures || []).slice(0, 8);
+          // Une couleur de ligne n'entre dans un style que si c'en est une (jamais un texte libre).
+          var coul = (c) => /^#?[0-9a-f]{3,8}$/i.test(String(c || "")) ? (String(c)[0] === "#" ? String(c) : "#" + c) : "";
           depEl.innerHTML = '<b class="pv-src">Prochains départs' + (r.stop && r.stop.name ? " · " + esc(r.stop.name) : "") + '</b>' +
-            (deps.length ? deps.map((d) => '<div class="dp"><i style="background:' + esc(d.color) + ';color:' + esc(d.text_color) + '">' + esc(d.mode === "Bus" || d.mode === "Tram" || d.mode === "Métro" || d.mode === "RER" || d.mode === "Transilien" ? (d.mode === "Métro" ? "M" : d.mode === "Transilien" ? "" : d.mode === "Tram" ? "T" : d.mode === "RER" ? "RER " : "") + d.line : d.line || d.mode) + '</i>' +
+            (deps.length ? deps.map((d) => '<div class="dp"><i style="background:' + coul(d.color) + ';color:' + coul(d.text_color) + '">' + esc(d.mode === "Bus" || d.mode === "Tram" || d.mode === "Métro" || d.mode === "RER" || d.mode === "Transilien" ? (d.mode === "Métro" ? "M" : d.mode === "Transilien" ? "" : d.mode === "Tram" ? "T" : d.mode === "RER" ? "RER " : "") + d.line : d.line || d.mode) + '</i>' +
               '<span>' + esc(d.direction) + (d.mode === "Grandes lignes" || d.mode === "TER" ? ' <small>' + esc(d.mode + (d.headsign ? " " + d.headsign : "")) + '</small>' : "") + '</span>' +
-              '<b class="' + (d.realtime ? "rt" : "") + '">' + (d.min <= 0 ? "à quai" : d.min < 60 ? d.min + " min" : esc(d.time)) + (d.delay ? ' <em>+' + d.delay + '</em>' : "") + '</b></div>').join("")
+              '<b class="' + (d.realtime ? "rt" : "") + '">' + (Number(d.min) <= 0 ? "à quai" : Number(d.min) < 60 ? Number(d.min) + " min" : esc(d.time)) + (Number(d.delay) > 0 ? ' <em>+' + Number(d.delay) + '</em>' : "") + '</b></div>').join("")
               : '<div class="pv-wait">' + (r.ok === false ? "Départs indisponibles pour l'instant." : "Pas de départ dans les deux heures.") + '</div>') +
             (r.disruptions || []).map((t) => '<div class="dp-al"><ha-icon icon="mdi:alert"></ha-icon>' + esc(t) + '</div>').join("");
           place();
@@ -15605,7 +15610,7 @@
         if (poi.website) rows.push(["mdi:web", "Site", String(poi.website).replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")]);
         kv.innerHTML = rows.length ? rows.map((r) => '<div><ha-icon icon="' + r[0] + '"></ha-icon><span>' + r[1] + '</span><b>' + esc(r[2]) + '</b></div>').join("")
           : rateEl.hidden ? '<div class="pv-wait">Pas d\'autres informations sur OpenStreetMap.</div>' : "";
-        if (poi.website) { var w = kv.querySelector("div:last-child b"); if (w) { w.style.cursor = "pointer"; w.addEventListener("click", () => window.open(/^https?:/.test(poi.website) ? poi.website : "https://" + poi.website, "_blank")); } }
+        if (poi.website) { var w = kv.querySelector("div:last-child b"); if (w) { w.style.cursor = "pointer"; w.addEventListener("click", () => window.open(/^https?:\/\//i.test(poi.website) ? poi.website : "https://" + poi.website, "_blank", "noopener")); } }
         callB.hidden = !poi.phone;
         if (poi.website) { addLink("site", "mdi:web", "Site", withSite(poi.website)); if (eat || sleep) addLink("resa", "mdi:calendar-check", "Réserver", withSite(poi.website)); }
         place();
@@ -15799,7 +15804,7 @@
         if (info.website) rows.push(["mdi:web", "Site", String(info.website).replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")]);
         kv.innerHTML = rows.map((r0) => '<div><ha-icon icon="' + r0[0] + '"></ha-icon><span>' + r0[1] + "</span><b>" + esc(r0[2]) + "</b></div>").join("") +
           (info.description ? '<div class="pv-wait" style="white-space:normal">' + esc(info.description) + "</div>" : "");
-        if (info.website) { var wb = [...kv.querySelectorAll("b")].pop(); if (wb) { wb.style.cursor = "pointer"; wb.addEventListener("click", () => window.open(/^https?:/.test(info.website) ? info.website : "https://" + info.website, "_blank")); } }
+        if (info.website) { var wb = [...kv.querySelectorAll("b")].pop(); if (wb) { wb.style.cursor = "pointer"; wb.addEventListener("click", () => window.open(/^https?:\/\//i.test(info.website) ? info.website : "https://" + info.website, "_blank", "noopener")); } }
         place();
       }).catch(() => { kv.innerHTML = '<div class="pv-wait">Fiche indisponible pour l\'instant.</div>'; });
     },
@@ -18916,11 +18921,12 @@
       if (this.isConnected && this.sent[0].at) markSent(this.sent[0].at);
       this.sent.forEach((e) => {
         var b = this.row("", whenText(e.at), e.title, e.message, el("span", "chip", null, channelName(e)));
-        if (e.latitude != null && e.longitude != null) {
+        if (e.latitude != null && e.longitude != null && isFinite(Number(e.latitude)) && isFinite(Number(e.longitude))) {
           var a = el("a", "map", b);
           icon(a, "mdi:map-marker-outline");
           a.appendChild(document.createTextNode("voir sur la carte"));
-          a.href = "https://www.google.com/maps/search/?api=1&query=" + e.latitude + "," + e.longitude;
+          // Pas de Google Maps : OpenStreetMap, avec un repère.
+          a.href = "https://www.openstreetmap.org/?mlat=" + Number(e.latitude) + "&mlon=" + Number(e.longitude) + "#map=17/" + Number(e.latitude) + "/" + Number(e.longitude);
           a.target = "_blank"; a.rel = "noopener noreferrer";
         }
       });

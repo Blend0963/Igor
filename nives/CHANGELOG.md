@@ -1,3 +1,20 @@
+## 0.142.0 — La grande relecture de sécurité
+
+Rien à régler. Dix relectures indépendantes de tout Igor (le cœur, l'intégration, les cartes, le PC, l'oreille, la carte) ; aucune porte ouverte sans appairage n'a été trouvée. Ce qui a été corrigé :
+
+- **Une scène ne peut plus ouvrir la porte à votre place** : Igor pouvait, par une « scène » composée sur le moment, déverrouiller une serrure ou désarmer l'alarme sans la confirmation prévue. Ces appels passent maintenant par la même confirmation que la serrure elle-même, et sont refusés aux tâches planifiées.
+- **Une confirmation est un vrai « oui »** : pour une serrure, une alarme, une commande ou une automatisation qui en contient, Igor n'agit que si votre message suivant dit oui. Une page lue entre-temps ne peut plus confirmer à votre place.
+- **Igor n'écrit plus d'automatisation déclenchée par un webhook** (une adresse que n'importe qui pourrait appeler). Vous pouvez toujours en créer une vous-même dans Home Assistant.
+- **Les commandes sur la machine de code** ne sont offertes que dans un fil en mode Code, jamais à la voix ni à une tâche.
+- **Après la lecture d'un SMS ou d'une note**, la liste de ce qu'Igor ne fait plus dans le même tour est élargie (commandes, envois, scènes).
+- **Les boutons ⚡ d'une réponse** ne désarment plus depuis un appareil (le code reste obligatoire) et ne jouent que de la musique de votre bibliothèque.
+- **Une page, un flux ou un document piégé ne bloque plus Igor** : leur lecture pouvait l'occuper plusieurs minutes ; elle prend maintenant moins d'une seconde.
+- **La carte** : le nom ou le lien d'un lieu venu d'OpenStreetMap ou de Wikidata ne peut plus glisser de code dans la fiche ; seuls de vrais liens web s'ouvrent. Le lien d'une notification ouvre OpenStreetMap, plus Google Maps.
+- **Dans Home Assistant** : le journal de la voix respecte le verrou de la maison, comme la dictée de la carte et les tâches d'IA ; la position d'un téléphone ne peut plus être écrite sur une entité qui n'est pas la sienne ; les flux d'actualités ne lisent plus une adresse de votre réseau ; la réparation des doublons de la voiture est réservée aux administrateurs.
+- **Une bibliothèque de chiffrement mise à jour** (cryptography 51) dans l'image, l'oreille et le PC : l'ancienne avait des failles publiées.
+
+Ce qui reste à décider avec vous est dans le rapport de relecture du dépôt de travail.
+
 ## 0.141.1 — Plus de lieux le long du trajet
 
 À compléter par la mise à jour de l'application sur l'autoradio.

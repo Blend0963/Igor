@@ -675,7 +675,7 @@ export function phoneArgsForLog(name: string, input: Args): Args {
  * web and outside services, lasting tasks, locks and the alarm.
  */
 const AFTER_PHONE_READ = new Set(["phone_envoyer", "web_search", "bourse", "trajet", "use_connector", "run_on_sandbox", "run_code", "code_interpreter", "schedule_task", "notify_when", "send_notification"]);
-const AFTER_PHONE_READ_SERVICES = /^(lock\.|alarm_control_panel\.|nives\.disarm$|notify\.|persistent_notification\.|tts\.)/;
+const AFTER_PHONE_READ_SERVICES = /^(lock\.|alarm_control_panel\.|nives\.disarm$|nives\.unlock_screen$|notify\.|persistent_notification\.|tts\.|scene\.apply$|scene\.create$|shell_command\.|rest_command\.|python_script\.|pyscript\.|command_line\.|mqtt\.publish$|telegram_bot\.)/;
 
 /** The service a call_service names, « domain.service », lowercase. */
 function serviceNamed(input: Args): string {

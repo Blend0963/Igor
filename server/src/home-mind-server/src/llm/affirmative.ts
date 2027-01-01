@@ -10,6 +10,7 @@
 const YES = [
   "oui", "ouais", "ouai", "yes", "ok", "okay", "d'accord", "dac", "vas-y", "vas y", "allez-y", "allez y", "go",
   "c'est bon", "c'est ca", "ca marche", "ca roule", "parfait", "exactement", "bien sur", "tout a fait", "absolument", "carrement",
+  "fais-le", "fais le", "faites-le", "faites le", "affirmatif", "je veux bien", "confirmer", "c'est d'accord",
   "envoie", "envoies", "envoyez", "appelle", "appelez", "reponds", "repondez", "confirme", "confirmez", "je confirme", "valide", "je valide",
 ];
 
@@ -31,7 +32,8 @@ function normalized(text: string): string {
 
 export function isAffirmative(message: string | undefined): boolean {
   if (typeof message !== "string") return false;
-  const t = normalized(message);
+  // « Igor, oui » ; et la réponse à une question posée sur le mur (pieces/question-attente.ts), qui cite la question.
+  const t = normalized(message.replace(/\s*\(ma réponse à votre question « [\s\S]*»\)\s*$/, "")).replace(/^igor[\s,.!:-]+/, "");
   if (!t || t.includes("?") || NOT_YES.test(t)) return false;
   for (const yes of YES) {
     if (t === yes || (t.startsWith(yes) && /^[\s,.!;:-]/.test(t.slice(yes.length)))) {

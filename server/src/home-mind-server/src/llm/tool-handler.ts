@@ -74,6 +74,7 @@ import { executerMusiquesReconnues, isMusiquesReconnues } from "./musiques-recon
 import { applyConfigWrite, prepareConfigWrite, revertConfigWrite } from "../ha/config-files.js";
 import { getMediaStore, mediaLink } from "./media-store.js";
 import { findContactOnPhone, getPhoneAccess, isPhoneTool, PHONE_READ_REFUSAL, phoneHas, phoneReads, phoneTraceDetail, runPhoneTool, withheldAfterPhoneRead, type PhoneAccess } from "./phone-tools.js";
+import { isAffirmative } from "./affirmative.js";
 
 /**
  * Per-request context for tools that need conversation continuity (e.g. the
@@ -222,15 +223,29 @@ function gateAutomationChange(
 ): { proceed: boolean; response?: unknown } {
   const conversationId = ctx?.conversationId;
   const turnId = ctx?.turnId;
+  // Un déclencheur « webhook » se lance de l'extérieur, sans identité : Igor n'en écrit pas
+  // (une consigne glissée dans une page en ferait une porte dérobée durable).
+  if (toolName !== "delete_automation" && automationWebhook(input)) {
+    return { proceed: false, response: { error: "Igor does not write automations with a webhook trigger (anyone who knows the id could fire it). NOTHING was done. Tell the user to add that trigger themselves in Home Assistant if they want it." } };
+  }
   if (!conversationId || !turnId) {
+    // Sans conversation, personne ne peut confirmer : jamais une automatisation qui ouvre ou désarme.
+    if (toolName !== "delete_automation" && automationSensible(input)) {
+      return { proceed: false, response: { error: "This automation unlocks, disarms or runs a command: it needs the user's confirmation, and nobody can confirm in this run. NOTHING was done." } };
+    }
     return { proceed: true }; // No continuity → can't gate; behave as before.
   }
 
-  if (isConfirmed(conversationId, toolName, input, turnId)) {
+  // Une automatisation qui ouvre, désarme ou lance une commande : il faut un vrai « oui ».
+  // Son aperçu a sa propre identité : le « oui » donné à une automatisation anodine du même nom ne la confirme jamais.
+  const sensible = toolName !== "delete_automation" && automationSensible(input);
+  const identite = sensible ? `sensible:${String(input.entity_id ?? input.alias ?? "").trim().toLowerCase().replace(/\s+/g, " ")}` : undefined;
+  const oui = !sensible || ctx?.userMessage === undefined || isAffirmative(ctx.userMessage);
+  if (oui && isConfirmed(conversationId, toolName, input, turnId, identite)) {
     return { proceed: true };
   }
 
-  recordPreview(conversationId, toolName, input, turnId);
+  recordPreview(conversationId, toolName, input, turnId, identite);
   return {
     proceed: false,
     response: {
@@ -1272,10 +1287,79 @@ const SENSITIVE_SERVICES = new Set([
 ]);
 const SENSITIVE_DOMAINS = new Set(["shell_command", "python_script", "pyscript", "rest_command", "command_line", "hassio"]);
 
+/**
+ * Les services qui règlent des entités nommées dans leurs DONNÉES, pas dans leur cible : `scene.apply` et
+ * `scene.create` (`entities: {"lock.porte": "unlocked"}`), et les services génériques `homeassistant.*`. Par eux, une
+ * serrure ou une centrale d'alarme se commande sans que `lock.unlock` ni `alarm_disarm` soient jamais nommés.
+ */
+const INDIRECT_SERVICES = new Set(["scene.apply", "scene.create", "homeassistant.turn_on", "homeassistant.turn_off", "homeassistant.toggle"]);
+const GARDEES = /^(lock|alarm_control_panel)\.[a-z0-9_]+$/;
+
+/** Toutes les entités nommées dans une valeur : clés, valeurs, listes écrites avec des virgules (profondeur bornée). */
+export function entitesNommees(v: unknown, fond = 0, vues = new Set<string>()): Set<string> {
+  if (typeof v === "string") {
+    for (const mot of v.toLowerCase().split(/[^a-z0-9_.]+/)) if (/^[a-z_]+\.[a-z0-9_]+$/.test(mot)) vues.add(mot);
+  } else if (v && typeof v === "object" && fond <= 6) {
+    if (Array.isArray(v)) for (const x of v) entitesNommees(x, fond + 1, vues);
+    else for (const [k, x] of Object.entries(v)) { entitesNommees(k, fond + 1, vues); entitesNommees(x, fond + 1, vues); }
+  }
+  return vues;
+}
+
+/** Le texte brut de ce qu'une automatisation ferait (déclencheurs, conditions, actions), en minuscules. */
+function texteAutomation(input: Record<string, unknown>): string {
+  return JSON.stringify([input.trigger, input.triggers, input.condition, input.conditions, input.action, input.actions, input.config]).toLowerCase();
+}
+/** Un déclencheur webhook quelque part dans l'automatisation écrite. */
+export function automationWebhook(input: Record<string, unknown>): boolean {
+  const t = JSON.stringify([input.trigger, input.triggers, input.config]).toLowerCase();
+  return /"(platform|trigger)"\s*:\s*"webhook"/.test(t) || /"webhook_id"\s*:/.test(t);
+}
+/**
+ * Les services d'une automatisation, recollés comme Home Assistant les lira (`domain` + `service`), et ce qui ne se
+ * lit pas d'avance : un nom de service écrit en gabarit, une action d'appareil sur une serrure ou une centrale.
+ */
+function servicesEcrits(v: unknown, fond: number, vus: string[]): boolean {
+  if (fond > 12 || v === null || typeof v !== "object") return false;
+  if (Array.isArray(v)) return v.some((x) => servicesEcrits(x, fond + 1, vus));
+  const n = v as Record<string, unknown>;
+  const domaine = typeof n.domain === "string" ? n.domain.trim().toLowerCase() : "";
+  for (const cle of ["service", "action", "service_template"]) {
+    const nom = typeof n[cle] === "string" ? (n[cle] as string).trim().toLowerCase() : "";
+    if (!nom) continue;
+    if (/\{[{%]/.test(nom)) return true;
+    vus.push(nom.includes(".") || !domaine ? nom : `${domaine}.${nom}`);
+  }
+  if ((domaine === "lock" || domaine === "alarm_control_panel") && (n.device_id !== undefined || typeof n.type === "string")) return true;
+  return Object.values(n).some((x) => servicesEcrits(x, fond + 1, vus));
+}
+
+/** L'automatisation nomme un service sensible (serrure, désarmement, commande), même écrit dans un gabarit. */
+export function automationSensible(input: Record<string, unknown>): boolean {
+  const vus: string[] = [];
+  if (servicesEcrits([input.action, input.actions, input.config], 0, vus)) return true;
+  if (vus.some((sv) => SENSITIVE_SERVICES.has(sv) || SENSITIVE_DOMAINS.has(sv.split(".")[0]))) return true;
+  const t = texteAutomation(input);
+  if ([...SENSITIVE_SERVICES].some((sv) => t.includes(sv))) return true;
+  if ([...SENSITIVE_DOMAINS].some((d) => new RegExp(`\\b${d}\\.`).test(t))) return true;
+  return /\bscene\.(apply|create)\b/.test(t) && /\b(lock|alarm_control_panel)\.[a-z0-9_]+/.test(t);
+}
+
 /** "lock.unlock:lock.front_door" for a sensitive call, else undefined. */
 export function sensitiveServiceIdentity(input: Record<string, unknown>): string | undefined {
   const domain = String(input.domain ?? "").trim().toLowerCase();
   const service = String(input.service ?? "").trim().toLowerCase();
+  if (INDIRECT_SERVICES.has(`${domain}.${service}`)) {
+    const gardees = [...entitesNommees([input.entity_id, input.data])].filter((e) => GARDEES.test(e)).sort();
+    if (gardees.length > 0) {
+      // L'état voulu fait partie de ce qui est confirmé : un aperçu « verrouillée » ne confirme pas « déverrouillée ».
+      const voulu = ((input.data ?? {}) as Record<string, unknown>).entities;
+      const etats = voulu && typeof voulu === "object" && !Array.isArray(voulu)
+        ? gardees.map((e) => { const x = (voulu as Record<string, unknown>)[e]; return typeof x === "string" ? x : x && typeof x === "object" ? String((x as Record<string, unknown>).state ?? "") : ""; }).join(",").toLowerCase()
+        : "";
+      return `${domain}.${service}:${gardees.join(",")}${etats.replace(/,/g, "") ? `=${etats}` : ""}`;
+    }
+  }
   if (!SENSITIVE_DOMAINS.has(domain) && !SENSITIVE_SERVICES.has(`${domain}.${service}`)) return undefined;
   const data = (input.data ?? {}) as Record<string, unknown>;
   const target = (data.target ?? {}) as Record<string, unknown>;
@@ -1298,7 +1382,10 @@ function gateSensitiveService(
       },
     };
   }
-  if (isConfirmed(conversationId, "call_service", input, turnId, identity)) return { proceed: true };
+  // Ouvrir, désarmer, lancer une commande : il faut un vrai « oui » de la personne. Un autre message
+  // (« non », une question, une autre demande) ne confirme rien : l'aperçu est refait.
+  const oui = ctx?.userMessage === undefined || isAffirmative(ctx.userMessage);
+  if (oui && isConfirmed(conversationId, "call_service", input, turnId, identity)) return { proceed: true };
   recordPreview(conversationId, "call_service", input, turnId, identity);
   return {
     proceed: false,

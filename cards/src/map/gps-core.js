@@ -1149,8 +1149,10 @@
       if (poi.opening_hours) rows.push(["Horaires", poi.opening_hours]);
       if (poi.phone) rows.push(["Tél.", poi.phone]);
       if (poi.website) rows.push(["Site", poi.website]);
+      // Tout ce qui vient d'OpenStreetMap, de Wikipédia ou du serveur est du texte : échappé en entier.
+      var esc = (x) => String(x == null ? "" : x).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
       var html = "<table class='ps-table'>" + rows.map((r) =>
-        "<tr><th>" + r[0] + "</th><td>" + String(r[1]).replace(/</g, "&lt;") + "</td></tr>").join("") + "</table>";
+        "<tr><th>" + r[0] + "</th><td>" + esc(r[1]) + "</td></tr>").join("") + "</table>";
       // Wikipédia: the OSM tag (fr:Page or a Qid) → the REST summary.
       var wikiUrl = null, summary = null, wikiName = "Wikipédia";
       // En français d'abord (igor-geo choisit l'article) ; sans cette route, l'étiquette telle quelle, comme avant.
@@ -1159,7 +1161,7 @@
       else if (poi.wikipedia) {
         var m = String(poi.wikipedia).match(/^([a-z-]+):(.+)$/i);
         wikiUrl = m ? "https://" + m[1] + ".wikipedia.org/wiki/" + encodeURIComponent(m[2].replace(/ /g, "_")) : null;
-      } else if (poi.wikidata) {
+      } else if (/^Q[1-9][0-9]{0,11}$/.test(String(poi.wikidata || ""))) {
         wikiUrl = "https://www.wikidata.org/wiki/" + poi.wikidata;
       }
       if (!(wk && wk.ok) && wikiUrl && /^https:\/\/([a-z-]+)\.wikipedia\.org\//.test(wikiUrl)) {
@@ -1174,8 +1176,9 @@
           }
         } catch (e) { /* no internet: the link still works later */ }
       }
-      if (summary) html += '<div class="ps-wiki"><b>' + wikiName + '</b><p>' + String(summary).replace(/</g, "&lt;") + "</p></div>";
-      if (wikiUrl) html += '<a class="ps-link" target="_blank" rel="noopener" href="' + wikiUrl + '"><ha-icon icon="mdi:open-in-new"></ha-icon>Ouvrir ' + wikiName + '</a>';
+      if (!/^https:\/\/[a-z0-9.-]+\//i.test(String(wikiUrl || ""))) wikiUrl = null;
+      if (summary) html += '<div class="ps-wiki"><b>' + esc(wikiName) + '</b><p>' + esc(summary) + "</p></div>";
+      if (wikiUrl) html += '<a class="ps-link" target="_blank" rel="noopener" href="' + esc(wikiUrl) + '"><ha-icon icon="mdi:open-in-new"></ha-icon>Ouvrir ' + esc(wikiName) + '</a>';
       sheet.querySelector(".mp-name").textContent = poi.name || poi.brand || fallbackName || "Lieu";
       sheet.querySelector(".ps-body").innerHTML = html || '<div class="ps-loading">Rien de plus.</div>';
     },

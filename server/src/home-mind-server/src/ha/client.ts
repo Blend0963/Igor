@@ -251,6 +251,16 @@ export class HomeAssistantClient {
       );
     }
     const ids = [...targetedEntities(payload.entity_id), ...targetedEntities(nested.entity_id)];
+    // Une scène appliquée ou créée règle les entités de ses données (`entities`, `snapshot_entities`) :
+    // elles comptent comme des cibles, sinon la liste d'exposition se contourne par là.
+    if (domain === "scene" && (service === "apply" || service === "create")) {
+      const dedans = (v: unknown, fond = 0): string[] =>
+        typeof v === "string" ? v.split(",").map((x) => x.trim().toLowerCase()).filter((x) => /^[a-z_]+\.[a-z0-9_]+$/.test(x))
+          : Array.isArray(v) && fond < 3 ? v.flatMap((x) => dedans(x, fond + 1))
+          : v && typeof v === "object" && fond < 3 ? Object.keys(v as object).map((k) => k.trim().toLowerCase()).filter((k) => /^[a-z_]+\.[a-z0-9_]+$/.test(k))
+          : [];
+      ids.push(...dedans(payload.entities), ...dedans(payload.snapshot_entities));
+    }
     if (ids.includes("all")) {
       throw new Error(
         `entity_id "all" is not available to you: it reaches entities the user has not exposed. ` +
