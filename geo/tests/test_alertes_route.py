@@ -91,6 +91,11 @@ def test_sortes_doublons_et_bouchon_donne_son_retard_a_l_accident(data_dir):
     assert b["alertes"][0]["retard_s"] == 600
 
 
+def test_le_doublon_garde_le_plus_grand_retard(data_dir):
+    b, _ = _alertes(data_dir, [_inc("a", 1, [[2.05, 48.5], [2.051, 48.5]]), _inc("b", 1, [[2.0505, 48.5], [2.052, 48.5]], delay=900)])
+    assert [a["retard_s"] for a in b["alertes"]] == [900]
+
+
 def test_plus_de_150_incidents_autour_ne_cachent_pas_celui_de_la_route(data_dir):
     autour = [_inc(f"z{i}", 8, [[2.1 + i * 1e-4, 48.52], [2.1 + i * 1e-4, 48.53]], delay=999) for i in range(300)]
     b, _ = _alertes(data_dir, autour + [_inc("moi", 9, [[2.24, 48.5], [2.25, 48.5]])])

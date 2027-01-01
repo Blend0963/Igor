@@ -186,7 +186,10 @@ def placer(incidents: list[dict], points: list, cum: list[float], ici: float) ->
     vus.sort(key=lambda a: (a["m"], -a["retard_s"]))
     out: list[dict] = []
     for a in vus:
-        if any(b["sorte"] == a["sorte"] and abs(b["m"] - a["m"]) < DOUBLON_M for b in out):
+        double = next((b for b in out if b["sorte"] == a["sorte"] and abs(b["m"] - a["m"]) < DOUBLON_M), None)
+        if double:
+            # Le même, signalé deux fois : le plus grand retard compte.
+            double["retard_s"] = max(double["retard_s"], a["retard_s"])
             continue
         if a["retard_s"] == 0 and a["sorte"] not in ("travaux",):
             de, fin = a["m"] + ici, a["m"] + ici + a["long"]

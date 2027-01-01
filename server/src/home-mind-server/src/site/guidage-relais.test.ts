@@ -376,7 +376,7 @@ describe("POST /site/app/guidage", () => {
       const dit = { "x-igor-route": "alertes" };
       const flux = [listen(await neuf("GET", "/evenements", undefined, undefined, undefined, dit), 300), listen(await ancien("GET", "/evenements"), 300)];
       await wait(40);
-      expect(await publie(tel, trame)).toEqual([200, { ok: true, recu: 2 }]);
+      expect(await publie(tel, trame)).toEqual([200, { ok: true, recu: 2, alertes: 1 }]);
       const [vuNeuf, vuAncien] = (await Promise.all(flux)).map(guidages);
       expect(vuNeuf).toEqual([trame]);
       expect(vuAncien).toEqual([{ ...trame, devant: [radar] }]);
@@ -561,6 +561,8 @@ describe("les gestes du trajet, par la télécommande", () => {
     }
     const k = ACTIONS.trajet_contourner.arguments;
     expect(k.safeParse({ id: "a1b2c3" }).success).toBe(true);
+    expect(k.safeParse({ id: "a1b2c3", garder: true }).success).toBe(true);
+    expect(k.safeParse({ id: "a1b2c3", garder: false }).success).toBe(false);
     for (const faux of [{}, { id: "" }, { id: "A1" }, { id: "a".repeat(25) }, { id: 3 }, { id: "a1", lat: 1 }]) expect(k.safeParse(faux).success).toBe(false);
     const c = ACTIONS.trajet_choisir.arguments;
     expect(c.safeParse({ a: T0, n: 0 }).success).toBe(true);

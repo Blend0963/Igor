@@ -150,7 +150,8 @@ const ACTIONS_ = {
     resultat: nothing,
   },
   /** Croquis 247 : passer par l'autre route, autour de l'alerte `id` que la trame a donnée. Le téléphone calcule. */
-  trajet_contourner: { capacite: "telecommande", arguments: z.object({ id: z.string().regex(/^[a-z0-9]{1,24}$/) }).strict(), resultat: nothing },
+  // `garder` : « Continuer », la route reste malgré cette alerte.
+  trajet_contourner: { capacite: "telecommande", arguments: z.object({ id: z.string().regex(/^[a-z0-9]{1,24}$/), garder: z.literal(true).optional() }).strict(), resultat: nothing },
   // Les messages lus par l'autoradio (site/phone-messages.ts) : y répondre par la réponse rapide du téléphone,
   // ou les marquer lus. Le téléphone retrouve la notification par l'id ; `introuvable`, `pas_de_reponse`, `refuse`.
   message_repondre: {

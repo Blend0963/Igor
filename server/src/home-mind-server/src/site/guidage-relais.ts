@@ -193,7 +193,7 @@ export function sansAlertes(trame: TrameGuidage): TrameGuidage {
   return trame.devant?.some((p) => POINTS_247.has(p.t)) ? { ...trame, devant: trame.devant.filter((p) => !POINTS_247.has(p.t)) } : trame;
 }
 
-export type Publie = { etat: "ok"; recu: number } | { etat: "not allowed" | "too soon" | "bad request" | "conflict" };
+export type Publie = { etat: "ok"; recu: number; alertes?: number } | { etat: "not allowed" | "too soon" | "bad request" | "conflict" };
 
 export interface GuidageRelaisOptions {
   roles: readonly Role[];
@@ -290,11 +290,12 @@ export class GuidageRelais {
     this.cadence.set(tel.id, now);
     if (enPlace?.de !== tel.id) this.log(`[guidage] ${tel.id} (${tel.role}): guides`);
     this.dernieres.set(tel.owner, { de: tel.id, data: trame, recueA: now });
-    let recu = 0;
+    // `alertes` : combien d'entre eux montrent les alertes, donc peuvent proposer « Contourner ».
+    let recu = 0, alertes = 0;
     for (const d of this.autoradiosDe(tel.owner)) {
-      if (d.id !== tel.id && this.options.messages.push(d.id, { event: "guidage", data: this.pour(d.id, trame) })) recu += 1;
+      if (d.id !== tel.id && this.options.messages.push(d.id, { event: "guidage", data: this.pour(d.id, trame) })) { recu += 1; if (this.lisentAlertes.has(d.id)) alertes += 1; }
     }
-    return { etat: "ok", recu };
+    return { etat: "ok", recu, ...(alertes ? { alertes } : {}) };
   }
 
   /**
