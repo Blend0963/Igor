@@ -213,10 +213,12 @@ async function chercher(owner: string, input: Record<string, unknown>, d: Voitur
 /** Les genres que l'autoradio peut demander (croquis 157, planche B) : Carburant, Bornes, Aires, Pause. */
 export const GENRES_AUTORADIO = new Set(["carburant", "bornes", "aires", "boulangeries", "restos", "cafes", "toilettes"]);
 
+const LIEUX_AUTORADIO = 60;
+
 /**
  * « Sur le trajet » à l'autoradio (planche B) : il n'a pas la route, le cœur cherche sur celle du téléphone de la même
- * personne, « ouvert à mon passage » toujours actif. La réponse d'igor-geo est rendue telle quelle (déjà lue et bornée
- * là-bas), 20 lieux au plus ; la liste est gardée pour « emmène-moi s'y ».
+ * personne, les fermés compris (l'écran les estompe : croquis 248). La réponse d'igor-geo est rendue telle quelle (déjà lue et bornée
+ * là-bas), 60 lieux au plus (un trajet en ville en a vite vingt) ; la liste est gardée pour « emmène-moi s'y ».
  */
 export async function leLongAutoradio(owner: string, genres: string[]): Promise<{ ok: true; lieux: unknown[]; degrade: boolean; tronque: boolean } | { ok: false; error: string }> {
   const d = deps;
@@ -228,11 +230,11 @@ export async function leLongAutoradio(owner: string, genres: string[]): Promise<
   const vitesse = pos?.speed != null && Number.isFinite(pos.speed) ? Math.max(0, Math.min(250, pos.speed * 3.6)) : undefined;
   const r = await d.geo("route_le_long", {
     v: 1, points: trace.points, depart_ms: now(), genres: [...new Set(genres)].filter((g) => GENRES_AUTORADIO.has(g)).slice(0, 6),
-    ouvert_au_passage: true, max: 20,
+    ouvert_au_passage: false, max: LIEUX_AUTORADIO,
     ...(pos ? { position: [pos.lon, pos.lat] } : {}), ...(vitesse !== undefined ? { vitesse_kmh: vitesse } : {}),
   }).catch(() => undefined) as { ok?: boolean; lieux?: unknown[]; degrade?: boolean; tronque?: boolean } | undefined;
   if (!r || r.ok !== true || !Array.isArray(r.lieux)) return { ok: false, error: "indisponible" };
-  const lieux = r.lieux.slice(0, 20);
+  const lieux = r.lieux.slice(0, LIEUX_AUTORADIO);
   garder(owner, lieux.map(lieuDe).filter((l): l is LieuVoiture => !!l));
   return { ok: true, lieux, degrade: r.degrade === true, tronque: r.tronque === true };
 }
