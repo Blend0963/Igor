@@ -74,6 +74,8 @@ import { ServiceMeteo } from "./site/meteo/service.js";
 import { mountMeteo } from "./site/meteo/routes.js";
 import { PortefeuilleFichier } from "./site/bourse-portefeuille.js";
 import { mountSortiesInfos } from "./site/sorties-infos.js";
+import { ExpliqueBourse } from "./site/bourse-explique.js";
+import { lireArticle } from "./sources/lecture.js";
 import { mountBourse, ecrireFavorisBourse } from "./site/bourse-routes.js";
 import { mountActualites } from "./site/actualites-routes.js";
 import { Moments } from "./site/moments/moteur.js";
@@ -165,6 +167,11 @@ export class Coeur {
   readonly portefeuille: PortefeuilleFichier | undefined;
   /** Le modèle rapide sans outil (donné par le site) : les infos des sorties. */
   private oneShotSite: OneShot | undefined;
+  /** « Ce qui fait bouger » (croquis 246) : les articles seulement, jamais le portefeuille. */
+  private readonly expliqueBourse = new ExpliqueBourse({
+    oneShot: () => this.oneShotSite, log: (l) => this.log(l),
+    lireTexte: async (lien) => { const a = await lireArticle(lien); return a.ok ? a.texte : undefined; },
+  });
   private meteo?: ServiceMeteo;
   /** Le moteur des moments du widget vivant (site/moments/), lancé par `brancherSite`. */
   moments?: Moments;
@@ -476,7 +483,7 @@ export class Coeur {
     mountMeteo(router, { service: () => this.meteo, lieux: this.lieuxMeteo, proprietaire: () => this.proprietaire(), log: this.log }, porte);
     // La bourse de l'application et du widget (croquis 138) : les mêmes favoris que le mur.
     mountBourse(router, {
-      proprietaire: () => this.proprietaire(), log: this.log,
+      proprietaire: () => this.proprietaire(), log: this.log, explique: this.expliqueBourse,
       ...(store ? { ecrireFavoris: (valeurs: string[], par: string) => ecrireFavorisBourse(store, valeurs, par) } : {}),
       ...(this.portefeuille ? { portefeuille: this.portefeuille } : {}),
     }, porte);

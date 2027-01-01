@@ -1,3 +1,13 @@
+## 0.140.0 — L'actualité financière dans la Bourse
+
+À compléter par la mise à jour de l'application sur le téléphone.
+
+- **Ce qui fait bouger** : quelques phrases d'Igor sur les marchés et sur vos valeurs, d'après les articles du jour, avec leurs sources, et un mot par valeur.
+- **Une valeur** : les nouvelles qui marquent la courbe sont numérotées, et Igor explique la période, jusqu'à un mois. Au-delà, il n'affirme rien.
+- **Un titre** : l'essentiel de l'article, une notion expliquée, et celles de vos valeurs dont il parle.
+- **Des nouvelles pour les actions de Paris** : Yahoo n'en a pas. Elles viennent maintenant des pages publiques de Boursorama (Reuters, AFP, Zonebourse). Si ce site change, les titres peuvent s'arrêter.
+- **Ce que l'IA reçoit** : des articles publics, le nom de vos valeurs et leur variation du jour. Jamais vos parts, vos montants ni vos prix d'achat. Igor ne conseille ni d'acheter ni de vendre, et dit quand aucun article n'explique un mouvement.
+
 ## 0.139.0 — La voiture dans chaque trajet, sa santé, le dossier pour le garage
 
 À compléter par la mise à jour de l'application sur le téléphone et l'autoradio.

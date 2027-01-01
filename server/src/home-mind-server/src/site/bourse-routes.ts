@@ -7,6 +7,11 @@
  *   GET /bourse/serie?nom=&periode=jour|3jours|semaine|mois|6mois|an|5ans → la série (sources/bourse-serie.ts)
  *   GET /bourse/chercher?q=      → { resultats: [{ valeur, nom, place, type }] ≤ 6 }
  *   GET /bourse/actus?nom=       → { actus: [{ titre, source, quand, lien }] ≤ 6 } (liens https seulement)
+ *   GET /bourse/marches          → { actus: [{ titre, source, quand, jour?, lien }] ≤ 8 } (sources/bourse-actus.ts)
+ *   GET /bourse/explique         → { explication: { texte, quand, articles, sources } | null, mots: { nom: mot } }
+ *   GET /bourse/explique?nom=&periode= → { explication | null, actus: [{ n?, titre, source, quand, jour?, lien }] ≤ 8 } ;
+ *                                  `n` : le numéro à poser sur la courbe (site/bourse-explique.ts)
+ *   GET /bourse/article?lien=    → { essentiel, comprendre, valeurs: [nom] } ; un lien rendu par Igor seulement
  *   PUT /bourse/valeurs { valeurs: [≤ 8] } → { favoris } : le propriétaire d'Igor ou un rôle administrateur ;
  *                                  écrit le réglage `bourse_valeurs` (le mur, l'application et le widget le lisent).
  *   GET /bourse/portefeuille     → { portefeuille } (site/bourse-portefeuille.ts, croquis 145 E) : parts × prix unitaire
@@ -23,8 +28,11 @@ import { corpsDe, type PorteCoeur } from "./coeur-acces.js";
 import type { Role } from "./roles.js";
 import { PhraseQuota } from "../llm/phrase.js";
 import { droitMeteo } from "./meteo/routes.js";
-import { serieBourse, estPeriodeBourse, type SerieBourse } from "../sources/bourse-serie.js";
-import { actusValeur, chercherValeurs, favorisValides, type ActuValeur, type ResultatValeur } from "../sources/bourse-recherche.js";
+import { serieBourse, estPeriodeBourse, type PeriodeBourse, type SerieBourse } from "../sources/bourse-serie.js";
+import { ACTUS_MAX, chercherValeurs, favorisValides, type ResultatValeur } from "../sources/bourse-recherche.js";
+import { ARTICLE_BOURSORAMA, nouvellesMarches, nouvellesValeur, type Nouvelle } from "../sources/bourse-actus.js";
+import { autoriser, estAutorisee } from "../sources/lecture.js";
+import type { ExpliqueBourse } from "./bourse-explique.js";
 import { extraBourse, lireListeBourse, NOTE_BOURSE, valeursSuivies } from "./mur/bourse-mur.js";
 import { calculerPortefeuille, portefeuilleValide, type CoursValeur, type LignePortefeuille } from "./bourse-portefeuille.js";
 import { applySettingsToEnv } from "../settings/apply.js";
@@ -51,8 +59,16 @@ export interface BourseRoutesDeps {
   /** Essais : les lectures. */
   serie?: (nom: string, periode: string) => Promise<SerieBourse | { erreur: string }>;
   chercher?: (q: string) => Promise<ResultatValeur[] | { erreur: string }>;
-  actus?: (nom: string) => Promise<ActuValeur[] | { erreur: string }>;
+  actus?: (nom: string) => Promise<Nouvelle[] | { erreur: string }>;
+  marches?: () => Promise<Nouvelle[]>;
+  /** Igor qui explique : un seul pour les deux portes (réponses et quota communs) ; absent : les titres seuls. */
+  explique?: ExpliqueBourse;
 }
+
+export const ACTUS_AFFICHEES = 8;
+/** Au-delà d'un mois, les dernières nouvelles n'expliquent plus la courbe : rien n'est affirmé. */
+const PERIODES_EXPLIQUEES: readonly string[] = ["jour", "3jours", "semaine", "mois"];
+const montree = ({ titre, source, quand, jour, lien }: Nouvelle): Nouvelle => ({ titre, source, quand, ...(jour ? { jour } : {}), lien });
 
 const erreur = (res: Response, status: number, mot: string) => void res.status(status).json({ ok: false, error: mot });
 const texte = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
@@ -60,6 +76,9 @@ const texte = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 export function mountBourse(router: Router, deps: BourseRoutesDeps, porte: PorteCoeur): void {
   const quota = new PhraseQuota(deps.now ?? Date.now, BOURSE_PAR_MINUTE, BOURSE_PAR_JOUR);
   const lire = deps.serie ?? ((nom, periode) => serieBourse(nom, periode));
+  const marches = deps.marches ?? (() => nouvellesMarches());
+  const actus = (nom: string) => (deps.actus ?? ((x) => nouvellesValeur(x)))(nom).catch(() => ({ erreur: "actualités indisponibles" }));
+  const explique = deps.explique;
   if (porte === "site") router.use("/bourse", json({ limit: "2kb" }));
 
   const prendre = (req: Request, res: Response) => {
@@ -108,9 +127,53 @@ export function mountBourse(router: Router, deps: BourseRoutesDeps, porte: Porte
     const nom = texte(req.query.nom);
     if (!nom || nom.length > 40) return erreur(res, 400, "requête refusée");
     if (!prendre(req, res)) return;
-    const r = await (deps.actus ?? ((x) => actusValeur(x)))(nom).catch(() => ({ erreur: "actualités indisponibles" }));
+    const r = await actus(nom);
     if ("erreur" in r) return erreur(res, 502, r.erreur);
-    res.json({ ok: true, actus: r });
+    res.json({ ok: true, actus: r.slice(0, ACTUS_MAX).map(montree) });
+  });
+
+  router.get("/bourse/marches", async (req, res) => {
+    if (!prendre(req, res)) return;
+    const l = await marches().catch(() => undefined);
+    if (!l) return erreur(res, 502, "actualités indisponibles");
+    res.json({ ok: true, actus: l.slice(0, ACTUS_AFFICHEES).map(montree) });
+  });
+
+  router.get("/bourse/explique", async (req, res) => {
+    const nom = texte(req.query.nom), periode = req.query.periode;
+    if (req.query.nom !== undefined && (!nom || nom.length > 40 || !estPeriodeBourse(periode))) return erreur(res, 400, "requête refusée");
+    if (!prendre(req, res)) return;
+    if (!nom) {
+      const [l, liste] = await Promise.all([marches().catch((): Nouvelle[] => []), lireListeBourse(lire)]);
+      const valeurs = await Promise.all(liste.valeurs.map(async (v) => {
+        const a = await actus(v.symbole);
+        return { nom: v.nom, variation: v.variation_pct, titres: "erreur" in a ? [] : a };
+      }));
+      const r = await explique?.marches(l, valeurs);
+      return void res.json({ ok: true, explication: r?.explication ?? null, mots: r?.mots ?? {} });
+    }
+    const [s, a] = await Promise.all([lire(nom, periode as string).catch(() => ({ erreur: "cours indisponibles" })), actus(nom)]);
+    if ("erreur" in a) return erreur(res, 502, a.erreur);
+    const debut = "erreur" in s ? undefined : s.points[0]?.t;
+    // Une nouvelle tombée avant l'ouverture explique la séance : douze heures de marge.
+    const dedans = debut === undefined || !PERIODES_EXPLIQUEES.includes(periode as string) ? [] : a.filter((n) => (n.quand ? Date.parse(n.quand) : n.jour ? Date.parse(`${n.jour}T20:00:00Z`) : -Infinity) >= debut - 12 * 3_600_000);
+    const r = "erreur" in s ? undefined : await explique?.valeur(s.symbole, s, periode as PeriodeBourse, dedans);
+    const reperes = a.filter((n) => r?.reperes.includes(n.lien)).sort((x, y) => Date.parse(x.quand ?? "") - Date.parse(y.quand ?? ""));
+    const suite = a.filter((n) => !reperes.includes(n)).slice(0, ACTUS_AFFICHEES - reperes.length);
+    res.json({ ok: true, explication: r?.explication ?? null, actus: [...reperes.map((n, i) => ({ n: i + 1, ...montree(n) })), ...suite.map(montree)] });
+  });
+
+  router.get("/bourse/article", async (req, res) => {
+    const lien = texte(req.query.lien);
+    if (!lien || lien.length > 600) return erreur(res, 400, "requête refusée");
+    if (!prendre(req, res)) return;
+    // Un article de Boursorama se reconnaît à sa forme : il reste lisible après un redémarrage d'Igor.
+    if (ARTICLE_BOURSORAMA.test(lien)) autoriser(lien);
+    else if (!estAutorisee(lien)) return erreur(res, 404, "article inconnu");
+    const { valeurs } = await lireListeBourse(lire);
+    const r = await explique?.article(lien, valeurs.map((v) => v.nom));
+    if (!r) return erreur(res, 502, "résumé indisponible");
+    res.json({ ok: true, ...r });
   });
 
   /** Le propriétaire d'Igor ou un administrateur ; sinon 403, journalisé sans valeur. */
