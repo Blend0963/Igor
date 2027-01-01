@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { parseRoles } from "./roles.js";
 import { bench, type Bench, type Send } from "./app-test-kit.js";
-import { GUIDAGE_FRAIS, GUIDAGE_MAX_OCTETS, lireTrame, PICTOS } from "./guidage-relais.js";
+import { GUIDAGE_FRAIS, GUIDAGE_MAX_OCTETS, lireTrame, PICTOS, sansAlertes } from "./guidage-relais.js";
 import { ACTIONS, REMOTE_ACTIONS, TRAJET_ACTIONS, texteNet } from "./phone-actions.js";
 
 const ROLES = parseRoles({ roles: [
@@ -305,6 +305,29 @@ describe("le schéma de la trame", () => {
     expect(lue.route).toEqual({ limite: 50 });
   });
 
+  // Croquis 247 : ce qui est signalé sur la route, et les aires.
+  const ALERTE = { t: "i", m: 1800, nom: "Accident", id: "a1b2c3", sorte: "accident", long: 400, detail: "voie de droite fermée", retardMin: 14, autreMin: 5, a: T0 - 240_000 };
+  const AIRE = { t: "a", m: 12000, nom: "Aire des Tilleuls", prix: 1.789, restos: 2, cafe: "h24", toilettes: true, autoroute: true, lat: 10.4, lon: 20.2 };
+
+  it("prend une alerte et une aire, et rien qui n'est pas à elles", () => {
+    const d = (p: unknown) => sans({ devant: [p] });
+    expect(d(ALERTE)!.devant).toEqual([ALERTE]);
+    expect(d(AIRE)!.devant).toEqual([AIRE]);
+    expect(d({ t: "i", m: 1, nom: "Travaux", id: "x", sorte: "travaux" })).toBeDefined();
+    expect(d({ t: "a", m: 1, nom: "Aire", lat: 1, lon: 1 })).toBeDefined();
+    for (const faux of [
+      { ...ALERTE, sorte: "bouchon" }, { ...ALERTE, id: "A/../b" }, { ...ALERTE, id: "" }, { ...ALERTE, id: undefined }, { ...ALERTE, prix: 1 }, { ...ALERTE, retardMin: -1 },
+      { ...ALERTE, a: "hier" }, { ...ALERTE, lat: 1, lon: 1 }, { ...AIRE, cafe: "oui" }, { ...AIRE, restos: 51 }, { ...AIRE, prix: 11 }, { ...AIRE, lat: undefined }, { ...AIRE, id: "x" },
+    ]) expect(d(faux), JSON.stringify(faux)).toBeUndefined();
+  });
+
+  it("sansAlertes : la même trame sans ces points ; une trame qui n'en a pas est rendue telle quelle", () => {
+    const t = lireTrame({ ...TRAME, devant: [TRAME.devant[0], ALERTE, AIRE, TRAME.devant[3]] })!;
+    expect(sansAlertes(t)).toEqual({ ...TRAME, devant: [TRAME.devant[0], TRAME.devant[3]] });
+    const sansRien = lireTrame(TRAME)!;
+    expect(sansAlertes(sansRien)).toBe(sansRien);
+  });
+
   it("refuse ce qui n'est pas un objet, et ce qui pèse plus de 8192 octets", () => {
     for (const mauvais of [undefined, null, 3, "x", []]) expect(lireTrame(mauvais)).toBeUndefined();
     const pese = (n: number) => ({ ...BATTEMENT, dire: { id: 1, sorte: "info", texte: "a".repeat(n), a: T0 } });
@@ -340,6 +363,25 @@ describe("POST /site/app/guidage", () => {
       expect(vuOrpheline).toEqual([]);
       expect(vuTab).toEqual([]);
       expect(vuTel).toEqual([]);
+    } finally { b.close(); }
+  });
+
+  it("une alerte ou une aire ne va qu'à l'autoradio qui a dit les lire, en direct comme à l'ouverture", async () => {
+    const b = await banc();
+    try {
+      const tel = await b.device("telephone"), neuf = await b.device("autoradio", "Neuf"), ancien = await b.device("autoradio", "Ancien");
+      await dansLaVoiture(b, tel);
+      const radar = TRAME.devant[0];
+      const trame = { ...TRAME, devant: [radar, { t: "i", m: 900, nom: "Accident", id: "a1", sorte: "accident" }, { t: "a", m: 9000, nom: "Aire", lat: 1, lon: 1 }] };
+      const dit = { "x-igor-route": "alertes" };
+      const flux = [listen(await neuf("GET", "/evenements", undefined, undefined, undefined, dit), 300), listen(await ancien("GET", "/evenements"), 300)];
+      await wait(40);
+      expect(await publie(tel, trame)).toEqual([200, { ok: true, recu: 2 }]);
+      const [vuNeuf, vuAncien] = (await Promise.all(flux)).map(guidages);
+      expect(vuNeuf).toEqual([trame]);
+      expect(vuAncien).toEqual([{ ...trame, devant: [radar] }]);
+      // L'en-tête est relu à chaque ouverture : un autoradio revenu à une version d'avant ne reçoit plus ces points.
+      expect(guidages(await listen(await neuf("GET", "/evenements"), 120))).toEqual([{ ...trame, devant: [radar] }]);
     } finally { b.close(); }
   });
 
@@ -496,7 +538,7 @@ describe("où est la voiture : la position du téléphone, redite à la carte so
 
 describe("les gestes du trajet, par la télécommande", () => {
   it("sont dans la liste de l'autoradio, demandent la capacité « telecommande », et vérifient leurs arguments strictement", () => {
-    for (const nom of ["trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter", "trajet_carte", "trajet_ouvrir", "trajet_etapes"] as const) {
+    for (const nom of ["trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter", "trajet_carte", "trajet_ouvrir", "trajet_etapes", "trajet_contourner"] as const) {
       expect(TRAJET_ACTIONS).toContain(nom);
       expect(REMOTE_ACTIONS).toContain(nom);
       expect(ACTIONS[nom].capacite).toBe("telecommande");
@@ -517,6 +559,9 @@ describe("les gestes du trajet, par la télécommande", () => {
       expect(a.safeParse({ lat: 1, lon: 1 }).success).toBe(false);
       expect(a.safeParse({ ...lieu, via: [] }).success).toBe(false);
     }
+    const k = ACTIONS.trajet_contourner.arguments;
+    expect(k.safeParse({ id: "a1b2c3" }).success).toBe(true);
+    for (const faux of [{}, { id: "" }, { id: "A1" }, { id: "a".repeat(25) }, { id: 3 }, { id: "a1", lat: 1 }]) expect(k.safeParse(faux).success).toBe(false);
     const c = ACTIONS.trajet_choisir.arguments;
     expect(c.safeParse({ a: T0, n: 0 }).success).toBe(true);
     expect(c.safeParse({ a: T0, n: 4 }).success).toBe(true);

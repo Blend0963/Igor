@@ -86,6 +86,11 @@ const lieu = { nom: dit(60), lat, lon };
 /** Ce que tout point de la frise porte ; `m` négatif : un bouchon ou une météo commencés derrière. */
 const point = { m: entier(-METRES, METRES), nom: dit(40) };
 
+/** Les sortes d'alertes (croquis 247) ; les mêmes dans l'application (`TrameGuidageWire.ALERTES`). */
+export const ALERTES = ["accident", "danger", "panne", "ferme", "voie", "travaux"] as const;
+/** L'identifiant d'une alerte, fabriqué par igor-geo. */
+export const ALERTE_ID = /^[a-z0-9]{1,24}$/;
+
 const pointSchema = z.discriminatedUnion("t", [
   z.object({ t: z.literal("c"), ...point }).strict(),
   z.object({ t: z.literal("f"), ...point, prix: nombre(0, 10).optional(), lat: lat.optional(), lon: lon.optional() }).strict(),
@@ -94,8 +99,22 @@ const pointSchema = z.discriminatedUnion("t", [
   z.object({ t: z.literal("p"), ...point, prix: nombre(0, 1000).optional(), estime: z.boolean().optional() }).strict(),
   z.object({ t: z.literal("w"), ...point, long: metres.optional(), sorte: z.enum(["rain", "snow", "ice", "fog", "storm", "wind"]).optional(), conseil: texte(60).optional() }).strict(),
   z.object({ t: z.literal("e"), ...point }).strict(),
+  // Croquis 247 : ce qui est signalé sur la route. `id` : celui que `trajet_contourner` renvoie ; `autreMin` : ce que
+  // l'autre route coûte de plus que la route sans l'incident ; `a` : quand il a été signalé.
+  z.object({
+    t: z.literal("i"), ...point, id: z.string().regex(ALERTE_ID), sorte: z.enum(ALERTES), long: metres.optional(), detail: texte(60).optional(),
+    retardMin: bouchons.optional(), autreMin: bouchons.optional(), a: heure.optional(),
+  }).strict(),
+  // Une aire de notre côté de l'autoroute, et ce qu'elle a (`cafe` : « h24 », ouvert jour et nuit).
+  z.object({
+    t: z.literal("a"), ...point, prix: nombre(0, 10).optional(), restos: entier(0, 50).optional(), cafe: z.enum(["place", "h24"]).optional(),
+    toilettes: z.boolean().optional(), autoroute: z.boolean().optional(), lat, lon,
+  }).strict(),
 // La position d'une station : les deux coordonnées, ou aucune.
 ]).refine((p) => p.t !== "f" || (p.lat === undefined) === (p.lon === undefined));
+
+/** Les points qu'un autoradio d'avant le croquis 247 ne sait pas lire : il refuserait la trame entière. */
+const POINTS_247: ReadonlySet<string> = new Set(["i", "a"]);
 
 const trameSchema = z.object({
   v: z.literal(1),
@@ -169,6 +188,11 @@ export function lireTrame(body: unknown): TrameGuidage | undefined {
   return trame;
 }
 
+/** La trame pour un autoradio qui n'a pas dit lire les alertes et les aires : la même, sans ces points. */
+export function sansAlertes(trame: TrameGuidage): TrameGuidage {
+  return trame.devant?.some((p) => POINTS_247.has(p.t)) ? { ...trame, devant: trame.devant.filter((p) => !POINTS_247.has(p.t)) } : trame;
+}
+
 export type Publie = { etat: "ok"; recu: number } | { etat: "not allowed" | "too soon" | "bad request" | "conflict" };
 
 export interface GuidageRelaisOptions {
@@ -188,6 +212,8 @@ export class GuidageRelais {
   private dernieres = new Map<string, Gardee>();
   /** Par téléphone : quand sa dernière trame a été prise (la cadence). */
   private cadence = new Map<string, number>();
+  /** Les autoradios qui ont dit, en ouvrant leur flux, lire les alertes (`x-igor-route: alertes`). */
+  private readonly lisentAlertes = new Set<string>();
   private readonly now: () => number;
   private readonly log: (line: string) => void;
 
@@ -230,6 +256,17 @@ export class GuidageRelais {
     return tel?.owner && this.dansLaVoiture(tel.id) ? this.autoradiosDe(tel.owner) : [];
   }
 
+  /** Le flux d'un appareil va s'ouvrir : lit-il les alertes et les aires ? L'en-tête est relu à chaque ouverture. */
+  annonce(deviceId: string, entete: unknown): void {
+    const lit = typeof entete === "string" && entete.split(",").some((x) => x.trim() === "alertes");
+    if (lit) this.lisentAlertes.add(deviceId);
+    else this.lisentAlertes.delete(deviceId);
+  }
+
+  private pour(deviceId: string, trame: TrameGuidage): TrameGuidage {
+    return this.lisentAlertes.has(deviceId) ? trame : sansAlertes(trame);
+  }
+
   /** Une trame publiée par un téléphone d'Igor. */
   publier(deviceId: string, body: unknown): Publie {
     const tel = this.telephone(deviceId);
@@ -255,7 +292,7 @@ export class GuidageRelais {
     this.dernieres.set(tel.owner, { de: tel.id, data: trame, recueA: now });
     let recu = 0;
     for (const d of this.autoradiosDe(tel.owner)) {
-      if (d.id !== tel.id && this.options.messages.push(d.id, { event: "guidage", data: trame })) recu += 1;
+      if (d.id !== tel.id && this.options.messages.push(d.id, { event: "guidage", data: this.pour(d.id, trame) })) recu += 1;
     }
     return { etat: "ok", recu };
   }
@@ -278,6 +315,10 @@ export class GuidageRelais {
       const actifs = new Set(this.actifs().map((d) => d.id));
       for (const id of this.cadence.keys()) if (!actifs.has(id)) this.cadence.delete(id);
     }
+    if (this.lisentAlertes.size > 64) {
+      const actifs = new Set(this.actifs().map((d) => d.id));
+      for (const id of this.lisentAlertes) if (!actifs.has(id)) this.lisentAlertes.delete(id);
+    }
   }
 
   /** Le flux d'un autoradio s'ouvre : la dernière trame de son propriétaire, si elle est fraîche et que son téléphone est toujours dans la voiture. */
@@ -288,6 +329,6 @@ export class GuidageRelais {
     if (!g || g.de === device.id) return [];
     const tel = this.telephone(g.de);
     if (!tel || tel.owner !== device.owner || !this.dansLaVoiture(tel.id)) return [];
-    return [{ event: "guidage", data: g.data }];
+    return [{ event: "guidage", data: this.pour(device.id, g.data) }];
   }
 }

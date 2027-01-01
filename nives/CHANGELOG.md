@@ -1,3 +1,12 @@
+## 0.141.0 — Les alertes et les aires le long du trajet
+
+À compléter par la mise à jour de l'application sur le téléphone et l'autoradio.
+
+- **Ce qui est signalé devant vous** : accident, objet sur la chaussée, véhicule arrêté, voie ou route fermée, travaux, sur les 50 prochains kilomètres de votre route, dans votre sens. Ce qui est en face ou à côté est écarté.
+- **Le retard et l'autre route** : quand un incident coûte cinq minutes ou plus, l'autoradio propose « Contourner » si une autre route fait gagner du temps.
+- **Les aires de votre côté de l'autoroute**, avec le prix du gazole, les restaurants, le café et les toilettes, d'après OpenStreetMap et les prix publics.
+- **D'où cela vient** : TomTom, sinon HERE, relus toutes les deux minutes pendant un guidage en voiture. Un objet n'apparaît que s'il a été signalé : restez attentif à la route.
+
 ## 0.140.0 — L'actualité financière dans la Bourse
 
 À compléter par la mise à jour de l'application sur le téléphone.
