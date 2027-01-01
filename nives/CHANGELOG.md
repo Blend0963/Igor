@@ -1,3 +1,9 @@
+## 0.141.1 — Plus de lieux le long du trajet
+
+À compléter par la mise à jour de l'application sur l'autoradio.
+
+- **« Trajet » et « Stations » redessinés à l'autoradio** : Igor donne jusqu'à 60 lieux de votre route (20 avant), et dit aussi quand une station sera fermée à votre passage.
+
 ## 0.141.0 — Les alertes et les aires le long du trajet
 
 À compléter par la mise à jour de l'application sur le téléphone et l'autoradio.

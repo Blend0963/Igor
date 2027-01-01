@@ -123,13 +123,13 @@ describe("les outils de la voiture par le téléphone (croquis 157, § 4.3)", ()
 });
 
 describe("« Sur le trajet » à l'autoradio (planche B)", () => {
-  it("cherche sur la route du téléphone, ouvert au passage, 20 au plus, et garde la liste pour « emmène-moi s'y »", async () => {
+  it("cherche sur la route du téléphone, les fermés compris, 60 au plus, et garde la liste pour « emmène-moi s'y »", async () => {
     const m = monde({ trace: true });
     const r = await leLongAutoradio("zoe", ["carburant", "restos", "inconnu"]);
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.lieux).toHaveLength(2);
     expect(m.geo[0].nom).toBe("route_le_long");
-    expect(m.geo[0].body).toMatchObject({ v: 1, genres: ["carburant", "restos"], ouvert_au_passage: true, max: 20, position: [2.1, 48.5], vitesse_kmh: 90 });
+    expect(m.geo[0].body).toMatchObject({ v: 1, genres: ["carburant", "restos"], ouvert_au_passage: false, max: 60, position: [2.1, 48.5], vitesse_kmh: 90 });
     await executerVoiture("zoe", "car_add_stop", { choice: 1 });
     expect(m.demandes.at(-1)).toMatchObject({ action: "trajet_etape", args: { nom: "Total Access" } });
   });
