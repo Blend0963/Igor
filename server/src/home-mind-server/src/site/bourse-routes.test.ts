@@ -3,6 +3,8 @@ import express from "express";
 import type { AddressInfo } from "node:net";
 import { mountBourse } from "./bourse-routes.js";
 import type { SerieBourse } from "../sources/bourse-serie.js";
+import { ExpliqueBourse } from "./bourse-explique.js";
+import { autoriser, viderAutorisations } from "../sources/lecture.js";
 import type { LignePortefeuille } from "./bourse-portefeuille.js";
 
 const serie = (nom: string, periode: string): SerieBourse => ({
@@ -11,7 +13,7 @@ const serie = (nom: string, periode: string): SerieBourse => ({
 });
 
 /** La porte des applications simulée : un appareil avec propriétaire, un rôle qui parle ; le corps en octets. */
-function app(o: { owner?: string; admin?: boolean; proprietaire?: string; ecrits?: string[][]; pf?: { lignes: LignePortefeuille[] }; logs?: string[] } = {}) {
+function app(o: { owner?: string; admin?: boolean; proprietaire?: string; ecrits?: string[][]; pf?: { lignes: LignePortefeuille[] }; logs?: string[]; dits?: string[]; reponse?: unknown } = {}) {
   const a = express();
   a.use(express.raw({ type: "*/*" }));
   a.use((req, _res, next) => {
@@ -24,7 +26,9 @@ function app(o: { owner?: string; admin?: boolean; proprietaire?: string; ecrits
     log: (l) => { o.logs?.push(l); },
     serie: async (nom, p) => serie(nom, p),
     chercher: async (q) => [{ valeur: "AI.PA", nom: q, place: "Paris", type: "action" }],
-    actus: async () => [{ titre: "T", source: "S", quand: null, lien: "https://x.fr" }],
+    actus: async () => [{ titre: "T", source: "S", quand: null, lien: "https://x.fr", extrait: "secret" }, { titre: "U", source: "S", quand: new Date(0).toISOString(), lien: "https://y.fr" }],
+    marches: async () => Array.from({ length: 12 }, (_, i) => ({ titre: `M${i}`, source: "AFP", quand: null, jour: "2026-12-31", lien: `https://m.fr/${i}` })),
+    ...(o.dits ? { explique: new ExpliqueBourse({ oneShot: () => async (_s, u) => { o.dits!.push(u); return JSON.stringify(o.reponse); }, log: () => {}, lireTexte: async () => "Le luxe baisse." }) } : {}),
     ...(o.pf ? { portefeuille: { lire: () => o.pf!.lignes, ecrire: (l: LignePortefeuille[]) => { o.pf!.lignes = l; } } } : {}),
     ...(o.ecrits ? { ecrireFavoris: (v: string[]) => { o.ecrits!.push(v); } } : {}),
   }, "app");
@@ -54,6 +58,39 @@ describe("bourse de l'application", () => {
     expect((await appel(app(), "/bourse/serie?nom=CAC%2040&periode=siecle")).status).toBe(400);
     expect((await appel(app(), "/bourse/chercher?q=air")).body.resultats[0].valeur).toBe("AI.PA");
     expect((await appel(app(), "/bourse/actus?nom=CAC%2040")).body.actus[0].lien).toBe("https://x.fr");
+  });
+  it("les titres des marchés : huit au plus ; sans modèle, les titres seuls", async () => {
+    const m = await appel(app(), "/bourse/marches");
+    expect(m.body.actus).toHaveLength(8);
+    expect(m.body.actus[0]).toEqual({ titre: "M0", source: "AFP", quand: null, jour: "2026-12-31", lien: "https://m.fr/0" });
+    expect((await appel(app(), "/bourse/explique")).body).toEqual({ ok: true, explication: null, mots: {} });
+  });
+  it("une valeur : les repères numérotés d'abord, l'extrait ne sort pas ; une longue période n'est pas expliquée", async () => {
+    const dits: string[] = [];
+    const a = app({ dits, reponse: { texte: "Le luxe baisse.", reperes: [1], articles: [1] } });
+    const r = await appel(a, "/bourse/explique?nom=CAC%2040&periode=semaine");
+    expect(r.body.explication.texte).toBe("Le luxe baisse.");
+    expect(r.body.actus).toEqual([{ n: 1, titre: "U", source: "S", quand: "1970-01-01T00:00:00.000Z", lien: "https://y.fr" }, { titre: "T", source: "S", quand: null, lien: "https://x.fr" }]);
+    expect((await appel(a, "/bourse/explique?nom=CAC%2040&periode=5ans")).body.explication).toBeNull();
+    expect((await appel(a, "/bourse/explique?nom=CAC%2040")).status).toBe(400);
+    expect(dits).toHaveLength(1);
+  });
+  it("le modèle ne reçoit jamais les parts ni les montants", async () => {
+    process.env.BOURSE_VALEURS = "CAC 40";
+    const dits: string[] = [];
+    const a = app({ admin: true, dits, pf: { lignes: [{ valeur: "CAC 40", parts: 4217, prixUnitaire: 98765 }] as LignePortefeuille[] }, reponse: { marches: "x", essentiel: "Le luxe baisse.", articles: [] } });
+    await appel(a, "/bourse/portefeuille");
+    await appel(a, "/bourse/explique");
+    autoriser("https://z.fr/a");
+    expect((await appel(a, "/bourse/article?lien=https%3A%2F%2Fz.fr%2Fa")).body.essentiel).toBe("Le luxe baisse.");
+    expect(dits).toHaveLength(2);
+    expect(dits.join()).not.toMatch(/4\s?217|98\s?765/);
+  });
+  it("un article : seulement une adresse rendue par Igor, ou la forme d'un article de Boursorama", async () => {
+    viderAutorisations();
+    const a = app({ dits: [], reponse: { essentiel: "Le luxe baisse." } });
+    for (const l of ["https://z.fr/b", "http://www.boursorama.com/bourse/actualites/x", "https://www.boursorama.com/mon-compte", "https://www.boursorama.com.ailleurs.example/bourse/actualites/a-" + "a".repeat(32)]) expect((await appel(a, `/bourse/article?lien=${encodeURIComponent(l)}`)).status).toBe(404);
+    expect((await appel(a, `/bourse/article?lien=${encodeURIComponent("https://www.boursorama.com/bourse/actualites/un-titre-" + "a".repeat(32))}`)).status).toBe(200);
   });
   it("un appareil sans propriétaire ne lit rien", async () => {
     const a = express();
