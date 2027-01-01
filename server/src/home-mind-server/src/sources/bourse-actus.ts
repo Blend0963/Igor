@@ -143,9 +143,12 @@ const PAGES: Readonly<Record<string, string>> = { "BTC-EUR": "devises", "BTC-USD
 
 const pages = new Map<string, { t: number; essai: number; l: Nouvelle[] }>();
 const enCours = new Map<string, Promise<Nouvelle[]>>();
+/** Les pages qui viennent d'échouer : pas relues avant une minute, même sans liste connue. */
+const echecs = new Map<string, number>();
 export function viderCacheActus(): void {
   pages.clear();
   enCours.clear();
+  echecs.clear();
 }
 const lireParDefaut: Lire = (url) => lireSur(url, { genre: "html", delaiMs: DELAI_LECTURE_MS });
 
@@ -156,6 +159,8 @@ async function page(chemin: string, lit: (html: string, now: number) => Nouvelle
   if (hit && (now - hit.t < GARDE_MS || now - hit.essai < REESSAI_MS)) return hit.l;
   const deja = enCours.get(chemin);
   if (deja) return deja;
+  const rate = echecs.get(chemin);
+  if (rate !== undefined && now - rate < REESSAI_MS) throw new Error("page illisible il y a un instant");
   const lecture = (async () => {
     try {
       const r = await (d.lirePage ?? lireParDefaut)(SITE + chemin);
@@ -163,6 +168,7 @@ async function page(chemin: string, lit: (html: string, now: number) => Nouvelle
       // Un code inconnu est renvoyé vers la page générale : ses titres ne sont pas ceux de la valeur.
       const l = new URL(r.url).pathname === chemin ? lit(r.corps.toString("utf8"), now) : [];
       if (pages.size > 100) pages.clear();
+      echecs.delete(chemin);
       pages.set(chemin, { t: now, essai: now, l });
       return l;
     } catch (e) {
@@ -171,6 +177,8 @@ async function page(chemin: string, lit: (html: string, now: number) => Nouvelle
         hit.essai = now;
         return hit.l;
       }
+      if (echecs.size > 100) echecs.clear();
+      echecs.set(chemin, now);
       throw e;
     }
   })().finally(() => { enCours.delete(chemin); });
@@ -178,8 +186,10 @@ async function page(chemin: string, lit: (html: string, now: number) => Nouvelle
   return lecture;
 }
 
+/** Les premières seulement peuvent être montrées ou lues : les liens des actualités et de la recherche gardent leur place. */
+const LISIBLES_MAX = 15;
 const rendre = (l: Nouvelle[], now: number): Nouvelle[] => {
-  for (const n of l) autoriser(n.lien, now);
+  for (const n of l.slice(0, LISIBLES_MAX)) autoriser(n.lien, now);
   return l;
 };
 

@@ -51,7 +51,11 @@ Réponse en JSON seul : {"essentiel": "2 à 4 phrases courtes, l'essentiel de l'
 const net = (v: unknown, n: number): string => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069<>*`]/g, " ").replace(/\s+/g, " ").trim().slice(0, n) : "");
 const sansDelim = (t: string): string => t.replace(/<<<|>>>/g, " ").replace(/ARTICLES/g, "articles");
 
-const CONSEIL = /\b(achetez|vendez|investissez|(re)?positionnez|renforcez|all[ée]gez|profitez[- ]en|opportunit[ée] d'achat|bon moment pour|(vous|il) (devriez|faudrait|pourriez|faut)\b.{0,40}\b(acheter|vendre|investir|renforcer|all[ée]ger|conserver)|(je|nous) (vous )?(conseill|recommand|sugg[èe]r)\w*)/i;
+const CONSEIL = /(?<![a-zà-ÿ])(achetez|vendez|conservez|[ée]vitez|gardez|misez|pariez|investissez|mieux vaut|vaut mieux|pensez à|on (conseill|recommand)\w*|(il est|c'est|voici) (le )?(bon )?(temps|moment|conseill[ée]|recommand[ée]|pr[ée]f[ée]rable) (de |d'|pour )|(est|sont|restent?|actions?|titres?|valeurs?|^)\s?à (acheter|vendre|[ée]viter|conserver|renforcer|all[ée]ger)|(re)?positionnez|renforcez|all[ée]gez|profitez[- ]en|opportunit[ée] d'achat|bon moment pour|(vous|il) (devriez|faudrait|pourriez|faut)\b.{0,40}\b(acheter|vendre|investir|renforcer|all[ée]ger|conserver)|(je|nous) (vous )?(conseill|recommand|sugg[èe]r)\w*)/i;
+/** Un mot posé à côté d'une valeur : trop court pour dire de qui vient l'avis. */
+const CONSEIL_MOT = /achet|achat|\bvend(re|ez)|vente conseill|conserv|renforc|all[ée]g/i;
+/** Une adresse ou un numéro : un article ne fait pas passer le sien pour une réponse d'Igor. */
+const RENVOI = /https?:|www\.|@|[a-z0-9-]+\.(com|fr|net|org|io|eu|info|biz|co|xyz|app|me)(?![a-z])|\b0\d(?:[ .]?\d{2}){4}\b/i;
 const TUTOIE = /(^|[\s'’(])(tu|toi|(?<!\b(?:le|un|du|au|ce|son) )ton|tes|t['’](as|es|en|y))(?=[\s,.!?;:)]|$)/i;
 const NOMBRES = /\d+(?:[\s\u00a0\u202f.]\d{3})*(?:[.,]\d+)?/g;
 const chiffre = (n: string): string => String(Number(n.replace(/[\s\u00a0\u202f]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")));
@@ -60,7 +64,7 @@ const nombresDe = (t: string): Set<string> => new Set([...t.matchAll(NOMBRES)].m
 /** Les phrases que l'on garde : ni conseil, ni tutoiement, ni nombre que les données ne portent pas. */
 export function relire(texte: string, donnees: string, max: number): string {
   const connus = nombresDe(donnees);
-  const gardees = texte.split(/(?<=[.!?])\s+(?=[A-ZÀ-Ý«\d])/).filter((p) => !CONSEIL.test(p) && !TUTOIE.test(p) && [...nombresDe(p)].every((n) => connus.has(n)));
+  const gardees = texte.replace(/[’ʼ]/g, "'").split(/(?<=[.!?])\s+(?=[A-ZÀ-Ý«\d])/).filter((p) => !CONSEIL.test(p) && !RENVOI.test(p) && !TUTOIE.test(p) && [...nombresDe(p)].every((n) => connus.has(n)));
   let out = "";
   for (const p of gardees) {
     if (out.length + p.length + 1 > max) break;
@@ -147,10 +151,10 @@ export class ExpliqueBourse {
   }
 
   /** Les marchés du moment, et un mot par valeur suivie. */
-  async marches(nouvelles: Nouvelle[], valeurs: ValeurSuivie[]): Promise<ExpliqueMarches | undefined> {
+  async marches(nouvelles: Nouvelle[], valeurs: ValeurSuivie[], favoris?: string[]): Promise<ExpliqueMarches | undefined> {
     if (!nouvelles.length) return undefined;
     const suivies = valeurs.slice(0, 8);
-    return this.garde(`marches|${suivies.map((v) => v.nom).join("|")}`, GARDE_MS, async () => {
+    return this.garde(`marches|${(favoris ?? suivies.map((v) => v.nom)).join("|")}`, GARDE_MS, async () => {
       // Les dépêches qui font le point sur une séance sont lues en entier ; les autres, par leur titre.
       const general = (n: Nouvelle) => /wall street|bourse|europe|march[ée]s|cac 40|indices/i.test(n.titre);
       const tete = nouvelles.slice(0, 12);
@@ -169,7 +173,7 @@ export class ExpliqueBourse {
       const dits = o.mots && typeof o.mots === "object" ? o.mots as Record<string, unknown> : {};
       for (const v of suivies) {
         const m = relire(net(Object.hasOwn(dits, v.nom) ? dits[v.nom] : "", 90), donnees, 70).replace(/[.\s]+$/, "");
-        if (m) mots[v.nom] = m;
+        if (m && !CONSEIL_MOT.test(m)) mots[v.nom] = m;
       }
       return { explication: this.rendue(texte, cites(o.articles, tous, 12)), mots };
     });
@@ -190,8 +194,10 @@ export class ExpliqueBourse {
     });
   }
 
-  async article(lien: string, noms: string[]): Promise<ExpliqueArticle | undefined> {
-    return this.garde(`article|${lien}|${noms.join("|")}`, GARDE_ARTICLE_MS, async () => {
+  /** [favoris] : la clé de garde ; un cours illisible un instant ne fait pas relire l'article. */
+  async article(adresse: string, noms: string[], favoris: string[] = noms): Promise<ExpliqueArticle | undefined> {
+    const lien = adresse.split("#")[0];
+    return this.garde(`article|${lien}|${favoris.join("|")}`, GARDE_ARTICLE_MS, async () => {
       const texte = await this.d.lireTexte(lien);
       if (!texte) return undefined;
       const articles = `[1] ${sansDelim(net(texte, 6_000))}`;

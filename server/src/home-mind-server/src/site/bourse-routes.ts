@@ -149,7 +149,7 @@ export function mountBourse(router: Router, deps: BourseRoutesDeps, porte: Porte
         const a = await actus(v.symbole);
         return { nom: v.nom, variation: v.variation_pct, titres: "erreur" in a ? [] : a };
       }));
-      const r = await explique?.marches(l, valeurs);
+      const r = await explique?.marches(l, [...valeurs, ...liste.introuvables.map((nom) => ({ nom, variation: null, titres: [] }))], liste.favoris);
       return void res.json({ ok: true, explication: r?.explication ?? null, mots: r?.mots ?? {} });
     }
     const [s, a] = await Promise.all([lire(nom, periode as string).catch(() => ({ erreur: "cours indisponibles" })), actus(nom)]);
@@ -170,8 +170,8 @@ export function mountBourse(router: Router, deps: BourseRoutesDeps, porte: Porte
     // Un article de Boursorama se reconnaît à sa forme : il reste lisible après un redémarrage d'Igor.
     if (ARTICLE_BOURSORAMA.test(lien)) autoriser(lien);
     else if (!estAutorisee(lien)) return erreur(res, 404, "article inconnu");
-    const { valeurs } = await lireListeBourse(lire);
-    const r = await explique?.article(lien, valeurs.map((v) => v.nom));
+    const { valeurs, introuvables, favoris } = await lireListeBourse(lire);
+    const r = await explique?.article(lien, [...valeurs.map((v) => v.nom), ...introuvables], favoris);
     if (!r) return erreur(res, 502, "résumé indisponible");
     res.json({ ok: true, ...r });
   });

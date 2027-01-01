@@ -79,4 +79,13 @@ describe("les nouvelles", () => {
     await expect(nouvellesMarches(d)).rejects.toThrow();
     expect(await nouvellesValeur("AIR.PA", d)).toEqual({ erreur: "actualités indisponibles" });
   });
+  it("une page en panne n'est pas redemandée avant une minute", async () => {
+    let t = NOW + 90 * 24 * 3_600_000, lus = 0;
+    const d = { maintenant: () => t, yahoo: yahooVide, lirePage: async () => { lus++; return { ok: false as const, raison: "delai" as const }; } };
+    for (let i = 0; i < 3; i++) await expect(nouvellesMarches(d)).rejects.toThrow();
+    expect(lus).toBe(1);
+    t += 61_000;
+    await expect(nouvellesMarches(d)).rejects.toThrow();
+    expect(lus).toBe(2);
+  });
 });
