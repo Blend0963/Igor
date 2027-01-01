@@ -16,5 +16,6 @@ from . import boucles  # noqa: F401 — créer un parcours (croquis 212)
 from . import sport  # noqa: F401 — Igor Sport : pistes, sommets, logos des marques (croquis 148)
 from . import sport_tuiles  # noqa: F401 — les tuiles d'Igor Sport fabriquées chaque nuit (croquis 156)
 from . import le_long  # noqa: F401 — le long du trajet et l'état d'Overpass (croquis 157)
+from . import alertes  # noqa: F401 — les alertes et les aires le long du trajet (croquis 247)
 from . import relief  # noqa: F401 — le relief de la page Sport du mur (croquis 193)
 from . import dessin  # noqa: F401 — le dessin d'un quartier pour la fenêtre du PC

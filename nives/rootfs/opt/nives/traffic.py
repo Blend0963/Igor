@@ -60,9 +60,14 @@ def bbox(lat: float, lon: float, radius_km: float) -> tuple[float, float, float,
 
 
 def incidents_params(key: str, lat: float, lon: float, radius_km: float) -> dict[str, str]:
+    return incidents_box_params(key, bbox(lat, lon, radius_km))
+
+
+def incidents_box_params(key: str, box: tuple[float, float, float, float]) -> dict[str, str]:
+    """The same, for a box (west, south, east, north): a stretch of the route."""
     return {
         "key": key,
-        "bbox": ",".join(str(v) for v in bbox(lat, lon, radius_km)),
+        "bbox": ",".join(str(v) for v in box),
         "fields": FIELDS,
         "language": "fr-FR",
         "timeValidityFilter": "present",
@@ -85,8 +90,9 @@ def _line(geometry: Any) -> list[list[float]]:
     return []
 
 
-def parse_incidents(body: Any) -> list[dict[str, Any]]:
-    """TomTom's answer → the card's incidents, the worst first."""
+def parse_incidents(body: Any, limit: int | None = MAX_INCIDENTS) -> list[dict[str, Any]]:
+    """TomTom's answer → the card's incidents, the worst first. `limit` None (the route's alerts, igor-geo): all of
+    them, each with its start time and every event's words."""
     out: list[dict[str, Any]] = []
     items = body.get("incidents") if isinstance(body, dict) else None
     for item in items or []:
@@ -125,11 +131,12 @@ def parse_incidents(body: Any) -> list[dict[str, Any]]:
                 "delay": delay,
                 "magnitude": magnitude,
                 "line": line,
+                **({} if limit is not None else {"start": props.get("startTime"), "details": [str(e) for e in events[:4]] or [label]}),
             }
         )
     order = {"closed": 0, "accident": 1, "danger": 2, "lane": 3, "works": 4, "jam": 5}
     out.sort(key=lambda i: (order.get(i["kind"], 6), -i["magnitude"], -i["delay"]))
-    return out[:MAX_INCIDENTS]
+    return out if limit is None else out[:limit]
 
 
 # ----- a route that knows the traffic: TomTom Routing (same key) -----

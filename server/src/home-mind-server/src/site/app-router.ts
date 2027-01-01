@@ -1054,6 +1054,7 @@ export function createAppRouter(options: AppOptions): Router {
     res.write(": ouvert\n\n");
     // What waits is written and the live feed taken in the same turn: nothing slips between them.
     const messages = options.messages;
+    guidage?.annonce(d.id, req.headers["x-igor-route"]);
     const send = (o: { event: string; data: unknown }) => res.write(`event: ${o.event}\ndata: ${JSON.stringify(o.data)}\n\n`);
     if (messages) messages.pending(d.id).forEach(send);
     const unsubscribe = messages ? messages.subscribe(d.id, send) : () => {};

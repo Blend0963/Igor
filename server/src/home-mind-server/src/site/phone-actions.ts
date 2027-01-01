@@ -149,6 +149,9 @@ const ACTIONS_ = {
     ]),
     resultat: nothing,
   },
+  /** Croquis 247 : passer par l'autre route, autour de l'alerte `id` que la trame a donnée. Le téléphone calcule. */
+  // `garder` : « Continuer », la route reste malgré cette alerte.
+  trajet_contourner: { capacite: "telecommande", arguments: z.object({ id: z.string().regex(/^[a-z0-9]{1,24}$/), garder: z.literal(true).optional() }).strict(), resultat: nothing },
   // Les messages lus par l'autoradio (site/phone-messages.ts) : y répondre par la réponse rapide du téléphone,
   // ou les marquer lus. Le téléphone retrouve la notification par l'id ; `introuvable`, `pas_de_reponse`, `refuse`.
   message_repondre: {
@@ -191,10 +194,10 @@ export const ACTION_NAMES = Object.keys(ACTIONS_) as ActionName[];
 /** What the head unit may ask the owner's phone (POST /site/app/telecommande). */
 export const REMOTE_ACTIONS = [
   "contacts_chercher", "appeler", "appel_repondre", "appel_raccrocher", "appel_en_cours", "medias", "medias_etat", "appels_journal",
-  "trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter", "trajet_carte", "trajet_ouvrir", "trajet_etapes", "message_repondre", "message_lu",
+  "trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter", "trajet_carte", "trajet_ouvrir", "trajet_etapes", "trajet_contourner", "message_repondre", "message_lu",
 ] as const satisfies readonly ActionName[];
 /** Celles qui disent où va la personne : seulement au téléphone du MÊME propriétaire que l'autoradio. */
-export const TRAJET_ACTIONS = ["trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter", "trajet_carte", "trajet_ouvrir", "trajet_etapes"] as const satisfies readonly ActionName[];
+export const TRAJET_ACTIONS = ["trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter", "trajet_carte", "trajet_ouvrir", "trajet_etapes", "trajet_contourner"] as const satisfies readonly ActionName[];
 /** Les messages de la personne (y répondre, les marquer lus) : de même, au téléphone du MÊME propriétaire seulement. */
 export const MESSAGE_ACTIONS = ["message_repondre", "message_lu"] as const satisfies readonly ActionName[];
 /** Tout ce qui ne va qu'au téléphone du même propriétaire que l'autoradio. */

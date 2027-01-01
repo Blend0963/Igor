@@ -253,7 +253,7 @@ function statut(owner: string, d: VoitureDeps): unknown {
     if (t.reste.bouchonsMin) out.jam_delay_min = t.reste.bouchonsMin;
     if (t.reste.etape) out.next_stop = { name: t.reste.etape.nom, arrival: heure(t.reste.etape.arrivee) };
   }
-  const QUOI: Record<string, string> = { p: "toll", j: "jam", f: "fuel", w: "weather", e: "stop", c: "town" };
+  const QUOI: Record<string, string> = { p: "toll", j: "jam", f: "fuel", w: "weather", e: "stop", c: "town", i: "road_alert", a: "service_area" };
   const devant = (t?.devant ?? []).filter((p) => p.m >= 0 && QUOI[p.t]).slice(0, 6);
   if (devant.length) out.ahead = devant.map((p) => ({ what: QUOI[p.t], name: p.nom, km: rond(p.m / 1000, 0.1), ...(p.prix !== undefined ? { price: p.prix } : {}) }));
   return out;

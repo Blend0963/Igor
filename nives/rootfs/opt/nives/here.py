@@ -656,8 +656,8 @@ _KINDS = {
 }
 
 
-def parse_incidents(body: Any) -> list[dict[str, Any]]:
-    """HERE's incidents → the card's (the same fields as TomTom's), the worst first."""
+def parse_incidents(body: Any, limit: int | None = 150) -> list[dict[str, Any]]:
+    """HERE's incidents → the card's (the same fields as TomTom's), the worst first. `limit` None: all, with their start."""
     out: list[dict[str, Any]] = []
     for r in (body.get("results") if isinstance(body, dict) else None) or []:
         if not isinstance(r, dict):
@@ -681,10 +681,11 @@ def parse_incidents(body: Any) -> list[dict[str, Any]]:
         crit = {"critical": 4, "major": 3, "minor": 2, "low": 1}.get(str(det.get("criticality") or ""), 0)
         text = str(((det.get("description") or {}).get("value")) or ((det.get("summary") or {}).get("value")) or label)
         out.append({"id": str(det.get("id") or len(out)), "kind": kind, "label": label, "closed": kind == "closed",
-                    "text": text[:120], "from": "", "to": "", "roads": [], "delay": 0, "magnitude": crit, "line": line})
+                    "text": text[:120], "from": "", "to": "", "roads": [], "delay": 0, "magnitude": crit, "line": line,
+                    **({} if limit is not None else {"start": det.get("startTime"), "details": [text]})})
     order = {"closed": 0, "accident": 1, "danger": 2, "lane": 3, "works": 4, "jam": 5}
     out.sort(key=lambda i: (order.get(i["kind"], 6), -i["magnitude"]))
-    return out[:150]
+    return out if limit is None else out[:limit]
 
 
 # ----- places: car parks around a point, an address -----

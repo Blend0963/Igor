@@ -94,7 +94,7 @@ export function appGuidageRoutes(router: Router, options: AppGuidageOptions): vo
       return;
     }
     const publie = options.guidage.publier(device.id, options.bodyOf(req));
-    if (publie.etat === "ok") res.json({ ok: true, recu: publie.recu });
+    if (publie.etat === "ok") res.json({ ok: true, recu: publie.recu, ...(publie.alertes ? { alertes: publie.alertes } : {}) });
     else res.status(STATUS[publie.etat]).json({ error: publie.etat });
   });
 }

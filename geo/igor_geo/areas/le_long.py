@@ -126,7 +126,20 @@ async def _overpass(geo, ligne: list, genres: list[str], q: str | None, deadline
     hit = st["cache"].get(ck)
     if hit and time.monotonic() - hit[0] < CACHE_S:
         return hit[1]
-    requete = L.requete(genres, ligne, q)
+    got = await overpass_json(geo, L.requete(genres, ligne, q), deadline)
+    if got is None:
+        return None
+    lieux, aires = await asyncio.to_thread(L.lire, got[0], genres, q)
+    out = (lieux, aires, got[1])
+    if len(st["cache"]) >= CACHE_MAX:
+        st["cache"].pop(next(iter(st["cache"])))
+    st["cache"][ck] = (time.monotonic(), out)
+    return out
+
+
+async def overpass_json(geo, requete: str, deadline: float) -> tuple[dict, str] | None:
+    """(la réponse, `maison` ou `miroir`) du premier Overpass qui répond, la maison d'abord ; None si aucun."""
+    st = _state(geo)
     loop = asyncio.get_running_loop()
     async with st["sem"]:
         for url in relais.overpass_ordre(st):
@@ -141,12 +154,7 @@ async def _overpass(geo, ligne: list, genres: list[str], q: str | None, deadline
                     data = await asyncio.to_thread(json.loads, body)
                     remark = str(data.get("remark") or "") if isinstance(data, dict) else "?"
                     if isinstance(data, dict) and not any(w in remark for w in ("runtime error", "timed out", "out of memory")):
-                        lieux, aires = await asyncio.to_thread(L.lire, data, genres, q)
-                        got = (lieux, aires, "maison" if maison else "miroir")
-                        if len(st["cache"]) >= CACHE_MAX:
-                            st["cache"].pop(next(iter(st["cache"])))
-                        st["cache"][ck] = (time.monotonic(), got)
-                        return got
+                        return data, "maison" if maison else "miroir"
                 geo.diag("le_long", False, f"Overpass {url.split('/')[2]} a répondu {status}")
             except NET_ERRORS as err:
                 geo.diag("le_long", False, f"Overpass {url.split('/')[2]} injoignable ({type(err).__name__})")

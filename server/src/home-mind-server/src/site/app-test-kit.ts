@@ -12,7 +12,7 @@ import { Bureau, type BureauOptions } from "./app-bureau.js";
 
 export const HOST = "igor.example";
 
-export type Send = ((method: string, path: string, body?: unknown, type?: string, signal?: AbortSignal) => Promise<Response>) & { id: string };
+export type Send = ((method: string, path: string, body?: unknown, type?: string, signal?: AbortSignal, entetes?: Record<string, string>) => Promise<Response>) & { id: string };
 
 export interface Bench {
   origin: string;
@@ -55,7 +55,7 @@ export async function bench(roles: readonly Role[], options: Partial<AppOptions>
       if (!claimed.ok) throw new Error("claim");
       registry.confirm(claimed.deviceId, owner ?? undefined);
       // A Buffer is sent as is (a recording), with its type; anything else as JSON.
-      const send = (method: string, path: string, body?: unknown, type?: string, signal?: AbortSignal) => {
+      const send = (method: string, path: string, body?: unknown, type?: string, signal?: AbortSignal, entetes: Record<string, string> = {}) => {
         const raw = Buffer.isBuffer(body);
         const text: string | Buffer = body === undefined ? "" : raw ? (body as Buffer) : JSON.stringify(body);
         const time = now(), nonce = randomBytes(12).toString("hex");
@@ -64,7 +64,7 @@ export async function bench(roles: readonly Role[], options: Partial<AppOptions>
         return fetch(origin + url, {
           method,
           signal,
-          headers: { "x-igor-device": claimed.deviceId, "x-igor-time": String(time), "x-igor-nonce": nonce, "x-igor-signature": signature, ...(body === undefined ? {} : { "content-type": type ?? "application/json" }) },
+          headers: { "x-igor-device": claimed.deviceId, "x-igor-time": String(time), "x-igor-nonce": nonce, "x-igor-signature": signature, ...(body === undefined ? {} : { "content-type": type ?? "application/json" }), ...entetes },
           body: body === undefined ? undefined : (text as unknown as string),
         });
       };
