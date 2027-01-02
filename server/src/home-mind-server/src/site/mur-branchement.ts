@@ -13,6 +13,7 @@
  * porte signée /site/app selon ce même rôle (comme tout appareil) ; c'est la clé, gardée en 0600 par
  * le compte de l'agent, qui la protège, pas ce montage.
  */
+import type { PieceAjout } from "./disposition-routes.js";
 import { brancherFavoris } from "./mur/favoris-transports.js";
 import path from "node:path";
 import { Router, type Express, type Request, type Response, type NextFunction } from "express";
@@ -109,6 +110,8 @@ const TRANSITIONS_MS = 30_000;
 export interface BranchementMur {
   /** Ce qui se pose sur la maquette (« Placer », croquis 208), parmi ce que l'appareil qui demande peut lire. */
   placables: (lisible: (id: string) => boolean) => Promise<Placable[]>;
+  /** Ce qui peut s'ajouter à la page Maison du téléphone ou de la tablette, par pièce (site/disposition-routes.ts). */
+  piecesMaison: (lisible: (id: string) => boolean) => Promise<PieceAjout[]>;
   /** Les choix de la personne pour l'onglet Maison (masques, noms) : la fenêtre « Maison » du PC montre les mêmes. */
   perso: () => PersoMaison;
   /** Le modèle de la page Machines, partagé avec la page « Homelab » du PC (site/app-bureau-homelab.ts). */
@@ -480,6 +483,13 @@ export function brancherMur(o: {
       ? seulementPlacables(vueMaison(await ecrans.etats(), ecrans.pieces(), lisible, ecrans.registre?.(), { perso: persoMaison.lire(), modifier: false }).pieces.flatMap((x) => x.appareils))
           .map(({ entite, nom, domaine }) => ({ entite, nom, domaine }))
       : []),
+    piecesMaison: async (lisible) => {
+      if (!ecrans) return [];
+      const pieces = ecrans.pieces(), vraies = new Set(pieces.map((p) => p.nom.slice(0, 40)));
+      // `modifier` : ce qui est masqué au mur aussi, pour pouvoir le retrouver ici.
+      return vueMaison(await ecrans.etats(), pieces, lisible, ecrans.registre?.(), { perso: persoMaison.lire(), modifier: true }).pieces
+        .map((p) => ({ nom: p.nom, vraie: vraies.has(p.nom), appareils: p.appareils.map((a) => ({ entite: a.entite, nom: a.nom, ...(a.masque ? { discret: true } : {}) })) }));
+    },
     voix: (question, reponse, composition) => {
       if (!roleMur || etatCle(o.readState) !== "on") return;
       const mur = appareilDuMur(o.devices.list(), roleMur.name);
