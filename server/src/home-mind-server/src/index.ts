@@ -589,7 +589,12 @@ if (siteRolesFile && siteProxies.length) {
     };
     // Sans les boutons « ↗ » vers les pages de Home Assistant (site/ha-pages-filter.ts) : le site et l'application n'y mènent pas.
     const { filterHaPages } = await import("./site/ha-pages-filter.js");
-    const dashboards = filterHaPages(liveDashboards(siteAsk, dashboardFiles));
+    // Les dispositions sont tenues par Igor (site/dispositions.ts) : reprises de Home Assistant une fois, puis plus jamais lues là-bas.
+    const tableauxHa = liveDashboards(siteAsk, dashboardFiles);
+    const dispositions = dataDir
+      ? new (await import("./site/dispositions.js")).Dispositions({ fichier: path.join(dataDir, "dispositions.json"), ask: siteAsk, avant: tableauxHa, secours: dashboardFiles, log: (l) => console.log(l) })
+      : undefined;
+    const dashboards = filterHaPages(dispositions?.lire ?? tableauxHa);
     const themeFile = (process.env.SITE_THEME_FILE ?? "").trim() || "/opt/igor-themes/igor-journal.yaml";
     let siteTheme: (name?: string, dashboard?: string) => string = () => "";
     try {
@@ -629,12 +634,12 @@ if (siteRolesFile && siteProxies.length) {
       (await import("./llm/pc-outils.js")).setPcAccess({ aUnPc: (p) => leBureau.aUnPc(p), etats: (p) => leBureau.etatsDe(p), verrouiller: (p) => leBureau.verrouiller(p) });
       app.use("/api/devices", createDevicesApiRouter({ messages: deviceMessages }));
     }
-    // The editor saves with an account of its own (an administrator of Home Assistant): without its token, it stays off.
+    // The editor saves in Igor's own file (site/dispositions.ts); the writing account only reads the registry below.
     const writeToken = (process.env.SITE_HA_WRITE_TOKEN ?? "").trim();
     const { DashboardWriter } = await import("./site/dashboard-writer.js");
     const siteEditor = {
-      read: async (name: string) => (await siteAsk([{ type: "lovelace/config", url_path: name }]))[0] as import("./site/router.js").Dashboard | undefined,
-      writer: writeToken ? new DashboardWriter({ ask: createHaAsk(config.haUrl, writeToken), dir: dataDir ? path.join(dataDir, "tableaux-versions") : undefined }) : undefined,
+      read: async (name: string) => (dispositions ? dispositions.une(name) : undefined),
+      writer: dispositions ? new DashboardWriter({ ask: dispositions.ecrire, dir: path.join(dataDir!, "tableaux-versions") }) : undefined,
       refresh: () => dashboards.invalidate(),
       inbox: new (await import("./site/inbox.js")).Inbox({ file: dataDir ? path.join(dataDir, "inbox.json") : undefined }),
       // The tray needs the registry (category, hidden): read with the writing account, an administrator; the
@@ -659,11 +664,11 @@ if (siteRolesFile && siteProxies.length) {
           }
         : undefined,
     };
-    console.log(writeToken ? "Site: the editor of dashboards is on" : "Site: the editor of dashboards is off (SITE_HA_WRITE_TOKEN not set)");
+    console.log(dispositions ? "Site: the editor of dashboards is on" : "Site: the editor of dashboards is off (no data directory)");
     const siteHa = createHaGate(config.haUrl, siteToken);
     // The map (igor-geo): the site is its one door, for the browser here and for the devices below.
     // Without its address and secret, both doors answer « carte indisponible ».
-    const { GeoRelay, createGeoSiteRouter, geoConfigFromEnv } = await import("./site/geo-relay.js");
+    const { GeoRelay, geoConfigFromEnv } = await import("./site/geo-relay.js");
     const geoSetup = geoConfigFromEnv(process.env);
     const geoRelay = new GeoRelay(geoSetup.config, { publicHost: (process.env.SITE_PUBLIC_HOST ?? "").trim().toLowerCase() || undefined });
     // L'adresse de la maison pour les deux modèles : le réglage, sinon la rue et la ville de l'épingle (llm/maison-adresse.ts).
@@ -706,8 +711,17 @@ if (siteRolesFile && siteProxies.length) {
       notes: coeur.notes, agenda: coeur.agenda, reconnues: coeur.reconnues, proprietaire: () => coeur.proprietaire(), fuseau: () => coeur.fuseau(),
       log: (line) => console.log(line),
     });
-    app.use("/site/api", createSiteRouter({ coeur: (router) => { coeur.monter(router, "site", { ha: siteHa, arreter }); b2?.monterSite(router); }, roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, ...(bureau ? { bureau } : {}), geo: geoRelay, reglagesMur: { memoire: () => mur?.memoire, proprietaire: () => coeur.proprietaire(), compteur: () => mur?.compteur() }, ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}), ...(lieu ? { lieu } : {}), ...(montre ? { montre } : {}) }));
-    app.use("/site/geo", createGeoSiteRouter({ roles, trustedProxies: siteProxies, relay: geoRelay }));
+    // Dans un navigateur, le site n'est plus que l'administration (site/pages-admin.ts) : tout le reste de /site y répond 404.
+    const cardsDir = (process.env.SITE_CARDS_DIR ?? "").trim() || "/opt/nives/frontend";
+    app.use("/site", (await import("./site/pages-admin.js")).pagesAdmin({ publicDir, cardsDir, version, trustedProxies: siteProxies, partout: process.env.SITE_ADMIN_PARTOUT === "1" }));
+    const { adminRoutes } = await import("./site/admin-routes.js");
+    const { clientPiloteDepuisEnv } = await import("./ia/pilote.js");
+    const administration: import("./site/admin-routes.js").AdminDeps = {
+      version, depuisMs: () => Math.round(Date.now() - process.uptime() * 1000), ha: siteHa, pilote: () => clientPiloteDepuisEnv(), geo: geoRelay,
+      devices, messages: deviceMessages, maj, journal: journalDuCoeur, ...(dispositions ? { dispositionsTenues: () => dispositions.tenues } : {}),
+      tell: (texte) => void ha.notify(config.notifyService, "Igor", texte), log: (line) => console.log(line),
+    };
+    app.use("/site/api", createSiteRouter({ coeur: (router) => { adminRoutes(router, administration); coeur.monter(router, "site", { ha: siteHa, arreter }); b2?.monterSite(router); }, roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, ...(bureau ? { bureau } : {}), geo: geoRelay, reglagesMur: { memoire: () => mur?.memoire, proprietaire: () => coeur.proprietaire(), compteur: () => mur?.compteur() }, ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}), ...(lieu ? { lieu } : {}), ...(montre ? { montre } : {}) }));
     console.log(geoSetup.config ? `Site: the map goes to igor-geo at ${geoSetup.config.url}` : `Site: the map is off (${geoSetup.problem})`);
     // The applications' own door: there only when the site's public name is set, since devices sign it.
     // It is the one path the reverse proxy lets through without the portal (site/app-router.ts).
@@ -849,6 +863,15 @@ if (siteRolesFile && siteProxies.length) {
       // adresse signée éphémère AVANT la porte signée (l'image d'une notification se charge sans signature d'appareil).
       const { AlarmeMaison, PhotosSignees, clicheHa } = await import("./site/maison/alarme.js");
       const photosAlarme = dataDir ? new PhotosSignees({ dossier: path.join(dataDir, "alarme-photos"), base: `https://${sitePublicHost}` }) : undefined;
+      // « Nouveaux dans la maison » : notés toutes les heures, pour que la date soit celle de l'arrivée et non de la visite.
+      const appareilsVus = new (await import("./site/appareils-vus.js")).AppareilsVus({ fichier: dataDir ? path.join(dataDir, "appareils-vus.json") : undefined });
+      const noterVus = () => void (async () => {
+        const { peutSAjouter } = await import("./site/disposition-ecran.js");
+        const pieces = (await mur?.piecesMaison(() => true)) ?? [];
+        appareilsVus.noter(pieces.flatMap((p) => p.appareils.map((a) => a.entite)).filter((id) => peutSAjouter(id, false) && !guarded.entities.has(id)));
+      })().catch(() => undefined);
+      setTimeout(noterVus, 120_000).unref();
+      setInterval(noterVus, 3_600_000).unref();
       const alarmeMaison = photosAlarme
         ? new AlarmeMaison({
             reglage: (cle) => coeur.getSetting(cle), readState: etats.lire, cliche: clicheHa(config.haUrl, siteToken), photos: photosAlarme, fuseau: () => coeur.fuseau(),
@@ -866,6 +889,8 @@ if (siteRolesFile && siteProxies.length) {
         proprietaire: () => coeur.proprietaire(),
         placables: async (lisible) => (await mur?.placables(lisible)) ?? [],
         persoMaison: () => mur?.perso() ?? {},
+        piecesMaison: async (lisible) => (await mur?.piecesMaison(lisible)) ?? [],
+        appareilsVus,
         machines: () => mur?.machines,
         homelab: { dataDir, cleLien: () => haLink.cleDeSignature(), aide: createOneShot(config, "homelab-aide", { principal: true, discret: true }) },
         coeur: (router, bodyOf, lecteurs, reachOf) => { coeur.monter(router, "app", { ha: siteHa, arreter, bodyOf, lecteurs, reachOf }); b2?.monterApp(router); },
@@ -901,37 +926,6 @@ if (siteRolesFile && siteProxies.length) {
       }));
       console.log("Site: the applications' door is open (/site/app)");
     }
-    // « Réglages d'Igor » : une page du site comme « Appareils » (public/site/reglages.html) ; ses données
-    // passent par /site/api/reglages/*, qui vérifie le droit (site/settings-keys.ts).
-    // Les pages du cœur (fils, mémoire, rappels, coûts) : même façon ; leurs données passent par /site/api/*.
-    for (const page of ["reglages", "fils", "memoire", "rappels", "couts", "sante", "agenda", "notes", "pont", "journaux"]) {
-      app.get(`/site/${page}`, (_req, res) => {
-        res.setHeader("Cache-Control", "no-store");
-        res.sendFile(path.join(publicDir, "site", `${page}.html`));
-      });
-    }
-    const cardsDir = (process.env.SITE_CARDS_DIR ?? "").trim() || "/opt/nives/frontend";
-    if (existsSync(cardsDir)) app.use("/site/nives_static", express.static(cardsDir, { setHeaders: (res) => res.setHeader("Cache-Control", "no-cache") }));
-    // Every page of a dashboard is the same page: it reads its address.
-    // Its scripts carry the version and the cards file's date in their address:
-    // an update is a new address, which no cache can hide (site/page.ts).
-    const { SITE_PAGE_CSP, stampPage } = await import("./site/page.js");
-    const { statSync } = await import("node:fs");
-    const cardsFile = path.join(cardsDir, "igor-wall.js");
-    const stamp = `${version}-${existsSync(cardsFile) ? Math.round(statSync(cardsFile).mtimeMs / 1000) : 0}`;
-    const sitePage = stampPage(readFileSync(path.join(publicDir, "site", "mur.html"), "utf8"), stamp);
-    // La page Sport dessine les traces sur la carte (Mapbox) : la politique de la carte, comme les tableaux.
-    app.get("/site/sport", (_req, res) => {
-      res.setHeader("Cache-Control", "no-store");
-      res.setHeader("Content-Security-Policy", SITE_PAGE_CSP);
-      res.sendFile(path.join(publicDir, "site", "sport.html"));
-    });
-    app.get(/^\/site\/t\/igor-[a-z0-9-]+(\/[A-Za-z0-9_-]*)?$/, (_req, res) => {
-      res.setHeader("Cache-Control", "no-store");
-      // The map's own policy (Mapbox, OpenFreeMap, the free routers), in place of the panel's.
-      res.setHeader("Content-Security-Policy", SITE_PAGE_CSP);
-      res.type("html").send(sitePage);
-    });
     console.log(`Site: ${roles.length} role(s), ${(await dashboards()).size} dashboard(s), portal headers believed from ${siteProxies.join(", ")}`);
   } catch (err) {
     // A wrong roles file must never open the door: no gateway at all.

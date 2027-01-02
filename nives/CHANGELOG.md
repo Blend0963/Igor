@@ -1,3 +1,15 @@
+## 0.142.0 — Igor sans les tableaux de Home Assistant, et le site réduit à l'administration
+
+À compléter par la mise à jour de l'application sur le téléphone.
+
+- **La page Maison se modifie dans l'application** : déplacer, retirer, ajouter une commande, l'afficher aussi sur la tablette. Les appareils nouveaux dans la maison sont proposés.
+- **Igor garde lui-même ses dispositions** : au premier démarrage, il reprend vos tableaux « igor-… » de Home Assistant, une seule fois et tels quels. La tablette garde exactement les mêmes droits. **Ne supprimez pas ces tableaux avant** que la page « État » ait cessé d'afficher « Dispositions ».
+- **Changer un tableau dans Home Assistant ne change plus rien dans Igor.**
+- **Le site devient l'administration** : État, Appareils, Clés des services, Réglages, Mises à jour et Journaux. Le reste (tableaux, fils, notes, agenda, santé, carte, Pont…) n'est plus dans le navigateur ; il est dans l'application, au mur et sur le PC.
+- **L'administration s'ouvre depuis la maison ou par le tunnel seulement.**
+- **Une clé de service refusée se voit** sur la page « État », avec l'heure du premier refus.
+- **Home Assistant** reçoit « Igor liaison », qui dit si Igor répond, sa version et le dernier échange, pour le tableau de dépannage.
+
 ## 0.141.1 — Plus de lieux le long du trajet
 
 À compléter par la mise à jour de l'application sur l'autoradio.

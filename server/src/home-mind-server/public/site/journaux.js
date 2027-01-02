@@ -58,7 +58,7 @@
     C.vider(c.chips); C.vider(c.actions); C.vider(c.contenu);
     c.titre.textContent = etat.cat || "Journaux";
     C.chip(c.chips, etat.lignes.length + " ligne" + (etat.lignes.length > 1 ? "s" : ""), "", "text-box-outline");
-    bouton("Relire", "", c.actions, "refresh", charger);
+    bouton("Actualiser", "", c.actions, "refresh", charger);
     bouton("Télécharger", "", c.actions, "download", telecharger).disabled = !etat.lignes.length;
     var liste = el("div", "journal", c.contenu);
     liste.style.fontFamily = "var(--mono, ui-monospace, monospace)";

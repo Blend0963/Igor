@@ -71,6 +71,8 @@ import { ID, NEVER, SECRET_ATTRIBUTES, TARGET_KEYS, type Dashboard, type HaGate 
 import { entitiesShown, favoriteAsked, favoritesShown, viewsOf } from "./shown.js";
 import type { HaEvents } from "./ha-events.js";
 import { editorRoutes, type EditorOptions } from "./editor-routes.js";
+import { dispositionRoutes, type PieceAjout } from "./disposition-routes.js";
+import { AppareilsVus } from "./appareils-vus.js";
 import { catalogue, parsePick, sceneQuestion, SCENE_SYSTEM } from "./scene.js";
 import type { DeviceReach } from "../llm/device-turn.js";
 import type { DeviceMessages } from "./device-messages.js";
@@ -267,6 +269,9 @@ export interface AppOptions {
   proprietaire?: () => string | undefined;
   /** Les appareils de la Maison qui se posent sur la maquette, tels que le mur les nomme, parmi ceux qui sont lisibles. */
   placables?: (lisible: (id: string) => boolean) => Promise<Placable[]>;
+  /** Ce qui peut s'ajouter à la page Maison, par pièce, et quand chaque appareil a été vu la première fois (croquis 249). */
+  piecesMaison?: (lisible: (id: string) => boolean) => Promise<PieceAjout[]>;
+  appareilsVus?: AppareilsVus;
   /** Le modèle de la page Machines du mur : la page « Homelab » du PC (site/app-bureau-homelab.ts). */
   machines?: () => Machines | undefined;
   /** La page « Homelab » : ses fichiers privés, et le modèle sans outil de « Demander à Igor » (site/homelab/aide.ts). */
@@ -1243,6 +1248,18 @@ export function createAppRouter(options: AppOptions): Router {
     // by an administrator, keeps its own (`device:<id>`): it is not that person.
     const personal = appareilPersonnel(role) ? req.device!.owner : undefined;
     forwardTo(options.geo, req, res, "/site/app/geo/", role.geo, `device:${req.device!.id}|${role.name}`, personal);
+  });
+
+  // La page Maison, modifiée depuis le téléphone du propriétaire d'Igor (site/disposition-routes.ts).
+  dispositionRoutes(router, {
+    roles: options.roles, editor: options.editor, pieces: options.piecesMaison, vus: options.appareilsVus ?? new AppareilsVus(),
+    protegees: options.protectedEntities,
+    permis: (req) => {
+      const { role, device } = req as Signed;
+      return role?.admin && appareilPersonnel(role) && estProprietaireDIgor(device?.owner, options.proprietaire?.()) ? role : undefined;
+    },
+    lisible: async (role) => (await reachOf(role)).mayRead,
+    corps: (req) => object(req), qui: (req) => `${(req as Signed).device!.id} (${(req as Signed).role!.name})`, log,
   });
 
   editorRoutes(router, {
