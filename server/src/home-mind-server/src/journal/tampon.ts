@@ -55,6 +55,11 @@ export class TamponJournal {
       .sort((x, y) => x.nom.localeCompare(y.nom));
   }
 
+  /** Les dernières lignes, toutes catégories, de la plus récente à la plus ancienne ; `alertes` : avertissements et erreurs seulement. */
+  recentes(n: number, alertes = false): Ligne[] {
+    return [...this.par.values()].flat().filter((l) => !alertes || l.niveau !== "info").sort((x, y) => y.a - x.a).slice(0, n).map((l) => ({ ...l }));
+  }
+
   lignes(categorie: string): Ligne[] {
     return (this.par.get(categorie) ?? []).map((l) => ({ ...l }));
   }

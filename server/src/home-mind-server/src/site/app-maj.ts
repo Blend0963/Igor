@@ -52,6 +52,8 @@ export interface MajDeps {
   now?: () => number;
   log: (line: string) => void;
   bodyOf: (req: Request) => Record<string, unknown> | undefined;
+  /** L'administration du site (site/admin-routes.ts) : qui demande, à la place d'un appareil signé ; undefined si elle a déjà refusé. */
+  demandeur?: (req: Request, res: Response) => Pick<Device, "id" | "name"> | undefined;
 }
 
 /** Ce que `majDeps` prépare ; le reste (messages, tell, now, log, bodyOf) vient de la porte. */
@@ -135,7 +137,8 @@ export function appMajRoutes(router: Router, deps: MajDeps): void {
   const qui = (req: Request) => `${(req as Signe).device?.id ?? "?"} (${(req as Signe).role?.name ?? "?"})`;
 
   /** L'appareil qui demande, quand son rôle est administrateur ET qu'il est confirmé ; sinon 403, journalisé. */
-  const admin = (req: Request, res: Response): Device | undefined => {
+  const admin = (req: Request, res: Response): Pick<Device, "id" | "name"> | undefined => {
+    if (deps.demandeur) return deps.demandeur(req, res);
     const s = req as Signe;
     if (s.role?.device && s.role.admin === true && s.device && s.device.state === "active" && typeof s.device.owner === "string" && s.device.owner) return s.device;
     log(`[maj] ${qui(req)}: REFUSÉ, les mises à jour sont pour un appareil administrateur confirmé`);
@@ -152,12 +155,12 @@ export function appMajRoutes(router: Router, deps: MajDeps): void {
     }
     return body;
   };
-  const quota = (q: Quota, d: Device, res: Response): boolean => {
+  const quota = (q: Quota, d: Pick<Device, "id">, res: Response): boolean => {
     if (q.prend(d.id, now())) return true;
     non(res, 429, "too soon");
     return false;
   };
-  const nomDe = (d: Device) => cleanText(d.name, 80, false) || "un appareil";
+  const nomDe = (d: Pick<Device, "name">) => cleanText(d.name, 80, false) || "un appareil";
 
   const blocIgor = async (): Promise<IgorVue> => {
     if (!deps.igor) return IGOR_ABSENT;

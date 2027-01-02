@@ -668,7 +668,7 @@ if (siteRolesFile && siteProxies.length) {
     const siteHa = createHaGate(config.haUrl, siteToken);
     // The map (igor-geo): the site is its one door, for the browser here and for the devices below.
     // Without its address and secret, both doors answer « carte indisponible ».
-    const { GeoRelay, createGeoSiteRouter, geoConfigFromEnv } = await import("./site/geo-relay.js");
+    const { GeoRelay, geoConfigFromEnv } = await import("./site/geo-relay.js");
     const geoSetup = geoConfigFromEnv(process.env);
     const geoRelay = new GeoRelay(geoSetup.config, { publicHost: (process.env.SITE_PUBLIC_HOST ?? "").trim().toLowerCase() || undefined });
     // L'adresse de la maison pour les deux modèles : le réglage, sinon la rue et la ville de l'épingle (llm/maison-adresse.ts).
@@ -711,8 +711,17 @@ if (siteRolesFile && siteProxies.length) {
       notes: coeur.notes, agenda: coeur.agenda, reconnues: coeur.reconnues, proprietaire: () => coeur.proprietaire(), fuseau: () => coeur.fuseau(),
       log: (line) => console.log(line),
     });
-    app.use("/site/api", createSiteRouter({ coeur: (router) => { coeur.monter(router, "site", { ha: siteHa, arreter }); b2?.monterSite(router); }, roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, ...(bureau ? { bureau } : {}), geo: geoRelay, reglagesMur: { memoire: () => mur?.memoire, proprietaire: () => coeur.proprietaire(), compteur: () => mur?.compteur() }, ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}), ...(lieu ? { lieu } : {}), ...(montre ? { montre } : {}) }));
-    app.use("/site/geo", createGeoSiteRouter({ roles, trustedProxies: siteProxies, relay: geoRelay }));
+    // Dans un navigateur, le site n'est plus que l'administration (site/pages-admin.ts) : tout le reste de /site y répond 404.
+    const cardsDir = (process.env.SITE_CARDS_DIR ?? "").trim() || "/opt/nives/frontend";
+    app.use("/site", (await import("./site/pages-admin.js")).pagesAdmin({ publicDir, cardsDir, version, trustedProxies: siteProxies, partout: process.env.SITE_ADMIN_PARTOUT === "1" }));
+    const { adminRoutes } = await import("./site/admin-routes.js");
+    const { clientPiloteDepuisEnv } = await import("./ia/pilote.js");
+    const administration: import("./site/admin-routes.js").AdminDeps = {
+      version, depuisMs: () => Math.round(Date.now() - process.uptime() * 1000), ha: siteHa, pilote: () => clientPiloteDepuisEnv(), geo: geoRelay,
+      devices, messages: deviceMessages, maj, journal: journalDuCoeur, ...(dispositions ? { dispositionsTenues: () => dispositions.tenues } : {}),
+      tell: (texte) => void ha.notify(config.notifyService, "Igor", texte), log: (line) => console.log(line),
+    };
+    app.use("/site/api", createSiteRouter({ coeur: (router) => { adminRoutes(router, administration); coeur.monter(router, "site", { ha: siteHa, arreter }); b2?.monterSite(router); }, roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, ...(bureau ? { bureau } : {}), geo: geoRelay, reglagesMur: { memoire: () => mur?.memoire, proprietaire: () => coeur.proprietaire(), compteur: () => mur?.compteur() }, ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}), ...(lieu ? { lieu } : {}), ...(montre ? { montre } : {}) }));
     console.log(geoSetup.config ? `Site: the map goes to igor-geo at ${geoSetup.config.url}` : `Site: the map is off (${geoSetup.problem})`);
     // The applications' own door: there only when the site's public name is set, since devices sign it.
     // It is the one path the reverse proxy lets through without the portal (site/app-router.ts).
@@ -917,37 +926,6 @@ if (siteRolesFile && siteProxies.length) {
       }));
       console.log("Site: the applications' door is open (/site/app)");
     }
-    // « Réglages d'Igor » : une page du site comme « Appareils » (public/site/reglages.html) ; ses données
-    // passent par /site/api/reglages/*, qui vérifie le droit (site/settings-keys.ts).
-    // Les pages du cœur (fils, mémoire, rappels, coûts) : même façon ; leurs données passent par /site/api/*.
-    for (const page of ["reglages", "fils", "memoire", "rappels", "couts", "sante", "agenda", "notes", "pont", "journaux"]) {
-      app.get(`/site/${page}`, (_req, res) => {
-        res.setHeader("Cache-Control", "no-store");
-        res.sendFile(path.join(publicDir, "site", `${page}.html`));
-      });
-    }
-    const cardsDir = (process.env.SITE_CARDS_DIR ?? "").trim() || "/opt/nives/frontend";
-    if (existsSync(cardsDir)) app.use("/site/nives_static", express.static(cardsDir, { setHeaders: (res) => res.setHeader("Cache-Control", "no-cache") }));
-    // Every page of a dashboard is the same page: it reads its address.
-    // Its scripts carry the version and the cards file's date in their address:
-    // an update is a new address, which no cache can hide (site/page.ts).
-    const { SITE_PAGE_CSP, stampPage } = await import("./site/page.js");
-    const { statSync } = await import("node:fs");
-    const cardsFile = path.join(cardsDir, "igor-wall.js");
-    const stamp = `${version}-${existsSync(cardsFile) ? Math.round(statSync(cardsFile).mtimeMs / 1000) : 0}`;
-    const sitePage = stampPage(readFileSync(path.join(publicDir, "site", "mur.html"), "utf8"), stamp);
-    // La page Sport dessine les traces sur la carte (Mapbox) : la politique de la carte, comme les tableaux.
-    app.get("/site/sport", (_req, res) => {
-      res.setHeader("Cache-Control", "no-store");
-      res.setHeader("Content-Security-Policy", SITE_PAGE_CSP);
-      res.sendFile(path.join(publicDir, "site", "sport.html"));
-    });
-    app.get(/^\/site\/t\/igor-[a-z0-9-]+(\/[A-Za-z0-9_-]*)?$/, (_req, res) => {
-      res.setHeader("Cache-Control", "no-store");
-      // The map's own policy (Mapbox, OpenFreeMap, the free routers), in place of the panel's.
-      res.setHeader("Content-Security-Policy", SITE_PAGE_CSP);
-      res.type("html").send(sitePage);
-    });
     console.log(`Site: ${roles.length} role(s), ${(await dashboards()).size} dashboard(s), portal headers believed from ${siteProxies.join(", ")}`);
   } catch (err) {
     // A wrong roles file must never open the door: no gateway at all.
