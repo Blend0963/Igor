@@ -26,6 +26,19 @@ const SECRET_EXACT = new Set(["code", "pin", "passcode"]);
 // « disarm_code », « alarm_pin »: a key that ends this way holds a code, whatever comes before.
 const isSecretKey = (key: string) => SECRET_KEY.test(key) || SECRET_EXACT.has(key.toLowerCase()) || /(^|_)(code|pin|passcode)$/i.test(key);
 const MASK_TEXT = "«masqué»";
+/** Le texte mis à la place d'une valeur secrète (jamais accepté dans ce qu'Igor écrit). */
+export const MASQUE = MASK_TEXT;
+
+/**
+ * Une configuration lue en JSON (automatisation, script, scène) sans ses valeurs secrètes : toute valeur simple dont
+ * la clé ressemble à un secret (mot de passe, jeton, code, webhook_id…) est remplacée par le masque.
+ */
+export function masquerObjet(v: unknown, fond = 0): unknown {
+  if (fond > 20 || v === null || typeof v !== "object") return v;
+  if (Array.isArray(v)) return v.map((x) => masquerObjet(x, fond + 1));
+  return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) =>
+    [k, isSecretKey(k) && (typeof x === "string" || typeof x === "number") && !/^\s*!secret\b/.test(String(x)) && String(x) !== "" ? MASK_TEXT : masquerObjet(x, fond + 1)]));
+}
 
 /**
  * Masks secret values, keeping one output line per input line (restoreMasked

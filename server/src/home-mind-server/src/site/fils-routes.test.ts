@@ -107,6 +107,8 @@ async function bench(): Promise<Bench> {
     if (!role) return void res.status(403).json({ error: "no role" });
     req.who = { user, groups: [] };
     req.role = role;
+    // Le mur, clé présente : site/mur/onglets.ts pose `deMur` sur la demande du propriétaire.
+    if (req.headers["x-test-mur"] === "1") (req as Request & { deMur?: boolean }).deMur = true;
     next();
   });
   // Le propriétaire d'Igor (réglage `proprietaire`) : sam.
@@ -669,5 +671,27 @@ describe("C7 : un fil « Mémoire partagée » voit les derniers échanges d'Ass
     const seul = await create("alex");
     await events(await as("alex", "POST", `/fils/${seul}/message`, { texte: "Et la cuisine ?" }));
     expect(b.llm.asked.at(-1)!.situation).toBeUndefined();
+  });
+});
+
+describe("les fils sur le mur, clé présente (relecture de sécurité)", () => {
+  const MUR = { "x-test-mur": "1" };
+  it("un tour d'appareil borné au rôle du mur : ni Igor Code, ni santé, ni notes", async () => {
+    // Même personne, même fil : du site le tour est entier, du mur il est borné.
+    const id = await create("alex", {});
+    await (await as("alex", "POST", `/fils/${id}/message`, { texte: "du site" })).text();
+    await (await as("alex", "POST", `/fils/${id}/message`, { texte: "du mur" }, MUR)).text();
+    const [site, mur] = b.llm.asked;
+    expect(site.fromDevice).toBeUndefined();
+    expect(mur.fromDevice).toBeDefined();
+    expect(mur.codeMode).toBe(false);
+    expect(mur.santePour).toBeUndefined();
+    expect(mur.notesPour).toBeUndefined();
+  });
+  it("Igor Code ne s'ouvre ni ne se poursuit depuis le mur", async () => {
+    expect((await as("alex", "POST", "/fils", { mode: "code" }, MUR)).status).toBe(403);
+    const id = await create("alex", { mode: "code" });
+    expect((await as("alex", "POST", `/fils/${id}/message`, { texte: "ls" }, MUR)).status).toBe(403);
+    expect(b.llm.asked).toHaveLength(0);
   });
 });

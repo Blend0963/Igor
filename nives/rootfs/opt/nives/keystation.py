@@ -10,6 +10,10 @@ integration: no MQTT, no broker in between.
   The secret is typed in Igor's options; it is never sent, shown or logged.
 - `seq` only ever grows: a message caught on the wire and sent again is
   refused. The last number seen is kept across restarts.
+- `ts` (optional at first: the station's clock, in seconds) is signed with the
+  rest. A message more than MAX_AGE seconds old or ahead is refused: one held
+  back on the network cannot be played later to say « the key is there ». Once
+  a station has sent `ts`, a message without it is refused for good.
 - The station speaks every few seconds. Silent for SILENT_AFTER seconds, the
   sensor is « unavailable »: a station that is down, unplugged or cut off
   never reads as « the key is there ». A failure never unlocks.
@@ -32,6 +36,7 @@ SIGNATURE_HEADER = "X-Igor-Signature"
 URL = "/api/nives/key"
 EVENT = "igor_cle"
 SILENT_AFTER = 90  # seconds without a word: unavailable
+MAX_AGE = 120  # seconds between the station's clock and ours, at most
 MAX_BODY = 512  # bytes: a message is a few dozen
 MIN_SECRET = 24  # characters
 ENTITY_ID = "binary_sensor.igor_cle"
@@ -48,9 +53,12 @@ def sign(secret: str, body: bytes) -> str:
     return hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
 
 
-def verify(secret: str, body: bytes, signature: str | None, last_seq: int) -> dict:
+def verify(secret: str, body: bytes, signature: str | None, last_seq: int,
+           now: float | None = None, ts_required: bool = False) -> dict:
     """Check one message: signed with the secret, well formed, newer than the
-    last one taken. Returns {"seq", "present"}; raises Refused otherwise."""
+    last one taken, and fresh when it carries its time (always, once
+    `ts_required`). Returns {"seq", "present"} (plus "ts" when given); raises
+    Refused otherwise."""
     if not secret:
         raise Refused("no secret set")
     if len(body) > MAX_BODY:
@@ -70,7 +78,16 @@ def verify(secret: str, body: bytes, signature: str | None, last_seq: int) -> di
         raise Refused("no presence")
     if seq <= last_seq:
         raise Refused("replayed or out of order")
-    return {"seq": seq, "present": present}
+    ts = data.get("ts")
+    if ts is None:
+        if ts_required:
+            raise Refused("no time")
+        return {"seq": seq, "present": present}
+    if isinstance(ts, bool) or not isinstance(ts, (int, float)):
+        raise Refused("bad time")
+    if abs((time.time() if now is None else now) - ts) > MAX_AGE:
+        raise Refused("too old, or the station's clock is off")
+    return {"seq": seq, "present": present, "ts": ts}
 
 
 class Station:
@@ -144,6 +161,7 @@ async def async_setup(hass) -> None:
     store = Store(hass, 1, STORE_KEY)
     saved = await store.async_load() or {}
     station = data["keystation"] = Station(saved.get("last_seq") or 0)
+    dated = {"seen": bool(saved.get("ts_seen"))}
     told = {"at": 0.0}
 
     class KeyStationView(HomeAssistantView):
@@ -160,7 +178,8 @@ async def async_setup(hass) -> None:
                 return self.json_message("no key station", 404)
             body = await request.content.read(MAX_BODY + 1)
             try:
-                message = verify(secret, body, request.headers.get(SIGNATURE_HEADER), station.last_seq)
+                message = verify(secret, body, request.headers.get(SIGNATURE_HEADER), station.last_seq,
+                                 ts_required=dated["seen"])
             except Refused as err:
                 # One line a minute at most: a wrong sender must not fill the log.
                 if time.monotonic() - told["at"] > 60:
@@ -169,7 +188,8 @@ async def async_setup(hass) -> None:
                     hass_.bus.async_fire(EVENT, {"type": "refused", "reason": str(err)})
                 return self.json_message("refused", 403)
             change = station.take(message)
-            store.async_delay_save(lambda: {"last_seq": station.last_seq}, 10)
+            dated["seen"] = dated["seen"] or "ts" in message
+            store.async_delay_save(lambda: {"last_seq": station.last_seq, "ts_seen": dated["seen"]}, 10)
             if change:
                 hass_.bus.async_fire(EVENT, {"type": change})
             async_dispatcher_send(hass_, EVENT)

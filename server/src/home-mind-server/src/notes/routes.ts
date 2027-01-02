@@ -24,6 +24,7 @@ import { z } from "zod";
 import { corpsDe, ID_ADRESSE, type Demandeur, type PorteCoeur } from "../site/coeur-acces.js";
 import type { Device } from "../site/devices.js";
 import type { Identity, Role } from "../site/roles.js";
+import { appareilPersonnel } from "../site/roles.js";
 import { decouperDictee, type OpListe } from "./markdown.js";
 import { CORPS_MAX, ErreurNotes, NIVEAUX_IGOR, OPERATIONS_MAX, type CodeErreur, type NotesStore, type Par } from "./store.js";
 
@@ -101,7 +102,11 @@ export function droitNotes(req: Request, res: Response, porte: PorteCoeur, propr
   const d = r.device;
   // Le PC sans `admin` (rôle `bureau`) parle à Igor (`talk`) sans ouvrir les notes : sa clé, volée, ne doit rien donner
   // de privé. Le PC administrateur les ouvre comme le téléphone.
-  if (!d || !r.role || !d.owner || !(r.role.admin || r.role.talk) || (r.role.bureau && !r.role.admin)) {
+  // Seulement l'appareil personnel de la personne (son téléphone `phone: "tout"`, son PC administrateur) : un autoradio,
+  // un mur ou une tablette qui « parle » n'ouvre pas les notes privées (relecture de sécurité, janvier 2027).
+  // La musique reconnue (prefixe « musique ») garde l'ancien droit et pose sa propre règle (roleRecoitCle).
+  const droit = !!r.role && (prefixe === "notes" ? appareilPersonnel(r.role) : (r.role.admin || r.role.talk) && !(r.role.bureau && !r.role.admin));
+  if (!d || !r.role || !d.owner || !droit) {
     log(`[${prefixe}] ${d?.id ?? "?"} (${r.role?.name ?? "?"}): REFUSED the ${prefixe} (no owner or no right)`);
     res.status(403).json({ error: "not allowed" });
     return undefined;

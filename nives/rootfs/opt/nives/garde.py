@@ -16,6 +16,9 @@ def adresse_publique(ip: str) -> bool:
     mapped = getattr(addr, "ipv4_mapped", None)
     if mapped is not None:
         addr = mapped
+    # NAT64 (64:ff9b::/96) : une IPv4 quelconque, privée comprise, cachée dans une IPv6.
+    if addr.version == 6 and addr in ipaddress.ip_network("64:ff9b::/96"):
+        return False
     return bool(addr.is_global) and not addr.is_multicast
 
 

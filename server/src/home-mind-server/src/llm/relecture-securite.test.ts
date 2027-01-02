@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { automationSensible, automationWebhook, entitesNommees, handleToolCall, sensitiveServiceIdentity } from "./tool-handler.js";
 import { deviceCallRefusal, type DeviceReach } from "./device-turn.js";
 import type { HomeAssistantClient } from "../ha/client.js";
+import { MASQUE, masquerObjet } from "../ha/config-files.js";
 
 const ha = () => ({ callService: vi.fn().mockResolvedValue([]), createAutomation: vi.fn().mockResolvedValue({ id: "1" }) }) as unknown as HomeAssistantClient & { callService: ReturnType<typeof vi.fn>; createAutomation: ReturnType<typeof vi.fn> };
 
@@ -50,6 +51,22 @@ describe("une scène ne contourne pas la confirmation de la serrure", () => {
     const portee: DeviceReach = { mayCall: () => true, mayRead: () => true };
     expect(deviceCallRefusal({ domain: "scene", service: "apply", data: { entities: { "lock.porte": "unlocked" } } }, portee, new Set())).toBeDefined();
     expect(deviceCallRefusal({ domain: "scene", service: "create", data: { scene_id: "x", snapshot_entities: ["lock.porte"] } }, portee, new Set())).toBeDefined();
+  });
+});
+
+describe("une scène enregistrée qui contient la serrure", () => {
+  it("demande la confirmation ; une scène de lampes part tout de suite", async () => {
+    const client = Object.assign(ha(), {
+      getState: vi.fn(async (id: string) => ({ entity_id: id, state: "scening", attributes: { entity_id: id === "scene.depart" ? ["light.salon", "lock.porte"] : ["light.salon"] } })),
+    }) as unknown as ReturnType<typeof ha>;
+    const lancer = (scene: string, turnId: string, userMessage: string) => handleToolCall(client, "call_service", { domain: "scene", service: "turn_on", entity_id: scene }, { conversationId: "c5", turnId, userMessage });
+    await lancer("scene.soir", "t1", "ambiance du soir");
+    expect(client.callService).toHaveBeenCalledTimes(1);
+    const un = (await lancer("scene.depart", "t2", "lance le départ")) as Record<string, unknown>;
+    expect(un.confirmation_required).toBe(true);
+    expect(client.callService).toHaveBeenCalledTimes(1);
+    await lancer("scene.depart", "t3", "oui");
+    expect(client.callService).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -119,5 +136,23 @@ describe("une automatisation n'est pas une porte dérobée", () => {
     await handleToolCall(client, "create_automation", volets, { conversationId: "c2", turnId: "t1", userMessage: "ferme les volets à 20 h" });
     await handleToolCall(client, "create_automation", volets, { conversationId: "c2", turnId: "t2", userMessage: "c'est bon" });
     expect(client.createAutomation).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("les secrets d'une configuration lue", () => {
+  it("sont masqués, à toute profondeur, sans toucher au reste", () => {
+    const lu = masquerObjet({ alias: "Alarme", trigger: [{ platform: "webhook", webhook_id: "abc-123" }], action: [{ service: "alarm_control_panel.alarm_disarm", data: { code: 1234, entity_id: "alarm_control_panel.maison" } }, { data: { api_key: "!secret cle" } }] }) as Record<string, any>;
+    expect(lu.alias).toBe("Alarme");
+    expect(lu.trigger[0].webhook_id).toBe(MASQUE);
+    expect(lu.action[0].data).toEqual({ code: MASQUE, entity_id: "alarm_control_panel.maison" });
+    expect(lu.action[1].data.api_key).toBe("!secret cle");
+    expect(JSON.stringify(lu)).not.toMatch(/abc-123|1234/);
+  });
+
+  it("un masque ne se réécrit jamais dans une automatisation", async () => {
+    const client = ha();
+    const out = (await handleToolCall(client, "create_automation", { alias: "X", trigger: { platform: "time", at: "08:00:00" }, action: { service: "notify.notify", data: { message: "bonjour", token: MASQUE } } }, { conversationId: "c6", turnId: "t1", userMessage: "oui" })) as Record<string, unknown>;
+    expect(String(out.error)).toContain(MASQUE);
+    expect(client.createAutomation).not.toHaveBeenCalled();
   });
 });

@@ -7,7 +7,7 @@ import type { HomeAssistantClient } from "../ha/client.js";
 import { getVision } from "./vision.js";
 import { findContact } from "./contacts.js";
 import { getMediaStore, mediaLink } from "./media-store.js";
-import { readConfigFile } from "../ha/config-files.js";
+import { masquerObjet, readConfigFile } from "../ha/config-files.js";
 import { noteARappeler } from "./notes-outils.js";
 import { executerMoment } from "./voiture-moment.js";
 import { executerVoiture, voitureParTelephone } from "./voiture-outils.js";
@@ -257,7 +257,7 @@ export async function handleHomeTool(
       const notStored = `${entityId} is not stored by the UI editor (it is written in YAML elsewhere): find it with read_config_file.`;
       if (domain === "script") {
         try {
-          return { entity_id: entityId, config: await ha.getScriptOrSceneConfig("script", objectId) };
+          return { entity_id: entityId, config: masquerObjet(await ha.getScriptOrSceneConfig("script", objectId)) };
         } catch {
           return { error: notStored };
         }
@@ -268,7 +268,8 @@ export async function handleHomeTool(
       if (typeof id !== "string" && typeof id !== "number") return { error: notStored };
       try {
         const config = domain === "automation" ? await ha.getAutomationConfig(String(id)) : await ha.getScriptOrSceneConfig("scene", String(id));
-        return { entity_id: entityId, config };
+        // Les valeurs secrètes (code, jeton, webhook_id…) ne vont pas au modèle : « masqué » à leur place.
+        return { entity_id: entityId, config: masquerObjet(config) };
       } catch {
         return { error: notStored };
       }

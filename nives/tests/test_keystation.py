@@ -89,3 +89,23 @@ def test_the_sequence_survives_a_restart():
         K.verify(SECRET, body, sig, s.last_seq)
     assert K.verify(SECRET, *msg(42, True), s.last_seq)["seq"] == 42
     assert not s.is_on(0)  # restarted: unavailable until the station speaks
+
+
+def test_un_message_date_doit_etre_frais():
+    """Relecture de sécurité : un message retenu sur le réseau ne se rejoue pas plus tard."""
+    import json
+
+    def date(seq, present, ts):
+        body = json.dumps({"seq": seq, "present": present, "ts": ts}).encode()
+        return body, K.sign(SECRET, body)
+
+    assert K.verify(SECRET, *date(3, True, 1000), 2, now=1030) == {"seq": 3, "present": True, "ts": 1000}
+    for ts, now in ((1000, 1000 + K.MAX_AGE + 1), (1000 + K.MAX_AGE + 1, 1000)):
+        with pytest.raises(K.Refused):
+            K.verify(SECRET, *date(3, True, ts), 2, now=now)
+    with pytest.raises(K.Refused):
+        K.verify(SECRET, *date(3, True, "hier"), 2, now=1000)
+    # Une borne d'avant (sans heure) passe encore… jusqu'à ce qu'une borne ait envoyé son heure.
+    assert K.verify(SECRET, *msg(3, True), 2) == {"seq": 3, "present": True}
+    with pytest.raises(K.Refused):
+        K.verify(SECRET, *msg(3, True), 2, ts_required=True)

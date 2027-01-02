@@ -68,7 +68,12 @@ export function mountFils(router: Router, fils: Fils, porte: Porte, log: (line: 
     if (porte === "site") {
       if (!req.who || !role || role.device || !role.pages.includes("fils")) return void res.status(403).json({ error: "votre rôle n'ouvre pas les fils" });
       if (req.method !== "GET" && req.headers["x-igor-site"] !== "1") return void res.status(400).json({ error: "missing X-Igor-Site" });
-      req.personne = { user: req.who.user, parler: role.talk, sante: true, notes: true, son: role.son };
+      // Le mur, clé présente (site/mur/onglets.ts) : quelqu'un devant le mur n'est pas forcément le propriétaire. Ses fils
+      // y sont des tours d'appareil, bornés à ce que le rôle du mur lit et commande ; ni Igor Code, ni santé, ni notes.
+      const duMur = (req as Asked & { deMur?: boolean }).deMur === true;
+      req.personne = duMur
+        ? { user: req.who.user, parler: role.talk, sante: false, notes: false, son: role.son, portee: { mayCall: (service, ids) => !NEVER.test(service) && canCall(role, service, ids), mayRead: (id) => canRead(role, id), sansProtegees: true } }
+        : { user: req.who.user, parler: role.talk, sante: true, notes: true, son: role.son };
     } else {
       const owner = req.device?.owner;
       // Un appareil administrateur dont quelqu'un répond, et lui seul : le PC borné (`bureau` sans `admin`) reste dehors

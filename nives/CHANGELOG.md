@@ -10,7 +10,12 @@ Rien à régler. Dix relectures indépendantes de tout Igor (le cœur, l'intégr
 - **Les boutons ⚡ d'une réponse** ne désarment plus depuis un appareil (le code reste obligatoire) et ne jouent que de la musique de votre bibliothèque.
 - **Une page, un flux ou un document piégé ne bloque plus Igor** : leur lecture pouvait l'occuper plusieurs minutes ; elle prend maintenant moins d'une seconde.
 - **La carte** : le nom ou le lien d'un lieu venu d'OpenStreetMap ou de Wikidata ne peut plus glisser de code dans la fiche ; seuls de vrais liens web s'ouvrent. Le lien d'une notification ouvre OpenStreetMap, plus Google Maps.
-- **Dans Home Assistant** : le journal de la voix respecte le verrou de la maison, comme la dictée de la carte et les tâches d'IA ; la position d'un téléphone ne peut plus être écrite sur une entité qui n'est pas la sienne ; les flux d'actualités ne lisent plus une adresse de votre réseau ; la réparation des doublons de la voiture est réservée aux administrateurs.
+- **Dans Home Assistant** : le journal de la voix respecte le verrou de la maison, comme la dictée de la carte ; la position d'un téléphone ne peut plus être écrite sur une entité qui n'est pas la sienne ; les flux d'actualités ne lisent plus une adresse de votre réseau ; la réparation des doublons de la voiture est réservée aux administrateurs.
+- **Les fils de discussion sur le mur** : clé présente, ils sont bornés à ce que le mur peut lire et commander. Igor Code, la santé et les notes ne s'y ouvrent plus ; ils restent sur le site, le téléphone et le PC.
+- **Les notes** ne s'ouvrent plus que depuis votre appareil personnel (téléphone ou PC administrateur), plus depuis un autoradio ou une tablette qui parle.
+- **Une scène déjà enregistrée qui contient une serrure ou l'alarme** demande aussi votre « oui » quand c'est Igor qui la lance.
+- **Les valeurs secrètes d'une automatisation** (code, jeton) ne sont plus montrées à l'IA quand Igor la relit ; il refuse alors de la réécrire plutôt que d'effacer la vraie valeur.
+- **La borne de la clé** : ses messages portent maintenant l'heure, et un message retenu puis rejoué plus tard est refusé. À compléter par la mise à jour du programme de la borne ; tant qu'elle n'est pas faite, rien ne change. Ensuite, l'horloge de la borne doit rester à l'heure (deux minutes d'écart au plus), sinon la clé est lue comme absente.
 - **Une bibliothèque de chiffrement mise à jour** (cryptography 51) dans l'image, l'oreille et le PC : l'ancienne avait des failles publiées.
 
 Ce qui reste à décider avec vous est dans le rapport de relecture du dépôt de travail.

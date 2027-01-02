@@ -3063,6 +3063,12 @@ def _async_register_news(hass: HomeAssistant) -> None:
                          "Accept": "text/html,application/rss+xml,application/xml;q=0.9,*/*;q=0.8",
                          "Accept-Language": "fr-FR,fr;q=0.9"},
             ) as response:
+                # Le nom a pu changer d'adresse entre le contrôle et la connexion (DNS hostile) :
+                # on regarde à qui l'on parle vraiment avant de lire ou de suivre quoi que ce soit.
+                transport = response.connection.transport if response.connection else None
+                pair = transport.get_extra_info("peername") if transport else None
+                if pair is not None and not toutes_publiques([pair[0]]):
+                    raise ValueError("not a feed")
                 if response.status in (301, 302, 303, 307, 308) and response.headers.get("Location"):
                     url = urljoin(url, response.headers["Location"])
                     continue

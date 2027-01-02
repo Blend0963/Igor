@@ -71,7 +71,7 @@ import { executerMurAfficher, executerReglerPassagesMur, isMurAfficher, isRegler
 import type { Compositeur } from "../pieces/compositeur.js";
 import { noterCommandes } from "../pieces/commandes-tour.js";
 import { executerMusiquesReconnues, isMusiquesReconnues } from "./musiques-reconnues-outil.js";
-import { applyConfigWrite, prepareConfigWrite, revertConfigWrite } from "../ha/config-files.js";
+import { applyConfigWrite, MASQUE, prepareConfigWrite, revertConfigWrite } from "../ha/config-files.js";
 import { getMediaStore, mediaLink } from "./media-store.js";
 import { findContactOnPhone, getPhoneAccess, isPhoneTool, PHONE_READ_REFUSAL, phoneHas, phoneReads, phoneTraceDetail, runPhoneTool, withheldAfterPhoneRead, type PhoneAccess } from "./phone-tools.js";
 import { isAffirmative } from "./affirmative.js";
@@ -227,6 +227,10 @@ function gateAutomationChange(
   // (une consigne glissée dans une page en ferait une porte dérobée durable).
   if (toolName !== "delete_automation" && automationWebhook(input)) {
     return { proceed: false, response: { error: "Igor does not write automations with a webhook trigger (anyone who knows the id could fire it). NOTHING was done. Tell the user to add that trigger themselves in Home Assistant if they want it." } };
+  }
+  // Une valeur lue « masquée » (get_config_item) ne s'écrit pas : elle effacerait le vrai secret.
+  if (toolName !== "delete_automation" && JSON.stringify(input).includes(MASQUE)) {
+    return { proceed: false, response: { error: `This automation holds a hidden value (${MASQUE}): Igor cannot rewrite it without losing the real one. NOTHING was done. Tell the user to change it in Home Assistant, or to give the value again.` } };
   }
   if (!conversationId || !turnId) {
     // Sans conversation, personne ne peut confirmer : jamais une automatisation qui ouvre ou désarme.
@@ -721,7 +725,7 @@ async function runToolCall(
         // "open" for a cover is open_cover: fix the name before anything checks it.
         // (Un tour d'appareil a déjà son nom jugé et traduit plus haut : il part tel quel.)
         if (!ctx?.fromDevice) input.service = canonicalService(input.domain, input.service);
-        const sensitive = sensitiveServiceIdentity(input) ?? (alarmeCoupee && !ctx?.fromDevice ? `${input.domain}.${input.service}:alarme:${JSON.stringify(input.entity_id ?? "")}` : undefined);
+        const sensitive = sensitiveServiceIdentity(input) ?? (await sceneQuiOuvre(ha, input)) ?? (alarmeCoupee && !ctx?.fromDevice ? `${input.domain}.${input.service}:alarme:${JSON.stringify(input.entity_id ?? "")}` : undefined);
         if (sensitive) {
           const gate = gateSensitiveService(ctx, sensitive, input);
           if (!gate.proceed) {
@@ -1343,6 +1347,26 @@ export function automationSensible(input: Record<string, unknown>): boolean {
   if ([...SENSITIVE_SERVICES].some((sv) => t.includes(sv))) return true;
   if ([...SENSITIVE_DOMAINS].some((d) => new RegExp(`\\b${d}\\.`).test(t))) return true;
   return /\bscene\.(apply|create)\b/.test(t) && /\b(lock|alarm_control_panel)\.[a-z0-9_]+/.test(t);
+}
+
+/**
+ * Une scène DÉJÀ enregistrée dans Home Assistant qui contient une serrure ou une centrale : la lancer est sensible
+ * aussi (`scene.turn_on`, ou `homeassistant.turn_on` sur elle). Ses entités sont dans son attribut `entity_id`.
+ * Une scène illisible (non exposée, Home Assistant muet) ne change rien ici : l'appel lui-même sera refusé ou fait.
+ * Limite : le contenu d'un script ne se lit pas de cette façon.
+ */
+async function sceneQuiOuvre(ha: HomeAssistantClient, input: Record<string, unknown>): Promise<string | undefined> {
+  const nom = `${String(input.domain ?? "").trim().toLowerCase()}.${String(input.service ?? "").trim().toLowerCase()}`;
+  if (nom !== "scene.turn_on" && !/^homeassistant\.(turn_on|toggle)$/.test(nom)) return undefined;
+  const scenes = [...entitesNommees([input.entity_id, input.data])].filter((e) => e.startsWith("scene.")).sort().slice(0, 10);
+  const ouvrent: string[] = [];
+  for (const scene of scenes) {
+    try {
+      const membres = (await ha.getState(scene)).attributes?.entity_id;
+      if (Array.isArray(membres) && membres.some((m) => typeof m === "string" && GARDEES.test(m.trim().toLowerCase()))) ouvrent.push(scene);
+    } catch { /* illisible : voir plus haut */ }
+  }
+  return ouvrent.length ? `${nom}:${ouvrent.join(",")}` : undefined;
 }
 
 /** "lock.unlock:lock.front_door" for a sensitive call, else undefined. */
